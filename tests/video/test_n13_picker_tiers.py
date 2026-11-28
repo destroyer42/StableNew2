@@ -1,6 +1,6 @@
 """N13: video picker hygiene over the real catalog records (no Tk, no Comfy, no network).
 
-Wan-Animate-2 prompt mode is never offered; unrated arms and superseded arms are offered only with
+Wan-Animate-2 prompt mode and the retired HunyuanVideo 1.5 arms are never offered; unrated arms and superseded arms are offered only with
 Show experimental; approved engines and the only driving-clip engines are always offered; the selected engine is
 always offered so a restored form or a handoff never loses it. Nothing is removed from the catalog.
 """
@@ -15,11 +15,14 @@ from src.video import workflow_picker as picker
 from src.video.workflow_tasks import TASK_ANIMATE, TASK_FOLLOW_CLIP, choose_workflow
 
 PROMPT_MODE = "wan_animate2_prompt_i2v_v1"
+HUNYUAN = {  # retired by the owner, 2026-11-28
+    "hunyuan_video15_i2v_480p_8step_v1",
+    "hunyuan_video15_i2v_480p_12step_v1",
+}
+RETIRED = {PROMPT_MODE} | HUNYUAN
 ARMS = {
     "wan22_i2v_a14b_4step_ck_v1",
     "wan22_i2v_a14b_svi",
-    "hunyuan_video15_i2v_480p_8step_v1",
-    "hunyuan_video15_i2v_480p_12step_v1",
     "ltx25_distilled_i2v_v1",
     "ltx25_distilled_i2v_audio_v1",
 }
@@ -48,7 +51,7 @@ def _ids(records: list[dict]) -> set[str]:
 
 
 def test_the_catalog_still_lists_every_workflow(records) -> None:
-    assert _ids(records) == ALWAYS | ARMS | {PROMPT_MODE}
+    assert _ids(records) == ALWAYS | ARMS | RETIRED
 
 
 def test_the_default_picker_offers_approved_engines_and_the_only_driving_clip_engines(
@@ -58,10 +61,10 @@ def test_the_default_picker_offers_approved_engines_and_the_only_driving_clip_en
     assert offered == ALWAYS
 
 
-def test_show_experimental_adds_the_unrated_arms_but_never_prompt_mode(records) -> None:
+def test_show_experimental_adds_the_unrated_arms_but_never_a_retired_engine(records) -> None:
     offered = picker.offered_workflow_ids(records, show_experimental=True)
     assert offered == ALWAYS | ARMS
-    assert PROMPT_MODE not in offered
+    assert not offered & RETIRED
 
 
 def test_every_hidden_entry_says_why(records) -> None:
@@ -69,6 +72,10 @@ def test_every_hidden_entry_says_why(records) -> None:
     retired = picker.picker_tier(by_id[PROMPT_MODE])
     assert retired.tier == picker.TIER_RETIRED
     assert "31 of 31" in retired.reason
+    for workflow_id in HUNYUAN:
+        tier = picker.picker_tier(by_id[workflow_id])
+        assert tier.tier == picker.TIER_RETIRED
+        assert "retired by the owner" in tier.reason and "replay" in tier.reason
     for workflow_id in ARMS:
         tier = picker.picker_tier(by_id[workflow_id])
         why = {
@@ -90,7 +97,7 @@ def test_an_approved_workflow_is_never_hidden_even_if_listed(records) -> None:
 
 
 def test_the_selected_engine_is_always_offered(records) -> None:
-    for kept in (PROMPT_MODE, "wan22_i2v_a14b_4step_ck_v1"):
+    for kept in (PROMPT_MODE, "hunyuan_video15_i2v_480p_8step_v1", "wan22_i2v_a14b_4step_ck_v1"):
         offered = picker.offered_workflow_ids(records, show_experimental=False, keep=(kept,))
         assert kept in offered
         assert offered - {kept} == ALWAYS

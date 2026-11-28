@@ -21,7 +21,8 @@ handoff keeps it:
   for a task, such as the driving-clip engines);
 * ``experimental_only``: unrated speed arms, superseded alternative arms and experimental options (LTX-2.5,
   which also needs the per-job confirmation in ``licence_attestation.py``), offered only with Show experimental;
-* ``retired``: never offered (Wan-Animate-2 prompt mode failed every run).  It stays registered.
+* ``retired``: never offered (Wan-Animate-2 prompt mode failed every run; the owner retired HunyuanVideo 1.5 on
+  2026-11-28).  It stays registered, so stored jobs replay.
 """
 
 from __future__ import annotations
@@ -61,10 +62,14 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
         TIER_EXPERIMENTAL_ONLY, "Unrated SVI 2.0 arm of Wan2.2 I2V-A14B 4-step."
     ),
     "hunyuan_video15_i2v_480p_8step_v1": PickerTier(
-        TIER_EXPERIMENTAL_ONLY, "Unrated candidate speed arm (HunyuanVideo 1.5, 8 steps)."
+        TIER_RETIRED,
+        "Retired from the picker: HunyuanVideo 1.5 (8 steps) was retired by the owner on 2026-11-28. "
+        "Stored jobs still replay.",
     ),
     "hunyuan_video15_i2v_480p_12step_v1": PickerTier(
-        TIER_EXPERIMENTAL_ONLY, "Unrated candidate arm (HunyuanVideo 1.5, 12 steps)."
+        TIER_RETIRED,
+        "Retired from the picker: HunyuanVideo 1.5 (12 steps) was retired by the owner on 2026-11-28. "
+        "Stored jobs still replay.",
     ),
     "ltx25_distilled_i2v_v1": PickerTier(
         TIER_EXPERIMENTAL_ONLY,

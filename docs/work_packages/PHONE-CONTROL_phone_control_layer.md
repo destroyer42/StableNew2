@@ -140,6 +140,8 @@ item's own **More info** lines where known, otherwise "not known offline".
   arrive as one group with the varied value on each tile. **Compare** shows two side by side or flips through them;
   Keep and Delete as usual. **Rate blind** instead registers a To rate pairs or ranking sitting (Q5). **Again with
   changes** uses V1's tweak vocabulary (5.9) through `rerun_clip`. **Continue** is V1-6's action, now with a length.
+  The mode names, the engines each mode allows, `engines[].supports` and the setting keys come from
+  `src/video/make_modes.py` (VIDEO-UX VUX-1), the table the desktop shares.
 - **W6 Recipes.** See section 6.
 - **W7 Learning.** See section 7.
 - **W8 AI.** See section 8.
