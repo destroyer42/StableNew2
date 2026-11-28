@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 DIMENSIONS = ("fidelity", "stability", "motion")
+# The rematch (VID-CAND-LTX25 rematch plan) also asks about prompt following and which clip to keep.
+REMATCH_DIMENSIONS = (*DIMENSIONS, "prompt", "keep")
 LABELS = "ABCD"
 SHEET_NAME = "threeway.csv"
 KEY_NAME = "threeway_key.json"
@@ -95,7 +97,11 @@ def shuffled(arms: Sequence[str], seed: int, case_id: str) -> list[str]:
 
 
 def build_sheet(
-    joined: Mapping[str, Mapping[str, Path]], *, seed: int, out_dir: Path
+    joined: Mapping[str, Mapping[str, Path]],
+    *,
+    seed: int,
+    out_dir: Path,
+    dimensions: Sequence[str] = DIMENSIONS,
 ) -> dict[str, Any]:
     sheet, key_path, folder = out_dir / SHEET_NAME, out_dir / KEY_NAME, out_dir / CLIP_FOLDER
     for existing in (sheet, key_path, folder):
@@ -121,7 +127,7 @@ def build_sheet(
         "set",
         "case_id",
         *(f"clip_{label.lower()}" for label in LABELS[:width]),
-        *(f"{dimension}_ranking" for dimension in DIMENSIONS),
+        *(f"{dimension}_ranking" for dimension in dimensions),
         "notes",
     ]
     with sheet.open("x", newline="", encoding="utf-8") as stream:
@@ -155,11 +161,18 @@ def score_sheet(sheet: Path, key_file: Path) -> dict[str, Any]:
     totals: dict[str, dict[str, list[float]]] = {}
     unanswered = 0
     with sheet.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
+        reader = csv.DictReader(stream)
+        # The sheet's own columns say which questions were asked.
+        asked = [
+            name.removesuffix("_ranking")
+            for name in reader.fieldnames or ()
+            if name.endswith("_ranking")
+        ]
+        for row in reader:
             mapping = key.get(row.get("case_id", ""))
             if mapping is None:
                 raise ValueError(f"row {row.get('set')!r} has no key entry")
-            for dimension in DIMENSIONS:
+            for dimension in asked:
                 text = (row.get(f"{dimension}_ranking") or "").strip()
                 if not text:
                     unanswered += 1
@@ -196,6 +209,7 @@ def score_sheet(sheet: Path, key_file: Path) -> dict[str, Any]:
 
 __all__ = [
     "DIMENSIONS",
+    "REMATCH_DIMENSIONS",
     "build_sheet",
     "join_cases",
     "parse_ranking",

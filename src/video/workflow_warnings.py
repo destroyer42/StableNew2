@@ -21,6 +21,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
 )
+from src.video.workflow_catalog_ltx25 import LTX25_IDS
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CROP_WARNED_IDS,
     WAN_A14B_MAX_CROP_FRACTION,
@@ -28,6 +29,8 @@ from src.video.workflow_catalog_wan_a14b import (
 from src.video.workflow_source_preparation import discarded_fraction, resolve_declared_target
 
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
+# The workflows whose centred crop is warned about above ``WAN_A14B_MAX_CROP_FRACTION``.
+_CROP_WARNED_IDS = WAN_A14B_CROP_WARNED_IDS | frozenset(LTX25_IDS)
 
 
 def workflow_subject(spec: Any) -> str:
@@ -95,7 +98,7 @@ def _crop_warning(policy: Any, subject: str, width: int, height: int) -> PolicyW
     """VID-FRAME: the warning when ``policy``'s size for a ``width`` x ``height`` source crops more than it allows."""
 
     workflow_id = subject.partition("@")[0]
-    if not isinstance(policy, Mapping) or not policy or workflow_id not in WAN_A14B_CROP_WARNED_IDS:
+    if not isinstance(policy, Mapping) or not policy or workflow_id not in _CROP_WARNED_IDS:
         return None
     if width <= 0 or height <= 0:
         return None

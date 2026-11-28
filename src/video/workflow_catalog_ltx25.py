@@ -41,8 +41,10 @@ LTX25_AUDIO_ID = "ltx25_distilled_i2v_audio_v1"
 LTX25_IDS = (LTX25_ID, LTX25_AUDIO_ID)
 # 1.0.1 (owner, 2026-11-28) rewords the licence warning only; 1.0.0 stays registered for jobs that recorded it.
 LTX25_FIRST_VERSION = "1.0.0"
-LTX25_VERSION = "1.0.1"
-LTX25_VERSIONS = (LTX25_FIRST_VERSION, LTX25_VERSION)
+LTX25_WARNING_VERSION = "1.0.1"
+# 1.1.0 (rematch plan, owner, 2026-11-28) picks the size from the source's shape; the graph and files are unchanged.
+LTX25_VERSION = "1.1.0"
+LTX25_VERSIONS = (LTX25_FIRST_VERSION, LTX25_WARNING_VERSION, LTX25_VERSION)
 
 # Gated repository (the owner accepts its terms, never an agent); revision read from the Hub API on 2026-11-27.
 LTX25_REPO = "Lightricks/LTX-2.5"
@@ -154,6 +156,16 @@ LTX25_FRAME_COUNT_POLICY = {
 # 32x/8x latent makes this fewer tokens than A14B's 480x832.  The plan records the pixel difference.
 LTX25_PORTRAIT_TARGET = {"width": 768, "height": 1344}
 LTX25_LANDSCAPE_TARGET = {"width": 1344, "height": 768}
+# 1.1.0: each side a multiple of 64 (the first stage runs at half size on a 32x latent), about 1.03 MP each.
+LTX25_ASPECT_TARGETS = (
+    (768, 1344),
+    (832, 1216),
+    (896, 1152),
+    (1024, 1024),
+    (1152, 896),
+    (1216, 832),
+    (1344, 768),
+)
 LTX25_REQUIRED_LAUNCH_FLAGS = ("--disable-pinned-memory",)
 LTX25_KEEP_WARM_SECONDS = 120
 # UNMEASURED starting values: the 21.5 GB transformer cannot be resident on 12 GB and about 39 GB of weights pass
@@ -364,10 +376,11 @@ _NOT_QUALIFIED = (
 
 def build_ltx25_spec(workflow_id: str = LTX25_ID, version: str = LTX25_VERSION) -> WorkflowSpec:
     audio = {LTX25_ID: False, LTX25_AUDIO_ID: True}[workflow_id]
-    licence_warning = {
-        LTX25_FIRST_VERSION: _LICENCE_WARNING_1_0_0,
-        LTX25_VERSION: LTX25_LICENCE_WARNING,
-    }[version]
+    if version not in LTX25_VERSIONS:
+        raise KeyError(version)
+    licence_warning = (
+        _LICENCE_WARNING_1_0_0 if version == LTX25_FIRST_VERSION else LTX25_LICENCE_WARNING
+    )
     output_text = (
         "Video with generated audio, encoded by ComfyUI"
         if audio
@@ -432,6 +445,15 @@ def build_ltx25_spec(workflow_id: str = LTX25_ID, version: str = LTX25_VERSION) 
     }
     if not audio:
         backend_defaults["output_policy"] = {"mode": "frames", "fps": LTX25_FPS}
+
+    if version == LTX25_VERSION:
+        backend_defaults["source_preparation"]["aspect_targets"] = [
+            {"width": width, "height": height} for width, height in LTX25_ASPECT_TARGETS
+        ]
+        sizes = ", ".join(f"{width}x{height}" for width, height in LTX25_ASPECT_TARGETS)
+        backend_defaults["operator_projection"]["fixed_settings"]["geometry"] = (
+            f"from the source's shape: {sizes}"
+        )
 
     return WorkflowSpec(
         workflow_id=workflow_id,
@@ -528,6 +550,7 @@ def build_ltx25_specs() -> tuple[WorkflowSpec, ...]:
 
 
 __all__ = [
+    "LTX25_ASPECT_TARGETS",
     "LTX25_AUDIO_ID",
     "LTX25_AUDIO_STOCK_NODES",
     "LTX25_FIRST_VERSION",
@@ -541,6 +564,7 @@ __all__ = [
     "LTX25_STOCK_NODES",
     "LTX25_VERSION",
     "LTX25_VERSIONS",
+    "LTX25_WARNING_VERSION",
     "build_ltx25_spec",
     "build_ltx25_specs",
 ]

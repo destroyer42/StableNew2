@@ -1,6 +1,7 @@
 # VID-CAND-LTX25 rematch: should LTX-2.5 replace the Make Video default?
 
-Status: **draft for the owner, 2026-11-28. Nothing here is authorized: no code, download or GPU work.**
+Status: **the owner answered "yes, run the rematch" (2026-11-28): LTX-2.5 could become the default. The code (steps 1
+and 2) is built; the frozen run plan still needs the owner's approval before any GPU work.**
 
 ## The question
 
@@ -33,19 +34,24 @@ the current default, `wan22_i2v_a14b_4step_full_picture_v1` 1.1.0 (Wan2.2 A14B, 
 
 | | A (default) | B (challenger) |
 |---|---|---|
-| Workflow | A14B full picture 1.1.0 (CK) | LTX-2.5 distilled silent, new full-picture version |
+| Workflow | A14B full picture 1.1.0 (CK) | LTX-2.5 distilled silent 1.1.0 |
 | Size for a 9:16 picture | 480x832 | 768x1344 |
-| Size for a 3:4 picture | 544x720 | 896x1152 (proposed) |
+| Size for a 3:4 picture | 544x720 | 896x1152 |
 | Length | 81 frames at 16 fps | 121 frames at 24 fps |
 
-- **Pictures:** 18 from the owner-labelled safe-for-work set, none used on 2026-11-28 and none marked flawed: 13 at
-  3:4 (22 are available) and 5 at 9:16 (all that are left), mixing full body, half body and portrait. An agent opens
-  every picture and checks its hash against the label before the first generation.
+- **Pictures:** 18 from the owner-labelled safe-for-work set, none used on 2026-11-28 and none marked flawed: 14 at
+  3:4 and 4 at 9:16, mixing full body, half body and portrait. All were opened and hash-checked on 2026-11-28; four
+  labelled pictures were left out as an extra precaution.
 - **Prompts:** one motion each, non-explicit, locked-off camera stated, weighted toward harder motion (walk, turn,
   two-step actions) since motion is where the models differed. Same prompt and picture in both arms.
 - **Settings:** one new seed, smoothing and upscaling off, one attempt per clip, 36 clips, arm by arm (CK needs its
   own ComfyUI launch).
 - **Host:** idle PC (no test runs or other GPU jobs); StableNew, Forge and ComfyUI closed.
+
+Questions 1 to 5 and the smoke step are unchanged by the build.
+
+**The licence confirmation:** LTX-2.5 jobs need the operator's confirmation that source and prompt are not sexually
+explicit. The runner records the owner's, and only once the owner approves the frozen plan.
 
 ## Rating
 

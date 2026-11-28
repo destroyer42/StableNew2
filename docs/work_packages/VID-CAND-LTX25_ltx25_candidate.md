@@ -359,6 +359,11 @@ three-way sheet can be built only after it does.
    ```powershell
    python -m tools.qualification.vid_cand_ltx25 threeway --source <382 stage 1 run> a14b_base --source <382 stage 1 run> hy15_8step --source <LTX stage 1 run> ltx25_distilled --seed 382 --out-dir <Output>\video_eval\vidcand_threeway_stage1
    ```
+### Rematch (prepared, not run)
+
+The owner decided on 2026-11-28 that LTX-2.5 could become the default and asked for a rematch against the current one.
+Version 1.1.0 of both ids picks the size from the source's shape; the design, decision rule and stop rules are in
+[VID-CAND-LTX25_rematch_plan](VID-CAND-LTX25_rematch_plan.md). No GPU work has run for it.
 
 ## 8. Acceptance and evidence boundary
 
