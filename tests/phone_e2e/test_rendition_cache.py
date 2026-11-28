@@ -204,6 +204,34 @@ def test_when_full_the_decided_go_first_then_the_least_recently_used(phone, gate
     assert sorted(row["url"] for row in phone.evaluate(INDEX, None)) == kept(phone)
 
 
+def test_a_decision_on_screen_marks_the_item_for_the_worker_and_undo_takes_it_back(
+    phone, gateway
+) -> None:
+    items = opened(phone, gateway, "one", "two")
+    ours = [f"decided:{path(item).removesuffix('/preview')}" for item in items]
+    # The names in "meta" that say an item is decided.
+    marks = """async () => {
+      if (!(await indexedDB.databases()).some((found) => found.name === "rg")) return [];
+      const asked = (request) => new Promise((resolve) => { request.onsuccess = () => resolve(request.result); });
+      const db = await asked(indexedDB.open("rg"));
+      const keys = await asked(db.transaction("meta").objectStore("meta").getAllKeys());
+      db.close();
+      return keys.filter((name) => name.startsWith("decided:"));
+    }"""
+    review(phone, 2)
+    assert phone.evaluate(marks) == []
+
+    phone.get_by_role("button", name="Keep", exact=True).click()
+    wait_for(
+        lambda: len(found := phone.evaluate(marks)) == 1 and found[0] in ours,
+        what="the kept item to be marked",
+        page=phone,
+    )
+    phone.get_by_role("button", name="Undo").click()
+
+    wait_for(lambda: phone.evaluate(marks) == [], what="the mark to be taken back", page=phone)
+
+
 def test_half_of_the_browsers_quota_caps_a_larger_setting(phone, gateway) -> None:
     items = opened(phone, gateway, "aaa", "bbb", "ccc", cap=10**9)
     emptied(phone)
