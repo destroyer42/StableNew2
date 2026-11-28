@@ -159,6 +159,24 @@ def test_a_tick_the_pc_requires_is_never_filled_in_for_the_owner(phone) -> None:
     assert read(phone)["attest"] is True
 
 
+def test_a_tick_is_not_kept_for_the_next_time(phone) -> None:
+    # What is remembered is sent with the next ask before any form is drawn, so a tick must never be in it.
+    build(phone, SET)
+    phone.get_by_label("I confirm the content is not explicit").check()
+    phone.get_by_label("Denoise", exact=True).fill("0.5")
+
+    kept = phone.evaluate(
+        f"""async () => {{ {LOAD}
+        const {{ remember, remembered }} = await load("controls.js");
+        remember("another_model", window.form.read());
+        return remembered("another_model");
+    }}"""
+    )
+
+    assert kept == {"denoise": 0.5}
+    assert read(phone) == {"denoise": 0.5, "attest": True}, "this ask still carries the tick"
+
+
 def test_a_set_with_a_required_tick_is_open_so_the_tick_is_seen(phone) -> None:
     open_page(phone)
     opened = phone.evaluate(

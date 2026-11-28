@@ -92,6 +92,8 @@ export function refusalText(answer) {
 // {name, revision, published_at, received_at, truncated, body}. "catalog:changed" says a name's copy changed.
 
 const SECTION = "rg.section.";
+// The gateway's own names; anything else is not put into an address.
+const SECTION_NAME = /^(settings|engines|packs|recipes|learning|queue|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?)$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.
@@ -99,7 +101,7 @@ export const section = (name) => readSetting(SECTION + name, null);
 
 // Reads the section again, at most once in ``maxAgeMs``. No answer, or any refusal but "there is none", keeps the copy.
 export async function refreshSection(name, maxAgeMs = 60000) {
-  if (Date.now() - (asked.get(name) ?? -Infinity) < maxAgeMs) return;
+  if (!SECTION_NAME.test(name) || Date.now() - (asked.get(name) ?? -Infinity) < maxAgeMs) return;
   asked.set(name, Date.now());
   let found = null;
   try {

@@ -74,6 +74,19 @@ def test_a_section_is_kept_on_the_phone_and_says_when_it_changes(phone, gateway)
     assert phone.evaluate("window.catalog.section('settings')") is None
 
 
+def test_a_name_that_is_not_a_sections_asks_nothing(phone, gateway) -> None:
+    pair(phone, gateway, scopes=("review", "queue"))
+    watch_catalog(phone)
+    before = len(gateway.requests)
+
+    for name in ("../session", "pack/../../session", "settings?x=1", "pack/XYZ"):
+        phone.evaluate("(name) => window.catalog.refreshSection(name, 0)", name)
+    phone.evaluate("(name) => window.catalog.refreshSection(name, 0)", "pack/0123456789abcdef/2")
+
+    asked = [path for path in gateway.requests[before:] if "catalog" in path or "session" in path]
+    assert asked == ["/api/catalog/pack/0123456789abcdef/2"]
+
+
 def test_sections_go_when_the_gateway_no_longer_knows_the_phone(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     watch_catalog(phone)

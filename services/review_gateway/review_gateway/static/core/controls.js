@@ -22,7 +22,11 @@ function stored() {
 
 export const remembered = (action) => stored()[action] || {};
 
-export function remember(action, values) {
+// Keys of the ticks drawn so far. A tick is given for one ask: it is never kept, or the next ask would carry it.
+const ticks = new Set();
+
+export function remember(action, read) {
+  const values = Object.fromEntries(Object.entries(read).filter(([key]) => !ticks.has(key)));
   const all = stored();
   if (Object.keys(values).length) all[action] = values;
   else delete all[action];
@@ -80,6 +84,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
   for (const spec of (descriptors && descriptors.settings) || []) {
     const field = buildField(spec, values[spec.key]);
     if (!field) continue;
+    if (field.unticked) ticks.add(spec.key);
     const node = row(spec, field, resolved);
     fields.push({ spec, field, node });
     rows[spec.group === "advanced" ? "advanced" : "basic"].push(node);
