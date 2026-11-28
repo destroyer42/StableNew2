@@ -69,13 +69,15 @@ from src.app.review_gateway_settings import (
     ReworkAdjustment,
     adjustment,
     applied,
-    change_lines,
+    change_entries,
+    change_line,
     changed_values,
     clean,
     descriptors,
     effective_values,
     recorded_values,
     resolved_values,
+    unsafe_file_tag,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
@@ -134,9 +136,9 @@ class CompiledAction:
     #: V1-6: a Storyboard take, built only when admitted (``records`` is then empty): it is given the admission
     #: of its records and returns the admitted job ids.
     build: Callable[[Callable[[list[Any]], Sequence[str]]], list[str]] | None = None
-    #: PHONE-REWORK-KNOBS: the settings the phone changed, "original → new", and the settings it may change with this
-    #: image's current values (``None`` when the action has none).
-    changes: tuple[str, ...] = ()
+    #: PHONE-REWORK-KNOBS: the settings the phone changed (``{key, label, from, to, note}``), and the settings it may
+    #: change with this image's current values (``None`` when the action has none).
+    changes: tuple[Mapping[str, str], ...] = ()
     settings: Mapping[str, Any] = field(default_factory=dict)
     adjustable: Mapping[str, Any] | None = None
     #: What the source picture was made with, setting by setting (``settings_resolved``).
@@ -145,7 +147,7 @@ class CompiledAction:
 
 @dataclass(frozen=True)
 class _Tuned:
-    changes: tuple[str, ...] = ()
+    changes: tuple[Mapping[str, str], ...] = ()
     settings: Mapping[str, Any] = field(default_factory=dict)
     adjustable: Mapping[str, Any] | None = None
     resolved: Mapping[str, Any] = field(default_factory=dict)
@@ -523,7 +525,7 @@ class GatewayActions:
         }
         if compiled.settings:
             body["settings"] = dict(compiled.settings)
-            body["changes"] = list(compiled.changes)
+            body["changes"] = [dict(entry) for entry in compiled.changes]
         if compiled.resolved:
             body["settings_resolved"] = dict(compiled.resolved)
         revision = hashlib.sha256(
@@ -631,6 +633,10 @@ class AppActionCompiler:
         options: ActionInput | None = None,
     ) -> CompiledAction:
         options = options or ActionInput()
+        if unsafe_file_tag(
+            options.text
+        ):  # tweak, motion and continuation words are prompt text too
+            raise ActionRefused("setting_invalid")
         settings = dict(options.settings)
         if settings and action not in SETTINGS:
             raise ActionRefused("setting_unknown")
@@ -722,13 +728,13 @@ class AppActionCompiler:
         values = changed_values(values, clamped, before)
         if not values:
             return draft, _Tuned(adjustable=adjustable, resolved=resolved)
-        lines = change_lines(action, before, values, clamped)
-        tuned = build(adjustment(action, values, lines))
+        entries = change_entries(action, before, values, clamped)
+        tuned = build(adjustment(action, values, [change_line(entry) for entry in entries]))
         [job] = tuned.records
         if not applied(action, values, job):
             log.error("A phone setting did not reach the compiled job")
             raise ActionRefused("compile_failed")
-        return tuned, _Tuned(lines, values, adjustable, resolved)
+        return tuned, _Tuned(entries, values, adjustable, resolved)
 
     def _fix(
         self, action: str, path: Path, digest: str, requested: Mapping[str, Any]

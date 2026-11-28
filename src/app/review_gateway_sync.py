@@ -511,6 +511,10 @@ class ReviewGatewaySync:
         if not receipt or SETTINGS_FEATURE in self._gateway_features:
             return receipt
         kept = {name: value for name, value in receipt.items() if name != "settings"}
+        if kept.get("detail") in ("setting_unknown", "setting_invalid"):
+            kept["detail"] = (
+                "compile_failed"  # tweak or motion words can be refused so, settings or not
+            )
         summary = kept.get("action_summary")
         if summary:
             kept["action_summary"] = {

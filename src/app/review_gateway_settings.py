@@ -13,6 +13,7 @@ Pure functions; no I/O.
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -32,6 +33,12 @@ SEED_MAX = 4_294_967_295
 PROMPT_EXTRA_MAX = 400
 MAX_CHOICE_ITEMS = 100
 MAX_CHOICE_LENGTH = 80
+#: The prompt syntax that names a file on the PC. An unterminated tag counts: its body runs to the end.
+_FILE_TAG = re.compile(
+    r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", re.IGNORECASE
+)
+#: A drive-relative name ("C:name"); a one-letter name before its weight ("a:0.8") is not one.
+_DRIVE = re.compile(r"\s*[A-Za-z]:(?!\s*-?(?:\d+\.?\d*|\.\d+)\s*(?::|$))")
 
 
 class SettingError(ValueError):
@@ -324,13 +331,35 @@ def _seed(value: Any) -> tuple[Any, bool]:
     return bounded, bounded != value
 
 
+def unsafe_file_tag(text: str) -> bool:
+    """Whether phone words hold a LoRA, embedding or hypernetwork tag that could name anything but one inventory item.
+
+    Every LoRA and embedding in the PC's inventory is a plain file name (no subfolder), so a separator, ``..``, a drive
+    letter or a control character inside such a tag has no honest use. The words themselves are unrestricted.
+    """
+
+    for found in _FILE_TAG.finditer(text):
+        body = found.group("body")
+        if (
+            "/" in body
+            or "\\" in body
+            or ".." in body
+            or _DRIVE.match(body)
+            or any(unicodedata.category(char) == "Cc" for char in body)
+        ):
+            return True
+    return False
+
+
 def _words(value: Any) -> tuple[str, bool]:
-    if not isinstance(value, str):
+    if not isinstance(value, str) or unsafe_file_tag(value):
         raise SettingError("setting_invalid")
     plain = "".join(
         " " if unicodedata.category(char) in ("Cc", "Zl", "Zp", "Cs") else char for char in value
     )
     words = " ".join(plain.split())
+    if unsafe_file_tag(words):  # the cleaned words too: they are what reaches the prompt
+        raise SettingError("setting_invalid")
     return words[:PROMPT_EXTRA_MAX].rstrip(), len(words) > PROMPT_EXTRA_MAX
 
 
@@ -552,29 +581,43 @@ def _shown(value: Any) -> str:
     return str(value)
 
 
-def change_lines(
+def change_entries(
     action: str,
     before: Mapping[str, Any],
     values: Mapping[str, Any],
     clamped: frozenset[str],
-) -> tuple[str, ...]:
-    """ "Denoise 0.35 → 0.55", one line a change."""
+) -> tuple[dict[str, str], ...]:
+    """The summary's ``changes`` (PHONE-CONTROL 5.5): ``{key, label, from, to, note}``, one a changed setting.
 
-    lines = []
+    ``from`` is empty for added words; ``note`` is there only when it says something.
+    """
+
+    entries = []
     for setting in SETTINGS.get(action, ()):
         if setting.key not in values:
             continue
         value = values[setting.key]
-        note = " (clamped)" if setting.key in clamped else ""
-        if setting.kind == "text":
-            lines.append(f"{setting.label}{note}: “{value}”")
-            continue
         old = before.get(setting.key)
-        if setting.kind == "seed":
-            lines.append(f"{setting.label} {_shown_seed(old)} → {value}{note}")
-            continue
-        lines.append(f"{setting.label} {_shown(old) or '-'} → {_shown(value)}{note}")
-    return tuple(lines)
+        if setting.kind == "text":
+            was, now = "", str(value)
+        elif setting.kind == "seed":
+            was, now = _shown_seed(old), str(value)
+        else:
+            was, now = _shown(old) or "-", _shown(value)
+        entry = {"key": setting.key, "label": setting.label, "from": was, "to": now}
+        if setting.key in clamped:
+            entry["note"] = "clamped"
+        entries.append(entry)
+    return tuple(entries)
+
+
+def change_line(entry: Mapping[str, str]) -> str:
+    """ "Denoise 0.35 → 0.55": the line a job records, for More info and the compare view."""
+
+    note = " (clamped)" if entry.get("note") == "clamped" else ""
+    if not entry["from"]:
+        return f"{entry['label']}{note}: “{entry['to']}”"
+    return f"{entry['label']} {entry['from']} → {entry['to']}{note}"
 
 
 # -- what the compilers are given --------------------------------------------------------------------------------------
@@ -652,7 +695,8 @@ __all__ = [
     "SettingError",
     "adjustment",
     "applied",
-    "change_lines",
+    "change_entries",
+    "change_line",
     "changed_values",
     "clean",
     "descriptors",
@@ -660,4 +704,5 @@ __all__ = [
     "listed_samplers",
     "recorded_values",
     "resolved_values",
+    "unsafe_file_tag",
 ]

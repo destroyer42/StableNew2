@@ -39,11 +39,13 @@ from src.app.review_gateway_settings import (
     SETTINGS,
     SETTINGS_VERSION,
     SettingError,
+    change_line,
     clean,
     descriptors,
     effective_values,
     listed_samplers,
     recorded_values,
+    unsafe_file_tag,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_phone_preview_host import PhonePreviewHost
@@ -329,7 +331,7 @@ def test_each_setting_reaches_the_executor_and_nothing_else_moves(
     assert {k: v for k, v in new.items() if k != key} == {k: v for k, v in old.items() if k != key}
     assert after.positive_prompt == before.positive_prompt
     assert phone_settings_block(after.extra_metadata)["phone_settings"] == {key: _NEW[key]}
-    assert len(changed.changes) == 1 and "→" in changed.changes[0]
+    assert [entry["key"] for entry in changed.changes] == [key]
 
 
 @pytest.mark.parametrize("action", ["another_model", "aspect_ratio"])
@@ -343,20 +345,24 @@ def test_words_are_added_to_the_prompt_only(tmp_path, image, action):
     assert after.negative_prompt == before.negative_prompt
     assert after.output_plan == before.output_plan
     assert list(after.input_image_paths) and after.stage_chain_labels == before.stage_chain_labels
-    assert changed.changes == ("Add to prompt: “golden hour <b>x</b>”",)
+    assert changed.changes == (
+        {"key": "prompt_extra", "label": "Add to prompt", "from": "", "to": "golden hour <b>x</b>"},
+    )
 
 
 def test_a_random_seed_asks_the_backend_for_a_new_one(tmp_path, image):
     changed = _compile(_compiler(tmp_path), "another_model", image, seed="random")
 
     assert _executor_values("another_model", changed.records[0])["seed"] == -1
-    assert changed.changes == ("Seed 1234 → random",)
+    assert [change_line(entry) for entry in changed.changes] == ["Seed 1234 → random"]
 
 
 def test_the_summary_line_reads_original_to_new(tmp_path, image):
     changed = _compile(_compiler(tmp_path), "another_model", image, denoise=0.55)
 
-    assert changed.changes == ("Denoise 0.42 → 0.55",)
+    assert changed.changes == (
+        {"key": "denoise", "label": "Denoise", "from": "0.42", "to": "0.55"},
+    )
     assert changed.lines[0].endswith("at denoise 0.55.")
 
 
@@ -369,11 +375,12 @@ def test_a_value_outside_its_bounds_is_clamped_and_says_so(tmp_path, image):
 
     assert (values["steps"], values["cfg"]) == (80, 1)
     assert values["denoise"] == 1.0
-    assert changed.changes == (
+    assert [change_line(entry) for entry in changed.changes] == [
         "Denoise 0.42 → 1 (clamped)",
         "CFG 6.5 → 1 (clamped)",
         "Steps 22 → 80 (clamped)",
-    )
+    ]
+    assert {entry["note"] for entry in changed.changes} == {"clamped"}
 
 
 def test_numbers_too_large_for_a_float_and_long_text_are_clamped():
@@ -509,6 +516,77 @@ def test_the_stage_manifest_and_more_info_carry_the_changes(tmp_path):
     assert ("Phone settings", "Denoise 0.42 → 0.55") in info_rows(info)
 
 
+# -- file tags in phone words ----------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "<lora:sub/name:0.8>",
+        "<lora:sub\\name:0.8>",
+        "<lora:..:1>",
+        "<lora:a..b:1>",
+        "<lora:/etc/passwd:1>",
+        "<lora:C:\\models\\x:1>",
+        "<lora:C:relative:1>",
+        "<embedding:../x>",
+        "<Embedding : \\\\server\\share>",
+        "<lyco:/x:1>",
+        "<hypernet:../x:1>",
+        "<lora:x\x00y:1>",
+        "<lora:x\ny:1>",
+        "soft light <lora:ok:1> <lora:../no:1>",
+        "<lora:unterminated/path",
+    ],
+)
+def test_a_file_tag_that_could_name_more_than_one_inventory_item_is_refused(words):
+    assert unsafe_file_tag(words)
+    with pytest.raises(SettingError) as refused:
+        clean("another_model", {"prompt_extra": words})
+    assert refused.value.code == "setting_invalid"
+
+
+@pytest.mark.parametrize(
+    "words",
+    [
+        "<lora:soft_skin:0.8>",
+        "<lora:soft skin v2.1:1:0.5>",
+        "<lora:a:0.8>",
+        "<embedding:easy-negative>",
+        "black and/or white, 16:9, C:\\ and .. outside a tag",
+        "(golden hour:1.2) <b>/</b>",
+    ],
+)
+def test_ordinary_tags_and_words_are_untouched(words):
+    assert not unsafe_file_tag(words)
+    assert clean("another_model", {"prompt_extra": words})[0]["prompt_extra"] == " ".join(
+        words.split()
+    )
+
+
+@pytest.mark.parametrize("action", ["prompt_tweak", "make_video", "continue_clip"])
+def test_the_other_phone_words_are_held_to_the_same_rule(tmp_path, image, action):
+    compiler = _compiler(tmp_path)
+
+    with pytest.raises(ActionRefused) as refused:
+        compiler.compile(
+            action, image, _digest(image), (1,), ActionInput(text="<lora:..\\..\\x:1> turn")
+        )
+    assert refused.value.detail == "setting_invalid"
+
+
+def test_a_gateway_without_the_feature_gets_a_detail_it_knows():
+    from src.app.review_gateway_sync import ReviewGatewaySync
+
+    older = SimpleNamespace(_gateway_features=frozenset())
+
+    for detail in ("setting_invalid", "setting_unknown"):
+        assert ReviewGatewaySync._for_gateway(older, {"detail": detail}) == {
+            "detail": "compile_failed"
+        }
+    assert ReviewGatewaySync._for_gateway(older, {"detail": "no_change"}) == {"detail": "no_change"}
+
+
 # -- the intent, the summary and the answers --------------------------------------------------------------------------
 
 
@@ -560,6 +638,9 @@ def test_the_codec_takes_settings_only_where_they_mean_something():
 def test_the_codec_refuses_misplaced_or_unbounded_settings(params, action):
     with pytest.raises(ProtocolError):
         parse_record(_raw(params, action))
+
+
+_DENOISE = {"key": "denoise", "label": "Denoise", "from": "0.42", "to": "0.55"}
 
 
 class _Phone:
@@ -627,7 +708,7 @@ def test_a_changed_setting_gives_a_new_revision_and_confirm_admits_what_was_show
     assert again.receipt["action_summary"]["revision"] == revision
     assert changed.receipt["action_summary"]["revision"] != revision
     assert "changes" not in plain.receipt["action_summary"]
-    assert changed.receipt["action_summary"]["changes"] == ["Denoise 0.42 → 0.55"]
+    assert changed.receipt["action_summary"]["changes"] == [_DENOISE]
     assert plain.receipt["settings"]["settings"][0]["default"] == 0.42
     # The defaults shown stay the image's own, not the values just asked for.
     assert changed.receipt["settings"]["settings"][0]["default"] == 0.42
@@ -670,8 +751,8 @@ def test_a_queued_request_applies_its_settings_and_waits_for_an_unloaded_sampler
     _, done = back.send(params)
     assert done.outcome == "applied", done
     assert done.receipt["action_summary"]["changes"] == [
-        "Steps 22 → 80 (clamped)",
-        "Sampler DPM++ 2M → Euler",
+        {"key": "steps", "label": "Steps", "from": "22", "to": "80", "note": "clamped"},
+        {"key": "sampler", "label": "Sampler", "from": "DPM++ 2M", "to": "Euler"},
     ]
     assert phone_settings_block(back.admitted[0].records[0].extra_metadata)["phone_settings"] == {
         "steps": 80,
@@ -780,7 +861,7 @@ def test_a_prepare_says_what_this_picture_was_made_with(tmp_path, image):
             item["key"]: item.get("default") for item in outcome.receipt["settings"]["settings"]
         }
         assert defaults["steps"] == 22
-        assert summary["changes"] == ["Denoise 0.42 → 0.55"]
+        assert summary["changes"] == [_DENOISE]
         _, confirmed = phone.confirm(prepared, summary["revision"])
         assert confirmed.outcome == "applied", confirmed
     finally:

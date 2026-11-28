@@ -143,7 +143,7 @@ def test_the_catalog_and_the_receipt_carry_the_descriptors_to_the_phone(rig) -> 
             "revision": "ab" * 32,
             "title": "Fix face",
             "lines": ["ADetailer face pass"],
-            "changes": ["Denoise 0.31 → 0.55"],
+            "changes": [{"key": "ad_denoise", "label": "Denoise", "from": "0.31", "to": "0.55"}],
             "settings_resolved": {"ad_denoise": {"value": 0.22, "source": "recorded"}},
             "job_count": 1,
             "queue_position": "next",

@@ -8,6 +8,21 @@ from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, ready, wait_for
 
 LINE = "Denoise 0.31 → 0.55"
 
+
+def denoise_change(to: str) -> dict:
+    """A summary's change entry (PHONE-CONTROL 5.5); the page writes the line from it."""
+
+    return {"key": "ad_denoise", "label": "Denoise", "from": "0.31", "to": to}
+
+
+WORDS = {
+    "key": "prompt_extra",
+    "label": "Add to prompt",
+    "from": "",
+    "to": "<b>x</b>",
+    "note": "clamped",
+}
+
 #: What the PC says a face fix may change. ``mask`` is a kind this page does not know: it must be left out.
 FIX_FACE = {
     "action": "fix_face",
@@ -38,7 +53,7 @@ FIX_FACE = {
 }
 
 
-def summary(gateway, revision: str, changes: list[str] | None = None) -> dict:
+def summary(gateway, revision: str, changes: list[dict] | None = None) -> dict:
     body = {
         "expires_at": gateway.clock.stamp(minutes=30),
         "action": "fix_face",
@@ -150,9 +165,14 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     }
     gateway.acknowledge(
         second["record_id"],
-        receipt={"action_summary": summary(gateway, "b" * 64, [LINE]), "settings": FIX_FACE},
+        receipt={
+            "action_summary": summary(gateway, "b" * 64, [denoise_change("0.55"), WORDS]),
+            "settings": FIX_FACE,
+        },
     )
     expect(phone.get_by_text(LINE)).to_be_visible()
+    expect(phone.get_by_text("Add to prompt: + <b>x</b> (clamped)")).to_be_visible()
+    assert phone.locator(".sheet b").count() == 0
 
     phone.get_by_role("button", name="Queue", exact=True).click()
     confirmed = unanswered(gateway, "confirm")
@@ -164,7 +184,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
         confirmed["record_id"],
         receipt={
             "job_ids": ["a" * 32],
-            "action_summary": summary(gateway, "b" * 64, [LINE]),
+            "action_summary": summary(gateway, "b" * 64, [denoise_change("0.55")]),
         },
     )
     expect(phone.get_by_role("heading", name="Fix face: queued")).to_be_visible()
@@ -231,7 +251,7 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
         queued["record_id"],
         receipt={
             "job_ids": ["a" * 32],
-            "action_summary": summary(gateway, "c" * 64, ["Denoise 0.31 → 0.7"]),
+            "action_summary": summary(gateway, "c" * 64, [denoise_change("0.7")]),
         },
     )
     phone.reload()
@@ -246,7 +266,10 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     )
     gateway.acknowledge(
         asked["record_id"],
-        receipt={"action_summary": summary(gateway, "d" * 64, [LINE]), "settings": FIX_FACE},
+        receipt={
+            "action_summary": summary(gateway, "d" * 64, [denoise_change("0.55")]),
+            "settings": FIX_FACE,
+        },
     )
     section = phone.locator(".sheet details.adjust")
     expect(section.locator("summary")).to_have_text("Adjust settings (3 changed)")

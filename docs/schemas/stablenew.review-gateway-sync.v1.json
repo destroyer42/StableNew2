@@ -834,12 +834,46 @@
           }
         },
         "changes": {
-          "description": "PHONE-REWORK-KNOBS: each changed setting as 'original → new'. The revision fingerprints them.",
+          "description": "PHONE-REWORK-KNOBS (PHONE-CONTROL 5.5): one entry a changed setting, shown as 'label from → to' ('label: + to' when from is empty: added words). note only when it says something. The revision fingerprints them.",
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 24,
           "items": {
-            "type": "string",
-            "maxLength": 200
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "from": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "note": {
+                "enum": [
+                  "clamped",
+                  "policy_owned",
+                  "not_applied",
+                  "from_recipe",
+                  "from_ai"
+                ]
+              }
+            }
           }
         },
         "settings_resolved": {

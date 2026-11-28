@@ -4,7 +4,7 @@ import { api } from "../../core/api.js";
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
-import { describeSettings } from "../../core/controls.js";
+import { changeLine, describeSettings } from "../../core/controls.js";
 import { QUEUE_KEY, changeList, without } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
@@ -41,7 +41,7 @@ async function cancel(recordId) {
 
 // PHONE-REWORK-KNOBS: what a waiting request changes: the PC's "original → new" once it has answered.
 function changed(entry, summary) {
-  if (summary && summary.changes) return summary.changes.join(" · ");
+  if (summary && summary.changes) return summary.changes.map(changeLine).join(" · ");
   const known = catalog();
   const adjustable = ((known && known.actions) || []).find((found) => found.action === entry.action);
   return describeSettings(adjustable, entry.settings || (entry.params && entry.params.settings));

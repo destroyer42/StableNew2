@@ -13,7 +13,7 @@ import {
   warningBlock,
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { remember, remembered, settingFields } from "../../core/controls.js";
+import { changeLine, remember, remembered, settingFields } from "../../core/controls.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { closeAfterRework, markRework } from "../../core/store.js";
@@ -122,7 +122,7 @@ function summaryView(summary) {
     ...summary.lines.map((line) => el("p", { text: line })),
     // PHONE-REWORK-KNOBS: every changed setting as "original → new".
     summary.changes ? el("p", { class: "muted", text: "Changed settings:" }) : null,
-    ...(summary.changes || []).map((line) => el("p", { class: "change", text: line })),
+    ...(summary.changes || []).map((change) => el("p", { class: "change", text: changeLine(change) })),
     el("p", { class: "muted", text: jobs }),
     ...summary.warnings.map(warningBlock),
   ];

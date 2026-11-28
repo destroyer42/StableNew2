@@ -177,6 +177,20 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
   return { node, read };
 }
 
+const NOTES = {
+  clamped: "clamped",
+  policy_owned: "set by this model",
+  not_applied: "not applied",
+  from_recipe: "from recipe",
+  from_ai: "suggested",
+};
+
+// A summary's change {key, label, from, to, note} as one line; added words have no "from".
+export function changeLine({ label, from, to, note }) {
+  const changed = from ? `${label} ${from} → ${to}` : `${label}: + ${to}`;
+  return NOTES[note] ? `${changed} (${NOTES[note]})` : changed;
+}
+
 // "Denoise 0.55 · Seed random", for a request that has no summary yet.
 export function describeSettings(descriptors, values) {
   const labels = Object.fromEntries(((descriptors && descriptors.settings) || []).map((s) => [s.key, s.label]));

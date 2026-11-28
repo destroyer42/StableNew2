@@ -183,7 +183,9 @@ DETAILS = frozenset(
 QUEUE_POSITIONS = frozenset({"next", "last"})
 MAX_SUMMARY_LINES = 8
 MAX_SUMMARY_WARNINGS = 8
-MAX_SUMMARY_CHANGES = 16
+MAX_SUMMARY_CHANGES = 24
+#: Why a change is not simply what was asked (PHONE-CONTROL 5.5).
+CHANGE_NOTES = frozenset({"clamped", "policy_owned", "not_applied", "from_recipe", "from_ai"})
 MAX_SUMMARY_JOBS = 64
 
 MAX_PAGE_RECORDS = 500
@@ -858,6 +860,18 @@ class SummaryWarning:
         return body
 
 
+def _change(entry: Mapping[str, str]) -> dict[str, str]:
+    shown = {
+        "key": entry["key"],
+        "label": scrub_text(entry["label"], 60) or entry["key"],
+        "from": scrub_text(entry["from"], 200),
+        "to": scrub_text(entry["to"], 200),
+    }
+    if entry.get("note") in CHANGE_NOTES:
+        shown["note"] = entry["note"]
+    return shown
+
+
 @dataclass(frozen=True)
 class ActionSummary:
     """The one screen the phone shows before Queue (S12). ``revision`` fingerprints what it shows and what runs."""
@@ -870,8 +884,8 @@ class ActionSummary:
     queue_position: str
     warnings: tuple[SummaryWarning, ...]
     expires_at: datetime
-    #: PHONE-REWORK-KNOBS: "Denoise 0.35 → 0.55", one line a changed setting.
-    changes: tuple[str, ...] = ()
+    #: PHONE-REWORK-KNOBS: ``{key, label, from, to, note}`` a changed setting (PHONE-CONTROL 5.5).
+    changes: tuple[Mapping[str, str], ...] = ()
     #: ``{key: {value, source}}``: what the source picture was made with (PHONE-CONTROL 5.5).
     resolved: Mapping[str, Any] | None = None
 
@@ -894,7 +908,11 @@ class ActionSummary:
             "expires_at": utc_text(self.expires_at),
         }
         if self.changes:
-            body["changes"] = [scrub_text(line, 200) for line in self.changes[:MAX_SUMMARY_CHANGES]]
+            body["changes"] = [
+                _change(entry)
+                for entry in self.changes[:MAX_SUMMARY_CHANGES]
+                if SETTING_KEY.fullmatch(entry["key"])
+            ]
         if self.resolved:
             # A sampler name comes from the picture's metadata, so it is reduced like every text.
             body["settings_resolved"] = {

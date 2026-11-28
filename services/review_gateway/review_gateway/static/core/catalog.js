@@ -44,7 +44,7 @@ const DETAILS = {
   no_change: "that is what the image already has",
   prompt_required: "there are no words to use for the prompt",
   setting_unknown: "StableNew on the PC does not know one of these settings",
-  setting_invalid: "one of the settings has a value it cannot use",
+  setting_invalid: "a setting, or a LoRA or embedding tag in the words, cannot be used",
   size_unsupported: "the new canvas would be too large",
   video_unavailable: "the PC has no approved Make Video workflow",
   app_busy: "StableNew was busy; try again",

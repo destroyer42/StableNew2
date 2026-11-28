@@ -794,13 +794,19 @@ PC's ledger.
 
 **On the PC.** An unknown key refuses `setting_unknown`; a wrong type, a seed that is not `keep`, `random` or an
 integer, or a sampler outside the live list refuses `setting_invalid`. A value outside its bounds is moved to the bound
-and marked "(clamped)". Text loses its control characters, is cut at 400 characters and is only ever prompt text. The
+and noted `clamped`. Text loses its control characters, is cut at 400 characters and is only ever prompt text. The
 PC compiles the action as today, then, only for values that differ, compiles it again with them as overrides of the
 Reprocess, ADetailer or outpaint compile, and checks that the job runs with each. With nothing changed the job is the
 one it always was. A waiting request that names a sampler is left unanswered until the sampler list is loaded.
 
-**Summary and provenance.** `action_summary.changes` lists "Denoise 0.35 → 0.55", and the revision fingerprints the
-values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
+**File tags in phone words.** Added words, and the tweak, motion and continuation words, may not hold a
+`<lora:…>`, `<lyco:…>`, `<embedding:…>` or `<hypernet:…>` tag containing `/`, `\`, `..`, a drive letter or a control
+character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name (checked
+2026-11-28), so no separator is needed.
+
+**Summary and provenance.** `action_summary.changes` lists up to 24 `{key, label, from, to, note}`, shown as
+"Denoise 0.35 → 0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`), and the revision fingerprints
+the values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
 keeps them, each stage manifest repeats them, and More info and the compare view show the change line
 (`info.phone_settings`).
 
