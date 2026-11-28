@@ -24,6 +24,7 @@ from src.video.history_media_projection import (
     latest_history_video_bundle,
 )
 from src.video.recent_video_outputs import video_bundle_from_result
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def _entry(result: Any = None, snapshot: Any = None, job_id: str = "job") -> SimpleNamespace:
@@ -345,7 +346,7 @@ def test_latest_video_has_no_match_for_video_paths_only_or_empty_input() -> None
 
 
 def _controller(*entries: Any) -> tuple[AppController, Mock]:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = object()
     controller.presentation_actions = Mock(spec=PresentationActions)
     controller._append_log = Mock()

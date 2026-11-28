@@ -58,10 +58,6 @@ class DummyAppController(AppController):
             self,
         )
 
-    # Override inherited handlers to ensure on_add_job_to_queue_v2 falls through to _start_run_v2
-    on_add_job_to_queue = None
-    on_add_to_queue = None
-
 
 def assert_last_run_config(
     controller: DummyAppController, expected_mode: str, expected_source: str

@@ -18,6 +18,7 @@ from src.controller.core_pipeline_controller import CorePipelineController
 from src.services import watchdog_system_v2
 from src.services.diagnostics_service_v2 import DiagnosticsServiceV2
 from src.services.watchdog_system_v2 import SystemWatchdogV2
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def test_ui_stall_threshold_is_realistic():
@@ -48,7 +49,7 @@ def test_progress_reporting_updates_runner_activity_not_ui_heartbeat():
 
 
 def test_app_controller_runner_activity_updates_timestamp():
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.last_runner_activity_ts = 0.0
 
     AppController.notify_runner_activity(controller)
@@ -57,7 +58,7 @@ def test_app_controller_runner_activity_updates_timestamp():
 
 
 def test_app_controller_has_running_jobs_reads_job_service_queue():
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
 
     class _Job:
         def __init__(self, status):

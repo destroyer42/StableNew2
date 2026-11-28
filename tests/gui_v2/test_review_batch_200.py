@@ -12,7 +12,6 @@ import pytest
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
@@ -36,6 +35,7 @@ from src.utils.image_metadata import (
     write_image_metadata,
 )
 from tests.controller.test_background_task_coordinator_v2 import _ThreadRegistryStub
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.njr_factory import make_pipeline_njr
 
 
@@ -45,7 +45,7 @@ def workflow(tk_root, tmp_path, monkeypatch):
     service = JobService(JobQueue(repository=repository))
     assert not service.auto_run_enabled
     monkeypatch.setattr(service.runner, "start", lambda: pytest.fail("Runtime start prohibited"))
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.job_service = service
     controller._append_log = lambda _: None
     controller._background_tasks = BackgroundTaskCoordinator(run_inline=True)

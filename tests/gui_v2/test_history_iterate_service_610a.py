@@ -12,7 +12,6 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from src.controller.app_controller import AppController
 from src.controller.job_service import JobService
 from src.controller.review_batch_service import prepare_review_batch
 from src.gui.app_state_v2 import AppStateV2, PackJobEntry
@@ -22,6 +21,7 @@ from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.utils.image_metadata import build_contract_kv, write_image_metadata
 from tests.gui_v2.test_history_iterate_model_610a import _entry, _result
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.pipeline.test_history_variation_compiler_610a import _source
 
 JOB_ID = "parent-job"
@@ -51,7 +51,7 @@ class Env:
         monkeypatch.setattr(
             self.service.runner, "start", lambda: pytest.fail("runtime start prohibited")
         )
-        self.app = object.__new__(AppController)
+        self.app = make_test_app_controller()
         self.app.job_service = self.service
         self.app._append_log = lambda _: None
         self.app._build_reprocess_config = lambda _: {

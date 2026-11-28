@@ -7,10 +7,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.stage_cards_v2.advanced_txt2img_stage_card_v2 import AdvancedTxt2ImgStageCardV2
 from src.utils.prompt_packs import PromptPackInfo
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 SAVED = {"txt2img": {"seed": -1, "subseed": 44, "subseed_strength": 0.75}}
 
@@ -42,7 +42,7 @@ class SeedCard:
 
 
 def make_app(card, *, override=True, manager=None, app_state=None):
-    app = AppController.__new__(AppController)
+    app = make_test_app_controller()
     app.main_window = None
     app.app_state = app_state if app_state is not None else AppStateV2()
     app.state = SimpleNamespace(current_config=app.app_state.current_config)

@@ -18,7 +18,6 @@ class FakeStageCardsPanel:
         self.loaded: list[dict[str, Any]] = []
         self.enabled_calls: list[tuple[str, bool]] = []
         self.collect_calls = 0
-        self.resource_updates: list[dict[str, Any]] = []
 
     def load_adetailer_config(self, config: dict[str, Any]) -> None:
         self.loaded.append(dict(config or {}))
@@ -35,9 +34,6 @@ class FakeStageCardsPanel:
             listener(self.collect_adetailer_config())
         except Exception:
             pass
-
-    def apply_resource_update(self, resources: dict[str, Any]) -> None:
-        self.resource_updates.append(dict(resources or {}))
 
 
 class FakeSidebarPanel:
@@ -94,27 +90,3 @@ def test_config_load_updates_panel_and_sidebar_state() -> None:
     assert sidebar.calls == [("adetailer", True)]
     assert controller.app_state.adetailer_enabled
     assert controller.app_state.adetailer_config["adetailer_model"] == "face-name"
-
-
-def test_resource_refresh_forwards_resources_to_stage_panel() -> None:
-    panel = FakeStageCardsPanel()
-    controller = _build_controller(panel=panel)
-    resources = {
-        "models": ["m1"],
-        "vaes": ["v1"],
-        "samplers": ["s1"],
-        "schedulers": ["sched1"],
-    }
-    controller.state.resources = resources
-    controller.app_state.resources = dict(resources)
-
-    controller._update_gui_dropdowns()
-
-    assert panel.resource_updates
-    update = panel.resource_updates[-1]
-    assert update["models"] == resources["models"]
-    assert update["vaes"] == resources["vaes"]
-    assert update["samplers"] == resources["samplers"]
-    assert update["schedulers"] == resources["schedulers"]
-    assert update.get("adetailer_models")
-    assert "upscalers" in update

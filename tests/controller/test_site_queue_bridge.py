@@ -12,12 +12,12 @@ import pytest
 from src.app import site_queue_bridge
 from src.app.site_desktop_approval import DesktopPreference
 from src.app.site_queue_bridge import SITE_ORIGIN, SiteSession, make_handler
-from src.controller.app_controller import AppController
 from src.controller.job_service import JobService
 from src.gui.site_connection_dialog import PreviewQueueConnection
 from src.pipeline.job_models_v2 import WorkloadKind
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.job_helpers import make_test_njr
 
 PORT = 49381
@@ -70,7 +70,7 @@ def native_connection(confirm=lambda _count: True, *, approval_store=None):
         committed.update(job.job_id for job in records)
         return len(records)
 
-    app = object.__new__(AppController)
+    app = make_test_app_controller()
     app.app_state = SimpleNamespace(
         snapshot_accepted_preview=lambda: native_state.witness,
         preview_jobs=list(jobs),

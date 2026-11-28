@@ -12,7 +12,7 @@ Facts pinned:
 * Pause persists as the repository setting ``queue_paused`` whichever object pauses: ``JobQueue.pause`` writes it, so
   both ``JobService.pause`` and ``JobExecutionController.set_queue_paused`` survive a restart.
 * ``JobService.pause`` does not update ``JobExecutionController``'s own cached ``is_queue_paused`` flag; the
-  ``PipelineController`` pause handlers update both, ``AppController.on_pause_queue`` updates only the service.
+  ``PipelineController`` pause handlers update both (``AppController.on_pause_queue_v2`` forwards to them).
 * Restart: ``JobExecutionController`` restores ``auto_run_enabled`` from settings (default ``True`` when absent) and
   ``is_queue_paused`` from the queue; it flags a deferred autostart only for restored QUEUED jobs with auto-run on and
   the queue not paused. A fresh ``JobService`` starts with auto-run off until ``AppController`` copies the controller's

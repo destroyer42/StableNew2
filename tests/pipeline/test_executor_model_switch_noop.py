@@ -67,7 +67,6 @@ def test_model_switch_is_skipped_when_the_model_matches() -> None:
     pipeline = Pipeline(client=client, structured_logger=_NoOpStructuredLogger())
 
     pipeline._current_model = None
-    pipeline._model_discovery_attempted = False
 
     _execute_after_model_gate(pipeline, "juggernautXL_ragnarokBy.safetensors")
 
@@ -81,7 +80,6 @@ def test_model_switch_fails_when_safemode_blocks_required_change() -> None:
     pipeline = Pipeline(client=client, structured_logger=_NoOpStructuredLogger())
 
     pipeline._current_model = None
-    pipeline._model_discovery_attempted = False
 
     with pytest.raises(ModelSynchronizationError, match="options writes are disabled") as exc_info:
         _execute_after_model_gate(pipeline, "juggernautXL_ragnarokBy.safetensors")
@@ -99,7 +97,6 @@ def test_model_switch_noop_with_hash_and_extension_equivalence() -> None:
     pipeline = Pipeline(client=client, structured_logger=_NoOpStructuredLogger())
 
     pipeline._current_model = None
-    pipeline._model_discovery_attempted = False
 
     _execute_after_model_gate(pipeline, "model")
 

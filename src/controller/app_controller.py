@@ -8,7 +8,6 @@ Use PipelineController + NJR path for all new code. Do not add pipeline_config-b
 execution logic. All queue/runner execution must use NormalizedJobRecord (NJR) + PromptPack.
 
 It provides:
-- Lifecycle state management (IDLE, RUNNING, STOPPING, ERROR).
 - Methods for GUI callbacks (run/stop/preview/etc.).
 - A CancelToken + worker-thread stub for future pipeline integration.
 - A 'threaded' mode for real runs and a synchronous mode for tests.
@@ -34,7 +33,7 @@ from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from enum import Enum, auto
+from enum import Enum
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -193,13 +192,6 @@ _QUEUE_PROJECTION_TIMING_WARN_MS = 1000.0
 _INITIAL_RESOURCE_PROBE_GRACE_SEC = 30.0
 
 
-class LifecycleState(Enum):
-    IDLE = auto()
-    RUNNING = auto()
-    STOPPING = auto()
-    ERROR = auto()
-
-
 class RunMode(str, Enum):
     QUEUE = "queue"
 
@@ -253,31 +245,8 @@ class RunConfig:
     # matrix_config, adetailer_config, video_config, etc.
 
 
-@dataclass(frozen=True)
-class DeprecatedPipelineConfigSnapshot:
-    """Deprecated config snapshot retained only for non-runtime helpers/tests."""
-
-    prompt: str
-    negative_prompt: str
-    model: str
-    sampler: str
-    width: int
-    height: int
-    steps: int
-    cfg_scale: float
-    pack_name: str | None = None
-    preset_name: str | None = None
-    lora_settings: dict[str, Any] | None = None
-    metadata: dict[str, Any] | None = None
-    refiner_enabled: bool = False
-    refiner_model_name: str = ""
-    refiner_switch_at: float = 0.8
-    hires_fix: dict[str, Any] | None = None
-
-
 @dataclass
 class AppState:
-    lifecycle: LifecycleState = LifecycleState.IDLE
     last_error: str | None = None
     current_config: RunConfig = field(default_factory=RunConfig)
     resources: dict[str, list[Any]] = field(
@@ -300,7 +269,6 @@ class CancelToken:
     def __init__(self) -> None:
         self._cancelled = False
         self._lock = threading.Lock()
-        self._needs_stop_to_finish = False
 
     def cancel(self) -> None:
         with self._lock:
@@ -309,19 +277,6 @@ class CancelToken:
     def is_cancelled(self) -> bool:
         with self._lock:
             return self._cancelled
-
-    def require_stop_to_finish(self) -> None:
-        """Signal that caller expects an explicit stop before finishing."""
-        with self._lock:
-            self._needs_stop_to_finish = True
-
-    def clear_stop_requirement(self) -> None:
-        with self._lock:
-            self._needs_stop_to_finish = False
-
-    def needs_stop_to_finish(self) -> bool:
-        with self._lock:
-            return self._needs_stop_to_finish
 
 
 class AppController:
@@ -466,7 +421,6 @@ class AppController:
         self.threaded = threaded
         self._config_manager = config_manager or ConfigManager()
         bind_preview_invalidation(self._config_manager, lambda: self.app_state)
-        self._dropdown_loader: Any = None
         self._warned_missing_pipeline_apply = False
         self._last_executor_config: dict[str, Any] | None = None
         self._last_run_snapshot: dict[str, Any] | None = None
@@ -3179,10 +3133,6 @@ class AppController:
         """
         Called when the user presses RUN.
         """
-        if self.state.lifecycle == LifecycleState.RUNNING:
-            self._append_log("[controller] Run requested, but pipeline is already running.")
-            return
-
         self._append_log("[controller] Run clicked - gathering config.")
         is_valid, message = self._validate_pipeline_config()
         self._set_validation_feedback(is_valid, message)
@@ -3194,9 +3144,6 @@ class AppController:
 
     def start_run(self) -> Any:
         """Legacy-friendly entrypoint used by older harnesses."""
-        if self.state.lifecycle == LifecycleState.RUNNING:
-            self._append_log("[controller] start_run requested while already running.")
-            return None
         self._append_log("[controller] start_run normalizing to queue-backed start_run_v2.")
         return self.start_run_v2()
 
@@ -3389,7 +3336,6 @@ class AppController:
     def _cancel_active_jobs(self, _reason: str) -> bool:
         if self._cancel_token is not None:
             self._cancel_token.cancel()
-            self._cancel_token.clear_stop_requirement()
         if self.job_service is not None:
             self.job_service.cancel_current()
         return True
@@ -3524,38 +3470,6 @@ class AppController:
         self._append_log(f"[controller] Edit Pack -> {pack.path}")
 
     # ------------------------------------------------------------------
-    # Prompt selection helpers (bridge until Pipeline tab refactor)
-    # ------------------------------------------------------------------
-
-    def _get_active_prompt_text(self) -> str:
-        """
-        Get prompt from Pipeline tab's prompt_text widget first, then fall back to PromptWorkspaceState.
-
-        PR-D: Updated to check pipeline_panel.prompt_text for "Add to Job" functionality.
-        """
-        # First try pipeline panel prompt text widget
-        try:
-            pipeline_panel = getattr(self.main_window, "pipeline_panel", None)
-            if pipeline_panel is not None and hasattr(pipeline_panel, "get_prompt"):
-                prompt_text = pipeline_panel.get_prompt()
-                if prompt_text and prompt_text.strip():
-                    return prompt_text
-        except Exception:
-            pass
-
-        # Fall back to PromptWorkspaceState (Prompt tab)
-        try:
-            ws = getattr(self.main_window, "prompt_workspace_state", None)
-            if ws is not None:
-                prompt_text = ws.get_current_prompt_text()
-                if prompt_text and prompt_text.strip():
-                    return prompt_text
-        except Exception:
-            pass
-
-        return ""
-
-    # ------------------------------------------------------------------
     # Config state helpers
     # ------------------------------------------------------------------
 
@@ -3634,81 +3548,6 @@ class AppController:
                 self._get_sidebar_panel(), getattr(self, "_config_manager", None), self._append_log
             )
         return dict(self._global_prompt_policy)
-
-    def _build_pipeline_config(self) -> DeprecatedPipelineConfigSnapshot:
-        """DEPRECATED (PR-CORE1-12): Internal pipeline_config builder.
-
-        NOTE: Retained only for deprecated config/profile helpers and tests.
-        Controller execution no longer routes through this shape.
-        """
-        if (not getattr(self, "packs", None)) and getattr(self, "_packs_dir", None):
-            try:
-                self.packs = discover_packs(self._packs_dir)
-            except Exception:
-                self.packs = []
-        if getattr(self, "_selected_pack_index", None) is None and getattr(self, "packs", None):
-            try:
-                self._selected_pack_index = 0
-            except Exception:
-                self._selected_pack_index = None
-        current = self.get_current_config()
-        pack = self._get_selected_pack()
-        if pack is None and getattr(self, "packs", None):
-            try:
-                pack = self.packs[0]
-            except Exception:
-                pack = None
-        prompt = (
-            self._get_active_prompt_text()
-            or self._resolve_prompt_from_pack(pack)
-            or current.get("prompt", "")
-        )
-        if not prompt:
-            prompt = (pack.name if pack else current.get("preset_name")) or "StableNew GUI Run"
-
-        metadata: dict[str, Any] = {}
-        if self.app_state:
-            metadata["adetailer_enabled"] = bool(self.app_state.adetailer_enabled)
-            metadata["adetailer"] = dict(self.app_state.adetailer_config or {})
-
-        return DeprecatedPipelineConfigSnapshot(
-            prompt=prompt,
-            negative_prompt=str(current.get("negative_prompt", "")),
-            model=str(current["model"]),
-            sampler=str(current["sampler"]),
-            width=int(current["width"]),
-            height=int(current["height"]),
-            steps=int(current["steps"]),
-            cfg_scale=float(current["cfg_scale"]),
-            pack_name=pack.name if pack else None,
-            preset_name=self.state.current_config.preset_name or None,
-            lora_settings=self._lora_settings_payload(),
-            metadata=metadata,
-            refiner_enabled=bool(current.get("refiner_enabled")),
-            refiner_model_name=str(current.get("refiner_model_name") or ""),
-            refiner_switch_at=float(current.get("refiner_switch_at") or 0.8),
-            hires_fix={
-                "enabled": bool(current.get("hires_enabled")),
-                "upscaler_name": str(current.get("hires_upscaler_name") or "Latent"),
-                "upscale_factor": float(current.get("hires_upscale_factor") or 2.0),
-                "steps": current.get("hires_steps"),
-                "denoise": float(current.get("hires_denoise") or 0.3),
-                "use_base_model": bool(current.get("hires_use_base_model_for_hires")),
-            },
-        )
-
-    def _resolve_prompt_from_pack(self, pack: PromptPackInfo | None) -> str:
-        if not pack:
-            return ""
-        try:
-            prompts = read_prompt_pack(pack.path)
-        except Exception as exc:  # noqa: BLE001
-            self._append_log(f"[controller] Failed to read pack {pack.name}: {exc}")
-            return ""
-        if not prompts:
-            return ""
-        first = prompts[0]
-        return str(first.get("positive") or "")
 
     # ------------------------------------------------------------------
     # Config Changes (model, sampler, resolution, randomization, matrix)
@@ -3854,25 +3693,6 @@ class AppController:
 
     def _normalize_resource_map(self, payload: dict[str, Any]) -> dict[str, list[Any]]:
         return normalize_resource_map(payload)
-
-    def _update_gui_dropdowns(self) -> None:
-        pipeline_tab = getattr(self.main_window, "pipeline_tab", None)
-        if pipeline_tab is None:
-            return
-        if self._dropdown_loader is None:
-            from src.gui.dropdown_loader_v2 import DropdownLoader
-
-            self._dropdown_loader = DropdownLoader(self._config_manager)
-        dropdowns = self._dropdown_loader.load_dropdowns(self, self.app_state)
-        self._dropdown_loader.apply_to_gui(pipeline_tab, dropdowns)
-
-        # Also refresh the sidebar's base-generation panel
-        sidebar = self._get_sidebar_panel()
-        if sidebar and hasattr(sidebar, "refresh_base_generation_from_webui"):
-            try:
-                sidebar.refresh_base_generation_from_webui()
-            except Exception:
-                pass
 
     def _get_stage_cards_panel(self) -> Any:
         pipeline_tab = getattr(getattr(self, "main_window", None), "pipeline_tab", None)
@@ -4020,43 +3840,6 @@ class AppController:
             fallback_current_config=getattr(self.state, "current_config", None),
             prompt_optimizer_config=prompt_optimizer_config,
         )
-
-    def _lora_settings_payload(self) -> dict[str, dict[str, Any]] | None:
-        if not self.app_state:
-            return None
-        payload = {}
-        for config in self.app_state.lora_strengths:
-            if config.name:
-                payload[config.name] = config.to_dict()
-        return payload or None
-
-    def _build_job_from_draft(self) -> Job | None:
-        if not self.app_state:
-            self._append_log("[controller] Cannot build job - AppState missing.")
-            return None
-        if not self.app_state.job_draft.packs:
-            self._append_log("[controller] Job draft is empty, skipping queue action.")
-            return None
-        job = Job(
-            job_id=str(uuid.uuid4()),
-            payload=self._job_payload_from_draft(),
-            lora_settings=self._lora_settings_payload(),
-        )
-        return job
-
-    def _job_payload_from_draft(self) -> dict[str, Any]:
-        if not self.app_state:
-            return {}
-        packs = [
-            {
-                "pack_id": entry.pack_id,
-                "pack_name": entry.pack_name,
-                "config_snapshot": entry.config_snapshot,
-            }
-            for entry in self.app_state.job_draft.packs
-        ]
-        payload = {"packs": packs, "run_config": self._run_config_with_lora()}
-        return payload
 
     def get_lora_runtime_settings(self) -> list[dict[str, Any]]:
         if not self.app_state:
@@ -4317,31 +4100,6 @@ class AppController:
             on_complete=lambda *_: self._clear_active_operation("_refresh_preview_from_state_async()"),
         )
 
-    def on_add_job_to_queue(self) -> None:
-        """Enqueue the current job draft."""
-        job = self._build_job_from_draft()
-        if job is None:
-            return
-        if not self.job_service:
-            return
-        self.job_service.enqueue(job)
-        payload = job.payload if isinstance(job.payload, dict) else {}
-        packs = payload.get("packs", [])
-        pack_count = len(packs) if isinstance(packs, list) else 0
-        self._append_log(f"[controller] Enqueued job {job.job_id} with {pack_count} pack(s)")
-
-    def on_run_job_now(self) -> None:
-        """Enqueue and execute the next queued job via JobService."""
-        self.on_run_queue_now_clicked()
-
-    def on_run_queue_now_clicked(self) -> None:
-        """Delegate to JobService to execute the next queued job."""
-        job = self._build_job_from_draft()
-        if job is None or not self.job_service:
-            return
-        self.job_service.run_now(job)
-        self._append_log(f"[controller] Running job {job.job_id} immediately")
-
     def on_clear_job_draft(self) -> None:
         """Clear the current job draft entries."""
         if not self.app_state:
@@ -4349,20 +4107,6 @@ class AppController:
         self.app_state.clear_job_draft()
         self.generation_profiles.clear_draft_record()
         self._append_log("[controller] Job draft cleared")
-
-    def on_pause_queue(self) -> None:
-        """Pause queue execution."""
-        if not self.job_service:
-            return
-        self.job_service.pause()
-        self._append_log("[controller] Queue paused")
-
-    def on_resume_queue(self) -> None:
-        """Resume queue execution."""
-        if not self.job_service:
-            return
-        self.job_service.resume()
-        self._append_log("[controller] Queue resumed")
 
     def on_cancel_current_job(self) -> None:
         """Cancel the currently running job."""

@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.svd_controller import SVDController
 from src.pipeline.job_models_v2 import NormalizedJobRecord, StageConfig, WorkloadKind
@@ -20,6 +19,7 @@ from src.video.video_backend_types import (
     VideoExecutionRequest,
     VideoExecutionResult,
 )
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.njr_factory import make_pipeline_njr
 
 pytestmark = pytest.mark.usefixtures("isolated_cwd")
@@ -65,7 +65,7 @@ def test_gp6_svd_native_path_creates_video_artifact(tmp_path: Path, monkeypatch)
     manifest_path.write_text("{}", encoding="utf-8")
 
     job_service = _RecordingJobService()
-    app_controller = AppController.__new__(AppController)
+    app_controller = make_test_app_controller()
     # output_dir is a read-only property over the saved setting (CODE-HEALTH fix d); give it that setting.
     app_controller._config_manager = SimpleNamespace(
         get_setting=lambda key, default=None: str(output_dir) if key == "output_dir" else default

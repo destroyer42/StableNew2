@@ -4,14 +4,7 @@ from types import MethodType, SimpleNamespace
 from typing import Any
 
 from src.controller.app_controller import AppController
-
-
-class DummyAddToQueueHandler:
-    def __init__(self) -> None:
-        self.calls = 0
-
-    def on_add_job_to_queue(self) -> None:
-        self.calls += 1
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def _build_controller(**kwargs: Any) -> AppController:
@@ -27,7 +20,7 @@ def _build_controller(**kwargs: Any) -> AppController:
         def set_preview_jobs(self, jobs) -> None:
             self.preview_jobs = list(jobs or [])
 
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.pipeline_controller = kwargs.get("pipeline_controller")
     controller.app_state = _AppState()
     controller._last_run_config = {}
@@ -55,19 +48,13 @@ def _build_controller(**kwargs: Any) -> AppController:
 
 def test_on_add_job_to_queue_v2_noops_when_pipeline_controller_missing():
     controller = _build_controller(pipeline_controller=None)
-    handler = DummyAddToQueueHandler()
-    controller.on_add_job_to_queue = handler.on_add_job_to_queue  # type: ignore[attr-defined]
+    messages: list[str] = []
+    controller._append_log = messages.append
 
-    controller.on_add_job_to_queue_v2()
-
-    assert handler.calls == 0
-
-
-def test_on_add_job_to_queue_v2_noop_without_handler():
-    controller = _build_controller(pipeline_controller=None)
-
-    # No pipeline controller and no legacy handler: the call is a clean no-op.
     assert controller.on_add_job_to_queue_v2() is None
+
+    assert any("pipeline_controller missing" in message for message in messages)
+    assert controller._queue_submit_in_progress is False
 
 
 def test_on_add_job_to_queue_v2_prefers_pipeline_controller():
@@ -89,16 +76,23 @@ def test_on_add_job_to_queue_v2_prefers_pipeline_controller():
 
 def test_on_add_job_to_queue_v2_does_not_fall_back_when_preview_jobs_missing():
     class DummyPipelineCtrl:
+        def __init__(self) -> None:
+            self.drafts = 0
+
         def enqueue_draft_jobs(self, **kwargs: Any) -> int:
+            self.drafts += 1
             return 0
 
-    handler = DummyAddToQueueHandler()
-    controller = _build_controller(pipeline_controller=DummyPipelineCtrl())
-    controller.on_add_job_to_queue = handler.on_add_job_to_queue  # type: ignore[attr-defined]
+    pipeline_ctrl = DummyPipelineCtrl()
+    controller = _build_controller(pipeline_controller=pipeline_ctrl)
+    messages: list[str] = []
+    controller._append_log = messages.append
 
     controller.on_add_job_to_queue_v2()
 
-    assert handler.calls == 0
+    assert pipeline_ctrl.drafts == 1
+    assert not any("Submitted" in message for message in messages)
+    assert controller._queue_submit_in_progress is False
 
 
 def test_on_add_job_to_queue_v2_submits_preview_jobs_in_background_and_clears_preview():

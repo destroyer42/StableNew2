@@ -1,4 +1,7 @@
-"""Enforce StableNew's top-level controller physical-line ratchet."""
+"""Enforce StableNew's physical-line ratchet on top-level controllers and other named large modules.
+
+``ceilings`` names top-level controllers and ``module_ceilings`` names any other source file; both may only shrink.
+"""
 
 from __future__ import annotations
 
@@ -31,7 +34,19 @@ def _line_count(path: Path) -> int:
     return len(path.read_text(encoding="utf-8").splitlines())
 
 
-def _load_baseline(path: Path) -> tuple[int, dict[str, int]]:
+def _ceiling_map(raw: Any, name: str) -> dict[str, int]:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{name} must be an object")
+    ceilings: dict[str, int] = {}
+    for raw_path, raw_ceiling in raw.items():
+        path_key = str(raw_path).replace("\\", "/")
+        if not isinstance(raw_ceiling, int) or raw_ceiling < 1:
+            raise ValueError(f"ceiling for {path_key} must be a positive integer")
+        ceilings[path_key] = raw_ceiling
+    return ceilings
+
+
+def _load_baseline(path: Path) -> tuple[int, dict[str, int], dict[str, int]]:
     payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     if payload.get("schema_version") != 1:
         raise ValueError("unsupported controller baseline schema")
@@ -39,21 +54,18 @@ def _load_baseline(path: Path) -> tuple[int, dict[str, int]]:
         raise ValueError("controller baseline metric must be physical_lines")
 
     new_limit = payload.get("new_controller_limit")
-    raw_ceilings = payload.get("ceilings")
     if not isinstance(new_limit, int) or new_limit < 1:
         raise ValueError("new_controller_limit must be a positive integer")
-    if not isinstance(raw_ceilings, dict):
-        raise ValueError("controller ceilings must be an object")
 
-    ceilings: dict[str, int] = {}
-    for raw_path, raw_ceiling in raw_ceilings.items():
-        path_key = str(raw_path).replace("\\", "/")
-        if not isinstance(raw_ceiling, int) or raw_ceiling < 1:
-            raise ValueError(f"ceiling for {path_key} must be a positive integer")
+    ceilings = _ceiling_map(payload.get("ceilings"), "controller ceilings")
+    for path_key in ceilings:
         if Path(path_key).parent.as_posix() != CONTROLLER_DIR.as_posix():
             raise ValueError(f"ceiling is not a top-level controller: {path_key}")
-        ceilings[path_key] = raw_ceiling
-    return new_limit, ceilings
+    module_ceilings = _ceiling_map(payload.get("module_ceilings", {}), "module ceilings")
+    for path_key in module_ceilings:
+        if Path(path_key).parent.as_posix() == CONTROLLER_DIR.as_posix():
+            raise ValueError(f"a top-level controller belongs in ceilings: {path_key}")
+    return new_limit, ceilings, module_ceilings
 
 
 def inspect_controller_surfaces(
@@ -66,17 +78,17 @@ def inspect_controller_surfaces(
     baseline_file = (
         Path(baseline_path).resolve() if baseline_path is not None else repo_root / DEFAULT_BASELINE
     )
-    new_limit, ceilings = _load_baseline(baseline_file)
+    new_limit, ceilings, module_ceilings = _load_baseline(baseline_file)
     issues: list[ControllerSurfaceIssue] = []
 
-    for relative_path, ceiling in sorted(ceilings.items()):
+    for relative_path, ceiling in sorted({**ceilings, **module_ceilings}.items()):
         source_path = repo_root / relative_path
         if not source_path.is_file():
             issues.append(
                 ControllerSurfaceIssue(
                     "RATCHET_TARGET_MISSING",
                     relative_path,
-                    "remove or revise the checked-in ceiling with the controller change",
+                    "remove or revise the checked-in ceiling with the source change",
                 )
             )
             continue
@@ -84,7 +96,7 @@ def inspect_controller_surfaces(
         if actual > ceiling:
             issues.append(
                 ControllerSurfaceIssue(
-                    "CONTROLLER_GROWTH",
+                    "CONTROLLER_GROWTH" if relative_path in ceilings else "MODULE_GROWTH",
                     relative_path,
                     f"physical lines grew from ceiling {ceiling} to {actual}",
                 )
@@ -129,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if args.baseline
             else Path(args.root).resolve() / DEFAULT_BASELINE
         )
-        new_limit, ceilings = _load_baseline(baseline_path)
+        new_limit, ceilings, module_ceilings = _load_baseline(baseline_path)
     except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
         print(f"Controller surface ratchet failed: {exc}", file=sys.stderr)
         return 2
@@ -142,7 +154,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(
         "Controller surface ratchet OK "
-        f"({len(ceilings)} ratcheted; new-controller limit {new_limit} physical lines)"
+        f"({len(ceilings)} controllers and {len(module_ceilings)} other modules ratcheted; "
+        f"new-controller limit {new_limit} physical lines)"
     )
     return 0
 

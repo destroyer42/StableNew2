@@ -2,8 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from src.controller.app_controller import AppController
-from src.gui.app_state_v2 import AppStateV2
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class _FakeTracePanel:
@@ -19,8 +18,9 @@ class _FakeTracePanel:
 
 
 def test_append_log_schedules_trace_refresh_without_forcing_refresh() -> None:
-    controller = AppController.__new__(AppController)
-    controller.app_state = AppStateV2()
+    controller = (
+        make_test_app_controller()
+    )  # its log projection is bound to the app_state it was built with
     trace_panel = _FakeTracePanel()
     controller.main_window = SimpleNamespace(
         log_trace_panel_v2=trace_panel,

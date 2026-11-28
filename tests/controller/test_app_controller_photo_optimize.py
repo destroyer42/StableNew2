@@ -9,6 +9,7 @@ from PIL import Image
 from src.controller.app_controller import AppController
 from src.photo_optimize.store import PhotoOptimizeStore
 from src.queue.job_model import JobStatus
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def _write_image(path: Path, color: tuple[int, int, int] = (30, 60, 90)) -> None:
@@ -17,8 +18,7 @@ def _write_image(path: Path, color: tuple[int, int, int] = (30, 60, 90)) -> None
 
 
 def _build_controller() -> AppController:
-    with patch("src.controller.app_controller.AppController.__init__", return_value=None):
-        controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     enqueue_calls: list[tuple[list[object], object]] = []
 
     def _submit_njrs(njrs, policy):
@@ -33,6 +33,8 @@ def _build_controller() -> AppController:
     controller._api_client = Mock()
     controller.cancel_token = None
     controller.main_window = None
+    # no stage toggles: Photo Optimize defaults come from the stage configs alone
+    controller.app_state = None
     controller._ui_dispatch = lambda callback: callback()
     controller._collect_current_stage_configs = Mock(
         return_value={

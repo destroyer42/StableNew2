@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import inspect
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import pytest
 from PIL import Image
 
 import src.controller.reprocess_admission as admission_module
-from src.controller.app_controller import AppController
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
 from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.review.workflow_adapter import ReviewWorkflowAdapter
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.job_service_di_test_helpers import make_stubbed_job_service_with_queue
 
 ZIMAGE = ZP.transformer.filename
@@ -23,8 +23,7 @@ FALLBACK = {"steps": 20, "cfg_scale": 7.0, "img2img": {"denoising_strength": 0.2
 
 
 def _controller(baselines: dict[str, dict]):
-    with patch("src.controller.app_controller.AppController.__init__", return_value=None):
-        controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     service, queue, _history = make_stubbed_job_service_with_queue()
     service.submit_njrs = Mock(wraps=service.submit_njrs)
     controller.job_service = service

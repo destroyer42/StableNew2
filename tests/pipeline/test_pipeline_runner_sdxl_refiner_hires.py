@@ -32,7 +32,6 @@ class RecordingPipeline:
 
     def __init__(self, *args, **kwargs):
         self.calls: list[tuple[str, dict[str, dict[str, object]]]] = []
-        self.stage_events: list[dict[str, object]] = []
 
     def run_txt2img_stage(
         self,
@@ -61,12 +60,6 @@ class RecordingPipeline:
     ):
         self.calls.append(("adetailer", {"input": str(input_image_path)}))
         return {"path": str(Path(run_dir) / "adetailer.png")}
-
-    def reset_stage_events(self):
-        self.stage_events = []
-
-    def get_stage_events(self):
-        return list(self.stage_events)
 
 
 def _build_stage(stage_type: str, order_index: int) -> StageExecution:

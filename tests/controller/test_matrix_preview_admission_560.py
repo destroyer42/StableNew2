@@ -21,6 +21,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from tests.controller.test_job_service_unit import FakeRunner
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.job_helpers import make_test_njr
 from tests.pipeline.test_prompt_pack_job_builder import (
     SequentialIdGenerator,
@@ -362,8 +363,6 @@ def test_accepted_preview_helper_contract() -> None:
 def test_app_controller_run_path_submits_the_accepted_preview_records() -> None:
     from types import SimpleNamespace
 
-    from src.controller.app_controller import AppController
-
     accepted = [make_test_njr(job_id="accepted-1", prompt_source="manual", prompt_pack_id="")]
     state = AppStateV2()
     state.set_preview_jobs(accepted)
@@ -372,7 +371,7 @@ def test_app_controller_run_path_submits_the_accepted_preview_records() -> None:
     pipeline.get_preview_jobs.side_effect = AssertionError("Run Now must not recompile the Matrix")
     pipeline.submit_preview_jobs_to_queue.return_value = 1
 
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = state
     controller._append_log = lambda *_args, **_kwargs: None  # noqa: SLF001
     controller._capture_stage_plan_for_tests = lambda _controller: None  # noqa: SLF001
