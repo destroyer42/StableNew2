@@ -3,7 +3,8 @@
 Status: **three-arm comparison run and ranked blind on 2026-11-28: by the rule fixed before the run, LTX-2.5 (silent)
 is "at least as good" as the A14B default and HunyuanVideo 1.5 8-step is "no clear case"** (section 7). Screening only.
 **Adopted 2026-11-28 as an attested experimental option (section 10).** The 2026-11-27 run stopped after stage 0 because the frozen source images were not non-explicit; the comparison used
-new sources the owner labelled instead. The two workflows are `experimental`, never the Make Video default, never
+new sources the owner labelled instead. **Rematch against the current default, ranked blind 2026-11-28: LTX-2.5 stays
+a selectable option and is not eligible to be proposed as the default** (section 7). The two workflows are `experimental`, never the Make Video default, never
 preselected and not QUALIFIED.
 
 Owner's words (2026-11-27): "Let's do both and compare. Still do the ltx-2.5 as well." The comparison is LTX-2.5
@@ -359,7 +360,7 @@ three-way sheet can be built only after it does.
    ```powershell
    python -m tools.qualification.vid_cand_ltx25 threeway --source <382 stage 1 run> a14b_base --source <382 stage 1 run> hy15_8step --source <LTX stage 1 run> ltx25_distilled --seed 382 --out-dir <Output>\video_eval\vidcand_threeway_stage1
    ```
-### Rematch against the current default, 2026-11-28 (run; ranking pending)
+### Rematch against the current default, 2026-11-28
 
 The owner decided that LTX-2.5 could become the default, asked for a rematch against the current one and approved the
 frozen plan and the licence confirmation ("Yes, approve"). Design, decision rule and stop rules:
@@ -387,9 +388,34 @@ expected size and frame count, and frames sampled from each showed nothing broke
 - Other sessions' test suites were running (22.8 GiB of RAM available at start), so times may be high. Peak GPU
   temperature 86 C.
 
-**Rating:** blind sitting `vidcand-ltx25-rematch` (18 pictures, clips A and B, five questions), registered with
-StableNew closed; the app sends it when it next runs. No agent fills it. Score it with the plan's rule and record the
-verdict here. Until then no per-arm picture observation or metric is reported.
+**Rating:** the owner ranked the blind sitting `vidcand-ltx25-rematch` on 2026-11-28 (18 pictures, clips A and B,
+five questions, all 90 answered). Scored with `threeway.score_sheet`; the answers stay in the blind folder
+(`phone_ranking.csv`, `threeway_filled.csv`, `threeway_key.json`).
+
+| Question | LTX-2.5 preferred | A14B preferred | Tie | LTX-2.5 share | Needed to be eligible |
+|---|---|---|---|---|---|
+| Which would you keep? | 10 | 1 | 7 | **0.75** | at least 0.72: met |
+| Looks like the source | 0 | 0 | 18 | 0.50 | at least 0.50: met |
+| Stable (no warping) | 0 | 1 | 17 | **0.47** | at least 0.50: **not met** |
+| Did what was asked, nothing unasked | 5 | 4 | 9 | 0.53 | at least 0.50: met |
+| Better motion | 17 | 1 | 0 | 0.94 | reported, does not decide |
+
+**Verdict, by the rule fixed before the run: stays a selectable option.** It is not eligible to be proposed as the
+default, because one of the three guard questions is below 0.50. No out-of-memory, host commit 0.65, and no note
+reports an identity change.
+
+- The miss is one picture: 17 stability ties and one for A14B, whose note says the LTX-2.5 clip showed a reflection-like
+  light across the face. The owner did not call it unnatural, but it was not asked for. This is not evidence that
+  LTX-2.5 is less stable; the rule's 0.50 floor, with ties split, lets a single picture decide. The rule is applied as
+  written.
+- Notes on unasked or wrong content, LTX-2.5: an added smile, an added zoom-in, the light above. A14B: an added second
+  sword, a wrong-looking hand grip. Neither turned the page in the page-turn case.
+- Motion: smoothing was off in both arms (16 fps against 24 fps), and one note says an A14B clip looked as if it needed
+  smoothing, so part of the motion lead may be frame rate.
+- By shape, descriptive only (14 pictures at 3:4 and 4 at 9:16; the plan's "13 and 5" was wrong): keep 0.71 and 0.88,
+  prompt 0.46 and 0.75, stability 0.46 and 0.50.
+- This is one owner, one seed and one ranking of tall safe-for-work pictures: a screening preference, not
+  qualification. Changing the default would take a new owner decision that departs from this rule or new evidence.
 
 ## 8. Acceptance and evidence boundary
 
@@ -397,17 +423,16 @@ verdict here. Until then no per-arm picture observation or metric is reported.
 |---|---|
 | Implementation | Spec module and registration, picker tier, the upscaler folder in the missing-model check, `tools/qualification/vid_cand_ltx25`, this record, VIDEO_PIPELINE, CODEX_MAP, CODE_MAP and tools README entries |
 | Demonstration | `tests/video/test_vid_cand_ltx25.py` and `tests/tools/test_vid_cand_ltx25_eval.py`: registry, opt-in, pins, graphs, probe, fake-Comfy runs, eval-kit admission, three-way sheet, all on synthetic data. Graph inputs were checked by reading the installed node sources; **the real ComfyUI has accepted only the silent graph; the audio graph is unvalidated** |
-| Physical | Silent LTX graph: 2 stage 0 clips (2026-11-27) and 9 comparison clips beside 9 A14B and 9 Hunyuan clips (section 7). Not qualification evidence |
+| Physical | Silent LTX graph: 2 stage 0 clips (2026-11-27) and 9 comparison clips beside 9 A14B and 9 Hunyuan clips; the rematch's 2 smoke and 18 clips beside 18 A14B (section 7). Not qualification evidence |
 | Qualification | None. No ledger entry |
-| Held or unverified | Any default or promotion decision; the audio workflow (never run); landscape output; other seeds; a matched-size speed run |
+| Held or unverified | Qualification or approval of any version; the audio workflow (never run); square and landscape output on the GPU; other seeds; a matched-size speed run |
 
 ## 9. Recommendation and smallest next step
 
-LTX-2.5 runs on 12 GB at 768x1344x121 in under two minutes warm and passed the section 7 screen with better motion
-than the A14B default and no loss ranked on likeness or stability. It is worth keeping as an experimental choice for
-non-explicit work only (section 1). A14B stays the default; the licence keeps LTX-2.5 from replacing it for adult
-content. A speed run at matched size is the follow-up section 6 named, with its own plan, if the owner wants one. The
-two stage 0 clips are still kept, undecided.
+LTX-2.5 runs on 12 GB at 768x1344x121 in under two minutes warm. In both blind rankings its motion was preferred to
+the A14B default's, and in the rematch the owner would keep its clip more often (0.75). It did not meet the rematch's
+bar to be proposed as the default (stability 0.47, one picture), so **it stays the experimental option of section 10
+and A14B stays the default**. No further run is recommended now. The two stage 0 clips are still kept, undecided.
 
 ## 10. Adoption as an attested experimental option (2026-11-28)
 

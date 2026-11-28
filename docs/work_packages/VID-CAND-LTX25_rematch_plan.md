@@ -1,7 +1,8 @@
 # VID-CAND-LTX25 rematch: should LTX-2.5 replace the Make Video default?
 
-Status: **run on 2026-11-28 as approved by the owner (2 smoke and 36 clips, no stop rule); the blind ranking is
-pending.** Results: [VID-CAND-LTX25](VID-CAND-LTX25_ltx25_candidate.md) section 7. The text below is the plan as approved.
+Status: **complete. Run on 2026-11-28 as approved by the owner (2 smoke and 36 clips, no stop rule) and ranked blind
+the same day: by the rule below LTX-2.5 stays a selectable option (keep 0.75; stability 0.47, below the 0.50 floor).**
+Results: [VID-CAND-LTX25](VID-CAND-LTX25_ltx25_candidate.md) section 7. The text below is the plan as approved.
 
 ## The question
 
