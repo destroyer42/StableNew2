@@ -44,7 +44,12 @@ from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import frame_count_projection, legal_frame_counts
 from src.video.workflow_picker import recommended_workflow_id
 from src.video.workflow_registry import build_default_workflow_registry
-from src.video.workflow_warnings import accepted_workflow_warnings, workflow_warning_records
+from src.video.workflow_source_preparation import resolve_declared_target
+from src.video.workflow_warnings import (
+    accepted_workflow_warnings,
+    source_crop_warning,
+    workflow_warning_records,
+)
 from tests.video.test_vid_clip_370_candidate_specs import (
     _a14b_backend,
     _a14b_request,
@@ -203,6 +208,43 @@ def test_a_workflow_without_a_declared_licence_warning_gets_none() -> None:
 # --- pinned files and provenance --------------------------------------------------------------
 
 
+# --- 1.1.0: the size follows the source's shape (rematch plan, 2026-11-28) ---------------------
+
+
+@pytest.mark.parametrize("workflow_id", LTX25_IDS)
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [
+        ((576, 1024), (768, 1344)),
+        ((832, 1216), (832, 1216)),
+        ((768, 1024), (896, 1152)),
+        ((1024, 1024), (1024, 1024)),
+        ((1024, 768), (1152, 896)),
+        ((1216, 832), (1216, 832)),
+        ((1920, 1080), (1344, 768)),
+    ],
+)
+def test_the_newest_version_picks_the_size_from_the_source_shape(
+    workflow_id: str, source: tuple[int, int], target: tuple[int, int]
+) -> None:
+    spec = _spec(workflow_id)
+    _orientation, size, _rule = resolve_declared_target(
+        spec.backend_defaults["source_preparation"], *source
+    )
+
+    assert (size["width"], size["height"]) == target
+    assert size["width"] % 64 == 0 and size["height"] % 64 == 0
+    assert size["width"] * size["height"] <= 1.05 * 768 * 1344
+    assert source_crop_warning(spec, *source) is None  # no offered shape loses more than 5%
+
+
+def test_a_shape_no_size_fits_is_warned_and_older_versions_keep_their_two_sizes() -> None:
+    assert source_crop_warning(_spec(LTX25_ID), 2560, 1080) is not None
+    old = build_default_workflow_registry().get(LTX25_ID, "1.0.1", allow_experimental=True)
+    assert "aspect_targets" not in old.backend_defaults["source_preparation"]
+    assert source_crop_warning(old, 768, 1024) is not None
+
+
 def test_every_model_file_is_pinned_by_sha256_size_folder_revision_and_loader_input() -> None:
     names = [entry[1] for entry in LTX25_MODEL_FILES]
     assert len(set(names)) == len(names) == 5
@@ -232,9 +274,13 @@ FIRST_VERSION_SPEC_SHA256 = {
     LTX25_ID: "e607b620403b6749614396f6ffb902115993ece80be59cc03b23b20399f5a5ce",
     LTX25_AUDIO_ID: "4027c4e95071b226bd29ecd9820c639460407de54d10cfe33e623904cf579cff",
 }
-PINNED_SPEC_SHA256 = {  # 1.0.1: the reworded licence warning
+WARNING_VERSION_SPEC_SHA256 = {  # 1.0.1: the reworded licence warning
     LTX25_ID: "9859cd7f9d579867c78327330f15ad4205eb2af8269634a9bcb4883d1458d92c",
     LTX25_AUDIO_ID: "7f555ddecabb910a6568d53f6f5d9ef84cbd4041ebd10a28ab76cfcf074610bc",
+}
+PINNED_SPEC_SHA256 = {  # 1.1.0: the size follows the source's shape
+    LTX25_ID: "bcb7c915c5d3ca76f87c395c253bd798362826484c4b3d1e030c58643e48b5cd",
+    LTX25_AUDIO_ID: "c5a0bd53a247f5c661618d1f108ccd2612e4486715dd5acb7519c00af554252b",
 }
 
 
@@ -242,7 +288,9 @@ PINNED_SPEC_SHA256 = {  # 1.0.1: the reworded licence warning
 def test_the_registered_specs_are_pinned_byte_for_byte(workflow_id: str) -> None:
     registry = build_default_workflow_registry()
     for version, pins in zip(
-        LTX25_VERSIONS, (FIRST_VERSION_SPEC_SHA256, PINNED_SPEC_SHA256), strict=True
+        LTX25_VERSIONS,
+        (FIRST_VERSION_SPEC_SHA256, WARNING_VERSION_SPEC_SHA256, PINNED_SPEC_SHA256),
+        strict=True,
     ):
         spec = registry.get(workflow_id, version, allow_experimental=True)
         text = json.dumps(spec.to_dict(), sort_keys=True, ensure_ascii=False, default=str)

@@ -150,7 +150,11 @@ def test_the_eval_kit_previews_and_admits_the_ltx_suite(
         assert (config["frame_count"], config["fps"]) == (121, 24)
         assert config["video_execution"]["experimental_opt_in"] is True
         accepted = {w["code"] for w in job.njr.extra_metadata["accepted_warnings"]}
-        assert accepted == {"video_experimental_workflow", "video_licence_restriction"}
+        # The frozen 1.0.0 suite has pictures its two sizes crop, which is now warned about as well.
+        assert accepted - {"video_source_cropped"} == {
+            "video_experimental_workflow",
+            "video_licence_restriction",
+        }
         target = config["source_preparation"]["target_dimensions"]
         assert (target["width"], target["height"]) in {(768, 1344), (1344, 768)}
     controller.submit_eval_run(plan)
@@ -243,6 +247,39 @@ def test_the_sheet_hides_arm_names_and_its_ranking_scores_back_to_arms(tmp_path:
     assert scored["complete"] and scored["unanswered"] == 0
     assert scored["preference"]["a14b_base over ltx25_distilled"]["overall"] == 0.0
     assert scored["preference"]["a14b_base over hy15_8step"]["overall"] == 0.5
+
+
+def test_the_rematch_asks_two_more_questions_and_scores_every_column(tmp_path: Path) -> None:
+    prompts = {"c1": "walk"}
+    sources = [
+        (arm, threeway.run_clips(_run(tmp_path, arm, prompts), arm))
+        for arm in ("a14b_base", "ltx25_distilled")
+    ]
+    joined, _skipped = threeway.join_cases(sources)
+    out = tmp_path / "compare"
+
+    threeway.build_sheet(joined, seed=392, out_dir=out, dimensions=threeway.REMATCH_DIMENSIONS)
+
+    mapping = json.loads((out / threeway.KEY_NAME).read_text(encoding="utf-8"))["key"]["c1"]
+    first = next(label for label, arm in mapping.items() if arm == "ltx25_distilled")
+    other = next(label for label in mapping if label != first)
+    with (out / threeway.SHEET_NAME).open(newline="", encoding="utf-8") as stream:
+        [row] = list(csv.DictReader(stream))
+    assert [name for name in row if name.endswith("_ranking")] == [
+        f"{name}_ranking" for name in ("fidelity", "stability", "motion", "prompt", "keep")
+    ]
+    row.update({f"{name}_ranking": f"{first}={other}" for name in threeway.DIMENSIONS})
+    row["prompt_ranking"] = row["keep_ranking"] = f"{first}>{other}"
+    with (out / threeway.SHEET_NAME).open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(row))
+        writer.writeheader()
+        writer.writerow(row)
+
+    scored = threeway.score_sheet(out / threeway.SHEET_NAME, out / threeway.KEY_NAME)
+
+    shares = scored["preference"]["a14b_base over ltx25_distilled"]
+    assert (shares["fidelity"], shares["prompt"], shares["keep"]) == (0.5, 0.0, 0.0)
+    assert scored["complete"] and shares["answered"] == 5
 
 
 def test_the_command_refuses_to_write_inside_a_source_run(tmp_path: Path) -> None:

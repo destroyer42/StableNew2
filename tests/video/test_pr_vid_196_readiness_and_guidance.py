@@ -601,8 +601,10 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "ltx25_distilled_i2v_audio_v1@1.0.0": "9d78204082febd1a9e2278f99a5ad8e4ef1d35683ede3c1d27c9eb6fe26ed75b",
         # 1.0.1: the same graph, reworded licence warning (owner, 2026-11-28).
         "ltx25_distilled_i2v_audio_v1@1.0.1": "fc22f2308eb4fd5548c361a822397311733c3bc6271b4bd5a514d82080a4af49",
+        "ltx25_distilled_i2v_audio_v1@1.1.0": "6803cf4c0e78f6d4abbb2f11ea73c5c07e6903bb238383640491806ef19b0acb",
         "ltx25_distilled_i2v_v1@1.0.0": "75ae2820eae37c71d4c39c910e73199c1ba67bfdba6044bf1f27820c932b7de0",
         "ltx25_distilled_i2v_v1@1.0.1": "1e04323cd68b564819287d923f76ccc4d2c01b36520cc224459227d2b0effbe0",
+        "ltx25_distilled_i2v_v1@1.1.0": "1511e9e225670bbf45459b111533efd92aec78002104e23dbb3ec6f07a12e1f5",
         "wan22_fun_control_5b_canny_i2v_v1@1.0.0": "8882daeda0571cc4cc00cf6d96e6a4fff25411a571f62626dd5bfc87389beac5",
         # Trial: the identical 1.0.0 graph; only the resource policy (VRAM floor instead of a hard refusal) differs.
         "wan22_fun_control_5b_canny_i2v_v1@1.1.0": "ed7b2ec74ff8971a3276d8510be0e28b47a19754b5cc115bdb1493b91640fed9",
