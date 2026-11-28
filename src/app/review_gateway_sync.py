@@ -80,6 +80,8 @@ MAX_PAGES_PER_CYCLE = 10
 PAGE_SIZE = 100
 #: The outbox is read to its end, so requests waiting for the image backend (RG-160) never hide what follows them.
 #: This only bounds a gateway whose cursor never ends.
+#: PHONE-REWORK-KNOBS: the gateway feature that takes rework settings (descriptors, summary changes, item info).
+SETTINGS_FEATURE = "rework_settings"
 MAX_OUTBOX_PAGES = 200
 #: RG-160: the choice catalog is rebuilt this often, sent when it changed, and sent again this often so that a
 #: rebuilt gateway gets it back.
@@ -146,6 +148,8 @@ class ReviewGatewaySync:
         self._publisher_factory = publisher_factory
         self._publisher: GatewayPublisher | None = None
         self._applier = applier
+        #: The optional contract parts the gateway listed at its last health reply (quick cycles ask no health).
+        self._gateway_features: frozenset[str] = frozenset()
         self._busy = busy
         self._transport_factory = transport_factory
         self._interval = interval
@@ -363,7 +367,7 @@ class ReviewGatewaySync:
                 self._pull(client)
                 self._backoff = 0.0
                 return self._next_delay()
-            client.health()
+            self._gateway_features = client.health()
             self._flush_owed(client)
             self._pull(client)
             self._pull_immich(client)
@@ -416,7 +420,10 @@ class ReviewGatewaySync:
         for owed in self._ledger.unsent_acknowledgements():
             client.acknowledge(
                 acknowledgement(
-                    owed.record_id, owed.outcome, reason_code=owed.reason, receipt=owed.receipt
+                    owed.record_id,
+                    owed.outcome,
+                    reason_code=owed.reason,
+                    receipt=self._for_gateway(owed.receipt),
                 )
             )
             self._ledger.mark_ack_sent(owed.record_id)
@@ -461,7 +468,7 @@ class ReviewGatewaySync:
                         result.record_id,
                         result.outcome,
                         reason_code=result.reason,
-                        receipt=result.receipt,
+                        receipt=self._for_gateway(result.receipt),
                     )
                 )
                 self._ledger.mark_ack_sent(result.record_id)
@@ -498,6 +505,17 @@ class ReviewGatewaySync:
             return
         self._last_status, self._last_status_at = comparable, now
 
+    def _for_gateway(self, receipt: Any) -> Any:
+        """``receipt`` without what this gateway's schema would refuse the whole acknowledgement for."""
+
+        if not receipt or SETTINGS_FEATURE in self._gateway_features:
+            return receipt
+        kept = {name: value for name, value in receipt.items() if name != "settings"}
+        summary = kept.get("action_summary")
+        if summary:
+            kept["action_summary"] = {k: v for k, v in summary.items() if k != "changes"}
+        return kept
+
     def _forget_catalog(self) -> None:
         self._catalog_sent = ""
         self._catalog_sent_at = self._catalog_built_at = float("-inf")
@@ -518,6 +536,8 @@ class ReviewGatewaySync:
         except Exception as error:  # noqa: BLE001 - the phone's choices never stop its decisions
             log.warning("The phone choice list could not be built (%s)", type(error).__name__)
             return
+        if SETTINGS_FEATURE not in client.features:
+            payload = {k: v for k, v in payload.items() if k not in ("settings_version", "actions")}
         timeless = {k: v for k, v in payload.items() if k not in ("published_at", "models_as_of")}
         comparable = json.dumps(timeless, sort_keys=True)
         if (

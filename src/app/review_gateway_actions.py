@@ -5,6 +5,10 @@ a small prompt tweak and Make Video; "more like this" also re-runs a whole multi
 action (another model, aspect ratio) first answers with the PC's options (``receipt.choices``) and is prepared again
 with one of them. The clip actions (re-run, continue) stay reserved for V1's shared functions (N8).
 
+PHONE-REWORK-KNOBS: a rework may name changed settings. ``review_gateway_settings`` is their only authority; the
+changed values go into the same compilers as overrides, the summary shows each as "original → new", and the answer to
+a prepare carries the settings with this image's own current values.
+
 An ``action_request`` outbox record is untrusted input. ``RecordApplier`` has already checked its closed lists, the
 device and its ``queue`` scope, and resolved the target by library id through this PC's publish ledger with the file
 re-hashed (S3, invariant 3). This module then:
@@ -59,6 +63,17 @@ from src.app.review_gateway_protocol import (
     parse_timestamp,
     utc_now,
     utc_text,
+)
+from src.app.review_gateway_settings import (
+    SETTINGS,
+    ReworkAdjustment,
+    adjustment,
+    applied,
+    change_lines,
+    changed_values,
+    clean,
+    descriptors,
+    effective_values,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
@@ -117,6 +132,23 @@ class CompiledAction:
     #: V1-6: a Storyboard take, built only when admitted (``records`` is then empty): it is given the admission
     #: of its records and returns the admitted job ids.
     build: Callable[[Callable[[list[Any]], Sequence[str]]], list[str]] | None = None
+    #: PHONE-REWORK-KNOBS: the settings the phone changed, "original → new", and the settings it may change with this
+    #: image's current values (``None`` when the action has none).
+    changes: tuple[str, ...] = ()
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    adjustable: Mapping[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _Tuned:
+    changes: tuple[str, ...] = ()
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    adjustable: Mapping[str, Any] | None = None
+
+    def apply(self, compiled: CompiledAction) -> CompiledAction:
+        return replace(
+            compiled, changes=self.changes, settings=self.settings, adjustable=self.adjustable
+        )
 
 
 class ActionRefused(Exception):
@@ -307,7 +339,7 @@ class GatewayActions:
         count = self._seed_count(request.action, request.count)
         if count > MAX_SEEDS:  # already refused by the codec; an input bound, not a quota
             return _refused(INVALID_RECORD)
-        options = ActionInput(request.choice, request.text.strip())
+        options = ActionInput(request.choice, request.text.strip(), request.settings)
         if request.action == "prompt_tweak" and not options.text:
             return _refused(ACTION_UNAVAILABLE, detail="prompt_required")
         if request.action in CHOICE_ACTIONS and not options.choice:
@@ -329,6 +361,8 @@ class GatewayActions:
         receipt: dict[str, Any] = {"action_summary": summary.payload()}
         if compiled.choices is not None:
             receipt["choices"] = replace(compiled.choices, selected=options.choice).payload()
+        if compiled.adjustable is not None:
+            receipt["settings"] = dict(compiled.adjustable)
         return ActionOutcome("applied", receipt=receipt)
 
     def _queue(self, record: OutboxRecord, path: Path, now: datetime) -> ActionOutcome:
@@ -339,7 +373,7 @@ class GatewayActions:
         count = self._seed_count(request.action, request.count)
         if count > MAX_SEEDS:
             return _refused(INVALID_RECORD)
-        options = ActionInput(request.choice, request.text.strip())
+        options = ActionInput(request.choice, request.text.strip(), request.settings)
         if request.action == "prompt_tweak" and not options.text:
             return _refused(ACTION_UNAVAILABLE, detail="prompt_required")
         try:
@@ -386,7 +420,8 @@ class GatewayActions:
         if summary.revision != prepared["revision"]:
             # The phone shows this one instead; confirming this record admits it (it acts as a prepare).
             self._remember(record, request.action, count, options, summary, now)
-            return _refused(SUMMARY_CHANGED, action_summary=summary.payload())
+            shown = {"settings": dict(compiled.adjustable)} if compiled.adjustable else {}
+            return _refused(SUMMARY_CHANGED, action_summary=summary.payload(), **shown)
         outcome = self._admit_compiled(
             record, str(prepared["record_id"]).replace("-", ""), compiled, summary
         )
@@ -449,7 +484,11 @@ class GatewayActions:
             count if action == "more_like_this" else None,
             summary.revision,
             utc_text(now),
-            options={"choice": options.choice, "text": options.text}
+            options={
+                "choice": options.choice,
+                "text": options.text,
+                **({"settings": dict(options.settings)} if options.settings else {}),
+            }
             if options != ActionInput()
             else None,
         )
@@ -473,6 +512,9 @@ class GatewayActions:
             "warnings": [item.payload() for item in warnings],
             "identity": list(compiled.identity),
         }
+        if compiled.settings:  # left out otherwise, so an unadjusted action keeps the revision it always had
+            body["settings"] = dict(compiled.settings)
+            body["changes"] = list(compiled.changes)
         revision = hashlib.sha256(
             json.dumps(body, sort_keys=True, ensure_ascii=True).encode()
         ).hexdigest()
@@ -485,6 +527,7 @@ class GatewayActions:
             queue_position=position,
             warnings=warnings,
             expires_at=now + PREPARE_TTL,
+            changes=compiled.changes,
         )
 
 
@@ -521,6 +564,12 @@ def _same_model(left: str, right: str) -> bool:
 
 
 GatewayVideo = Callable[[Path, Path, str, str, int], tuple[Any, Any]]
+
+
+def _adjusting(adjust: ReworkAdjustment | None) -> dict[str, Any]:
+    """The host's ``adjust`` argument, only when something was changed."""
+
+    return {} if adjust is None else {"adjust": adjust}
 
 
 def _default_video(root: Path, path: Path, digest: str, prompt: str, seed: int) -> tuple[Any, Any]:
@@ -570,18 +619,21 @@ class AppActionCompiler:
         options: ActionInput | None = None,
     ) -> CompiledAction:
         options = options or ActionInput()
+        settings = dict(options.settings)
+        if settings and action not in SETTINGS:
+            raise ActionRefused("setting_unknown")
         if action in CLIP_ACTIONS:
             return self._continue_clip(path, digest, seeds, options.text)
         if path.suffix.lower() not in _IMAGE_SUFFIXES:
             raise ActionRefused("not_an_image")
         if action in _PASSES:
-            return self._fix(action, path, digest)
+            return self._fix(action, path, digest, settings)
         if action == "more_like_this":
             return self._more(path, digest, seeds)
         if action == "another_model":
-            return self._another_model(path, digest, options.choice)
+            return self._another_model(path, digest, options.choice, settings)
         if action == "aspect_ratio":
-            return self._aspect_ratio(path, digest, options.choice)
+            return self._aspect_ratio(path, digest, options.choice, settings)
         if action == "prompt_tweak":
             return self._prompt_tweak(path, digest, options.text)
         if action == "make_video":
@@ -611,9 +663,60 @@ class AppActionCompiler:
             )
         raise ActionRefused("compile_failed")
 
-    def _fix(self, action: str, path: Path, digest: str) -> CompiledAction:
+    def _adjusted(
+        self,
+        action: str,
+        build: Callable[[ReworkAdjustment | None], Any],
+        requested: Mapping[str, Any],
+    ) -> tuple[Any, _Tuned]:
+        """The rework ``build`` compiles, with what the phone changed (PHONE-REWORK-KNOBS).
+
+        It is compiled as today first: that job says what each setting is now. Only a value that differs is compiled
+        again, as an override, and the result is checked to run with it. With nothing changed, today's job is what is
+        queued.
+        """
+
+        draft = build(None)
+        [job] = draft.records
+        samplers: tuple[str, ...] = ()
+        if "sampler" in requested:
+            samplers = tuple(self._host.gateway_samplers())
+            if not samplers:
+                raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
+        try:
+            before = effective_values(action, job)
+            listed = samplers
+            if not listed and any(item.kind == "choice" for item in SETTINGS[action]):
+                listed = tuple(self._host.gateway_samplers())
+            adjustable = descriptors(action, samplers=listed, defaults=before)
+        except Exception as error:  # noqa: BLE001 - the list of fields is extra; today's action does not need it
+            if requested:
+                raise
+            log.debug("Rework settings could not be listed (%s)", type(error).__name__)
+            return draft, _Tuned()
+        values, clamped = clean(action, requested, samplers=samplers)
+        values = changed_values(values, clamped, before)
+        if not values:
+            return draft, _Tuned(adjustable=adjustable)
+        lines = change_lines(action, before, values, clamped)
+        tuned = build(adjustment(action, values, lines))
+        [job] = tuned.records
+        if not applied(action, values, job):
+            log.error("A phone setting did not reach the compiled job")
+            raise ActionRefused("compile_failed")
+        return tuned, _Tuned(lines, values, adjustable)
+
+    def _fix(
+        self, action: str, path: Path, digest: str, settings: Mapping[str, Any]
+    ) -> CompiledAction:
         face, hands = _PASSES[action]
-        draft = self._host.compile_gateway_fix(path, digest, face=face, hands=hands)
+        draft, tuned = self._adjusted(
+            action,
+            lambda adjust: self._host.compile_gateway_fix(
+                path, digest, face=face, hands=hands, **_adjusting(adjust)
+            ),
+            settings,
+        )
         [job] = draft.records
         block = job.config.get("adetailer")
         settings = block if isinstance(block, Mapping) else {}
@@ -639,14 +742,16 @@ class AppActionCompiler:
             *detectors,
             digest,
         )
-        return CompiledAction(
-            tuple(draft.records),
-            lines,
-            (),
-            identity,
-            reprocess=True,
-            kind="rework",
-            require_current=draft.require_current,
+        return tuned.apply(
+            CompiledAction(
+                tuple(draft.records),
+                lines,
+                (),
+                identity,
+                reprocess=True,
+                kind="rework",
+                require_current=draft.require_current,
+            )
         )
 
     def _more(self, path: Path, digest: str, seeds: tuple[int, ...]) -> CompiledAction:
@@ -794,30 +899,48 @@ class AppActionCompiler:
         )
         return listed, {model_choice_id(name): name for name in ordered}, current
 
-    def _another_model(self, path: Path, digest: str, choice: str) -> CompiledAction:
+    def _another_model(
+        self, path: Path, digest: str, choice: str, settings: Mapping[str, Any]
+    ) -> CompiledAction:
         listed, by_id, current = self._models(path)
         name = by_id.get(choice)
         if name is None:
             raise ActionRefused("choice_unavailable")
         if _same_model(current, name):
             raise ActionRefused("no_change")
-        draft = self._host.compile_gateway_img2img(path, digest, model=name)
-        [job] = draft.records
-        return self._rework(
+        draft, tuned = self._adjusted(
             "another_model",
-            draft,
-            (f"img2img of this exact image through {model_name(job)}{self._denoise(job)}.",),
-            (choice, digest),
-            listed,
+            lambda adjust: self._host.compile_gateway_img2img(
+                path, digest, model=name, **_adjusting(adjust)
+            ),
+            settings,
+        )
+        [job] = draft.records
+        return tuned.apply(
+            self._rework(
+                "another_model",
+                draft,
+                (f"img2img of this exact image through {model_name(job)}{self._denoise(job)}.",),
+                (choice, digest),
+                listed,
+            )
         )
 
-    def _aspect_ratio(self, path: Path, digest: str, choice: str) -> CompiledAction:
+    def _aspect_ratio(
+        self, path: Path, digest: str, choice: str, settings: Mapping[str, Any]
+    ) -> CompiledAction:
         listed = self.choices("aspect_ratio", path, digest)
         ratio = next((entry for entry in ASPECT_RATIOS if entry[0] == choice), None)
         if ratio is None:
             raise ActionRefused("choice_unavailable")
         key, label, width, height = ratio
-        draft = self._host.compile_gateway_outpaint(path, digest, ratio=(width, height))
+        draft, tuned = self._adjusted(
+            "aspect_ratio",
+            lambda adjust: self._host.compile_gateway_outpaint(
+                path, digest, ratio=(width, height), **_adjusting(adjust)
+            ),
+            settings,
+        )
         [job] = draft.records
         block = job.config.get("img2img")
         stage = block if isinstance(block, Mapping) else {}
@@ -826,16 +949,18 @@ class AppActionCompiler:
             if isinstance(stage.get("width"), int) and isinstance(stage.get("height"), int)
             else ""
         )
-        return self._rework(
-            "aspect_ratio",
-            draft,
-            (
-                f"Extends the canvas to {label}{size}: every original pixel is kept and only the new space is "
-                "generated.",
-                "The new space follows the image's own prompt.",
-            ),
-            (key, size, digest),
-            listed,
+        return tuned.apply(
+            self._rework(
+                "aspect_ratio",
+                draft,
+                (
+                    f"Extends the canvas to {label}{size}: every original pixel is kept and only the new space is "
+                    "generated.",
+                    "The new space follows the image's own prompt.",
+                ),
+                (key, size, digest),
+                listed,
+            )
         )
 
     def _prompt_tweak(self, path: Path, digest: str, text: str) -> CompiledAction:

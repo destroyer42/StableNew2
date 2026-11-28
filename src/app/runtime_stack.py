@@ -237,11 +237,13 @@ def _gateway_catalog(app: Any, ledger: Any, records: Path) -> Any:
     repository = repository_of(app)
     if repository is None:
         return None
+    host = PhonePreviewHost(app, repository, records)
     return ChoiceCatalog(
         ledger,
-        models=PhonePreviewHost(app, repository, records).gateway_models,
+        models=host.gateway_models,
         warning_of=shown_warning_for,
         video=gateway_video_label,
+        samplers=host.gateway_samplers,
     )
 
 

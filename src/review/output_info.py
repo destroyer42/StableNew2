@@ -28,6 +28,7 @@ from src.pipeline.output_naming import (
     stage_text,
     workflow_short_name,
 )
+from src.pipeline.phone_settings_provenance import phone_settings_text
 from src.utils.checkpoint_identity import checkpoint_stem
 from src.utils.image_metadata import extract_embedded_metadata
 
@@ -61,6 +62,7 @@ INFO_FIELDS = (
     "made_at",
     "seed",
     "batch",
+    "phone_settings",
 )
 
 BatchIdentity = Callable[[Any], Mapping[str, Any] | None]
@@ -219,6 +221,7 @@ def info_rows(info: Mapping[str, Any]) -> list[tuple[str, str]]:
         ("Made", made),
         ("Seed", info.get("seed")),
         ("Batch", info.get("batch")),
+        ("Phone settings", info.get("phone_settings")),
     )
     return [(name, str(value)) for name, value in rows if value]
 
@@ -317,6 +320,9 @@ class OutputDescriber:
             _mapping(job.get("provenance")).get("seed"),
         )
         info["batch"] = self._batch_name(job)
+        info["phone_settings"] = phone_settings_text(
+            _mapping(_mapping(job.get("provenance")).get("metadata"))
+        )
         return {name: info[name] for name in INFO_FIELDS if info.get(name)}
 
     @staticmethod

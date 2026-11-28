@@ -37,6 +37,8 @@ PAGE_LIMIT = 500
 #: ``deferred_actions``: the choice catalog route (RG-160 requests made while the PC is away).
 #: ``item_info``: the manifest's ``info`` (NAME-INFO "More info").
 #: ``item_file_name``: ``info.file_name``, the descriptive name Immich uploads under.
+#: ``rework_settings`` (PHONE-REWORK-KNOBS): ``params.settings`` on rework requests, the receipt's ``settings`` and
+#: summary ``changes``, the catalog's ``actions`` and ``info.phone_settings``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -47,6 +49,7 @@ FEATURES = (
     "deferred_actions",
     "item_info",
     "item_file_name",
+    "rework_settings",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

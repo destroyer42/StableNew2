@@ -632,7 +632,7 @@ class SyncLedger:
         revision: str,
         at: str,
         *,
-        options: Mapping[str, str] | None = None,
+        options: Mapping[str, Any] | None = None,
     ) -> None:
         with self._transaction() as db:
             db.execute(
@@ -657,10 +657,15 @@ class SyncLedger:
 
     @staticmethod
     def prepare_options(row: sqlite3.Row) -> ActionInput:
-        """The choice and text a prepare was made with (none for slice-1 prepares)."""
+        """The choice, text and changed settings a prepare was made with (none for slice-1 prepares)."""
 
         stored = json.loads(row["options"]) if row["options"] else {}
-        return ActionInput(str(stored.get("choice") or ""), str(stored.get("text") or ""))
+        settings = stored.get("settings") or {}
+        return ActionInput(
+            str(stored.get("choice") or ""),
+            str(stored.get("text") or ""),
+            tuple(sorted(settings.items())),
+        )
 
     def mark_prepare_admitted(
         self, record_id: str, confirm_id: str, receipt: Mapping[str, Any]

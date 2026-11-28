@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -177,12 +178,16 @@ def prepare_review_batch(
     guided: GuidedReprocess | None = None,
     adetailer_passes: AdetailerPasses | None = None,
     model_override: str | None = None,
+    config_overrides: Mapping[str, Any] | None = None,
+    extra_metadata: Mapping[str, Any] | None = None,
 ) -> ReviewBatchPreview:
     """Compile every source with the existing builder; report every refusal before admission.
 
     ``adetailer_passes`` sets which of the executor's ADetailer passes run, over whatever the source recorded
     (RG-140 phone fixes: face, hands or both on that exact image). ``model_override`` runs the re-work with that
     checkpoint instead of the recorded one, with the checkpoint's own VAE choice (RG-140 slice 2 "another model").
+    ``config_overrides`` is laid over each source's config last (the phone's adjusted settings), and
+    ``extra_metadata`` goes into each job's provenance.
     """
     if not image_paths or not stages:
         raise ValueError("Images and target stages are required for reprocessing")
@@ -225,6 +230,7 @@ def prepare_review_batch(
             )
         result["review_batch"] = {"batch_id": batch_id, "source_count": len(image_paths),
                                   "group_by_model": group_by_model}
+        result.update(extra_metadata or {})
         return result
 
     for value in image_paths:
@@ -305,6 +311,8 @@ def prepare_review_batch(
                     if isinstance(block, dict):
                         block.pop("vae", None)
                         block.pop("sd_vae", None)
+            if config_overrides:
+                config = builder._merge_nested_dicts(config, dict(config_overrides))
             source = ReprocessSourceItem(
                 input_image_path=str(path), prompt=prompt, negative_prompt=negative,
                 model=model or None, vae=vae, config=config,

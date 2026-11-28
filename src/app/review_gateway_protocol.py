@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import secrets
 import uuid
@@ -138,6 +139,15 @@ CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
 #: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
 TEXT_ACTIONS = frozenset({"prompt_tweak", "make_video", "continue_clip"})
 CHOICE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+#: PHONE-REWORK-KNOBS: the actions whose prepare or queue may name changed settings (``params.settings``). The codec
+#: checks shape and size only; which keys and values mean something is the PC's settings table's.
+ADJUSTABLE_ACTIONS = frozenset(
+    {"fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio"}
+)
+SETTING_KEY = re.compile(r"[a-z0-9_]{1,40}")
+MAX_SETTINGS = 16
+MAX_SETTING_TEXT = 1000
+_SETTING_NUMBER_LIMIT = 2**63
 _PLAIN_LINE = re.compile(r"[^\x00-\x1f\x7f]+")
 MAX_TEXT = 200
 MAX_CHOICES = 100
@@ -161,6 +171,8 @@ DETAILS = frozenset(
         "choice_unavailable",
         "no_change",
         "prompt_required",
+        "setting_unknown",
+        "setting_invalid",
         "size_unsupported",
         "video_unavailable",
         "app_busy",
@@ -171,6 +183,7 @@ DETAILS = frozenset(
 QUEUE_POSITIONS = frozenset({"next", "last"})
 MAX_SUMMARY_LINES = 8
 MAX_SUMMARY_WARNINGS = 8
+MAX_SUMMARY_CHANGES = 16
 MAX_SUMMARY_JOBS = 64
 
 MAX_PAGE_RECORDS = 500
@@ -312,14 +325,17 @@ class ActionRequest:
     #: (``TEXT_ACTIONS``). Untrusted: the text is one bounded line of plain text, used only as prompt text.
     choice: str = ""
     text: str = ""
+    #: PHONE-REWORK-KNOBS, on prepare or queue only: ``(key, value)`` the owner changed (``ADJUSTABLE_ACTIONS``).
+    settings: tuple[tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
 class ActionInput:
-    """What a slice-2 prepare chose: an option id and the owner's words. A confirm reuses the prepare's own."""
+    """What a prepare chose: an option id, the owner's words and changed settings. A confirm reuses the prepare's."""
 
     choice: str = ""
     text: str = ""
+    settings: tuple[tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -380,13 +396,32 @@ def _decision(value: Any) -> Decision:
     return Decision(_choice(body["verdict"], VERDICTS), _bool(body["favorite"]), tags)
 
 
+def _settings(value: Any) -> tuple[tuple[str, Any], ...]:
+    """A flat object of plain values: text, or a finite number. Anything nested, null or boolean is refused."""
+
+    if not isinstance(value, dict) or len(value) > MAX_SETTINGS:
+        raise _fail()
+    found = []
+    for key in sorted(value):
+        item = value[key]
+        _text(key, SETTING_KEY)
+        if not (
+            (isinstance(item, str) and len(item) <= MAX_SETTING_TEXT)
+            or (type(item) is int and -_SETTING_NUMBER_LIMIT < item < _SETTING_NUMBER_LIMIT)
+            or (type(item) is float and math.isfinite(item))
+        ):
+            raise _fail()
+        found.append((key, item))
+    return tuple(found)
+
+
 def _action_request(value: Any) -> ActionRequest:
     body = _object(value, {"action", "params"})
     action = _choice(body["action"], ACTIONS)
     params = _object(
         body["params"],
         {"step"},
-        {"count", "prepared_record", "summary_revision", "choice", "text"},
+        {"count", "prepared_record", "summary_revision", "choice", "text", "settings"},
     )
     step = _choice(params["step"], STEPS)
     asks = step != "confirm"  # a confirm only names its prepare
@@ -405,6 +440,9 @@ def _action_request(value: Any) -> ActionRequest:
     if text is not None and not (
         isinstance(text, str) and len(text) <= MAX_TEXT and _PLAIN_LINE.fullmatch(text)
     ):
+        raise _fail()
+    settings = params.get("settings")
+    if settings is not None and (action not in ADJUSTABLE_ACTIONS or not asks):
         raise _fail()
     count = params.get("count")
     if count is not None and (
@@ -432,6 +470,7 @@ def _action_request(value: Any) -> ActionRequest:
         count,
         choice=_text(choice, CHOICE_ID) if choice is not None else "",
         text=text or "",
+        settings=_settings(settings) if settings is not None else (),
     )
 
 
@@ -676,7 +715,14 @@ def _batch(values: Mapping[str, Any]) -> dict[str, Any] | None:
 
 
 #: NAME-INFO: the closed list of ``info`` text fields and their bounds (the schema's ``item_info``).
-_INFO_LIMITS = {"stage_path": 200, "model": 40, "model_name": 200, "pack": 120, "batch": 120}
+_INFO_LIMITS = {
+    "stage_path": 200,
+    "model": 40,
+    "model_name": 200,
+    "pack": 120,
+    "batch": 120,
+    "phone_settings": 300,  # PHONE-REWORK-KNOBS: what the phone changed for this rework
+}
 
 
 def _info(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -751,6 +797,7 @@ def acknowledgement(
             "action_summary",
             "detail",
             "update",
+            "settings",  # PHONE-REWORK-KNOBS
         }
         if not receipt.keys() <= allowed or receipt.get("detail", "") not in DETAILS | {""}:
             raise ProtocolError("invalid_acknowledgement")
@@ -820,6 +867,8 @@ class ActionSummary:
     queue_position: str
     warnings: tuple[SummaryWarning, ...]
     expires_at: datetime
+    #: PHONE-REWORK-KNOBS: "Denoise 0.35 → 0.55", one line a changed setting.
+    changes: tuple[str, ...] = ()
 
     def payload(self) -> dict[str, Any]:
         if (
@@ -829,7 +878,7 @@ class ActionSummary:
             or self.queue_position not in QUEUE_POSITIONS
         ):
             raise ProtocolError("invalid_summary")
-        return {
+        body = {
             "action": self.action,
             "revision": self.revision,
             "title": scrub_text(self.title, 120) or self.action,
@@ -839,6 +888,11 @@ class ActionSummary:
             "warnings": [item.payload() for item in self.warnings[:MAX_SUMMARY_WARNINGS]],
             "expires_at": utc_text(self.expires_at),
         }
+        if self.changes:
+            body["changes"] = [
+                scrub_text(line, 200) for line in self.changes[:MAX_SUMMARY_CHANGES]
+            ]
+        return body
 
 
 @dataclass(frozen=True)

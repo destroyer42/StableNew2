@@ -27,6 +27,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.app import review_gateway_protocol as protocol
+from src.app import review_gateway_settings as rework_settings
 from src.app.review_gateway_client import (
     GatewayClient,
     GatewayError,
@@ -174,13 +175,17 @@ def fixture_items(features: frozenset[str]) -> list[tuple[dict[str, Any], dict[s
         ("stage-deskjob-01", 4, "input", "item_input"),
     ):
         if feature in features:
+            extra = {field: original}
+            # PHONE-REWORK-KNOBS: the compare view's line about what was changed.
+            if field == "parent" and {"item_info", "rework_settings"} <= features:
+                extra["info"] = {"phone_settings": "Denoise 0.42 → 0.55 · Steps 22 → 30"}
             items.append(
                 image_item(
                     library_id,
                     run_id="20260101_120000_stage_reprocess",
                     source="reprocess",
                     colour=colour,
-                    **{field: original},
+                    **extra,
                 )
             )
     items.append(video_item("stage-video-0001"))
@@ -226,8 +231,8 @@ def rating_task() -> tuple[dict[str, Any], dict[str, tuple[bytes, str]]]:
     return task, blobs
 
 
-def choice_catalog() -> dict[str, Any]:
-    return {
+def choice_catalog(features: frozenset[str] = frozenset()) -> dict[str, Any]:
+    catalog = {
         "schema_version": protocol.SCHEMA_VERSION,
         "type": "choice_catalog",
         "published_at": _now(),
@@ -238,6 +243,13 @@ def choice_catalog() -> dict[str, Any]:
         "image_backend_ready": True,
         "truncated": False,
     }
+    if "rework_settings" in features:  # PHONE-REWORK-KNOBS: the PC's own table, with fixture samplers
+        catalog["settings_version"] = rework_settings.SETTINGS_VERSION
+        catalog["actions"] = [
+            rework_settings.descriptors(action, samplers=("Euler", "Euler a", "DPM++ 2M"))
+            for action in rework_settings.SETTINGS
+        ]
+    return catalog
 
 
 def seed(client: GatewayClient) -> int:
@@ -252,7 +264,7 @@ def seed(client: GatewayClient) -> int:
         for digest in sorted(missing):
             client.upload_rating_media(digest, blobs[digest], len(blobs[digest]))
         print("published 1 rating set")
-    if "deferred_actions" in features and client.send_choice_catalog(choice_catalog()):
+    if "deferred_actions" in features and client.send_choice_catalog(choice_catalog(features)):
         print("published the choice catalog")
     status = protocol.pc_status(
         head_sha="1" * 40,
