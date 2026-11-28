@@ -832,7 +832,7 @@ class LearningReviewPanel(ttk.Frame):
 
         self.metadata_text.config(state="disabled")
 
-    def _on_image_selected(self, event: tk.Event[tk.Listbox]) -> None:
+    def _on_image_selected(self, event: tk.Event[tk.Listbox] | None) -> None:
         """Handle image selection from the list."""
         self._capture_current_draft()
         selection = self.image_listbox.curselection()

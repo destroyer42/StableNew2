@@ -9,7 +9,6 @@ from typing import Any, cast
 
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
-from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.photo_optimize_layout_contract import (
     BODY_SPLIT,
     BODY_STACKED,
@@ -452,9 +451,7 @@ class PhotoOptimizeLayoutMixin:
         )
         self.latest_preview.grid(row=1, column=1, sticky="new")
         self.latest_preview.set_viewer_host(
-            navigator=ViewerNavigator(
-                position=self._result_viewer_position, select=self._result_viewer_select
-            )
+            navigator=cast(Any, self)._result_viewer_navigator()
         )
 
         self.meta_label = ttk.Label(

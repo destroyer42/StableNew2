@@ -601,10 +601,9 @@ class ReviewTabFrame(ttk.Frame):
 
     def _viewer_position(self) -> tuple[int, int]:
         rows = self._image_index_by_row
-        if self._selected_image_path in rows:
-            return rows.index(self._selected_image_path), len(rows)
-        selection = self.images_list.curselection()
-        return (int(selection[0]) if selection else -1), len(rows)
+        shown = self._selected_image_path
+        # -1 when the shown image left the list (filtered away): Next then starts at the first row.
+        return (rows.index(shown) if shown in rows else -1), len(rows)
 
     def _viewer_select(self, index: int) -> None:
         self._select_key(item_key(self._image_index_by_row[index]))
