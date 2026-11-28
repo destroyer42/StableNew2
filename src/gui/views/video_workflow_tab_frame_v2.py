@@ -2382,6 +2382,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 start=float(start) if isinstance(start, int | float) else 0.0,
                 end=float(end) if isinstance(end, int | float) else None,
                 convert=settings.get("fps_conversion") == "workflow_rate",
+                length=binding.length_fields,
             )
             if driver.action == DRIVER_REPREPARE:
                 self.motion_prep_panel.prepare()

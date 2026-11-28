@@ -19,7 +19,8 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from fractions import Fraction
 from typing import Any
 
 from src.video.motion_intent import (
@@ -28,6 +29,15 @@ from src.video.motion_intent import (
     DurationChoice,
     LengthPolicy,
     frames_for_duration,
+)
+from src.video.motion_source_plan import (
+    LENGTH_FIT_DRIVER,
+    LENGTH_HOLD,
+    LENGTH_LOOP,
+    LENGTH_PING_PONG,
+    LENGTH_SLOW,
+    SLOW_MIN_SPEED,
+    parse_driver_length,
 )
 
 #: The label of the default duration: as much of the driver as the engine can make.
@@ -120,21 +130,63 @@ class DriverPlan:
     choice: DurationChoice
     window_seconds: float | None
     line: str
+    length_mode: str = LENGTH_FIT_DRIVER
+    driver_lead_in_s: float | None = None
 
     @property
     def frames(self) -> int:
         return self.choice.frames
 
 
+def _short_driver_words(mode: str, window_seconds: float, clip: Fraction) -> str:
+    """What the clip does about a driver that runs out (empty when it does not)."""
+
+    window = Fraction(str(window_seconds))
+    if window >= clip:
+        return ""
+    if mode == LENGTH_SLOW:
+        return f"slowed to {float(max(window / clip, SLOW_MIN_SPEED)):.0%} speed"
+    words = {LENGTH_HOLD: "holds the last pose", LENGTH_LOOP: "looped"}
+    words[LENGTH_PING_PONG] = "back and forth"
+    return words.get(mode, "")
+
+
 def plan_driver_clip(
     requested_seconds: float | None,
     policy: LengthPolicy,
     window_seconds: float | None,
+    *,
+    length_mode: str = LENGTH_FIT_DRIVER,
+    driver_lead_in_s: float | None = None,
 ) -> DriverPlan:
     """The legal length for ``requested_seconds`` (``None`` = the whole movement) that fits a driver of
-    ``window_seconds``.  An unreadable window (``None``) keeps the request, or the engine's default."""
+    ``window_seconds``.  An unreadable window (``None``) keeps the request, or the engine's default.
 
-    choice = frames_for_duration(requested_seconds, policy, window=window_seconds)
+    The default mode never outlasts the driver.  The other driver length modes (VUX-6) say what happens
+    when it runs out, so for them ``None`` means the engine's longest clip; "slow to fit" stops where it
+    would need less than half speed, and a lead-in adds its still start to the whole movement."""
+
+    mode, start = parse_driver_length(length_mode, driver_lead_in_s)
+    wanted = policy.maximum / policy.fps if requested_seconds is None else requested_seconds
+    target, window = requested_seconds, window_seconds
+    if mode in (LENGTH_HOLD, LENGTH_LOOP, LENGTH_PING_PONG):
+        target, window = wanted, None
+    elif mode == LENGTH_SLOW:
+        target = wanted
+        window = None if window_seconds is None else window_seconds / float(SLOW_MIN_SPEED)
+    elif start is not None:  # lead-in
+        if window_seconds is None:
+            target = wanted
+        else:
+            window = window_seconds + start
+    choice = replace(
+        frames_for_duration(target, policy, window=window), requested_seconds=requested_seconds
+    )
+    if start is not None and start * policy.fps >= choice.frames - 0.5:
+        raise ValueError(
+            f"The driver would never start: it begins at {start:g} s and the clip is "
+            f"{choice.seconds:.1f} s long. Choose an earlier start or a longer clip."
+        )
     clip = f"clip {choice.seconds:.1f} s"
     if window_seconds is None:
         line = clip
@@ -144,9 +196,17 @@ def plan_driver_clip(
         line += f" · {choice.note}"
     elif choice.clamped == CLAMP_MAXIMUM:
         line += " (the engine's longest)"
+    elif choice.clamped == CLAMP_WINDOW and mode == LENGTH_SLOW:
+        line += " (slowest is 50% speed)"
     elif choice.clamped == CLAMP_WINDOW and requested_seconds is not None:
         line += " (the driver ends there)"
-    return DriverPlan(choice, window_seconds, line)
+    if start is not None:
+        line += f" · still for {start:g} s, then the driver"
+    elif window_seconds is not None:
+        words = _short_driver_words(mode, window_seconds, Fraction(choice.frames, policy.fps))
+        if words:
+            line += f" · {words}"
+    return DriverPlan(choice, window_seconds, line, mode, start)
 
 
 #: V1 end frame: what a start-and-end job sends when the prompt box is empty, shown before Queue.  Untested wording.
