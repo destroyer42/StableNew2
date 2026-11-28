@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tkinter as tk
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
@@ -29,6 +30,7 @@ from src.gui.theme_v2 import (
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
 from src.gui.view_contracts.edit_work_runner import build_edit_work_runner
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.pipeline_layout_contract import (
     PRIMARY_CONTROL_MIN_WIDTH,
     get_single_pair_form_column_specs,
@@ -55,6 +57,7 @@ from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
+from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.tab_overview_panel_v2 import TabOverviewPanel, get_tab_overview_content
@@ -546,6 +549,10 @@ class ReviewTabFrame(ttk.Frame):
         )
         self.preview.bind("<<MediaHidden>>", self._hide_compare_media, add="+")
         self.preview.bind("<<MediaHidden>>", lambda _event: self._close_inspection(), add="+")
+        self.preview.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select),
+            rating_controls=self._build_viewer_rating,
+        )
 
         self.meta_label = ttk.Label(
             right,
@@ -589,6 +596,46 @@ class ReviewTabFrame(ttk.Frame):
 
         self._build_rating_details(right, row=5)
         self._build_feedback_area(right, row=6)
+
+    # -- detached viewer (DETACH-VIEWER): the Images list stays the selection authority, the tab rates and decides ----
+
+    def _viewer_position(self) -> tuple[int, int]:
+        rows = self._image_index_by_row
+        if self._selected_image_path in rows:
+            return rows.index(self._selected_image_path), len(rows)
+        selection = self.images_list.curselection()
+        return (int(selection[0]) if selection else -1), len(rows)
+
+    def _viewer_select(self, index: int) -> None:
+        self._select_key(item_key(self._image_index_by_row[index]))
+
+    def _build_viewer_rating(self, strip: ViewerStrip) -> None:
+        """The decision bar again, in its order and with its shortcuts; every control is the tab's own."""
+
+        for button in (self.retain_button, self.discard_button, self.mark_rework_button):
+            strip.mirror(button)
+        strip.mirror(self.restore_button, shown=lambda: bool(self.restore_button.winfo_manager()))
+        strip.label("Rating")
+        strip.spinbox(self.rating_var, from_=1, to=5)
+        strip.mirror(self.save_rating_button)
+        strip.status(self._viewer_rating_status)
+        for sequence, value in (("r", "retain"), ("d", "discard"), ("w", "rework"), ("u", "undo")):
+            for key in (sequence, sequence.upper()):
+                strip.key(f"<Key-{key}>", partial(self._on_decision_key, value))
+
+    def _viewer_rating_status(self) -> str:
+        """The shown image's decision, saved rating and the last message, as the tab records them."""
+
+        key = self._current_key()
+        if key is None:
+            return ""
+        summary = self._prior_review_summary_var.get()
+        rating = next(
+            (line for line in summary.splitlines() if line.startswith("Rating:")),
+            "Loading rating…" if "loading" in summary else "Not rated",
+        )
+        parts = (STATE_LABELS[self._session.state_of(key)], rating, self._feedback_status_var.get())
+        return "  |  ".join(part for part in parts if part)
 
     def _decision_key_handler(self, value: str) -> Callable[[tk.Event], str]:
         def handle(_event: tk.Event) -> str:
@@ -2883,7 +2930,7 @@ class ReviewTabFrame(ttk.Frame):
                 "Discard images?",
                 f"Move {count} images to the archive folder? Each can be restored (Undo or Restore); "
                 "nothing is deleted.",
-                parent=self,
+                parent=self.preview.viewer_window or self,
             )
         )
 

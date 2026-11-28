@@ -105,7 +105,9 @@ A `study_type == "two_axis_grid"` experiment compares two of CFG Scale, Steps an
 
 Designed-result, discovered and staged selected previews use `MediaInspector` for local Show, bounded still zoom/pan and
 detach/return. Still comparison cards have independent inspector state. The existing sample selection and rating controls
-remain authoritative: inspection neither saves a draft/rating nor advances the sample or curation decision. A hidden workspace
+remain authoritative: looking at a picture neither saves a rating nor advances the sample or curation decision. The detached window
+stays open across selections and carries Previous / Next and the panel's own rating or decision controls, with the panel's
+existing draft-on-navigation and advance behaviour. A hidden workspace
 suspends its detached rendering, and content visibility remains higher priority than local Show. The frozen Two-Axis Grid
 retains its specialized bounded contact-sheet layout; selecting a cell opens its sample in the shared result inspector.
 

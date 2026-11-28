@@ -1,10 +1,38 @@
 """Ephemeral media inspection state; host workspaces retain artifact/selection authority."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import PurePath
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
 VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv", ".gif", ".avi"}
+
+
+@dataclass(frozen=True)
+class ViewerNavigator:
+    """The host's list as the detached viewer sees it. The host keeps selection authority.
+
+    ``position`` returns ``(index, count)``, with index -1 when nothing is selected. ``select`` selects that entry
+    in the host's own list, which then shows it through its inspector as a click would.
+    """
+
+    position: Callable[[], tuple[int, int]]
+    select: Callable[[int], object]
+
+    def can_prev(self) -> bool:
+        return self.position()[0] > 0
+
+    def can_next(self) -> bool:
+        index, count = self.position()
+        return index + 1 < count
+
+    def prev(self) -> None:
+        if self.can_prev():
+            self.select(self.position()[0] - 1)
+
+    def next(self) -> None:
+        if self.can_next():
+            self.select(self.position()[0] + 1)
 
 
 @dataclass
@@ -31,7 +59,8 @@ class MediaInspectorState:
             "image" if suffix in IMAGE_SUFFIXES else "video" if suffix in VIDEO_SUFFIXES else "none"
         )
         self.shown = self.default_shown
-        self.zoom = None
+        if not self.detached:
+            self.zoom = None  # a detached viewer keeps the operator's Fit/zoom choice from one item to the next
         self.status = "loading" if self.kind != "none" else "unsupported" if path else "none"
         return True
 

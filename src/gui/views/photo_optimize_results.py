@@ -51,6 +51,16 @@ class PhotoOptimizeResultsMixin:
             return self._result_candidates[int(selected[0])]
         return None
 
+    def _result_viewer_position(self) -> tuple[int, int]:
+        selected = self.history_list.curselection()
+        return (int(selected[0]) if selected else -1), self.history_list.size()
+
+    def _result_viewer_select(self, index: int) -> None:
+        self.history_list.selection_clear(0, "end")
+        self.history_list.selection_set(index)
+        self.history_list.see(index)
+        self._on_history_select()
+
     def _on_history_select(self, _event=None):
         if self._current_asset is not None:
             self._refresh_preview(self._current_asset)

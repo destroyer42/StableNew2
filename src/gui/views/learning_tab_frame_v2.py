@@ -31,6 +31,7 @@ from src.gui.theme_v2 import (
 )
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.pipeline_layout_contract import (
     get_three_pane_workspace_column_specs,
     get_two_pane_workspace_column_specs,
@@ -50,6 +51,7 @@ from src.gui.views.learning_review_panel import LearningReviewPanel
 from src.gui.views.learning_workflow_bar import LearningWorkflowBar
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.media_inspector import MediaInspector as ImageThumbnail
+from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.tab_overview_panel_v2 import TabOverviewPanel, get_tab_overview_content
 from src.learning.automation_modes import (
@@ -735,6 +737,7 @@ class LearningTabFrame(ttk.Frame):
         action_frame = ttk.Frame(staged_right, style=SURFACE_FRAME_STYLE)
         action_frame.grid(row=12, column=0, sticky="ew", pady=(6, 0))
         self._staged_action_frame = action_frame
+        self._staged_decision_buttons: list[ttk.Button] = []
         for label, decision in (
             ("Reject", "rejected_hard"),
             ("Hold", "not_advanced"),
@@ -743,11 +746,19 @@ class LearningTabFrame(ttk.Frame):
             ("To Upscale", "advanced_to_upscale"),
             ("Final Keep", "curated_final"),
         ):
-            ttk.Button(
+            button = ttk.Button(
                 action_frame,
                 text=label,
                 command=lambda value=decision: self._apply_staged_decision(value),
-            ).pack(side="left", padx=(0, 4))
+            )
+            button.pack(side="left", padx=(0, 4))
+            self._staged_decision_buttons.append(button)
+        self._staged_preview_thumbnail.set_viewer_host(
+            navigator=ViewerNavigator(
+                position=self._staged_viewer_position, select=self._staged_viewer_select
+            ),
+            rating_controls=self._build_staged_viewer_rating,
+        )
 
         derive_frame = ttk.LabelFrame(staged_right, text="Derived Jobs", padding=(6, 4))
         derive_frame.grid(row=13, column=0, sticky="ew", pady=(6, 0))
@@ -1968,6 +1979,27 @@ class LearningTabFrame(ttk.Frame):
             self._update_staged_preview(first)
         else:
             self._update_staged_preview(None)
+
+    def _staged_viewer_position(self) -> tuple[int, int]:
+        children = self._staged_candidate_tree.get_children()
+        selected = self._staged_candidate_tree.selection()
+        current = selected[0] if selected else None
+        return (children.index(current) if current in children else -1), len(children)
+
+    def _staged_viewer_select(self, index: int) -> None:
+        candidate_id = self._staged_candidate_tree.get_children()[index]
+        self._staged_candidate_tree.selection_set(candidate_id)  # its select event shows it
+        self._staged_candidate_tree.focus(candidate_id)
+        self._staged_candidate_tree.see(candidate_id)
+
+    def _build_staged_viewer_rating(self, strip: ViewerStrip) -> None:
+        for button in self._staged_decision_buttons:
+            strip.mirror(button)
+        strip.status(
+            lambda: self._staged_last_decision_var.get()
+            if self._staged_candidate_tree.selection()
+            else ""
+        )
 
     def _on_staged_candidate_selected(self, _event: Any = None) -> None:
         selection = self._staged_candidate_tree.selection()
