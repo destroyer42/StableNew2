@@ -7894,7 +7894,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "img2img\\shot.png",
+       "path": "img2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -8004,7 +8004,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "img2img\\shot.png",
+       "path": "img2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -10359,7 +10359,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch0.png",
+       "path": "txt2img/shot_batch0.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -10477,7 +10477,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch0.png",
+       "path": "txt2img/shot_batch0.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -10553,7 +10553,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch1.png",
+       "path": "txt2img/shot_batch1.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -10671,7 +10671,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch1.png",
+       "path": "txt2img/shot_batch1.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -12031,7 +12031,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch1.png",
+       "path": "txt2img/shot_batch1.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -12149,7 +12149,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_batch1.png",
+       "path": "txt2img/shot_batch1.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -13632,7 +13632,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s01.png",
+       "path": "txt2img/shot_s01.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -13750,7 +13750,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s01.png",
+       "path": "txt2img/shot_s01.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -13826,7 +13826,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s02.png",
+       "path": "txt2img/shot_s02.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -13944,7 +13944,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s02.png",
+       "path": "txt2img/shot_s02.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -14921,7 +14921,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s01.png",
+       "path": "txt2img/shot_s01.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -15039,7 +15039,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot_s01.png",
+       "path": "txt2img/shot_s01.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -16396,7 +16396,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot.png",
+       "path": "txt2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -16514,7 +16514,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot.png",
+       "path": "txt2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -17882,7 +17882,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot.png",
+       "path": "txt2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -18000,7 +18000,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "txt2img\\shot.png",
+       "path": "txt2img/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -19709,7 +19709,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "upscaled\\shot.png",
+       "path": "upscaled/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -19836,7 +19836,7 @@
       "image": {
        "format": "png",
        "height": 8,
-       "path": "upscaled\\shot.png",
+       "path": "upscaled/shot.png",
        "width": 8
       },
       "job_id": "job-ch2",
@@ -21132,7 +21132,7 @@
       "image": {
        "format": "png",
        "height": 16,
-       "path": "upscaled\\shot.png",
+       "path": "upscaled/shot.png",
        "width": 16
       },
       "job_id": "job-ch2",
@@ -21237,7 +21237,7 @@
       "image": {
        "format": "png",
        "height": 16,
-       "path": "upscaled\\shot.png",
+       "path": "upscaled/shot.png",
        "width": 16
       },
       "job_id": "job-ch2",

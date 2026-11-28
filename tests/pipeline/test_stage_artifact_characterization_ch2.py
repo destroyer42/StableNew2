@@ -167,8 +167,8 @@ def _normalise(value: Any, roots: tuple[str, ...]) -> Any:
     if isinstance(value, str):
         for root in roots:
             value = value.replace(root, "<ROOT>")
-        if "<ROOT>" in value or re.search(r"(^| )(run|inputs)\\", value):
-            value = value.replace("\\", "/")
+        # The fixtures hold no literal backslashes, so every one is a Windows separator.
+        value = value.replace("\\", "/")
         value = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+00:00|Z)?", "<ISO>", value)
         value = re.sub(r"(?<!\d)\d{8}_\d{6}(?!\d)", "<TS>", value)
     return value
