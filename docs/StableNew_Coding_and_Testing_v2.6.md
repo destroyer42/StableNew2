@@ -254,9 +254,13 @@ third-party values are `Any` and the ratchet measures StableNew's own typing.
 ## Controller-surface ratchet
 
 `tools/ci/check_controller_surface.py` counts physical lines in top-level
-controllers. Checked-in ceilings fail on growth, and a reduction also requires
+controllers and in the other files its baseline names (`module_ceilings`: the
+executor). Checked-in ceilings fail on growth, and a reduction also requires
 lowering the ceiling in the same PR so the improvement becomes permanent. A
 600-line guardrail blocks new oversized top-level controllers.
+
+Tests build `AppController` with `make_test_app_controller`
+(`tests/helpers/app_controller_factory.py`), never with `AppController.__new__`.
 
 When feature work materially touches a ratcheted controller, assess whether the
 changed responsibility can move into `app_controller_services/`,

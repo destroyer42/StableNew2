@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.pipeline_controller import PipelineController
 from src.controller.pipeline_controller_services.queue_submission_service import (
     QueueSubmissionService,
@@ -12,6 +11,7 @@ from src.controller.pipeline_controller_services.queue_submission_service import
 from src.controller.prompt_pack_preflight import SelectionReviewBridge
 from src.gui.app_state_v2 import AppStateV2
 from src.prompting.pack_lora_selection import KleinSelectionError, SelectionChoice
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.pipeline.test_klein_pack_selection_143 import S, make_builder
 
 
@@ -47,7 +47,7 @@ def test_actual_app_submission_seams_atomic(tmp_path, route, cancel):
     pipeline._app_controller = None
     pipeline._queue_submission_service = QueueSubmissionService(job_service=service)
     pipeline.ensure_run_submission_ready = lambda: True
-    app = AppController.__new__(AppController)
+    app = make_test_app_controller()
     app.app_state = pipeline._app_state
     app._is_shutting_down = False
     app._append_log = lambda _: None

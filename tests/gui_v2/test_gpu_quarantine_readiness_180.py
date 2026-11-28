@@ -18,6 +18,7 @@ from src.services.operator_readiness_service import (
     product_support_surfaces,
 )
 from src.services.ui_state_store import UIStateStore
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class _Service:
@@ -188,13 +189,11 @@ def test_main_window_surfaces_a_quarantine_through_the_application_controller():
 
 
 def test_application_controller_delegates_to_the_coordinator_only():
-    from src.controller.app_controller import AppController
-
     outcome = SimpleNamespace(
         to_dict=lambda: {"released": False, "reason": "no_positive_recovery_evidence"}
     )
     coordinator = SimpleNamespace(release=Mock(return_value=outcome), add_incident_listener=Mock())
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.job_service = SimpleNamespace(gpu_loss=coordinator)
     projections = SimpleNamespace(publish_queue_refresh=Mock())
     controller._runtime_projection_coordinator = projections

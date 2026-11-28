@@ -6,11 +6,11 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from src.controller.app_controller import AppController
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def _build_controller() -> AppController:
-    with patch("src.controller.app_controller.AppController.__init__", return_value=None):
-        controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     enqueue_calls: list[tuple[list[object], object]] = []
 
     def _submit_njrs(njrs, policy):

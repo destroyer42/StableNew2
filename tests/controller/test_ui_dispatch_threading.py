@@ -1,6 +1,7 @@
 import threading
 
 from src.controller.app_controller import AppController
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def test_ui_dispatch_on_ui_thread_executes_immediately():
@@ -41,7 +42,7 @@ def test_ui_dispatch_prefers_main_window_dispatcher_over_scheduler() -> None:
         def run_in_main_thread(self, cb):
             main_window_calls.append(cb)
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._ui_scheduler = fake_scheduler
     controller.main_window = _MainWindow()
     controller._ui_thread_id = 12345
@@ -68,7 +69,7 @@ def test_ui_dispatch_later_prefers_main_window_dispatcher() -> None:
         def run_in_main_thread_later(self, delay_ms, cb):
             self.calls.append((delay_ms, cb))
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._ui_scheduler = lambda fn: scheduled.append(fn)
     controller.main_window = _MainWindow()
 
@@ -82,7 +83,7 @@ def test_ui_dispatch_later_prefers_main_window_dispatcher() -> None:
 
 
 def test_ui_dispatch_drops_callback_when_bootstrap_scheduler_rejects_cross_thread_tk_call() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = None
     controller._ui_thread_id = 12345
     controller._dispatch_via_root_after = lambda *_args, **_kwargs: False

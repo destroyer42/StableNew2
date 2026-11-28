@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 from src.controller.app_controller import AppController
 from src.gui.app_state_v2 import AppStateV2
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class _ExplodingTkVariable:
@@ -24,7 +25,7 @@ class _Sidebar:
 
 
 def _controller() -> AppController:
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = AppStateV2()
     sidebar = _Sidebar()
     controller._get_sidebar_panel = lambda: sidebar  # type: ignore[method-assign]

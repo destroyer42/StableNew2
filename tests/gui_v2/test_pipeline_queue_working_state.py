@@ -9,7 +9,6 @@ from src.api.webui_resource_service import normalize_resource_map
 from src.api.webui_resources import WebUIResource, WebUIResourceType
 from src.assets.compatibility import CompatibilityProfile, CompatibilityStatus, ModelFamily
 from src.contracts import WebUIProjection
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
@@ -23,6 +22,7 @@ from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
 from src.gui.preview_panel_v2 import PreviewPanelV2
 from src.gui.sidebar_panel_v2 import SidebarPanelV2
 from src.gui.views.pipeline_tab_frame_v2 import PipelineTabFrame
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.job_helpers import make_test_njr
 
 pytestmark = pytest.mark.gui
@@ -44,7 +44,7 @@ def resources(order=(MODEL_A, MODEL_B, KLEIN)):
 @pytest.fixture
 def ui(tk_root):
     state = AppStateV2()
-    app = object.__new__(AppController)
+    app = make_test_app_controller()
     app.app_state = state
     app.state = SimpleNamespace(current_config=state.current_config, resources=resources())
     backend_resources = resources()

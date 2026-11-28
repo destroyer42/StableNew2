@@ -15,7 +15,7 @@
     },
     "src/controller/app_controller.py": {
       "daemon_threads": 1,
-      "controller_gui_imports": 4
+      "controller_gui_imports": 3
     },
     "src/controller/core_pipeline_controller.py": {
       "controller_gui_imports": 1

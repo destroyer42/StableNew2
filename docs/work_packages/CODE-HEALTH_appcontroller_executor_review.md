@@ -2,7 +2,8 @@
 
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
-(section 13). No refactor slice is implemented yet.
+(section 13). Slice 1 and the executor line ceiling are implemented (section 14); slices 2-8 are not. Sections 3-7
+describe the code as it was reviewed, before either.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -308,6 +309,70 @@ Branch `fix/code-health-bugfixes` from `origin/main` `7de95a26`. Each fix has a 
     `_generate_images_with_progress` only because the extras endpoint is not a sampler generation (no payload
     validator, no `/progress` stall polling), and the client applies `UPSCALE_RETRY_POLICY`. A code comment now says so.
 - Not verified on the live app or a GPU.
+
+## 14. Slice 1: dead code out, one test builder, executor ceiling (2026-11-28)
+
+Branch `claude/code-health-pr1-66114e` from `origin/main` `40e09b7f`. Execution class: Standard. Model: Claude Code,
+Sonnet 5.5. Behaviour-preserving. Not verified on the live app or a GPU.
+
+| File | Before | After | Ceiling now |
+|---|---|---|---|
+| `src/controller/app_controller.py` | 4,738 | 4,482 | 4,482 (was 4,738) |
+| `src/pipeline/executor.py` | 6,036 | 5,854 | 5,854 (new) |
+
+Both reductions are smaller than section 7's estimate (controller -400, ceiling about 4,350). The estimate included
+`_run_pipeline_via_runner_only`, which QUEUE-MULTI had already deleted, and nothing was added to reach the number.
+
+**Removed, executor:** the unreachable statements after `run_adetailer`'s final `return None`; `_format_eta` (the live
+copy is the running-job panel's); `_model_discovery_attempted`; `reset_stage_events`, `get_stage_events`,
+`_record_stage_event`, `_stage_events` and the 19 calls that appended to the list. Stage events remain the runner's
+(`PipelineRunResult.stage_events`). No test read the executor's record; only fake pipelines mirrored its two methods.
+
+**Removed, controller:** `DeprecatedPipelineConfigSnapshot`, `_build_pipeline_config`, `_get_active_prompt_text`,
+`_resolve_prompt_from_pack`, `_update_gui_dropdowns`, `on_run_queue_now_clicked`, and the aliases
+`on_add_job_to_queue`, `on_run_job_now`, `on_pause_queue`, `on_resume_queue`. Also what only those used:
+`_build_job_from_draft`, `_job_payload_from_draft`, `_lora_settings_payload` and the `_dropdown_loader` attribute.
+From the controller's `CancelToken`: `require_stop_to_finish` and `needs_stop_to_finish`, plus
+`clear_stop_requirement`, whose one call (shutdown) only reset a flag that nothing could read afterwards. Also the
+`LifecycleState` leftovers section 13 left for this slice: the enum, `AppState.lifecycle`, and the "already running"
+refusals in `on_run_clicked` and `start_run`, which nothing in `src` could trigger.
+
+`tests/controller/test_code_health_slice1_controller.py` fails if any removed name comes back into `src`, strings
+included.
+
+**Tests that used removed names:** the queue integration tests now drive the `_v2` methods; the LoRA test checks the
+run configuration the pack draft really uses; the add-to-queue tests lost their stand-in legacy handler. Two tests were
+deleted. `test_resource_refresh_forwards_resources_to_stage_panel` tested only `_update_gui_dropdowns`; the production
+resource path is covered by `tests/controller/test_resource_refresh_adetailer_v2.py`.
+`test_start_run_refuses_when_already_running` reached its refusal only by forcing the removed state.
+
+**One test builder:** `tests/helpers/app_controller_factory.py` `make_test_app_controller(**attributes)` runs the
+production `__init__` (unchanged apart from the dead attribute above) against host-free stand-ins, then sets the
+keywords on the result, refusing a name the controller does not have. All 34 test files that used
+`AppController.__new__` now use it (the call sites that patched `__init__` away included). Three tests had depended on
+a missing attribute and now say so. The unused `make_app_controller_with_stubs` helper is gone.
+
+**Executor ceiling:** `tools/ci/controller_surface_baseline.json` has a new `module_ceilings` map, checked by the
+same script with the same rules as the controllers (growth is `MODULE_GROWTH`; a reduction must lower the number).
+The mypy, ruff and architecture baselines were lowered to the improvements the removal produced.
+
+**Deferred (found, not changed):**
+
+- Four test files still build a half-initialized controller by subclassing and overriding `__init__`:
+  `test_app_controller_pipeline_draft_v2.py`, `test_app_controller_run_bridge_v2.py`,
+  `test_app_to_pipeline_run_bridge_v2.py`, `test_core_run_path_v2.py`.
+- `tools/acceptance/img_116_klein_acceptance.py` (a physical acceptance driver) still uses `AppController.__new__`.
+- Controller methods with no caller in `src` that are not on the slice 1 list: `on_clear_job_draft` (no caller at
+  all; `PipelineController` has its own), `on_submit_image_edits`, `on_optimize_photo_assets`, `update_config`,
+  `_get_pipeline_tab_upscale_params`, `_get_pipeline_tab_prompt` (the last five are test-only).
+- Section 3 row A13 is wrong about two names: `load_packs` is called from `_attach_to_gui` and the content-visibility
+  listener, and `get_available_models` is used by `get_current_config`, which the randomizer panel calls. Both stay.
+- `JobService.run_now` lost its only `src` caller with `on_run_queue_now_clicked`.
+- The controller's own `CancelToken` duplicates `src/controller/runtime_state.CancelToken`, and `_cancel_token` is
+  never set to anything but `None` in `src`, so the three places that cancel it do nothing in production.
+- The `getattr` / `hasattr` guards and the `_stopping_display` class default that exist for half-built controllers
+  stay; remove each with the slice that touches it (section 11).
+- `_capture_stage_plan_for_tests` stays for slice 3.
 
 ## Model and effort for the slices
 

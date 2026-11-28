@@ -6,7 +6,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
@@ -22,6 +21,7 @@ from src.gui.views.pipeline_tab_frame_v2 import PipelineTabFrame
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from tests.controller.test_background_task_coordinator_v2 import _ThreadRegistryStub
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.njr_factory import make_pipeline_njr
 from tests.pipeline.test_zimage_compile_policy import _pack
 
@@ -35,7 +35,7 @@ def preview(tk_root, tmp_path, monkeypatch):
     pipeline._app_controller = None
     pipeline._app_state_preview_updates_managed_externally = True
     pipeline._get_prompt_pack_builder = lambda: builder
-    app = object.__new__(AppController)
+    app = make_test_app_controller()
     app.app_state, app.pipeline_controller = state, pipeline
     app._append_log = lambda *_: None
     app._clear_active_operation = lambda *_: None

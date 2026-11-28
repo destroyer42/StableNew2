@@ -10,7 +10,6 @@ import time
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_service import JobService
 from src.controller.review_batch_service import prepare_review_batch
@@ -20,6 +19,7 @@ from src.queue.job_model import JobStatus, StageCheckpoint
 from src.queue.single_node_runner import SingleNodeJobRunner
 from src.utils.watchdog_v2 import WatchdogConfig
 from tests.gui_v2.test_review_batch_200 import images as review_images
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.batch_ops_201 import (
     admit,
     image_file,
@@ -62,7 +62,7 @@ def _summary(stack, key):
 
 
 def test_real_review_and_video_builders_normalize_to_their_batches(stack, tmp_path):
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller._append_log = lambda _: None
     (tmp_path / "review").mkdir()
     sources = review_images(tmp_path / "review", 10)

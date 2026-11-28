@@ -11,12 +11,13 @@ from src.controller.app_controller_services.run_submission_service import (
     queue_refusal_text,
 )
 from src.gui.app_state_v2 import AppStateV2
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 _BLOCK = "ADetailer cannot run with Z-Image on forge_webui. Create a fresh job with a supported checkpoint."
 
 
 def _controller(**attributes: Any) -> AppController:
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = AppStateV2()
     controller._append_log = lambda text: None
     controller._ui_dispatch = lambda fn: fn()

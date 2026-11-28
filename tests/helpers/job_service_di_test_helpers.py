@@ -1,21 +1,18 @@
 """Centralized DI test helpers for JobService, Runner, and History.
 
 PR-0114C-Ty: This module provides helper functions for constructing
-JobService, AppController, and other components with stubbed runner
-and history dependencies for tests.
+JobService and other components with stubbed runner and history
+dependencies for tests. AppController has its own builder,
+``tests.helpers.app_controller_factory.make_test_app_controller``.
 
 Usage:
     from tests.helpers.job_service_di_test_helpers import (
         make_stubbed_job_service,
-        make_app_controller_with_stubs,
         stub_runner_factory,
     )
 
     # Create a stubbed JobService directly
     job_service = make_stubbed_job_service()
-
-    # Create an AppController with stubbed JobService
-    controller = make_app_controller_with_stubs()
 
 These helpers ensure tests don't spawn real worker threads or attempt
 to execute SD/WebUI pipelines.
@@ -24,15 +21,11 @@ to execute SD/WebUI pipelines.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
 from src.controller.job_history_service import NullHistoryService
 from src.controller.job_service import JobService
 from src.queue.job_queue import JobQueue
 from src.queue.stub_runner import StubRunner
-
-if TYPE_CHECKING:
-    from src.controller.app_controller import AppController
 
 
 def stub_runner_factory(
@@ -86,56 +79,6 @@ def make_stubbed_job_service(
         runner_factory=stub_runner_factory,
         history_service=history,
         run_callable=run_callable,
-    )
-
-
-def make_app_controller_with_stubs(
-    *,
-    main_window: object | None = None,
-    pipeline_runner: object | None = None,
-    api_client: object | None = None,
-    structured_logger: object | None = None,
-    webui_process_manager: object | None = None,
-    config_manager: object | None = None,
-    resource_service: object | None = None,
-    job_service: JobService | None = None,
-    **kwargs: object,
-) -> AppController:
-    """Create an AppController with a stubbed JobService.
-
-    This helper constructs an AppController suitable for tests:
-    - Uses StubRunner (no real pipeline execution)
-    - Uses NullHistoryService (no real history recording)
-    - Accepts all standard AppController parameters
-
-    Args:
-        main_window: Optional main window reference.
-        pipeline_runner: Optional pipeline runner (usually None for tests).
-        api_client: Optional API client.
-        structured_logger: Optional structured logger.
-        webui_process_manager: Optional WebUI process manager.
-        config_manager: Optional config manager.
-        resource_service: Optional resource service.
-        job_service: Optional pre-existing job service. If None, creates stubbed one.
-        **kwargs: Additional keyword arguments for AppController.
-
-    Returns:
-        An AppController with stubbed JobService.
-    """
-    from src.controller.app_controller import AppController
-
-    stubbed_job_service = job_service or make_stubbed_job_service()
-
-    return AppController(
-        main_window=main_window,
-        pipeline_runner=pipeline_runner,
-        api_client=api_client,
-        structured_logger=structured_logger,
-        webui_process_manager=webui_process_manager,
-        config_manager=config_manager,
-        resource_service=resource_service,
-        job_service=stubbed_job_service,
-        **kwargs,
     )
 
 
