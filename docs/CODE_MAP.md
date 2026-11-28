@@ -1143,6 +1143,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `svd_sequence_admission.py`: Freeze a native-SVD sequence plan (PR-VID-SEQ-330-CORE)
 - `svd_service.py`: Native Diffusers-backed Stable Video Diffusion service
 - `svd_target.py`: Source-aware target geometry policy for the native SVD XT path
+- `two_shot_plan.py`: The pure planner for two-shot driven clips (VIDEO-UX section 7.1, VUX-9a)
 - `video_artifact_helpers.py`: Generic helpers for normalizing workflow-video output bundles
 - `video_backend_registry.py`: Register video adapters, resolve them by backend or stage, and list task-compatible backends
 - `video_backend_types.py`: Define backend-neutral video capabilities, execution requests, results, and adapter interfaces

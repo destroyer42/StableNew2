@@ -878,6 +878,24 @@ So two-shot clips run at 480x832 or 832x480 in v1, not at the full-picture sizes
 | **VUX-9e GPU campaign** (owner OK per stage) | See below. | evidence outside the repo | 9b (Stage A); 9c and 9d (Stage B) | — | owner time | after 9b |
 | **VUX-9f The card option** (GUI) | Enables "Prompt-only before or after" and lengths over 3.4 s in the Driving video card: order, "driver starts at", the prompt shot's words and engine, and the timeline from 9a. The Run summary reads, for example, `TI2V-5B → Animate-2 ⚠ · 6.8 s · prompt 3.4 s then driver 'dance'`. Only the pairings and orders that passed Stage A are offered. | `video_workflow_driver_card_v2.py`, `video_workflow_run_summary_v2.py`, `src/video/make_modes.py` (descriptor keys `two_shot.order`, `two_shot.prompt_engine`, `two_shot.prompt`) | VUX-7, 9b, the Stage A verdict | card tests; the facade is called with the 9a plan | small; part of 1 session | last |
 
+**VUX-9a built (2026-11-28): `src/video/two_shot_plan.py`**, pure and not wired. Where it settles or corrects the
+plan above, for VUX-9b, 9c and 9f:
+
+- **The seam is a property of the receiving engine, not only of the order.** Animate-2 prompt mode has the same graph
+  inputs as the driven mode (no `start_image`), so *driven, then Animate-2 prompt* is **not pinned**, unlike
+  *driven, then TI2V-5B* or A14B. The table above is right for the latter two only.
+- **VUX-9b:** Animate-2 prompt mode 1.1.0 and 1.2.0 require the `reference_image_strength` operator control, so lifting the
+  `operator_controls` refusal only for segments with a `driver` block would still refuse that Stage A arm.
+- **Driver windows** index the *driven timeline* (the driver with its length mode applied to the whole driven part). For
+  `fit_driver` that is the driver's own frames. For the other modes VUX-9b lays out that timeline first and then cuts
+  it, rather than applying the mode to each segment.
+- **A short tail:** when the last window would be under 17 frames, it borrows from the one before, so that window does
+  not start at 80·*k*.
+- **"Driver starts at"** is the clip time of a prompt-first join (prompt lengths come in steps, so the plan reports the
+  time it gets). It is neither `driver.start_s` (a position inside the driver video) nor `driver_lead_in_s`.
+- A driven part over 81 frames is split. It is refused only when the caller turns splitting off (for 9f, while *driven,
+  then driven* has not passed Stage A).
+
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 
 - **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and
