@@ -599,3 +599,60 @@ def test_preparation_runs_off_the_tk_thread_and_renders_on_it(tk_root, tmp_path,
     assert seen["worker"] and main not in seen["worker"]
     assert seen["render"] and set(seen["render"]) == {main}
     assert panel.last_view.state == STATE_READY
+
+
+@pytest.mark.gui
+def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_path, monkeypatch):
+    """VUX-6: the tab has no control for the mode yet (VUX-7), so a re-run must carry it through."""
+
+    from src.video.motion_rerun import (
+        DriverBinding,
+        IntentSnapshot,
+        RerunOpening,
+        driver_rerun_plan,
+        rerun_form_state,
+    )
+
+    tab, panel, runner, service, messages, clip = _tab(tk_root, tmp_path, monkeypatch)
+    requests: list[dict[str, Any]] = []
+
+    def prepare(form, request, cancel=None):
+        requests.append(dict(request))
+        return _outcome("failed", message="stop here", record=None)
+
+    tab._experiment_controller().prepare_motion_source = prepare
+    settings = {"fps_conversion": "workflow_rate", "length_mode": "lead_in", "driver_start_s": 0.5}
+    record = {"original": {"path": str(clip), "sha256": "o" * 64}, "settings": settings}
+    snapshot = IntentSnapshot(
+        job_id="parent-1",
+        original_source_kind="video_workflow",
+        intent="follow_clip",
+        workflow_id=WAN_ANIMATE2_DRIVE_ID,
+        workflow_version=tab.get_video_workflow_state()["workflow_version"],
+        source_image_path=tab.source_image_var.get(),
+        prompt="a person",
+        motion_phrase="",
+        preset_id="none",
+        preset_version=None,
+        frame_count=41,
+        fps=24,
+        seed=1,
+        negative_prompt="",
+        output_route="",
+        smoothing=False,
+        driver=DriverBinding(path=str(clip), sha256="o" * 64, prepared=record),
+    )
+    plan = driver_rerun_plan(snapshot, 41, verify=lambda path, _sha: path == str(clip))
+
+    tab.apply_rerun(RerunOpening(snapshot, rerun_form_state(snapshot), plan))
+    runner.drain()
+
+    assert requests[-1]["driver_length_mode"] == "lead_in"
+    assert requests[-1]["driver_start_s"] == 0.5
+
+    other = tmp_path / "other.mp4"
+    other.write_bytes(b"another clip")
+    tab.pose_video_var.set(str(other))  # another driver: the mode was that clip's
+    panel.prepare()
+    runner.drain()
+    assert not {"driver_length_mode", "driver_start_s"} & set(requests[-1])

@@ -45,8 +45,12 @@ from src.video.driving_video_inspection import (
     run_bounded_process,
 )
 from src.video.motion_source_plan import (
+    DRIVER_LENGTH_MODE_FIELD,
+    DRIVER_START_FIELD,
     FPS_CONVERSION_NONE,
     FPS_CONVERSION_WORKFLOW_RATE,
+    LENGTH_FIT_DRIVER,
+    LENGTH_MODE_LABELS,
     SCHEMA,
     FramePlan,
     MotionSourceContract,
@@ -55,8 +59,11 @@ from src.video.motion_source_plan import (
     explain_plan,
     ffmpeg_filter_chain,
     frame_from_seconds,
+    goes_back,
     last_source_frame_needed,
+    length_mode_refusal,
     motion_source_contract,
+    parse_driver_length,
     source_rate,
 )
 
@@ -138,6 +145,9 @@ class MotionSourceRequest:
     #: The display frame (width, height) the driver only needs to cover; ``None`` keeps the clip's own size.
     #: A larger clip is scaled down to cover it (same aspect, never cropped) and must stay uploadable.
     cover: tuple[int, int] | None = None
+    #: VUX-6: what a driver shorter than the clip does, and (lead-in) when it starts, in clip seconds.
+    length_mode: str = LENGTH_FIT_DRIVER
+    driver_start_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,6 +302,7 @@ def build_encode_command(
 ) -> list[str]:
     """Write exactly the plan's frames, losslessly, with no metadata and a hard size cap."""
 
+    scale = f"scale={resize[0]}:{resize[1]}:flags={resize_filter}" if resize else ""
     return [
         *_input_args(ffmpeg, video),
         "-map_metadata",
@@ -299,8 +310,7 @@ def build_encode_command(
         "-map_chapters",
         "-1",
         "-vf",
-        ffmpeg_filter_chain(plan, compact_timestamps=compact_timestamps)
-        + (f",scale={resize[0]}:{resize[1]}:flags={resize_filter}" if resize else ""),
+        ffmpeg_filter_chain(plan, compact_timestamps=compact_timestamps, per_frame_filter=scale),
         "-frames:v",
         str(plan.output_frames),
         "-fps_mode",
@@ -392,6 +402,8 @@ def _resolve_settings(
         start_frame=to_frame(request.start),
         end_frame=None if request.end is None else to_frame(request.end),
         fps_conversion=request.fps_conversion,
+        length_mode=request.length_mode,
+        driver_start_s=request.driver_start_s,
     )
     try:
         settings.validate()
@@ -873,7 +885,9 @@ def _build_record(
             if resize
             else None,
             "encoder_args": list(_ENCODER_ARGS[2:]) + ["-pix_fmt", pixel_format],
-            "frame_selection": "select+settb+setpts+fps+tpad",
+            "frame_selection": "select+shuffleframes+settb+setpts+fps+tpad"
+            if goes_back(plan)
+            else "select+settb+setpts+fps+tpad",
             "orientation": "stored orientation kept; display rotation preserved as metadata",
             "verification": (
                 "every output frame equals the planned resized source frame (framemd5)"
@@ -992,6 +1006,54 @@ def _copy(value: Any) -> Any:
     return value
 
 
+def requested_driver_length(spec: Any, request: Mapping[str, Any]) -> tuple[str, float | None]:
+    """The length mode a preparation request names, refused where the workflow cannot run it."""
+
+    mode, start = parse_driver_length(
+        request.get(DRIVER_LENGTH_MODE_FIELD), request.get(DRIVER_START_FIELD)
+    )
+    refusal = length_mode_refusal(spec, mode)
+    if refusal:
+        raise ValueError(refusal)
+    return mode, start
+
+
+def _length_words(length: tuple[str, float | None]) -> str:
+    start = "" if length[1] is None else f" (start {length[1]:g} s)"
+    return f"'{LENGTH_MODE_LABELS[length[0]]}'{start}"
+
+
+def verify_driver_length(
+    spec: Any, form: Mapping[str, Any], record: Mapping[str, Any] | None
+) -> None:
+    """Admission: the job runs the length mode the form asked for, on a workflow that can (VUX-6).
+
+    The prepared record says what the frames are.  A form that names no mode takes the record's (a re-run,
+    or a surface without the choice, keeps it); one that names another mode, or names one without a
+    prepared driver, is refused rather than queued as something else."""
+
+    said = str(form.get(DRIVER_LENGTH_MODE_FIELD) or "").strip()
+    asked = parse_driver_length(said, form.get(DRIVER_START_FIELD))
+    if record is None:
+        if asked[0] != LENGTH_FIT_DRIVER:
+            raise ValueError(
+                length_mode_refusal(spec, asked[0])
+                or f"{_length_words(asked)} needs the driver prepared for it. Prepare the driver "
+                "first (Prepare Motion Source)."
+            )
+        return
+    settings = _mapping(record.get("settings"))
+    made = parse_driver_length(settings.get("length_mode"), settings.get("driver_start_s"))
+    if said and asked != made:
+        raise ValueError(
+            f"The driver was prepared as {_length_words(made)}, but the form asks for "
+            f"{_length_words(asked)}. Prepare the driver again."
+        )
+    refusal = length_mode_refusal(spec, made[0])
+    if refusal:
+        raise ValueError(refusal)
+
+
 def prepare_for_form(
     spec: Any,
     form: Mapping[str, Any],
@@ -1002,10 +1064,12 @@ def prepare_for_form(
     """Prepare the clip the form names for the form's registered workflow and length.
 
     ``request`` carries the operator's ``start``, ``end``, ``unit`` and ``fps_conversion``, and the optional
-    ``cover`` frame (width, height) a large driver is scaled down to (V1-3).  A
+    ``cover`` frame (width, height) a large driver is scaled down to (V1-3), and the optional
+    ``driver_length_mode`` / ``driver_start_s`` (VUX-6).  A
     workflow that cannot honestly offer preparation returns a failed outcome, not an exception."""
 
     try:
+        length_mode, driver_start = requested_driver_length(spec, request)
         contract = motion_source_contract(spec, form.get("frame_count"))
         cover = request.get("cover")
         window = MotionSourceRequest(
@@ -1016,6 +1080,8 @@ def prepare_for_form(
             unit=str(request.get("unit") or "seconds"),
             fps_conversion=str(request.get("fps_conversion") or FPS_CONVERSION_NONE),
             cover=None if not cover else (int(cover[0]), int(cover[1])),
+            length_mode=length_mode,
+            driver_start_s=driver_start,
         )
     except (ValueError, TypeError, IndexError) as exc:
         return PreparationOutcome(
@@ -1046,7 +1112,9 @@ __all__ = [
     "prepare_for_form",
     "prepare_motion_source",
     "prepared_destination",
+    "requested_driver_length",
     "sha256_file",
     "target_pixel_format",
     "validate_prepared_record",
+    "verify_driver_length",
 ]

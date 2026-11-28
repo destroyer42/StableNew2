@@ -66,6 +66,7 @@ from src.video.motion_alignment import (
 )
 from src.video.motion_alignment_support import alignment_support
 from src.video.motion_source_plan import (
+    LENGTH_FIT_DRIVER,
     FramePlan,
     MotionSourceContract,
     MotionSourceSettings,
@@ -103,6 +104,7 @@ from src.video.motion_source_preparation import (
     parse_framemd5,
     prepared_destination,
     prepared_directory,
+    requested_driver_length,
     sha256_file,
     target_pixel_format,
 )
@@ -298,6 +300,8 @@ class AlignedMotionRequest:
     end: float | None = None
     unit: str = "seconds"
     fps_conversion: str = "none"
+    length_mode: str = LENGTH_FIT_DRIVER
+    driver_start_s: float | None = None
 
     def window(self) -> MotionSourceRequest:
         return MotionSourceRequest(
@@ -307,6 +311,8 @@ class AlignedMotionRequest:
             end=self.end,
             unit=self.unit,
             fps_conversion=self.fps_conversion,
+            length_mode=self.length_mode,
+            driver_start_s=self.driver_start_s,
         )
 
 
@@ -1233,6 +1239,7 @@ def aligned_request_for_form(
     support = alignment_support(spec)
     if not support.supported:
         raise MotionSourceUnavailable(support.reason)
+    length_mode, driver_start = requested_driver_length(spec, request)
     contract = motion_source_contract(spec, form.get("frame_count"))
     policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
     if not isinstance(policy, Mapping):
@@ -1250,6 +1257,8 @@ def aligned_request_for_form(
         end=None if request.get("end") in (None, "") else float(request["end"]),
         unit=str(request.get("unit") or "seconds"),
         fps_conversion=str(request.get("fps_conversion") or "none"),
+        length_mode=length_mode,
+        driver_start_s=driver_start,
     )
 
 
