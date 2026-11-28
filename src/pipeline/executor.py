@@ -323,7 +323,7 @@ class Pipeline:
         self._current_njr_sha256: str | None = None
         #: NAME-INFO: the pack block the job's images carry (set by the runner).
         self._current_pack_block: dict[str, Any] | None = None
-        self._current_phone_settings: dict[str, Any] = {}
+        self._current_phone_settings: dict[str, Any] = {}  # PHONE-REWORK-KNOBS: set per job, written into manifests
         # Images/records written without full provenance during the current run (audit B9); reset per run.
         self._provenance_incomplete: list[dict[str, Any]] = []
         # Stage tracking for runtime status
@@ -626,9 +626,7 @@ class Pipeline:
             )
         if prompt_optimizer_v3_payload:
             metadata["prompt_optimizer_v3"] = dict(prompt_optimizer_v3_payload)
-        metadata.update(getattr(self, "_current_phone_settings", None) or {})
-        manifest_path.parent.mkdir(exist_ok=True, parents=True)
-        atomic_write_json(manifest_path, metadata, indent=2, ensure_ascii=False)
+        atomic_write_json(manifest_path, metadata | getattr(self, "_current_phone_settings", {}), indent=2, ensure_ascii=False)
         if prompt_optimizer_v3_payload:
             self._maybe_write_prompt_optimizer_v3_sidecar(
                 manifest_path=manifest_path,
