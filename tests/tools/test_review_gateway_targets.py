@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -38,13 +40,22 @@ def local(monkeypatch, tmp_path) -> Path:
     return tmp_path / "StableNew" / "review-gateway"
 
 
-def configure(*, values=STAGING_VALUES, phone_url=PHONE_URL, target="staging") -> int:
+def untouched() -> str:
+    raise AssertionError("the clipboard was read")
+
+
+def configure(
+    *, values=STAGING_VALUES, phone_url=PHONE_URL, target="staging", typed=None, clipboard=untouched
+) -> int:
+    """``typed`` is what the hidden prompt returns; by default the secret itself."""
+
     address, fingerprint, secret = values
     answers = iter([address, fingerprint, phone_url])
     return deploy.main(
         ["--target", target, "configure"],
         prompt=lambda _question: next(answers),
-        secret_prompt=lambda _question: secret,
+        secret_prompt=lambda _question: secret if typed is None else typed,
+        clipboard=clipboard,
     )
 
 
@@ -125,6 +136,80 @@ def test_configure_stores_staging_apart_and_never_prints_the_secret(local, capsy
     assert targets.StagingPhoneStore().load() == PHONE_URL
     shown = "".join(capsys.readouterr())
     assert STAGING_VALUES[2] not in shown and PRODUCTION.secret not in shown
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        "",  # just Enter
+        "\x16",  # Windows' hidden prompt keeps an untranslated Ctrl+V as this one character
+        "\x16\x16",
+        "  ",
+    ],
+)
+def test_a_paste_the_hidden_prompt_did_not_take_comes_from_the_clipboard(
+    local, capsys, typed
+) -> None:
+    assert configure(typed=typed, clipboard=lambda: f"{STAGING_VALUES[2]}\r\n") == deploy.EXIT_OK
+
+    assert GatewaySettingsStore(name="staging").load().secret == STAGING_VALUES[2]
+    shown = "".join(capsys.readouterr())
+    assert f"{len(STAGING_VALUES[2])} characters from the clipboard" in shown
+    assert STAGING_VALUES[2] not in shown
+
+
+def test_a_typed_secret_is_used_and_the_clipboard_is_left_alone(local) -> None:
+    # ``configure`` fails the test if the clipboard is read; a stray Ctrl+V beside a real paste is dropped.
+    assert configure(typed=f"\x16{STAGING_VALUES[2]}") == deploy.EXIT_OK
+
+    assert GatewaySettingsStore(name="staging").load().secret == STAGING_VALUES[2]
+
+
+@pytest.mark.parametrize("held", ["", "pct exec 121 -- cat /etc/review-gateway/sync_secret"])
+def test_a_clipboard_without_the_secret_saves_nothing_and_is_not_shown(local, capsys, held) -> None:
+    assert configure(typed="", clipboard=lambda: held) == deploy.EXIT_USAGE
+
+    assert not (local / "settings-staging.dpapi").exists()
+    shown = "".join(capsys.readouterr())
+    assert "Nothing was saved" in shown and "sync_secret" not in shown
+
+
+def test_the_fingerprint_left_on_the_clipboard_is_not_taken_for_the_secret(local, capsys) -> None:
+    # 64 hexadecimal characters would pass as a secret, and the fingerprint is typed just before it.
+    copied = ":".join(["22"] * 32).upper()
+
+    assert configure(typed="", clipboard=lambda: STAGING_VALUES[1]) == deploy.EXIT_USAGE
+    assert configure(typed=copied) == deploy.EXIT_USAGE
+
+    assert not (local / "settings-staging.dpapi").exists()
+    assert "certificate fingerprint, not the sync secret" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("holds_text", [True, False])
+def test_the_clipboard_is_read_through_a_hidden_window_that_is_closed(
+    monkeypatch, holds_text
+) -> None:
+    events = []
+
+    class TclError(Exception):
+        pass
+
+    class Window:
+        def withdraw(self) -> None:
+            events.append("withdraw")
+
+        def clipboard_get(self) -> str:
+            if not holds_text:
+                raise TclError("CLIPBOARD selection doesn't exist")
+            return "text"
+
+        def destroy(self) -> None:
+            events.append("destroy")
+
+    monkeypatch.setitem(sys.modules, "tkinter", types.SimpleNamespace(Tk=Window, TclError=TclError))
+
+    assert deploy.clipboard_text() == ("text" if holds_text else "")
+    assert events == ["withdraw", "destroy"]
 
 
 def test_staging_alone_never_creates_or_changes_the_apps_settings(local) -> None:
