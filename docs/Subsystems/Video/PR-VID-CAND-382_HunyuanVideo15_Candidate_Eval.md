@@ -18,6 +18,8 @@ Owner decision (relayed by the orchestrator session): "Retire Hunyuan, close it"
 - **Unchanged:** both workflow ids stay registered as `experimental` (offered only with Show experimental), the specs,
   eval tooling, suites, model files and results are all kept. Nothing was deleted.
 - A return needs a new owner decision.
+- Later the same day (VUX-1) the picker stopped offering both ids, with or without Show experimental
+  (`workflow_picker` retired tier); stored jobs still replay.
 
 ## 1. Package contract
 

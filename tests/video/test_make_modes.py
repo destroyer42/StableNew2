@@ -21,6 +21,8 @@ MODE_IDS = ("animate", "follow_clip", "between_images", "continue_clip", "sequen
 
 DRIVE_ENGINE = "wan_animate2_drive_i2v_v1"
 RETIRED_ENGINE = "wan_animate2_prompt_i2v_v1"
+HUNYUAN = ("hunyuan_video15_i2v_480p_12step_v1", "hunyuan_video15_i2v_480p_8step_v1")
+RETIRED = {RETIRED_ENGINE, *HUNYUAN}
 
 
 @pytest.fixture(scope="module")
@@ -100,6 +102,7 @@ def test_descriptor_vocabulary_is_the_designs_and_all_of_it_is_used() -> None:
         "driver.asset_id",
         "driver.length_mode",
         "driver.start_s",
+        "driver.lead_in_s",
         "align.move_x_pct",
         "align.move_y_pct",
         "align.size_pct",
@@ -112,7 +115,7 @@ def test_descriptor_vocabulary_is_the_designs_and_all_of_it_is_used() -> None:
 def test_descriptor_keys_per_mode() -> None:
     common = {"prompt", "smooth", "finish.loop", "finish.trim_start_s", "finish.trim_end_s"}
     common |= {"finish.upscale", "seed"}
-    driver = {"driver.asset_id", "driver.length_mode", "driver.start_s"}
+    driver = {"driver.asset_id", "driver.length_mode", "driver.start_s", "driver.lead_in_s"}
     driver |= {"align.move_x_pct", "align.move_y_pct", "align.size_pct", "align.mirror"}
     sized = {"duration_seconds", "aspect", "workflow_id"}
     assert {mode.task_id: set(mode.descriptor_keys) for mode in mm.MAKE_MODES} == {
@@ -186,6 +189,7 @@ EXPECTED = {
             [
                 ("driving_video", "Driving video", "shown"),
                 ("driver_length", "When the driver runs out", "shown"),
+                ("driver_lead_in", "Start the driver at (s)", "shown"),
                 ("driver_start", "Start the driver from (s)", "advanced"),
                 ("driver_end", "Stop the driver at (s)", "advanced"),
                 ("motion_timing", "Motion timing", "advanced"),
@@ -356,10 +360,11 @@ def test_every_catalog_engine_is_in_a_mode_or_excluded_with_a_reason(records: li
     assert {spec.workflow_id for spec in build_builtin_workflow_specs()} == mapped | set(excluded)
 
 
-def test_the_retired_engine_is_excluded_with_the_pickers_reason(records: list[dict]) -> None:
-    (item,) = mm.excluded_engines(records)
-    assert item.workflow_id == RETIRED_ENGINE
-    assert "failed 31 of 31" in item.reason
+def test_retired_engines_are_excluded_with_the_pickers_reasons(records: list[dict]) -> None:
+    reasons = {item.workflow_id: item.reason for item in mm.excluded_engines(records)}
+    assert set(reasons) == RETIRED
+    assert "failed 31 of 31" in reasons[RETIRED_ENGINE]
+    assert all("retired by the owner" in reasons[workflow_id] for workflow_id in HUNYUAN)
 
 
 @pytest.mark.parametrize("task_id", MODE_IDS)
@@ -369,7 +374,7 @@ def test_engines_follow_todays_eligibility_minus_the_retired(
     expected = [
         record["workflow_id"]
         for record in eligible_workflows(task_id, records)
-        if record["workflow_id"] != RETIRED_ENGINE
+        if record["workflow_id"] not in RETIRED
     ]
     assert [engine.workflow_id for engine in mm.engines_for(task_id, records)] == expected
 
@@ -475,7 +480,7 @@ def test_phone_supports_tokens(records: list[dict]) -> None:
     assert supports("wan22_i2v_a14b_4step_full_picture_v1") == ("prompt", "continue", "variants")
     assert supports(DRIVE_ENGINE) == ("driver", "variants")
     assert supports("wan22_i2v_a14b_flf_v1") == ("end_image", "variants")
-    assert supports(RETIRED_ENGINE) == ()
+    assert [supports(workflow_id) for workflow_id in sorted(RETIRED)] == [(), (), ()]
 
 
 # ---------------------------------------------------------------- the serializer
@@ -501,7 +506,7 @@ def test_the_document_carries_what_a_phone_renders(records: list[dict]) -> None:
         "id": "fit_driver",
         "label": "Make the clip as long as the driver",
     }
-    assert document["excluded"][0]["workflow_id"] == RETIRED_ENGINE
+    assert {item["workflow_id"] for item in document["excluded"]} == RETIRED
 
 
 @pytest.mark.parametrize(

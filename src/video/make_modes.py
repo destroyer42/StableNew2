@@ -60,7 +60,8 @@ DESCRIPTOR_KEYS: Final[tuple[str, ...]] = (
     "finish.upscale",
     "driver.asset_id",
     "driver.length_mode",
-    "driver.start_s",
+    "driver.start_s",  # a position in the driver's own video
+    "driver.lead_in_s",  # lead_in: when in the clip the driver starts
     "align.move_x_pct",
     "align.move_y_pct",
     "align.size_pct",
@@ -200,6 +201,7 @@ _DRIVING_VIDEO: Final = MakeCard(
     (
         _C("driving_video", "Driving video", descriptor_key="driver.asset_id"),
         _C("driver_length", "When the driver runs out", descriptor_key="driver.length_mode"),
+        _C("driver_lead_in", "Start the driver at (s)", descriptor_key="driver.lead_in_s"),
         _C("driver_start", "Start the driver from (s)", ADVANCED, "driver.start_s"),
         _C("driver_end", "Stop the driver at (s)", ADVANCED),
         _C("motion_timing", "Motion timing", ADVANCED),

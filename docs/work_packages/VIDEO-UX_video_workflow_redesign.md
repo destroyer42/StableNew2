@@ -742,7 +742,8 @@ Tk-free module describes the modes and both read it.
 - **Descriptor keys** (one vocabulary, already V1's tweak vocabulary): `prompt`, `motion` (Motion words), `preset`
   (Movement chip id + version), `duration_seconds`, `seed`, `workflow_id`, `aspect`, `smooth`, `finish.loop`,
   `finish.trim_start_s`, `finish.trim_end_s`, `finish.upscale`, and for driver mode `driver.asset_id`,
-  `driver.length_mode` (`fit_driver`, `hold`, `loop`, `ping_pong`, `slow`, `lead_in`), `driver.start_s`,
+  `driver.length_mode` (`fit_driver`, `hold`, `loop`, `ping_pong`, `slow`, `lead_in`), `driver.start_s` (a position in
+  the driver's own video), `driver.lead_in_s` (`lead_in`: the clip time the driver starts at),
   `align.move_x_pct`, `align.move_y_pct`, `align.size_pct`, `align.mirror`. Labels on the phone are the desktop labels
   above.
 - The phone shows the same Make names in its clip sheet (S6). Alignment stays desktop-only (it needs a canvas), but a
