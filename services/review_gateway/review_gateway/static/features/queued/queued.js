@@ -6,9 +6,9 @@
 // the marks on items. request.js makes a request wait; waiting.js lists what waits.
 
 import { api } from "../../core/api.js";
-import { REWORK } from "../../core/catalog.js";
+import { REWORK, refreshSection } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
-import { QUEUE_KEY, readList } from "../../core/outbox.js";
+import { QUEUE_KEY, isRequest, readList } from "../../core/outbox.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
 import { allItems, currentTriage, key, needsReview } from "../../core/store.js";
@@ -43,7 +43,7 @@ function keep(name, value) {
 
 const catalog = () => recall(CATALOG_KEY, null);
 const usable = () => canQueue() && Boolean(catalog());
-const unsent = () => readList(QUEUE_KEY).filter((entry) => entry.action);
+const unsent = () => readList(QUEUE_KEY).filter(isRequest);
 
 // --- is the PC there? -------------------------------------------------------------------------------------------
 
@@ -70,6 +70,7 @@ function presence() {
 async function sync() {
   await loadScopes();
   if (!canQueue()) return badge();
+  refreshSection("settings"); // kept for the offline sheet; nothing waits for it
   try {
     const data = await api("/api/requests");
     latest = data;
@@ -105,10 +106,24 @@ function answered() {
   return (latest ? latest.requests : []).filter((e) => e.state !== "pending" && !gone.has(e.record_id));
 }
 
+const pendingCount = () =>
+  (latest ? latest.requests.filter((e) => e.state === "pending").length : 0) + unsent().length;
+
+const rowText = () => (pendingCount() ? `Waiting for the PC (${pendingCount()}) ›` : "Waiting for the PC ›");
+
+// PHONE-CONTROL: the way to the waiting list from the Queue tab. What is already waiting is shown even when the
+// phone cannot ask what it may do.
+const waitingRow = () =>
+  canQueue() || pendingCount()
+    ? el("button", { type: "button", class: "wide", id: "waiting-row", text: rowText(), onclick: () => (location.hash = "#/requests") })
+    : null;
+
 function badge() {
+  const row = document.getElementById("waiting-row");
+  if (row) row.textContent = rowText();
   const button = document.getElementById("waiting");
   if (!button) return;
-  const pending = (latest ? latest.requests.filter((e) => e.state === "pending").length : 0) + unsent().length;
+  const pending = pendingCount();
   const replies = answered().length;
   button.textContent = pending ? `${pending} waiting for PC` : `${replies} from PC`;
   button.hidden = !pending && !replies;
@@ -169,6 +184,7 @@ export {
   mark,
   suffix,
   line,
+  waitingRow,
   copiesOf,
   onScreen,
   noteWaiting,

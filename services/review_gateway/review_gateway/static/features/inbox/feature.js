@@ -16,7 +16,8 @@ export default {
     { pattern: "#/run/:run", list: true, render: run, refresh: run, back: ({ run }) => leaving(decodeURIComponent(run), false) },
     { pattern: "#/section/:id", list: true, accepts: ({ id }) => Boolean(SECTIONS[id]), render: section, refresh: section },
   ],
-  start({ bus }) {
+  start({ bus, slots }) {
+    slots.contribute("nav.tabs", () => ({ id: "review", label: "Review", order: 10, hash: "#/" }));
     bus.on("grid:wanted", renderGrid);
   },
 };

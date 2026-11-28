@@ -57,6 +57,10 @@ export function changeList(name, change) {
 
 export const without = (idempotency) => (list) => list.filter((e) => e.idempotency_key !== idempotency);
 
+// A list entry is a decision, a phone action on an item, or a control request (PHONE-CONTROL 5.3), which may name no
+// item at all. The last two are requests: they say nothing about an item's decision.
+export const isRequest = (entry) => Boolean(entry.action || entry.control);
+
 export function showBadges() {
   const waiting = readList(QUEUE_KEY).length;
   const badge = document.getElementById("unsent");
@@ -78,7 +82,7 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0) {
     idempotency_key: idempotencyKey(),
     ...(heldUntil ? { held_until: heldUntil } : {}),
   };
-  changeList(REJECTED_KEY, (list) => list.filter((e) => e.action || key(e) !== key(item)));
+  changeList(REJECTED_KEY, (list) => list.filter((e) => isRequest(e) || key(e) !== key(item)));
   changeList(QUEUE_KEY, (list) => [...list, entry]);
   item.decision = { verdict, favorite, tags };
   item.state = "unsent";
@@ -152,10 +156,16 @@ function showUndo(visible) {
   button.hidden = !visible;
 }
 
-async function send(entry) {
+function requestFor(entry) {
   const { reason, held_until, ...body } = entry;
-  const { state } = await api(entry.action ? "/api/actions" : "/api/decisions", body);
-  const known = ANSWERS.has(state) || (entry.action && state === "cancelled"); // RG-160
+  if (!entry.control) return [entry.action ? "/api/actions" : "/api/decisions", body];
+  const { control, target, params, idempotency_key } = entry; // the control route takes these and nothing else
+  return ["/api/controls", { control, target, params, idempotency_key }];
+}
+
+async function send(entry) {
+  const { state } = await api(...requestFor(entry));
+  const known = ANSWERS.has(state) || (isRequest(entry) && state === "cancelled"); // RG-160
   if (!known) throw new Error("unreadable reply"); // keep it and try again
   return state;
 }
@@ -192,15 +202,15 @@ export async function flush() {
         reason = error.code;
         const lost = { ...entry, reason };
         changeList(REJECTED_KEY, (list) => [...without(lost.idempotency_key)(list), lost]);
-        toast(entry.action ? "A request was not saved" : "A decision was not saved");
+        toast(isRequest(entry) ? "A request was not saved" : "A decision was not saved");
       }
       const sent = entry.idempotency_key;
       changeList(QUEUE_KEY, without(sent));
       retryDelay = 2000;
       const target = key(entry);
-      if (entry.action) {
+      if (isRequest(entry)) {
         bus.emit("outbox:sent", entry, state); // RG-160: it says nothing about the item's decision
-      } else if (!readList(QUEUE_KEY).some((e) => !e.action && key(e) === target)) {
+      } else if (!readList(QUEUE_KEY).some((e) => !isRequest(e) && key(e) === target)) {
         for (const item of findItem(target)) {
           item.state = state;
           item.reason_code = reason;
@@ -227,13 +237,14 @@ export function showRejected() {
     showRejected();
   };
   const rows = readList(REJECTED_KEY).map((entry) => {
-    const choice = entry.action
-      ? actionLabel(entry.action)
+    const choice = isRequest(entry)
+      ? actionLabel(entry.control || entry.action)
       : entry.favorite ? "Favorite" : entry.verdict === "keep" ? "Keep" : "Delete";
+    const item = entry.library_id ? entry : entry.target?.item;
     return el("section", { class: "run" }, [
       el("h2", { text: `${choice} was not saved` }),
       el("p", { class: "muted", text: NOT_SAVED[entry.reason] || "the gateway did not accept it" }),
-      el("div", { class: "covers" }, [el("img", { src: mediaUrl(entry, "thumb"), alt: "" })]),
+      item ? el("div", { class: "covers" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "" })]) : null,
       el("div", { class: "tools" }, [
         el("button", { type: "button", class: "primary", text: "Try again", onclick: () => retry(entry) }),
         el("button", { type: "button", text: "Dismiss", onclick: () => dismiss(entry) }),

@@ -9,6 +9,15 @@ export function readSetting(name, fallback) {
   }
 }
 
+// Everything kept under names that start with ``prefix``.
+export function forgetSettings(prefix) {
+  try {
+    for (const name of Object.keys(localStorage).filter((name) => name.startsWith(prefix))) localStorage.removeItem(name);
+  } catch {
+    /* private browsing: nothing was kept */
+  }
+}
+
 export function writeSetting(name, value) {
   try {
     localStorage.setItem(name, JSON.stringify(value));

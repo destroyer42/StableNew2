@@ -840,7 +840,7 @@ keeps them, each stage manifest repeats them, and More info and the compare view
 **Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
 **Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
 used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
-without them. The controls are `core/controls.js`, used by the `actions` and `queued` features.
+without them. The controls are `core/controls.js` (section 14), used by the `actions` and `queued` features.
 
 **Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
 sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
@@ -908,3 +908,38 @@ them.
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update the PC: a gateway
 without `catalog_sections` gets no section, and one without `control_requests` gets no `result`, `job_ids_truncated`
 or new detail code. An older phone page is unaffected.
+
+## 14. Tabs, the settings form and what the control packages plug into (PHONE-CONTROL P0b)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
+browser, not on a phone. The control routes and catalog sections it reads are P0a's.
+
+**Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
+and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
+soon"; Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
+phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
+opened from a tab's screen returns to that tab.
+
+**Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular pattern wins, and a
+route names its `tab` (default `review`). A feature that registers `#/create`, `#/queue` or `#/more` replaces the
+screen here and then renders that screen's slot itself.
+
+**Slots** added: `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read,
+item, action}`) and `item.result` (`{item}`, under a compare). **Topics** added: `catalog:changed` (name),
+`form:apply` (`{target, values, note}`) and `queue:changed` (declared, not yet sent).
+
+**Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`,
+`seed`, `text` (several lines above 400 characters), `toggle` (with "As the image has it" when the PC gives no value)
+and `attest`. An `attest` tick is never filled in from what was used last, a recipe or a suggestion, and its set opens
+expanded. `group: "advanced"` goes under **More**; `unit` is shown with the label; a kind the phone does not know is
+left out. `form:apply` fills the matching form and marks what it filled. The form returns `read()`, `unticked()` and
+`version`; the phone does not yet send `settings_version`.
+
+**Catalog sections** (`core/catalog.js`): `refreshSection(name)` reads `GET /api/catalog/{name}` at most once a minute,
+keeps the document in `localStorage` (`rg.section.<name>`) and sends `catalog:changed` when its revision changes; 404
+drops it; a 401 from any call drops all of them. `section(name)` reads the copy. The offline sheet takes a rework's
+settings from the `settings` section when it has them, else from the choice catalog.
+
+**Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` is posted to `/api/controls` with
+`{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
+send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).

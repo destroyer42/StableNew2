@@ -5,7 +5,7 @@ import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
 import { mediaPath } from "./media.js";
 import { markDecided } from "./media-cache.js";
-import { QUEUE_KEY, REJECTED_KEY, readList } from "./outbox.js";
+import { QUEUE_KEY, REJECTED_KEY, isRequest, readList } from "./outbox.js";
 import { slots } from "./slots.js";
 
 const runItems = new Map(); // run_id -> items
@@ -40,14 +40,14 @@ export function findItem(wanted) {
 
 function overlayUnsent(items) {
   const decisionOf = (e) => ({ verdict: e.verdict, favorite: e.favorite, tags: e.tags });
-  for (const entry of readList(REJECTED_KEY).filter((e) => !e.action)) {
+  for (const entry of readList(REJECTED_KEY).filter((e) => !isRequest(e))) {
     for (const item of items.filter((i) => key(i) === key(entry) && i.state === "undecided")) {
       item.decision = decisionOf(entry);
       item.state = "rejected";
       item.reason_code = entry.reason;
     }
   }
-  for (const entry of readList(QUEUE_KEY).filter((e) => !e.action)) {
+  for (const entry of readList(QUEUE_KEY).filter((e) => !isRequest(e))) {
     for (const item of items.filter((i) => key(i) === key(entry))) {
       item.decision = decisionOf(entry);
       item.state = "unsent";

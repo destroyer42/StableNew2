@@ -1,6 +1,7 @@
 // The gateway's JSON API, and the key that makes a resent request the same request.
 
 import { wipeMedia } from "./media-cache.js";
+import { forgetSettings } from "./settings.js";
 
 export class ApiError extends Error {
   constructor(status, code) {
@@ -22,8 +23,12 @@ export async function api(path, body) {
     throw error;
   });
   const data = await response.json().catch(() => ({}));
-  // Only the gateway says this, so it is authoritative: the saved pictures go (PHONE-CORE 4.3). No answer wipes nothing.
-  if (response.status === 401) wipeMedia().catch((error) => console.warn("saved pictures", error));
+  // Only the gateway says this, so it is authoritative: the saved pictures go (PHONE-CORE 4.3), and the PC's catalog
+  // sections with them. No answer wipes nothing.
+  if (response.status === 401) {
+    wipeMedia().catch((error) => console.warn("saved pictures", error));
+    forgetSettings("rg.section.");
+  }
   if (!response.ok) throw new ApiError(response.status, data.error || "failed");
   return data;
 }
