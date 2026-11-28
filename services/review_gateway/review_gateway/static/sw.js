@@ -1,9 +1,10 @@
 // The service worker (PHONE-CORE 2.3). The server puts `const VERSION = "<v>", COMMIT = "<sha12>";` in front of this
 // file, so its bytes change with every deploy, which is how the browser finds a new one.
 //
-// It keeps the app shell and nothing else. Whatever it does not name here (/api/, /rating-media/, /media/ with its
-// originals, anything else) it leaves alone: no respondWith, so the browser fetches as if there were no worker, and
-// none of it is ever put in a cache. It reads no cookie and adds no header.
+// It keeps the app shell. sw-media.js, which the server adds to the end of this script, keeps the phone renditions of
+// pictures. Whatever neither names (/api/, /rating-media/, originals, video, anything else) is left alone: no
+// respondWith, so the browser fetches as if there were no worker, and none of it is ever put in a cache. The worker
+// reads no cookie and adds no request header.
 
 const SHELL = `rg-shell-${VERSION}`;
 const PREFIX = `/s/${VERSION}/`;

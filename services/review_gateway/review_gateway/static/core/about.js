@@ -2,6 +2,7 @@
 
 import { api } from "./api.js";
 import { el, show } from "./dom.js";
+import { mediaStats } from "./media-cache.js";
 import { describe, repair } from "./sw-client.js";
 
 const pageVersion = () => document.querySelector('meta[name="rg-version"]').content;
@@ -30,8 +31,20 @@ async function repairAsked(button) {
   await repair();
 }
 
+// The saved phone pictures (PW-2); nothing when there is no worker to keep them.
+const pictureLine = (found) =>
+  found &&
+  el("p", {
+    class: "muted",
+    id: "about-pictures",
+    text:
+      `Pictures saved on this phone: ${found.count} (${(found.bytes / 1e6).toFixed(1)} MB). ` +
+      `Kept up to ${found.days} days, at most ${Math.round(found.capBytes / 1e6)} MB.`,
+  });
+
 export async function showSettings(view) {
   const saved = await window.caches?.has(`rg-shell-${pageVersion()}`);
+  const pictures = await mediaStats();
   const kept = await navigator.storage?.persisted?.();
   const running = await commit();
   if (!view.alive()) return;
@@ -48,6 +61,7 @@ export async function showSettings(view) {
         ? "Saved on this phone: it opens without the gateway."
         : "Not saved on this phone yet: it needs the gateway to open.",
     }),
+    pictureLine(pictures),
     kept
       ? null
       : el("p", {

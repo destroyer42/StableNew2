@@ -4,6 +4,7 @@
 import { settingsLink, showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
+import { sendLimits } from "./media-cache.js";
 import { flush, releaseHeld, showBadges } from "./outbox.js";
 import { backTarget, refresh, register, route } from "./router.js";
 import { slots } from "./slots.js";
@@ -31,6 +32,7 @@ function keepSaved() {
     });
   });
   registerWorker().catch((error) => console.warn("the app was not saved on this phone", error));
+  sendLimits();
 }
 
 // Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.

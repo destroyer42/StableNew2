@@ -767,6 +767,21 @@ and `rating.js` are on the cap exception list for PC-2 to split. The core pieces
   the "could not reach" screen, not from the header.
 - The 401 wipe of 4.3 has nothing to wipe yet: nothing authenticated is stored until PW-2.
 
+**As built, PW-2** (differences from 2.3 and 4.3 only; behaviour is in `REVIEW_GATEWAY.md`):
+
+- The renditions are `static/sw-media.js`, which the server joins to the end of `sw.js` (one script at `/sw.js`, one
+  version), to keep each file under its cap.
+- The worker fetches renditions past the HTTP cache, so `rg-media-1` is the only copy and the wipe leaves none.
+- Only a picture the page shows is answered by the worker (request destination `image`), not an address opened by itself.
+- The index rows carry `ahead` (fetched ahead, not yet viewed) instead of `decided`. Which items are decided is kept in
+  `meta`, per item, so that a mark arriving before the picture is saved still counts.
+- Database `rg` is version 1 with `media` and `meta` only. **PO-1 adds its stores with version 2** and must move the
+  worker's `open` to it. The 401 wipe covers `pack` once PO-2 creates it.
+- Cap and lifetime are per-phone `localStorage` values with the OD-2 defaults; no screen sets them. Settings only shows
+  them.
+- The worker labels each answer with a `Server-Timing` `rg-source` entry, because resource timing shows every answer
+  through a worker as zero bytes moved (checked in Chromium 158); PHONE-TIMING reads it.
+
 **As built, PP-1:** the QR's address is the desktop's own **Phone app address** setting, which the owner enters once
 (the PC knows only the gateway's LAN sync address). `last_seen_at` is sent only to a PC that asks for it
 (`device_fields=last_seen_at`), so neither side has to be updated first. `core/` was not edited. Behaviour:
