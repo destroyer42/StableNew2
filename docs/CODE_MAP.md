@@ -180,6 +180,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_service_auto_run.py`: Continuous-dispatch policy owned by the JobService boundary
 - `job_service_dispatch.py`: Request one queued dispatch with auto-run off or start the worker with auto-run on
 - `job_service_outage.py`: WebUI outage and GPU device-loss containment owned at the JobService boundary (PR-QUEUE-WEBUI-171, PR-QUEUE-G…
+- `job_service_queue_batch.py`: Batch behaviour of the JobService queue boundary (QUEUE-MULTI): one queue-updated event per batch, batched re…
 - `job_service_shutdown.py`: Shutdown admission fence and runner quiescence owned at the JobService boundary (PR-RUNTIME-SHUTDOWN-140)
 - `masked_edit_service.py`: Prepare one masked Review edit with the existing builder and reprocess admission boundary
 - `movie_clips_submission_service.py`: Movie Clips admission (PR-VID-ASM-332): the tab's request becomes one queued assembly job
@@ -226,9 +227,11 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `pack_model_batch_service.py`: N5: packs x models batch builder - plan, count, estimate and queue one named batch on the existing path
 - `pack_settings_apply_service.py`: Explicit "apply settings to PromptPack(s)" with a truthful per-pack result (PR-GUI-UX-520)
 - `queue_projection.py`: Build the queue projection, converting each job's immutable NJR into its summary only once (RUN-LEAN)
+- `queue_removal.py`: Batched queue removal on a tracked worker (QUEUE-MULTI), so Clear All and Remove selected never block Tk
 - `run_submission_service.py`: Bridge GUI run requests and witnessed previews to the queue submission worker
 - `runtime_projection_coordinator.py`: Serialize revisioned runtime, queue, History, Preview, and WebUI projections through one sink
 - `shutdown_coordinator.py`: Coordinate application shutdown across the existing lifecycle owners
+- `stopping_display.py`: Display-only "Stopping..." row for an operator cancel (owner decision 12, 2026-11-28)
 
 ## src/controller/pipeline_controller_services/
 
@@ -1017,6 +1020,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_packs.py`: Prompt pack discovery and descriptors for Architecture_v2
 - `prompt_templates.py`: Load and cache prompt templates and compose text from named placeholder values
 - `prompt_txt_parser.py`: Utilities for parsing prompt pack TXT files into structured components
+- `qr_code.py`: QR symbols for the application (PHONE-CORE PP-1): the vendored encoder behind one function
 - `randomizer.py`: Prompt randomization utilities for txt2img pipeline
 - `recycle_bin.py`: Move files to the Windows Recycle Bin, and say beforehand when it cannot take them (KEEP-SPACE)
 - `retry_policy_v2.py`: Retry policy definitions for StableNew WebUI interactions
@@ -1029,6 +1033,11 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `webui_discovery.py`: One-shot WebUI API health summary used by ``SDWebUIClient.check_api_ready``
 - `webui_resource_names.py`: Normalize WebUI resource suffixes and VAE display values for lookup and comparison
 - `win_jobobject.py`: Bind Windows Job Object APIs for child process containment, limits, observation, and teardown
+
+## src/utils/vendor/
+
+- `__init__.py`: Third-party files vendored unchanged; see README.md in this directory
+- `qrcodegen.py`: (no docstring)
 
 ## src/video/
 
