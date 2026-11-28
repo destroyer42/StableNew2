@@ -192,7 +192,7 @@ def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
         const screen = (text) => (params) => show(text, true, el("p", {{ text: `${{text}} ${{params.id || ""}}` }}));
         register({{ pattern: "#/create/clip", tab: "create", render: screen("Clip") }});
         register({{ pattern: "#/create/pack/:id", tab: "create", render: screen("Pack") }});
-        register({{ pattern: "#/queue", tab: "queue", root: true, render: screen("My queue") }});
+        register({{ pattern: "#/queue", tab: "queue", render: screen("My queue") }});
     }}"""
     )
 
