@@ -107,7 +107,10 @@ idle notice paints nothing and keeps the old reserved row height.
 
 Shared media inspection uses `MediaInspector`: a nearby **Show media** checkbox, **Detach** / **Return to dock**, and still-image
 **Fit**, **100%**, minus/plus and scroll/pan controls. Controls use existing Dark button/checkbutton styles and muted status text;
-compact toolbars wrap vertically. A detached renderer leaves a compact placeholder in its dock. Hide is ephemeral presentation
+compact toolbars wrap vertically. A detached renderer leaves a compact placeholder in its dock.
+The detached window stays open until the operator closes it and shows later selections without moving or resizing. A host with
+a list may add Previous / Next and its own rating controls under the picture (`set_viewer_host`); they invoke the panel's
+controls, never a second path (`docs/work_packages/DETACH-VIEWER_persistent_detached_media.md`). Hide is ephemeral presentation
 state, subordinate to content visibility. Resolution labels distinguish source pixels from a downsampled preview. Open original
 is offered only on hosts that already support original-file actions. No new global style, font size or modal focus grab is used.
 

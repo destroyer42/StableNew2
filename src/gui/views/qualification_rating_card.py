@@ -6,8 +6,10 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
+from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.learning.controlled_study_display import visibility_prompt
 from src.learning.rating_schema import RatingCategory, get_active_categories
 
@@ -29,10 +31,17 @@ class RatingCard(ttk.LabelFrame):
         scores = ttk.Frame(self)
         scores.pack(fill="x", pady=5)
         ttk.Label(scores, text="Overall:").pack(side="left")
+        self.rating_radios: list[ttk.Radiobutton] = []
         for value in range(1, 6):
-            ttk.Radiobutton(
+            radio = ttk.Radiobutton(
                 scores, text=str(value), value=value, variable=self.rating, command=self.stage
-            ).pack(side="left", padx=4)
+            )
+            radio.pack(side="left", padx=4)
+            self.rating_radios.append(radio)
+        self.media.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select),
+            rating_controls=self._build_viewer_rating,
+        )
         details = DisclosureSection(self, title="Rating details", expanded=False)
         details.pack(fill="x")
         self.flags: dict[str, tk.BooleanVar] = {}
@@ -53,6 +62,22 @@ class RatingCard(ttk.LabelFrame):
         self.notes.pack(fill="x")
         self.notes.bind("<FocusOut>", lambda _event: self.stage())
         ttk.Button(self, text="Discard Draft", command=self._discard).pack(anchor="w")
+
+    def _viewer_position(self) -> tuple[int, int]:
+        count = len(self.window.entries)
+        return (self.window.index if count else -1), count
+
+    def _viewer_select(self, index: int) -> None:
+        self.window._move(index - self.window.index)  # stages the current drafts first
+
+    def _build_viewer_rating(self, strip: ViewerStrip) -> None:
+        strip.radios("Overall", self.rating, self.rating_radios)
+        strip.mirror(self.window.save_next_button)
+        strip.status(
+            lambda: "  |  ".join(
+                text for text in (self.status.get(), self.window.message.get()) if text
+            )
+        )
 
     def payload(self) -> dict[str, Any]:
         return {

@@ -38,6 +38,7 @@ from src.gui.view_contracts.history_sequence_contract import (
     ACTION_RESUME,
     run_sequence_action,
 )
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.movie_clips_contract import extract_source_paths_from_bundle
 from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.media_inspector import MediaInspector as ThumbnailWidget
@@ -337,6 +338,11 @@ class JobHistoryPanelV2(ttk.Frame):
             shown_var=self.show_artifact_var,
         )
         self.artifact_thumbnail.grid(row=0, column=0, sticky="n")
+        self._artifact_navigator = ViewerNavigator(
+            position=self._viewer_position, select=self._viewer_select
+        )
+        self.artifact_thumbnail.set_viewer_host(navigator=self._artifact_navigator)
+        self._shown_artifact_widget: Any = None
         # Decode video only on demand; reuse the existing bounded, cancellable player.
         self.artifact_video_preview: VideoPreviewWidget | None = None
         self.artifact_actions = ttk.Frame(self.artifact_frame)
@@ -1053,7 +1059,12 @@ class JobHistoryPanelV2(ttk.Frame):
         self.artifact_open_btn.configure(state=state)
         self.artifact_reveal_btn.configure(state=state)
 
-        if kind == "video" and path:
+        detached = self._detached_artifact_viewer()
+        target: Any = None
+        if detached is not None and visible:
+            target = detached
+            self._show_in_detached_viewer(detached, kind, path)
+        elif kind == "video" and path:
             self.artifact_thumbnail.grid_remove()
             if self.artifact_video_preview is None:
                 self.artifact_video_preview = VideoPreviewWidget(
@@ -1062,26 +1073,72 @@ class JobHistoryPanelV2(ttk.Frame):
                     show_control=False,
                     shown_var=self.show_artifact_var,
                 )
-            self.artifact_video_preview.grid(row=0, column=0, sticky="n")
-            if path != self._shown_artifact_path or kind != self._shown_artifact_kind:
-                self.artifact_video_preview.show(path)
+                attach = getattr(self.artifact_video_preview, "set_viewer_host", None)
+                if callable(attach):
+                    attach(navigator=self._artifact_navigator)
+            target = self.artifact_video_preview
+            target.grid(row=0, column=0, sticky="n")
+            if self._artifact_changed(target, kind, path):
+                target.show(path)
         else:
             if self.artifact_video_preview is not None:
                 self.artifact_video_preview.stop()
                 self.artifact_video_preview.grid_remove()
             if kind == "image" and path:
-                self.artifact_thumbnail.grid(row=0, column=0, sticky="n")
-                if path != self._shown_artifact_path or kind != self._shown_artifact_kind:
-                    self.artifact_thumbnail.set_image_from_path(path)
+                target = self.artifact_thumbnail
+                target.grid(row=0, column=0, sticky="n")
+                if self._artifact_changed(target, kind, path):
+                    target.set_image_from_path(path)
             else:
                 self.artifact_thumbnail.clear()
                 self.artifact_thumbnail.grid_remove()
-        if kind == "image":
+        if kind in ("image", "video") and target is not None:
+            target.set_visibility(visible)
+        elif kind == "image":
             self.artifact_thumbnail.set_visibility(visible)
         elif kind == "video" and self.artifact_video_preview is not None:
             self.artifact_video_preview.set_visibility(visible)
+        self._shown_artifact_widget = target
         self._shown_artifact_kind = kind if visible else "none"
         self._shown_artifact_path = path if visible else None
+
+    def _artifact_changed(self, widget: Any, kind: str, path: str) -> bool:
+        return (
+            path != self._shown_artifact_path
+            or kind != self._shown_artifact_kind
+            or widget is not self._shown_artifact_widget
+        )
+
+    def _detached_artifact_viewer(self) -> Any:
+        """The inspector whose window is open: it shows every later entry, image or clip (DETACH-VIEWER)."""
+
+        for widget in (self.artifact_thumbnail, self.artifact_video_preview):
+            if widget is not None and getattr(widget, "is_detached", False):
+                return widget
+        return None
+
+    def _show_in_detached_viewer(self, viewer: Any, kind: str, path: str | None) -> None:
+        for other in (self.artifact_thumbnail, self.artifact_video_preview):
+            if other is not None and other is not viewer:
+                other.stop()
+                other.grid_remove()
+        viewer.grid(row=0, column=0, sticky="n")  # an unmapped inspector would blank its window
+        if kind not in ("image", "video") or not path:
+            viewer.clear()
+        elif self._artifact_changed(viewer, kind, path):
+            viewer.set_media(path, kind)
+
+    def _viewer_position(self) -> tuple[int, int]:
+        rows = self.history_tree.get_children()
+        selection = self.history_tree.selection()
+        current = selection[0] if selection else None
+        return (rows.index(current) if current in rows else -1), len(rows)
+
+    def _viewer_select(self, index: int) -> None:
+        item = self.history_tree.get_children()[index]
+        self.history_tree.selection_set(item)  # its select event shows the entry
+        self.history_tree.focus(item)
+        self.history_tree.see(item)
 
     def _entry_visibility(self, entry: JobHistoryEntry) -> tuple[dict[str, Any], bool]:
         """What the content filter classifies for this job, and whether its media may be shown right now."""

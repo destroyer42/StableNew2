@@ -133,13 +133,16 @@ class VideoPreviewWidget(ttk.Frame):
                 (frame.width * self._scale, frame.height * self._scale), Image.Resampling.BILINEAR
             )
         self._photo = ImageTk.PhotoImage(frame)  # the only decoded frame the Tk side keeps
-        self.canvas.delete("all")
+        # Replace only the frame: items another view draws over the clip (viewer arrows) stay on top.
+        self.canvas.delete("frame")
         self.canvas.create_image(
             int(self.canvas.cget("width")) // 2,
             int(self.canvas.cget("height")) // 2,
             image=self._photo,
             anchor="center",
+            tags="frame",
         )
+        self.canvas.tag_lower("frame")
 
     def _schedule_tick(self, delay: int | None = None) -> None:
         if self._closed:

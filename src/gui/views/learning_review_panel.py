@@ -15,8 +15,10 @@ from typing import Any
 from src.gui.learning_state import LearningVariant
 from src.gui.theme_v2 import PRIMARY_BUTTON_STYLE
 from src.gui.ui_tokens import TOKENS
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector as ImageThumbnail
+from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui_v2.recommendation_targets import describe_apply_changes
 from src.learning.controlled_study_display import DISPLAYED_STUDIES, visibility_prompt
@@ -365,6 +367,40 @@ class LearningReviewPanel(ttk.Frame):
             command=self._send_selected_to_curation,
         )
         self.send_to_curation_button.pack(side="right")
+
+        self.image_thumbnail.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select),
+            rating_controls=self._build_viewer_rating,
+        )
+
+    # -- detached viewer (DETACH-VIEWER): the image list stays the selection authority, the panel rates -------------
+
+    def _viewer_position(self) -> tuple[int, int]:
+        selection = self.image_listbox.curselection()
+        return (int(selection[0]) if selection else -1), len(self._image_full_paths)
+
+    def _viewer_select(self, index: int) -> None:
+        self.image_listbox.selection_clear(0, tk.END)
+        self.image_listbox.selection_set(index)
+        self.image_listbox.activate(index)
+        self.image_listbox.see(index)
+        self._on_image_selected(None)
+
+    def _build_viewer_rating(self, strip: ViewerStrip) -> None:
+        strip.radios("Overall", self.rating_var, self.rating_buttons)
+        for button in (self.save_next_button, self.rate_button, self.discard_draft_button):
+            strip.mirror(button)
+        strip.status(self._viewer_rating_status)
+
+    def _viewer_rating_status(self) -> str:
+        lines = (self.rating_status_var.get(), str(self.feedback_label.cget("text")))
+        return "  |  ".join(line for line in lines if line)
+
+    def _dialog_parent(self) -> dict[str, Any]:
+        """Keep a confirmation in front of the detached viewer the rating was given in."""
+
+        window = self.image_thumbnail.viewer_window
+        return {} if window is None else {"parent": window}
 
     # -- guided workflow support ------------------------------------------------------------------------------------
 
@@ -796,7 +832,7 @@ class LearningReviewPanel(ttk.Frame):
 
         self.metadata_text.config(state="disabled")
 
-    def _on_image_selected(self, event: tk.Event[tk.Listbox]) -> None:
+    def _on_image_selected(self, event: tk.Event[tk.Listbox] | None) -> None:
         """Handle image selection from the list."""
         self._capture_current_draft()
         selection = self.image_listbox.curselection()
@@ -1034,6 +1070,7 @@ class LearningReviewPanel(ttk.Frame):
             if not messagebox.askyesno(
                 "Override Rating",
                 f"This image already has a rating of {existing_rating}.\nOverride with new rating?",
+                **self._dialog_parent(),
             ):
                 return False
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from tkinter import messagebox
 from typing import Any, cast
 
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.photo_optimize.results import _recorded_baseline, list_candidates, validate_candidate
 
 from .photo_optimize_editors import review_dialog
@@ -50,6 +51,23 @@ class PhotoOptimizeResultsMixin:
         if selected and int(selected[0]) < len(self._result_candidates):
             return self._result_candidates[int(selected[0])]
         return None
+
+    def _result_viewer_navigator(self) -> ViewerNavigator:
+        """The detached candidate viewer's Previous / Next over the result list (DETACH-VIEWER)."""
+
+        tab = cast(Any, self)
+
+        def position() -> tuple[int, int]:
+            selected = tab.history_list.curselection()
+            return (int(selected[0]) if selected else -1), tab.history_list.size()
+
+        def select(index: int) -> None:
+            tab.history_list.selection_clear(0, "end")
+            tab.history_list.selection_set(index)
+            tab.history_list.see(index)
+            tab._on_history_select()
+
+        return ViewerNavigator(position=position, select=select)
 
     def _on_history_select(self, _event=None):
         if self._current_asset is not None:

@@ -78,7 +78,10 @@ class QualificationReviewWindow(tk.Toplevel):
             ("Next Unrated Pair", self._next_unrated),
             ("Back to Experiment", self.destroy),
         ):
-            ttk.Button(nav, text=text, command=action).pack(side="left", padx=3)
+            button = ttk.Button(nav, text=text, command=action)
+            button.pack(side="left", padx=3)
+            if action == self._save_next:
+                self.save_next_button = button
         self.message = tk.StringVar(self)
         ttk.Label(host, textvariable=self.message, wraplength=850).pack(fill="x", padx=8)
         self.details = DisclosureSection(host, title="Evidence Details", expanded=False)

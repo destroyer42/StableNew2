@@ -15,6 +15,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.view_contracts.video_recent_outputs_contract import RecentOutputsSession
 from src.gui.views.video_workflow_motion_library_panel_v2 import prompt_add_details
@@ -159,6 +160,9 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             show_control=shown_var is None,
         )
         self.preview.grid(row=1, column=1, sticky="n")
+        self.preview.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select)
+        )
         ttk.Label(self, textvariable=self.status_var, style="Muted.TLabel", justify="left").grid(
             row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0)
         )
@@ -280,6 +284,18 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             self.tree.selection_set(selected)
 
     # ------------------------------------------------------------------ actions
+
+    def _viewer_position(self) -> tuple[int, int]:
+        rows = self.tree.get_children()
+        selection = self.tree.selection()
+        current = selection[0] if selection else None
+        return (rows.index(current) if current in rows else -1), len(rows)
+
+    def _viewer_select(self, index: int) -> None:
+        item = self.tree.get_children()[index]
+        self.tree.selection_set(item)  # its select event shows the clip
+        self.tree.focus(item)
+        self.tree.see(item)
 
     def _on_select(self, _event: Any = None) -> None:
         chosen = self.tree.selection()
