@@ -112,7 +112,7 @@ class ChoiceCatalog:
             self._ledger.set_meta({_META: json.dumps({"names": names, "at": utc_text(now)})})
         return names, utc_text(now), True
 
-    def _sampler_names(self) -> tuple[str, ...]:
+    def sampler_names(self) -> tuple[str, ...]:
         """The samplers listed now, or the last list: a busy backend never empties the phone's choices."""
 
         try:
@@ -177,7 +177,7 @@ class ChoiceCatalog:
         }
         if names and as_of:
             body["models_as_of"] = as_of
-        samplers = self._sampler_names()
+        samplers = self.sampler_names()
         body["settings_version"] = SETTINGS_VERSION
         body["actions"] = [descriptors(action, samplers=samplers) for action in SETTINGS]
         return _fitted(body)

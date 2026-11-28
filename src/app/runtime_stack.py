@@ -254,6 +254,22 @@ def _gateway_catalog(app: Any, ledger: Any, records: Path) -> Any:
     )
 
 
+def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger: Any) -> Any:
+    """PHONE-CONTROL: the catalog sections the phone reads (``None`` without a repository)."""
+
+    from src.app.phone_control.plan import ControlContext
+    from src.app.phone_control.sections import SectionPublisher, section_sources
+    from src.app.site_phone_preview_host import PhonePreviewHost
+    from src.review.review_lineage import repository_of
+
+    repository = repository_of(app)
+    if repository is None or catalog is None:
+        return None
+    host = PhonePreviewHost(app, repository, records)
+    context = ControlContext(app, host, repository, root, records, ledger)
+    return SectionPublisher(section_sources(context, catalog.sampler_names))
+
+
 def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
     """LEARN-JOIN: the batch stamped on a phone decision, read when it is applied (``None`` without a repository)."""
 
@@ -355,13 +371,15 @@ def build_review_gateway_sync(
         )
 
     extra = {"transport_factory": transport_factory} if transport_factory is not None else {}
+    catalog = _gateway_catalog(app, ledger, records)
     sync = Sync(
         settings_store=store,
         ledger=ledger,
         publisher_factory=publisher,
         applier=applier,
         busy=busy,
-        catalog=_gateway_catalog(app, ledger, records),
+        catalog=catalog,
+        sections=_gateway_sections(app, catalog, root, records, ledger),
         **extra,
     )
     owner.append(sync)

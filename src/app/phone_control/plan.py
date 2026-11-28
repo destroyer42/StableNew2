@@ -7,7 +7,7 @@ existing compilers, or, for a change that queues nothing, an ``apply`` that make
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -82,6 +82,23 @@ class StillWorking(Exception):
 
 
 @dataclass(frozen=True)
+class Section:
+    """One catalog section (design 5.1). ``body`` is checked by the gateway against ``section_body_<name>``."""
+
+    name: str
+    body: Mapping[str, Any]
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class SectionSource:
+    """Builds sections for the sync worker, at most every ``build_every`` seconds."""
+
+    build: Callable[[], Iterable[Section]]
+    build_every: float = 15.0
+
+
+@dataclass(frozen=True)
 class ControlContext:
     """What a handler may read. Every member is optional so a handler can be built and tested on its own."""
 
@@ -121,6 +138,11 @@ class ControlHandler:
 
         return []
 
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        """The catalog sections this package publishes (``packs``, ``engines``, ``recipes`` and so on)."""
+
+        return ()
+
     def compile_action(
         self,
         context: ControlContext,
@@ -142,5 +164,7 @@ __all__ = [
     "CompiledAction",
     "ControlContext",
     "ControlHandler",
+    "Section",
+    "SectionSource",
     "StillWorking",
 ]

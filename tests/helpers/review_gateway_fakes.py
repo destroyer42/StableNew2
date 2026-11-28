@@ -175,6 +175,7 @@ class FakeGateway:
         self.refuse_withdrawals = False
         self.catalogs: list[dict[str, Any]] = []  # RG-160 choice catalogs, in order
         self.offers_catalog = True
+        self.sections: list[dict[str, Any]] = []  # PHONE-CONTROL catalog sections, in order
         self.sources: dict[
             str, str
         ] = {}  # PHONE-FAST review sections the PC named for earlier items
@@ -288,6 +289,14 @@ class FakeGateway:
             catalog = json.loads(data or b"")
             validate_def(catalog, "choice_catalog")
             self.catalogs.append(catalog)
+            return Response(200, b'{"status":"stored"}')
+        if route.startswith("/sync/v1/catalog-sections/") and method == "PUT":
+            section = json.loads(data or b"")
+            validate_def(section, "catalog_section")
+            if route.removeprefix("/sync/v1/catalog-sections/") != section["name"]:
+                return Response(422, b'{"error":"invalid_payload"}')
+            validate_def(section["body"], f"section_body_{section['name'].split('/')[0]}")
+            self.sections.append(section)
             return Response(200, b'{"status":"stored"}')
         if route == "/sync/v1/withdrawals" and method == "POST":
             withdrawal = json.loads(data or b"")

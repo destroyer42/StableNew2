@@ -23,6 +23,7 @@ from src.app.review_gateway_protocol import (
     MAX_PAGE_BYTES,
     MAX_PAGE_RECORDS,
     SCHEMA_VERSION,
+    SECTION_NAME,
     SHA256,
     ProtocolError,
     encode_json,
@@ -53,6 +54,7 @@ ROUTES = {
     "withdrawals": "/sync/v1/withdrawals",
     "item_sources": "/sync/v1/item-sources",
     "choice_catalog": "/sync/v1/choice-catalog",
+    "catalog_section": "/sync/v1/catalog-sections/{name}",
     "open_timings": "/sync/v1/open-timings",
 }
 #: The gateway's refusal codes for a deploy request (DEPLOY-2) that the operator tool explains.
@@ -304,6 +306,22 @@ class GatewayClient:
         response = self._call(
             "PUT",
             ROUTES["choice_catalog"],
+            body=encode_json(payload),
+            content_type="application/json",
+        )
+        if response.status in (404, 413, 422):
+            return False
+        self._require(response, 200, 201)
+        return True
+
+    def send_catalog_section(self, name: str, payload: Mapping[str, Any]) -> bool:
+        """PHONE-CONTROL: one catalog section; ``False`` when the gateway did not accept it."""
+
+        if not SECTION_NAME.fullmatch(name):
+            raise ValueError("invalid_section_name")
+        response = self._call(
+            "PUT",
+            ROUTES["catalog_section"].format(name=name),
             body=encode_json(payload),
             content_type="application/json",
         )

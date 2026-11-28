@@ -187,6 +187,10 @@ CONTROL_STEPS: Mapping[str, frozenset[str]] = {
 }
 #: Members a confirm may repeat beside its prepare reference.
 CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {"queue_op": frozenset({"op"})}
+#: The catalog sections (design 5.1), each its own document.
+SECTION_NAME = re.compile(
+    r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+)
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _MAX_ITEMS = 200
