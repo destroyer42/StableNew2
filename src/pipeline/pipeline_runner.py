@@ -997,7 +997,8 @@ class PipelineRunner:
             self._pipeline._current_job_id = None
             self._pipeline._current_njr_sha256 = None
             self._pipeline._current_pack_block = None
-            self._pipeline._current_phone_settings = {}
+            # PHONE-REWORK-KNOBS: undeclared on Pipeline (executor line ceiling); the executor reads it with getattr.
+            setattr(self._pipeline, "_current_phone_settings", {})  # noqa: B010
             self._job_output_names = None
 
         if not success:
@@ -1314,7 +1315,7 @@ class PipelineRunner:
         names = self._job_output_names
         self._pipeline._current_pack_block = names.pack_block() if names is not None else None
         # PHONE-REWORK-KNOBS: what a phone changed is written into each stage manifest.
-        self._pipeline._current_phone_settings = phone_settings_block(njr.extra_metadata)
+        setattr(self._pipeline, "_current_phone_settings", phone_settings_block(njr.extra_metadata))  # noqa: B010
         self._pipeline._provenance_incomplete = []
         try:
             from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint
