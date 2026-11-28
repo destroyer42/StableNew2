@@ -43,11 +43,19 @@ def _png_base64(color: tuple[int, int, int] = (10, 20, 30), size: tuple[int, int
 
 def _info(count: int) -> dict[str, Any]:
     seeds = [101 + index for index in range(count)]
-    return {"seed": 101, "subseed": 201, "all_seeds": seeds, "all_subseeds": [s + 100 for s in seeds]}
+    return {
+        "seed": 101,
+        "subseed": 201,
+        "all_seeds": seeds,
+        "all_subseeds": [s + 100 for s in seeds],
+    }
 
 
 def _response(count: int = 1) -> dict[str, Any]:
-    return {"images": [_png_base64((index * 40, 20, 30)) for index in range(count)], "info": _info(count)}
+    return {
+        "images": [_png_base64((index * 40, 20, 30)) for index in range(count)],
+        "info": _info(count),
+    }
 
 
 class _Client:
@@ -71,10 +79,17 @@ def _pipeline(monkeypatch: pytest.MonkeyPatch, *, returned: int = 1) -> Pipeline
     pipeline._current_njr_sha256 = "a" * 64
     pipeline._current_pack_block = {"name": "pack-ch2", "prompt_number": 1, "variant": 2}
     stubs: dict[str, Any] = {
-        "_assess_stage_pressure": lambda **kw: {"stage": kw["stage_name"], "status": "normal", "reasons": []},
+        "_assess_stage_pressure": lambda **kw: {
+            "stage": kw["stage_name"],
+            "status": "normal",
+            "reasons": [],
+        },
         "_mitigate_stage_pressure": lambda *_a, **_k: None,
         "_maybe_apply_workload_launch_policy": lambda **_k: None,
-        "_ensure_runtime_admissible": lambda **_k: {"status": "degraded", "reasons": ["slow probe"]},
+        "_ensure_runtime_admissible": lambda **_k: {
+            "status": "degraded",
+            "reasons": ["slow probe"],
+        },
         "_check_model_drift": lambda **kw: {"type": "model_drift", "when": kw["when"]},
         "_ensure_model_and_vae": lambda *_a, **_k: None,
         "_ensure_hypernetwork": lambda *_a, **_k: None,
@@ -111,7 +126,11 @@ def _source_image(path: Path) -> Path:
     assert write_image_metadata(
         path,
         build_contract_kv(
-            payload, job_id="source-job", run_id="source-run", stage="txt2img", created_utc="2026-01-01T00:00:00"
+            payload,
+            job_id="source-job",
+            run_id="source-run",
+            stage="txt2img",
+            created_utc="2026-01-01T00:00:00",
         ),
     )
     return path
@@ -128,7 +147,9 @@ def _config(**extra: Any) -> dict[str, Any]:
         "scheduler": "karras",
         "seed": 5,
         "prompt_optimizer": OPTIMIZER,
-        "adaptive_refinement": {"decision_bundle": {"prompt_patch": {"add_positive": ["sharp eyes"]}}},
+        "adaptive_refinement": {
+            "decision_bundle": {"prompt_patch": {"add_positive": ["sharp eyes"]}}
+        },
         **extra,
     }
 
@@ -138,15 +159,25 @@ def _run_stage(pipeline: Pipeline, stage: str, root: Path, **config: Any) -> dic
     source = _source_image(root / "inputs" / "my source.png")
     if stage == "txt2img":
         return pipeline.run_txt2img_stage(
-            "a red fox", "blurry", _config(**config), run_dir / "txt2img", "shot",
+            "a red fox",
+            "blurry",
+            _config(**config),
+            run_dir / "txt2img",
+            "shot",
             learning_sample_names=bool(config.get("learning")),
         )
     if stage == "img2img":
-        return pipeline.run_img2img_stage(source, "a red fox", _config(**config), run_dir / "img2img", "shot")
+        return pipeline.run_img2img_stage(
+            source, "a red fox", _config(**config), run_dir / "img2img", "shot"
+        )
     if stage == "adetailer":
         run_dir.mkdir(parents=True, exist_ok=True)
         return pipeline.run_adetailer(
-            source, "a red fox", "blurry", _config(adetailer_enabled=True, **config), run_dir,
+            source,
+            "a red fox",
+            "blurry",
+            _config(adetailer_enabled=True, **config),
+            run_dir,
             image_name=config.get("named"),
         )
     return pipeline.run_upscale_stage(source, _config(**config), run_dir / "upscaled", "shot")
@@ -158,7 +189,8 @@ def _run_stage(pipeline: Pipeline, stage: str, root: Path, **config: Any) -> dic
 def _normalise(value: Any, roots: tuple[str, ...]) -> Any:
     if isinstance(value, dict):
         return {
-            key: "<MS>" if key == "stage_duration_ms" else _normalise(item, roots) for key, item in value.items()
+            key: "<MS>" if key == "stage_duration_ms" else _normalise(item, roots)
+            for key, item in value.items()
         }
     if isinstance(value, (list, tuple)):
         return [_normalise(item, roots) for item in value]
@@ -175,7 +207,12 @@ def _normalise(value: Any, roots: tuple[str, ...]) -> Any:
 
 
 def _roots(tmp_path: Path) -> tuple[str, ...]:
-    forms = {str(tmp_path), str(tmp_path.resolve()), tmp_path.as_posix(), tmp_path.resolve().as_posix()}
+    forms = {
+        str(tmp_path),
+        str(tmp_path.resolve()),
+        tmp_path.as_posix(),
+        tmp_path.resolve().as_posix(),
+    }
     return tuple(sorted(forms, key=len, reverse=True))
 
 
@@ -240,8 +277,12 @@ def _outcome(
     ]
     return {
         "result": _normalise(result, roots),
-        "files": list(files) if contents == "names" else {
-            name: value for name, value in files.items() if contents == "all" or name.endswith(".png")
+        "files": list(files)
+        if contents == "names"
+        else {
+            name: value
+            for name, value in files.items()
+            if contents == "all" or name.endswith(".png")
         },
         "logs": logs,
         "no_output_reason": _normalise(pipeline.take_no_output_reason(), roots),
@@ -251,7 +292,9 @@ def _outcome(
 
 def _check(name: str, actual: dict[str, Any]) -> None:
     # Dumped as text so a changed key order is a failure too.
-    golden: dict[str, Any] = json.loads(GOLDEN.read_text(encoding="utf-8")) if GOLDEN.exists() else {}
+    golden: dict[str, Any] = (
+        json.loads(GOLDEN.read_text(encoding="utf-8")) if GOLDEN.exists() else {}
+    )
     if UPDATE:
         golden[name] = actual
         GOLDEN.write_text(
@@ -261,7 +304,9 @@ def _check(name: str, actual: dict[str, Any]) -> None:
         )
         return
     assert name in golden, f"no golden record for {name}"
-    assert json.dumps(actual, indent=1, ensure_ascii=False) == json.dumps(golden[name], indent=1, ensure_ascii=False)
+    assert json.dumps(actual, indent=1, ensure_ascii=False) == json.dumps(
+        golden[name], indent=1, ensure_ascii=False
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -298,7 +343,9 @@ def test_an_existing_image_is_never_overwritten(stage, tmp_path, monkeypatch, ca
 
 @pytest.mark.parametrize("failure", FAILURES)
 @pytest.mark.parametrize("stage", STAGES)
-def test_a_failing_save_step_ends_the_same_way(stage, failure, tmp_path, monkeypatch, caplog) -> None:
+def test_a_failing_save_step_ends_the_same_way(
+    stage, failure, tmp_path, monkeypatch, caplog
+) -> None:
     pipeline = _pipeline(monkeypatch)
 
     def _boom(*_args: Any, **_kwargs: Any) -> Any:
@@ -331,13 +378,16 @@ def test_txt2img_batches_are_named_and_recorded_the_same(
 ) -> None:
     pipeline = _pipeline(monkeypatch, returned=returned)
     monkeypatch.setattr(
-        "src.pipeline.learning_sample_evidence.managed_runtime_observation", lambda _manager: {"observed": False}
+        "src.pipeline.learning_sample_evidence.managed_runtime_observation",
+        lambda _manager: {"observed": False},
     )
     result = _run_stage(pipeline, "txt2img", tmp_path, **config)
     _check(f"txt2img/{name}", _outcome(pipeline, result, tmp_path, caplog))
 
 
-def test_txt2img_keeps_going_when_one_image_of_a_batch_cannot_be_saved(tmp_path, monkeypatch, caplog) -> None:
+def test_txt2img_keeps_going_when_one_image_of_a_batch_cannot_be_saved(
+    tmp_path, monkeypatch, caplog
+) -> None:
     from src.pipeline import executor
 
     pipeline = _pipeline(monkeypatch, returned=2)
@@ -345,15 +395,21 @@ def test_txt2img_keeps_going_when_one_image_of_a_batch_cannot_be_saved(tmp_path,
     monkeypatch.setattr(
         executor,
         "save_image_from_base64",
-        lambda data, path, **kw: None if path.stem.endswith("batch0") else real_save(data, path, **kw),
+        lambda data, path, **kw: None
+        if path.stem.endswith("batch0")
+        else real_save(data, path, **kw),
     )
     result = _run_stage(pipeline, "txt2img", tmp_path, batch_size=2)
     _check("txt2img/first_of_batch_fails", _outcome(pipeline, result, tmp_path, caplog))
 
 
-def test_upscale_img2img_mode_writes_the_same_files_and_record(tmp_path, monkeypatch, caplog) -> None:
+def test_upscale_img2img_mode_writes_the_same_files_and_record(
+    tmp_path, monkeypatch, caplog
+) -> None:
     pipeline = _pipeline(monkeypatch)
-    result = _run_stage(pipeline, "upscale", tmp_path, upscale_mode="img2img", negative_prompt="blurry")
+    result = _run_stage(
+        pipeline, "upscale", tmp_path, upscale_mode="img2img", negative_prompt="blurry"
+    )
     _check("upscale/img2img_mode", _outcome(pipeline, result, tmp_path, caplog))
 
 
@@ -375,7 +431,9 @@ def test_a_response_without_a_picture_publishes_nothing(
         monkeypatch.setattr(pipeline, name, lambda *_a, **_k: {"images": list(images)})
     result = _run_stage(pipeline, stage, tmp_path, **config)
     case = request.node.callspec.id.split("-")[-1]
-    _check(f"{stage}/{case}_payload", _outcome(pipeline, result, tmp_path, caplog, contents="names"))
+    _check(
+        f"{stage}/{case}_payload", _outcome(pipeline, result, tmp_path, caplog, contents="names")
+    )
 
 
 def test_adetailer_with_a_given_name_writes_under_that_name(tmp_path, monkeypatch, caplog) -> None:
@@ -385,14 +443,18 @@ def test_adetailer_with_a_given_name_writes_under_that_name(tmp_path, monkeypatc
 
 
 @pytest.mark.parametrize("stage", STAGES)
-def test_relative_output_folders_are_recorded_the_same(stage, tmp_path, monkeypatch, caplog) -> None:
+def test_relative_output_folders_are_recorded_the_same(
+    stage, tmp_path, monkeypatch, caplog
+) -> None:
     """The saved file's path is resolved, the requested one is not: the stages differ in which one they record."""
 
     pipeline = _pipeline(monkeypatch)
     monkeypatch.chdir(tmp_path)
     result = _run_stage(pipeline, stage, Path())
     contents = "all" if stage == "txt2img" else "names"
-    _check(f"{stage}/relative_folders", _outcome(pipeline, result, tmp_path, caplog, contents=contents))
+    _check(
+        f"{stage}/relative_folders", _outcome(pipeline, result, tmp_path, caplog, contents=contents)
+    )
 
 
 def test_svd_returns_the_same_record(tmp_path, monkeypatch, caplog) -> None:
@@ -412,8 +474,15 @@ def test_svd_returns_the_same_record(tmp_path, monkeypatch, caplog) -> None:
         seed=123,
         model_id="svd-xt",
         preprocess=SimpleNamespace(
-            source_path=source, prepared_path=videos / "prepared.png", original_width=64, original_height=64,
-            target_width=1024, target_height=576, resize_mode="center_crop", was_resized=True, was_padded=False,
+            source_path=source,
+            prepared_path=videos / "prepared.png",
+            original_width=64,
+            original_height=64,
+            target_width=1024,
+            target_height=576,
+            resize_mode="center_crop",
+            was_resized=True,
+            was_padded=False,
             was_cropped=True,
         ),
         postprocess={"secondary_motion": {"summary": {"status": "applied", "policy_id": "p1"}}},

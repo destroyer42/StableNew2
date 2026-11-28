@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import datetime
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -50,7 +50,6 @@ from src.pipeline.adetailer_localized import (
     verify_and_composite,
     verify_published,
 )
-from src.pipeline.artifact_contract import artifact_manifest_payload
 from src.pipeline.backend_setting_evidence import setting_values
 from src.pipeline.global_prompt_policy import (
     FROZEN_POLICY_SOURCE,
@@ -72,7 +71,15 @@ from src.pipeline.model_synchronizer import (
     operator_model_title,
 )
 from src.pipeline.no_output_reason import empty_response_reason, exception_reason, operator_reason
-from src.pipeline.output_naming import PACK_BLOCK
+from src.pipeline.stage_artifact_writer import (
+    StageArtifactWriter,
+    attach_manifest_artifact,
+    build_image_metadata_payload,
+    extract_stage_history,
+    image_metadata_builder,
+    unique_image_path,
+    write_manifest_file,
+)
 from src.prompting.contracts import PromptOptimizerAnalysisBundle
 from src.prompting.prompt_optimizer_config import PromptOptimizerConfig
 from src.prompting.prompt_optimizer_orchestrator import PromptOptimizerOrchestrator
@@ -81,8 +88,6 @@ from src.prompting.prompt_optimizer_registry import (
     build_prompt_optimizer_analysis_record,
     build_prompt_optimizer_v3_record,
     build_prompt_optimizer_v3_record_from_prompts,
-    write_prompt_optimization_record,
-    write_prompt_optimizer_v3_payload,
 )
 from src.prompting.prompt_optimizer_service import PromptOptimizerService
 from src.prompting.prompt_splitter import split_prompt_chunks
@@ -551,93 +556,21 @@ class Pipeline:
         )
         return application.config, updated_analysis
 
-    def _maybe_write_prompt_optimization_sidecar(
-        self,
-        *,
-        manifest_path: Path,
-        result: PromptOptimizationPairResult,
-        config: PromptOptimizerConfig,
-    ) -> None:
-        if not (config.log_before_after or config.log_bucket_assignments):
-            return
-        sidecar = manifest_path.with_name(f"{manifest_path.stem}.prompt_optimization.json")
-        try:
-            write_prompt_optimization_record(sidecar, result)
-        except Exception as exc:
-            logger.debug("Failed to write prompt optimization sidecar %s: %s", sidecar, exc)
+    def _attach_manifest_artifact(self, *, metadata: dict[str, Any], **record: Any) -> dict[str, Any]:
+        return attach_manifest_artifact(metadata, job_id=getattr(self, "_current_job_id", None), **record)
 
-    def _maybe_write_prompt_optimizer_v3_sidecar(
-        self,
-        *,
-        manifest_path: Path,
-        payload: dict[str, Any],
-    ) -> None:
-        sidecar = manifest_path.with_name(f"{manifest_path.stem}.prompt_optimizer_v3.json")
-        try:
-            write_prompt_optimizer_v3_payload(sidecar, payload)
-        except Exception as exc:
-            logger.debug("Failed to write prompt optimizer v3 sidecar %s: %s", sidecar, exc)
+    def _write_manifest_file(self, **manifest: Any) -> None:
+        write_manifest_file(write_json=atomic_write_json, **manifest)
 
-    def _attach_manifest_artifact(
-        self,
-        *,
-        metadata: dict[str, Any],
-        stage: str,
-        primary_path: Path | str,
-        manifest_path: Path | str | None,
-        output_paths: list[str] | None = None,
-        thumbnail_path: Path | str | None = None,
-        input_image_path: Path | str | None = None,
-        artifact_type: str | None = None,
-    ) -> dict[str, Any]:
-        payload = dict(metadata or {})
-        payload["artifact"] = artifact_manifest_payload(
-            stage=stage,
-            image_or_output_path=primary_path,
-            manifest_path=manifest_path,
-            output_paths=output_paths,
-            thumbnail_path=thumbnail_path,
-            input_image_path=input_image_path,
-            artifact_type=artifact_type,
-            job_id=getattr(self, "_current_job_id", None),
+    def _artifact_writer(self) -> StageArtifactWriter:
+        """The one save-the-picture-and-records path, bound to this run."""
+
+        return StageArtifactWriter(
+            save_image=save_image_from_base64,
+            metadata_builder=self._build_image_metadata_builder,
+            attach_artifact=self._attach_manifest_artifact,
+            write_manifest=self._write_manifest_file,
         )
-        return payload
-
-    def _write_manifest_file(
-        self,
-        *,
-        manifest_path: Path,
-        metadata: dict[str, Any],
-        prompt_optimizer_result: PromptOptimizationPairResult | None = None,
-        prompt_optimizer_config: PromptOptimizerConfig | None = None,
-        prompt_optimizer_analysis: PromptOptimizerAnalysisBundle | None = None,
-        prompt_optimizer_v3: dict[str, Any] | None = None,
-    ) -> None:
-        prompt_optimizer_v3_payload = dict(prompt_optimizer_v3 or {})
-        if (
-            not prompt_optimizer_v3_payload
-            and prompt_optimizer_result is not None
-            and prompt_optimizer_analysis is not None
-        ):
-            prompt_optimizer_v3_payload = build_prompt_optimizer_v3_record(
-                prompt_optimizer_result,
-                prompt_optimizer_analysis,
-            )
-        if prompt_optimizer_v3_payload:
-            metadata["prompt_optimizer_v3"] = dict(prompt_optimizer_v3_payload)
-        manifest_path.parent.mkdir(exist_ok=True, parents=True)
-        atomic_write_json(manifest_path, metadata, indent=2, ensure_ascii=False)
-        if prompt_optimizer_v3_payload:
-            self._maybe_write_prompt_optimizer_v3_sidecar(
-                manifest_path=manifest_path,
-                payload=prompt_optimizer_v3_payload,
-            )
-        if prompt_optimizer_result is not None and prompt_optimizer_config is not None:
-            self._maybe_write_prompt_optimization_sidecar(
-                manifest_path=manifest_path,
-                result=prompt_optimizer_result,
-                config=prompt_optimizer_config,
-            )
 
     @staticmethod
     def _extract_prompt_patch_payload(adaptive_refinement: dict[str, Any] | None) -> dict[str, Any]:
@@ -699,31 +632,13 @@ class Pipeline:
             cleaned[key] = value
         return cleaned
 
-    def _build_image_metadata_payload(
-        self,
-        *,
-        image_path: Path,
-        stage: str,
-        run_dir: Path,
-        manifest: dict[str, Any],
-        image_size: tuple[int, int] | None,
-    ) -> dict[str, Any]:
-        from src.utils.image_metadata import build_payload_from_manifest
-
-        payload = build_payload_from_manifest(
-            image_path=image_path,
-            run_dir=run_dir,
-            stage=stage,
-            manifest=manifest,
-            image_size=image_size,
+    def _build_image_metadata_payload(self, **image: Any) -> dict[str, Any]:
+        return build_image_metadata_payload(
+            job_id=getattr(self, "_current_job_id", None),
             njr_sha256=self._current_njr_sha256,
+            pack_block=getattr(self, "_current_pack_block", None),
+            **image,
         )
-        if not payload.get("job_id"):
-            payload["job_id"] = getattr(self, "_current_job_id", "") or ""
-        # NAME-INFO: carried to later reprocesses and clips.
-        if block := getattr(self, "_current_pack_block", None):
-            payload.setdefault(PACK_BLOCK, dict(block))
-        return payload
 
     def _resolve_run_dir(self, output_dir: Path) -> Path:
         stage_dirs = {"txt2img", "img2img", "adetailer", "upscaled", "upscale"}
@@ -731,98 +646,14 @@ class Pipeline:
             return output_dir.parent
         return output_dir
 
-    def _extract_stage_history_from_input(self, input_image_path: Path) -> list[dict[str, Any]]:
-        """Extract stage history from input image metadata.
-
-        Reads embedded metadata from the input image and extracts the stage_history
-        array plus the current stage's manifest, building a complete history chain.
-        Each stage includes full config, model, VAE, seeds for complete reproducibility.
-
-        Args:
-            input_image_path: Path to input image
-
-        Returns:
-            List of stage manifests in chronological order
-        """
-        try:
-            from src.utils.image_metadata import extract_embedded_metadata
-
-            result = extract_embedded_metadata(input_image_path)
-            if result.status == "ok" and result.payload:
-                # Get existing stage history
-                stage_history = result.payload.get("stage_history", [])
-
-                # Build complete stage manifest with all reproducibility info
-                stage_manifest = result.payload.get("stage_manifest", {})
-                if stage_manifest:
-                    current_manifest = {
-                        "stage": stage_manifest.get("stage", "unknown"),
-                        "timestamp": stage_manifest.get("timestamp", ""),
-                        "name": stage_manifest.get("name", ""),
-                        # Include full config for reproducibility
-                        "config": stage_manifest.get("config", {}),
-                        "model": stage_manifest.get("model", "Unknown"),
-                        "vae": stage_manifest.get("vae", "Automatic"),
-                        "seeds": stage_manifest.get("seeds", {}),
-                        "prompt": stage_manifest.get("prompt", ""),
-                        "negative_prompt": stage_manifest.get("negative_prompt", ""),
-                    }
-                    # Create new history with current manifest appended
-                    return stage_history + [current_manifest]
-                return stage_history
-        except Exception as exc:
-            logger.debug(f"Could not extract stage history from {input_image_path.name}: {exc}")
-        return []
-
-    def _build_image_metadata_builder(
-        self,
-        *,
-        image_path: Path,
-        stage: str,
-        run_dir: Path,
-        manifest: dict[str, Any],
-    ):
-        from src.utils.image_metadata import build_contract_kv
-
-        def _builder(image: Image.Image) -> dict[str, str] | None:
-            try:
-                payload = self._build_image_metadata_payload(
-                    image_path=image_path,
-                    stage=stage,
-                    run_dir=run_dir,
-                    manifest=manifest,
-                    image_size=image.size if image else None,
-                )
-                created_utc = datetime.now(UTC).isoformat()
-                return build_contract_kv(
-                    payload,
-                    job_id=str(
-                        manifest.get("job_id") or getattr(self, "_current_job_id", "") or ""
-                    ),
-                    run_id=run_dir.name,
-                    stage=stage,
-                    created_utc=created_utc,
-                    njr_sha256=self._current_njr_sha256,
-                )
-            except Exception as exc:  # noqa: BLE001 - the image is still saved, but never silently without provenance
-                logger.warning(
-                    "Image provenance could not be built for %s (stage=%s); saving without it: %s",
-                    image_path.name,
-                    stage,
-                    exc,
-                    exc_info=True,
-                )
-                self._provenance_incomplete.append(
-                    {
-                        "stage": stage,
-                        "image": image_path.name,
-                        "reason": "metadata_build_failed",
-                        "error": f"{type(exc).__name__}: {exc}"[:300],
-                    }
-                )
-                return None
-
-        return _builder
+    def _build_image_metadata_builder(self, **image: Any):
+        return image_metadata_builder(
+            build_payload=self._build_image_metadata_payload,
+            job_id=getattr(self, "_current_job_id", None),
+            njr_sha256=self._current_njr_sha256,
+            provenance_incomplete=self._provenance_incomplete,
+            **image,
+        )
 
     def _ensure_stage_prefix(self, image_name: str, stage: str) -> str:
         prefix = f"{stage}_"
@@ -838,13 +669,6 @@ class Pipeline:
             stem = re.sub(r"[^A-Za-z0-9_-]", "_", stem)
             return self._ensure_stage_prefix(stem, stage)
         return stage
-
-    def _coerce_saved_path(self, actual_path: Path | bool | None, *, fallback: Path) -> Path | None:
-        if not actual_path:
-            return None
-        if isinstance(actual_path, Path):
-            return actual_path
-        return fallback
 
     def _merge_stage_negative(
         self, base_negative: str, apply_global: bool, global_terms: str
@@ -3802,14 +3626,10 @@ class Pipeline:
                 stage="adetailer",
                 input_image_path=input_image_path,
             )
-        image_path = run_dir / f"{final_image_name}.png"
-        # PR-FILENAME-001: Apply collision failsafe
-        from src.utils.file_io import get_unique_output_path
-
-        image_path = get_unique_output_path(image_path)
+        image_path = unique_image_path(run_dir, final_image_name)
 
         # Extract stage history from input image
-        stage_history = self._extract_stage_history_from_input(input_image_path)
+        stage_history = extract_stage_history(input_image_path)
 
         # Query WebUI for ACTUAL current model and VAE
         model_name = (
@@ -3892,12 +3712,7 @@ class Pipeline:
                 final_positive=final_prompt,
                 final_negative=ad_neg_final,
             )
-        metadata_builder = self._build_image_metadata_builder(
-            image_path=image_path,
-            stage="adetailer",
-            run_dir=run_dir,
-            manifest=metadata,
-        )
+        writer = self._artifact_writer()
         response_images = response.get("images") if isinstance(response, dict) else None
         image_b64 = (
             response_images[0] if isinstance(response_images, list) and response_images else None
@@ -3906,14 +3721,13 @@ class Pipeline:
             logger.error("adetailer returned no image payload to save")
             self._note_no_output("adetailer", "the backend returned no image to save")
             return None
-        actual_path = save_image_from_base64(
-            image_b64, image_path, metadata_builder=metadata_builder
+        actual_path = writer.save(
+            image_b64, image_path, stage="adetailer", run_dir=run_dir, manifest=metadata
         )
         if isinstance(response_images, list):
             response_images[0] = None
         if isinstance(response, dict):
             response["images"] = []
-        actual_path = self._coerce_saved_path(actual_path, fallback=image_path)
         if actual_path and localized_outcome is not None and localized_original is not None:
             # Finalization proof on the file itself; a file that fails it is removed, never published.
             try:
@@ -3941,29 +3755,17 @@ class Pipeline:
                 )
             except Exception as exc:  # noqa: BLE001 - evidence must never fail a completed stage
                 logger.warning("[adetailer/effectiveness] evidence unavailable: %s", exc)
-            # Save manifest in manifests/ subfolder (datetime/pack_name structure)
-            manifest_dir = Path(run_dir) / "manifests"
             # Use actual image stem (includes _copy suffix if collision occurred)
-            manifest_path = manifest_dir / f"{actual_path.stem}.json"
-            try:
-                metadata = self._attach_manifest_artifact(
-                    metadata=metadata,
-                    stage="adetailer",
-                    primary_path=actual_path,
-                    manifest_path=manifest_path,
-                    output_paths=[str(actual_path)],
-                    input_image_path=input_image_path,
-                )
-                self._write_manifest_file(
-                    manifest_path=manifest_path,
-                    metadata=metadata,
-                    prompt_optimizer_result=prompt_optimizer_result,
-                    prompt_optimizer_config=prompt_optimizer_config,
-                    prompt_optimizer_analysis=prompt_optimizer_analysis,
-                )
-            except Exception as e:
-                logger.error(f"Error writing manifest file {manifest_path}: {e}")
-                # Continue anyway - manifest is not critical
+            metadata = writer.record(
+                metadata,
+                stage="adetailer",
+                primary_path=actual_path,
+                manifest_path=Path(run_dir) / "manifests" / f"{actual_path.stem}.json",
+                input_image_path=input_image_path,
+                prompt_optimizer_result=prompt_optimizer_result,
+                prompt_optimizer_config=prompt_optimizer_config,
+                prompt_optimizer_analysis=prompt_optimizer_analysis,
+            )
 
             logger.info(f"adetailer completed: {final_image_name}")
             return metadata
@@ -4489,6 +4291,7 @@ class Pipeline:
                 ]
             if conditioning_evidence is not None:
                 base_metadata[conditioning_field] = dict(conditioning_evidence)
+            writer = self._artifact_writer()
             saved_variants: list[tuple[Path, dict[str, Any]]] = []
             response_images = response.get("images") if isinstance(response, dict) else None
             if not isinstance(response_images, list):
@@ -4504,18 +4307,14 @@ class Pipeline:
                         if learning_sample_names
                         else f"{image_name}_batch{batch_idx}"
                     )
-                    image_path = output_dir / f"{batch_image_name}.png"
                 else:
                     # Single image: use original name
                     batch_image_name = (
                         f"{image_name}_s01" if learning_sample_names else image_name
                     )
-                    image_path = output_dir / f"{batch_image_name}.png"
 
                 # PR-FILENAME-001: Apply collision failsafe
-                from src.utils.file_io import get_unique_output_path
-
-                image_path = get_unique_output_path(image_path)
+                image_path = unique_image_path(output_dir, batch_image_name)
 
                 logger.debug(
                     "[executor/txt2img] saving image %s/%s: %s",
@@ -4542,17 +4341,12 @@ class Pipeline:
                     )
                     if sample is not None:
                         image_metadata["learning_sample"] = sample
-                metadata_builder = self._build_image_metadata_builder(
-                    image_path=image_path,
+                actual_path = writer.save(
+                    response_images[batch_idx],
+                    image_path,
                     stage="txt2img",
                     run_dir=run_dir,
                     manifest=image_metadata,
-                )
-                image_b64 = response_images[batch_idx]
-                actual_path = save_image_from_base64(
-                    image_b64,
-                    image_path,
-                    metadata_builder=metadata_builder,
                 )
                 response_images[batch_idx] = None
                 if not actual_path:
@@ -4601,28 +4395,19 @@ class Pipeline:
                 image_metadata["recovery_classification"] = (
                     "partial_image_response" if partial_success else None
                 )
-                image_metadata = self._attach_manifest_artifact(
-                    metadata=image_metadata,
+                # The record names the requested path, and a failing artifact record fails the stage.
+                writer.record(
+                    image_metadata,
                     stage="txt2img",
-                    primary_path=image_metadata.get("path")
-                    or image_metadata.get("output_path")
-                    or "",
+                    primary_path=image_metadata["path"],
                     manifest_path=variant_manifest_path,
-                    output_paths=[
-                        image_metadata.get("path") or image_metadata.get("output_path") or ""
-                    ],
+                    attach_errors_raise=True,
+                    failure_message="Failed to save variant manifest",
+                    saved_message="Saved variant manifest",
+                    prompt_optimizer_result=prompt_optimizer_result,
+                    prompt_optimizer_config=prompt_optimizer_config,
+                    prompt_optimizer_analysis=prompt_optimizer_analysis,
                 )
-                try:
-                    self._write_manifest_file(
-                        manifest_path=variant_manifest_path,
-                        metadata=image_metadata,
-                        prompt_optimizer_result=prompt_optimizer_result,
-                        prompt_optimizer_config=prompt_optimizer_config,
-                        prompt_optimizer_analysis=prompt_optimizer_analysis,
-                    )
-                    logger.debug(f"Saved variant manifest: {variant_manifest_path.name}")
-                except Exception as e:
-                    logger.error(f"Failed to save variant manifest {variant_manifest_path}: {e}")
 
             if True:  # Keep original indentation for metadata block
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -4970,11 +4755,7 @@ class Pipeline:
                 response["images"][0] = base64.b64encode(preserved).decode("ascii")
 
             # Save image
-            image_path = output_dir / f"{image_name}.png"
-            # PR-FILENAME-001: Apply collision failsafe
-            from src.utils.file_io import get_unique_output_path
-
-            image_path = get_unique_output_path(image_path)
+            image_path = unique_image_path(output_dir, image_name)
 
             timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             gen_info = self._extract_generation_info(response)
@@ -5042,12 +4823,7 @@ class Pipeline:
                     final_negative=payload.get("negative_prompt", enhanced_negative),
                 )
             run_dir = self._resolve_run_dir(output_dir)
-            metadata_builder = self._build_image_metadata_builder(
-                image_path=image_path,
-                stage="img2img",
-                run_dir=run_dir,
-                manifest=metadata,
-            )
+            writer = self._artifact_writer()
             response_images = response.get("images") if isinstance(response, dict) else None
             image_b64 = (
                 response_images[0]
@@ -5058,37 +4834,25 @@ class Pipeline:
                 logger.error("img2img returned no image payload to save")
                 self._note_no_output("img2img", "the backend returned no image to save")
                 return None
-            actual_path = save_image_from_base64(
-                image_b64, image_path, metadata_builder=metadata_builder
+            actual_path = writer.save(
+                image_b64, image_path, stage="img2img", run_dir=run_dir, manifest=metadata
             )
             if isinstance(response_images, list):
                 response_images[0] = None
             if isinstance(response, dict):
                 response["images"] = []
-            actual_path = self._coerce_saved_path(actual_path, fallback=image_path)
             if actual_path:
-                # Save manifest in manifests/ subfolder (datetime/pack_name structure)
-                manifest_dir = Path(output_dir) / "manifests"
                 # Use actual stem from saved path (includes _copy suffix if collision)
-                manifest_path = manifest_dir / f"{actual_path.stem}.json"
-                try:
-                    metadata = self._attach_manifest_artifact(
-                        metadata=metadata,
-                        stage="img2img",
-                        primary_path=actual_path,
-                        manifest_path=manifest_path,
-                        output_paths=[str(actual_path)],
-                        input_image_path=input_image_path,
-                    )
-                    self._write_manifest_file(
-                        manifest_path=manifest_path,
-                        metadata=metadata,
-                        prompt_optimizer_result=prompt_optimizer_result,
-                        prompt_optimizer_config=prompt_optimizer_config,
-                        prompt_optimizer_analysis=prompt_optimizer_analysis,
-                    )
-                except Exception as e:
-                    logger.error(f"Error writing manifest file {manifest_path}: {e}")
+                metadata = writer.record(
+                    metadata,
+                    stage="img2img",
+                    primary_path=actual_path,
+                    manifest_path=Path(output_dir) / "manifests" / f"{actual_path.stem}.json",
+                    input_image_path=input_image_path,
+                    prompt_optimizer_result=prompt_optimizer_result,
+                    prompt_optimizer_config=prompt_optimizer_config,
+                    prompt_optimizer_analysis=prompt_optimizer_analysis,
+                )
 
                 logger.info(f"img2img completed: {image_path.name}")
                 return metadata
@@ -5205,9 +4969,10 @@ class Pipeline:
                 metadata["secondary_motion_summary"] = extract_secondary_motion_summary(
                     {"secondary_motion": secondary_motion}
                 )
-            metadata["artifact"] = artifact_manifest_payload(
+            return attach_manifest_artifact(
+                metadata,
                 stage="svd_native",
-                image_or_output_path=primary_path or "",
+                primary_path=primary_path or "",
                 manifest_path=metadata["manifest_path"],
                 output_paths=output_paths,
                 thumbnail_path=metadata["thumbnail_path"],
@@ -5215,7 +4980,6 @@ class Pipeline:
                 artifact_type="video",
                 job_id=job_id,
             )
-            return metadata
         except CancellationError:
             raise
         except Exception as exc:
@@ -5580,11 +5344,7 @@ class Pipeline:
                 return None
 
             # Save image
-            image_path = output_dir / f"{image_name}.png"
-            # PR-FILENAME-001: Apply collision failsafe
-            from src.utils.file_io import get_unique_output_path
-
-            image_path = get_unique_output_path(image_path)
+            image_path = unique_image_path(output_dir, image_name)
 
             # Extract the correct image data based on upscale mode
             if image_key is None:
@@ -5618,7 +5378,7 @@ class Pipeline:
                 neg_prompt = None
 
             # Extract stage history from input image
-            stage_history = self._extract_stage_history_from_input(input_image_path)
+            stage_history = extract_stage_history(input_image_path)
 
             # Query WebUI for ACTUAL current model and VAE
             model_name = (
@@ -5712,41 +5472,24 @@ class Pipeline:
                     else patched_negative_prompt,
                 )
             run_dir = self._resolve_run_dir(output_dir)
-            metadata_builder = self._build_image_metadata_builder(
-                image_path=image_path,
-                stage="upscale",
-                run_dir=run_dir,
-                manifest=metadata,
-            )
-            actual_path = save_image_from_base64(
-                image_data, image_path, metadata_builder=metadata_builder
+            writer = self._artifact_writer()
+            actual_path = writer.save(
+                image_data, image_path, stage="upscale", run_dir=run_dir, manifest=metadata
             )
             if image_key is None:
                 response[response_key] = None
             elif isinstance(response.get(response_key), list):
                 response[response_key][image_key] = None
-            actual_path = self._coerce_saved_path(actual_path, fallback=image_path)
             if actual_path:
-                # Save manifest in manifests/ subfolder (datetime/pack_name structure)
-                manifest_dir = Path(output_dir) / "manifests"
                 # Use actual stem from saved path (includes _copy suffix if collision)
-                manifest_path = manifest_dir / f"{actual_path.stem}.json"
-                try:
-                    metadata = self._attach_manifest_artifact(
-                        metadata=metadata,
-                        stage="upscale",
-                        primary_path=actual_path,
-                        manifest_path=manifest_path,
-                        output_paths=[str(actual_path)],
-                        input_image_path=input_image_path,
-                    )
-                    self._write_manifest_file(
-                        manifest_path=manifest_path,
-                        metadata=metadata,
-                        prompt_optimizer_v3=prompt_optimizer_v3,
-                    )
-                except Exception as e:
-                    logger.error(f"Error writing manifest file {manifest_path}: {e}")
+                metadata = writer.record(
+                    metadata,
+                    stage="upscale",
+                    primary_path=actual_path,
+                    manifest_path=Path(output_dir) / "manifests" / f"{actual_path.stem}.json",
+                    input_image_path=input_image_path,
+                    prompt_optimizer_v3=prompt_optimizer_v3,
+                )
 
                 logger.info(f"Upscale completed: {image_path.name}")
 
