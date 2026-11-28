@@ -176,6 +176,9 @@ class FakeGateway:
         self.catalogs: list[dict[str, Any]] = []  # RG-160 choice catalogs, in order
         self.offers_catalog = True
         self.sections: list[dict[str, Any]] = []  # PHONE-CONTROL catalog sections, in order
+        self.refuse_receipts = (
+            False  # a gateway whose schema takes no acknowledgement with a receipt
+        )
         self.sources: dict[
             str, str
         ] = {}  # PHONE-FAST review sections the PC named for earlier items
@@ -249,6 +252,8 @@ class FakeGateway:
             return Response(200, json.dumps(page).encode())
         if route == "/sync/v1/acknowledgements" and method == "POST":
             ack = json.loads(data or b"")
+            if self.refuse_receipts and "receipt" in ack:
+                return Response(422, b'{"error":"invalid_payload"}')
             validate_def(ack, "acknowledgement")
             validate(ack)
             if ack["record_id"] not in self.listed:

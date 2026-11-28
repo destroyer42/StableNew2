@@ -833,7 +833,7 @@
         "changes": {
           "description": "PHONE-REWORK-KNOBS (PHONE-CONTROL 5.5): one entry a changed setting, shown as 'label from → to' ('label: + to' when from is empty: added words). note only when it says something. The revision fingerprints them.",
           "type": "array",
-          "maxItems": 24,
+          "maxItems": 40,
           "items": {
             "type": "object",
             "additionalProperties": false,

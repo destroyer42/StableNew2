@@ -14,6 +14,7 @@ from types import MappingProxyType
 import pytest
 
 from src.app.phone_control import registry
+from src.app.phone_control.descriptors import entry, setting_set
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -51,6 +52,8 @@ class FakeHandler(ControlHandler):
         self.is_ready = True
         self.apply_only = False
         self.result: dict | None = None
+        self.adjustable: dict | None = None
+        self.lines: tuple = ("Two rows.",)
 
     def ready(self, context, request) -> bool:
         return self.is_ready
@@ -71,7 +74,7 @@ class FakeHandler(ControlHandler):
 
         return CompiledAction(
             records,
-            ("Two rows.",),
+            self.lines,
             (),
             (self.title, str(self.jobs)),
             reprocess=False,
@@ -82,6 +85,7 @@ class FakeHandler(ControlHandler):
             settings=dict(request.settings),
             settings_version=request.settings_version or 1,
             result=self.result,
+            adjustable=self.adjustable,
         )
 
 
@@ -517,3 +521,92 @@ def test_a_packages_new_action_is_compiled_by_its_handler(env, action):
         2,
         3,
     ]
+
+
+# -- what a package may get wrong must not stop the sync ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize("where", ["refusal", "prepare", "changed"])
+def test_a_set_built_by_the_builder_reaches_the_phone_in_the_receipts_shape(env, where):
+    """A receipt's ``settings`` names ``action``; the builder's set names ``target``. The gateway takes only the first."""
+
+    built = setting_set("run_pack", [entry("steps", "Steps", "integer")], version=4, hint="h")
+    expected = {
+        "action": "run_pack",
+        "settings_version": 4,
+        "hint": "h",
+        "settings": built["settings"],
+    }
+    if where == "refusal":
+        env.handler.fail = ActionRefused("settings_stale", settings=built)
+        ack = env.answer(env.control("run_pack", rows=[1]))
+    else:
+        env.handler.adjustable = built
+        prepared = env.control("run_pack", rows=[1])
+        ack = env.answer(prepared)
+        if where == "changed":
+            env.handler.jobs = 2
+            ack = env.answer(env.confirm_control(prepared, _summary(ack)["revision"]))
+
+    assert ack["receipt"]["settings"] == expected
+
+
+def test_a_receipt_the_gateway_refuses_is_sent_again_without_it(env):
+    env.gateway.refuse_receipts = True
+    first = env.control("run_pack", rows=[1])
+    second = env.control("run_pack", rows=[2])
+
+    env.sync.run_cycle()
+
+    acks = {ack["record_id"]: ack for ack in env.gateway.acks}
+    assert set(acks) == {first["record_id"], second["record_id"]}
+    assert all("receipt" not in ack and ack["outcome"] == "applied" for ack in acks.values())
+    assert env.sync.status().state == "idle"
+
+
+def test_a_long_summary_keeps_the_line_that_says_where_it_runs(env):
+    env.handler.lines = tuple(f"Row {n}." for n in range(12))
+    env.handler.jobs = 201
+
+    lines = _summary(env.answer(env.control("run_pack", rows=[1])))["lines"]
+
+    assert len(lines) == 8 and lines[0] == "This queues 201 jobs."
+    assert lines[-1] == "Joins the end of the queue."
+
+
+@pytest.mark.parametrize("member", ["identity", "result", "adjustable"])
+def test_an_answer_that_cannot_be_written_is_refused_not_raised(env, member):
+    setattr(env.handler, "title" if member == "identity" else member, object())
+    if member == "result":
+        env.handler.result = {"value": object()}
+    elif member == "adjustable":
+        env.handler.adjustable = {"target": "run_pack", "settings_version": 1, "settings": object()}
+
+    ack = env.answer(env.control("run_pack", rows=[1]))
+
+    assert (ack["outcome"], ack["receipt"]["detail"]) == ("refused", "compile_failed")
+
+
+def test_a_packages_handler_may_leave_its_waiting_action_for_later(env, tmp_path):
+    asked = []
+
+    class NotYet(ControlHandler):
+        def ready(self, context, request) -> bool:
+            asked.append(request)
+            return False
+
+    env.actions._compiler = AppActionCompiler(
+        host=None,
+        repository=None,
+        output_root=tmp_path,
+        extensions={"rerun_clip": NotYet(), "make_video": NotYet()},
+    )
+    for record in (
+        env.request("rerun_clip", step="queue"),
+        env.request("make_video", step="queue", settings={"length": 3}),
+    ):
+        env.sync.run_cycle()
+        assert env.ledger.outcome(record["record_id"]) is None
+
+    assert [request.action for request in asked] == ["rerun_clip", "make_video"]
+    assert env.actions.ready("make_video") is True  # a plain one never asks the package

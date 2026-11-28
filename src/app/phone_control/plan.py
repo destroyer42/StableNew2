@@ -17,6 +17,7 @@ from src.app.review_gateway_protocol import (
     EXTENSION_ACTIONS,
     ActionChoices,
     ActionInput,
+    ActionRequest,
     ControlRequest,
 )
 from src.pipeline.job_models_v2 import NormalizedJobRecord
@@ -68,7 +69,7 @@ class CompiledAction:
 class ActionRefused(Exception):
     """A request this PC cannot prepare or admit now; ``detail`` is one of the schema's closed codes.
 
-    ``settings`` are the current descriptors, for a phone whose own are stale.
+    ``settings`` is the current descriptor set (``descriptors.setting_set``), for a phone whose own is stale.
     """
 
     def __init__(self, detail: str, *, settings: Mapping[str, Any] | None = None) -> None:
@@ -113,7 +114,9 @@ class ControlContext:
 class ControlHandler:
     """One package's controls, settings sets and extra actions. A package replaces what it brings; the rest refuses."""
 
-    def ready(self, context: ControlContext, request: ControlRequest | None) -> bool:
+    def ready(
+        self, context: ControlContext, request: ControlRequest | ActionRequest | None
+    ) -> bool:
         """Whether a request made while the PC was away can be compiled now. ``False`` only for what passes by
         itself."""
 

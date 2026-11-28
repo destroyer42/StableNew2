@@ -325,3 +325,24 @@ def test_an_integer_no_float_can_hold_is_refused_not_a_crash(number):
     ):
         with pytest.raises(ProtocolError):
             parse_record(raw)
+
+
+def test_a_summary_shows_every_change_a_request_can_carry():
+    changes = tuple(
+        {"key": f"k{n}", "label": f"K{n}", "from": "1", "to": "2"}
+        for n in range(protocol.MAX_SETTINGS)
+    )
+    summary = protocol.ActionSummary(
+        action="run_pack",
+        revision="e" * 64,
+        title="Title",
+        lines=(),
+        job_count=1,
+        queue_position="last",
+        warnings=(),
+        expires_at=datetime.now(UTC),
+        changes=changes,
+    ).payload()
+
+    assert len(summary["changes"]) == protocol.MAX_SETTINGS == 40
+    _valid(summary, "action_summary")

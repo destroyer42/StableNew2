@@ -367,9 +367,14 @@ class GatewayClient:
         )
 
     def acknowledge(self, payload: Mapping[str, Any]) -> None:
-        """Settled on 200; a 404 means the gateway withdrew the record, which is settled too."""
+        """Settled on 200; a 404 means the gateway withdrew the record, which is settled too.
+
+        ``GatewayRejected`` when the gateway's contract refuses the body itself, which sending it again cannot cure.
+        """
 
         response = self._post("acknowledgements", payload)
+        if response.status in (413, 422):
+            raise GatewayRejected("gateway_rejected_acknowledgement")
         if response.status != 404:
             self._require(response, 200, 201)
 

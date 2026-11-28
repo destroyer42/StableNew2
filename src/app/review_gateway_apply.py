@@ -256,7 +256,7 @@ class RecordApplier:
         if self._actions is None:
             raise _Refused(NOT_GRANTED)
         # Before the file is hashed, so a waiting request costs almost nothing each cycle.
-        if deferred and not self._actions.ready(request.action):
+        if deferred and not self._actions.ready(request.action, request):
             return Applied(record.record_id, IN_PROGRESS)
         record, path = self._checked(record)
         result = self._actions.handle(record, path)

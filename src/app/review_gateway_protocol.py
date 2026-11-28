@@ -233,7 +233,8 @@ DETAILS = frozenset(
 QUEUE_POSITIONS = frozenset({"next", "last", "none"})
 MAX_SUMMARY_LINES = 8
 MAX_SUMMARY_WARNINGS = 8
-MAX_SUMMARY_CHANGES = 24
+#: As many as a request can change (``MAX_SETTINGS``), so the summary shows all that its revision fingerprints.
+MAX_SUMMARY_CHANGES = 40
 #: Why a change is not simply what was asked (PHONE-CONTROL 5.5).
 CHANGE_NOTES = frozenset({"clamped", "policy_owned", "not_applied", "from_recipe", "from_ai"})
 #: Technical transport bounds, not quotas: a summary counts what would be queued, a receipt lists the first ids.

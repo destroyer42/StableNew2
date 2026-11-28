@@ -831,7 +831,7 @@ one it always was. A waiting request that names a sampler is left unanswered unt
 character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name (checked
 2026-11-28), so no separator is needed.
 
-**Summary and provenance.** `action_summary.changes` lists up to 24 `{key, label, from, to, note}`, shown as
+**Summary and provenance.** `action_summary.changes` lists up to 40 `{key, label, from, to, note}`, shown as
 "Denoise 0.35 → 0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`), and the revision fingerprints
 the values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
 keeps them, each stage manifest repeats them, and More info and the compare view show the change line
@@ -886,7 +886,9 @@ phone that drew an older set, removed keys are not applied and a key whose meani
 rework settings (section 12) use it. Their `settings_version` is still 1, so the older-set cases do not occur for them
 yet.
 
-**Summary and receipt.** `action_summary` serves both kinds (`action` may be a control name). `job_count` may reach
+**Summary and receipt.** `action_summary` serves both kinds (`action` may be a control name). `changes` lists up to
+40, as many as a request can change. A receipt's `settings` names its set by `action` (a control's name for a control).
+An answer whose receipt the gateway refuses is sent again with its outcome and reason alone. `job_count` may reach
 10,000 (a transport bound); above 200 the first line says "This queues N jobs." and nothing refuses. `receipt.job_ids`
 lists at most 64, with `job_ids_truncated`. The revision also covers the control's target and params, and `recipe`,
 `assist` and `variants`.

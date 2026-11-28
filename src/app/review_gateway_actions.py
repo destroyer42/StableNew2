@@ -64,11 +64,13 @@ from src.app.review_gateway_protocol import (
     INVALID_RECORD,
     MAX_RECEIPT_JOBS,
     MAX_SEEDS,
+    MAX_SUMMARY_LINES,
     PHONE_ACTIONS,
     PREPARE_REQUIRED,
     SUMMARY_CHANGED,
     ActionChoices,
     ActionInput,
+    ActionRequest,
     ActionSummary,
     ControlRecord,
     ControlRequest,
@@ -334,10 +336,22 @@ class GatewayActions:
                 self._ledger.remember_rework(job_ids, target.library_id, file_sha)
         return ActionOutcome("applied", receipt=_jobs_receipt(job_ids))
 
-    def ready(self, action: str) -> bool:
-        """Whether this PC can compile ``action`` now. ``False`` only for what passes by itself."""
+    def ready(self, action: str, request: ActionRequest | None = None) -> bool:
+        """Whether this PC can compile ``action`` now. ``False`` only for what passes by itself.
 
-        return self._ready(action, lambda: self._compiler.ready(action))
+        A request that a package compiles (a new action, or settings or variants) is also asked of its handler.
+        """
+
+        extended = getattr(self._compiler, "extension_ready", None)
+        if (
+            extended is None
+            or request is None
+            or not (action in EXTENSION_ACTIONS or request.settings or request.variants)
+        ):
+            return self._ready(action, lambda: self._compiler.ready(action))
+        return self._ready(
+            f"{action}+", lambda: extended(action, request) and self._compiler.ready(action)
+        )
 
     def ready_control(self, request: ControlRequest) -> bool:
         handler = self._controls[request.control]
@@ -468,11 +482,14 @@ class GatewayActions:
             if compiled.apply is None and compiled.build is None and not compiled.records:
                 if compiled.result is None:
                     raise ActionRefused("compile_failed")  # nothing to queue, change or answer
+        # What is sent or stored must be writable: a handler's mistake is refused, never raised past the outbox.
+        self._guarded(lambda: json.dumps([compiled.settings, compiled.result, compiled.adjustable]))
         compiled = replace(compiled, provenance=_provenance(ask, compiled))
-        return compiled, self._summary(ask, compiled, now)
+        summary: ActionSummary = self._guarded(lambda: self._summary(ask, compiled, now))
+        return compiled, summary
 
     def _refusal(self, refusal: ActionRefused) -> ActionOutcome:
-        current = {"settings": dict(refusal.settings)} if refusal.settings else {}
+        current = {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
         return _refused(ACTION_UNAVAILABLE, detail=refusal.detail, **current)
 
     def _prepare(
@@ -501,7 +518,7 @@ class GatewayActions:
         if compiled.choices is not None:
             receipt["choices"] = replace(compiled.choices, selected=options.choice).payload()
         if compiled.adjustable is not None:
-            receipt["settings"] = dict(compiled.adjustable)
+            receipt["settings"] = _receipt_settings(compiled.adjustable)
         if compiled.result is not None:
             receipt["result"] = {ask.name: dict(compiled.result)}
         return ActionOutcome("applied", receipt=receipt)
@@ -581,7 +598,9 @@ class GatewayActions:
         if summary.revision != prepared["revision"]:
             # The phone shows this one instead; confirming this record admits it (it acts as a prepare).
             self._remember(record, ask, summary, now)
-            shown = {"settings": dict(compiled.adjustable)} if compiled.adjustable else {}
+            shown = (
+                {"settings": _receipt_settings(compiled.adjustable)} if compiled.adjustable else {}
+            )
             return _refused(SUMMARY_CHANGED, action_summary=summary.payload(), **shown)
         outcome = self._admit_compiled(
             record, ask, str(prepared["record_id"]).replace("-", ""), compiled, summary
@@ -605,7 +624,7 @@ class GatewayActions:
         try:
             compiled.require_current()
             if compiled.apply is not None:
-                result = dict(compiled.apply(receipt_id))
+                result = json.loads(json.dumps(dict(compiled.apply(receipt_id))))
                 job_ids = []
             else:
                 result = dict(compiled.result or {})
@@ -675,7 +694,9 @@ class GatewayActions:
         title = compiled.title or _TITLES.get(ask.name, "") or ask.name
         many = (f"This queues {jobs} jobs.",) if jobs > _WARN_ABOVE_JOBS else ()
         where = {"next": "Runs next, after the current job.", "last": "Joins the end of the queue."}
-        lines = (*many, *compiled.lines, *((where[position],) if queues else ()))
+        tail = (where[position],) if queues else ()
+        # The phone shows the first lines only; the one saying where the jobs go is always among them.
+        lines = (*(*many, *compiled.lines)[: MAX_SUMMARY_LINES - len(tail)], *tail)
         body = {
             "action": ask.name,
             "title": title,
@@ -745,6 +766,15 @@ def _same_model(left: str, right: str) -> bool:
 GatewayVideo = Callable[[Path, Path, str, str, int], tuple[Any, Any]]
 
 
+def _receipt_settings(found: Mapping[str, Any]) -> dict[str, Any]:
+    """A descriptor set as a receipt carries it: named by ``action``, where the catalog section names ``target``."""
+
+    shown = {key: value for key, value in found.items() if key != "target"}
+    if "action" not in shown:
+        shown["action"] = found.get("target")
+    return shown
+
+
 def _jobs_receipt(job_ids: Sequence[str]) -> dict[str, Any]:
     """The first job ids (a transport bound); the queue lists them all."""
 
@@ -792,6 +822,12 @@ class AppActionCompiler:
         self._repository = repository
         self._root = output_root
         self._video = video
+
+    def extension_ready(self, action: str, request: ActionRequest) -> bool:
+        """Whether the package that compiles this request can do so now (``True`` where none does)."""
+
+        extension = self._extensions.get(action)
+        return extension is None or extension.ready(self._context, request)
 
     def ready(self, action: str) -> bool:
         """Whether the backend list ``action`` is compiled from is loaded (RG-160); the other actions need none."""

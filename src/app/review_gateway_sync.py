@@ -29,6 +29,7 @@ from src.app.review_gateway_client import (
     GatewayClient,
     GatewayError,
     GatewayPinMismatch,
+    GatewayRejected,
     GatewayUnauthorized,
     GatewayUnavailable,
     PinnedHttpsTransport,
@@ -427,15 +428,31 @@ class ReviewGatewaySync:
             client.send_revocation(device_revocation(device_id, at=parse_timestamp(revoked_at)))
             self._ledger.mark_revocation_sent(device_id)
         for owed in self._ledger.unsent_acknowledgements():
+            self._acknowledge(client, owed.record_id, owed.outcome, owed.reason, owed.receipt)
+
+    def _acknowledge(
+        self,
+        client: GatewayClient,
+        record_id: str,
+        outcome: str,
+        reason: str,
+        receipt: Any,
+    ) -> None:
+        """Send one answer. If the gateway refuses what the receipt holds, the outcome goes without it: one answer
+        must never stop every record behind it."""
+
+        try:
             client.acknowledge(
                 acknowledgement(
-                    owed.record_id,
-                    owed.outcome,
-                    reason_code=owed.reason,
-                    receipt=self._for_gateway(owed.receipt),
+                    record_id, outcome, reason_code=reason, receipt=self._for_gateway(receipt)
                 )
             )
-            self._ledger.mark_ack_sent(owed.record_id)
+        except GatewayRejected:
+            if not receipt:
+                raise
+            log.warning("The review gateway refused an answer's details; the outcome is sent alone")
+            client.acknowledge(acknowledgement(record_id, outcome, reason_code=reason))
+        self._ledger.mark_ack_sent(record_id)
 
     def _pull(self, client: GatewayClient) -> None:
         cursor: str | None = None
@@ -472,15 +489,9 @@ class ReviewGatewaySync:
                     and result.outcome == "applied"
                 ):
                     self._follow_until = self._monotonic() + ACTION_FOLLOW_WINDOW
-                client.acknowledge(
-                    acknowledgement(
-                        result.record_id,
-                        result.outcome,
-                        reason_code=result.reason,
-                        receipt=self._for_gateway(result.receipt),
-                    )
+                self._acknowledge(
+                    client, result.record_id, result.outcome, result.reason, result.receipt
                 )
-                self._ledger.mark_ack_sent(result.record_id)
             if unacknowledgeable:
                 log.warning(
                     "Review gateway sent %d record(s) without a valid record id", unacknowledgeable
