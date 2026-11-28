@@ -3,7 +3,8 @@
 Status: **design, 2026-11-28. Nothing built.** This is a design addendum (COA 2, "chips + lanes") under
 `docs/ai/workflows/DESIGN_REVIEW.md`. One model wrote it (Claude Code Opus 5.5), with a labelled self-critique in
 section 11. It is not an independent review. Section 9 lists the packages for the orchestrator to fan out. Section 10
-holds five owner decisions, each with a recommendation; until they are answered, the recommended option is the default.
+holds five owner decisions. The owner answered all five on 2026-11-28, each with the recommended option, relayed by
+the orchestrator (`local_ecb8e9b1-c2ce-4303-95cf-308e8cc92d9e`).
 
 A second owner requirement arrived the same day, through the orchestrator: review a job's stage versions (txt2img and
 ADetailer, or a reprocess and its original) together in compare, keeping one, both or neither (section 3.9, 4.7, 6.3).
@@ -773,7 +774,20 @@ Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
 15. On one pair, Keep both: both are in Immich. On another, Keep this (txt2img): the final is in the archive.
 16. On the desktop, Group stage versions shows the same pairs, and Retain sets the earlier version aside.
 
-## 10. Owner decisions (at most five)
+## 10. Owner decisions (decided 2026-11-28)
+
+The owner answered all five in chat on 2026-11-28, each with the recommended option, and the orchestrator relayed
+the answers. The owner's words:
+
+| # | Owner's answer | What it means for the packages |
+|---|---|---|
+| D1 | "Gallery, as today (Recommended)" | `default_lane` is `gallery` for images and clips (LANES-A); "Later" stays a chip |
+| D2 | "Wait until it leaves Rework (Recommended)" | Rework has `upload: on_leave`; LANES-B holds the Immich upload until a move or Mark done |
+| D3 | "Park in Rework, fix ready (Recommended)" | The rescue chip keeps the item in Rework with `lane.action` set and queues nothing (LANES-C); Fix all is in the lane (LANES-D) |
+| D4 | "Pair; swipe right keeps final (Recommended)" | Stage groups are on by default; swipe right keeps the final and sets the rest aside as `superseded` (LANES-H, LANES-I); "Final only" stays a desktop setting |
+| D5 | "Automatically, plus Mark done (Recommended)" | Lane state is derived as in 4.4 and the items leave the lane by themselves; Mark done is offered everywhere (LANES-A, LANES-D) |
+
+The questions as they were put to the owner:
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
