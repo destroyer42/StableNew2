@@ -91,7 +91,9 @@ def test_sections_go_when_the_gateway_no_longer_knows_the_phone(phone, gateway) 
     assert phone.evaluate("localStorage.getItem('rg.section.settings')") is None
 
 
-def test_the_offline_sheet_takes_the_settings_section_over_the_choice_catalog(phone, gateway) -> None:
+def test_the_offline_sheet_takes_the_settings_section_over_the_choice_catalog(
+    phone, gateway
+) -> None:
     gateway.publish("one")
     publish_catalog(gateway)
     gateway.answers[SECTION] = (200, JSON, section("a", [ITEM_SET]), 0)
@@ -180,7 +182,13 @@ def test_the_waiting_list_shows_a_control_with_no_item(phone, gateway) -> None:
         "receipt": {"detail": "control_unavailable"},
         "created_at": "2026-11-28T10:00:00Z",
     }
-    waiting = {**row, "record_id": "r8", "action": "run_pack", "control": "run_pack", "state": "pending"}
+    waiting = {
+        **row,
+        "record_id": "r8",
+        "action": "run_pack",
+        "control": "run_pack",
+        "state": "pending",
+    }
     body = {
         "requests": [waiting, row],
         "pc_seen_at": gateway.clock.stamp(),
@@ -200,7 +208,10 @@ def test_the_waiting_list_shows_a_control_with_no_item(phone, gateway) -> None:
 
 
 def test_a_waiting_controls_settings_are_named_by_its_own_set(phone, gateway) -> None:
-    run_pack = {"target": "run_pack", "settings": [{"key": "steps", "label": "Steps", "kind": "integer"}]}
+    run_pack = {
+        "target": "run_pack",
+        "settings": [{"key": "steps", "label": "Steps", "kind": "integer"}],
+    }
     gateway.answers[SECTION] = (200, JSON, section("a", [run_pack]), 0)
     pair(phone, gateway, scopes=("review", "queue"))
     wait_for(lambda: SECTION in gateway.requests, what="the section being read", page=phone)
@@ -232,7 +243,9 @@ def test_the_summary_of_a_change_that_queues_nothing_names_no_jobs(phone, gatewa
 
 def test_a_result_shows_the_lines_contributed_under_it(phone, gateway) -> None:
     original = gateway.publish("orig")
-    result = gateway.publish("result", run_id="20261125_120000_reprocess", parent=original, colour=2)
+    result = gateway.publish(
+        "result", run_id="20261125_120000_reprocess", parent=original, colour=2
+    )
     pair(phone, gateway)
     phone.evaluate(
         f"""async () => {{ {LOAD}

@@ -111,9 +111,10 @@ const pendingCount = () =>
 
 const rowText = () => (pendingCount() ? `Waiting for the PC (${pendingCount()}) ›` : "Waiting for the PC ›");
 
-// PHONE-CONTROL: the way to the waiting list from the Queue tab.
+// PHONE-CONTROL: the way to the waiting list from the Queue tab. What is already waiting is shown even when the
+// phone cannot ask what it may do.
 const waitingRow = () =>
-  canQueue()
+  canQueue() || pendingCount()
     ? el("button", { type: "button", class: "wide", id: "waiting-row", text: rowText(), onclick: () => (location.hash = "#/requests") })
     : null;
 

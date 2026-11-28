@@ -70,6 +70,27 @@ def test_create_and_queue_say_coming_soon_and_queue_leads_to_what_waits(phone, g
     expect(phone.locator("#title")).to_have_text("Queue")
 
 
+def test_what_waits_on_the_phone_is_reachable_from_queue_without_the_gateway(
+    phone, gateway
+) -> None:
+    pair(phone, gateway, scopes=("review", "queue"))
+    waiting = {
+        "library_id": "lib-away",
+        "sha256": "a" * 64,
+        "action": "fix_face",
+        "params": {"step": "queue"},
+        "idempotency_key": "d" * 32,
+    }
+    for path in ("**/api/session", "**/api/requests", "**/api/actions"):
+        phone.route(path, lambda route: route.abort("internetdisconnected"))
+    phone.evaluate("(entry) => localStorage.setItem('rg.unsent', JSON.stringify([entry]))", waiting)
+    phone.reload()  # a fresh start: the phone has not heard what it may do
+
+    tab(phone, "Queue").click()
+    phone.get_by_role("button", name="Waiting for the PC (1) ›").click()
+    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+
+
 def test_a_phone_that_may_not_queue_sees_no_waiting_list_on_the_queue_tab(phone, gateway) -> None:
     pair(phone, gateway)
 
@@ -160,7 +181,9 @@ def test_a_card_contributed_to_create_replaces_coming_soon(phone, gateway) -> No
     expect(phone.locator("#view")).not_to_contain_text("coming soon")
 
 
-def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(phone, gateway) -> None:
+def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
+    phone, gateway
+) -> None:
     pair(phone, gateway)
     phone.evaluate(
         f"""async () => {{ {LOAD}

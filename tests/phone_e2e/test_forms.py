@@ -18,7 +18,15 @@ SET: dict[str, Any] = {
     "settings_version": 3,
     "hint": "Not enough change? Raise Denoise.",
     "settings": [
-        {"key": "denoise", "label": "Denoise", "kind": "number", "min": 0.05, "max": 1.0, "step": 0.05, "default": 0.35},
+        {
+            "key": "denoise",
+            "label": "Denoise",
+            "kind": "number",
+            "min": 0.05,
+            "max": 1.0,
+            "step": 0.05,
+            "default": 0.35,
+        },
         {"key": "steps", "label": "Steps", "kind": "integer", "min": 4, "max": 80, "default": 28},
         {"key": "length", "label": "Length", "kind": "number", "unit": "s", "default": 3},
         {
@@ -32,9 +40,21 @@ SET: dict[str, Any] = {
             ],
         },
         {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
-        {"key": "prompt_extra", "label": "Add to prompt", "kind": "text", "max_length": 400, "default": ""},
+        {
+            "key": "prompt_extra",
+            "label": "Add to prompt",
+            "kind": "text",
+            "max_length": 400,
+            "default": "",
+        },
         {"key": "prompt", "label": "Prompt", "kind": "text", "max_length": 4000, "default": ""},
-        {"key": "upscale", "label": "Upscale", "kind": "toggle", "default": False, "group": "advanced"},
+        {
+            "key": "upscale",
+            "label": "Upscale",
+            "kind": "toggle",
+            "default": False,
+            "group": "advanced",
+        },
         {"key": "mask", "label": "Mask brush", "kind": "brush"},
         {"key": "attest", "label": "I confirm the content is not explicit", "kind": "attest"},
     ],
@@ -84,7 +104,9 @@ def test_every_kind_is_drawn_and_a_kind_from_a_newer_pc_is_left_out(phone) -> No
     expect(form.get_by_label("Seed", exact=True)).to_be_visible()
     expect(form.get_by_label("Add to prompt", exact=True)).to_have_js_property("tagName", "INPUT")
     expect(form.get_by_label("Prompt", exact=True)).to_have_js_property("tagName", "TEXTAREA")
-    expect(form.get_by_label("I confirm the content is not explicit")).to_have_attribute("type", "checkbox")
+    expect(form.get_by_label("I confirm the content is not explicit")).to_have_attribute(
+        "type", "checkbox"
+    )
     expect(form.get_by_text("Mask brush")).to_have_count(0)
     expect(form.get_by_text("Not enough change? Raise Denoise.")).to_be_visible()
     assert read(phone) == {}
@@ -98,7 +120,9 @@ def test_advanced_settings_wait_under_more(phone) -> None:
     expect(more.locator("summary")).to_have_text("More")
     upscale = more.get_by_label("Upscale", exact=True)
     expect(upscale).to_be_hidden()
-    expect(phone.locator("#holder .adjust > .setting")).to_have_count(8)  # the basic ones, the tick among them
+    expect(phone.locator("#holder .adjust > .setting")).to_have_count(
+        8
+    )  # the basic ones, the tick among them
     more.locator("summary").click()
     more.get_by_text("Upscale", exact=True).click()  # the words tick the box too: a bigger target
     expect(upscale).to_be_checked()
@@ -113,7 +137,12 @@ def test_the_form_reads_only_what_differs_from_the_pcs_own(phone) -> None:
     phone.get_by_label("Seed", exact=True).select_option("random")
     phone.get_by_label("Prompt", exact=True).fill("golden\nhour")
 
-    assert read(phone) == {"denoise": 0.55, "sampler": "x", "seed": "random", "prompt": "golden hour"}
+    assert read(phone) == {
+        "denoise": 0.55,
+        "sampler": "x",
+        "seed": "random",
+        "prompt": "golden hour",
+    }
     assert phone.evaluate("window.changes") > 0
     expect(phone.locator("#holder summary").first).to_have_text("Adjust settings (4 changed)")
 
@@ -145,7 +174,10 @@ def test_a_set_with_a_required_tick_is_open_so_the_tick_is_seen(phone) -> None:
 
 
 def test_without_a_pc_value_a_switch_can_be_left_as_the_image_has_it(phone) -> None:
-    build(phone, {"target": "t", "settings": [{"key": "upscale", "label": "Upscale", "kind": "toggle"}]})
+    build(
+        phone,
+        {"target": "t", "settings": [{"key": "upscale", "label": "Upscale", "kind": "toggle"}]},
+    )
 
     switch = phone.get_by_label("Upscale", exact=True)
     expect(switch.locator("option")).to_have_text(["As the image has it", "On", "Off"])
@@ -179,7 +211,14 @@ def test_an_applied_set_of_values_fills_the_form_marks_it_and_never_ticks(phone)
         phone,
         {
             "target": "another_model",
-            "values": {"denoise": 0.45, "sampler": "x", "seed": 7, "upscale": True, "attest": True, "nope": 1},
+            "values": {
+                "denoise": 0.45,
+                "sampler": "x",
+                "seed": 7,
+                "upscale": True,
+                "attest": True,
+                "nope": 1,
+            },
             "note": "from_recipe",
         },
     )
@@ -212,7 +251,9 @@ def test_a_form_offers_the_buttons_other_packages_contribute(phone) -> None:
     )
 
     expect(phone.get_by_role("button", name="Save as recipe")).to_be_visible()
-    assert phone.evaluate("[window.seen.target, window.seen.item.library_id, window.seen.read()]") == [
+    assert phone.evaluate(
+        "[window.seen.target, window.seen.item.library_id, window.seen.read()]"
+    ) == [
         "another_model",
         "lib-1",
         {"steps": 40},
