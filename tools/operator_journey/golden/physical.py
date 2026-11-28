@@ -359,10 +359,11 @@ def _offline_engine_settings() -> dict[str, Any]:
 def _engine_settings(target: dict[str, Any]) -> dict[str, Any]:
     """Read-only copy of the operator's engine settings into the disposable workspace (never written back)."""
 
+    from src.utils.settings_storage import settings_file_to_read
     from tools.operator_journey.workspace import REPO_ROOT
 
     try:
-        real = json.loads((REPO_ROOT / "presets" / "settings.json").read_text(encoding="utf-8"))
+        real = json.loads(settings_file_to_read(REPO_ROOT / "presets").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         real = {}
     kind = target["runtime"]["kind"]

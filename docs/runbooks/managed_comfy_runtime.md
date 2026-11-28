@@ -83,7 +83,7 @@ config exist. Exit 0 is clean; 1 is drift (each problem listed); 2 is an unreada
 ## Launch
 
 StableNew launches ComfyUI on demand through `ComfyProcessManager` when a queued video workflow needs it, using the
-managed-Comfy configuration in StableNew's own machine-local `presets/settings.json`. That file's
+managed-Comfy configuration in StableNew's own per-user `%LOCALAPPDATA%\StableNew\Settings\settings.json`. That file's
 `comfy_command` array is the supported way to configure the managed runtime: each executable and argument is
 its own array element, so a path containing spaces is represented correctly.
 
@@ -108,7 +108,7 @@ installation is not found, the dialog lists what is missing and changes nothing.
    The output is a JSON array of strings: the managed interpreter and `main.py`, the loopback listen address,
    the port, the StableNew-owned input/output/temp/user folders, the model path config, and the required flags
    `--disable-pinned-memory` and `--disable-auto-launch`.
-2. In `presets/settings.json`, set `comfy_command` to those array elements, one element per string, unchanged and
+2. In that `settings.json`, set `comfy_command` to those array elements, one element per string, unchanged and
    in order.
 3. Set `comfy_workdir` to the install's `source` folder.
 4. Keep `comfy_base_url` and the command's `--port` aligned (same loopback port).
@@ -135,8 +135,8 @@ environment override supplies the command, update that override before restartin
 that require the switch still need a compatible installation. Use the Video Workflow readiness strip to check the
 selected workflow's models. Debug Hub's Model Resources tab reports the global ControlNet and auxiliary inventory.
 
-Do **not** commit the result: the paths are machine-specific and the repository default `presets/settings.json`
-is unchanged.
+The result is machine-specific and stays outside the repository (`STABLENEW_SETTINGS_DIR` moves the settings
+directory).
 
 If anything already answers on that endpoint, StableNew refuses to launch and reports it; it does not adopt,
 stop or replace it. Choose another loopback port or stop the other service yourself.

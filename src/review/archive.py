@@ -41,6 +41,7 @@ from src.state.output_routing import (
     is_photo_optimize_workspace,
 )
 from src.utils.image_metadata import build_review_sidecar_path
+from src.utils.settings_storage import settings_file_to_read
 
 EXTERNAL_DIR = "_external"
 UNC_DIR = "_unc"
@@ -124,10 +125,10 @@ def archive_root(output_root: str | os.PathLike[str]) -> Path:
 
 
 def _output_dir_setting() -> str | None:
-    """``output_dir`` from ``presets/settings.json`` (where ``ConfigManager`` keeps it), read-only and side-effect free."""
+    """``output_dir`` from ``ConfigManager``'s ``settings.json``, read-only and side-effect free."""
 
     try:
-        with open(Path("presets") / "settings.json", encoding="utf-8") as stream:
+        with open(settings_file_to_read(Path("presets")), encoding="utf-8") as stream:
             data = json.load(stream)
     except (OSError, ValueError):
         return None

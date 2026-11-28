@@ -581,9 +581,8 @@ def test_forge_is_the_default_for_new_work_and_a1111_is_the_explicit_rollback() 
     defaults = ConfigManager()._default_settings()
     assert "webui_runtime_identity" not in defaults  # unset means the product default; an explicit value is operator intent
     assert defaults["forge_runtime_profile_path"] == ""  # the canonical managed install needs no hand-made profile
-    for tracked in ("presets/settings.json", "src/main.py"):
-        text = (ROOT / tracked).read_text(encoding="utf-8")
-        assert "StableNew/Forge" not in text and "managed_forge" not in text.lower(), tracked
+    for text, source in ((json.dumps(defaults), "default settings"), ((ROOT / "src/main.py").read_text(encoding="utf-8"), "src/main.py")):
+        assert "StableNew/Forge" not in text and "managed_forge" not in text.lower(), source
 
 
 def test_forge_authorities_are_separate_from_the_application_and_comfy_runtimes() -> None:

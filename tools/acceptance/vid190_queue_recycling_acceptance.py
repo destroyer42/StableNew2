@@ -4,7 +4,7 @@ Runs, in an isolated scratch workspace (own SQLite queue and output directory), 
 chain ``VideoWorkflowController -> immutable NJR -> JobService -> SQLite -> PipelineRunner.run_njr
 -> VideoExecutionResolver -> ComfyWorkflowVideoBackend -> StableNew-managed Comfy ->
 artifact/history`` for ``wan22_ti2v_5b_i2v_v1@1.1.0``, using the operator's
-``presets/settings.json`` Comfy configuration (read-only).
+per-user ``settings.json`` Comfy configuration (read-only).
 
 All three jobs are queued first and then run in queue order.  Nothing in this harness stops,
 kills or restarts any process between jobs: the only release is the backend's own declared

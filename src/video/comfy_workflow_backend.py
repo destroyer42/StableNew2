@@ -28,6 +28,7 @@ from src.services.runtime_transition_service import (
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.atomic_io import atomic_write_json
+from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
 from src.video.clip_finishing import FINISHING_KEY, finish_video_file, normalize_finishing
 from src.video.comfy_api_client import ComfyApiClient
@@ -317,7 +318,8 @@ def _build_missing_runtime_message(base_url: str, reason: Exception | None = Non
     message = (
         "ComfyUI is not running and StableNew has no managed ComfyUI launch configuration. "
         f"Tried base URL '{base_url}'. In Engine Settings > Video runtime (ComfyUI), choose "
-        "'Use managed install' (it writes comfy_command and comfy_workdir in presets/settings.json) "
+        "'Use managed install' (it writes comfy_command and comfy_workdir in "
+        f"{resolve_settings_dir() / SETTINGS_FILENAME}) "
         "and restart StableNew, or start ComfyUI yourself at that URL before running the "
         "video_workflow stage."
     )

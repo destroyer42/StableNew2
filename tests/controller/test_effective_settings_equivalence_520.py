@@ -319,6 +319,6 @@ def test_editing_the_application_default_never_changes_queued_jobs(env) -> None:
 def test_without_a_stored_default_the_compile_is_unchanged(env) -> None:
     controller, manager, _svc, _ = env
     _write_pack(manager, "plain", preset={"txt2img": {"model": "m.safetensors"}})
-    assert not (manager.presets_dir / "settings.json").exists()
+    assert not (manager.settings_dir / "settings.json").exists()
     config = manager.resolve_config(pack_overrides=manager.get_pack_config("plain"))
     assert "output_dir" not in config.get("pipeline", {})

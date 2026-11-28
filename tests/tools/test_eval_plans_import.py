@@ -100,6 +100,7 @@ def test_qualification_default_preserves_explicit_paths_and_requires_external_ro
     canonical = tmp_path / "canonical"
     presets = repo / "presets"
     presets.mkdir()
+    monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(presets))
     (presets / "settings.json").write_text(
         json.dumps({"eval_plans_dir": str(canonical)}), encoding="utf-8"
     )

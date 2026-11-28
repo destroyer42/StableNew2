@@ -23,10 +23,18 @@ def _no_identity_environment(monkeypatch):
 
 
 def _manager(tmp_path: Path, **settings) -> ConfigManager:
-    manager = ConfigManager(presets_dir=tmp_path / "presets", packs_dir=tmp_path / "packs")
+    manager = ConfigManager(
+        presets_dir=tmp_path / "presets",
+        packs_dir=tmp_path / "packs",
+        settings_dir=tmp_path / "presets",
+    )
     if settings:
         (tmp_path / "presets" / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
-        manager = ConfigManager(presets_dir=tmp_path / "presets", packs_dir=tmp_path / "packs")
+        manager = ConfigManager(
+            presets_dir=tmp_path / "presets",
+            packs_dir=tmp_path / "packs",
+            settings_dir=tmp_path / "presets",
+        )
     return manager
 
 

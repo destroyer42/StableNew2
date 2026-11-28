@@ -14,6 +14,8 @@ This document is the canonical short contract for mutable runtime state.
 - `state/`
 - `data/learning/experiments/`
 - `data/photo_optimize/assets/`
+- the per-user settings directory, outside the checkout (`src/utils/settings_storage.py`): `settings.json`,
+  `last_settings.json`, `pack_overrides.json`
 
 ## Non-Goals
 

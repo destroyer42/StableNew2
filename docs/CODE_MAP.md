@@ -1024,6 +1024,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `randomizer.py`: Prompt randomization utilities for txt2img pipeline
 - `recycle_bin.py`: Move files to the Windows Recycle Bin, and say beforehand when it cannot take them (KEEP-SPACE)
 - `retry_policy_v2.py`: Retry policy definitions for StableNew WebUI interactions
+- `settings_storage.py`: Where ``ConfigManager`` keeps the app's mutable settings, and the one-time move out of the checkout
 - `single_instance.py`: Simple localhost socket lock to enforce single StableNew V2 instance
 - `snapshot_builder_v2.py`: Snapshot helpers for Phase 9: Job Snapshotting + Deterministic Replay
 - `stack_sites.py`: Describe stack frames as short ``file:line in function`` strings without reading any source file
