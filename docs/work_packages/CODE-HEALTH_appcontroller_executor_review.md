@@ -2,8 +2,8 @@
 
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
-(section 13). Slice 1 and the executor line ceiling are implemented (section 14); slices 2-8 are not. Sections 3-7
-describe the code as it was reviewed, before either.
+(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as is slice 2 (section 15);
+slices 3-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -373,6 +373,68 @@ The mypy, ruff and architecture baselines were lowered to the improvements the r
 - The `getattr` / `hasattr` guards and the `_stopping_display` class default that exist for half-built controllers
   stay; remove each with the slice that touches it (section 11).
 - `_capture_stage_plan_for_tests` stays for slice 3.
+
+## 15. Slice 2: one stage artifact writer (2026-11-28)
+
+Branch `claude/code-health-pr2-f0d662` from `origin/main` `3d7f05ba`. Execution class: Standard. Model: Claude Code,
+Sonnet 5.5. Behaviour-preserving. Not verified on the live app or a GPU.
+
+`src/pipeline/stage_artifact_writer.py` (new) now holds the free file name, the stage-history read, the provenance
+payload and builder, the artifact record, the manifest with its sidecars, and `StageArtifactWriter.save` / `record`.
+txt2img, img2img, ADetailer and upscale save and record through it. `Pipeline` keeps four thin methods that bind the
+run identity (`_attach_manifest_artifact`, `_write_manifest_file`, `_build_image_metadata_payload`,
+`_build_image_metadata_builder`). Comfy and Diffusers still carry their own copies (a later change).
+
+**SVD is only partly the same step.** `SVDRunner` writes the video and its manifest; the executor only adds the artifact
+record, which now goes through the same `attach_manifest_artifact`.
+
+| File | Before | After |
+|---|---|---|
+| `src/pipeline/executor.py` (ceiling) | 5,854 | 5,597 |
+| `src/pipeline/stage_artifact_writer.py` | - | 301 |
+
+The executor lost 257 lines against section 7's estimate of about 300, and the new module is about twice the estimated
+150. The ruff (BLE001 52 -> 45) and mypy (25 -> 23) baselines were lowered. Three moved broad handlers gained a stated
+`noqa` reason; their behaviour is unchanged. Messages the moved code logs now carry the logger name
+`src.pipeline.stage_artifact_writer`.
+
+**Characterization, taken before the move:** `tests/pipeline/test_stage_artifact_characterization_ch2.py` with
+`tests/data/stage_artifacts_ch2.json`. It pins file names, manifests and sidecars (key order), PNG chunks and pixels,
+returned records, error lines, no-output reasons and `provenance_incomplete`, on success, name collision, relative
+output folders, batches, and each failure of the save step. Only temporary roots, path separators, timestamps and
+durations are normalised.
+
+**Differences between the copies, all kept:**
+
+| | txt2img | img2img | ADetailer | upscale |
+|---|---|---|---|---|
+| File name | `name`, `name_batchN` or `name_sNN` | `name` | given, else `adetailer_<input stem>` | `name` |
+| Manifest folder | under `output_dir`, created before the write | under `output_dir` | under `run_dir` | under `output_dir` |
+| Run folder in provenance | resolved from `output_dir` | resolved | as passed | resolved |
+| `stage_history` / `run_id` / `job_id` in manifest | no / no / yes | no / no / no | yes / yes / yes | yes / no / yes |
+| Path in the artifact record | the requested path | the saved (absolute) path | saved | saved |
+| `input_image_path` in the record | no | yes | yes | yes |
+| Artifact record fails | stage fails (pictures stay) | logged, no manifest, stage succeeds | as img2img | as img2img |
+| Manifest write log | "Failed to save variant manifest" | "Error writing manifest file" | same as img2img | same as img2img |
+| Prompt-optimizer records | result, config, analysis | same | same | v3 only (no `prompt_optimization` sidecar) |
+| Save returns nothing | logs, skips that picture | logs and records a reason | silent, no reason | logs and records a reason |
+
+ADetailer alone also verifies a localized write (deleting a file that fails) and records effectiveness between the save
+and the record.
+
+One difference was removed because it cannot be observed with the real `save_image_from_base64` (it returns a path or
+`None`): txt2img now treats any other truthy return as the requested path, as the other three already did.
+
+**Found, not fixed:**
+
+1. **img2img drops the stage history.** Its manifest has no `stage_history`, so a picture that passes through img2img
+   loses every earlier stage: the next stage records only img2img.
+2. **ADetailer records no reason when the save fails.** The stage returns `None` with no no-output reason.
+3. **A manifest that could not be written is only logged.** The stage reports success, its record can name a manifest
+   that does not exist, and nothing is added to `provenance_incomplete`.
+4. **txt2img disagrees with itself about paths** for a relative output folder: each variant manifest records the
+   requested path, the returned record the absolute one.
+5. **A failing artifact record fails txt2img after its pictures are saved**; the other stages carry on.
 
 ## Model and effort for the slices
 

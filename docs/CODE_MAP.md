@@ -842,6 +842,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
+- `stage_artifact_writer.py`: One writer for a stage's output and its records (CODE-HEALTH slice 2)
 - `stage_models.py`: Stage models for the StableNew pipeline execution system
 - `stage_sequencer.py`: Stage sequencer for v2 pipeline
 - `training_njr_compiler.py`: Pure compiler for the supported train-LoRA NJR workload

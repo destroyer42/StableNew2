@@ -784,7 +784,7 @@
         "BLE001": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 52
+        "BLE001": 45
       },
       "src/pipeline/last_run_store_v2_5.py": {
         "BLE001": 2
