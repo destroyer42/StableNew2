@@ -312,3 +312,15 @@ def test_a_settings_section_refuses_a_path_for_a_label():
             _valid(
                 {"sets": [{**body["sets"][0], "settings": [changed]}]}, "section_body_settings"
             )
+
+
+@pytest.mark.parametrize("number", [10**400, -(10**400)])
+def test_an_integer_no_float_can_hold_is_refused_not_a_crash(number):
+    """The gateway is not trusted: an OverflowError here would stop the sync worker at this record every cycle."""
+
+    for raw in (
+        _action({"step": "prepare", "settings": {"seed": number}}),
+        _record("run_pack", params={"step": "prepare", "rows": [number]}),
+    ):
+        with pytest.raises(ProtocolError):
+            parse_record(raw)

@@ -227,3 +227,16 @@ def test_the_catalog_remembers_the_samplers_the_section_lists(tmp_path):
     assert catalog.sampler_names() == ("Euler",)
     listed.clear()
     assert catalog.sampler_names() == ("Euler",)
+
+
+def test_a_section_a_package_built_wrongly_is_left_out_not_raised():
+    sources = (
+        SectionSource(lambda: (Section("../outbox", {}),)),
+        SectionSource(lambda: (Section("queue", {"running": object()}),)),
+        SectionSource(lambda: (Section("settings", {"sets": []}),)),
+    )
+    client = Client()
+
+    SectionPublisher(sources).step(client, 0.0)
+
+    assert [name for name, _payload in client.sent] == ["settings"]

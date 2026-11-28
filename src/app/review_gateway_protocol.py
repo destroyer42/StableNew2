@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import secrets
 import uuid
@@ -507,11 +506,8 @@ def _scalar(value: Any, text_limit: int = MAX_SETTING_TEXT) -> Any:
     if (
         (isinstance(value, str) and len(value) <= text_limit)
         or type(value) is bool
-        or (
-            type(value) in (int, float)
-            and math.isfinite(value)
-            and abs(value) <= _SETTING_NUMBER_LIMIT
-        )
+        # Compared, never converted: an integer no float can hold is just over the bound, and NaN is under nothing.
+        or (type(value) in (int, float) and abs(value) <= _SETTING_NUMBER_LIMIT)
     ):
         return value
     raise _fail()

@@ -233,3 +233,11 @@ def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
     found = read(queue_rig, response.json()["record_id"])
     for name in ("settings_version", "recipe", "variants", "assist"):
         assert found[name] == params[name], name
+
+
+def test_a_decision_that_reuses_a_controls_key_conflicts(queue_rig) -> None:
+    control(queue_rig, key="k" * 20)
+
+    response = queue_rig.decide(queue_rig.item, "keep", key="k" * 20)
+
+    assert response.status_code == 409

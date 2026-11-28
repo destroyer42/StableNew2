@@ -725,8 +725,8 @@ class Store:
                 (device_id, idempotency_key),
             ).fetchone()
             if previous is not None:
-                sent = json.loads(previous["record"])
-                if sent["target"] != target or sent.get("decision") != decision:
+                sent = json.loads(previous["record"])  # a control or admin request names no target
+                if sent.get("target") != target or sent.get("decision") != decision:
                     raise GatewayError(409, "idempotency_conflict")
                 status = previous["status"]
                 if status == "superseded":  # report what replaced it

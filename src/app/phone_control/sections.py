@@ -16,7 +16,13 @@ from typing import Any
 
 from src.app.phone_control import registry
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
-from src.app.review_gateway_protocol import SCHEMA_VERSION, encode_json, utc_now, utc_text
+from src.app.review_gateway_protocol import (
+    SCHEMA_VERSION,
+    SECTION_NAME,
+    encode_json,
+    utc_now,
+    utc_text,
+)
 from src.app.review_gateway_settings import SETTINGS, descriptors
 
 log = logging.getLogger(__name__)
@@ -136,12 +142,20 @@ class SectionPublisher:
                 self._send(client, section, now)
 
     def _send(self, client: Any, section: Section, now: float) -> None:
-        payload = envelope(section, self._clock())
+        # A package's section is checked here, so a wrong one is left out instead of stopping every sync cycle.
+        try:
+            if not SECTION_NAME.fullmatch(section.name):
+                raise ValueError("invalid_section_name")
+            payload = envelope(section, self._clock())
+            size = len(encode_json(payload))
+        except (TypeError, ValueError) as error:
+            log.warning("A phone catalog section was not sent (%s)", type(error).__name__)
+            return
         sent = self._sent.get(section.name)
         revision = (payload["revision"], section.truncated)
         if sent is not None and sent[:2] == revision and now - sent[2] < RESEND_SECONDS:
             return
-        if len(encode_json(payload)) > MAX_SECTION_BYTES:
+        if size > MAX_SECTION_BYTES:
             log.warning("A phone catalog section is over its size limit and was not sent")
             return
         if client.send_catalog_section(section.name, payload):
