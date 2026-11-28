@@ -37,6 +37,8 @@ from src.video.motion_rerun import (
     rerun_submission_form,
 )
 from src.video.motion_source_plan import (
+    DRIVER_LEAD_IN_FIELD,
+    DRIVER_LENGTH_MODE_FIELD,
     FPS_CONVERSION_NONE,
     FPS_CONVERSION_WORKFLOW_RATE,
     LENGTH_FIT_DRIVER,
@@ -102,7 +104,7 @@ def _plan(
     frames: int = 17,
 ):
     settings = MotionSourceSettings(
-        start_frame=start, fps_conversion=conversion, length_mode=mode, driver_start_s=lead
+        start_frame=start, fps_conversion=conversion, length_mode=mode, driver_lead_in_s=lead
     )
     return build_frame_plan(
         settings, _contract(frames), rate=Fraction(rate), available_frames=available
@@ -114,6 +116,17 @@ def _plan(
 
 def test_the_six_modes_are_the_designs_names():
     assert LENGTH_MODES == ("fit_driver", "hold", "loop", "ping_pong", "slow", "lead_in")
+
+
+def test_the_lead_in_has_its_own_key_apart_from_the_offset_into_the_driver():
+    """The mode table (VUX-1) uses ``driver.start_s`` for the position inside the driver video."""
+
+    assert (DRIVER_LENGTH_MODE_FIELD, DRIVER_LEAD_IN_FIELD) == (
+        "driver_length_mode",
+        "driver_lead_in_s",
+    )
+    with pytest.raises(ValueError, match="needs a lead-in"):
+        parse_driver_length("lead_in", None)
 
 
 @pytest.mark.parametrize("mode", [LENGTH_FIT_DRIVER, LENGTH_HOLD])
@@ -195,7 +208,7 @@ def test_every_mode_keeps_the_operator_window_start(mode):
 @pytest.mark.parametrize("mode", LENGTH_MODES)
 def test_the_window_read_never_goes_past_what_the_default_reads(mode):
     lead = 0.25 if mode == LENGTH_LEAD_IN else None
-    settings = MotionSourceSettings(fps_conversion=CONVERT, length_mode=mode, driver_start_s=lead)
+    settings = MotionSourceSettings(fps_conversion=CONVERT, length_mode=mode, driver_lead_in_s=lead)
     default = MotionSourceSettings(fps_conversion=CONVERT)
     contract = _contract(81)
     assert last_source_frame_needed(settings, contract, Fraction(30)) == last_source_frame_needed(
@@ -208,7 +221,7 @@ def test_a_lead_in_that_leaves_no_room_for_the_driver_is_refused():
         _plan(LENGTH_LEAD_IN, available=5, lead=1.0)  # 24 frames of a 17-frame clip
     with pytest.raises(ValueError, match="never start"):
         last_source_frame_needed(
-            MotionSourceSettings(length_mode=LENGTH_LEAD_IN, driver_start_s=1.0),
+            MotionSourceSettings(length_mode=LENGTH_LEAD_IN, driver_lead_in_s=1.0),
             _contract(),
             Fraction(24),
         )
@@ -218,11 +231,11 @@ def test_a_lead_in_that_leaves_no_room_for_the_driver_is_refused():
     "bad",
     [
         {"length_mode": "bounce"},
-        {"length_mode": LENGTH_LEAD_IN},  # no start time
-        {"length_mode": LENGTH_LEAD_IN, "driver_start_s": 0.0},
-        {"length_mode": LENGTH_LEAD_IN, "driver_start_s": 0.01},  # not even one frame
-        {"length_mode": LENGTH_LEAD_IN, "driver_start_s": float("nan")},
-        {"length_mode": LENGTH_LOOP, "driver_start_s": 0.5},
+        {"length_mode": LENGTH_LEAD_IN},  # no lead-in time
+        {"length_mode": LENGTH_LEAD_IN, "driver_lead_in_s": 0.0},
+        {"length_mode": LENGTH_LEAD_IN, "driver_lead_in_s": 0.01},  # not even one frame
+        {"length_mode": LENGTH_LEAD_IN, "driver_lead_in_s": float("nan")},
+        {"length_mode": LENGTH_LOOP, "driver_lead_in_s": 0.5},
     ],
 )
 def test_bad_length_settings_are_refused(bad):
@@ -259,7 +272,7 @@ def test_the_default_settings_and_filter_chain_are_what_they_were():
 def test_a_non_default_mode_is_recorded_in_the_settings_and_plan():
     plan = _plan(LENGTH_LEAD_IN, available=5, lead=0.25)
     assert plan.settings.to_record()["length_mode"] == "lead_in"
-    assert plan.settings.to_record()["driver_start_s"] == 0.25
+    assert plan.settings.to_record()["driver_lead_in_s"] == 0.25
     assert plan.to_record()["lead_in_frames"] == 6
     assert _plan(LENGTH_LOOP, available=5).to_record()["movement_frames"] == 5
     assert _plan(LENGTH_SLOW, available=12).to_record()["speed"] == round(12 / 17, 4)
@@ -322,7 +335,7 @@ def test_the_explanation_names_the_mode_and_never_claims_nothing_is_repeated(mod
 def test_the_mode_decides_how_long_a_short_drivers_clip_is(
     mode, requested, window, start, frames, line
 ):
-    plan = plan_driver_clip(requested, ANIMATE, window, length_mode=mode, driver_start_s=start)
+    plan = plan_driver_clip(requested, ANIMATE, window, length_mode=mode, driver_lead_in_s=start)
     assert (plan.frames, plan.line) == (frames, line)
     assert plan.length_mode == mode
     assert plan.choice.requested_seconds == requested
@@ -330,7 +343,7 @@ def test_the_mode_decides_how_long_a_short_drivers_clip_is(
 
 def test_a_lead_in_at_or_after_the_end_of_the_clip_is_refused_in_words():
     with pytest.raises(ValueError, match="never start"):
-        plan_driver_clip(2.0, ANIMATE, 3.0, length_mode="lead_in", driver_start_s=2.5)
+        plan_driver_clip(2.0, ANIMATE, 3.0, length_mode="lead_in", driver_lead_in_s=2.5)
 
 
 # ------------------------------------------------------------------ real preparation
@@ -351,7 +364,7 @@ def _prepare_mode(clip: Path, tmp_path: Path, mode: str, lead: float | None = No
             unit="frames",
             fps_conversion=CONVERT,
             length_mode=mode,
-            driver_start_s=lead,
+            driver_lead_in_s=lead,
             **kw,
         ),
         output_root=tmp_path / "out",
@@ -433,7 +446,7 @@ def test_an_aligned_preparation_follows_the_same_frame_plan(tmp_path, mode):
         unit="frames",
         fps_conversion=CONVERT,
         length_mode=mode,
-        driver_start_s=lead,
+        driver_lead_in_s=lead,
     )
     outcome = prepare_aligned_motion_source(request, output_root=tmp_path / "out")
 
@@ -485,9 +498,9 @@ def test_preparing_a_mode_the_engine_cannot_run_fails_with_the_reason(tmp_path):
     aligned = aligned_request_for_form(
         animate,
         {"pose_video_path": "x.mp4", "frame_count": 17, "source_image_path": "y.png"},
-        {"driver_length_mode": "lead_in", "driver_start_s": 0.5, "intent": AlignmentIntent()},
+        {"driver_length_mode": "lead_in", "driver_lead_in_s": 0.5, "intent": AlignmentIntent()},
     )
-    assert (aligned.window().length_mode, aligned.window().driver_start_s) == ("lead_in", 0.5)
+    assert (aligned.window().length_mode, aligned.window().driver_lead_in_s) == ("lead_in", 0.5)
 
 
 def test_the_form_request_carries_the_mode_into_the_preparation(tmp_path, monkeypatch):
@@ -501,10 +514,10 @@ def test_the_form_request_carries_the_mode_into_the_preparation(tmp_path, monkey
 
     monkeypatch.setattr(prep, "prepare_motion_source", fake)
     form = {"pose_video_path": "x.mp4", "frame_count": 17}
-    prepare_for_form(animate, form, {"driver_length_mode": "lead_in", "driver_start_s": 0.5}, "o")
-    prepare_for_form(animate, form, {"driver_length_mode": "loop", "driver_start_s": 0.5}, "o")
+    prepare_for_form(animate, form, {"driver_length_mode": "lead_in", "driver_lead_in_s": 0.5}, "o")
+    prepare_for_form(animate, form, {"driver_length_mode": "loop", "driver_lead_in_s": 0.5}, "o")
     prepare_for_form(animate, form, {}, "o")
-    assert [(r.length_mode, r.driver_start_s) for r in seen] == [
+    assert [(r.length_mode, r.driver_lead_in_s) for r in seen] == [
         ("lead_in", 0.5),
         ("loop", None),
         ("fit_driver", None),
@@ -521,7 +534,7 @@ def _mode_record(
     record["settings"]["length_mode"] = mode
     record["settings"]["requested"] = {"start": 0.0, "end": None, "unit": "seconds"}
     if lead is not None:
-        record["settings"]["driver_start_s"] = lead
+        record["settings"]["driver_lead_in_s"] = lead
     return record
 
 
@@ -536,10 +549,10 @@ def test_the_job_records_the_mode_and_it_survives_serialisation_and_replay(tmp_p
     record = _mode_record(tmp_path, clip, mode, lead)
     extra = {"driver_length_mode": mode}
     if lead is not None:
-        extra["driver_start_s"] = lead
+        extra["driver_lead_in_s"] = lead
     njr = _submit(controller, service, source, _form(clip, record, **extra))
 
-    wanted = {"length_mode": mode, **({"driver_start_s": lead} if lead is not None else {})}
+    wanted = {"length_mode": mode, **({"driver_lead_in_s": lead} if lead is not None else {})}
     assert wanted.items() <= _settings(njr).items()
     provenance = njr.extra_metadata["video_workflow"]["motion_source_preparation"]["settings"]
     assert wanted.items() <= thaw_json(provenance).items()
@@ -566,7 +579,7 @@ def test_a_record_made_with_a_mode_keeps_it_when_the_form_does_not_say(tmp_path)
         (None, {"driver_length_mode": "loop"}, "Prepare the driver"),
         (("fit_driver", None), {"driver_length_mode": "loop"}, "Prepare the driver again"),
         (("loop", None), {"driver_length_mode": "fit_driver"}, "Prepare the driver again"),
-        (("lead_in", 0.5), {"driver_length_mode": "lead_in", "driver_start_s": 0.8}, "again"),
+        (("lead_in", 0.5), {"driver_length_mode": "lead_in", "driver_lead_in_s": 0.8}, "again"),
         (("loop", None), {"driver_length_mode": "sideways"}, "Unknown driver length mode"),
         (("sideways", None), {}, "Unknown driver length mode"),
     ],
@@ -610,7 +623,7 @@ def test_saying_the_default_changes_nothing_about_the_job(tmp_path):
             controller,
             service,
             source,
-            _form(clip, record, driver_length_mode="fit_driver", driver_start_s=""),
+            _form(clip, record, driver_length_mode="fit_driver", driver_lead_in_s=""),
         )
         assert thaw_json(said.config) == thaw_json(plain.config)
         assert thaw_json(said.extra_metadata) == thaw_json(plain.extra_metadata)
@@ -625,10 +638,10 @@ def test_a_re_run_reuses_or_re_prepares_with_the_same_mode(tmp_path, mode, lead)
     parent = _submit(controller, service, source, _form(clip, record))
     snapshot = intent_snapshot(parent)
     form = rerun_form_state(snapshot)
-    assert form["driver_length_mode"] == mode and form.get("driver_start_s") == lead
+    assert form["driver_length_mode"] == mode and form.get("driver_lead_in_s") == lead
     assert rerun_edits(snapshot, form) == ()
     # The desktop tab holds no widget for the mode (VUX-7): leaving it out is not an edit.
-    unsaid = {k: v for k, v in form.items() if k not in ("driver_length_mode", "driver_start_s")}
+    unsaid = {k: v for k, v in form.items() if k not in ("driver_length_mode", "driver_lead_in_s")}
     assert rerun_edits(snapshot, unsaid) == ()
 
     reuse = driver_rerun_plan(snapshot, snapshot.frame_count, verify=lambda p, s: True)
@@ -636,7 +649,7 @@ def test_a_re_run_reuses_or_re_prepares_with_the_same_mode(tmp_path, mode, lead)
     again = driver_rerun_plan(snapshot, 65, verify=lambda p, s: p == snapshot.driver.path)
     assert again.action == DRIVER_REPREPARE
     assert again.request["driver_length_mode"] == mode
-    assert again.request.get("driver_start_s") == lead
+    assert again.request.get("driver_lead_in_s") == lead
 
     submission = rerun_submission_form(
         snapshot, snapshot, ANIMATE, driver=reuse, experimental_opt_in=True
@@ -681,7 +694,7 @@ def test_a_re_run_of_a_default_driver_job_says_nothing_new(tmp_path):
     source, clip = _inputs(tmp_path)
     parent = _submit(controller, service, source, _form(clip, _record(tmp_path, clip)))
     snapshot = intent_snapshot(parent)
-    assert not {"driver_length_mode", "driver_start_s"} & set(rerun_form_state(snapshot))
+    assert not {"driver_length_mode", "driver_lead_in_s"} & set(rerun_form_state(snapshot))
     plan = driver_rerun_plan(snapshot, 65, verify=lambda p, s: p == snapshot.driver.path)
     assert "driver_length_mode" not in plan.request
 
@@ -694,13 +707,17 @@ def test_the_preparation_panel_session_asks_for_the_mode_and_goes_stale_when_it_
 
     session = MotionPreparationSession(prepare=lambda *_a: None)
     inputs = PrepInputs(
-        available=True, clip_path="a.mp4", frame_count=41, length_mode="lead_in", driver_start_s=0.5
+        available=True,
+        clip_path="a.mp4",
+        frame_count=41,
+        length_mode="lead_in",
+        driver_lead_in_s=0.5,
     )
     work = session.begin(inputs)
     assert work.request["driver_length_mode"] == "lead_in"
-    assert work.request["driver_start_s"] == 0.5
+    assert work.request["driver_lead_in_s"] == 0.5
     session.clear()
     plain = session.begin(PrepInputs(available=True, clip_path="a.mp4", frame_count=41))
-    assert not {"driver_length_mode", "driver_start_s"} & set(plain.request)
+    assert not {"driver_length_mode", "driver_lead_in_s"} & set(plain.request)
     assert plain.request == {"start": 0.0, "end": None, "unit": "seconds", "fps_conversion": "none"}
     assert inputs.key() != PrepInputs(available=True, clip_path="a.mp4", frame_count=41).key()

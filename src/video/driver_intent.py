@@ -131,7 +131,7 @@ class DriverPlan:
     window_seconds: float | None
     line: str
     length_mode: str = LENGTH_FIT_DRIVER
-    driver_start_s: float | None = None
+    driver_lead_in_s: float | None = None
 
     @property
     def frames(self) -> int:
@@ -157,7 +157,7 @@ def plan_driver_clip(
     window_seconds: float | None,
     *,
     length_mode: str = LENGTH_FIT_DRIVER,
-    driver_start_s: float | None = None,
+    driver_lead_in_s: float | None = None,
 ) -> DriverPlan:
     """The legal length for ``requested_seconds`` (``None`` = the whole movement) that fits a driver of
     ``window_seconds``.  An unreadable window (``None``) keeps the request, or the engine's default.
@@ -166,7 +166,7 @@ def plan_driver_clip(
     when it runs out, so for them ``None`` means the engine's longest clip; "slow to fit" stops where it
     would need less than half speed, and a lead-in adds its still start to the whole movement."""
 
-    mode, start = parse_driver_length(length_mode, driver_start_s)
+    mode, start = parse_driver_length(length_mode, driver_lead_in_s)
     wanted = policy.maximum / policy.fps if requested_seconds is None else requested_seconds
     target, window = requested_seconds, window_seconds
     if mode in (LENGTH_HOLD, LENGTH_LOOP, LENGTH_PING_PONG):

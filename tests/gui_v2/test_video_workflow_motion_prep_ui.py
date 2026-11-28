@@ -621,7 +621,11 @@ def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_
         return _outcome("failed", message="stop here", record=None)
 
     tab._experiment_controller().prepare_motion_source = prepare
-    settings = {"fps_conversion": "workflow_rate", "length_mode": "lead_in", "driver_start_s": 0.5}
+    settings = {
+        "fps_conversion": "workflow_rate",
+        "length_mode": "lead_in",
+        "driver_lead_in_s": 0.5,
+    }
     record = {"original": {"path": str(clip), "sha256": "o" * 64}, "settings": settings}
     snapshot = IntentSnapshot(
         job_id="parent-1",
@@ -648,11 +652,11 @@ def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_
     runner.drain()
 
     assert requests[-1]["driver_length_mode"] == "lead_in"
-    assert requests[-1]["driver_start_s"] == 0.5
+    assert requests[-1]["driver_lead_in_s"] == 0.5
 
     other = tmp_path / "other.mp4"
     other.write_bytes(b"another clip")
     tab.pose_video_var.set(str(other))  # another driver: the mode was that clip's
     panel.prepare()
     runner.drain()
-    assert not {"driver_length_mode", "driver_start_s"} & set(requests[-1])
+    assert not {"driver_length_mode", "driver_lead_in_s"} & set(requests[-1])

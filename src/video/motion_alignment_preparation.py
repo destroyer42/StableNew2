@@ -301,7 +301,7 @@ class AlignedMotionRequest:
     unit: str = "seconds"
     fps_conversion: str = "none"
     length_mode: str = LENGTH_FIT_DRIVER
-    driver_start_s: float | None = None
+    driver_lead_in_s: float | None = None
 
     def window(self) -> MotionSourceRequest:
         return MotionSourceRequest(
@@ -312,7 +312,7 @@ class AlignedMotionRequest:
             unit=self.unit,
             fps_conversion=self.fps_conversion,
             length_mode=self.length_mode,
-            driver_start_s=self.driver_start_s,
+            driver_lead_in_s=self.driver_lead_in_s,
         )
 
 
@@ -1239,7 +1239,7 @@ def aligned_request_for_form(
     support = alignment_support(spec)
     if not support.supported:
         raise MotionSourceUnavailable(support.reason)
-    length_mode, driver_start = requested_driver_length(spec, request)
+    length_mode, lead_in_s = requested_driver_length(spec, request)
     contract = motion_source_contract(spec, form.get("frame_count"))
     policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
     if not isinstance(policy, Mapping):
@@ -1258,7 +1258,7 @@ def aligned_request_for_form(
         unit=str(request.get("unit") or "seconds"),
         fps_conversion=str(request.get("fps_conversion") or "none"),
         length_mode=length_mode,
-        driver_start_s=driver_start,
+        driver_lead_in_s=lead_in_s,
     )
 
 

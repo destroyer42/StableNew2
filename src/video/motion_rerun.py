@@ -50,8 +50,8 @@ from src.video.motion_presets import (
     preset_is_modified,
 )
 from src.video.motion_source_plan import (
+    DRIVER_LEAD_IN_FIELD,
     DRIVER_LENGTH_MODE_FIELD,
-    DRIVER_START_FIELD,
     LENGTH_FIT_DRIVER,
 )
 
@@ -92,10 +92,10 @@ _COMPARED_FIELDS: Final[tuple[str, ...]] = (
     "finishing",
     "pose_video_path",
     DRIVER_LENGTH_MODE_FIELD,
-    DRIVER_START_FIELD,
+    DRIVER_LEAD_IN_FIELD,
 )
 #: Values the prepared record carries: a form that does not state them has not changed them.
-_RECORD_FIELDS: Final = (DRIVER_LENGTH_MODE_FIELD, DRIVER_START_FIELD)
+_RECORD_FIELDS: Final = (DRIVER_LENGTH_MODE_FIELD, DRIVER_LEAD_IN_FIELD)
 
 
 class RerunRefused(ValueError):
@@ -133,10 +133,10 @@ class DriverBinding:
         mode = str(self.settings.get("length_mode") or LENGTH_FIT_DRIVER)
         if mode == LENGTH_FIT_DRIVER:
             return {}
-        start = self.settings.get("driver_start_s")
+        start = self.settings.get("driver_lead_in_s")
         return {
             DRIVER_LENGTH_MODE_FIELD: mode,
-            **({} if start is None else {DRIVER_START_FIELD: start}),
+            **({} if start is None else {DRIVER_LEAD_IN_FIELD: start}),
         }
 
 
@@ -595,7 +595,7 @@ def _comparable(form: Mapping[str, Any], name: str) -> Any:
         return str(value or NO_PRESET_ID)
     if name == DRIVER_LENGTH_MODE_FIELD:
         return str(value or LENGTH_FIT_DRIVER)
-    if name == DRIVER_START_FIELD:
+    if name == DRIVER_LEAD_IN_FIELD:
         return _control_value(value)
     return str(value if value is not None else "").strip()
 

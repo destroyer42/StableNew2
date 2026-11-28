@@ -152,7 +152,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
             convert=bool(self.convert_var.get()),
             cover=self.cover,
             length_mode=str(length.get("driver_length_mode") or "fit_driver"),
-            driver_start_s=length.get("driver_start_s"),
+            driver_lead_in_s=length.get("driver_lead_in_s"),
         )
 
     def _adopt_form(self) -> bool:

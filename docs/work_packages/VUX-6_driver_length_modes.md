@@ -14,7 +14,7 @@ short GPU check when ready.
 | `loop` | Loop the driver | the movement again from its start | the request, else the longest |
 | `ping_pong` | Play it back and forth | forward, then back; neither end is doubled | the request, else the longest |
 | `slow` | Slow the driver to fit | the window stretched over the clip by repeating the nearest frame | the request, else the longest; at most twice the driver |
-| `lead_in` | Hold still, then start the driver | the first frame until `driver_start_s`, then the driver, then its last pose | the request, else driver plus lead-in |
+| `lead_in` | Hold still, then start the driver | the first frame until `driver_lead_in_s`, then the driver, then its last pose | the request, else driver plus lead-in |
 
 - The "movement" is the driver at the timing the conversion setting gives it (a loop never changes speed).
 - A driver that already covers the clip gives the default frames in every mode but `lead_in`.
@@ -25,11 +25,12 @@ short GPU check when ready.
 
 ## 2. Where the mode lives
 
-- **Intent:** form and preparation-request keys `driver_length_mode` and `driver_start_s` (lead-in only);
-  `plan_driver_clip(..., length_mode=, driver_start_s=)`. The phone's `driver.length_mode` / `driver.start_s` map onto
-  these.
-- **Frame plan:** `MotionSourceSettings.length_mode` / `driver_start_s` (`src/video/motion_source_plan.py`).
-- **NJR and provenance:** the prepared record gains `settings.length_mode` (and `settings.driver_start_s`), plus
+- **Intent:** form and preparation-request keys `driver_length_mode` and `driver_lead_in_s` (lead-in only);
+  `plan_driver_clip(..., length_mode=, driver_lead_in_s=)`. The shared
+  descriptor keys are `driver.length_mode` and `driver.lead_in_s`. `driver.start_s` is something else (the position
+  inside the driver video, the preparation window's start).
+- **Frame plan:** `MotionSourceSettings.length_mode` / `driver_lead_in_s` (`src/video/motion_source_plan.py`).
+- **NJR and provenance:** the prepared record gains `settings.length_mode` (and `settings.driver_lead_in_s`), plus
   `plan.lead_in_frames`, `plan.movement_frames` or `plan.speed`. Nothing is added to a default record, so default jobs
   are as before. The record is frozen in the NJR, repeated in `extra_metadata` and copied into the run manifest.
 - **Admission** (`verify_driver_length`): a mode without a prepared driver, a record made for another mode, an unknown
@@ -75,7 +76,7 @@ queueing.
 | C4 | `slow` | a 2.0 s clip (plays at about 59%) | is the slowed motion acceptable, or does the frame repetition stutter? |
 
 **Before the GPU (CPU, minutes).** Prepare each driver with `prepare_for_form` (request keys `driver_length_mode`,
-`driver_start_s`, `fps_conversion: "workflow_rate"`, `cover: [480, 832]`), watch the four prepared MP4s, and read the
+`driver_lead_in_s`, `fps_conversion: "workflow_rate"`, `cover: [480, 832]`), watch the four prepared MP4s, and read the
 explanation lines. A prepared clip that looks wrong stops that case.
 
 **Queueing.** The tab has no control for the mode until VUX-7. Either run after VUX-7 from the app (the owner default),

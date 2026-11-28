@@ -20,7 +20,7 @@ words, which frames are omitted, repeated, held or never used.
 default: the caller cuts the clip to the driver) and ``hold`` hold the last frame; ``loop`` plays the
 movement again from its start; ``ping_pong`` plays it forward and back without doubling either end;
 ``slow`` stretches it over the clip by repeating frames, never below half speed; ``lead_in`` holds the
-first frame until ``driver_start_s``, then plays.  The "movement" is the driver at the timing the
+first frame until ``driver_lead_in_s``, then plays.  The "movement" is the driver at the timing the
 conversion setting gives it.  A driver that already covers the clip gives the default frames in every
 mode but ``lead_in``.  It imports nothing from the GUI,
 queue, controller or NJR layers and never reads a file.
@@ -70,7 +70,7 @@ LENGTH_MODE_LABELS = {
 SLOW_MIN_SPEED = Fraction(1, 2)
 #: The intent keys: a form, a preparation request and a re-run all use these two names.
 DRIVER_LENGTH_MODE_FIELD = "driver_length_mode"
-DRIVER_START_FIELD = "driver_start_s"
+DRIVER_LEAD_IN_FIELD = "driver_lead_in_s"
 
 #: Upper bounds that keep a plan, and the FFmpeg expressions built from it, small.
 MAX_OUTPUT_FRAMES = 512
@@ -103,10 +103,11 @@ class MotionSourceContract:
         }
 
 
-def parse_driver_length(mode: Any, start_s: Any) -> tuple[str, float | None]:
+def parse_driver_length(mode: Any, lead_in_s: Any) -> tuple[str, float | None]:
     """The length mode and lead-in time a form or request names; empty means the default.
 
-    The start time belongs to ``lead_in`` only (a form may keep it while another mode is chosen)."""
+    The lead-in time belongs to ``lead_in`` only (a form may keep it while another mode is chosen).
+    It is clip time, unlike the preparation window's start, which is a position inside the driver."""
 
     name = str(mode or "").strip() or LENGTH_FIT_DRIVER
     if name not in LENGTH_MODES:
@@ -114,12 +115,12 @@ def parse_driver_length(mode: Any, start_s: Any) -> tuple[str, float | None]:
     if name != LENGTH_LEAD_IN:
         return name, None
     try:
-        seconds = None if isinstance(start_s, bool) else float(start_s)
+        seconds = None if isinstance(lead_in_s, bool) else float(lead_in_s)
     except (TypeError, ValueError):
         seconds = None
     if seconds is None or not math.isfinite(seconds) or seconds <= 0:
         raise ValueError(
-            f"'{LENGTH_MODE_LABELS[LENGTH_LEAD_IN]}' needs a start time of more than 0 seconds."
+            f"'{LENGTH_MODE_LABELS[LENGTH_LEAD_IN]}' needs a lead-in of more than 0 seconds."
         )
     return name, seconds
 
@@ -191,7 +192,7 @@ class MotionSourceSettings:
     fps_conversion: str = FPS_CONVERSION_NONE
     length_mode: str = LENGTH_FIT_DRIVER
     #: ``lead_in`` only: when, in the clip, the driver starts to move.
-    driver_start_s: float | None = None
+    driver_lead_in_s: float | None = None
 
     def validate(self) -> None:
         if isinstance(self.start_frame, bool) or not isinstance(self.start_frame, int):
@@ -205,9 +206,9 @@ class MotionSourceSettings:
                 raise ValueError("The window must end after it starts.")
         if self.fps_conversion not in FPS_CONVERSIONS:
             raise ValueError(f"Unknown frame-rate conversion: {self.fps_conversion!r}.")
-        _mode, start = parse_driver_length(self.length_mode, self.driver_start_s)
-        if self.driver_start_s is not None and start is None:
-            raise ValueError("Only a lead-in has a driver start time.")
+        _mode, start = parse_driver_length(self.length_mode, self.driver_lead_in_s)
+        if self.driver_lead_in_s is not None and start is None:
+            raise ValueError("Only a lead-in has a lead-in time.")
 
     def to_record(self) -> dict[str, Any]:
         record: dict[str, Any] = {
@@ -218,8 +219,8 @@ class MotionSourceSettings:
         # Additive: a default preparation's record is what it always was.
         if self.length_mode != LENGTH_FIT_DRIVER:
             record["length_mode"] = self.length_mode
-        if self.driver_start_s is not None:
-            record["driver_start_s"] = self.driver_start_s
+        if self.driver_lead_in_s is not None:
+            record["driver_lead_in_s"] = self.driver_lead_in_s
         return record
 
 
@@ -266,7 +267,7 @@ def _lead_frames(settings: MotionSourceSettings, contract: MotionSourceContract)
 
     if settings.length_mode != LENGTH_LEAD_IN:
         return 0
-    start = Fraction(str(settings.driver_start_s))
+    start = Fraction(str(settings.driver_lead_in_s))
     lead = math.floor(start * contract.output_fps + Fraction(1, 2))
     if lead < 1:
         raise ValueError(
@@ -274,7 +275,7 @@ def _lead_frames(settings: MotionSourceSettings, contract: MotionSourceContract)
         )
     if lead >= contract.output_frames:
         raise ValueError(
-            f"The driver would never start: it begins at {settings.driver_start_s:g} s and the clip "
+            f"The driver would never start: it begins at {settings.driver_lead_in_s:g} s and the clip "
             f"is {contract.output_frames / contract.output_fps:.1f} s long. Choose an earlier start "
             "or a longer clip."
         )
@@ -695,7 +696,7 @@ def explain_plan(plan: FramePlan, contract: MotionSourceContract) -> tuple[str, 
 
 __all__ = [
     "DRIVER_LENGTH_MODE_FIELD",
-    "DRIVER_START_FIELD",
+    "DRIVER_LEAD_IN_FIELD",
     "LENGTH_FIT_DRIVER",
     "LENGTH_HOLD",
     "LENGTH_LEAD_IN",
