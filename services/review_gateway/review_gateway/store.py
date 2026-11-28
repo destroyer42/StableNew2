@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import deferred, upload_queue
+from . import catalog_sections, deferred, upload_queue
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -44,8 +44,8 @@ STREAM = "all"
 #: PHONE-FAST review sections, in the order the phone lists them. An item without one counts as "other".
 SOURCES = ("pipeline", "learning", "reprocess", "video", "testing", "other")
 _SOURCE = "COALESCE(item.source, 'other')"
-#: RG-140 slices 1 and 2. The schema reserves the others (N8's clip actions); the PC refuses anything it does not
-#: implement, so an older PC answers a slice-2 request with ``invalid_record``.
+#: The item actions taken from a phone. The PC refuses anything it does not implement, so an older PC answers a newer
+#: request with ``invalid_record``; PHONE-CONTROL reserves ``prompt_edit`` and ``rerun_clip`` for their packages.
 PHONE_ACTIONS = frozenset(
     {
         "fix_face",
@@ -57,6 +57,22 @@ PHONE_ACTIONS = frozenset(
         "prompt_tweak",
         "make_video",
         "continue_clip",
+        "prompt_edit",
+        "rerun_clip",
+    }
+)
+#: The actions on a video; every other one takes an image.
+VIDEO_ACTIONS = frozenset({"continue_clip", "rerun_clip"})
+#: PHONE-CONTROL: the item-less requests, as the schema lists them (``control_name``).
+PHONE_CONTROLS = frozenset(
+    {
+        "run_pack",
+        "recipe_save",
+        "recipe_delete",
+        "learning_experiment",
+        "learning_proposal",
+        "assist",
+        "queue_op",
     }
 )
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
@@ -788,6 +804,52 @@ class Store:
         if action_request["action"] not in PHONE_ACTIONS:
             raise GatewayError(422, "invalid_record")
         key = (target["library_id"], target["sha256"])
+
+        def fits(item: sqlite3.Row) -> None:
+            if action_request["action"] in VIDEO_ACTIONS:
+                if item["kind"] != "video":
+                    raise GatewayError(422, "invalid_record")
+            elif item["kind"] != "image":
+                raise GatewayError(422, "not_an_image")
+
+        return self._add_request(record, key, fits)
+
+    def request_control(
+        self, device_id: str, control_request: dict[str, Any], idempotency_key: str
+    ) -> tuple[str, str]:
+        """Record a PHONE-CONTROL request. Returns ``(record_id, state)``.
+
+        Like an action it is only a request. It names what it is about by opaque id; only an item target is looked up
+        here, so that it is kept while the request waits and cancelled when the item is deleted.
+        """
+
+        record = {
+            "record_id": str(uuid.uuid4()),
+            "idempotency_key": idempotency_key,
+            "device_id": device_id,
+            "created_at": stamp(self.clock()),
+            "kind": "control_request",
+            "control_request": control_request,
+        }
+        try:
+            self.contract.validate("outbox_record", record)
+        except ContractError as error:
+            raise GatewayError(422, "invalid_record") from error
+        if control_request["control"] not in PHONE_CONTROLS:
+            raise GatewayError(422, "invalid_record")
+        item = control_request["target"].get("item")
+        key = (item["library_id"], item["sha256"]) if item else ("", "")
+        return self._add_request(record, key, (lambda _item: None) if item else None)
+
+    def _add_request(
+        self,
+        record: dict[str, Any],
+        key: tuple[str, str],
+        fits: Callable[[sqlite3.Row], None] | None,
+    ) -> tuple[str, str]:
+        """One new action or control request. ``fits`` checks the item it names (``None``: it names none)."""
+
+        device_id, kind = record["device_id"], record["kind"]
         with self.write() as db:
             # Checked inside the write: the body may have arrived after a revocation or a re-pair (S11).
             device = db.execute(
@@ -800,28 +862,24 @@ class Store:
             previous = db.execute(
                 "SELECT record_id, record, status, cancelled_at FROM outbox"
                 " WHERE device_id = ? AND idempotency_key = ?",
-                (device_id, idempotency_key),
+                (device_id, record["idempotency_key"]),
             ).fetchone()
             if previous is not None:
                 sent = json.loads(previous["record"])
-                if sent["target"] != target or sent.get("action_request") != action_request:
+                if any(sent.get(name) != record.get(name) for name in ("kind", "target", kind)):
                     raise GatewayError(409, "idempotency_conflict")
                 return previous["record_id"], _action_state(previous)
-            item = db.execute(
-                "SELECT kind FROM item WHERE library_id = ? AND sha256 = ?"
-                " AND ready_at IS NOT NULL AND purged_at IS NULL",
-                key,
-            ).fetchone()
-            if item is None:
-                raise GatewayError(404, "unknown_item")
-            # V1-6: continuing a clip is the one action on a video, and it takes nothing else.
-            if action_request["action"] == "continue_clip":
-                if item["kind"] != "video":
-                    raise GatewayError(422, "invalid_record")
-            elif item["kind"] != "image":
-                raise GatewayError(422, "not_an_image")
+            if fits is not None:
+                item = db.execute(
+                    "SELECT kind FROM item WHERE library_id = ? AND sha256 = ?"
+                    " AND ready_at IS NOT NULL AND purged_at IS NULL",
+                    key,
+                ).fetchone()
+                if item is None:
+                    raise GatewayError(404, "unknown_item")
+                fits(item)
             pending = db.execute(
-                "SELECT count(*) FROM outbox WHERE device_id = ? AND kind = 'action_request'"
+                f"SELECT count(*) FROM outbox WHERE device_id = ? AND kind IN {deferred.REQUEST_KINDS}"
                 " AND status = 'pending'",
                 (device_id,),
             ).fetchone()[0]
@@ -830,25 +888,26 @@ class Store:
             db.execute(
                 "INSERT INTO outbox (record_id, idempotency_key, device_id, library_id, sha256,"
                 " record, status, kind, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, 'pending', 'action_request', ?)",
+                " VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?)",
                 (
                     record["record_id"],
-                    idempotency_key,
+                    record["idempotency_key"],
                     device_id,
                     *key,
                     json.dumps(record),
+                    kind,
                     record["created_at"],
                 ),
             )
         return record["record_id"], "pending"
 
     def action_record(self, device_id: str, record_id: str) -> dict[str, Any] | None:
-        """One of this device's action requests with the PC's answer; ``None`` for anyone else's."""
+        """One of this device's action or control requests with the PC's answer; ``None`` for anyone else's."""
 
         with self.connection() as db:
             row = db.execute(
                 "SELECT record, status, acknowledgement, delivered_at, cancelled_at FROM outbox"
-                " WHERE record_id = ? AND device_id = ? AND kind = 'action_request'",
+                f" WHERE record_id = ? AND device_id = ? AND kind IN {deferred.REQUEST_KINDS}",
                 (record_id, device_id),
             ).fetchone()
         return _action_view(row) if row is not None else None
@@ -885,6 +944,14 @@ class Store:
     def set_choice_catalog(self, catalog: dict[str, Any]) -> None:
         with self.write() as db:
             deferred.set_catalog(db, catalog, stamp(self.clock()))
+
+    def set_catalog_section(self, section: dict[str, Any]) -> None:
+        with self.write() as db:
+            catalog_sections.put(db, section, stamp(self.clock()))
+
+    def catalog_section(self, name: str) -> dict[str, Any] | None:
+        with self.connection() as db:
+            return catalog_sections.get(db, name)
 
     def choice_catalog(self) -> dict[str, Any]:
         with self.connection() as db:
@@ -1383,13 +1450,22 @@ def _migrate(db: sqlite3.Connection) -> None:
 def _action_view(row: sqlite3.Row) -> dict[str, Any]:
     record = json.loads(row["record"])
     answer = json.loads(row["acknowledgement"]) if row["acknowledgement"] else {}
-    request = record["action_request"]
+    request = record[record["kind"]]
     params = request["params"]
+    control = request.get("control")
+    target = record.get("target") or request.get("target", {}).get("item") or {}
     return {
         "record_id": record["record_id"],
-        "library_id": record["target"]["library_id"],
-        "sha256": record["target"]["sha256"],
-        "action": request["action"],
+        "kind": record["kind"],
+        "library_id": target.get("library_id"),
+        "sha256": target.get("sha256"),
+        # A control is listed under its own name, so a phone labels both kinds the same way.
+        "action": control or request["action"],
+        **({"control": control, "target": request["target"], "params": params} if control else {}),
+        "settings_version": params.get("settings_version"),
+        "recipe": params.get("recipe"),
+        "variants": params.get("variants"),
+        "assist": params.get("assist"),
         "step": params["step"],
         "choice": params.get("choice"),
         "text": params.get("text"),

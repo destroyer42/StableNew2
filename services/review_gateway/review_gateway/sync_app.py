@@ -15,6 +15,7 @@ from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from . import catalog_sections
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .deploy_inbox import DeployInbox
 from .errors import GatewayError
@@ -39,6 +40,8 @@ PAGE_LIMIT = 500
 #: ``item_file_name``: ``info.file_name``, the descriptive name Immich uploads under.
 #: ``rework_settings`` (PHONE-REWORK-KNOBS): ``params.settings`` on rework requests, the receipt's ``settings`` and
 #: summary ``changes``, the catalog's ``actions`` and ``info.phone_settings``.
+#: ``control_requests`` (PHONE-CONTROL): control records and what their answers may carry (``result``,
+#: ``job_ids_truncated``, the new detail codes). ``catalog_sections``: the sections route.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -50,6 +53,8 @@ FEATURES = (
     "item_info",
     "item_file_name",
     "rework_settings",
+    "control_requests",
+    "catalog_sections",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -188,6 +193,19 @@ def build_sync_app(
         await run_in_threadpool(store.set_choice_catalog, await payload(request, "choice_catalog"))
         return JSONResponse({"status": "stored"})
 
+    async def catalog_section(request: Request) -> Response:
+        body = await payload(request, "catalog_section")
+        if body["name"] != request.path_params["name"]:
+            raise GatewayError(422, "invalid_payload")
+        definition = catalog_sections.body_definition(body["name"])
+        try:
+            contract.validate(definition, body["body"])
+        except ContractError as error:
+            _LOG.warning("refused sync payload: %s", error)  # field path only, never values
+            raise
+        await run_in_threadpool(store.set_catalog_section, body)
+        return JSONResponse({"status": "stored"})
+
     async def item_sources(request: Request) -> Response:
         body = await payload(request, "item_sources")
         pairs = [(entry["library_id"], entry["source"]) for entry in body["items"]]
@@ -232,6 +250,7 @@ def build_sync_app(
             Route("/sync/v1/withdrawals", withdrawals, methods=["POST"]),
             Route("/sync/v1/item-sources", item_sources, methods=["POST"]),
             Route("/sync/v1/choice-catalog", choice_catalog, methods=["PUT"]),
+            Route("/sync/v1/catalog-sections/{name:path}", catalog_section, methods=["PUT"]),
         ],
         middleware=[Middleware(_SyncSecret, secret=secret)],
         exception_handlers=EXCEPTION_HANDLERS,
