@@ -33,7 +33,6 @@ from src.video.motion_intent import (
 from src.video.motion_source_plan import (
     LENGTH_FIT_DRIVER,
     LENGTH_HOLD,
-    LENGTH_LEAD_IN,
     LENGTH_LOOP,
     LENGTH_PING_PONG,
     LENGTH_SLOW,

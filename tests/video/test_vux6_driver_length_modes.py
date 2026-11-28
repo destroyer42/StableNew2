@@ -61,14 +61,17 @@ from src.video.motion_source_preparation import (
     prepare_motion_source,
     validate_prepared_record,
 )
-from src.video.video_workflow_njr_builder import PREPARED_MOTION_SOURCE_FIELD
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
     WAN_ANIMATE2_RUNTIME_VERSION,
 )
-from tests.video.motion_420_support import SOURCE_POLICY, decode_rgb_frames, moving_square_clip
+from tests.video.motion_420_support import (
+    SOURCE_POLICY,
+    decode_rgb_frames,
+    moving_square_clip,
+    source_image,
+)
 from tests.video.motion_420_support import contract as aligned_contract
-from tests.video.motion_420_support import source_image
 from tests.video.test_pr_vid_motion_210_admission import (
     PROMPT_ID,
     _form,
