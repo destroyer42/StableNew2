@@ -20,9 +20,8 @@ function workerUrl() {
   return policy.createScriptURL(WORKER);
 }
 
-// What a worker says it is: {version, commit}, or null when it does not answer.
-export function describe(worker) {
-  if (!worker) return Promise.resolve(null);
+// A worker's answer to one message, or null when it does not answer.
+export function ask(worker, message) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => resolve(null), ANSWER_MS);
@@ -30,9 +29,12 @@ export function describe(worker) {
       clearTimeout(timer);
       resolve(event.data);
     };
-    worker.postMessage({ type: "VERSION" }, [channel.port2]);
+    worker.postMessage(message, [channel.port2]);
   });
 }
+
+// What a worker says it is: {version, commit}, or null.
+export const describe = (worker) => (worker ? ask(worker, { type: "VERSION" }) : Promise.resolve(null));
 
 async function offer(worker) {
   if (waiting === worker) return;

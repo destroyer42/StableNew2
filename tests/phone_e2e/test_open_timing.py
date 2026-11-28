@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, png, ready, release_held, wait_for
+from tests.phone_e2e.harness import CONTROLLED, pair, png, ready, release_held, wait_for
 
 #: The harness publishes this rendition for the first colour.
 PREVIEW_BYTES = len(png(120, 180, (200, 60, 60)))
@@ -64,6 +64,69 @@ def test_an_item_fetched_ahead_or_seen_before_is_not_counted_as_network(phone, g
 
     assert [row["source"] for row in rows] == ["network", "prefetch", "cache"]
     assert all(row["bytes"] == PREVIEW_BYTES for row in rows)
+
+
+def test_with_the_worker_in_control_a_saved_picture_is_labelled_as_what_it_was(
+    phone, gateway
+) -> None:
+    # PW-2: an answer through the service worker moves no bytes to the page whether it was downloaded or saved, so
+    # the worker says which. Four views: downloaded for the view, fetched ahead, then both again from the saved copy
+    # after a reload that left the browser no memory of its own.
+    gateway.publish("one")
+    gateway.publish("two")
+    pair(phone, gateway)
+    assert phone.evaluate(CONTROLLED)
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    phone.get_by_role("button", name="Next item").click()
+    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    ready(phone)
+    release_held(phone)
+    first = sent(gateway, 2)
+
+    browser = phone.context.new_cdp_session(phone)
+    browser.send("Network.enable")
+    browser.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    phone.reload()
+    ready(phone)
+    release_held(phone)
+    rows = sent(gateway, 3, page=phone)
+
+    assert [row["source"] for row in first] == ["network", "prefetch"]
+    assert rows[2]["source"] == "cache"
+    assert all(row["bytes"] == PREVIEW_BYTES for row in rows)
+
+
+def test_a_picture_fetched_ahead_before_a_reload_still_counts_as_fetched_ahead(
+    phone, gateway
+) -> None:
+    gateway.publish("one")
+    second = gateway.publish("two")
+    pair(phone, gateway)
+    assert phone.evaluate(CONTROLLED)
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    expect(phone.locator(".status button")).to_contain_text("1 / 2")
+    ahead = f"/media/{second['library_id']}/{second['sha256']}/preview"
+    wait_for(
+        lambda: phone.evaluate(
+            "async (url) => Boolean(await caches.match(url, { cacheName: 'rg-media-1' }))", ahead
+        ),
+        what="the next picture to be fetched ahead",
+        page=phone,
+    )
+    release_held(phone)
+    sent(gateway, 1, page=phone)
+
+    phone.reload()
+    ready(phone)
+    phone.get_by_role("button", name="Next item").click()
+    expect(phone.locator(".status button")).to_contain_text("2 / 2")
+    ready(phone)
+    release_held(phone)
+
+    rows = sent(gateway, 3, page=phone)
+    assert [row["source"] for row in rows] == ["network", "cache", "prefetch"]
 
 
 def test_waiting_times_go_as_one_batch_and_not_before_thirty_seconds(phone, gateway) -> None:

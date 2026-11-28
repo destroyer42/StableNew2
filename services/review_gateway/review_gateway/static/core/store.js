@@ -3,6 +3,8 @@
 import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
+import { mediaPath } from "./media.js";
+import { markDecided } from "./media-cache.js";
 import { QUEUE_KEY, REJECTED_KEY, readList } from "./outbox.js";
 import { slots } from "./slots.js";
 
@@ -61,10 +63,14 @@ export async function loadRun(runId) {
   if (data.name) groupNames.set(runId, data.name);
   const items = overlayUnsent(data.items);
   runItems.set(runId, items);
+  noteDecided(items);
   return items;
 }
 
 export const needsReview = (item) => ["undecided", "refused", "rejected"].includes(item.state);
+
+// Which saved pictures may go first when the phone's cache is full.
+export const noteDecided = (items) => markDecided(items.map((item) => [mediaPath(item), !needsReview(item)]));
 
 // Sent for rework: the item counts as reviewed at once; a refusal puts it back.
 export function markRework(item, sent) {
@@ -76,6 +82,7 @@ export function markRework(item, sent) {
       copy.state = copy.before;
     }
   }
+  noteDecided([item]);
   bus.emit("items:changed");
 }
 
