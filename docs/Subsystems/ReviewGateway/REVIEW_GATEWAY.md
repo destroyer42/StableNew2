@@ -159,7 +159,7 @@ Rules:
     `item_source`, the manifest's `source` and the item-sources route (section 3.4);
     `item_input`, the manifest's `input` and `input_missing` (section 3.6); `deferred_actions`, the choice catalog
     (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
-    the summary's `changes`, the catalog's `actions` and `info.phone_settings` (section 12).
+    the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -780,7 +780,13 @@ label, kind, technical bounds, help, one static hint, and where the value goes i
 precedence. The image's recorded settings and the desktop's both shape those values, so they differ between images. The
 choice catalog carries the same list without values (`actions`), for a request made while the PC is away. The phone
 draws the kinds `number`, `integer`, `choice`, `seed` and `text`, ignores any other kind or member, and sends only
-what differs, so a new control is a table entry.
+what differs, so a new control is a table entry. A choice entry is `{id, label, warnings}`; the phone also takes a
+plain string.
+
+**This picture's values.** `action_summary.settings_resolved` gives, per setting, `{value, source}`: `recorded` is what
+the picture's own embedded metadata says it was made with (the latest txt2img or img2img stage; an ADetailer pass from
+the latest ADetailer stage); otherwise it is what the PC will use, from the `desktop` settings or the backend's
+`default`. The sheet shows "This picture N" for recorded values only. The revision fingerprints them.
 
 **Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue` of those actions only; at most 16
 keys, each value text (at most 1000 characters) or a number. A `confirm` takes none: it reuses its prepare's, from the
@@ -801,8 +807,9 @@ keeps them, each stage manifest repeats them, and More info and the compare view
 **Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
 **Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
 used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
-without them. The code is `core/rework-settings.js`, used by the `actions` and `queued` features.
+without them. The controls are `core/controls.js`, used by the `actions` and `queued` features.
 
 **Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
-sends descriptors, `changes`, catalog `actions` and `info.phone_settings` only to a gateway that does. Either order
+sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
+does. Either order
 works: with an older gateway or an older PC the phone shows no settings.

@@ -513,7 +513,9 @@ class ReviewGatewaySync:
         kept = {name: value for name, value in receipt.items() if name != "settings"}
         summary = kept.get("action_summary")
         if summary:
-            kept["action_summary"] = {k: v for k, v in summary.items() if k != "changes"}
+            kept["action_summary"] = {
+                k: v for k, v in summary.items() if k not in ("changes", "settings_resolved")
+            }
         return kept
 
     def _forget_catalog(self) -> None:

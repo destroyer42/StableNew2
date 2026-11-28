@@ -24,7 +24,13 @@ FIX_FACE = {
             "default": 0.31,
             "help": "How much the redrawn area may change.",
         },
-        {"key": "sampler", "label": "Sampler", "kind": "choice", "choices": ["Euler", "<b>x</b>"]},
+        # A choice is {id, label, warnings}; a plain string is accepted too (PHONE-CONTROL 5.9).
+        {
+            "key": "sampler",
+            "label": "Sampler",
+            "kind": "choice",
+            "choices": ["Euler", {"id": "other", "label": "<b>x</b>", "warnings": []}],
+        },
         {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
         {"key": "prompt_extra", "label": "Add to prompt", "kind": "text", "max_length": 400},
         {"key": "mask", "label": "Mask brush", "kind": "brush"},
@@ -100,9 +106,16 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     phone.get_by_role("button", name="Fix face", exact=True).click()
     first = unanswered(gateway, "prepare")
     assert "settings" not in first["action_request"]["params"]
+    resolved = {
+        "ad_denoise": {"value": 0.22, "source": "recorded"},
+        "seed": {"value": "random", "source": "default"},
+    }
     gateway.acknowledge(
         first["record_id"],
-        receipt={"action_summary": summary(gateway, "a" * 64), "settings": FIX_FACE},
+        receipt={
+            "action_summary": {**summary(gateway, "a" * 64), "settings_resolved": resolved},
+            "settings": FIX_FACE,
+        },
     )
 
     # Collapsed until opened; every field says its default and what it does; an unknown kind is not drawn.
@@ -112,9 +125,16 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     section.locator("summary").click()
     denoise = phone.get_by_label("Denoise", exact=True)
     expect(denoise).to_have_value("0.31")
+    # This picture's own value, then the value the PC will use; a value the picture did not record is not
+    # passed off as the picture's.
     expect(
-        section.get_by_text("Default 0.31. How much the redrawn area may change.")
+        section.get_by_text(
+            "This picture 0.22. Default 0.31. How much the redrawn area may change."
+        )
     ).to_be_visible()
+    expect(section.get_by_text("This picture random")).to_have_count(0)
+    phone.get_by_label("Sampler", exact=True).select_option("other")
+    phone.get_by_label("Sampler", exact=True).select_option("")
     expect(section.get_by_text("Barely changed? Raise Denoise.")).to_be_visible()
     expect(section.get_by_text("Mask brush")).to_have_count(0)
     assert phone.locator(".sheet b").count() == 0  # S7: PC text is text

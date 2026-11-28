@@ -43,6 +43,7 @@ from src.app.review_gateway_settings import (
     descriptors,
     effective_values,
     listed_samplers,
+    recorded_values,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_phone_preview_host import PhonePreviewHost
@@ -679,6 +680,119 @@ def test_a_queued_request_applies_its_settings_and_waits_for_an_unloaded_sampler
     back.ledger.close()
 
 
+# -- what the source picture was made with (PHONE-CONTROL 5.5) ------------------------------------------------------
+
+
+def _payload(*stages) -> dict:
+    """Embedded metadata of a picture made by ``stages``, oldest first, as the executor records them."""
+
+    *history, current = stages
+    return {"stage_history": list(history), "stage_manifest": current}
+
+
+def _stage(name, seed=None, **config) -> dict:
+    return {"stage": name, "config": config, **({"seeds": {"final_seed": seed}} if seed else {})}
+
+
+_FACE_PASS = {
+    "ad_tab_enable": True,
+    "ad_denoising_strength": 0.22,
+    "ad_cfg_scale": 6,
+    "ad_steps": 14,
+    "ad_confidence": 0.4,
+}
+_MADE = _payload(
+    _stage(
+        "txt2img",
+        4242,
+        steps=33,
+        cfg_scale=7.5,
+        sampler_name="Euler a",
+        denoising_strength=0.7,
+    ),
+    _stage(
+        "adetailer",
+        steps=9,
+        alwayson_scripts={
+            "ADetailer": {"args": [True, False, _FACE_PASS, {"ad_tab_enable": False}]}
+        },
+    ),
+    _stage("upscale", steps=1),
+)
+
+
+def test_the_pictures_own_values_come_from_the_stage_that_made_it():
+    # Not the upscale or ADetailer pass after it; a txt2img denoise is not an img2img strength.
+    assert recorded_values("another_model", _MADE) == {
+        "cfg": 7.5,
+        "steps": 33,
+        "sampler": "Euler a",
+        "seed": 4242,
+    }
+    assert recorded_values("fix_both", _MADE) == {
+        "ad_denoise": 0.22,
+        "ad_cfg": 6,
+        "ad_steps": 14,
+        "ad_confidence": 0.4,
+    }  # the hand pass did not run
+    reworked = _payload(
+        _stage("txt2img", steps=33), _stage("img2img", steps=20, denoising_strength=0.35)
+    )
+    assert recorded_values("aspect_ratio", reworked) == {"denoise": 0.35, "steps": 20}
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"stage_history": "x", "stage_manifest": 3},
+        _payload(_stage("txt2img", steps="many", cfg_scale=True, sampler_name=7)),
+        _payload(
+            {"stage": "adetailer", "config": {"alwayson_scripts": {"ADetailer": {"args": 1}}}}
+        ),
+    ],
+)
+def test_odd_metadata_records_nothing(payload):
+    assert recorded_values("another_model", payload) == {}
+    assert recorded_values("fix_face", payload) == {}
+
+
+def test_a_prepare_says_what_this_picture_was_made_with(tmp_path, image):
+    from src.utils.image_metadata import build_contract_kv, write_image_metadata
+
+    assert write_image_metadata(
+        image, build_contract_kv(_MADE, job_id="parent", run_id="run", stage="upscale")
+    )
+    phone = _Phone(tmp_path, image)
+    try:
+        prepared, outcome = phone.prepare(denoise=0.55)
+        summary = outcome.receipt["action_summary"]
+        resolved = summary["settings_resolved"]
+        _schema_check("action_summary", summary)
+
+        # The picture's own values, which are not what the PC would use (the desktop's 22 steps).
+        assert resolved["steps"] == {"value": 33, "source": "recorded"}
+        assert resolved["seed"] == {"value": 4242, "source": "recorded"}
+        assert resolved["sampler"] == {"value": "Euler a", "source": "recorded"}
+        # It recorded no img2img strength: what the PC will use, and from where.
+        assert resolved["denoise"] == {"value": 0.42, "source": "desktop"}
+        defaults = {
+            item["key"]: item.get("default") for item in outcome.receipt["settings"]["settings"]
+        }
+        assert defaults["steps"] == 22
+        assert summary["changes"] == ["Denoise 0.42 → 0.55"]
+        _, confirmed = phone.confirm(prepared, summary["revision"])
+        assert confirmed.outcome == "applied", confirmed
+    finally:
+        phone.ledger.close()
+
+
+def test_a_backend_default_is_named_as_one(tmp_path, image):
+    compiled = _compile(_compiler(tmp_path, BASELINES["bare"]), "fix_hands", image)
+
+    assert compiled.resolved["ad_hands_cfg"] == {"value": 5.0, "source": "default"}
+
+
 # -- the catalog and an older gateway -----------------------------------------------------------------------------------
 
 
@@ -708,7 +822,9 @@ def test_the_catalog_lists_the_settings_without_values_and_keeps_the_last_sample
             "seed",
             "prompt_extra",
         ]
-        assert another["settings"][3]["choices"] == SAMPLERS
+        assert another["settings"][3]["choices"] == [
+            {"id": name, "label": name, "warnings": []} for name in SAMPLERS
+        ]
         assert all(
             "default" not in item
             for entry in payload["actions"]
@@ -729,6 +845,7 @@ def test_a_gateway_without_the_feature_is_sent_none_of_it():
         "action_summary": {"revision": "a" * 64, "changes": ["x"]},
         "job_ids": ["1"],
     }
+    receipt["action_summary"]["settings_resolved"] = {"denoise": {"value": 1, "source": "default"}}
     older = SimpleNamespace(_gateway_features=frozenset({"deferred_actions"}))
     newer = SimpleNamespace(_gateway_features=frozenset({SETTINGS_FEATURE}))
 

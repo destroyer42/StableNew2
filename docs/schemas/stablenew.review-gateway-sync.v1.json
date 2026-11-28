@@ -842,6 +842,42 @@
             "maxLength": 200
           }
         },
+        "settings_resolved": {
+          "description": "Per rework setting, what the source picture was made with (source 'recorded'), or else what the PC will use, from its desktop settings or the backend's default. Shown, and fingerprinted by revision.",
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]{1,40}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "source"
+            ],
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "recorded",
+                  "desktop",
+                  "default"
+                ]
+              }
+            }
+          }
+        },
         "job_count": {
           "type": "integer",
           "minimum": 1,
@@ -954,11 +990,46 @@
           "type": "array",
           "maxItems": 100,
           "items": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80,
-            "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
-          }
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 19
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Choice entries are {id, label, warnings} objects (the choice_catalog model shape); a plain string is its own id and label, and the phone accepts both."
         },
         "default": {
           "description": "What this image's job would use now; absent in the catalog, which names no image.",

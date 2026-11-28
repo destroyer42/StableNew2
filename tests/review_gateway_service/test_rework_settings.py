@@ -109,6 +109,12 @@ def test_the_catalog_and_the_receipt_carry_the_descriptors_to_the_phone(rig) -> 
         "hint": "Barely changed? Raise Denoise.",
         "settings": [
             {"key": "ad_denoise", "label": "Denoise", "kind": "number", "min": 0.05, "max": 1.0},
+            {
+                "key": "sampler",
+                "label": "Sampler",
+                "kind": "choice",
+                "choices": [{"id": "Euler", "label": "Euler", "warnings": []}, "Euler a"],
+            },
             # A kind this gateway and page have never heard of passes through: the phone ignores it.
             {"key": "mask", "label": "Mask", "kind": "brush", "radius": 4},
         ],
@@ -138,6 +144,7 @@ def test_the_catalog_and_the_receipt_carry_the_descriptors_to_the_phone(rig) -> 
             "title": "Fix face",
             "lines": ["ADetailer face pass"],
             "changes": ["Denoise 0.31 → 0.55"],
+            "settings_resolved": {"ad_denoise": {"value": 0.22, "source": "recorded"}},
             "job_count": 1,
             "queue_position": "next",
             "warnings": [],

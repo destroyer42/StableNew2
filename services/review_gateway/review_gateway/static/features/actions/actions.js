@@ -13,7 +13,7 @@ import {
   warningBlock,
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
-import { remember, remembered, settingFields } from "../../core/rework-settings.js";
+import { remember, remembered, settingFields } from "../../core/controls.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { closeAfterRework, markRework } from "../../core/store.js";
@@ -238,6 +238,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
   const adjust = settingFields(answer.receipt && answer.receipt.settings, extra.settings, {
     changed: () => offerCheck(),
     reset: () => remember(action, {}),
+    resolved: summary.settings_resolved,
   });
   if (adjust) shownValues = JSON.stringify(adjust.read());
   const check = el("button", {

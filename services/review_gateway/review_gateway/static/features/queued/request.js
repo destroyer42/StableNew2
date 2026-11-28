@@ -4,7 +4,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { bus } from "../../core/bus.js";
 import { PICKERS, REWORK, WORDS, actionLabel, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
-import { remember, remembered, settingFields } from "../../core/rework-settings.js";
+import { remember, remembered, settingFields } from "../../core/controls.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { closeAfterRework, findItem, key, markRework } from "../../core/store.js";

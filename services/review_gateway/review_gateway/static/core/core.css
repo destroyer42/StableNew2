@@ -221,6 +221,7 @@ button {
 .setting p { font-size: 0.8rem; }
 .setting-hint { border-left: 3px solid var(--line); padding-left: 0.6rem; }
 .sheet-body .change { font-weight: 600; }
+.adjust button.link { padding: 0.4rem 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
 
 /* a screen's main button and its section headings: shared */
 #view > .primary { width: 100%; min-height: 3rem; }

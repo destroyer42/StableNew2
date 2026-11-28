@@ -1,6 +1,6 @@
-// PHONE-REWORK-KNOBS: the "Adjust settings" fields of a rework, drawn from the PC's descriptors, shared by the
-// actions sheet and the offline (queued) sheet. The page knows kinds, never keys: a kind it does not know is left
-// out, so a new control needs no phone change. A field left as it is sends nothing, which is the PC's behaviour
+// The controls drawn from the PC's setting descriptors (PHONE-REWORK-KNOBS: a rework's "Adjust settings"), shared
+// by the actions sheet and the offline (queued) sheet. The page knows kinds, never keys: a kind it does not know is
+// left out, so a new control needs no phone change. A field left as it is sends nothing, which is the PC's behaviour
 // without it. The PC checks every value; nothing here is a rule.
 
 import { el } from "./dom.js";
@@ -36,6 +36,9 @@ export function remember(action, values) {
 const plain = (text) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
 const known = (value) => value !== undefined && value !== null && value !== "";
 
+// A choice is {id, label, warnings}; a plain string is its own id and label.
+const choiceOf = (entry) => (typeof entry === "string" ? { id: entry, label: entry } : entry);
+
 function option(value, text) {
   return el("option", { value, text });
 }
@@ -61,10 +64,12 @@ function numberField(spec, chosen) {
 }
 
 function choiceField(spec, chosen) {
-  const current = known(spec.default) ? `${spec.default} (current)` : "As the image has it";
-  const choices = Array.isArray(spec.choices) ? spec.choices : [];
-  const input = el("select", {}, [option("", current), ...choices.map((choice) => option(choice, choice))]);
-  input.value = choices.includes(chosen) ? chosen : "";
+  const choices = (Array.isArray(spec.choices) ? spec.choices : []).map(choiceOf);
+  const named = choices.find((choice) => choice.id === spec.default);
+  const current = known(spec.default) ? `${named ? named.label : spec.default} (current)` : "As the image has it";
+  const text = (choice) => (choice.warnings && choice.warnings.length ? `${choice.label} ⚠` : choice.label);
+  const input = el("select", {}, [option("", current), ...choices.map((choice) => option(choice.id, text(choice)))]);
+  input.value = choices.some((choice) => choice.id === chosen) ? chosen : "";
   return {
     inputs: [input],
     read: () => (input.value && input.value !== spec.default ? input.value : undefined),
@@ -115,14 +120,18 @@ function build(spec, chosen) {
   return null; // a kind from a newer PC
 }
 
-function hintLine(spec) {
+// This picture's own value (only what the picture recorded), the value the PC will use, and what the field does.
+function hintLine(spec, resolved) {
+  const found = resolved && resolved[spec.key];
+  const picture = found && found.source === "recorded" ? `This picture ${found.value}` : "";
   const was = spec.kind === "seed" ? "Default: keep" : known(spec.default) ? `Default ${spec.default}` : "";
-  return [was, spec.help].filter(Boolean).join(". ");
+  return [picture, was, spec.help].filter(Boolean).join(". ");
 }
 
 // The collapsed section for one action's descriptors, filled with ``values``; ``null`` when there is nothing to draw.
-// ``read()`` is what differs from the PC's own: {key: value}. ``changed`` is called after every edit or reset.
-export function settingFields(descriptors, values = {}, { changed = () => {}, reset = () => {} } = {}) {
+// ``read()`` is what differs from the PC's own: {key: value}. ``changed`` is called after every edit or reset, and
+// ``resolved`` is the summary's settings_resolved: what the picture was made with.
+export function settingFields(descriptors, values = {}, { changed = () => {}, reset = () => {}, resolved } = {}) {
   const fields = [];
   const rows = [];
   for (const spec of (descriptors && descriptors.settings) || []) {
@@ -134,7 +143,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
       el("div", { class: "setting" }, [
         el("span", { class: "setting-name", text: spec.label }),
         ...field.inputs,
-        el("p", { class: "muted", text: hintLine(spec) }),
+        el("p", { class: "muted", text: hintLine(spec, resolved) }),
       ]),
     );
   }

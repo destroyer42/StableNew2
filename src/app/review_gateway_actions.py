@@ -74,6 +74,8 @@ from src.app.review_gateway_settings import (
     clean,
     descriptors,
     effective_values,
+    recorded_values,
+    resolved_values,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
@@ -137,6 +139,8 @@ class CompiledAction:
     changes: tuple[str, ...] = ()
     settings: Mapping[str, Any] = field(default_factory=dict)
     adjustable: Mapping[str, Any] | None = None
+    #: What the source picture was made with, setting by setting (``settings_resolved``).
+    resolved: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -144,10 +148,15 @@ class _Tuned:
     changes: tuple[str, ...] = ()
     settings: Mapping[str, Any] = field(default_factory=dict)
     adjustable: Mapping[str, Any] | None = None
+    resolved: Mapping[str, Any] = field(default_factory=dict)
 
     def apply(self, compiled: CompiledAction) -> CompiledAction:
         return replace(
-            compiled, changes=self.changes, settings=self.settings, adjustable=self.adjustable
+            compiled,
+            changes=self.changes,
+            settings=self.settings,
+            adjustable=self.adjustable,
+            resolved=self.resolved,
         )
 
 
@@ -512,11 +521,11 @@ class GatewayActions:
             "warnings": [item.payload() for item in warnings],
             "identity": list(compiled.identity),
         }
-        if (
-            compiled.settings
-        ):  # left out otherwise, so an unadjusted action keeps the revision it always had
+        if compiled.settings:
             body["settings"] = dict(compiled.settings)
             body["changes"] = list(compiled.changes)
+        if compiled.resolved:
+            body["settings_resolved"] = dict(compiled.resolved)
         revision = hashlib.sha256(
             json.dumps(body, sort_keys=True, ensure_ascii=True).encode()
         ).hexdigest()
@@ -530,6 +539,7 @@ class GatewayActions:
             warnings=warnings,
             expires_at=now + PREPARE_TTL,
             changes=compiled.changes,
+            resolved=compiled.resolved,
         )
 
 
@@ -665,9 +675,20 @@ class AppActionCompiler:
             )
         raise ActionRefused("compile_failed")
 
+    def _resolved(self, action: str, path: Path, job: NormalizedJobRecord) -> Mapping[str, Any]:
+        """What the picture was made with. Only shown, so an unreadable picture just leaves it out."""
+
+        try:
+            recorded = recorded_values(action, self._host.gateway_recorded(path))
+            return resolved_values(action, job, recorded)
+        except Exception as error:  # noqa: BLE001 - extra information; the action does not need it
+            log.debug("The picture's own settings could not be read (%s)", type(error).__name__)
+            return {}
+
     def _adjusted(
         self,
         action: str,
+        path: Path,
         build: Callable[[ReworkAdjustment | None], Any],
         requested: Mapping[str, Any],
     ) -> tuple[Any, _Tuned]:
@@ -696,28 +717,30 @@ class AppActionCompiler:
                 raise
             log.debug("Rework settings could not be listed (%s)", type(error).__name__)
             return draft, _Tuned()
+        resolved = self._resolved(action, path, job)
         values, clamped = clean(action, requested, samplers=samplers)
         values = changed_values(values, clamped, before)
         if not values:
-            return draft, _Tuned(adjustable=adjustable)
+            return draft, _Tuned(adjustable=adjustable, resolved=resolved)
         lines = change_lines(action, before, values, clamped)
         tuned = build(adjustment(action, values, lines))
         [job] = tuned.records
         if not applied(action, values, job):
             log.error("A phone setting did not reach the compiled job")
             raise ActionRefused("compile_failed")
-        return tuned, _Tuned(lines, values, adjustable)
+        return tuned, _Tuned(lines, values, adjustable, resolved)
 
     def _fix(
-        self, action: str, path: Path, digest: str, settings: Mapping[str, Any]
+        self, action: str, path: Path, digest: str, requested: Mapping[str, Any]
     ) -> CompiledAction:
         face, hands = _PASSES[action]
         draft, tuned = self._adjusted(
             action,
+            path,
             lambda adjust: self._host.compile_gateway_fix(
                 path, digest, face=face, hands=hands, **_adjusting(adjust)
             ),
-            settings,
+            requested,
         )
         [job] = draft.records
         block = job.config.get("adetailer")
@@ -912,6 +935,7 @@ class AppActionCompiler:
             raise ActionRefused("no_change")
         draft, tuned = self._adjusted(
             "another_model",
+            path,
             lambda adjust: self._host.compile_gateway_img2img(
                 path, digest, model=name, **_adjusting(adjust)
             ),
@@ -938,6 +962,7 @@ class AppActionCompiler:
         key, label, width, height = ratio
         draft, tuned = self._adjusted(
             "aspect_ratio",
+            path,
             lambda adjust: self._host.compile_gateway_outpaint(
                 path, digest, ratio=(width, height), **_adjusting(adjust)
             ),

@@ -44,6 +44,7 @@ from src.review.findings import Action
 from src.review.review_lineage import LineageSource, find_review_children
 from src.review.workflow_adapter import ReviewWorkflowAdapter
 from src.utils.file_io import read_prompt_pack
+from src.utils.image_metadata import extract_embedded_metadata
 
 
 class PhonePreviewHost:
@@ -278,6 +279,12 @@ class PhonePreviewHost:
         """The recipe recorded in the image itself (model, prompt, settings), as Review reads it."""
 
         return dict(self._app._extract_reprocess_baseline_from_image(path) or {})
+
+    def gateway_recorded(self, path: Path) -> dict[str, Any]:
+        """The metadata embedded in the image, for what it was made with (``{}`` when it has none)."""
+
+        found = extract_embedded_metadata(path)
+        return dict(found.payload) if found.status == "ok" and found.payload else {}
 
     def compile_gateway_img2img(
         self,

@@ -231,7 +231,7 @@ def listed_samplers(samplers: Sequence[Any]) -> tuple[str, ...]:
 def _sendable(value: float) -> bool:
     """Whether a reply can carry it: the gateway refuses an infinite or absurd number, and with it the answer."""
 
-    return math.isfinite(value) and abs(value) <= 10**9
+    return math.isfinite(value) and abs(value) <= 10**12
 
 
 def _shown_seed(value: Any) -> str:
@@ -265,7 +265,8 @@ def descriptors(
             if value is not None:
                 entry[name] = value
         if setting.kind == "choice":
-            entry["choices"] = listed
+            # The shape every choice list takes (PHONE-CONTROL 5.2); the id is the sampler's own name.
+            entry["choices"] = [{"id": name, "label": name, "warnings": []} for name in listed]
         if setting.kind == "text":
             entry["max_length"] = PROMPT_EXTRA_MAX
             entry["default"] = ""
@@ -379,8 +380,8 @@ def _first(*values: Any) -> Any:
     return next((value for value in values if value is not None), None)
 
 
-def effective_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]:
-    """The value of every setting of ``action`` as ``record`` will run, by the runner's own precedence.
+def _job_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]:
+    """What ``record`` itself names for each setting of ``action``, ``None`` where the backend's default applies.
 
     The stage's ``extra`` is laid over its fields, then the runner passes the stage's steps, CFG and sampler on top
     (``PipelineRunner._execute_image_backend``); a test holds this equal to the executor config.
@@ -394,13 +395,9 @@ def effective_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]
     merged = {**fields, **(fields.pop("extra", None) or {})}
     found: dict[str, Any] = {}
     if stage.stage_type == "img2img":
-        for name, key in (
-            ("steps", "steps"),
-            ("cfg_scale", "cfg_scale"),
-            ("sampler_name", "sampler_name"),
-        ):
+        for name in ("steps", "cfg_scale", "sampler_name"):
             if fields.get(name):
-                merged[key] = fields[name]
+                merged[name] = fields[name]
     for setting in table:
         if setting.kind == "text":
             continue
@@ -412,10 +409,120 @@ def effective_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]
                 nested.get("seed") if isinstance(nested, Mapping) else None,
                 config.get("seed"),
                 merged.get("seed"),
-                setting.fallback,
             )
             continue
-        found[setting.key] = _first(merged.get(setting.config_key), setting.fallback)
+        found[setting.key] = merged.get(setting.config_key)
+    return found
+
+
+def effective_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]:
+    """The value of every setting of ``action`` as ``record`` will run, by the runner's own precedence."""
+
+    named = _job_values(action, record)
+    return {
+        setting.key: _first(named[setting.key], setting.fallback)
+        for setting in SETTINGS.get(action, ())
+        if setting.key in named
+    }
+
+
+# -- what the source picture was made with ------------------------------------------------------------------------------
+
+
+def _mapping(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _stages(payload: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The stages recorded in an image, oldest first."""
+
+    history = payload.get("stage_history")
+    entries = list(history) if isinstance(history, list) else []
+    return [_mapping(entry) for entry in (*entries, payload.get("stage_manifest"))]
+
+
+def _adetailer_args(config: Mapping[str, Any], position: int) -> Mapping[str, Any]:
+    """One pass's recorded arguments (2 face, 3 hands), only when that pass ran."""
+
+    scripts = _mapping(_mapping(config.get("alwayson_scripts")).get("ADetailer")).get("args")
+    if not isinstance(scripts, list) or len(scripts) <= position:
+        return {}
+    args = _mapping(scripts[position])
+    return args if args.get("ad_tab_enable") else {}
+
+
+_ADETAILER_ARGS = {
+    "denoise": "ad_denoising_strength",
+    "cfg": "ad_cfg_scale",
+    "steps": "ad_steps",
+    "confidence": "ad_confidence",
+}
+_PAYLOAD_KEYS = {
+    "denoise": "denoising_strength",
+    "cfg": "cfg_scale",
+    "steps": "steps",
+    "sampler": "sampler_name",
+}
+
+
+def recorded_values(action: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    """What the picture's own embedded metadata says it was made with, for the settings of ``action``.
+
+    ``payload`` is untrusted file content: only plain values of the right type are taken. The image settings come
+    from the latest stage that generated the picture (txt2img or img2img; denoise only from img2img), an ADetailer
+    pass's from the latest recorded ADetailer stage.
+    """
+
+    stages = _stages(payload)
+    generated: Mapping[str, Any] = next(
+        (item for item in reversed(stages) if item.get("stage") in ("txt2img", "img2img")), {}
+    )
+    detailed: Mapping[str, Any] = next(
+        (item for item in reversed(stages) if item.get("stage") == "adetailer"), {}
+    )
+    found: dict[str, Any] = {}
+    for setting in SETTINGS.get(action, ()):
+        value: Any = None
+        if setting.block == "adetailer":
+            hands = setting.key.startswith("ad_hands_")
+            args = _adetailer_args(_mapping(detailed.get("config")), 3 if hands else 2)
+            value = args.get(_ADETAILER_ARGS.get(setting.key.rsplit("_", 1)[-1], ""))
+        elif setting.kind == "seed":
+            value = _mapping(generated.get("seeds")).get("final_seed")
+            value = None if value == -1 else value
+        elif setting.key in _PAYLOAD_KEYS and (
+            setting.key != "denoise" or generated.get("stage") == "img2img"
+        ):
+            value = _mapping(generated.get("config")).get(_PAYLOAD_KEYS[setting.key])
+        wanted = str if setting.kind == "choice" else (int, float)
+        if isinstance(value, wanted) and not isinstance(value, bool):
+            found[setting.key] = value
+    return found
+
+
+def resolved_values(
+    action: str, record: NormalizedJobRecord, recorded: Mapping[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """``settings_resolved``: per setting, the picture's own value (``recorded``), or else what ``record`` will use,
+    from the desktop's settings (``desktop``) or the backend's default (``default``)."""
+
+    named = _job_values(action, record)
+    found: dict[str, dict[str, Any]] = {}
+    for setting in SETTINGS.get(action, ()):
+        if setting.key not in named:
+            continue
+        source = "recorded"
+        value = recorded.get(setting.key)
+        if value is None:
+            source = "desktop" if named[setting.key] is not None else "default"
+            value = _first(named[setting.key], setting.fallback)
+        if setting.kind == "seed" and value in (None, -1):
+            value = "random"
+        if isinstance(value, str) and value:
+            found[setting.key] = {"value": value[:MAX_CHOICE_LENGTH], "source": source}
+        elif isinstance(value, int | float) and not isinstance(value, bool) and _sendable(value):
+            shown = round(value, 4) if isinstance(value, float) else value
+            found[setting.key] = {"value": shown, "source": source}
     return found
 
 
@@ -551,4 +658,6 @@ __all__ = [
     "descriptors",
     "effective_values",
     "listed_samplers",
+    "recorded_values",
+    "resolved_values",
 ]

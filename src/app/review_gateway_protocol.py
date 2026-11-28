@@ -872,6 +872,8 @@ class ActionSummary:
     expires_at: datetime
     #: PHONE-REWORK-KNOBS: "Denoise 0.35 → 0.55", one line a changed setting.
     changes: tuple[str, ...] = ()
+    #: ``{key: {value, source}}``: what the source picture was made with (PHONE-CONTROL 5.5).
+    resolved: Mapping[str, Any] | None = None
 
     def payload(self) -> dict[str, Any]:
         if (
@@ -893,6 +895,15 @@ class ActionSummary:
         }
         if self.changes:
             body["changes"] = [scrub_text(line, 200) for line in self.changes[:MAX_SUMMARY_CHANGES]]
+        if self.resolved:
+            # A sampler name comes from the picture's metadata, so it is reduced like every text.
+            body["settings_resolved"] = {
+                key: {**entry, "value": scrub_text(entry["value"], 80) or "-"}
+                if isinstance(entry["value"], str)
+                else dict(entry)
+                for key, entry in list(self.resolved.items())[:MAX_SETTINGS]
+                if SETTING_KEY.fullmatch(key)
+            }
         return body
 
 
