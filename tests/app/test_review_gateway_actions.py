@@ -346,14 +346,16 @@ def test_a_changed_file_is_refused_before_anything_compiles(env):
     assert env.compiler.calls == []
 
 
-@pytest.mark.parametrize("action", ["rerun_clip"])
+@pytest.mark.parametrize("action", ["rerun_clip", "prompt_edit"])
 def test_a_reserved_action_is_refused(env, action):
-    """N8's re-run stays reserved: it will call V1's shared functions, not build jobs here."""
+    """PHONE-CONTROL: reserved for a later package, whose handler the real compiler asks (it refuses until then)."""
+
+    env.compiler.fail = ActionRefused("control_unavailable")
 
     ack = env.answer(env.request(action))
 
-    assert (ack["outcome"], ack["reason_code"]) == ("refused", "invalid_record")
-    assert env.compiler.calls == []
+    assert (ack["outcome"], ack["reason_code"]) == ("refused", "action_unavailable")
+    assert env.submitted == []
 
 
 # -- RG-140 slice 2 -------------------------------------------------------------------------------------------------

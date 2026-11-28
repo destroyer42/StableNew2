@@ -1,0 +1,173 @@
+"""The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part.
+
+P0a publishes ``settings``: every rework's descriptors, plus each package's sets. The other sections come from their
+package's handler (``section_sources``). A section is sent when its body changes, again every ten minutes so a rebuilt
+gateway gets it back, and only to a gateway that lists ``catalog_sections``. No path crosses.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from typing import Any
+
+from src.app.phone_control import registry
+from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
+from src.app.review_gateway_protocol import (
+    SCHEMA_VERSION,
+    SECTION_NAME,
+    encode_json,
+    utc_now,
+    utc_text,
+)
+from src.app.review_gateway_settings import SETTINGS, descriptors
+
+log = logging.getLogger(__name__)
+
+#: A transport bound per document (the gateway's JSON limit is 64 KiB).
+MAX_SECTION_BYTES = 60 * 1024
+RESEND_SECONDS = 600.0
+_ENVELOPE_ROOM = 512
+
+
+def envelope(section: Section, published_at: datetime) -> dict[str, Any]:
+    """The ``catalog_section`` payload; ``revision`` is the SHA-256 of the canonical body."""
+
+    body = dict(section.body)
+    canonical = json.dumps(body, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "catalog_section",
+        "name": section.name,
+        "revision": hashlib.sha256(canonical.encode()).hexdigest(),
+        "published_at": utc_text(published_at),
+        "truncated": section.truncated,
+        "body": body,
+    }
+
+
+def _plain_choices(entry: dict[str, Any]) -> dict[str, Any]:
+    """A choice whose name looks like a path is left out rather than refusing the whole section."""
+
+    if "choices" not in entry:
+        return entry
+    kept = []
+    for choice in entry["choices"]:
+        words = (choice,) if isinstance(choice, str) else (choice["id"], choice["label"])
+        if not any("/" in word or "\\" in word for word in words):
+            kept.append(choice)
+    return {**entry, "choices": kept}
+
+
+def _fitted(sets: list[dict[str, Any]]) -> Section:
+    """Within the limit: the longest choice lists are halved first, then sets go from the end."""
+
+    truncated = False
+    limit = MAX_SECTION_BYTES - _ENVELOPE_ROOM
+    while sets and len(encode_json({"sets": sets})) > limit:
+        truncated = True
+        lists = [
+            entry["choices"] for found in sets for entry in found["settings"] if "choices" in entry
+        ]
+        longest: list[Any] = max(lists, key=len, default=[])
+        if len(longest) > 1:
+            del longest[len(longest) // 2 :]
+        else:
+            sets.pop()
+    return Section("settings", {"sets": sets}, truncated)
+
+
+def settings_section(
+    context: ControlContext,
+    samplers: Callable[[], Sequence[str]],
+    *,
+    handlers: Sequence[ControlHandler] | None = None,
+) -> Section:
+    """Every descriptor set, without values: what a setting is now depends on the item, which only the PC reads."""
+
+    listed = tuple(samplers())
+    sets: list[dict[str, Any]] = []
+    for action in SETTINGS:
+        found = descriptors(action, samplers=listed)
+        if found is not None:
+            sets.append({"target": action, **found})
+    for handler in registry.handlers() if handlers is None else handlers:
+        sets.extend(handler.setting_sets(context))
+    sets = [
+        {**found, "settings": [_plain_choices(dict(entry)) for entry in found["settings"]]}
+        for found in sets
+    ]
+    return _fitted(sets)
+
+
+def section_sources(
+    context: ControlContext,
+    samplers: Callable[[], Sequence[str]],
+    *,
+    handlers: Sequence[ControlHandler] | None = None,
+) -> tuple[SectionSource, ...]:
+    found = registry.handlers() if handlers is None else tuple(handlers)
+    own = SectionSource(lambda: (settings_section(context, samplers, handlers=found),))
+    return (own, *(source for handler in found for source in handler.section_sources(context)))
+
+
+class SectionPublisher:
+    """Sends each section when it changed or is due again. Called by the sync worker; ``now`` is monotonic."""
+
+    def __init__(
+        self, sources: Sequence[SectionSource], *, clock: Callable[[], datetime] = utc_now
+    ) -> None:
+        self._sources = tuple(sources)
+        self._clock = clock
+        self.forget()
+
+    def forget(self) -> None:
+        """After a failed cycle: everything is sent again."""
+
+        self._built: dict[int, float] = {}
+        self._sent: dict[str, tuple[str, bool, float]] = {}
+
+    def step(self, client: Any, now: float) -> None:
+        for index, source in enumerate(self._sources):
+            if now - self._built.get(index, float("-inf")) < source.build_every:
+                continue
+            self._built[index] = now
+            try:
+                sections = tuple(source.build())
+            except Exception as error:  # noqa: BLE001 - the phone's choices never stop its decisions
+                log.warning("A phone catalog section could not be built (%s)", type(error).__name__)
+                continue
+            for section in sections:
+                self._send(client, section, now)
+
+    def _send(self, client: Any, section: Section, now: float) -> None:
+        # A package's section is checked here, so a wrong one is left out instead of stopping every sync cycle.
+        try:
+            if not SECTION_NAME.fullmatch(section.name):
+                raise ValueError("invalid_section_name")
+            payload = envelope(section, self._clock())
+            size = len(encode_json(payload))
+        except (TypeError, ValueError) as error:
+            log.warning("A phone catalog section was not sent (%s)", type(error).__name__)
+            return
+        sent = self._sent.get(section.name)
+        revision = (payload["revision"], section.truncated)
+        if sent is not None and sent[:2] == revision and now - sent[2] < RESEND_SECONDS:
+            return
+        if size > MAX_SECTION_BYTES:
+            log.warning("A phone catalog section is over its size limit and was not sent")
+            return
+        if client.send_catalog_section(section.name, payload):
+            self._sent[section.name] = (*revision, now)
+
+
+__all__ = [
+    "MAX_SECTION_BYTES",
+    "SectionPublisher",
+    "envelope",
+    "section_sources",
+    "settings_section",
+]

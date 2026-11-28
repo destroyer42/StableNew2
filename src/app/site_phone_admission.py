@@ -28,6 +28,7 @@ from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord, UnifiedJobSummary, WorkloadKind
 from src.pipeline.njr_compiler import NjrDerivation, derive_njr
+from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY, job_control_block
 from src.pipeline.policy_warnings import SURFACE_PHONE, PolicyWarning, with_accepted_warnings
 
 if TYPE_CHECKING:
@@ -102,8 +103,10 @@ def phone_records(
     *,
     eval_run: str = "",
     claim: Mapping[str, str] | None = None,
+    provenance: Mapping[str, Any] | None = None,
 ) -> tuple[NormalizedJobRecord, ...]:
-    """The phone-owned identities of ``records``: deterministic job ids and the ``phone_submission`` claim.
+    """The phone-owned identities of ``records``: deterministic job ids and the ``phone_submission`` claim, and
+    the ``phone_control`` block when there is one (``provenance``).
 
     One derivation for every phone channel (the hosted relay's Preview and the review gateway's actions), so a
     phone receipt always names exactly the jobs it admitted.
@@ -127,6 +130,11 @@ def phone_records(
                             "count": len(records),
                             **({"eval_run": eval_run} if eval_run else {}),
                         },
+                        **(
+                            {PHONE_CONTROL_KEY: job_control_block(provenance, index, len(records))}
+                            if provenance
+                            else {}
+                        ),
                     },
                 ),
             ),
@@ -147,6 +155,7 @@ def admit_phone_records(
     reprocess: bool,
     policy: SubmissionPolicy,
     claim: Mapping[str, str] | None = None,
+    provenance: Mapping[str, Any] | None = None,
 ) -> list[str]:
     """Admit one phone request through ``JobService.submit_njrs`` exactly once (RG-100 invariant 6).
 
@@ -165,7 +174,9 @@ def admit_phone_records(
         raise SiteOutputError("app_shutting_down")
     derived = [
         with_accepted_warnings(record, warnings, surface=SURFACE_PHONE)
-        for record in phone_records(owner, identifier, kind, records, claim=claim)
+        for record in phone_records(
+            owner, identifier, kind, records, claim=claim, provenance=provenance
+        )
     ]
     try:
         if reprocess:

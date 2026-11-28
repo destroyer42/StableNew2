@@ -29,6 +29,7 @@ from src.app.review_gateway_client import (
     GatewayClient,
     GatewayError,
     GatewayPinMismatch,
+    GatewayRejected,
     GatewayUnauthorized,
     GatewayUnavailable,
     PinnedHttpsTransport,
@@ -82,6 +83,12 @@ PAGE_SIZE = 100
 #: This only bounds a gateway whose cursor never ends.
 #: PHONE-REWORK-KNOBS: the gateway feature that takes rework settings (descriptors, summary changes, item info).
 SETTINGS_FEATURE = "rework_settings"
+#: PHONE-CONTROL: the gateway features that take control requests (and their answers) and catalog sections.
+CONTROL_FEATURE = "control_requests"
+SECTIONS_FEATURE = "catalog_sections"
+_CONTROL_DETAILS = frozenset(
+    {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
+)
 MAX_OUTBOX_PAGES = 200
 #: RG-160: the choice catalog is rebuilt this often, sent when it changed, and sent again this often so that a
 #: rebuilt gateway gets it back.
@@ -142,6 +149,7 @@ class ReviewGatewaySync:
         interval: float = SYNC_INTERVAL,
         monotonic: Callable[[], float] = time.monotonic,
         catalog: Any = None,
+        sections: Any = None,
     ) -> None:
         self._store = settings_store
         self._ledger = ledger
@@ -174,6 +182,7 @@ class ReviewGatewaySync:
         self._last_status_at = 0.0
         self._status_retry_at = 0.0
         self._catalog = catalog
+        self._sections = sections
         self._forget_catalog()
 
     # -- Tk-thread API (records intent only) -----------------------------------------------------------------------
@@ -373,6 +382,7 @@ class ReviewGatewaySync:
             self._pull_immich(client)
             self._send_status(client)
             self._send_catalog(client)
+            self._send_sections(client)
             self._publish(client)
             if self._ratings is not None:
                 self._ratings.step(client, busy=self._busy(), cancel=self._stop)
@@ -418,15 +428,31 @@ class ReviewGatewaySync:
             client.send_revocation(device_revocation(device_id, at=parse_timestamp(revoked_at)))
             self._ledger.mark_revocation_sent(device_id)
         for owed in self._ledger.unsent_acknowledgements():
+            self._acknowledge(client, owed.record_id, owed.outcome, owed.reason, owed.receipt)
+
+    def _acknowledge(
+        self,
+        client: GatewayClient,
+        record_id: str,
+        outcome: str,
+        reason: str,
+        receipt: Any,
+    ) -> None:
+        """Send one answer. If the gateway refuses what the receipt holds, the outcome goes without it: one answer
+        must never stop every record behind it."""
+
+        try:
             client.acknowledge(
                 acknowledgement(
-                    owed.record_id,
-                    owed.outcome,
-                    reason_code=owed.reason,
-                    receipt=self._for_gateway(owed.receipt),
+                    record_id, outcome, reason_code=reason, receipt=self._for_gateway(receipt)
                 )
             )
-            self._ledger.mark_ack_sent(owed.record_id)
+        except GatewayRejected:
+            if not receipt:
+                raise
+            log.warning("The review gateway refused an answer's details; the outcome is sent alone")
+            client.acknowledge(acknowledgement(record_id, outcome, reason_code=reason))
+        self._ledger.mark_ack_sent(record_id)
 
     def _pull(self, client: GatewayClient) -> None:
         cursor: str | None = None
@@ -459,19 +485,13 @@ class ReviewGatewaySync:
                     continue  # a remote update under way, or a deferred action: asked again next cycle
                 if (
                     isinstance(raw, dict)
-                    and raw.get("kind") == "action_request"
+                    and raw.get("kind") in ("action_request", "control_request")
                     and result.outcome == "applied"
                 ):
                     self._follow_until = self._monotonic() + ACTION_FOLLOW_WINDOW
-                client.acknowledge(
-                    acknowledgement(
-                        result.record_id,
-                        result.outcome,
-                        reason_code=result.reason,
-                        receipt=self._for_gateway(result.receipt),
-                    )
+                self._acknowledge(
+                    client, result.record_id, result.outcome, result.reason, result.receipt
                 )
-                self._ledger.mark_ack_sent(result.record_id)
             if unacknowledgeable:
                 log.warning(
                     "Review gateway sent %d record(s) without a valid record id", unacknowledgeable
@@ -508,6 +528,14 @@ class ReviewGatewaySync:
     def _for_gateway(self, receipt: Any) -> Any:
         """``receipt`` without what this gateway's schema would refuse the whole acknowledgement for."""
 
+        if receipt and CONTROL_FEATURE not in self._gateway_features:
+            receipt = {
+                name: value
+                for name, value in receipt.items()
+                if name not in ("result", "job_ids_truncated")
+            }
+            if receipt.get("detail") in _CONTROL_DETAILS:
+                receipt["detail"] = "compile_failed"
         if not receipt or SETTINGS_FEATURE in self._gateway_features:
             return receipt
         kept = {name: value for name, value in receipt.items() if name != "settings"}
@@ -522,7 +550,13 @@ class ReviewGatewaySync:
             }
         return kept
 
+    def _send_sections(self, client: GatewayClient) -> None:
+        if self._sections is not None and SECTIONS_FEATURE in client.features:
+            self._sections.step(client, self._monotonic())
+
     def _forget_catalog(self) -> None:
+        if self._sections is not None:
+            self._sections.forget()
         self._catalog_sent = ""
         self._catalog_sent_at = self._catalog_built_at = float("-inf")
 
