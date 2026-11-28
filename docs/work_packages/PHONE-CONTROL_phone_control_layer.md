@@ -2,8 +2,8 @@
 
 Status: **design, 2026-11-28. Nothing built.** It is a design assessment under `docs/ai/workflows/DESIGN_REVIEW.md`,
 by one model (Claude Code Opus 5.5) with a labelled self-critique (section 12). It is not an independent review. The
-package list in section 10 is what the orchestrator fans out. The owner questions are in section 11, each with a
-recommended default.
+package list in section 10 is what the orchestrator fans out. The owner answered every question in section 11 on
+2026-11-28, each with the recommended option.
 
 Builds on [PHONE-CORE](PHONE-CORE_installable_offline_phone_app.md) (modules, slots, bus, routes, outbox),
 [RG-140](RG-140_phone_actions.md) (prepare, confirm and the revision fingerprint), [RG-160](RG-160_offline_phone_queue.md)
@@ -625,7 +625,23 @@ KNOBS (in flight) ─▶ P0a ∥ P0b ─▶ { P2 ∥ P3 ∥ P4 ∥ P5 ∥ P6 ∥
   the orchestrator merges them one at a time.
 - If capacity is short, the value order is P2 and P4 (the owner's prompt and clip asks), then P8, P3, P5, P7, P6.
 
-## 11. Owner decisions (defaults in force until answered)
+## 11. Owner decisions (decided 2026-11-28)
+
+All eight were answered by the owner in chat on 2026-11-28, each with the recommended option, and relayed by the
+orchestrator (`local_ecb8e9b1-c2ce-4303-95cf-308e8cc92d9e`). The owner's words:
+
+| # | Decision | Owner's answer | What it means for the packages |
+|---|---|---|---|
+| Q1 | Editing one picture's prompt | "Both, regenerate first (Recommended)" | P2 offers Regenerate and Rework; Regenerate is the default when the recipe allows it. |
+| Q2 | Editing prompts in a pack | "This run only, for now (Recommended)" | P3 never writes the pack file; "Save as a copy" is a later slice. |
+| Q3 | "Change pipeline settings" | "No; per-job settings plus recipes (Recommended)" | No phone path writes the desktop's saved defaults. |
+| Q4 | Where recipes live | "Shared (Recommended)" | P5 stores them on the PC (image recipes as Custom profiles), shared with the desktop. |
+| Q5 | Comparing clip variants | "See which is which, blind optional (Recommended)" | P4 opens compare by default, with **Rate blind** as an option. |
+| Q6 | Experimental engines on the phone | "Yes (Recommended)" | P4 offers them behind **Show experimental**, with the warning and LTX-2.5's attestation tick. |
+| Q7 | AI "What next?" looks at the pictures | "Not at first (Recommended)" | P7 sends the settings and the owner's words only. |
+| Q8 | Queue control from the phone | "Any job; ask before cancelling the running one (Recommended)" | P8 acts on any job; cancelling the running job asks first. |
+
+The questions as they were put to the owner:
 
 1. **Editing one picture's prompt.** (a) **Regenerate**: the same recipe and seed with the new prompt, a fresh picture;
    (b) **Rework this picture**: img2img with the new prompt, keeps the composition. *Recommended:* offer both, with
