@@ -5,6 +5,9 @@ Status: **design, 2026-11-28. Nothing built.** This is a design addendum (COA 2,
 section 11. It is not an independent review. Section 9 lists the packages for the orchestrator to fan out. Section 10
 holds five owner decisions, each with a recommendation; until they are answered, the recommended option is the default.
 
+A second owner requirement arrived the same day, through the orchestrator: review a job's stage versions (txt2img and
+ADetailer, or a reprocess and its original) together in compare, keeping one, both or neither (section 3.9, 4.7, 6.3).
+
 It extends [PHONE-FAST](PHONE-FAST_phone_review_speed.md) (continuous triage, Undo, "Keep the rest", "Delete this
 run", sent for rework, then compare), [PHONE-CONTROL](PHONE-CONTROL_phone_control_layer.md) (catalog sections,
 `control_request`, descriptors, tabs and slots), [RG-140](RG-140_phone_actions.md) (prepare, confirm and the revision),
@@ -42,13 +45,15 @@ Facts from the code that shape the design:
 | E9 | Phone rework actions are ADetailer passes (`fix_face`, `fix_hands`, `fix_both`) and img2img (`another_model`, `aspect_ratio`), now with KNOBS settings. **There is no inpainting action**: inpainting needs a mask and lives on the desktop only. | RG-140; PHONE-REWORK-KNOBS |
 | E10 | Continue is `continue_clip` (V1-6), which is not available offline. A Storyboard root is created by the Tk-free `StoryboardSubmissionService`. Harvest cuts a frame window into the Motion Library from a desktop window. | V1 section 5.5; `storyboard_submission_service.py` |
 | E11 | P0a reserves the section names `settings`, `engines`, `packs`, `pack/…`, `recipes`, `learning` and `queue`, and the closed `control` enum. P0b adds the tab bar Review · Create · Queue · Rate · More and the slots `nav.tabs`, `form.tools`, `item.result`, `queue.rows`, `create.cards` and `more.rows`. | P0a and P0b notes |
+| E12 | **Every stage of a job writes its own image into the run folder**, with the job's short id in the name and the stage in `stage_manifest` (for example `…_txt2img_…_923a91a2.png` and `…_txt2img+adetailer_…_923a91a2.png`). **Both are published today as separate, unlinked phone items.** The PC ledger, read-only on 2026-11-28, holds 265 `txt2img` and 264 `txt2img+adetailer` images from November Pipeline runs. So the owner decides each such job twice, and the txt2img decision is counted as evidence for the job. | `executor.py:3629`, `:4758`; `stage_artifact_writer.py`; `review_gateway_sources.py` (no stage filter); PC `ledger.sqlite3` `published` |
 
 ## 1. The decision, invariants and success
 
 **Owner outcome.** Triage stays one swipe per picture or clip. After the swipe, a row of chips lets the owner say
 *why* (after Delete) or *where it goes next* (after Keep). Tapping a chip is optional. Kept work collects in lanes
 (Rework, Clip, Rate, Gallery, and Continue, Storyboard and Harvest for clips), where the owner works through it later and
-can change their mind. Learning reads the reasons.
+can change their mind. Learning reads the reasons. A job's stage versions arrive as one pair to compare, keep one, both
+or neither.
 
 **The design question.** How do reasons and lanes attach to the decisions the PC already records, without:
 
@@ -100,7 +105,7 @@ In Learning, "Hands" shows up as the top delete reason for that model's LoRA at 
   with Done.
 - **After Keep:** lane chips, single choice. With no chip tapped, the item goes to the **default lane** (decision D1).
   A **Why? +** chip opens the optional Keep reasons (great face, composition, style match …), multi-select, as Learning
-  positives (decision D4).
+  positives (a design default; section 11).
 - **Rescue:** when a Delete reason has a rescue mapping (3.4), a highlighted chip **Fix hands instead?** appears at the
   front of the row.
 - **Chips edit the held decision.** While the 8 s Undo hold runs (E4), a chip tap changes the held record in place (same
@@ -290,6 +295,57 @@ when the sitting is submitted.
   Continue is online only (V1-6 C7). Rate these N needs the PC (a sitting is registered on the PC), so it is a `queue`
   step that waits.
 
+### 3.9 Stage pairs: one job's versions reviewed together
+
+The owner's words (2026-11-28): "when a normal generation job creates a txt2img and adetailer, or an img2img job
+(reprocess), I want to see both of them together in the paired view (with the slider or side by side comparison) with
+the options for keeping one, both, or neither. Even for normal batch generation."
+
+- **A group** is either:
+  - the stage outputs of **one job**: txt2img → ADetailer → upscale, img2img → ADetailer, and so on; or
+  - a **reprocess or rework result next to its original** (PHONE-FAST d and k already pair these).
+
+  A group has 2 to 4 members, ordered by stage. The last stage is the **final**; the others are **earlier versions**.
+  A job with one stage output is not a group, so nothing changes for it.
+- **One stream item.** The triage stream shows a group as **one** item. It opens straight in the existing compare view
+  (flip, side by side or slider, PHONE-FAST h), final on the right. With three or four members, a member strip
+  (`txt2img · +ADetailer · +Upscale`) picks which earlier version is on the left.
+- **Decisions on a group:**
+
+  | Gesture or button | Result |
+  |---|---|
+  | Swipe right, or **Keep final** | Keep the final. The earlier versions are **set aside** (decision D4) |
+  | **Keep this** on the left side | Keep that earlier version; the final and the other versions are set aside |
+  | **Keep both** (or Keep all) | Keep every member |
+  | Swipe left, or **Neither** | Delete every member |
+  | ★ | Keep the final as a favourite (or the version shown on the left when it was picked first) |
+
+- **Set aside** means a Delete marked `superseded` (4.7). The file moves to the central archive like any Delete, so it
+  can be restored and no file is rewritten. Learning does not read it as "the owner disliked this" (section 7).
+- **Chips** follow the group decision as usual. Delete reasons go on the members deleted by **Neither**, or on the
+  member that was **not** chosen when a reason is tapped ("ADetailer ruined the face" → `face` on the final). A lane
+  goes on every kept member. Rescue works the same way: after **Neither** + Hands, **Fix hands instead?** keeps the
+  final in Rework.
+- **Undo** takes back the whole group decision (one `decideUndoably` call over every member).
+- **Batches:** a batch of 40 two-stage jobs is 40 group items, not 80 pictures. Swiping right through them keeps each
+  final and sets its txt2img aside. In the run grid a group is one tile with a small `2` badge. Batch select, "Keep the
+  rest" and "Delete this run" act on groups: Keep keeps finals and Delete deletes all members.
+
+```
+┌──────────────────────────────────┐
+│ ‹ Forest walk · 31 left  PC ● 3s │
+│ ┌───────────────┬──────────────┐ │
+│ │   txt2img     │  +ADetailer  │ │  side by side (or slider / flip)
+│ │               │   (final)    │ │
+│ └───────────────┴──────────────┘ │
+│ [txt2img][+ADetailer][+Upscale]  │  member strip (3+ members only)
+│ [Keep this] [Keep both] [Keep final]
+│ [Neither]        [★]             │
+│           [Undo]                 │
+└──────────────────────────────────┘
+  swipe right = Keep final · swipe left = Neither
+```
+
 ## 4. The data model
 
 ### 4.1 The decision record (sync schema, additive)
@@ -408,7 +464,44 @@ A P0a catalog section. The body:
   exist. A failure is reported as the existing `immich_album_refused` on the receipt, which gains an optional `album`
   field. The run album is unaffected.
 
-### 4.7 Compatibility
+### 4.7 Stage groups
+
+**Publisher (PC).**
+- No new publishing is needed. Every stage image is already published (E12), as a 1080 px WebP rendition with the
+  original fetched only on double-tap (PHONE-FAST c). Grouping therefore **lowers** the phone's work: one decision per
+  job instead of one per stage.
+- The group key is the job id embedded in the image (`image_source_job`), not the file name, so files named before
+  NAME-INFO group too. The role and order come from the image's `stage_manifest.stage` and the job's stage list in its
+  NJR snapshot.
+- The manifest gains an optional `stage_group` object, sent only to a gateway that lists `item_stage_group`:
+  `{group: <first 16 hex of SHA-256 of the job id>, order: 1–4, of: 2–4, role: "final" | "earlier", stage_path:
+  "txt2img+adetailer"}`.
+- A reprocess or rework next to its original keeps PHONE-FAST's `parent` link; the gateway treats it as a two-member
+  group.
+- Items published before this are labelled once, through the existing `label_published` pass (as PHONE-FAST g did for
+  sections). Nothing is published again.
+- While a job runs, its earlier stage images wait until the job has finished, so a group is never shown half-made.
+  This is the same rule that holds an image back while it could still be a video frame.
+- **The owner can turn earlier versions off.** A desktop setting, "Phone review: earlier stage versions", with the
+  values **Pair them with the final** (the default, D4) and **Final only**. With Final only, the PC stops publishing
+  earlier versions and withdraws the undecided ones through the existing `item_withdraw` route. A withdrawal is not a
+  decision; the files stay on the PC.
+
+**Gateway.**
+- Groups members in the stream and run lists: one entry per group, carrying the members.
+- A group decision arrives as one decision record **per member**: ordinary item-bound records, superseding and
+  idempotent as today. It adds no new record kind.
+- Retention is per member, as today.
+
+**Decision record.** `$defs.decision` also gains `pair`: `{group, role: "chosen" | "superseded" | "both" | "neither"}`.
+`superseded` is only valid with `delete`; the gateway refuses it on a Keep (422 `invalid_record`).
+
+**PC apply.** A `superseded` Delete is applied as a normal Delete: a `discard` row, then the archive move. The row gains
+`review_pair: {group, role: "superseded", chosen: <digest of the kept member>}`.
+
+**Desktop.** The Review tab writes the same rows through `save_disposition`.
+
+### 4.8 Compatibility
 
 | Peers | Behaviour |
 |---|---|
@@ -416,6 +509,8 @@ A P0a catalog section. The body:
 | New phone and PC, old gateway | No `review_lanes` health feature, so the PC publishes neither section and the phone behaves as above |
 | Old phone, new PC | `tags` are mapped (4.2); untagged keeps go to the default lane |
 | Desktop only | Lanes work on the desktop without a gateway (section 6) |
+| Gateway without `item_stage_group` | The PC sends no `stage_group`, so the stage images stay separate items, as today |
+| Old phone, new gateway with groups | The gateway serves groups only to a phone that asks with `?groups=1`; an old phone gets separate items, as today |
 
 Rollout order stays: gateway, then PC, then phone (the phone ships with the gateway).
 
@@ -549,6 +644,18 @@ owner can see what a rename affects.
 
 These are buttons in the Review tab's lane view, so no other tab has to change before VUX-4.
 
+### 6.3 Stage pairs on the desktop
+
+- A **Group stage versions** toggle sits in the Review tab, on by default and remembered. When it is on, a job's stage
+  images are one tile with a `2` (or `3`) badge, and selecting the tile opens the existing **Compare with Parent**
+  view with both sides (NAME-INFO). A reprocess next to its original uses the same view.
+- **Retain** on a group keeps the final and sets the others aside: the same `superseded` Discard rows as the phone, and
+  the files go to the central archive. **Retain both** keeps every member. **Discard** deletes every member. The
+  member buttons **Retain this** and **Discard this** act on the side shown.
+- Turning the toggle off shows every file as today, with today's per-file Retain and Discard.
+- Nothing is rewritten. A restore from the archive brings a set-aside member back, and the next decision for it is
+  ordinary.
+
 ## 7. Learning (LEARN-JOIN, read-only)
 
 LEARN-JOIN already joins each image's current decision to its NJR and counts reason tags (E2). The addition reads only
@@ -562,10 +669,20 @@ existing rows:
   rate. A Keep into Rework **counts as a keep** in the keep rate; the separate "needed fixing" rate tells them apart.
 - **Clips**: a count table of clip reasons by engine and workflow (from the clip's NJR). It has no significance rule in
   the first slice, because clips are few.
+- **Stage pairs.** A job is one unit:
+  - It is **kept** when any member is kept, and **deleted** only by **Neither**.
+  - A `superseded` Discard is **not** a dislike. LEARN-JOIN, the recommendation engine's soft scores
+    (`_disposition_is_evidence`) and `site_native_review` skip it. This is the one rule change in a Learning reader,
+    and LANES-H makes it with a test per reader.
+  - It is a **stage pick** instead. A new read-only count, **"which version you kept"**, per stage and per ADetailer
+    profile, shows the share of jobs where the owner kept the earlier version over the final ("ADetailer made it
+    worse"), with the same significance rule. That view is the evidence `adetailer_effectiveness` never had from review.
+  - Rows written before this (the owner decided both stage images separately) are left as they are. The view says how
+    many jobs have two separate decisions and counts each such job once, by its final's decision.
 - Reasons read from `review_reasons`, with a fallback to `review_tags` through the 4.2 mapping. Dropped and retired ids
   are shown under their last label.
-- The exclusions are unchanged: nothing writes, and no recommendation, score or proposal reads this. TASTE-SORT may read
-  the same projection later; that is its own design.
+- The exclusions are unchanged apart from the stage-pair skip rule above: nothing writes, and no recommendation, score
+  or proposal reads the new counts. TASTE-SORT may read the same projection later; that is its own design.
 
 ## 8. The fit with PHONE-CONTROL
 
@@ -581,6 +698,7 @@ existing rows:
 | P6 CTL-LEARN | Both add RG-170 result adapters (`learning_rating`, `review_scores`) | Separate adapter modules; the registration file format is unchanged |
 | P5, P7, P8 | none | — |
 | PHONE-FAST d, e | Rework results join compare as today. "Keep the rest" and "Delete this run" become batch shortcuts | LANES-C owns `features/triage` and `features/inbox` edits |
+| PHONE-FAST d, h, k | Stage groups (3.9) reuse the compare view and its modes. A rework or desk reprocess pair gains **Keep both** and **Neither** | LANES-I owns the `features/compare` edits; LANES-C's compare edit is limited to hosting the chip row |
 
 ## 9. Packages
 
@@ -589,28 +707,40 @@ staging (PS-1) before production.
 
 | # | Package | Scope | Files (write scope) | Depends | Test gate | Visible |
 |---|---|---|---|---|---|---|
-| **LANES-A** | **Contract and PC authority** | Schema `$defs` (decision fields, two section bodies, `lane_op`, receipt `album`); gateway accepts the decision fields, section names and `lane_op` (shape only) and the health feature `review_lanes`; `src/review/review_lists.py` (defaults, overlay, validation, tag mapping); PC parser and apply (4.2, the E5 fix); `src/review/review_lanes.py` (index, rebuild, derived state); publishing both sections | Schema; gateway `{contract,store,sync_app,phone_app}.py` (validation only); PC `review_gateway_{protocol,apply,store,sync}.py`, new `src/review/review_{lists,lanes}.py`; `src/app/phone_control/registry.py` (reserve `lane_op`) | P0a merged | PC: list overlay round trip, retired and unknown ids dropped, tag mapping, re-delete appends reasons, a move counts once, rebuild equals the live index; gateway ASGI: shape refusals, `lane` on a delete refused; `tests/system`, `tests/tools`, PR gate | no |
+| **LANES-A** | **Contract and PC authority** | Schema `$defs` (decision fields including `pair`, manifest `stage_group`, two section bodies, `lane_op`, receipt `album`), so no later package edits the schema; gateway accepts the decision fields, section names and `lane_op` (shape only) and the health feature `review_lanes`; `src/review/review_lists.py` (defaults, overlay, validation, tag mapping); PC parser and apply (4.2, the E5 fix); `src/review/review_lanes.py` (index, rebuild, derived state); publishing both sections | Schema; gateway `{contract,store,sync_app,phone_app}.py` (validation only); PC `review_gateway_{protocol,apply,store,sync}.py`, new `src/review/review_{lists,lanes}.py`; `src/app/phone_control/registry.py` (reserve `lane_op`) | P0a merged | PC: list overlay round trip, retired and unknown ids dropped, tag mapping, re-delete appends reasons, a move counts once, rebuild equals the live index; gateway ASGI: shape refusals, `lane` on a delete refused; `tests/system`, `tests/tools`, PR gate | no |
 | **LANES-B** | **Gateway: albums, upload hold, retention pin** | 4.6: add to a Gallery album after upload; defer the upload for `on_leave` lanes; keep lane items' media | gateway `uploader.py`, `immich.py` (no new call), `upload_queue.py`, `store.py` (retention) | LANES-A | `fake_immich`: album found, created and refused; never uploaded twice; hold, then a move uploads; a pinned item is not purged and its clock restarts after leaving | no (shows in Immich, checked in LANES-G) |
 | **LANES-C** | **Phone triage: chips, rescue, batch** | Chip row (3.1, 3.2), rescue (3.4), batch select (3.3), album picker (3.6), Keep reasons; core `amendHeld` and hold restart, slot `review.home`, bus `item:suggest` (one small core PR first) | `static/core/{outbox,slots,catalog}.js` (core PR), `static/features/{triage,inbox,compare}/` | LANES-A, P0b merged | e2e: swipe then chip edits the held record (one record sent); chip after the hold sends a superseding record; Undo drops the chips; rescue gives a Keep in Rework; batch 7 with one Undo; old PC (no section) shows the six tags; PHONE-TIMING numbers no worse | **yes** |
 | **LANES-D** | **Phone Lanes view** | `#/lanes`, `#/lanes/:id`, counts on Review home, Waiting, Started and Finished, Move to…, Mark done, **Fix ▸** via `item:suggest`, **Fix all N** (N prepares, one combined summary, N confirms), offline overlay of unsent moves | new `static/features/lanes/`, a ≤ 10-line listener in `static/features/actions/` | LANES-C | e2e from fixture sections: counts, move with Undo, Fix all shows one summary and sends N confirms, a changed summary is named, offline moves shown as unsent | **yes** |
 | **LANES-E** | **Desktop: lists editor, lane filter, desk lanes** | 5.3 window; Review lane filter, Lane ▾, reasons after Discard; desk-only lane buttons (6.2); `save_disposition` calls `note_decision` | new `src/gui/views/review_lists_window_v2.py`, `review_tab_frame_v2.py` (filter, chips, buttons), `src/review/review_evidence.py` (one call) | LANES-A | Tk tests: the overlay saves atomically and built-ins cannot be deleted; Discard with reasons writes one row and moves to the archive; Retain + lane writes `review_lane`; Open in Storyboard calls the service and writes `done`; the GUI port guards | **yes** |
 | **LANES-F** | **Rate lane and Learning** | `lane_op rate_sitting` handler, which registers a `scores` sitting; RG-170 adapter `review_scores` → `build_review_rating_record`; LEARN-JOIN reason, keep-reason and lane shares plus the clip count table | `src/app/phone_control/lane_ops.py`, `src/video/video_eval_rating_task.py` (adapter), `src/learning/decision_rates.py`, `src/gui/views/keep_rates_window.py` | LANES-A | A sitting is registered with the items and criteria; scores land as review ratings; LEARN-JOIN fixtures give reason shares with "not enough yet"; building writes nothing (`mode=ro`) | **yes** (Learning view; Rate tab) |
-| LANES-G | **Staging check** (owner, short) | 13 checks below, on PS-1 | none | B–F | owner on staging | — |
+| **LANES-H** | **Stage groups: PC, gateway, Learning rule** | 4.7: `stage_group` in the manifest (job id key, stage order); one label pass for items already published; hold earlier stages until the job finishes; the "Final only" setting with withdrawal; gateway groups the stream and run lists for `?groups=1`; `pair` on the decision; `superseded` rows; the Learning readers skip `superseded` (section 7) | PC `review_gateway_{publish,sources}.py`, `src/review/stage_groups.py` (new, pure), `review_gateway_apply.py` (pair metadata); gateway `store.py` (stream grouping), `phone_app.py`; `src/learning/{decision_rates,recommendation_engine}.py`, `src/app/site_native_review.py` (skip rule) | LANES-A (schema `$defs` incl. `pair` and `stage_group`) | A txt2img+ADetailer job gives one group of 2 and a single-stage job none; a pre-NAME-INFO file groups by job id; a running job's earlier image waits; Final only withdraws undecided earlier images only; superseded on a Keep refused; each reader ignores a superseded row (keep rate, soft scores, native review); "which version you kept" fixture | no |
+| **LANES-I** | **Phone stage pairs** | 3.9: a group opens in compare, member strip, Keep this, Keep both, Keep final, Neither, swipe right = Keep final, swipe left = Neither, one Undo per group, group tiles in the run grid, batch acting on groups, chips on the right members | `static/features/{compare,triage,inbox}/` | LANES-H, LANES-C | e2e from fixture groups: swipe right sends Keep final plus a superseded Delete; Keep both sends two Keeps; Neither + Hands puts `hands` on both; one Undo restores the group; 40 groups swiped in a row stay one decision each; an ungrouped gateway shows separate items | **yes** |
+| LANES-G | **Staging check** (owner, short) | 16 checks below, on PS-1 | none | B–F, H, I | owner on staging | — |
 
 **Parallel lanes.**
 
 ```
-P0a ─▶ LANES-A ─▶ { LANES-B ∥ LANES-C ∥ LANES-E ∥ LANES-F } ;  LANES-C ─▶ LANES-D ;  B–F ─▶ LANES-G
+P0a ─▶ LANES-A ─▶ { LANES-B ∥ LANES-C ∥ LANES-E ∥ LANES-F ∥ LANES-H }
+        LANES-C ─▶ LANES-D ;  LANES-C + LANES-H ─▶ LANES-I ;  all ─▶ LANES-G
 (P0b must be merged before LANES-C)
 ```
 
 - B (gateway Python), C (phone core and triage), E (desktop Tk) and F (PC phone_control, Learning) touch disjoint files.
   Their shared file is the schema, and LANES-A writes all the `$defs` up front, so none of them edits it.
 - D waits for C's core PR (`amendHeld`, `review.home`, `item:suggest`).
-- If capacity is short, the value order is C, then A's PC side alone (reasons into Learning), then D, F, E and B.
+- H touches the publisher and three Learning readers; F touches `decision_rates.py` too. H only adds the skip rule and
+  F adds views, so the second to merge rebases. The orchestrator merges them one at a time.
+- LANES-E takes the desktop part of stage pairs (6.3) once LANES-H has merged (it reads `review_pair`). If E lands
+  first, 6.3 becomes a short follow-up in the same files.
+- I waits for H (groups from the gateway) and C (the chip row and batch select it reuses).
+- That is eight build packages, one more than the 4–7 asked for, because stage pairs arrived as a second requirement.
+  H and I can merge into one session if capacity is short; they touch PC, gateway and phone, so I kept them apart.
+- If capacity is short, the value order is C, then H and I (half the decisions on two-stage batches), then A's PC side
+  alone (reasons into Learning), then D, F, E and B.
 
-**Execution class and model.** Standard-high for LANES-A (contract, apply path, persistence projection) and LANES-B
-(Immich side effects, retention). Standard for C to F. Claude Code Opus 5.5 High for A and B, Sonnet 5.5 High for C to F;
+**Execution class and model.** Standard-high for LANES-A (contract, apply path, persistence projection), LANES-B
+(Immich side effects, retention) and LANES-H (publisher, archive moves, a Learning rule). Standard for C to F and I.
+Claude Code Opus 5.5 High for A, B and H, Sonnet 5.5 High for C to F and I;
 Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
 
 **Stop conditions (each package).** Stop if:
@@ -638,6 +768,10 @@ Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
 11. Rename a reason on the desktop: the phone shows the new label within a minute; old rows keep the id.
 12. PC sync stopped: chips and moves still work, and apply once the PC is back.
 13. Swipe speed: PHONE-TIMING decision intervals are no worse than before LANES-C.
+14. A txt2img + ADetailer batch of 10 shows 10 pair items. Swipe right keeps the 10 finals, and the 10 txt2img images
+    are in the archive.
+15. On one pair, Keep both: both are in Immich. On another, Keep this (txt2img): the final is in the archive.
+16. On the desktop, Group stage versions shows the same pairs, and Retain sets the earlier version aside.
 
 ## 10. Owner decisions (at most five)
 
@@ -646,7 +780,7 @@ Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
 | D1 | **Default lane for a Keep with no chip** | (a) **Gallery**: as today, uploaded to the run album and nothing more to do; (b) **Inbox ("Later")**: every untagged keep waits for a destination | **(a) Gallery.** With decisions at 25%, (b) turns every keep into a backlog. "Later" stays one tap away. |
 | D2 | **Immich upload for keeps in Rework** | (a) **Hold until it leaves Rework** (or is marked done); (b) upload at once, as every Keep does today | **(a).** A picture kept only to fix its hands should not land in the gallery first. Other lanes upload at once. The flag is per lane and editable on the desktop. |
 | D3 | **What the rescue chip does** | (a) **Park it**: keep it in Rework with the fix preselected, nothing queued; **Fix all** later; (b) open the Fix sheet at once (prepare → confirm) | **(a).** One tap and the stream keeps moving, which is what made triage fast. (b) is one tap away in the lane. |
-| D4 | **Keep reasons (positives)** | (a) **Behind a "Why? +" chip** on the Keep row; (b) always shown beside the lanes; (c) none | **(a).** The Keep row stays short; Learning gets positives when the owner wants to give them. |
+| D4 | **A job's stage versions (txt2img and ADetailer, and so on)** | (a) **One paired item, on by default**: swipe right keeps the final and sets the earlier versions aside in the archive; (b) paired, but swipe right keeps the final and leaves the earlier versions undecided; (c) **Final only**: earlier versions never reach the phone | **(a).** They are already published as separate pictures (E12), so pairing halves the decisions on a two-stage batch. Set-aside files can be restored, and Learning does not count them as dislikes. (b) leaves a pile of undecided images. (c) stays available as a desktop setting. |
 | D5 | **When a lane item counts as done** | (a) **Automatically**, when its result is decided, the album upload is confirmed or the sitting is submitted, plus **Mark done**; (b) only by Mark done | **(a).** Lanes empty themselves as work finishes, and Finished keeps a 7-day trail. |
 
 ## 11. Self-critique (one model; not an independent review)
@@ -670,6 +804,15 @@ Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
   can compute one combined summary on the PC, still admitting N item-bound jobs. Measure it first.
 - **No inpainting on the phone.** The owner named inpainting as a rework workflow. It needs a mask, so it stays on the
   desk (`action: desk`). A phone mask tool is a separate design.
+- **Keep reasons behind "Why? +" is a design default, not an owner decision.** The five-decision limit left it out when
+  stage pairs arrived. It is one line in the lists to change (always show, or hide).
+- **Stage pairs assume the earlier stage images exist.** They do for Pipeline runs today (E12). If a later setting
+  stops saving intermediates, a job simply has no group. Setting aside an earlier version **archives** it. That costs
+  disk in `_archive/` until KEEP-SPACE clears it, the same as any Delete. An owner who never wants them can choose
+  Final only.
+- **The skip rule changes three Learning readers.** It is small and tested, but it is the only place REVIEW-LANES
+  changes what Learning counts. Without it, every "keep the final" would add a false dislike of the job's own settings,
+  which already happens today when the owner deletes the txt2img copy.
 - **The chip row covers the next item's lower edge.** It sits over the bottom 30% while visible. If the owner finds
   that it hides hands at the bottom of portrait images, the row can be made more compact (one line, scrolling) in
   LANES-C without a contract change.
