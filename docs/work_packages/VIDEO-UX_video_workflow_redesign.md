@@ -1,7 +1,7 @@
 # VIDEO-UX: a simpler Video Workflow tab and a Motion Library tab
 
-Status: **design only** (2026-11-28). No source, schema or test changes. The packages in section 7 start only after
-the owner answers the decisions in section 8, or accepts their recommendations.
+Status: **design only** (2026-11-28). No source, schema or test changes. The owner decided D1-D8 on 2026-11-28
+(section 8). Packages are in section 7, including the VUX-9 two-shot plan (7.1) and VUX-10 auto-fit (7.2).
 
 Owner request (2026-11-28), in the owner's own words:
 
@@ -62,7 +62,8 @@ what happens when a driver is shorter than the clip. The Motion Library also nee
 **Invariants (unchanged by every package).** The GUI builds intents only:
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr`. There is no new queue,
 runner, compiler or history store. Admission, replay and the NJR schema stay as they are, except where a package
-states an additive change (only VUX-6, section 6). The task ids `animate`, `follow_clip`, `between_images`,
+states an additive change: VUX-6 (the preparation record), VUX-9b/9c (sequence segments and admission) and VUX-10
+(alignment provenance). The task ids `animate`, `follow_clip`, `between_images`,
 `continue_clip`, `sequence` and `batch` stay, so saved form state, handoffs, re-runs and tests keep working. Persisted
 tab ids are not renumbered or deleted (audit rule, `2026-10-22_gui_ux_audit_and_tranche.md:20`). A new tab may be added.
 
@@ -107,7 +108,8 @@ in three places (the header entry, the summary line "Source: <name> | …" and t
 says "this is what will run", and none shows the cropped copy, which appears only in the readiness panel. There is no
 end-image preview.
 
-**Where the source goes wrong today** (each verified in code):
+**Where the source goes wrong today** (each verified in code). The owner said "Yes, fix now" for the first, second
+and sixth items; the orchestrator is fixing them in a separate bug-fix PR (section 7):
 
 - **Multi-shot sequence:** the header Queue (styled primary) has no sequence branch. It queues **one clip from the start
   image** and ignores the shots. The real "Queue Sequence" button is styled secondary.
@@ -430,10 +432,11 @@ always-visible case.
 | **Loop the driver** | Plays the movement again from its start. A walk or dance that repeats looks natural; anything else jumps at the join. | Animate-2 | **New** | medium: modulo offsets in the frame plan, and rendering through the per-frame PNG path that alignment already uses (FFmpeg `select` cannot replay a frame) |
 | **Play it back and forth** | Forward, then reversed, so there is no jump. The direction of travel reverses. | Animate-2 | **New** | same as Loop (reflected offsets) |
 | **Hold still, then start the driver at t** | The person holds the driver's first pose until *t*, then moves. | Animate-2 | **New** | same as Loop (leading repeated offsets) |
-| **Prompt-only before or after** ("driver starts at t", the prompt moves the person outside the driver) | Two joined shots: a prompt-only shot and a driven shot. | A14B or TI2V-5B segment + Animate-2 segment | **Not possible today**: the engine pins frame offset 0, has no per-frame driver mute, and sequences refuse drivers | **large**; see section 6, decision D5 |
+| **Prompt-only before or after** ("driver starts at t", the prompt moves the person outside the driver) | Two joined shots: a prompt-only shot and a driven shot. | TI2V-5B 480p or Animate-2 prompt mode (+ A14B with a frame-rate join) + an Animate-2 segment | **Not possible today**: the engine pins frame offset 0, has no per-frame driver mute, and sequences refuse drivers | **large**; planned as VUX-9a-f (section 7.1), decided D5 |
 
 - **The 3.4 s limit is shown**, not hidden. In this mode the length chips stop at "max 3.4 s". Asking for longer shows:
-  "A driven clip can be at most 3.4 s. For longer, use Continue a clip (prompt-only) after it, or Multi-shot."
+  "A driven clip can be at most 3.4 s. For longer, use Continue a clip (prompt-only) after it, or Multi-shot." Once
+  VUX-9 passes its GPU stage, longer driven clips become two or more driven shots (section 7.1).
 - The Advanced fold keeps the start time within the driver's own video, today's Prepare Motion Source window (Start,
   End), and **Motion timing** ("Real speed (recommended)" / "Frame for frame"), today's "Convert to the workflow's frame
   rate".
@@ -482,7 +485,8 @@ always-visible case.
   exact render follows when the drag ends.
 - **The person's outline.** The dashed outline of the person in your picture comes from the optional subject box. In the
   first version the operator draws it with one drag (today's "Subject bounds", as a gesture instead of numbers). An
-  automatic outline and **Fit to my subject** come from DWPose keypoints, the deferred V1-4/V1-5 work (D6).
+  automatic outline and **Fit to my subject** come from DWPose keypoints in VUX-10 (section 7.2; decided D6, "Auto-fit
+  too").
 - **Warnings in plain words**, from the existing compatibility check: "The left hand leaves the picture at 1.2 s",
   "The driver's person is much smaller than yours". Advisory only.
 - **Plain numbers** are percentages; the conversion to pixels happens in the pure mapping. The point pairs, the subject
@@ -770,16 +774,26 @@ record grows by one optional field.
 | Prompt-only before or after | a **two-segment job** across engines: a prompt-only segment (A14B or TI2V-5B, 16 or 24 fps) and an Animate-2 driven segment (24 fps), joined with exact-frame carry. It needs: sequence admission accepting a driver on a segment; a frame-rate join between segment engines (RIFE or resample); the driven segment's source being the previous segment's last frame (or the reverse, with the driven segment first); continuity checks; resume rules. | **large**: 2-3 sessions and a GPU campaign. Identity drift at the join is the main risk. | yes: a small campaign before it is offered |
 | Driven clips longer than 3.4 s | the same multi-segment machinery (driven segment, then driven segment) | **large** (shares the work above) | yes |
 
-**Recommendation (D5):** build the first two rows now (VUX-6). Offer "Hold still, then start the driver at t" as the
-cheap answer to "set a specific time for the driving video to kick in". Keep **Prompt-only before or after** visible
-in the card but disabled, with "Coming later: needs two-shot driven clips", until a separate package (VUX-9) is
-approved and has passed its GPU check.
+**Decided (D5, 2026-11-28): "Plan VUX-9 now too".** VUX-6 builds the first two rows ("Hold still, then start the driver
+at t" is the cheap answer to "set a specific time for the driving video to kick in"). Prompt-only before or after, and
+driven clips longer than 3.4 s, are planned now as VUX-9a-f (section 7.1). Their CPU parts can start at once. The
+card's **Prompt-only before or after** stays disabled ("Coming later: needs two-shot driven clips") until the GPU
+campaign (VUX-9e) passes.
 
 ## 7. Work packages
 
-All are Standard class unless marked. Model for each: Claude Code Opus 5.5 High (VUX-2, VUX-5, VUX-9) or Sonnet 5.5
-High (the rest); Codex GPT-6.1 Sol High. Every GUI package follows the Tk test rules (no `askyesno` in tests; idle
-settles per `tk-mapped-state` guidance), and none starts the app for its tests.
+All are Standard class unless marked. Model for each: Claude Code Opus 5.5 High (VUX-2, VUX-5, VUX-9b, VUX-9d) or
+Sonnet 5.5 High (the rest); Codex GPT-6.1 Sol High. Every GUI package follows the Tk test rules (no `askyesno` in
+tests; idle settles per `tk-mapped-state` guidance), and none starts the app for its tests.
+
+**The three traps are being fixed separately.** The owner said "Yes, fix now" (2026-11-28) for these three:
+
+- Multi-shot's primary Queue queues one clip;
+- Continue ignores a typed source;
+- the multi-image hand-off drops the driver.
+
+The orchestrator is fixing them in a separate small bug-fix PR, outside these packages. VUX-2 and VUX-3 keep that
+PR's regression tests passing and do not re-fix them.
 
 The common gate for every package:
 
@@ -790,55 +804,268 @@ The common gate for every package:
 - `tests/system`, `tests/tools` (the code map and census)
 - the PR gate in an isolated worktree
 - `python tools/generate_code_map.py --check` when `src/` modules change
+- for VUX-9 packages, also `tests/video` sequence tests (`-k sequence or storyboard`) and the controller sequence tests
 
 | # | Package | Outcome | Files | Depends on | Package-specific tests | Parallel? |
 |---|---|---|---|---|---|---|
-| **VUX-1** | **Make modes contract** (Tk-free) | `src/video/make_modes.py`: modes, labels, phone tokens, `cards_for(task_id, record)`, `length_options(record)`, the descriptor key list. It reads `workflow_tasks` and `frames_for_duration`; no GUI change. | `src/video/make_modes.py`, `tests/video/test_make_modes.py` | — | the table in 4.3 as a test over the real catalog records; every catalog engine maps to a mode; phone tokens stable | **yes**: with VUX-6, and with PHONE-CONTROL P0a/P4 (P4 imports it) |
-| **VUX-2** | **Make bar, cards and one Queue** (Opus) | The task row becomes the segmented Make bar. A card container shows or hides cards from `cards_for`. The 4 Queue buttons become one Queue on a sticky Run summary that routes by mode to today's calls (4.9). Dead controls leave the form (Keyframes and conditioning, Motion profile, Use native SVD instead, Output Route; D7). Negative is gated. One seconds Length. Runtime readiness becomes a chip. **It extracts the cards out of `video_workflow_tab_frame_v2.py`** into `video_workflow_cards_v2.py`, so later packages edit their own card modules. | `video_workflow_tab_frame_v2.py`, `video_workflow_sections_v2.py`, `video_workflow_task_panel_v2.py`, `video_workflow_layout_v2.py`, new `video_workflow_cards_v2.py`, `video_workflow_run_summary_v2.py` | VUX-1 | per mode: the visible cards equal `cards_for`; one Queue calls the same handler as before for each mode (recording controller); the Multi-shot trap is gone; saved state with each old task id restores | no (owns the tab frame) |
-| **VUX-3** | **Source card** | One Source card. Every way in writes it (#1-16 in 2.1). "This image will run" badge from the Queue precedence; Show crop; Several images switch (replaces Many images and the batch strip); start → end pair with Swap and an end preview; continue frame; Preview plan no longer enters batch mode. The listed bugs fixed (stale bundle, frozen-plan flag, end image carry-over, multi-image handoff dropping the driver). | `video_workflow_cards_v2.py` (Source card), `video_workflow_media_pane_v2.py` (removed or reduced), `video_workflow_batch_panel_v2.py`, `video_workflow_continue_v2.py`, `src/gui/controllers/video_workspace_handoff.py` | VUX-2 | each of the 16 entry points lands in the card and the badge matches what `_on_submit` / batch / continue would send; regression tests for each listed bug; `test_video_workflow_batch_ui.py` | after VUX-2; **parallel with VUX-4 and VUX-5** (different modules) |
-| **VUX-4** | **Motion Library tab** | A new Motion-group tab hosting the library panel, regrouped as in 4.12 (grid, chips, More filters, a slim detail pane, Use in Video). Harvest, Convert and Batch open from it. The inline library and its toggle leave the Video tab. "Use in Video" switches tabs and fills the Driving video field through today's handoff. `MOTION_LIBRARY.md` §1.6 corrected. | new `src/gui/views/motion_library_tab_v2.py`, `video_workflow_motion_library_panel_v2.py`, `main_window_v2.py` (tab registration), `video_workflow_tab_frame_v2.py` (delete the inline rows only), `video_workflow_harvest_host.py` | VUX-2 | `test_pr_vid_motion_lib_353_panel.py`, `test_pr_vid_motion_400_handoffs.py`, `test_pr_vid_motion_400_workspace.py`; a new tab test (Use in Video binds the asset; tab id persisted, no renumbering) | after VUX-2; parallel with VUX-3 and VUX-5 (it touches the tab frame only to delete lines; rebase on whichever lands first) |
-| **VUX-5** | **Line up the movement** (Opus) | The inline alignment card (4.6). A canvas with the source and the driver's first frame; drag, corner resize, Centre, Mirror, Crop driver, Reset; see-through slider; Play the check frames; plain-percent numbers; debounced auto-prepare; warnings in words. The pure gesture mapping lives in `src/video/alignment_gestures.py` (box ↔ scale/shift, crop ↔ scale/shift, % ↔ px). The dialog stays as "More alignment tools…". | new `src/video/alignment_gestures.py`, new `src/gui/views/video_workflow_align_card_v2.py`, `video_workflow_alignment_host.py`, `src/gui/views/motion_alignment_dialog.py` (opened from the card) | VUX-2 | gesture mapping: round-trips, bounds refused not clamped, a mirrored box, crop = scale+shift; the card writes the same alignment record the dialog would for the same transform (`test_pr_vid_motion_420_alignment.py`, `..._alignment_ui.py`) | after VUX-2; **parallel with VUX-3 and VUX-4** |
-| **VUX-6** | **Driver length modes** (Tk-free pipeline) | `length_mode` in the driver plan and preparation: `fit_driver` (today), `hold`, `slow` (≥ 50%), `loop`, `ping_pong`, `lead_in` (start at t). Non-monotonic modes render through the per-frame writer. One optional record field, additive. Admission unchanged. Then a short GPU spot check, owner authorized (D8). | `src/video/motion_source_plan.py`, `src/video/motion_source_preparation.py`, `src/video/motion_alignment_preparation.py` (shared writer), `src/video/driver_intent.py`, `src/video/motion_intent.py`, tests | — | frame-index plans per mode (golden lists); a prepared clip's decoded frame hashes equal the plan; the old records verify unchanged; the aligned path combined with each mode; `test_v1_driver_intent.py`, `test_v1_motion_intent.py`, `test_video_workflow_motion_prep_ui.py` | **yes**: from the start (no GUI files) |
+| **VUX-1** | **Make modes contract** (Tk-free) | `src/video/make_modes.py`: modes, labels, phone tokens, `cards_for(task_id, record)`, `length_options(record)`, the descriptor key list. It reads `workflow_tasks` and `frames_for_duration`; no GUI change. | `src/video/make_modes.py`, `tests/video/test_make_modes.py` | — | the table in 4.3 as a test over the real catalog records; every catalog engine maps to a mode; phone tokens stable | **yes**: with VUX-6, VUX-9a, and PHONE-CONTROL P0a/P4 (P4 imports it) |
+| **VUX-2** | **Make bar, cards and one Queue** (Opus) | The task row becomes the segmented Make bar (five options, D2). A card container shows or hides cards from `cards_for`. The 4 Queue buttons become one Queue on a sticky Run summary that routes by mode to today's calls (4.9). The unused controls are removed from the form (Keyframes and conditioning, Motion profile, Use native SVD instead, Output Route, raw Effective settings; D7). Negative is gated. One seconds Length. Runtime readiness becomes a chip. **It extracts the cards out of `video_workflow_tab_frame_v2.py`** into `video_workflow_cards_v2.py`, so later packages edit their own card modules. | `video_workflow_tab_frame_v2.py`, `video_workflow_sections_v2.py`, `video_workflow_task_panel_v2.py`, `video_workflow_layout_v2.py`, new `video_workflow_cards_v2.py`, `video_workflow_run_summary_v2.py` | VUX-1; the traps bug-fix PR merged first | per mode: the visible cards equal `cards_for`; one Queue calls the same handler as before for each mode (recording controller); the bug-fix PR's Multi-shot test still passes; saved state with each old task id (including `batch`) restores | no (owns the tab frame) |
+| **VUX-3** | **Source card** | One Source card. Every way in writes it (#1-16 in 2.1). "This image will run" badge from the Queue precedence; Show crop; the **Several images** switch (D2; replaces Many images and the batch strip); start → end pair with Swap and an end preview; continue frame; Preview plan no longer enters batch mode. Fixes the stale bundle summary, the frozen-plan flag and the end image carried over between modes. The three traps are not re-fixed here. | `video_workflow_cards_v2.py` (Source card), `video_workflow_media_pane_v2.py` (removed or reduced), `video_workflow_batch_panel_v2.py`, `video_workflow_continue_v2.py`, `src/gui/controllers/video_workspace_handoff.py` | VUX-2 | each of the 16 entry points lands in the card and the badge matches what `_on_submit` / batch / continue would send; a regression test for each bug fixed here; the bug-fix PR's tests still pass; `test_video_workflow_batch_ui.py` | after VUX-2; **parallel with VUX-4 and VUX-5** (different modules) |
+| **VUX-4** | **Motion Library tab** (D3) | A new Motion-group tab hosting the library panel, regrouped as in 4.12 (grid, chips, More filters, a slim detail pane, Use in Video). Harvest, Convert and Batch open from it. The inline library and its toggle leave the Video tab. "Use in Video" switches tabs and fills the Driving video field through today's handoff. `MOTION_LIBRARY.md` §1.6 corrected. | new `src/gui/views/motion_library_tab_v2.py`, `video_workflow_motion_library_panel_v2.py`, `main_window_v2.py` (tab registration), `video_workflow_tab_frame_v2.py` (delete the inline rows only), `video_workflow_harvest_host.py` | VUX-2 | `test_pr_vid_motion_lib_353_panel.py`, `test_pr_vid_motion_400_handoffs.py`, `test_pr_vid_motion_400_workspace.py`; a new tab test (Use in Video binds the asset; tab id persisted, no renumbering) | after VUX-2; parallel with VUX-3 and VUX-5 (it touches the tab frame only to delete lines; rebase on whichever lands first) |
+| **VUX-5** | **Line up the movement** (Opus) | The inline alignment card (4.6). A canvas with the source and the driver's first frame; drag, corner resize, Centre, Mirror, Crop driver, Reset; see-through slider; Play the check frames; plain-percent numbers; debounced auto-prepare; warnings in words. The pure gesture mapping lives in `src/video/alignment_gestures.py` (box ↔ scale/shift, crop ↔ scale/shift, % ↔ px). The dialog stays as "More alignment tools…". It leaves a hook for VUX-10 (an outline source and a "Fit to my subject" slot). | new `src/video/alignment_gestures.py`, new `src/gui/views/video_workflow_align_card_v2.py`, `video_workflow_alignment_host.py`, `src/gui/views/motion_alignment_dialog.py` (opened from the card) | VUX-2 | gesture mapping: round-trips, bounds refused not clamped, a mirrored box, crop = scale+shift; the card writes the same alignment record the dialog would for the same transform (`test_pr_vid_motion_420_alignment.py`, `..._alignment_ui.py`) | after VUX-2; **parallel with VUX-3 and VUX-4** |
+| **VUX-6** | **Driver length modes** (Tk-free pipeline) | `length_mode` in the driver plan and preparation: `fit_driver` (today, and the default, D4), `hold`, `slow` (≥ 50%), `loop`, `ping_pong`, `lead_in` (start at t). Non-monotonic modes render through the per-frame writer. One optional record field, additive. Admission unchanged. Then the D8 GPU spot check, when ready. | `src/video/motion_source_plan.py`, `src/video/motion_source_preparation.py`, `src/video/motion_alignment_preparation.py` (shared writer), `src/video/driver_intent.py`, `src/video/motion_intent.py`, tests | — | frame-index plans per mode (golden lists); a prepared clip's decoded frame hashes equal the plan; the old records verify unchanged; the aligned path combined with each mode; `test_v1_driver_intent.py`, `test_v1_motion_intent.py`, `test_video_workflow_motion_prep_ui.py` | **yes**: from the start (no GUI files; not the sequence files VUX-9b edits) |
 | **VUX-7** | **Driving video card** | The card in 4.5: library picker over the index, pre-filtered by the Movement chip's `library_tags`; Use a file; an inline preview; "When the driver runs out" choices with the timeline drawn from the VUX-6 plan; the 3.4 s limit message; the Advanced window and Motion timing. The old Prepare Motion Source panel folds into it. | new `src/gui/views/video_workflow_driver_card_v2.py`, `video_workflow_driver_host_v2.py`, `video_workflow_motion_prep_panel_v2.py` | VUX-2, VUX-4 (picker reads the same index), VUX-6 | each choice produces the VUX-6 plan the timeline shows; Pick from Library binds the asset exactly like Use in Video; tags filter | after VUX-4 and VUX-6 |
-| **VUX-8** | **Words, summary and outputs** | The copy table in 4.14 across the tab; the Movement chips with one Reset; Motion words fills Animate's Motion Prompt; plain names and hints for the engine controls; **Why?**; the Finish fold; the Try variants card (D1); Recent outputs with Play + More ▾; the Show experimental tooltip fixed; the overlapping cell fixed. | `video_workflow_motion_intent_v2.py`, `video_workflow_sections_v2.py` (what is left), `video_workflow_finish_panel_v2.py`, `video_workflow_experiment_panel_v2.py`, `video_workflow_recent_outputs_panel_v2.py`, `src/gui/help_text/stage_setting_help_v2.py`, `video_workflow_run_summary_v2.py` | VUX-2; best after VUX-3 | `test_v1_prompt_motion_panel.py`, `test_video_workflow_experiment_ui.py`; the summary string for each mode (4.9) as a test | after VUX-2; parallel with VUX-5 and VUX-6; not with VUX-3 (both touch the cards module) |
-| **VUX-9** | **Prompt-only before/after a driven shot** (Architectural, conditional) | A two-segment job: prompt-only, then driven (or the reverse), with exact-frame carry and a frame-rate join. Sequence admission accepts a driver segment. The same work enables driven clips longer than 3.4 s. | `src/video/sequence_admission.py`, sequence execution, `src/video/workflow_catalog_wan_animate2.py` (segment use), the driving video card option | VUX-6, VUX-7; owner GO on D5 | sequence admission tests; frame-carry tests; then a GPU campaign under the owner's authorization | no |
+| **VUX-8** | **Words, summary and outputs** | The copy table in 4.14 across the tab; the Movement chips with one Reset; Motion words fills Animate's Motion Prompt; plain names and hints for the engine controls; **Why?**; the Finish fold; the **Try variants** card (D1; "Compare one control" leaves Evaluate's Create side, the eval kit stays); Recent outputs with Play + More ▾; the Show experimental tooltip fixed; the overlapping cell fixed. | `video_workflow_motion_intent_v2.py`, `video_workflow_sections_v2.py` (what is left), `video_workflow_finish_panel_v2.py`, `video_workflow_experiment_panel_v2.py`, `video_workflow_recent_outputs_panel_v2.py`, `src/gui/help_text/stage_setting_help_v2.py`, `video_workflow_run_summary_v2.py` | VUX-2; best after VUX-3 | `test_v1_prompt_motion_panel.py`, `test_video_workflow_experiment_ui.py`; the summary string for each mode (4.9) as a test | after VUX-2; parallel with VUX-5, VUX-6, VUX-9a-d; not with VUX-3 (both touch the cards module) |
+| **VUX-9a-f** | **Two-shot driven clips** (section 7.1) | Prompt-only before or after a driven shot, and driven clips longer than 3.4 s. One sequence job, joined with the existing exact-frame carry. | see 7.1 | see 7.1 | see 7.1 | 9a from now; see 7.3 |
+| **VUX-10** | **Auto-fit: "Fit to my subject"** (section 7.2; D6) | Detects the person in your picture and in the driver's first used frame, fits size and position with the existing least-squares fit, draws your person's outline, and suggests (never applies) mirroring. | see 7.2 | VUX-5 | see 7.2 | after VUX-5; parallel with VUX-6, VUX-7, VUX-8, VUX-9 |
 
-**Order by value:** VUX-1 → VUX-2 → (VUX-3, VUX-4, VUX-5 in parallel; VUX-6 in parallel from the start) → VUX-7 →
-VUX-8 → owner try-out in the live app → VUX-9 only on GO.
+### 7.1 VUX-9: two-shot driven clips, the plan
+
+**What the owner gets.** In Follow a driving video:
+
+- **Prompt-only before or after the driver.** For example: "she stands at the window, then dances" (a prompt shot, then
+  a driven shot), or "she dances, then turns and walks away" (a driven shot, then a prompt shot). It is one queued
+  job and one clip.
+- **Driven clips longer than 3.4 s.** The driver is split into windows of up to 81 frames, one driven shot per window,
+  joined end to end.
+
+**How two shots join (existing machinery).** A two-shot clip is a **multi-segment sequence**, one NJR and one runner
+call (`freeze_sequence_plan` → `SequencePlan` in `stage_config["sequence_metadata"]` → `run_sequence_stage`). It is not
+a Storyboard take: takes inherit their parent's engine, and driving-video clips are refused as takes ("{name} follows a
+driving video, which a storyboard take cannot supply", `storyboard_root.py:327-328`).
+
+- Segment *N* starts from segment *N-1*'s exact last frame (`_input_for`, `video_sequence_executor.py:445-489`).
+  - A frames-out prompt engine (TI2V-5B 1.3.0, A14B) hands over a native PNG.
+  - Animate-2 ends in `SaveVideo`, so its frame is the **decoded** basis. That is lossy, and it is refused unless the
+    frame count matches (`sequence_frames.py:219-358`).
+- The carried anchor's first generated frame is dropped (`overlap_frames` 1).
+- Assembly:
+  1. joins the segments with hard cuts at one fps and one size (`sequence_assembly.py`);
+  2. applies optional colour matching;
+  3. optionally runs RIFE over the whole cut.
+- There is one warm-runtime release at the end. Switching engine between segments relaunches ComfyUI, because the
+  warm-hold claim is keyed on the workflow (`comfy_workflow_backend.py:642-650`). Resume and the ledger work as today.
+
+**The seam depends on the order.**
+
+| Order | Second shot's start | Seam |
+|---|---|---|
+| **Driven, then prompt** | The prompt shot is image-to-video, so its first frame **is** the carried frame. | Pinned. Recommended first. |
+| **Prompt, then driven** | Animate-2's only image input is `source_image`, fed to both `reference_image` and CLIP-vision (`workflow_catalog_wan_animate2.py:243-244, 278-282`). The carried frame sets the appearance, but nothing forces the first generated frame to match it. The overlap-1 assumption is unproven for Animate-2. | **Not pinned**: a visible jump is possible. The fixes are VUX-9d (`continue_motion`) and the optional seam blend (VUX-9c). |
+| **Driven, then driven** (long clips) | Same as prompt-then-driven, and each segment's reference becomes the previous last frame, so identity can drift. | VUX-9d is the real fix. |
+
+**Engines and why.** Sequences require one fps and one size today, and every segment must share segment 0's
+`source_preparation` (`sequence_admission.py:172-180`).
+
+| Prompt-shot engine | fps / size | Joins Animate-2 (24 fps, 480x832 / 832x480) | Cost |
+|---|---|---|---|
+| **TI2V-5B 480p 1.3.0** (approved, frames-out) | 24 fps; its `source_preparation` equals Animate-2's | **Directly**: same rate, same size | lowest; the v1 pairing |
+| **Animate-2 prompt mode** (`wan_animate2_prompt_i2v_v1`, experimental, retired from the picker; "motion is subtle") | 24 fps, same size, **same runtime** (no relaunch) | Directly | lowest; a campaign arm |
+| **A14B 4-step 1.0.0** (approved, 480x832 / 832x480) | **16 fps** | Needs the frame-rate join (VUX-9c) | medium |
+| A14B CK full picture 1.1.0 (the default) | 16 fps, VID-FRAME sizes (`aspect_targets`) | Needs the join **and** a size match; Animate-2 has no full-picture sizes | not in v1 |
+
+So two-shot clips run at 480x832 or 832x480 in v1, not at the full-picture sizes. The card says so.
+
+**Pipeline changes, per package:**
+
+| Package | What changes | Files | Depends on | Tests | Effort | Can start |
+|---|---|---|---|---|---|---|
+| **VUX-9a Two-shot planner** (Tk-free, CPU) | `src/video/two_shot_plan.py`, pure. It turns (driver frames after preparation at 24 fps, total seconds, order, "driver starts at", prompt engine) into segments: workflow id and version, legal frame count per engine (4n+1), each driven segment's driver window, overlap and total frames. A long driver is split into windows of ≤ 81 frames; with overlap 1, window *k* starts at driver frame 80·*k*, so the first kept frame of each segment is the next unused driver frame. It also gives the timeline text and the refusals (too long, mixed sizes, an engine that cannot pair). | new `src/video/two_shot_plan.py`, `tests/video/test_two_shot_plan.py` | — | golden plans: prompt-then-driven, driven-then-prompt, a 6.7 s driver split in two, a 10 s total, the start-at-t offset, refusals | small to medium; 1 session | **now** |
+| **VUX-9b Driven segments in sequences** (Architectural, Opus; **changes sequence admission**, as stated here) | **Schema:** `SegmentSpec` / `SEGMENT_INTENT_KEYS` / `_validate_segment` gain an optional `driver` block `{pose_path, pose_sha256, window_start, window_end, prepared_motion_source, controls}`. It is omitted when absent, so existing plans and their digests are unchanged. **Admission:** `SUPPORTED_REQUIRED_INPUTS` accepts `pose_video` (and the Animate-2 required controls) for a segment that has a driver block; the `operator_controls` refusal is lifted for those segments; the `source_preparation` equality becomes "same target dimensions"; fps equality stays (9c relaxes it). `storyboard_readiness.unsupported_controls` stays for the Storyboard editor. **Execution:** `segment_overrides` carries `pose_video_path` / `_sha256`, `prepared_motion_source` and `operator_controls` per segment; the builder freezes one prepared driver per segment (`freeze_shared_inputs` per segment); `_begin` and `resume_problems` re-verify each segment's driver like `verify_provided_anchors`; a workflow switch releases and relaunches (exists; tested). **Build:** a Tk-free facade builds the two-shot NJR from a 9a plan through `build_sequence_njr`; the GUI and phone call it. | `src/video/sequence_plan.py`, `src/video/sequence_admission.py`, `src/video/sequence_job_build.py`, `src/pipeline/video_sequence_executor.py`, `src/video/sequence_resume.py`, `src/video/video_workflow_njr_builder.py`, new `src/controller/two_shot_clip.py` | 9a (plan shape) | admission accepts and refuses per segment; old plan digests unchanged; per-segment driver frozen and re-verified on resume; a fake-backend run of prompt→driven and driven→prompt with the decoded carry basis; release on workflow switch; `tests/system` census | large; 1-2 sessions | after 9a (or together, with 9a's dataclass agreed first) |
+| **VUX-9c Frame-rate join and seam blend** (CPU) | **Per-segment fps** in the plan (the plan rate stays the output rate). Assembly converts a 16 fps segment to 24 fps: RIFE ×4 (64 fps; RIFE does only ×2 and ×4 today), then time-exact nearest-frame sampling to 24 fps. Since an A14B length is 4n+1, its last frame falls at 4n/16 s = 6n/24 s, exactly on the 24 fps grid, so the hand-off frame is kept exactly. Without RIFE it falls back to nearest-frame resampling, with a judder warning. Admission allows mixed fps only with this declared conversion. **Seam blend:** an optional crossfade of N frames (default 0, so hard cuts as today) for the prompt-then-driven seam. | `src/video/sequence_assembly.py`, `src/video/video_interpolation.py`, `src/video/sequence_plan.py` (fps field), `src/video/sequence_admission.py` | 9b | synthetic frame fixtures: 81 frames at 16 fps → 121 at 24 fps, last frame identical; frame totals re-checked; the blend leaves the frame count unchanged; refusals without a declared conversion | medium; 1 session | after 9b; parallel with 9d |
+| **VUX-9d `continue_motion` for continuity** (spike, then a graph version) | **Spike (CPU, read-only):** read the pinned `WanAnimate2ToVideo` source in the managed ComfyUI 0.38.0. It should establish how `continue_motion` ("Previous motion sequence, for clip extension", last frame used; PR-VID-192) shifts driver consumption and the `TrimVideoLatent` trim. **If usable:** a new experimental version of `wan_animate2_drive_i2v_v1` (for example 1.4.0) with `reference_image` = **the original source** (an identity anchor for every segment) and `continue_motion` = the previous segment's tail frames, plus a new verified consumption rule in `driving_frame_consumption.py` and its overlap rule. Older versions are unchanged. | `src/video/workflow_catalog_wan_animate2.py`, `src/video/driving_frame_consumption.py`, the spike note in `docs/Subsystems/Video/` | 9b | catalog graph tests; consumption-rule tests on recorded vectors; the old versions verify unchanged | medium, with an unknown in the spike; 1 session | spike **now** (read-only); the version after 9b |
+| **VUX-9e GPU campaign** (owner OK per stage) | See below. | evidence outside the repo | 9b (Stage A); 9c and 9d (Stage B) | — | owner time | after 9b |
+| **VUX-9f The card option** (GUI) | Enables "Prompt-only before or after" and lengths over 3.4 s in the Driving video card: order, "driver starts at", the prompt shot's words and engine, and the timeline from 9a. The Run summary reads, for example, `TI2V-5B → Animate-2 ⚠ · 6.8 s · prompt 3.4 s then driver 'dance'`. Only the pairings and orders that passed Stage A are offered. | `video_workflow_driver_card_v2.py`, `video_workflow_run_summary_v2.py`, `src/video/make_modes.py` (descriptor keys `two_shot.order`, `two_shot.prompt_engine`, `two_shot.prompt`) | VUX-7, 9b, the Stage A verdict | card tests; the facade is called with the 9a plan | small; part of 1 session | last |
+
+**GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
+
+- **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and
+  one gesture driver from the Motion Library. Everything runs at 480x832 on RTX 4070 Ti 12 GB, with the owned ComfyUI
+  (`--disable-pinned-memory` for Animate-2).
+- **Stop rules:** Animate-2 peak VRAM above 12,000 MiB, other engines above 11,500 MiB; free host RAM below 3 GiB; any
+  `nvlddmkm` event. The host-RAM floors are re-baselined after the RAM upgrade.
+- **Stage A, the seam (8 two-shot jobs):** order {driven → prompt, prompt → driven} × prompt engine {TI2V-5B 480p
+  1.3.0, Animate-2 prompt mode} × 2 subjects, at 81 + 81 frames.
+  - Time: about 7 min per Animate-2 segment, a few minutes per TI2V segment, plus about 60 s per engine relaunch. That
+    is about 12-15 min a job, about 2 hours in all.
+  - The owner rates on the phone: is there a jump at the join (none / slight / jump)? Is it the same person across the
+    join? Is the motion natural? Keep?
+- **Stage B, after 9c and 9d (6 jobs):**
+  - A14B 1.0.0 (16 fps) → Animate-2 through the join (2 jobs);
+  - a 6.7 s driven + driven clip, with and without `continue_motion` (4 jobs).
+  - About 1.5 hours.
+- **Decision rule:** an order and pairing is offered in the card when at least 3 of its 4 cases are rated "none" or
+  "slight" at the join and "same person". Otherwise it stays "coming later", with the evidence recorded.
+
+**Effort.** 9a is 1 session. 9b is 1-2 sessions. 9c is 1 session. 9d is 1 session, with an unknown in the spike. 9f
+is part of a session. That makes about 4-5 sessions, plus about 3.5 hours of GPU over two stages and the owner's
+ratings. Risks: Animate-2's opening seam (prompt then driven), identity drift over several driven segments,
+and host RAM with two engines in one job.
+
+### 7.2 VUX-10: auto-fit, "Fit to my subject" (D6)
+
+**Outcome.**
+
+- The Line up card gets **Fit to my subject**. One click sizes and places the driver's person over yours.
+- The dashed outline of your person is drawn automatically (VUX-5's hand-drawn box stays as an override).
+- When a mirrored fit is clearly closer, a hint appears: "Closer if mirrored (error 2% vs 7%) · Use mirrored". It
+  never mirrors by itself, because mirroring reverses the direction of travel (V1 rule; MOTION-420 mirror note).
+
+**Method, from tools already in the repository:**
+
+1. **Keypoints API.** Add a function to `src/conditioning/reference_map` that returns the parsed `PosePerson` list from
+   the existing contained DWPose worker, instead of only the rendered skeleton. The worker already returns keypoints
+   (`pose.people_from_payload`); `PoseProvider.produce` renders them. It keeps the same staging, verification, timeout
+   and cancellation.
+2. **What it looks at.** Your source picture, and the driver's first **used** frame: after the window start and the
+   VUX-6 length mode, so a lead-in fits the pose that actually starts. For the driver, take the median per joint over
+   its first 3 used frames, to steady a noisy frame.
+3. **The person.** Pick the most prominent person on each side (largest detection box × score). Several people on the
+   driver give a warning.
+4. **Anchors.** From COCO body keypoints with a score of at least 0.3 on both sides: head (centroid of nose, eyes and
+   ears), shoulder centre, left and right shoulder, hip centre, feet (ankle midpoint), the same kinds as
+   `ANCHOR_KINDS`. At least 2 shared anchors are needed; with 1, only the shift is fitted (the existing rule).
+5. **The fit.** The existing `fit_anchors` (least squares, uniform scale + shift) and its disagreement and error
+   warnings. A fit outside the transform's limits is refused with the reason, not clamped.
+6. **The mirrored fit.** Fit again with the driver's keypoints mirrored (x → W − x, left and right swapped). If its
+   error is clearly lower, show the hint above.
+7. **Fallback.** If DWPose is not installed, use the bundled YuNet face detector
+   (`src/refinement/detectors/opencv_face_detector.py`, `src/refinement/assets/face_detection_yunet_2026may.onnx`,
+   229 KB, already in the repository). It fits size from the ratio of face heights and position from the face centres,
+   labelled "Fitted from faces (less exact)". With no person or face found: "Couldn't find a person in the driver; drag
+   the box instead."
+8. **Provenance.** The alignment record's "how the numbers were chosen" gains `detected (DWPose v1)` or
+   `detected (faces, YuNet)`, with the anchors used. This is an additive extension: today anchors are operator-reported
+   by definition (`motion_alignment.py:175-179`; V1 §5.7). Old records verify unchanged. The transform, preparation and
+   NJR are unchanged.
+9. **Caching.** Keypoints are cached per (image or driver sha256, frame index, detector identity) under the library
+   root, so a driver is analysed once (V1 §5.6). Detection runs on a worker and never blocks Tk.
+
+**What it needs.**
+
+- **DWPose ONNX files**, pinned by `config/curated_asset_catalog.json` (resource `dwpose-onnx`): `yolox_l.onnx`
+  (person detector, 216.7 MB) and `dw-ll_ucoco_384.onnx` (whole-body pose, 134.4 MB), under
+  `<WebUI root>/models/StableNewAux/dwpose-onnx/`.
+  - StableNew never downloads models. If the files are not already installed (Debug Hub, Model Resources shows this;
+    not checked here), the owner obtains and places them. That is the owner's OK.
+- **Runtimes:** `onnxruntime` and `cv2` are installed in the main `.venv` (checked 2026-11-28).
+- **No GPU.** DWPose runs on the CPU in the contained worker. Its time per image on this PC is unmeasured, which is
+  why the results are cached.
+- **No new model.** The faces fallback is already in the repository.
+
+**Files.** `src/conditioning/reference_map/{providers,pose,worker}.py` (keypoints API), new `src/video/auto_fit.py` (pure:
+person choice, anchors, fit and mirrored fit, faces fallback), `src/video/motion_alignment.py` (provenance kinds),
+`src/gui/views/video_workflow_align_card_v2.py` (button, outline, hint), tests.
+
+**Depends on.** VUX-5 (the card, the gesture mapping and its hook). It can run in parallel with VUX-6, VUX-7, VUX-8 and
+VUX-9, because it edits different files (the align card is VUX-5's, which by then has landed).
+
+**Test gate.**
+
+- **Pure fits on synthetic keypoint fixtures:**
+  - a known scale and shift is recovered within tolerance;
+  - the mirrored case suggests mirroring;
+  - a single anchor fits only the shift;
+  - low-score joints are dropped and the coverage reported;
+  - out-of-range fits are refused, not clamped;
+  - several people give a warning.
+- **The DWPose worker is stubbed in tests.** CI runs no ONNX model and has no model files.
+- **The YuNet fallback** runs on a committed fixture image where `cv2` is available, and is skipped with a reason
+  otherwise.
+- **Provenance** round-trips, and old alignment records verify.
+- **The card:** "Fit to my subject" writes the same record as the manual controls would for the same numbers.
+  - Missing DWPose files give the faces fallback and the message, not an error.
+  - Detection runs off the Tk thread.
+- The common gate.
+- **Optional physical check (CPU only):** on the owner's PC, with the files installed, fit `subject_a` / `subject_b`
+  against two library drivers and look at the overlay.
+
+**Follow-up it enables.** Start-pose matching (V1-4, V1 §5.6, deferred) uses the same keypoints API and could follow
+as its own package.
+
+**Effort.** 1 session.
+
+### 7.3 Order and parallel lanes
+
+**Order by value.**
+
+1. The traps bug-fix PR (orchestrator, separate).
+2. VUX-1.
+3. VUX-2.
+4. VUX-3, VUX-4 and VUX-5 in parallel.
+5. VUX-7.
+6. VUX-8.
+7. VUX-10.
+8. Owner try-out in the live app.
+
+VUX-6, VUX-9a and the VUX-9d spike start at once, in parallel with all of the above. After them come VUX-9b, then
+VUX-9c and VUX-9d (the graph version), then the Stage A campaign, then VUX-9f.
 
 **Lanes that do not touch the same files:**
 
-| Lane | Packages |
-|---|---|
-| A | VUX-1 → VUX-2 → VUX-3 → VUX-8 |
-| B | VUX-6 (pipeline only), from day one |
-| C | VUX-4 after VUX-2 |
-| D | VUX-5 after VUX-2 |
-| last | VUX-7 after VUX-4 and VUX-6 |
+| Lane | Packages | Files it owns |
+|---|---|---|
+| A (tab) | VUX-1 → VUX-2 → VUX-3 → VUX-8 | `make_modes`, tab frame, cards, Source card, sections, finish, experiment, recent outputs, run summary |
+| B (driver preparation) | VUX-6, from day one | `motion_source_plan`, `motion_source_preparation`, `motion_alignment_preparation`, `driver_intent`, `motion_intent` |
+| C (sequences) | VUX-9a now → VUX-9b → VUX-9c | `two_shot_plan`, `sequence_*`, `video_sequence_executor`, the NJR builder's sequence part, `two_shot_clip` |
+| D (Animate-2 graph) | VUX-9d spike now → the version after 9b | `workflow_catalog_wan_animate2`, `driving_frame_consumption` |
+| E (library) | VUX-4 after VUX-2 | the library tab, library panel, main window |
+| F (alignment) | VUX-5 after VUX-2 → VUX-10 | `alignment_gestures`, the align card, alignment host, `auto_fit`, `reference_map` |
+| last | VUX-7 after VUX-4 and VUX-6; VUX-9f after VUX-7, VUX-9b and Stage A | driver card |
 
-**Effort:** VUX-1 small (a part of one session). VUX-2 one long session, 2 PRs (the card extraction first, then the
-Make bar and Queue). VUX-3, VUX-4, VUX-5, VUX-7 and VUX-8 one session each. VUX-6 one session plus a short GPU check.
-VUX-9 2-3 sessions plus a GPU campaign. About 8-9 sessions in total before VUX-9.
+Shared-file cautions:
+
+- VUX-9b and VUX-6 both read the driver preparation, but only VUX-6 edits it. VUX-9b calls it once per segment.
+- VUX-9b edits the NJR builder's sequence part, and VUX-3 does not edit the builder.
+- VUX-10 edits `motion_alignment.py` (provenance kinds only) after VUX-5 has landed.
+
+**Effort.**
+
+| Package | Effort |
+|---|---|
+| VUX-1 | small, part of one session |
+| VUX-2 | one long session, 2 PRs: the card extraction first, then the Make bar and Queue |
+| VUX-3, VUX-4, VUX-5, VUX-7, VUX-8, VUX-10 | one session each |
+| VUX-6 | one session, plus the D8 spot check |
+| VUX-9a-f | about 4-5 sessions, plus about 3.5 hours of GPU over two stages |
+
+**About 13-14 sessions in all.**
 
 **Owner acceptance** after VUX-8: the owner makes one clip of each mode from the live app (screen control is the
 owner's default for evals) and says whether it is clear what will run. The live app runs from the `StableNew-main`
 checkout, so this happens after merges.
 
-## 8. Owner decisions (8, each with a recommendation)
+## 8. Owner decisions (decided 2026-11-28)
 
-| # | Decision | Options | Recommendation |
+All eight were answered by the owner on 2026-11-28 and relayed by the orchestrator
+(`local_ecb8e9b1-c2ce-4303-95cf-308e8cc92d9e`). The owner's words:
+
+| # | Decision | Owner's answer | What it means for the packages |
 |---|---|---|---|
-| D1 | **Is "Experiment" a Make option?** | (a) a mode; (b) a **Try variants** card on Prompt-only, Driver and Start & end, like the phone; the eval kit stays in Evaluate | **(b)**: an experiment is "the same clip, a few ways", not a different kind of clip, and it matches PHONE-CONTROL W5 |
-| D2 | **"Many images": a mode or a switch?** | (a) keep it as a sixth Make option; (b) a **Several images** switch on the Source card for Prompt-only and Driver | **(b)**: it is about the source, it works with a driver too (the batch service supports it), and the Make bar then matches your five options |
-| D3 | **Where the Motion Library lives** | (a) a new tab in the Motion group; (b) a separate window opened from the Video tab | **(a)**, as you suggested: importing, cutting and tagging are their own job; the Video tab keeps a compact picker |
-| D4 | **Default when the driver is shorter than the clip** | (a) make the clip as long as the driver (today); (b) loop; (c) hold the last pose | **(a)**: it never adds a jump or a frozen pose. Loop is one click away, and the choice is remembered per driver tag (for example `loops`) |
-| D5 | **"Prompt before or after the driver"** | (a) build the two-segment pipeline now (VUX-9, large, GPU campaign); (b) ship "Hold still, then start at t" now, and show prompt-before/after as "coming later" | **(b)**: it answers "set a time for the driver to kick in" cheaply; VUX-9 waits for your GO after you try VUX-6/7 |
-| D6 | **Automatic "Fit to my subject"** | (a) include DWPose auto-fit now (the deferred V1-4/V1-5 work); (b) manual drag, resize, Centre, Mirror and Crop first, auto-fit later | **(b)**: the manual tools answer the complaint directly; add auto-fit if you still want it after using them |
-| D7 | **Unused controls** (Keyframes and conditioning, Motion profile, Use native SVD instead, Output Route, raw Effective settings) | (a) remove them from the form (code, specs and tests stay; Preview plan shows the frozen settings); (b) hide them under Advanced | **(a)**: no production engine uses them, and hiding them keeps the clutter one click away |
-| D8 | **GPU spot check for the new driver modes** | (a) after VUX-6, a 3-4 clip run (loop, ping-pong, lead-in, slow) on Animate-2, reviewed on the phone; (b) none, ship behind "experimental" | **(a)**: about 30 minutes of GPU; loop joins and a still start are visual risks that tests cannot see |
+| D1 | Is "Experiment" a Make option? | "No; a "Try variants" card (Recommended)" | VUX-8 adds Try variants on Prompt-only, Driver and Start & end. The eval kit stays in Evaluate. |
+| D2 | "Many images": a mode or a switch? | ""Several images" switch (Recommended)" | Five Make options. VUX-3 adds the Source card switch; the `batch` task id stays for saved state. |
+| D3 | Where the Motion Library lives | "Own tab" (with D4: "Own tab; clip = driver length (Recommended)") | VUX-4 adds a Motion-group tab. |
+| D4 | Default when the driver is shorter | "clip = driver length (Recommended)" | VUX-6 keeps `fit_driver` as the default; the other modes are one click away. |
+| D5 | Prompt before or after the driver | "Plan VUX-9 now too" | VUX-9 is planned now (7.1). 9a and the 9d spike start at once, and the card option waits for Stage A. |
+| D6 | Automatic "Fit to my subject" | "Auto-fit too" | VUX-10 (7.2) after VUX-5. DWPose files are placed by the owner if missing; faces fallback otherwise. |
+| D7 | Unused controls | "Remove from the form (Recommended)" | VUX-2 removes them from the form; code, specs and tests stay. |
+| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. |
 
-Until these are answered, the packages assume the recommendations, and only VUX-1, VUX-2 and VUX-6 should start
-(they do not depend on D1-D7 except D7 for VUX-2, which can keep the controls behind Advanced if D7 is undecided).
+Also decided: "Yes, fix now" for the three traps (Multi-shot Queue, Continue's typed source, the multi-image hand-off
+dropping the driver). They are fixed in a separate bug-fix PR (section 7).
+
+The options as they were put to the owner:
+
+1. **D1:** (a) a mode; (b) a Try variants card, like the phone. *Recommended:* (b).
+2. **D2:** (a) keep a sixth Make option; (b) a Several images switch on the Source card. *Recommended:* (b).
+3. **D3:** (a) a new tab in the Motion group; (b) a separate window. *Recommended:* (a).
+4. **D4:** (a) make the clip as long as the driver; (b) loop; (c) hold the last pose. *Recommended:* (a).
+5. **D5:** (a) build the two-segment pipeline now; (b) ship "hold still, then start at t" now and show prompt
+   before/after as coming later. *Recommended:* (b). The owner chose to plan it now as well.
+6. **D6:** (a) DWPose auto-fit now; (b) manual tools first, auto-fit later. *Recommended:* (b). The owner chose
+   auto-fit too.
+7. **D7:** (a) remove the unused controls from the form; (b) hide them under Advanced. *Recommended:* (a).
+8. **D8:** (a) a 3-4 clip GPU check after VUX-6; (b) none. *Recommended:* (a).
 
 ## 9. Acceptance contract (for the set)
 
@@ -847,10 +1074,14 @@ Until these are answered, the packages assume the recommendations, and only VUX-
 - There is one Queue. For each mode it calls the same submission as today. A Multi-shot Queue queues the sequence.
 - Alignment gestures produce the same alignment record as the dialog for the same transform. The NJR is unchanged.
 - The driver length modes are additive in the preparation record. Existing records verify. Admission is unchanged.
+- Two-shot clips (VUX-9) are one sequence job. Existing sequence plans and their digests are unchanged. Each segment's
+  driver is frozen and re-verified on resume. An order and pairing is offered only after it passes Stage A.
+- Auto-fit (VUX-10) writes the same transform as the manual controls, with additive "detected" provenance. It never
+  mirrors by itself and downloads nothing.
 - The Motion Library tab's Use in Video binds the asset exactly like today's Use as Driving Video.
 - The phone and the desktop read the same mode table and descriptor keys.
-- **Exclusions:** no new engine, model or download; no change to the queue, runner, compiler, admission (except VUX-9
-  under its own GO) or replay; no Qt migration; no change to Evaluate's eval kit; no automatic mirroring; no change to
+- **Exclusions:** no new engine, model or download (DWPose files are placed by the owner if missing); no change to
+  the queue, runner, compiler, admission (except sequence admission in VUX-9b and 9c, as stated there) or replay; no Qt migration; no change to Evaluate's eval kit; no automatic mirroring; no change to
   the SVD or Storyboard tabs beyond the links named.
 
 ## 10. Self-critique (one model; not an independent review)
@@ -872,14 +1103,28 @@ Until these are answered, the packages assume the recommendations, and only VUX-
   view on click; if the owner misses the big preview, the right column can host it in Prompt-only.
 - **Phone parity** depends on PHONE-CONTROL P4 adopting `make_modes`. If P4 is built first, VUX-1 must adopt P4's
   names instead. The token map above already uses P4's `supports` tokens to avoid that conflict.
+- **VUX-9's opening seam is the main unknown.** With prompt then driven, Animate-2 takes the carried frame only as a
+  reference, so the first driven frame may jump. Driven-then-prompt is pinned by image-to-video, which is why Stage A
+  tests both orders. `continue_motion` (9d) is the likely fix, but its effect on driver consumption is unread, hence the
+  spike. If the spike shows it cannot be bound safely, prompt-then-driven may stay "coming later", with the seam blend
+  as the only mitigation.
+- **Two engines in one job** relaunch ComfyUI (about 60 s each) and hold both models' host RAM in turn. TI2V-5B and
+  Animate-2 prompt mode were chosen to keep v1 at one size and one rate; full-picture sizes are out of v1.
+- **Auto-fit depends on files that may not be installed.** If the DWPose files are absent and the owner does not place
+  them, VUX-10 delivers only the faces fallback. That fits a close-up well and a full-body walk poorly (feet and hips
+  are unseen).
 - **Evidence limits:** control counts are read from code and are approximate. No usability test was run. The mock-up is
   static.
 
 ## 11. Execution class, model and stop conditions
 
 - This assessment: Architectural (design only), Claude Code Opus 5.5 High; Codex equivalent GPT-6.1 Sol High.
-- Stop a package and return to the owner if it would change admission, replay or the NJR schema beyond the additive
-  preparation field (VUX-6), add a second submission path, or delete a persisted tab id.
+- Stop a package and return to the owner if it would change admission, replay or the NJR schema beyond what it
+  states: the additive preparation field (VUX-6), the optional segment `driver` block and per-segment fps (VUX-9b/9c),
+  or the additive alignment provenance (VUX-10). Stop as well if it would add a second submission path or delete a
+  persisted tab id.
+- Stop VUX-9d after the spike if `continue_motion` cannot be bound with a verified consumption rule. Stop any GPU stage
+  on its stop rules, and never run one without the owner's OK at the time.
 - Protected actions (push to `main`, merge, GPU runs) follow `AGENTS.md` section 5. This record takes none.
 
 ## 12. Documentation impact (when packages land)
@@ -890,11 +1135,17 @@ Until these are answered, the packages assume the recommendations, and only VUX-
 - `docs/work_packages/V1_motion_controls.md`: a pointer from §5.7 (inline alignment) to VUX-5, and from §5.10 to this
   record.
 - `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`: P4 reads `src/video/make_modes.py` (VUX-1).
-- `STATUS.md`: one Video line when VUX-2 lands (the tab's shape changed).
+- `docs/Subsystems/Video/VIDEO_PIPELINE.md` §7.1 and `STORYBOARDS.md`: driven segments in sequences (VUX-9b/9c), and
+  the `continue_motion` spike note (VUX-9d).
+- `STATUS.md`: one Video line when VUX-2 lands (the tab's shape changed), and one when two-shot clips are offered.
 
 ## 13. Completion report (this record)
 
 - Outcome: design and package list only; no source, schema or test changes.
-- Evidence: read-only code reading at `1cfa7dab`; nothing run against the app, the GPU or a browser.
-- Open: owner decisions D1-D8 (section 8).
+- Evidence: read-only code reading at `1cfa7dab`; nothing run against the app, the GPU or a browser. The follow-up
+  (decisions recorded, VUX-9 plan, VUX-10) is also read-only. It used the sequence executor, admission, assembly and
+  resume code, the reference-map providers, the curated asset catalog, and a check that `onnxruntime` and `cv2` import
+  in the main `.venv`.
+- Decided: D1-D8 (section 8, 2026-11-28). Open: whether the DWPose files are installed (VUX-10), and the owner's OK
+  for each GPU stage.
 - Protected actions: none taken.
