@@ -560,7 +560,7 @@ class Pipeline:
         return attach_manifest_artifact(metadata, job_id=getattr(self, "_current_job_id", None), **record)
 
     def _write_manifest_file(self, **manifest: Any) -> None:
-        write_manifest_file(write_json=atomic_write_json, **manifest)
+        write_manifest_file(write_json=atomic_write_json, extra=getattr(self, "_current_phone_settings", None), **manifest)
 
     def _artifact_writer(self) -> StageArtifactWriter:
         """The one save-the-picture-and-records path, bound to this run."""

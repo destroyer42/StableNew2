@@ -45,6 +45,7 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.no_output_reason import fallback_reason
 from src.pipeline.output_naming import JobOutputNames, original_source
+from src.pipeline.phone_settings_provenance import phone_settings_block
 from src.pipeline.result_contract_v26 import (
     build_diagnostics_descriptor,
     build_replay_descriptor,
@@ -996,6 +997,8 @@ class PipelineRunner:
             self._pipeline._current_job_id = None
             self._pipeline._current_njr_sha256 = None
             self._pipeline._current_pack_block = None
+            # PHONE-REWORK-KNOBS: undeclared on Pipeline (executor line ceiling); the executor reads it with getattr.
+            setattr(self._pipeline, "_current_phone_settings", {})  # noqa: B010
             self._job_output_names = None
 
         if not success:
@@ -1311,6 +1314,8 @@ class PipelineRunner:
         # NAME-INFO: pack, prompt and variant travel in each image, so a later reprocess or clip can name them.
         names = self._job_output_names
         self._pipeline._current_pack_block = names.pack_block() if names is not None else None
+        # PHONE-REWORK-KNOBS: what a phone changed is written into each stage manifest.
+        setattr(self._pipeline, "_current_phone_settings", phone_settings_block(njr.extra_metadata))  # noqa: B010
         self._pipeline._provenance_incomplete = []
         try:
             from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint

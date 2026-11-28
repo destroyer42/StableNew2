@@ -73,6 +73,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_gateway_publish.py`: Publish Output Library items to the review gateway (RG-120)
 - `review_gateway_ratings.py`: PC side of RG-170: registered rating sets to the review gateway, submitted ratings back into the eval's files
 - `review_gateway_scrub.py`: Take PC paths out of the metadata of an image that is about to be published (PHONE-FAST, RG-100 invariant 3)
+- `review_gateway_settings.py`: PHONE-REWORK-KNOBS: the settings a phone may adjust on a rework, and what each one does
 - `review_gateway_sources.py`: Which Output Library items are a job's authoritative outputs, for phone publishing (PHONE-FAST)
 - `review_gateway_store.py`: Local state of the review gateway sync worker (RG-120): its protected settings and its durable ledger
 - `review_gateway_sync.py`: The review gateway sync worker (RG-120): one background thread, outbound only, no Tk
@@ -826,6 +827,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `openpose_compile.py`: PromptPack OpenPose conditioning compilation (PR-IMG-CNET-210)
 - `outpaint_canvas.py`: Toolkit-neutral outpainting canvas preparation and original-pixel preservation
 - `output_naming.py`: The one naming authority for outputs (NAME-INFO): short model names, stage paths and what a file says it was…
+- `phone_settings_provenance.py`: PHONE-REWORK-KNOBS: how a job records the settings a phone changed
 - `pipeline_runner.py`: Production pipeline runner integration
 - `policy_warnings.py`: Policy warnings (N1 "warn, don't block"): typed, surface-neutral records of a policy status
 - `prompt_pack_job_builder.py`: Builder pipeline that converts PromptPack entries into NormalizedJobRecords

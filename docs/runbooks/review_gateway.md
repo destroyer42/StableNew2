@@ -218,8 +218,9 @@ python -m tools.review_gateway_stage seed
 python -m tools.review_gateway_stage pair
 ```
 
-`seed` publishes small generated images in several review sections, a batch, a rework, a desk input, a rating set, a
-choice catalog, a PC status and a video placeholder that does not play. `pair` prints a five-minute code (`--admin`
+`seed` publishes small generated images in several review sections, a batch, a rework (with a line of changed
+settings), a desk input, a rating set, a choice catalog (with the rework settings), a PC status and a video placeholder
+that does not play. `pair` prints a five-minute code (`--admin`
 adds the Update screen). Nothing plays the PC afterwards: decisions and requests wait.
 
 ```powershell

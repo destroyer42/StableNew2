@@ -179,7 +179,8 @@ Rules:
     (section 3.1); `item_parent`, the manifest's `parent`; `item_withdraw`, the withdrawals route (section 3.0).
     `item_source`, the manifest's `source` and the item-sources route (section 3.4);
     `item_input`, the manifest's `input` and `input_missing` (section 3.6); `deferred_actions`, the choice catalog
-    (section 10); `item_info`, the manifest's `info` (section 3.7).
+    (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
+    the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -783,3 +784,62 @@ It is not part of `gateway.sqlite3`, which this adds nothing to.
 **Report.** `python -m tools.gate_report` (`--json`) on the PC, read only: per local day and overall, the views, median
 and p90 milliseconds, the cache-hit share (`cache` and `prefetch`, of the views whose source is known), the count of each
 source and the median rendition size. It uses the gateway settings of this Windows user and no running app.
+
+## 12. Adjustable rework settings (PHONE-REWORK-KNOBS)
+
+Built and tested hermetically only: not deployed, not tried on a phone, and no adjusted job has run on the GPU.
+
+**What.** The five rework actions (`fix_face`, `fix_hands`, `fix_both`, `another_model`, `aspect_ratio`) take changed
+settings. The PC's table, `src/app/review_gateway_settings.py`, is the only authority: per action, each setting's key,
+label, kind, technical bounds, help, one static hint, and where the value goes in the stage config.
+
+| Actions | Settings (bounds) |
+|---|---|
+| Another model, aspect ratio | Denoise (0.05–1), CFG (1–15), Steps (4–80), Sampler (Forge's list), Seed, Add to prompt (400 characters) |
+| Fix face, fix hands | that pass's Denoise (0.05–1), CFG (1–15), Steps (4–80), Confidence (0.05–0.95) |
+| Fix both | the four for the face and the four for the hands |
+
+**Descriptors** (`$defs/action_settings`, `settings_version` 1). The answer to a prepare carries them in
+`receipt.settings` with this image's current values, read from the job the PC would queue, by the runner's own
+precedence. The image's recorded settings and the desktop's both shape those values, so they differ between images. The
+choice catalog carries the same list without values (`actions`), for a request made while the PC is away. The phone
+draws the kinds `number`, `integer`, `choice`, `seed` and `text`, ignores any other kind or member, and sends only
+what differs, so a new control is a table entry. A choice entry is `{id, label, warnings}`; the phone also takes a
+plain string.
+
+**This picture's values.** `action_summary.settings_resolved` gives, per setting, `{value, source}`: `recorded` is what
+the picture's own embedded metadata says it was made with (the latest txt2img or img2img stage; an ADetailer pass from
+the latest ADetailer stage); otherwise it is what the PC will use, from the `desktop` settings or the backend's
+`default`. The sheet shows "This picture N" for recorded values only. The revision fingerprints them.
+
+**Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue` of those actions only; at most 16
+keys, each value text (at most 1000 characters) or a number. A `confirm` takes none: it reuses its prepare's, from the
+PC's ledger.
+
+**On the PC.** An unknown key refuses `setting_unknown`; a wrong type, a seed that is not `keep`, `random` or an
+integer, or a sampler outside the live list refuses `setting_invalid`. A value outside its bounds is moved to the bound
+and noted `clamped`. Text loses its control characters, is cut at 400 characters and is only ever prompt text. The
+PC compiles the action as today, then, only for values that differ, compiles it again with them as overrides of the
+Reprocess, ADetailer or outpaint compile, and checks that the job runs with each. With nothing changed the job is the
+one it always was. A waiting request that names a sampler is left unanswered until the sampler list is loaded.
+
+**File tags in phone words.** Added words, and the tweak, motion and continuation words, may not hold a
+`<lora:…>`, `<lyco:…>`, `<embedding:…>` or `<hypernet:…>` tag containing `/`, `\`, `..`, a drive letter or a control
+character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name (checked
+2026-11-28), so no separator is needed.
+
+**Summary and provenance.** `action_summary.changes` lists up to 24 `{key, label, from, to, note}`, shown as
+"Denoise 0.35 → 0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`), and the revision fingerprints
+the values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
+keeps them, each stage manifest repeats them, and More info and the compare view show the change line
+(`info.phone_settings`).
+
+**Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
+**Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
+used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
+without them. The controls are `core/controls.js`, used by the `actions` and `queued` features.
+
+**Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
+sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
+does. Either order
+works: with an older gateway or an older PC the phone shows no settings.

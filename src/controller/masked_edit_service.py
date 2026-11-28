@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
@@ -180,6 +180,7 @@ def build_frozen_edit_preview(
     operation: str | None = None,
     guided: GuidedReprocess | None = None,
     output_dir: str | None = None,
+    extra_metadata: Mapping[str, Any] | None = None,
 ) -> MaskEditPreview:
     """Shared builder for frozen Review image edits: one img2img NJR through the existing reprocess builder."""
     builder = ReprocessJobBuilder()  # type: ignore[no-untyped-call]  # existing unannotated constructor
@@ -265,6 +266,7 @@ def build_frozen_edit_preview(
                 if guided is not None
                 else {}
             ),
+            **(extra_metadata or {}),
         },
     )
     job = plan.jobs[0]

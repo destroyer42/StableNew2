@@ -420,6 +420,8 @@ class GatewayPublisher:
         # A gateway that knows ``info`` but not the file name would refuse the whole manifest.
         if "item_file_name" not in client.features:
             info.pop("file_name", None)
+        if "rework_settings" not in client.features:  # PHONE-REWORK-KNOBS, likewise
+            info.pop("phone_settings", None)
         return info
 
     def _parent(self, key: str, item: LibraryItem, path: Path) -> tuple[str, str] | None:

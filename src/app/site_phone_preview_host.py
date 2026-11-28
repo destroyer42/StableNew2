@@ -5,11 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from concurrent.futures import Future
 from copy import deepcopy
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageOps
 
+from src.app.review_gateway_settings import ReworkAdjustment
 from src.app.site_media_files import SiteOutputError
 from src.app.site_native_review import NativeImageReview
 from src.app.site_output_catalog import SiteOutputCatalog
@@ -29,6 +31,7 @@ from src.controller.review_batch_service import (
 from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
+from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.review.correction_advice import (
@@ -39,7 +42,9 @@ from src.review.correction_advice import (
 )
 from src.review.findings import Action
 from src.review.review_lineage import LineageSource, find_review_children
+from src.review.workflow_adapter import ReviewWorkflowAdapter
 from src.utils.file_io import read_prompt_pack
+from src.utils.image_metadata import extract_embedded_metadata
 
 
 class PhonePreviewHost:
@@ -177,13 +182,20 @@ class PhonePreviewHost:
         return PhonePreviewInput(path.name, preview.jobs, require_current)
 
     def compile_gateway_fix(
-        self, path: Path, digest: str, *, face: bool, hands: bool
+        self,
+        path: Path,
+        digest: str,
+        *,
+        face: bool,
+        hands: bool,
+        adjust: ReworkAdjustment | None = None,
     ) -> PhonePreviewInput:
         """RG-140: the executor's ADetailer face and/or hand pass on exactly the image at ``path``.
 
         The current ADetailer settings and the backend's detector list are read on the Tk thread; the job is the
         existing Review re-work compile, so it writes under ``<output>/Reprocess`` and records its parent artifact.
-        Refusals are closed codes (``SiteOutputError``), never compiler text.
+        ``adjust`` carries the settings the phone changed (PHONE-REWORK-KNOBS). Refusals are closed codes
+        (``SiteOutputError``), never compiler text.
         """
 
         app = self._app
@@ -213,6 +225,8 @@ class PhonePreviewHost:
             stages=["adetailer"],
             fallback_config=fallback,
             adetailer_passes=AdetailerPasses(faces, hand_models),
+            config_overrides=adjust.overrides if adjust else None,
+            extra_metadata=adjust.metadata if adjust else None,
         )
         if preview.blocked or len(preview.jobs) != 1:
             blocked = preview.blocked[0] if preview.blocked else None
@@ -240,6 +254,19 @@ class PhonePreviewHost:
 
         return self._capture(read)
 
+    def gateway_samplers(self) -> tuple[str, ...]:
+        """The samplers the connected image backend lists, as the sampler picker has them (read on the Tk thread)."""
+
+        app = self._app
+
+        def read() -> tuple[str, ...]:
+            resources = getattr(app.app_state, "resources", None)
+            entries = resources.get("samplers") if isinstance(resources, Mapping) else None
+            names = (str(getattr(entry, "name", entry) or "").strip() for entry in entries or ())
+            return tuple(dict.fromkeys(name for name in names if name))
+
+        return self._capture(read)
+
     def gateway_detectors(self) -> tuple[str, ...]:
         """The ADetailer detectors the connected image backend lists (read on the Tk thread)."""
 
@@ -253,14 +280,27 @@ class PhonePreviewHost:
 
         return dict(self._app._extract_reprocess_baseline_from_image(path) or {})
 
+    def gateway_recorded(self, path: Path) -> dict[str, Any]:
+        """The metadata embedded in the image, for what it was made with (``{}`` when it has none)."""
+
+        found = extract_embedded_metadata(path)
+        return dict(found.payload) if found.status == "ok" and found.payload else {}
+
     def compile_gateway_img2img(
-        self, path: Path, digest: str, *, model: str | None = None, prompt_add: str = ""
+        self,
+        path: Path,
+        digest: str,
+        *,
+        model: str | None = None,
+        prompt_add: str = "",
+        adjust: ReworkAdjustment | None = None,
     ) -> PhonePreviewInput:
         """RG-140 slice 2: the Review img2img re-work of exactly the image at ``path``.
 
         ``model`` swaps the checkpoint ("another model"); ``prompt_add`` is appended to the recorded prompt ("prompt
-        tweak"). The desktop's current img2img settings (denoise included) are read on the Tk thread. The job writes
-        under ``<output>/Reprocess`` with its parent artifact recorded.
+        tweak"). The desktop's current img2img settings (denoise included) are read on the Tk thread, and ``adjust``
+        lays what the phone changed over them. The job writes under ``<output>/Reprocess`` with its parent artifact
+        recorded.
         """
 
         app = self._app
@@ -270,9 +310,11 @@ class PhonePreviewHost:
             image_paths=[str(path)],
             stages=["img2img"],
             fallback_config=fallback,
-            prompt_delta=prompt_add,
+            prompt_delta=prompt_add or (adjust.prompt_extra if adjust else ""),
             prompt_mode="append",
             model_override=model,
+            config_overrides=adjust.overrides if adjust else None,
+            extra_metadata=adjust.metadata if adjust else None,
         )
         if preview.blocked or len(preview.jobs) != 1:
             blocked = preview.blocked[0] if preview.blocked else None
@@ -285,7 +327,12 @@ class PhonePreviewHost:
         return PhonePreviewInput(path.name, (job,), preview.require_queueable)
 
     def compile_gateway_outpaint(
-        self, path: Path, digest: str, *, ratio: tuple[int, int]
+        self,
+        path: Path,
+        digest: str,
+        *,
+        ratio: tuple[int, int],
+        adjust: ReworkAdjustment | None = None,
     ) -> PhonePreviewInput:
         """RG-140 slice 2: Review's canvas extension to ``ratio``: every original pixel kept, the new space generated.
 
@@ -308,14 +355,25 @@ class PhonePreviewHost:
             plan_geometry(size, extents)
         except ValueError as exc:
             raise SiteOutputError("size_unsupported") from exc
+        settings = OutpaintSettings(prompt, extents)
+        if adjust is not None:
+            words = ReviewWorkflowAdapter.apply_prompt_delta(prompt, adjust.prompt_extra, "append")
+            settings = replace(settings, prompt=words)
+            if adjust.denoise is not None:
+                settings = replace(settings, denoise=adjust.denoise)
+            recorded = ReprocessJobBuilder._merge_nested_dicts(
+                dict(baseline.get("config") or {}), dict(adjust.overrides)
+            )
+            baseline = {**baseline, "config": recorded}
         try:
             preview = prepare_outpaint_edit(
                 source_path=str(path),
                 source_sha256=digest,
-                settings=OutpaintSettings(prompt, extents),
+                settings=settings,
                 fallback_config=fallback,
                 baseline=baseline,
                 output_dir=review_output_dir(app),
+                extra_metadata=adjust.metadata if adjust else None,
             )
         except ValueError as exc:  # the target cannot outpaint (N1b real block) or the source moved
             raise SiteOutputError("operation_unsupported") from exc

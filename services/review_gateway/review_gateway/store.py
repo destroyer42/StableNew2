@@ -1394,6 +1394,7 @@ def _action_view(row: sqlite3.Row) -> dict[str, Any]:
         "choice": params.get("choice"),
         "text": params.get("text"),
         "count": params.get("count"),
+        "settings": params.get("settings"),
         "created_at": record["created_at"],
         "state": _action_state(row),
         "delivered": row["delivered_at"] is not None,

@@ -282,6 +282,11 @@
           "type": "string",
           "maxLength": 120
         },
+        "phone_settings": {
+          "description": "PHONE-REWORK-KNOBS: what the phone changed for the rework that made this item. Sent only to a gateway that lists the rework_settings feature.",
+          "type": "string",
+          "maxLength": 300
+        },
         "file_name": {
           "description": "The output's file name (no folder), only when it follows the descriptive scheme; Immich uploads under it.",
           "type": "string",
@@ -450,7 +455,7 @@
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -497,6 +502,27 @@
               "minLength": 1,
               "maxLength": 200,
               "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+            },
+            "settings": {
+              "description": "Rework actions only, on prepare or queue: {key: value} for keys from the PC's action_settings. Shape and size only; the PC refuses an unknown key (setting_unknown) or a wrong value (setting_invalid), clamps one outside its bounds, and uses text only as prompt text.",
+              "type": "object",
+              "maxProperties": 16,
+              "propertyNames": {
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  {
+                    "type": "number",
+                    "minimum": -1000000000000000000,
+                    "maximum": 1000000000000000000
+                  }
+                ]
+              }
             }
           },
           "allOf": [
@@ -528,6 +554,11 @@
                     {
                       "required": [
                         "text"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "settings"
                       ]
                     }
                   ]
@@ -705,6 +736,34 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "not": {
+                  "enum": [
+                    "fix_face",
+                    "fix_hands",
+                    "fix_both",
+                    "another_model",
+                    "aspect_ratio"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "not": {
+                  "required": [
+                    "settings"
+                  ]
+                }
+              }
+            }
+          }
         }
       ]
     },
@@ -772,6 +831,85 @@
           "items": {
             "type": "string",
             "maxLength": 200
+          }
+        },
+        "changes": {
+          "description": "PHONE-REWORK-KNOBS (PHONE-CONTROL 5.5): one entry a changed setting, shown as 'label from → to' ('label: + to' when from is empty: added words). note only when it says something. The revision fingerprints them.",
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "from": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "to": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "note": {
+                "enum": [
+                  "clamped",
+                  "policy_owned",
+                  "not_applied",
+                  "from_recipe",
+                  "from_ai"
+                ]
+              }
+            }
+          }
+        },
+        "settings_resolved": {
+          "description": "Per rework setting, what the source picture was made with (source 'recorded'), or else what the PC will use, from its desktop settings or the backend's default. Shown, and fingerprinted by revision.",
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": {
+            "pattern": "^[a-z0-9_]{1,40}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "value",
+              "source"
+            ],
+            "properties": {
+              "value": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "source": {
+                "enum": [
+                  "recorded",
+                  "desktop",
+                  "default"
+                ]
+              }
+            }
           }
         },
         "job_count": {
@@ -842,6 +980,141 @@
         },
         "selected": {
           "$ref": "#/$defs/choice_id"
+        }
+      }
+    },
+    "setting_descriptor": {
+      "description": "One setting a phone may change on a rework (PHONE-REWORK-KNOBS). The phone renders the kinds it knows (number, integer, choice, seed, text), ignores any other kind or member, and sends only what the owner changed, so a new control needs no phone change.",
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "kind"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z]{1,20}$"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "step": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "max_length": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "choices": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "id",
+                  "label"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 19
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "description": "Choice entries are {id, label, warnings} objects (the choice_catalog model shape); a plain string is its own id and label, and the phone accepts both."
+        },
+        "default": {
+          "description": "What this image's job would use now; absent in the catalog, which names no image.",
+          "oneOf": [
+            {
+              "type": "string",
+              "maxLength": 80
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "default_label": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "help": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    },
+    "action_settings": {
+      "description": "What one rework action lets the phone change. In an acknowledgement receipt it carries the image's own current values; in the choice_catalog it carries none. Sent only to a gateway that lists the rework_settings feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "settings_version",
+        "settings"
+      ],
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/action_name"
+        },
+        "settings_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "settings": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/setting_descriptor"
+          }
         }
       }
     },
@@ -1146,6 +1419,9 @@
             "action_summary": {
               "$ref": "#/$defs/action_summary"
             },
+            "settings": {
+              "$ref": "#/$defs/action_settings"
+            },
             "detail": {
               "description": "Why an action could not be prepared or admitted, as a closed code (never compiler text, which can name paths).",
               "enum": [
@@ -1161,6 +1437,8 @@
                 "choice_unavailable",
                 "no_change",
                 "prompt_required",
+                "setting_unknown",
+                "setting_invalid",
                 "size_unsupported",
                 "video_unavailable",
                 "app_busy",
@@ -2250,6 +2528,19 @@
         },
         "truncated": {
           "type": "boolean"
+        },
+        "settings_version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        },
+        "actions": {
+          "description": "PHONE-REWORK-KNOBS: what each rework lets the phone change, for a request made while the PC is away. Sent only to a gateway that lists the rework_settings feature.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/action_settings"
+          }
         }
       }
     }

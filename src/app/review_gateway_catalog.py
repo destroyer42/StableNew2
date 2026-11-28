@@ -6,6 +6,9 @@ arrives, the PC compiles it against what is true then and refuses a choice that 
 
 No path crosses (RG-100 invariant 3): a checkpoint is its file name and a hashed id, and warning text is scrubbed like
 every action summary. The size limits are transport bounds, not quotas.
+
+PHONE-REWORK-KNOBS: it also lists what each rework lets the phone adjust (``review_gateway_settings``), without values:
+what a setting is now depends on the image, which only the PC can read.
 """
 
 from __future__ import annotations
@@ -27,6 +30,12 @@ from src.app.review_gateway_protocol import (
     utc_now,
     utc_text,
 )
+from src.app.review_gateway_settings import (
+    SETTINGS,
+    SETTINGS_VERSION,
+    descriptors,
+    listed_samplers,
+)
 from src.app.review_gateway_store import SyncLedger
 from src.pipeline.policy_warnings import PolicyWarning
 
@@ -37,6 +46,7 @@ MAX_WARNINGS = 20
 #: Under the gateway's 64 KiB JSON body limit.
 MAX_BYTES = 60 * 1024
 _META = "catalog_models"
+_SAMPLER_META = "catalog_samplers"
 #: The remembered list's time is rewritten no more often than this while the list is unchanged.
 _REMEMBER_EVERY = timedelta(minutes=10)
 _NOT_IN_A_LABEL = re.compile(r"[\\/\x00-\x1f\x7f]+")
@@ -70,8 +80,10 @@ class ChoiceCatalog:
         warning_of: Callable[[str], PolicyWarning | None],
         video: Callable[[], str],
         clock: Callable[[], datetime] = utc_now,
+        samplers: Callable[[], Sequence[str]] = tuple,
     ) -> None:
         self._ledger = ledger
+        self._samplers = samplers
         self._models = models
         self._warning_of = warning_of
         self._video = video
@@ -99,6 +111,24 @@ class ChoiceCatalog:
         if stored.get("names") != names or parse_timestamp(stored["at"]) + _REMEMBER_EVERY < now:
             self._ledger.set_meta({_META: json.dumps({"names": names, "at": utc_text(now)})})
         return names, utc_text(now), True
+
+    def _sampler_names(self) -> tuple[str, ...]:
+        """The samplers listed now, or the last list: a busy backend never empties the phone's choices."""
+
+        try:
+            names = listed_samplers(tuple(self._samplers()))
+        except Exception as error:  # noqa: BLE001 - a busy or closing app lists nothing this time
+            log.debug("The sampler list was not read for the phone (%s)", type(error).__name__)
+            names = ()
+        try:
+            stored = listed_samplers(json.loads(self._ledger.get_meta(_SAMPLER_META) or "[]"))
+        except (ValueError, TypeError):
+            stored = ()
+        if not names:
+            return stored
+        if names != stored:
+            self._ledger.set_meta({_SAMPLER_META: json.dumps(list(names))})
+        return names
 
     def _video_label(self) -> str:
         try:
@@ -147,6 +177,9 @@ class ChoiceCatalog:
         }
         if names and as_of:
             body["models_as_of"] = as_of
+        samplers = self._sampler_names()
+        body["settings_version"] = SETTINGS_VERSION
+        body["actions"] = [descriptors(action, samplers=samplers) for action in SETTINGS]
         return _fitted(body)
 
 

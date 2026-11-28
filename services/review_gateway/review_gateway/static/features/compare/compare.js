@@ -158,6 +158,10 @@ export function renderCompare({ item, step, advance, rerender, showStatus, doubl
       ]),
       el("div", { class: "modes", role: "group", "aria-label": "Compare view" }, toggles),
       stage,
+      // PHONE-REWORK-KNOBS: what was changed for this rework.
+      item.info && item.info.phone_settings
+        ? el("p", { class: "muted compare-changes", text: `${result} with ${item.info.phone_settings}` })
+        : null,
       ...slots.render("item.tools", { item }),
       el("div", { class: "actions compare-actions" }, [previous, ...choices, next]),
     ]),

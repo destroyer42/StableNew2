@@ -197,8 +197,12 @@ def write_manifest_file(
     prompt_optimizer_config: PromptOptimizerConfig | None = None,
     prompt_optimizer_analysis: PromptOptimizerAnalysisBundle | None = None,
     prompt_optimizer_v3: dict[str, Any] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> None:
-    """Write the manifest, then its prompt-optimizer sidecars (a failing sidecar never fails the manifest)."""
+    """Write the manifest, then its prompt-optimizer sidecars (a failing sidecar never fails the manifest).
+
+    ``extra`` is merged over the metadata at the top level (PHONE-REWORK-KNOBS: a phone job's adjusted settings).
+    """
 
     v3_payload = dict(prompt_optimizer_v3 or {})
     if (
@@ -211,6 +215,8 @@ def write_manifest_file(
         )
     if v3_payload:
         metadata["prompt_optimizer_v3"] = dict(v3_payload)
+    if extra:
+        metadata = metadata | extra
     manifest_path.parent.mkdir(exist_ok=True, parents=True)
     write_json(manifest_path, metadata, indent=2, ensure_ascii=False)
     if v3_payload:

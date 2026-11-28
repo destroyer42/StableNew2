@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import uuid
 from datetime import datetime
@@ -56,6 +57,15 @@ def _refuse_constant(value: str) -> None:
     raise ValueError(f"{value} is not JSON")
 
 
+def _finite(value: str) -> float:
+    """A number too large for a float parses as infinity, which no reply or outbox page could be written with."""
+
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("a number out of range")
+    return number
+
+
 class Contract:
     def __init__(self, schema_file: Path) -> None:
         schema = json.loads(Path(schema_file).read_text(encoding="utf-8"))
@@ -87,7 +97,9 @@ class Contract:
         """Decode one strict JSON object: UTF-8, no NaN/Infinity, no unpaired surrogates."""
 
         try:
-            value = json.loads(body.decode("utf-8"), parse_constant=_refuse_constant)
+            value = json.loads(
+                body.decode("utf-8"), parse_constant=_refuse_constant, parse_float=_finite
+            )
             json.dumps(value, ensure_ascii=False).encode("utf-8")
         except (UnicodeError, ValueError, RecursionError) as error:
             raise ContractError("invalid_json") from error
