@@ -10,6 +10,7 @@
   --accent: #4c8dff;
   --bar: 3rem;
   --banner: 2.75rem;
+  --tabs: 4rem;
 }
 
 * { box-sizing: border-box; }
@@ -84,7 +85,25 @@ button {
 .updating #view { padding-top: calc(var(--banner) + 0.75rem); }
 .updating .triage { top: calc(var(--bar) + env(safe-area-inset-top) + var(--banner)); }
 
-#view { padding: 0.75rem 0.75rem calc(1rem + env(safe-area-inset-bottom)); }
+#view { padding: 0.75rem 0.75rem calc(1rem + var(--tabs) + env(safe-area-inset-bottom)); }
+
+/* PHONE-CONTROL: the bottom tab bar. It makes way for the item screen (and for pairing, in pairing.css). */
+#tabs {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 3;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: calc(var(--tabs) + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+#tabs a { display: flex; align-items: center; justify-content: center; color: var(--muted); text-decoration: none; font-size: 0.85rem; }
+#tabs a[aria-current="page"] { color: var(--text); font-weight: 700; box-shadow: inset 0 2px 0 var(--accent); }
+body:has(.triage) { --tabs: 0rem; }
+body:has(.triage) #tabs { display: none; }
 
 #toast {
   position: fixed;
@@ -217,7 +236,12 @@ button {
 .adjust summary { cursor: pointer; padding: 0.4rem 0; font-weight: 600; }
 .setting { margin: 0.6rem 0; }
 .setting-name { display: block; }
-.setting select { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.setting select, .setting textarea { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.setting textarea { padding: 0.4rem; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); }
+.sheet-body .setting input[type="checkbox"], .setting input[type="checkbox"] { width: 1.5rem; height: 1.5rem; display: block; }
+.setting-from { color: var(--accent); }
+.form-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+.more-settings summary { font-weight: 400; }
 .setting p { font-size: 0.8rem; }
 .setting-hint { border-left: 3px solid var(--line); padding-left: 0.6rem; }
 .sheet-body .change { font-weight: 600; }

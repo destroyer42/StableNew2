@@ -1,0 +1,137 @@
+// One control for each kind of setting descriptor (PHONE-CONTROL 5.2), for core/controls.js. A field is
+// {inputs, read(), reset(), set(value)}: read() is undefined while it is left as the PC has it, so nothing is sent.
+// The page knows kinds, never keys: a kind it does not know has no field, so a new control needs no phone change.
+
+import { el } from "./dom.js";
+
+const NUMBERS = new Set(["number", "integer"]);
+const LONG_TEXT = 400; // a longer one gets room for several lines
+
+export const known = (value) => value !== undefined && value !== null && value !== "";
+const plain = (text) => text.replace(/[\u0000-\u001f\u007f]+/g, " ").trim();
+const UNSET = "As the image has it"; // the PC states no value of its own for this field
+
+// A choice is {id, label, warnings}; a plain string is its own id and label.
+const choiceOf = (entry) => (typeof entry === "string" ? { id: entry, label: entry } : entry);
+
+const option = (value, text) => el("option", { value, text });
+
+function numberField(spec, chosen) {
+  const input = el("input", {
+    type: "number",
+    inputmode: spec.kind === "integer" ? "numeric" : "decimal",
+    step: String(spec.step || (spec.kind === "integer" ? 1 : "any")),
+    placeholder: known(spec.default) ? String(spec.default) : UNSET,
+  });
+  if (spec.min !== undefined) input.min = String(spec.min);
+  if (spec.max !== undefined) input.max = String(spec.max);
+  const set = (value) => (input.value = known(value) ? String(value) : "");
+  set(known(chosen) ? chosen : spec.default);
+  return {
+    inputs: [input],
+    read: () => {
+      const value = input.value.trim() === "" ? NaN : Number(input.value);
+      return Number.isFinite(value) && value !== spec.default ? value : undefined;
+    },
+    reset: () => set(spec.default),
+    set,
+  };
+}
+
+function choiceField(spec, chosen) {
+  const choices = (Array.isArray(spec.choices) ? spec.choices : []).map(choiceOf);
+  const named = choices.find((choice) => choice.id === spec.default);
+  const current = known(spec.default) ? `${named ? named.label : spec.default} (current)` : UNSET;
+  const text = (choice) => (choice.warnings && choice.warnings.length ? `${choice.label} ⚠` : choice.label);
+  const input = el("select", {}, [option("", current), ...choices.map((choice) => option(choice.id, text(choice)))]);
+  const set = (value) => (input.value = choices.some((choice) => choice.id === value) ? value : "");
+  set(chosen);
+  return {
+    inputs: [input],
+    read: () => (input.value && input.value !== spec.default ? input.value : undefined),
+    reset: () => set(""),
+    set,
+  };
+}
+
+// Keep (as the PC has it), a new random seed, or a number.
+function seedField(spec, chosen) {
+  const kept = spec.default_label ? `Keep (${spec.default_label})` : "Keep";
+  const mode = el("select", {}, [option("", kept), option("random", "Random"), option("number", "Number")]);
+  const number = el("input", { type: "number", inputmode: "numeric", step: "1", min: "0", "aria-label": `${spec.label} number` });
+  const set = (value) => {
+    mode.value = value === "random" ? "random" : typeof value === "number" ? "number" : "";
+    number.value = typeof value === "number" ? String(value) : "";
+    number.hidden = mode.value !== "number";
+  };
+  set(chosen);
+  mode.addEventListener("change", () => (number.hidden = mode.value !== "number"));
+  return {
+    inputs: [mode, number],
+    read: () => {
+      if (mode.value === "random") return "random";
+      const value = Number(number.value);
+      return mode.value === "number" && number.value.trim() !== "" && Number.isInteger(value) ? value : undefined;
+    },
+    reset: () => set(""),
+    set,
+  };
+}
+
+function textField(spec, chosen) {
+  const length = spec.max_length || LONG_TEXT;
+  const input = el(length > LONG_TEXT ? "textarea" : "input", { maxlength: String(length), autocomplete: "off" });
+  if (length > LONG_TEXT) input.rows = 4;
+  const set = (value) => (input.value = typeof value === "string" ? value : "");
+  set(chosen);
+  return {
+    inputs: [input],
+    read: () => plain(input.value) || undefined,
+    reset: () => set(""),
+    set,
+  };
+}
+
+// On or off. Without a value from the PC there is a third answer: leave it as the image has it.
+function toggleField(spec, chosen) {
+  if (typeof spec.default !== "boolean") {
+    const input = el("select", {}, [option("", UNSET), option("on", "On"), option("off", "Off")]);
+    const set = (value) => (input.value = typeof value === "boolean" ? (value ? "on" : "off") : "");
+    set(chosen);
+    return {
+      inputs: [input],
+      read: () => (input.value ? input.value === "on" : undefined),
+      reset: () => set(""),
+      set,
+    };
+  }
+  const input = el("input", { type: "checkbox" });
+  const set = (value) => (input.checked = typeof value === "boolean" ? value : spec.default);
+  set(chosen);
+  return {
+    inputs: [input],
+    read: () => (input.checked === spec.default ? undefined : input.checked),
+    reset: () => set(spec.default),
+    set,
+  };
+}
+
+// A tick that must be on to queue; its label is the PC's text. Only the owner ticks it: never what was used last,
+// never a recipe, never a suggestion.
+function attestField() {
+  const input = el("input", { type: "checkbox" });
+  return {
+    inputs: [input],
+    read: () => (input.checked ? true : undefined),
+    reset: () => (input.checked = false),
+    set: null,
+    unticked: () => !input.checked,
+  };
+}
+
+const KINDS = { choice: choiceField, seed: seedField, text: textField, toggle: toggleField, attest: attestField };
+
+export function buildField(spec, chosen) {
+  if (NUMBERS.has(spec.kind)) return numberField(spec, chosen);
+  return Object.hasOwn(KINDS, spec.kind) ? KINDS[spec.kind](spec, chosen) : null; // null: a kind from a newer PC
+}

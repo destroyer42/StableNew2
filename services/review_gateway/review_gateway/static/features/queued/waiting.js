@@ -1,7 +1,7 @@
 // RG-160: the waiting list (#/requests), and the warning before deleting what has a request waiting.
 
 import { api } from "../../core/api.js";
-import { actionLabel, refusalText } from "../../core/catalog.js";
+import { actionLabel, refusalText, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { changeLine, describeSettings } from "../../core/controls.js";
@@ -42,16 +42,17 @@ async function cancel(recordId) {
 // PHONE-REWORK-KNOBS: what a waiting request changes: the PC's "original → new" once it has answered.
 function changed(entry, summary) {
   if (summary && summary.changes) return summary.changes.map(changeLine).join(" · ");
-  const known = catalog();
-  const adjustable = ((known && known.actions) || []).find((found) => found.action === entry.action);
+  const adjustable = settingsFor(entry.control || entry.action, catalog()?.actions);
   return describeSettings(adjustable, entry.settings || (entry.params && entry.params.settings));
 }
 
 function row(entry, text, buttons, warnings = []) {
-  return el("section", { class: "run request-row" }, [
-    el("img", { src: mediaUrl(entry, "thumb"), alt: "", loading: "lazy" }),
+  // A control request may be about no item, and then has no picture.
+  const item = entry.library_id ? entry : entry.target?.item;
+  return el("section", { class: `run request-row${item ? "" : " no-item"}` }, [
+    item ? el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }) : null,
     el("div", {}, [
-      el("h2", { text: actionLabel(entry.action) }),
+      el("h2", { text: actionLabel(entry.control || entry.action) }),
       el("p", { class: entry.state === "refused" ? "error" : "muted", text }),
       changed(entry, entry.receipt && entry.receipt.action_summary)
         ? el("p", { class: "change", text: changed(entry, entry.receipt && entry.receipt.action_summary) })
@@ -73,7 +74,7 @@ function entryRow(entry) {
     entry.state === "pending"
       ? [button("Cancel", () => cancel(entry.record_id))]
       : [
-          entry.state === "refused" && usable()
+          entry.state === "refused" && usable() && !entry.control
             ? button("Choose again", () => {
                 dismiss(entry.record_id);
                 const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };

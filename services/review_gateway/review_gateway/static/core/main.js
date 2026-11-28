@@ -5,6 +5,7 @@ import { settingsLink, showSettings } from "./about.js";
 import { bus } from "./bus.js";
 import { back, banner, view } from "./dom.js";
 import { sendLimits } from "./media-cache.js";
+import { buildTabs, registerTabScreens } from "./nav.js";
 import { flush, releaseHeld, showBadges } from "./outbox.js";
 import { backTarget, refresh, register, route } from "./router.js";
 import { slots } from "./slots.js";
@@ -38,12 +39,14 @@ function keepSaved() {
 // Every feature is in place before the first screen. If one cannot be loaded, the page keeps its fallback text.
 async function start() {
   keepSaved();
-  register({ pattern: "#/settings", render: (params, view) => showSettings(view) });
+  register({ pattern: "#/settings", tab: "more", render: (params, view) => showSettings(view) });
+  registerTabScreens();
   for (const feature of await loadFeatures()) {
     for (const entry of feature.routes || []) register(entry);
     feature.start?.(core);
   }
   slots.contribute("home.bottom", settingsLink); // after the features' own, so it stays last
+  buildTabs();
   document.getElementById("rejected").before(...slots.render("header.badges"));
 
   back.addEventListener("click", () => (location.hash = backTarget()));

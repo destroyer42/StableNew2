@@ -1,4 +1,6 @@
 /* The pairing screen. Colours and .primary, .muted and .error are core/core.css's. */
+body:has(.pair) { --tabs: 0rem; }
+body:has(.pair) #tabs { display: none; }
 .pair { display: grid; gap: 0.75rem; max-width: 22rem; margin: 2rem auto; }
 .pair input {
   width: 100%;

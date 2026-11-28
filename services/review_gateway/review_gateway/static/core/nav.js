@@ -1,0 +1,61 @@
+// The bottom tab bar (PHONE-CONTROL 4.1), and the screens of the tabs whose own packages have not landed. A package
+// takes a screen over by registering the same pattern, or adds to it through the screen's slot.
+
+import { settingsLink } from "./about.js";
+import { bus } from "./bus.js";
+import { el, show } from "./dom.js";
+import { register, tabOf } from "./router.js";
+import { loadScopes } from "./session.js";
+import { slots } from "./slots.js";
+
+// The tabs the core holds; Review and Rate are contributed by their own features.
+const OWN = [
+  { id: "create", label: "Create", order: 20, hash: "#/create" },
+  { id: "queue", label: "Queue", order: 30, hash: "#/queue" },
+  { id: "more", label: "More", order: 50, hash: "#/more" },
+];
+
+const soon = (text) => el("p", { class: "muted", text });
+
+function showCreate() {
+  const cards = slots.render("create.cards");
+  const none = soon("Running packs, clips and tests from here is coming soon.");
+  show("Create", false, ...(cards.length ? cards : [none]));
+}
+
+async function showQueue(params, view) {
+  await loadScopes(); // what a row offers depends on what this phone may do
+  if (!view.alive()) return;
+  show("Queue", false, soon("Seeing and steering the PC's queue is coming soon."), ...slots.render("queue.rows"));
+}
+
+async function showMore(params, view) {
+  await loadScopes();
+  if (!view.alive()) return;
+  const settings = settingsLink();
+  settings.className = "wide";
+  show("More", false, settings, ...slots.render("more.rows"));
+}
+
+// Before the features register, so that a feature's own screen replaces the one here.
+export function registerTabScreens() {
+  register({ pattern: "#/create", tab: "create", render: showCreate });
+  register({ pattern: "#/queue", tab: "queue", render: showQueue });
+  register({ pattern: "#/more", tab: "more", render: showMore });
+}
+
+function mark(name) {
+  for (const link of document.querySelectorAll("#tabs a")) {
+    if (link.dataset.tab === name) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+}
+
+// After the features have started, so that theirs are there. Links, not buttons: a tab is an address.
+export function buildTabs() {
+  slots.contribute("nav.tabs", () => OWN);
+  const tabs = slots.render("nav.tabs").sort((a, b) => a.order - b.order);
+  const links = tabs.map(({ id, label, hash }) => el("a", { href: hash, "data-tab": id, text: label }));
+  document.body.append(el("nav", { id: "tabs", "aria-label": "Sections" }, links));
+  bus.on("route:start", () => mark(tabOf(location.hash)));
+}
