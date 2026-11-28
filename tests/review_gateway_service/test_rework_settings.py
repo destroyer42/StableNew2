@@ -49,14 +49,11 @@ def test_settings_travel_to_the_pc_and_back_to_the_phone_unchanged(rig) -> None:
 @pytest.mark.parametrize(
     "action, params",
     [
-        ("more_like_this", prepare_with(denoise=0.5)),
-        ("make_video", prepare_with(denoise=0.5)),
         ("fix_face", {"step": "prepare", "settings": {"denoise": None}}),
-        ("fix_face", {"step": "prepare", "settings": {"denoise": True}}),
         ("fix_face", {"step": "prepare", "settings": {"denoise": [0.5]}}),
         ("fix_face", {"step": "prepare", "settings": {"Not A Key": 1}}),
-        ("fix_face", {"step": "prepare", "settings": {"prompt_extra": "x" * 1001}}),
-        ("fix_face", {"step": "prepare", "settings": {f"k{n}": n for n in range(17)}}),
+        ("fix_face", {"step": "prepare", "settings": {"prompt_extra": "x" * 4001}}),
+        ("fix_face", {"step": "prepare", "settings": {f"k{n}": n for n in range(41)}}),
         (
             "fix_face",
             {

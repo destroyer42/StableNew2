@@ -250,7 +250,8 @@ def test_slice_two_params_parse():
         "make_video",
     }
     assert protocol.CLIP_ACTIONS == {"continue_clip"} <= protocol.PHONE_ACTIONS  # V1-6
-    assert "rerun_clip" not in protocol.PHONE_ACTIONS  # N8: it will use V1's functions later
+    # PHONE-CONTROL: reserved for its clip package; refused until then (control_unavailable).
+    assert {"rerun_clip", "prompt_edit"} == protocol.EXTENSION_ACTIONS <= protocol.PHONE_ACTIONS
 
 
 def test_action_choices_are_bounded_scrubbed_and_match_the_schema():

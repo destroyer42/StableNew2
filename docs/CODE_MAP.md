@@ -103,6 +103,22 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `site_rating_sync.py`: Idempotent edits carried by the existing Site rating transports
 - `site_video_playback.py`: Bounded video snapshots for range playback over the existing Site relay
 
+## src/app/phone_control/
+
+- `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
+- `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST), reserved: the ``assist`` control
+- `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS), reserved: the ``rerun_clip`` action, and settings and variants on ``make_video`…
+- `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
+- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
+- `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
+- `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT), reserved: the ``prompt_edit`` action, and settings on ``prompt_tweak`` and ``m…
+- `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE), reserved: the ``queue_op`` control
+- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
+- `registry.py`: Which module handles each control and extended action (design 5.3)
+- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
+- `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
+- `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
+
 ## src/assets/
 
 - `__init__.py`: StableNew-owned local asset identity and discovery

@@ -2,6 +2,9 @@
 
 The compilers put these keys into ``provenance.metadata`` (Replay keeps them), the executor copies them into each stage
 manifest, and "More info" and the phone's compare view show the change lines. Nothing here decides anything.
+
+PHONE-CONTROL (design 5.6) adds one block beside them, ``phone_control``: what the phone asked for, written on each job
+at admission so History, Learning and Replay can read it. It carries ids, keys and values, never a path.
 """
 
 from __future__ import annotations
@@ -16,6 +19,41 @@ PHONE_SETTINGS_VERSION_KEY = "phone_settings_version"
 #: The same changes as the phone was shown them: "Denoise 0.35 → 0.55".
 PHONE_SETTINGS_CHANGES_KEY = "phone_settings_changes"
 _KEYS = (PHONE_SETTINGS_KEY, PHONE_SETTINGS_VERSION_KEY, PHONE_SETTINGS_CHANGES_KEY)
+PHONE_CONTROL_KEY = "phone_control"
+
+
+def phone_control_block(
+    *,
+    kind: str,
+    name: str,
+    settings: Mapping[str, Any],
+    settings_version: int | None,
+    clamped: list[str],
+    references: Mapping[str, Any],
+) -> dict[str, Any]:
+    """``kind`` is the record kind, ``name`` the action or control; ``references`` are ``recipe``, ``assist`` and
+    ``variants`` as the request named them."""
+
+    return {
+        "surface": "phone",
+        "kind": kind,
+        "name": name,
+        "settings": dict(settings),
+        **({"settings_version": settings_version} if settings_version else {}),
+        "clamped": list(clamped),
+        **references,
+        "deferred": False,
+    }
+
+
+def job_control_block(block: Mapping[str, Any], index: int, count: int) -> dict[str, Any]:
+    """The block of job ``index`` of ``count``: with one job a variant, each records its place among them."""
+
+    found = dict(block)
+    variants = found.get("variants")
+    if isinstance(variants, Mapping) and len(variants.get("values", ())) == count:
+        found["variants"] = {"key": variants["key"], "index": index + 1, "of": count}
+    return found
 
 
 def phone_settings_block(metadata: Any) -> dict[str, Any]:
