@@ -175,6 +175,10 @@ class FakeGateway:
         self.refuse_withdrawals = False
         self.catalogs: list[dict[str, Any]] = []  # RG-160 choice catalogs, in order
         self.offers_catalog = True
+        self.sections: list[dict[str, Any]] = []  # PHONE-CONTROL catalog sections, in order
+        self.refuse_receipts = (
+            False  # a gateway whose schema takes no acknowledgement with a receipt
+        )
         self.sources: dict[
             str, str
         ] = {}  # PHONE-FAST review sections the PC named for earlier items
@@ -248,6 +252,8 @@ class FakeGateway:
             return Response(200, json.dumps(page).encode())
         if route == "/sync/v1/acknowledgements" and method == "POST":
             ack = json.loads(data or b"")
+            if self.refuse_receipts and "receipt" in ack:
+                return Response(422, b'{"error":"invalid_payload"}')
             validate_def(ack, "acknowledgement")
             validate(ack)
             if ack["record_id"] not in self.listed:
@@ -288,6 +294,14 @@ class FakeGateway:
             catalog = json.loads(data or b"")
             validate_def(catalog, "choice_catalog")
             self.catalogs.append(catalog)
+            return Response(200, b'{"status":"stored"}')
+        if route.startswith("/sync/v1/catalog-sections/") and method == "PUT":
+            section = json.loads(data or b"")
+            validate_def(section, "catalog_section")
+            if route.removeprefix("/sync/v1/catalog-sections/") != section["name"]:
+                return Response(422, b'{"error":"invalid_payload"}')
+            validate_def(section["body"], f"section_body_{section['name'].split('/')[0]}")
+            self.sections.append(section)
             return Response(200, b'{"status":"stored"}')
         if route == "/sync/v1/withdrawals" and method == "POST":
             withdrawal = json.loads(data or b"")

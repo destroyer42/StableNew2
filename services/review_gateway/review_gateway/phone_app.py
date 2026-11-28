@@ -19,6 +19,7 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from . import catalog_sections
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
 from .media import is_digest
@@ -68,6 +69,7 @@ _CACHE = {
 _DECISION_FIELDS = {"library_id", "sha256", "verdict", "favorite", "tags", "idempotency_key"}
 _ACTION_FIELDS = {"library_id", "sha256", "action", "params", "idempotency_key"}
 _UPDATE_FIELDS = {"action", "expected_sha", "idempotency_key"}
+_CONTROL_FIELDS = {"control", "target", "params", "idempotency_key"}
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: A gateway timestamp, as the phone sends back when it last opened a section.
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T[0-9:.]{8,15}(Z|\+00:00)")
@@ -275,6 +277,29 @@ def build_phone_app(
         )
         return JSONResponse({"record_id": record_id, "state": state})
 
+    async def controls(request: Request) -> Response:
+        device = await queue_session(request)
+        body = await read_json(request)
+        if body.keys() != _CONTROL_FIELDS:
+            raise GatewayError(422, "invalid_record")
+        record_id, state = await run_in_threadpool(
+            store.request_control,
+            device.device_id,
+            {name: body[name] for name in ("control", "target", "params")},
+            body["idempotency_key"],
+        )
+        return JSONResponse({"record_id": record_id, "state": state})
+
+    async def catalog_section(request: Request) -> Response:
+        await queue_session(request)
+        name = request.path_params["name"]
+        found = None
+        if catalog_sections.NAME.fullmatch(name):
+            found = await run_in_threadpool(store.catalog_section, name)
+        if found is None:
+            raise GatewayError(404, "not_found")
+        return JSONResponse(found)
+
     async def item_actions(request: Request) -> Response:
         device = await queue_session(request)
         library_id = request.query_params.get("library_id", "")
@@ -381,6 +406,8 @@ def build_phone_app(
             Route("/api/actions/{record_id}", action, methods=["GET"]),
             Route("/api/actions/{record_id}/cancel", cancel_action, methods=["POST"]),
             Route("/api/catalog", catalog, methods=["GET"]),
+            Route("/api/catalog/{name:path}", catalog_section, methods=["GET"]),
+            Route("/api/controls", controls, methods=["POST"]),
             Route("/api/requests", waiting_requests, methods=["GET"]),
             Route("/api/admin", admin, methods=["GET"]),
             Route("/api/admin/updates", update_requests, methods=["POST"]),

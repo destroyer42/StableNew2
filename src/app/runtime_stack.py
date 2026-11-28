@@ -167,6 +167,7 @@ def assemble_runtime_stack(
 def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
     """RG-140 phone actions over the running application, or ``None`` when it has no job repository."""
 
+    from src.app.phone_control.plan import ControlContext
     from src.app.review_gateway_actions import AppActionCompiler, GatewayActions, admission_claim
     from src.app.site_media_files import SiteOutputError
     from src.app.site_phone_admission import admit_phone_records
@@ -200,6 +201,7 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
                     priority=JobPriority.HIGH if runs_next else JobPriority.NORMAL
                 ),
                 claim=admission_claim(compiled),
+                provenance=compiled.provenance,
             )
 
         if compiled.build is None:
@@ -216,13 +218,18 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         found = PhoneQueueView(repository, app.job_service).receipt(owner, receipt)
         return list(found["job_ids"]) if found["state"] == "admitted" else []
 
+    host = PhonePreviewHost(app, repository, records)
+    context = ControlContext(app, host, repository, root, records, ledger)
     compiler = AppActionCompiler(
-        PhonePreviewHost(app, repository, records),
+        host,
         repository,
         root,
         storyboards=lambda: phone_storyboard_service(repository, root, lambda: app.job_service),
+        context=context,
     )
-    return GatewayActions(ledger, compiler, admit, owner_of=gateway_owner, admitted=admitted)
+    return GatewayActions(
+        ledger, compiler, admit, owner_of=gateway_owner, admitted=admitted, context=context
+    )
 
 
 def _gateway_catalog(app: Any, ledger: Any, records: Path) -> Any:
@@ -245,6 +252,22 @@ def _gateway_catalog(app: Any, ledger: Any, records: Path) -> Any:
         video=gateway_video_label,
         samplers=host.gateway_samplers,
     )
+
+
+def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger: Any) -> Any:
+    """PHONE-CONTROL: the catalog sections the phone reads (``None`` without a repository)."""
+
+    from src.app.phone_control.plan import ControlContext
+    from src.app.phone_control.sections import SectionPublisher, section_sources
+    from src.app.site_phone_preview_host import PhonePreviewHost
+    from src.review.review_lineage import repository_of
+
+    repository = repository_of(app)
+    if repository is None or catalog is None:
+        return None
+    host = PhonePreviewHost(app, repository, records)
+    context = ControlContext(app, host, repository, root, records, ledger)
+    return SectionPublisher(section_sources(context, catalog.sampler_names))
 
 
 def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
@@ -348,13 +371,15 @@ def build_review_gateway_sync(
         )
 
     extra = {"transport_factory": transport_factory} if transport_factory is not None else {}
+    catalog = _gateway_catalog(app, ledger, records)
     sync = Sync(
         settings_store=store,
         ledger=ledger,
         publisher_factory=publisher,
         applier=applier,
         busy=busy,
-        catalog=_gateway_catalog(app, ledger, records),
+        catalog=catalog,
+        sections=_gateway_sections(app, catalog, root, records, ledger),
         **extra,
     )
     owner.append(sync)

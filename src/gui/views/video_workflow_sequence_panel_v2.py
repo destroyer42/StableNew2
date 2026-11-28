@@ -355,6 +355,11 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         if chosen:
             row.keyframe_var.set(chosen)
 
+    def queue(self) -> None:
+        """Queue the sequence (the header Queue calls this in Multi-shot; same path as this panel's button)."""
+
+        self._on_queue()
+
     def _on_queue(self) -> None:
         source, form = self._read_form()
         shots = self.shots()
