@@ -1068,6 +1068,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
+- `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)
 - `managed_comfy_runtime.py`: Read-only production view of the StableNew-managed ComfyUI runtime contract
 - `motion_alignment.py`: Typed spatial alignment of a driving clip to a source image (PR-VID-MOTION-420)
 - `motion_alignment_compatibility.py`: Source / driving-motion compatibility advisories (PR-VID-MOTION-420)
