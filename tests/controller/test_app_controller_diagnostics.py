@@ -19,6 +19,7 @@ from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.utils.error_envelope_v2 import wrap_exception
 from src.utils.exceptions_v2 import WatchdogViolationError
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class DummyPipelineRunner:
@@ -72,7 +73,7 @@ def test_load_history_entries_prefers_recent_jobs_api() -> None:
 
         return datetime.utcnow()
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     store = RecentHistoryStore()
     controller.job_service = SimpleNamespace(history_store=store)
 

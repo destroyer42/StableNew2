@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from PIL import Image
 
@@ -10,6 +10,7 @@ from src.controller.app_controller import AppController
 from src.gui.controllers.learning_controller import LearningController
 from src.gui.learning_state import LearningExperiment, LearningState
 from src.learning.learning_record import LearningRecordWriter
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class _DummyVar:
@@ -24,8 +25,7 @@ class _DummyVar:
 
 
 def _build_reprocess_controller() -> AppController:
-    with patch("src.controller.app_controller.AppController.__init__", return_value=None):
-        controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.job_service = SimpleNamespace(
         submit_njrs=Mock(side_effect=lambda njrs, _policy, **_: [record.job_id for record in njrs])
     )

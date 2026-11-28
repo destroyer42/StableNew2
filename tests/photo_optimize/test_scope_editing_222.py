@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from src.photo_optimize.store import PhotoOptimizeStore
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.photo_optimize.test_photo_220 import image
 
 
@@ -83,7 +84,6 @@ def test_img2img_scheduler_form_load_and_collect(tmp_path):
 
 
 def test_pipeline_snapshot_matches_live_card_serializers():
-    from src.controller.app_controller import AppController
     from src.gui.stage_cards_v2.advanced_img2img_stage_card_v2 import AdvancedImg2ImgStageCardV2
     from src.gui.stage_cards_v2.advanced_upscale_stage_card_v2 import AdvancedUpscaleStageCardV2
 
@@ -126,7 +126,7 @@ def test_pipeline_snapshot_matches_live_card_serializers():
         },
     )
     up.to_config_dict = lambda: AdvancedUpscaleStageCardV2.to_config_dict(up)
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._get_stage_cards_panel = lambda: SimpleNamespace(img2img_card=img, upscale_card=up)
     controller._get_panel_randomizer_config = lambda: {}
     controller._read_prompt_optimizer_ui_config = lambda: None

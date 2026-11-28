@@ -43,9 +43,6 @@ def _make_controller(
     controller.get_available_samplers = lambda: ["sampler-a"]
     controller.state.current_config.model_name = "model-a"
     controller.state.current_config.sampler_name = "sampler-a"
-    controller._get_selected_pack = (
-        lambda: None
-    )  # stub since controller helper is missing in test env
     controller.get_current_config = lambda: {
         "model": controller.state.current_config.model_name,
         "sampler": controller.state.current_config.sampler_name,
@@ -81,7 +78,7 @@ def test_apply_config_writes_lora_strengths_to_packs(tmp_path: Path) -> None:
     assert saved["lora_strengths"][0]["name"] == "LoRA-A"
 
 
-def test_pipeline_payload_includes_lora_settings(tmp_path: Path) -> None:
+def test_run_config_includes_lora_strengths(tmp_path: Path) -> None:
     controller, _ = _make_controller({}, tmp_path)
     controller.app_state.set_lora_strengths(
         [
@@ -90,10 +87,10 @@ def test_pipeline_payload_includes_lora_settings(tmp_path: Path) -> None:
         ]
     )
 
-    payload = controller._build_pipeline_config()
-    assert payload.lora_settings
-    assert payload.lora_settings["LoRA-A"]["strength"] == 0.5
-    assert payload.lora_settings["LoRA-B"]["enabled"] is False
+    run_config = controller._run_config_with_lora()
+    by_name = {entry["name"]: entry for entry in run_config["lora_strengths"]}
+    assert by_name["LoRA-A"]["strength"] == 0.5
+    assert by_name["LoRA-B"]["enabled"] is False
 
 
 def test_test_mode_uses_isolated_temp_history_paths(tmp_path: Path) -> None:

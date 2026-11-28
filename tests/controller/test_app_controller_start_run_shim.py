@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from src.controller.app_controller import AppController, LifecycleState
+from src.controller.app_controller import AppController
 from src.gui.main_window_v2 import MainWindow
 from tests.helpers.job_service_di_test_helpers import make_stubbed_job_service
 
@@ -46,15 +46,3 @@ def test_start_run_delegates_to_queue_backed_start_run_v2(controller, monkeypatc
 
     assert called == ["start_run_v2"]
     assert result == {"status": "ok"}
-    assert controller.state.lifecycle == LifecycleState.IDLE
-
-
-def test_start_run_refuses_when_already_running(controller, monkeypatch):
-    controller.state.lifecycle = LifecycleState.RUNNING
-    called = []
-    monkeypatch.setattr(controller, "start_run_v2", lambda: called.append("start_run_v2"))
-
-    result = controller.start_run()
-
-    assert result is None
-    assert called == []

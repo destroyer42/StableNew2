@@ -2,6 +2,7 @@ from types import MethodType, SimpleNamespace
 from typing import Any
 
 from src.controller.app_controller import AppController, RunMode, RunSource
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class DummyPipelineController:
@@ -33,7 +34,7 @@ def _legacy_run(self, *args, **kwargs) -> str:
 
 
 def make_event_controller(pipeline_controller: DummyPipelineController | None) -> AppController:
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.pipeline_controller = pipeline_controller
     job_draft = SimpleNamespace(pack_id="")
     pipeline_state = SimpleNamespace(run_mode="")

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from src.controller.app_controller import AppController
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.njr_factory import make_pipeline_njr
 
 
@@ -19,7 +19,7 @@ def test_run_txt2img_once_routes_supplied_intent_to_njr_queue() -> None:
             captured["submission"] = kwargs
             return 1
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.pipeline_controller = _PipelineController()
     controller.pipeline_runner = SimpleNamespace(
         run_txt2img_once=lambda _config: (_ for _ in ()).throw(AssertionError("legacy runner used"))
@@ -38,7 +38,7 @@ def test_run_txt2img_once_routes_supplied_intent_to_njr_queue() -> None:
 
 
 def test_run_txt2img_once_without_config_delegates_to_queue_run_event() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._append_log = lambda _message: None
     controller.on_run_now = lambda: "queued-event"
 

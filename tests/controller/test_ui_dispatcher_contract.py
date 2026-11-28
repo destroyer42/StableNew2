@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from src.controller.app_controller import AppController
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class _RootStub:
@@ -12,7 +13,7 @@ class _RootStub:
 
 
 def _build_controller_stub(root: object | None) -> AppController:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = type("MW", (), {"root": root})() if root is not None else None
     controller._ui_scheduler = None
     controller._ui_thread_id = 0

@@ -5,13 +5,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.ports.presentation_actions import PresentationActions
 from src.utils.error_envelope_v2 import wrap_exception
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def make_controller():
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = object()
     controller.presentation_actions = Mock(spec=PresentationActions)
     controller._append_log = Mock()

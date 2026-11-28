@@ -24,13 +24,6 @@ class RecordingPipeline:
 
     def __init__(self):
         self.cancel_tokens = []
-        self.stage_events: list[dict] = []
-
-    def reset_stage_events(self):
-        self.stage_events = []
-
-    def get_stage_events(self):
-        return list(self.stage_events)
 
     def run_txt2img_stage(
         self,

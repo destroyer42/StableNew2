@@ -313,11 +313,9 @@ class Pipeline:
         self._current_modules: tuple[str, ...] | None = None
         self._current_hypernetwork: str | None = None
         self._current_hn_strength: float | None = None
-        self._model_discovery_attempted = False
         self._webui_defaults_applied = False
         self._true_ready_gated = False  # Track if we've already waited for true-readiness
         self._last_adetailer_result: dict[str, Any] | None = None
-        self._stage_events: list[dict[str, Any]] = []
         # PR-HARDEN-007: Track time of last successful recovery to extend post-recovery health probe
         self._last_recovery_time: float | None = None
         # PR-PIPE-001: Track current job ID for manifest linkage
@@ -1939,38 +1937,6 @@ class Pipeline:
             logger.info("Cancellation requested, aborting %s", context)
             raise CancellationError(f"Cancelled during {context}")
 
-    def reset_stage_events(self) -> None:
-        """Clear recorded stage events for a new run."""
-
-        self._stage_events = []
-
-    def get_stage_events(self) -> list[dict[str, Any]]:
-        """Return recorded stage events."""
-
-        return list(self._stage_events)
-
-    def _record_stage_event(
-        self,
-        stage: str,
-        phase: str,
-        image_index: int,
-        total_images: int,
-        cancelled: bool = False,
-        extra: dict[str, Any] | None = None,
-    ) -> None:
-        """Record a stage-level lifecycle event."""
-
-        payload: dict[str, Any] = {
-            "stage": stage,
-            "phase": phase,
-            "image_index": image_index,
-            "total_images": total_images,
-            "cancelled": bool(cancelled),
-        }
-        if extra:
-            payload.update(extra)
-        self._stage_events.append(payload)
-
     def _classify_recovery_failure(
         self,
         *,
@@ -3181,21 +3147,6 @@ class Pipeline:
         return payload
 
     @staticmethod
-    def _format_eta(seconds: float) -> str:
-        """Format remaining seconds into a human-friendly ETA string."""
-
-        if seconds <= 0:
-            return "ETA: 00:00"
-
-        total_seconds = int(round(seconds))
-        minutes, secs = divmod(total_seconds, 60)
-        hours, minutes = divmod(minutes, 60)
-
-        if hours:
-            return f"ETA: {hours:d}h {minutes:02d}m {secs:02d}s"
-        return f"ETA: {minutes:02d}:{secs:02d}"
-
-    @staticmethod
     def _adetailer_refusal(message: str) -> PipelineStageError:
         """A visible, fail-closed ADetailer stage failure (never a silent fallback to whole-image processing)."""
 
@@ -4020,108 +3971,6 @@ class Pipeline:
             return metadata
 
         return None
-        """
-        Run upscaling.
-
-        Args:
-            input_image_path: Path to input image
-            config: Configuration for upscaling
-            run_dir: Run directory
-            cancel_token: Optional cancellation token
-
-        Returns:
-            Upscaled image metadata
-        """
-        # Check for cancellation before starting
-        self._ensure_not_cancelled(cancel_token, "upscale stage start")
-
-        logger.info(f"Starting upscale for: {input_image_path.name}")
-
-        init_image = load_image_to_base64(input_image_path)
-        if not init_image:
-            logger.error("Failed to load input image")
-            return None
-
-        if hasattr(self.client, "ensure_safe_upscale_defaults"):
-            try:
-                self.client.ensure_safe_upscale_defaults()
-            except Exception as exc:  # noqa: BLE001 - best-effort clamp
-                logger.debug("ensure_safe_upscale_defaults failed: %s", exc)
-
-        payload = {
-            "image_base64": init_image,
-            "upscaler": config.get("upscaler", "R-ESRGAN 4x+"),
-            "upscaling_resize": config.get("upscaling_resize", 2.0),
-            "gfpgan_visibility": config.get("gfpgan_visibility", 0.0),
-            "codeformer_visibility": config.get("codeformer_visibility", 0.0),
-            "codeformer_weight": config.get("codeformer_weight", 0.5),
-        }
-
-        # Track timing for this stage
-        stage_start = time.monotonic()
-        response = self._generate_images("upscale", payload)
-        stage_duration_ms = int((time.monotonic() - stage_start) * 1000)
-
-        # Extract info from response (upscale may not return seed, but try anyway)
-        gen_info = self._extract_generation_info(response) if response else {}
-
-        # Check for cancellation after API call
-        self._ensure_not_cancelled(cancel_token, "upscale stage post-call")
-
-        if not response or "image" not in response:
-            logger.error("Upscale failed")
-            return None
-
-        image_name = self._default_stage_image_name(
-            stage="upscale", input_image_path=input_image_path
-        )
-        image_path = run_dir / "upscaled" / f"{image_name}.png"
-
-        # Extract stage history from input image
-        stage_history = self._extract_stage_history_from_input(input_image_path)
-
-        # Query WebUI for ACTUAL current model and VAE
-        model_name = self.client.get_current_model() or config.get("model") or "Unknown"
-        vae_name = self.client.get_current_vae() or config.get("vae") or "Automatic"
-        logger.info("[manifest/upscale] model=%s vae=%s", model_name, vae_name)
-
-        metadata = {
-            "name": image_name,
-            "stage": "upscale",
-            "timestamp": datetime.now().strftime("%Y%m%d_%H%M%S"),
-            "input_image": str(input_image_path),
-            "config": config,
-            "path": str(image_path),
-            # PR-PIPE-001: Enhanced metadata fields
-            "job_id": getattr(self, "_current_job_id", None),
-            "run_id": run_dir.name,  # PR-METADATA-001: Cross-reference to run_metadata.json
-            "model": model_name,
-            "vae": vae_name,
-            "seeds": self._build_seed_metadata(config, gen_info),  # D-MANIFEST-001
-            "stage_duration_ms": stage_duration_ms,
-            # Accumulated stage history from input image
-            "stage_history": stage_history,
-            # Legacy fields for backward compatibility
-            "requested_seed": config.get("seed"),  # May be None for upscale
-            "actual_seed": gen_info.get("seed"),  # Likely None for upscale
-            "actual_subseed": gen_info.get("subseed"),  # Likely None for upscale
-        }
-        metadata_builder = self._build_image_metadata_builder(
-            image_path=image_path,
-            stage="upscale",
-            run_dir=run_dir,
-            manifest=metadata,
-        )
-        actual_path = save_image_from_base64(
-            response["image"], image_path, metadata_builder=metadata_builder
-        )
-        actual_path = self._coerce_saved_path(actual_path, fallback=image_path)
-        if actual_path:
-            self.logger.save_manifest(run_dir, actual_path.stem, metadata)
-            logger.info("Upscale completed successfully")
-            return metadata
-
-        return None
 
     @trace_image_stage("txt2img")
     def run_txt2img_stage(
@@ -4147,7 +3996,6 @@ class Pipeline:
         Returns:
             Generated image metadata or None if failed
         """
-        self._record_stage_event("txt2img", "enter", 1, 1, False)
         try:
             self._ensure_not_cancelled(cancel_token, "txt2img stage start")
             # Ensure output directory exists
@@ -4875,11 +4723,9 @@ class Pipeline:
                     "samples": [m["learning_sample"] for _, m in saved_variants if m.get("learning_sample")],
                 }
             # Manifests already saved per-variant in the loop above
-            self._record_stage_event("txt2img", "exit", 1, 1, False)
             return metadata
 
         except CancellationError:
-            self._record_stage_event("txt2img", "cancelled", 1, 1, True)
             raise
         except (PipelineStageError, WebUIRuntimeIdentityMismatch, ConditioningError):
             raise
@@ -4911,7 +4757,6 @@ class Pipeline:
         Returns:
             Generated image metadata or None if failed
         """
-        self._record_stage_event("img2img", "enter", 1, 1, False)
         try:
             self._ensure_not_cancelled(cancel_token, "img2img stage start")
             # Ensure output directory exists
@@ -5122,7 +4967,6 @@ class Pipeline:
                     )
                 except ValueError as exc:
                     logger.error(f"Outpaint finalization refused; no artifact was published: {exc}")
-                    self._record_stage_event("img2img", "exit", 1, 1, False)
                     return None
                 outpaint_evidence["original_path"] = frozen_outpaint.original_path
                 response["images"][0] = base64.b64encode(preserved).decode("ascii")
@@ -5249,16 +5093,13 @@ class Pipeline:
                     logger.error(f"Error writing manifest file {manifest_path}: {e}")
 
                 logger.info(f"img2img completed: {image_path.name}")
-                self._record_stage_event("img2img", "exit", 1, 1, False)
                 return metadata
             else:
                 logger.error(f"Failed to save img2img image: {image_path}")
                 self._note_no_output("img2img", "the returned image could not be saved to the output folder")
-                self._record_stage_event("img2img", "exit", 1, 1, False)
                 return None
 
         except CancellationError:
-            self._record_stage_event("img2img", "cancelled", 1, 1, True)
             raise
         except (PipelineStageError, WebUIRuntimeIdentityMismatch):
             raise
@@ -5279,7 +5120,6 @@ class Pipeline:
     ) -> dict[str, Any] | None:
         """Run the native Stable Video Diffusion stage against an existing image."""
 
-        self._record_stage_event("svd_native", "enter", 1, 1, False)
         try:
             self._ensure_not_cancelled(cancel_token, "svd_native stage start")
             if input_image_path is None:
@@ -5377,21 +5217,8 @@ class Pipeline:
                 artifact_type="video",
                 job_id=job_id,
             )
-            self._record_stage_event(
-                "svd_native",
-                "exit",
-                result.frame_count,
-                result.frame_count,
-                False,
-                extra={
-                    "path": primary_path,
-                    "video_path": metadata["video_path"],
-                    "gif_path": metadata["gif_path"],
-                },
-            )
             return metadata
         except CancellationError:
-            self._record_stage_event("svd_native", "cancelled", 1, 1, True)
             raise
         except Exception as exc:
             from src.video.svd_errors import SVDError
@@ -5423,7 +5250,6 @@ class Pipeline:
         Returns:
             Generated image metadata or None if failed
         """
-        self._record_stage_event("upscale", "enter", 1, 1, False)
         try:
             self._ensure_not_cancelled(cancel_token, "upscale stage start")
 
@@ -5942,16 +5768,13 @@ class Pipeline:
                         exc_info=True,
                     )
 
-                self._record_stage_event("upscale", "exit", 1, 1, False)
                 return metadata
             else:
                 logger.error(f"Failed to save upscaled image: {image_path}")
                 self._note_no_output("upscale", "the upscaled image could not be saved to the output folder")
-                self._record_stage_event("upscale", "exit", 1, 1, False)
                 return None
 
         except CancellationError:
-            self._record_stage_event("upscale", "cancelled", 1, 1, True)
             raise
         except (PipelineStageError, WebUIRuntimeIdentityMismatch, WebUIGenerationOutcomeUnknownError, WebUIUnavailableError, HTTPError):
             raise
@@ -5961,7 +5784,6 @@ class Pipeline:
             logger.error(f"Upscale stage failed: {e}")
             self._note_no_output("upscale", f"stage failed: {exception_reason(e)}")
             logger.error(f"Traceback:\n{traceback.format_exc()}")
-            self._record_stage_event("upscale", "exit", 1, 1, False)
             return None
 
     @trace_image_stage("adetailer")
@@ -5978,7 +5800,6 @@ class Pipeline:
         """
         Run adetailer stage using the shared ADetailer helper.
         """
-        self._record_stage_event("adetailer", "enter", 1, 1, False)
         try:
             self._ensure_not_cancelled(cancel_token, "adetailer stage start")
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -6026,7 +5847,6 @@ class Pipeline:
                 self._last_adetailer_result = result
             return result
         except CancellationError:
-            self._record_stage_event("adetailer", "cancelled", 1, 1, True)
             raise
         except (PipelineStageError, WebUIRuntimeIdentityMismatch):
             raise
@@ -6034,5 +5854,3 @@ class Pipeline:
             logger.error(f"adetailer stage failed: {e}")
             self._note_no_output("adetailer", f"stage failed: {exception_reason(e)}")
             return None
-        finally:
-            self._record_stage_event("adetailer", "exit", 1, 1, False)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from typing import Any
 
 from src.controller.app_controller import AppController
 from src.controller.job_service import JobService
-from src.gui.app_state_v2 import PackJobEntry
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_repository import JobRepository
@@ -89,16 +89,6 @@ def _build_controller() -> tuple[AppController, FakeJobService]:
     return controller, fake_service
 
 
-def _attach_dummy_draft(controller: AppController) -> None:
-    controller.app_state.clear_job_draft()
-    entry = PackJobEntry(
-        pack_id="pack-alpha",
-        pack_name="Pack Alpha",
-        config_snapshot={"randomization_enabled": False},
-    )
-    controller.app_state.add_packs_to_job_draft([entry])
-
-
 def _make_njr(job_id: str = "job-1") -> NormalizedJobRecord:
     return make_pipeline_njr(
         job_id=job_id,
@@ -111,13 +101,18 @@ def _make_njr(job_id: str = "job-1") -> NormalizedJobRecord:
     )
 
 
-def test_on_add_job_to_queue_enqueues_and_updates_state() -> None:
+def test_on_add_job_to_queue_v2_submits_the_preview_and_queue_updates_refresh_state() -> None:
     controller, fake_service = _build_controller()
-    _attach_dummy_draft(controller)
+    record = _make_njr()
+    controller.app_state.set_preview_jobs([record])
+    submitted: list[Any] = []
+    controller.pipeline_controller.submit_preview_jobs_to_queue = lambda **kwargs: (
+        submitted.extend(kwargs["records"]) or len(kwargs["records"])
+    )
+    controller._spawn_tracked_thread = lambda *, target, args=(), **_: target(*args)
 
-    controller.on_add_job_to_queue()
-    assert fake_service.enqueue_calls == 1
-    assert fake_service.last_job is not None
+    controller.on_add_job_to_queue_v2()
+    assert submitted == [record]
 
     job = Job(job_id="job-alpha")
     job.status = JobStatus.QUEUED
@@ -127,12 +122,15 @@ def test_on_add_job_to_queue_enqueues_and_updates_state() -> None:
     assert controller.app_state.queue_jobs[0].job_id == "job-alpha"
 
 
-def test_on_run_job_now_sets_running_status() -> None:
+def test_on_run_job_now_v2_starts_a_queue_run_and_status_events_reach_app_state() -> None:
     controller, fake_service = _build_controller()
-    _attach_dummy_draft(controller)
+    run_configs: list[dict[str, Any]] = []
+    controller.pipeline_controller = SimpleNamespace(
+        start_pipeline=lambda *, run_config: run_configs.append(run_config) or True
+    )
 
-    controller.on_run_job_now()
-    assert fake_service.run_now_calls == 1
+    controller.on_run_job_now_v2()
+    assert [config["source"] for config in run_configs] == ["run_now"]
 
     fake_service.emit(FakeJobService.EVENT_QUEUE_STATUS, "running")
     assert controller.app_state.queue_status == "running"
@@ -141,12 +139,14 @@ def test_on_run_job_now_sets_running_status() -> None:
 def test_queue_controls_delegate_and_update_ui_state() -> None:
     controller, fake_service = _build_controller()
 
-    controller.on_pause_queue()
-    controller.on_resume_queue()
+    controller.on_pause_queue_v2()
+    assert fake_service.is_paused() is True
+    assert controller.app_state.is_queue_paused is True
+    controller.on_resume_queue_v2()
+    assert fake_service.is_paused() is False
+    assert controller.app_state.is_queue_paused is False
     controller.on_cancel_current_job()
 
-    assert fake_service.pause_calls == 1
-    assert fake_service.resume_calls == 1
     assert fake_service.cancel_calls == 1
 
     fake_service.emit(FakeJobService.EVENT_QUEUE_STATUS, "paused")

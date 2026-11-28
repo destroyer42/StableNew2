@@ -328,13 +328,6 @@ class StubPipeline:
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
-        self._stage_events: list[dict[str, Any]] = []
-
-    def reset_stage_events(self) -> None:
-        self._stage_events = []
-
-    def get_stage_events(self) -> list[dict[str, Any]]:
-        return self._stage_events
 
     def run_txt2img_stage(
         self, prompt: str, negative_prompt: str, payload: dict, run_dir, **kwargs

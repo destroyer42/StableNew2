@@ -7,7 +7,6 @@ from unittest.mock import Mock
 
 import pytest
 
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.application_runtime_coordinator import (
     ApplicationRuntimeCoordinator,
 )
@@ -16,10 +15,11 @@ from src.gui.presentation_actions import TkPresentationActions
 from src.queue.job_history_store import JobHistoryEntry, JobStatus
 from src.utils.error_envelope_v2 import UnifiedErrorEnvelope
 from src.video.svd_config import SVDConfig
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 def test_get_supported_svd_models_returns_model_ids() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
 
     model_ids = controller.get_supported_svd_models()
 
@@ -29,7 +29,7 @@ def test_get_supported_svd_models_returns_model_ids() -> None:
 
 
 def test_get_supported_svd_models_respects_cache_and_local_only(monkeypatch) -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
 
     monkeypatch.setattr(
         "src.video.svd_models.get_svd_model_options",
@@ -49,7 +49,7 @@ def test_get_supported_svd_models_respects_cache_and_local_only(monkeypatch) -> 
 
 
 def test_get_svd_postprocess_capabilities_returns_named_entries() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._svd_controller.get_postprocess_capabilities.return_value = {
         "codeformer": {"name": "CodeFormer", "status": "ready", "available": True, "detail": "ok"}
@@ -64,7 +64,7 @@ def test_get_svd_postprocess_capabilities_returns_named_entries() -> None:
 
 
 def test_build_svd_defaults_uses_controller_default_config() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._svd_controller.build_default_config.return_value = SVDConfig.from_dict(
         {
@@ -95,7 +95,7 @@ def test_build_svd_defaults_uses_controller_default_config() -> None:
 
 
 def test_get_svd_capabilities_forwards_selected_source_to_preflight() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._svd_controller.build_svd_config.return_value = "cfg"
     controller._svd_controller.get_postprocess_capabilities.return_value = {}
@@ -117,7 +117,7 @@ def test_get_svd_capabilities_forwards_selected_source_to_preflight() -> None:
 
 
 def test_submit_svd_job_rejects_invalid_motion_bucket_before_controller_dispatch() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._append_log = lambda *_args, **_kwargs: None
 
@@ -134,7 +134,7 @@ def test_submit_svd_job_rejects_invalid_motion_bucket_before_controller_dispatch
 
 
 def test_submit_svd_folder_batch_delegates_once_then_syncs_once() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._svd_controller.build_svd_config.return_value = "cfg"
     controller._svd_controller.submit_svd_folder_batch.return_value = ["job-1", "job-2"]
@@ -158,7 +158,7 @@ def test_submit_svd_folder_batch_delegates_once_then_syncs_once() -> None:
 
 
 def test_preview_svd_folder_batch_projects_counts_without_queue_submission() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._svd_controller = Mock()
     controller._svd_controller.discover_folder_sources.return_value = SimpleNamespace(
         folder="C:/tmp/sources",
@@ -176,7 +176,7 @@ def test_preview_svd_folder_batch_projects_counts_without_queue_submission() -> 
 
 def test_runtime_status_callback_preserves_stage_detail() -> None:
     captured = {}
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(running_job=None)
     controller._queue_runtime_status_update = lambda status: captured.setdefault("status", status)
 
@@ -212,7 +212,7 @@ def test_on_webui_ready_triggers_deferred_autostart() -> None:
 
     job_controller = _JobController()
     webui = _WebUI()
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller._api_client = None
     controller._append_log = lambda *_args, **_kwargs: None
     controller.refresh_resources_from_webui = lambda: None
@@ -243,7 +243,7 @@ def test_send_history_job_image_to_svd_selects_svd_tab(tmp_path) -> None:
 
     svd_tab = Mock()
     notebook = Mock()
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(
         history_items=[
             JobHistoryEntry(
@@ -270,7 +270,7 @@ def test_send_history_job_image_to_video_workflow_selects_workflow_tab(tmp_path)
 
     workflow_tab = Mock()
     notebook = Mock()
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(
         history_items=[
             JobHistoryEntry(
@@ -298,7 +298,7 @@ def test_send_history_job_image_to_video_workflow_selects_workflow_tab(tmp_path)
 
 
 def test_submit_video_workflow_job_syncs_queue_state_after_direct_enqueue() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     workflow_controller = Mock()
     workflow_controller.submit_video_workflow_job.return_value = "job-video-123"
     controller.get_video_workflow_controller = Mock(return_value=workflow_controller)
@@ -318,7 +318,7 @@ def test_submit_video_workflow_job_syncs_queue_state_after_direct_enqueue() -> N
 
 
 def test_submit_svd_job_syncs_queue_state_after_direct_enqueue() -> None:
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     svd_controller = Mock()
     svd_controller.build_svd_config.return_value = "cfg"
     svd_controller.validate_source_image.return_value = (True, None)
@@ -347,7 +347,7 @@ def test_send_history_video_bundle_to_video_workflow_uses_bundle_handoff(tmp_pat
 
     workflow_tab = Mock()
     notebook = Mock()
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(
         history_items=[
             JobHistoryEntry(
@@ -432,7 +432,7 @@ def test_get_recent_svd_history_extracts_variant_details(tmp_path) -> None:
         },
     )
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(history_items=[entry])
 
     records = controller.get_recent_svd_history()
@@ -476,7 +476,7 @@ def test_get_recent_svd_history_preserves_order_and_limit() -> None:
     artifact = {"svd_native_artifact": {"output_paths": ["frame.png"]}}
     old = datetime(2026, 10, 1)
     new = datetime(2026, 10, 2)
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(
         history_items=[
             SimpleNamespace(job_id="older", created_at=old, result=artifact),
@@ -548,7 +548,7 @@ def test_get_recent_svd_history_falls_back_to_manifest_when_summary_missing(tmp_
         },
     )
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(history_items=[entry])
 
     records = controller.get_recent_svd_history()
@@ -616,7 +616,7 @@ def test_get_recent_svd_history_uses_frames_only_outputs(tmp_path) -> None:
         },
     )
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(history_items=[entry])
 
     records = controller.get_recent_svd_history()
@@ -706,7 +706,7 @@ def test_get_recent_svd_history_prefers_generic_video_artifact_metadata(tmp_path
         },
     )
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = SimpleNamespace(history_items=[entry])
 
     records = controller.get_recent_svd_history()
@@ -730,7 +730,7 @@ def test_show_structured_error_modal_uses_tk_root_parent(monkeypatch) -> None:
         def winfo_exists(self):
             return True
 
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = SimpleNamespace(root=Mock(winfo_exists=Mock(return_value=True)))
     controller.presentation_actions = TkPresentationActions(
         controller.main_window, controller, ImmediateUiDispatcher()

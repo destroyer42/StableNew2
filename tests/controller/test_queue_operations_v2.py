@@ -15,6 +15,7 @@ import pytest
 
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.njr_factory import make_queue_job
 
 # -----------------------------------------------------------------------------
@@ -196,9 +197,8 @@ class TestControllerQueueMethods:
         self, mock_job_service: MagicMock, mock_queue: MagicMock
     ) -> None:
         """Controller should delegate move_up to queue."""
-        from src.controller.app_controller import AppController
 
-        controller = AppController.__new__(AppController)
+        controller = make_test_app_controller()
         controller.job_service = mock_job_service
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()  # Add missing method
@@ -212,9 +212,8 @@ class TestControllerQueueMethods:
         self, mock_job_service: MagicMock, mock_queue: MagicMock
     ) -> None:
         """Controller should delegate move_down to queue."""
-        from src.controller.app_controller import AppController
 
-        controller = AppController.__new__(AppController)
+        controller = make_test_app_controller()
         controller.job_service = mock_job_service
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
@@ -228,9 +227,8 @@ class TestControllerQueueMethods:
         self, mock_job_service: MagicMock, mock_queue: MagicMock
     ) -> None:
         """Controller should delegate remove to queue."""
-        from src.controller.app_controller import AppController
 
-        controller = AppController.__new__(AppController)
+        controller = make_test_app_controller()
         controller.job_service = mock_job_service
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
@@ -244,9 +242,8 @@ class TestControllerQueueMethods:
         self, mock_job_service: MagicMock, mock_queue: MagicMock
     ) -> None:
         """Controller should delegate clear to queue."""
-        from src.controller.app_controller import AppController
 
-        controller = AppController.__new__(AppController)
+        controller = make_test_app_controller()
         controller.job_service = mock_job_service
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
@@ -260,9 +257,8 @@ class TestControllerQueueMethods:
 
     def test_controller_handles_missing_job_service(self) -> None:
         """Controller should handle missing job_service gracefully."""
-        from src.controller.app_controller import AppController
 
-        controller = AppController.__new__(AppController)
+        controller = make_test_app_controller()
         controller.job_service = None
 
         assert controller.on_queue_move_up_v2("j1") is False

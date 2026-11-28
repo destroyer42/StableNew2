@@ -55,7 +55,7 @@ Local classification: `python tools/ci/validation_plan.py --files a.md b.py` pri
 | # | Step | Script / command | What it enforces |
 |---|---|---|---|
 | 1 | Repository completeness | `tools/ci/check_repository_completeness.py` | Every `src/**/*.py` is tracked (no untracked, ignored or missing source), parses, and every statically imported `src.*` module exists. |
-| 2 | Controller surface ratchet | `tools/ci/check_controller_surface.py` | Physical-line ceilings for named top-level controllers in `tools/ci/controller_surface_baseline.json`; any other top-level `src/controller/*.py` must stay under `new_controller_limit`. Growth, an unlowered ceiling and a deleted target all fail. |
+| 2 | Controller surface ratchet | `tools/ci/check_controller_surface.py` | Physical-line ceilings for named top-level controllers (`ceilings`) and other named modules, today the executor (`module_ceilings`), in `tools/ci/controller_surface_baseline.json`; any other top-level `src/controller/*.py` must stay under `new_controller_limit`. Growth, an unlowered ceiling and a deleted target all fail. |
 | 3 | Ruff | `ruff check .` | Raw zero with the `pyproject.toml` rule set (`E W F I B C4 UP`, `E501` ignored). No baseline. |
 | 4 | mypy smoke | `tools/ci/run_mypy_smoke.py` | Ten explicit typed seams in `MYPY_SMOKE_TARGETS`, strict, `--follow-imports=silent`. |
 | 5 | mypy ratchet | `tools/ci/run_mypy_ratchet.py` | Per-file error count over all of `src` may not exceed `tools/ci/mypy_baseline.json`. |
@@ -108,7 +108,7 @@ A ratchet lets recorded debt shrink and never grow. For the mypy, ruff and archi
 | format | `tools/ci/ruff_ratchet_baseline.json` (`format.files`) | files `ruff format --check .` would change; a file outside the list must be formatted | `ruff format <file>` for a new file; `python tools/ci/run_ruff_ratchets.py --update` after formatting a baselined one |
 | blind/silent excepts | same file (`rules.counts`) | per `src` file `BLE001`, `S110`, `S112` (selected only by this script, not by `ruff check .`) | `python tools/ci/run_ruff_ratchets.py --update` |
 | architecture | `tools/ci/architecture_baseline.json` | `daemon=True` threads, `threading.Thread(` outside `src/utils/thread_registry.py`, `src/utils` importing a higher layer, `src/controller` importing `src.gui`, plain truncating file writes outside `atomic_io` | `python tools/ci/run_architecture_ratchets.py --update` |
-| controller surface | `tools/ci/controller_surface_baseline.json` | physical lines of named top-level controllers; `new_controller_limit` for the rest | edit the JSON by hand (no `--update`); lower a ceiling when a controller shrinks |
+| controller surface | `tools/ci/controller_surface_baseline.json` | physical lines of named top-level controllers and of `module_ceilings` files; `new_controller_limit` for other controllers | edit the JSON by hand (no `--update`); lower a ceiling when a controller shrinks |
 
 Policy [V: script messages, `AGENTS.md` section 4]: `--update` is for deliberate improvements. When a count regresses, fix the code ("do not raise the baseline"). Raising a controller ceiling needs explicit architecture approval. A split that only moves lines into a new file is not decomposition (audit C5) [A].
 
@@ -289,7 +289,8 @@ Shared test code (`tests/helpers/`, `tests/mocks/`):
 | `tests/helpers/njr_factory.py` (`make_pipeline_njr`, `make_stage_config`, `make_queue_job`) | Build NJRs/jobs without a compiler. |
 | `tests/helpers/pipeline_fakes.py` `FakePipeline`, `tests/helpers/fake_pipeline_runner.py` `FakePipelineRunner` | Stage-level stand-ins. |
 | `tests/helpers/runtime_isolation.py` `isolated_image_backends` | Real WebUI-family backends and transition/identity policy with explicit runtime residency; avoids host probes and manager singletons. Supply client identity evidence separately; the helper never grants readiness unconditionally. |
-| `tests/helpers/job_service_di_test_helpers.py` (`make_stubbed_job_service`, `make_app_controller_with_stubs`) and `src/queue/stub_runner.py` `StubRunner` | `JobService` without a real runner or history. |
+| `tests/helpers/job_service_di_test_helpers.py` (`make_stubbed_job_service`) and `src/queue/stub_runner.py` `StubRunner` | `JobService` without a real runner or history. |
+| `tests/helpers/app_controller_factory.py` `make_test_app_controller` | The one way to build an `AppController` in a test: the production `__init__` runs against host-free stand-ins, then the keywords are set on it. Never `AppController.__new__`; a test about construction itself calls `AppController(...)`. |
 | `tests/helpers/gui_harness_v2.py`, `tk_root_factory.py` | Tk/GUI construction helpers. |
 | `tests/mocks/webui_mock_client.py`, `webui_mock_server.py` | Journey-style WebUI mocks. |
 | `tests/helpers/optional_deps.py` | `requires_numpy`, `requires_cv2`, `requires_windows` skip markers. |

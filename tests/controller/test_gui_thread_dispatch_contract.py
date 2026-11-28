@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from src.controller.app_controller import AppController
 from src.queue.job_model import JobStatus
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 
 class DummyMainWindow:
@@ -33,7 +33,7 @@ class DummyHistoryPanel:
 
 
 def _new_controller_with_main_window(main_window):
-    controller = AppController.__new__(AppController)
+    controller = make_test_app_controller()
     controller.main_window = main_window
     controller._append_log = lambda *_, **__: None
     controller._ui_dispatch = lambda fn: fn()

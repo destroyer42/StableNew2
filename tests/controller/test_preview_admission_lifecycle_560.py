@@ -16,7 +16,6 @@ from typing import Any
 import pytest
 
 from src.contracts import PreviewRequest
-from src.controller.app_controller import AppController
 from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
@@ -27,6 +26,7 @@ from src.gui.app_state_projection_sink import AppStateProjectionSink
 from src.pipeline.matrix_expansion_plan import MatrixExpansionPlan
 from src.pipeline.njr_core_v26 import NormalizedJobRecord
 from tests.controller.test_matrix_preview_admission_560 import Harness, _matrix
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 EVENT_TIMEOUT = 30.0  # a failure bound, never a pacing delay
 
@@ -113,7 +113,7 @@ def _add_to_queue_direct(harness: Harness) -> Callable[[], Any]:
 
 def _async_run(harness: Harness) -> Callable[[], Any]:
     def submit() -> None:
-        controller = object.__new__(AppController)
+        controller = make_test_app_controller()
         controller.app_state = harness.app_state
         controller._append_log = lambda *_a, **_k: None  # noqa: SLF001
         controller._capture_stage_plan_for_tests = lambda _c: None  # noqa: SLF001

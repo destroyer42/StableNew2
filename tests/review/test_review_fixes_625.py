@@ -8,10 +8,10 @@ from types import SimpleNamespace
 import pytest
 from PIL import Image
 
-from src.controller.app_controller import AppController
 from src.controller.review_batch_service import prepare_review_batch, review_output_dir
 from src.review.archive import configured_output_root
 from src.utils.image_metadata import build_contract_kv, write_image_metadata
+from tests.helpers.app_controller_factory import make_test_app_controller
 
 pytestmark = pytest.mark.usefixtures(
     "healthy_runtime_admission"
@@ -34,10 +34,9 @@ class _Config:
 
 
 def _controller(*, output_dir: str | None = None, parent_jobs: dict | None = None):
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller._append_log = lambda _: None
-    if output_dir is not None:
-        controller._config_manager = _Config(output_dir)
+    controller._config_manager = _Config(output_dir) if output_dir is not None else None
     jobs = parent_jobs or {}
     controller.job_service = SimpleNamespace(
         job_queue=SimpleNamespace(get_job=lambda job_id: jobs.get(job_id))

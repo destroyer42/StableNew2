@@ -3,7 +3,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from tools.ci.check_controller_surface import inspect_controller_surfaces
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _source(lines: int) -> str:
@@ -74,3 +78,55 @@ def test_new_oversized_top_level_controller_fails(tmp_path: Path) -> None:
     _controller(tmp_path, "new_controller.py", 6)
 
     assert _codes(tmp_path, baseline) == {"NEW_OVERSIZED_CONTROLLER"}
+
+
+def _with_module_ceiling(baseline: Path, relative: str, ceiling: int) -> Path:
+    payload = json.loads(baseline.read_text(encoding="utf-8"))
+    payload["module_ceilings"] = {relative: ceiling}
+    baseline.write_text(json.dumps(payload), encoding="utf-8")
+    return baseline
+
+
+def _executor_baseline(root: Path, *, ceiling: int, lines: int) -> Path:
+    baseline = _write_baseline(root, ceiling=3)
+    _controller(root, "app_controller.py", 3)
+    module = root / "src/pipeline/executor.py"
+    module.parent.mkdir(parents=True)
+    module.write_text(_source(lines), encoding="utf-8")
+    return _with_module_ceiling(baseline, "src/pipeline/executor.py", ceiling)
+
+
+@pytest.mark.parametrize(
+    ("lines", "codes"),
+    [(3, set()), (4, {"MODULE_GROWTH"}), (2, {"CEILING_NOT_LOWERED"})],
+)
+def test_a_named_module_outside_the_controllers_has_the_same_ratchet(
+    tmp_path: Path, lines: int, codes: set[str]
+) -> None:
+    baseline = _executor_baseline(tmp_path, ceiling=3, lines=lines)
+
+    assert _codes(tmp_path, baseline) == codes
+
+
+def test_a_missing_ratcheted_module_fails(tmp_path: Path) -> None:
+    baseline = _executor_baseline(tmp_path, ceiling=3, lines=3)
+    (tmp_path / "src/pipeline/executor.py").unlink()
+
+    assert _codes(tmp_path, baseline) == {"RATCHET_TARGET_MISSING"}
+
+
+def test_a_top_level_controller_cannot_be_listed_as_a_module(tmp_path: Path) -> None:
+    baseline = _with_module_ceiling(
+        _write_baseline(tmp_path, ceiling=3), "src/controller/app_controller.py", 3
+    )
+
+    with pytest.raises(ValueError, match="belongs in ceilings"):
+        inspect_controller_surfaces(tmp_path, baseline)
+
+
+def test_the_checked_in_baseline_limits_the_executor() -> None:
+    payload = json.loads(
+        (ROOT / "tools/ci/controller_surface_baseline.json").read_text(encoding="utf-8")
+    )
+
+    assert "src/pipeline/executor.py" in payload["module_ceilings"]

@@ -23,6 +23,7 @@ from src.controller.pipeline_controller_services.preview_admission import Previe
 from src.pipeline.matrix_expansion_plan import plan_matrix_expansion
 from src.pipeline.njr_core_v26 import NormalizedJobRecord
 from tests.controller.test_matrix_preview_admission_560 import Harness, _matrix
+from tests.helpers.app_controller_factory import make_test_app_controller
 from tests.helpers.job_helpers import make_test_njr
 
 EVENT_TIMEOUT = 30.0  # a failure bound, never pacing
@@ -72,7 +73,7 @@ class Submission:
 
 
 def _app_controller(harness: Harness, logs: list[str]) -> AppController:
-    controller = object.__new__(AppController)
+    controller = make_test_app_controller()
     controller.app_state = harness.app_state
     controller._append_log = lambda message, *_a, **_k: logs.append(str(message))  # noqa: SLF001
     controller._capture_stage_plan_for_tests = lambda _c: None  # noqa: SLF001
