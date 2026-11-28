@@ -21,6 +21,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
+from src.utils.settings_storage import resolve_settings_dir
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 # Directories whose contents belong to the operator, never to a journey.
 _PROTECTED_DIRS = ("state", "data", "presets", "config", "packs")
@@ -49,6 +51,7 @@ _ENV_KEYS = (
     "STABLENEW_PROMPTPACK_DIR",
     "STABLENEW_GLOBAL_PROMPT_DIR",
     "STABLENEW_GENERATION_PROFILE_DIR",
+    "STABLENEW_SETTINGS_DIR",
     "STABLENEW_INITIAL_RESOURCE_GRACE_SEC",
     "PYTEST_CURRENT_TEST",
     "STABLENEW_TEST_MODE",
@@ -116,6 +119,8 @@ class UserDataGuard:
         from src.generation_profiles.store import resolve_generation_profile_dir
 
         snapshot["generation_profiles"] = _tree_signature(resolve_generation_profile_dir())
+        # The operator's per-user app settings, outside the checkout.
+        snapshot["app_settings"] = _tree_signature(resolve_settings_dir())
         snapshot["user_data_stores"] = _user_store_signature()
         return snapshot
 
@@ -131,6 +136,7 @@ class UserDataGuard:
             *_PROTECTED_DIRS,
             "output_top_level",
             "generation_profiles",
+            "app_settings",
             "user_data_stores",
         ):
             if after[key] != self._before.get(key):
@@ -186,6 +192,12 @@ class OperatorWorkspace:
         return self.root / "packs"
 
     @property
+    def settings_dir(self) -> Path:
+        """Disposable stand-in for the per-user settings directory."""
+
+        return self.root / "settings"
+
+    @property
     def global_prompts_dir(self) -> Path:
         return self.root / "global-prompts"
 
@@ -210,6 +222,7 @@ class OperatorWorkspace:
     def prepare(self) -> None:
         for directory in (
             self.presets_dir,
+            self.settings_dir,
             self.packs_dir,
             self.global_prompts_dir,
             self.ai_assist_dir,
@@ -228,7 +241,7 @@ class OperatorWorkspace:
             "output_dir": str(self.output_dir),
         }
         settings.update(self.settings_extra)
-        (self.presets_dir / "settings.json").write_text(json.dumps(settings, indent=2), "utf-8")
+        (self.settings_dir / "settings.json").write_text(json.dumps(settings, indent=2), "utf-8")
 
     def config_manager(self) -> Any:
         from src.utils.config import ConfigManager
@@ -237,6 +250,7 @@ class OperatorWorkspace:
             presets_dir=self.presets_dir,
             packs_dir=self.packs_dir,
             global_prompt_dir=self.global_prompts_dir,
+            settings_dir=self.settings_dir,
         )
 
     @contextmanager
@@ -272,6 +286,7 @@ class OperatorWorkspace:
                 "STABLENEW_OUTPUT_DIR": str(self.output_dir),
                 "STABLENEW_WEBUI_BASE_URL": self.webui_base_url,
                 "STABLENEW_PROMPTPACK_DIR": str(self.packs_dir),
+                "STABLENEW_SETTINGS_DIR": str(self.settings_dir),
                 "STABLENEW_GLOBAL_PROMPT_DIR": str(self.global_prompts_dir),
                 "STABLENEW_AI_DIR": str(self.ai_assist_dir),
                 # The per-user generation-profile store (Learning publication writes here) must never be the operator's.

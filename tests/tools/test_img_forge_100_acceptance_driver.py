@@ -599,7 +599,9 @@ def test_the_default_acceptance_driver_refuses_an_explicit_identity_or_profile(m
         presets = tmp_path / f"p{len(list(tmp_path.iterdir()))}"
         presets.mkdir()
         (presets / "settings.json").write_text(json.dumps(stored), encoding="utf-8")
-        monkeypatch.setattr(config_module, "ConfigManager", lambda *a, **k: real_manager(presets_dir=presets))
+        monkeypatch.setattr(
+            config_module, "ConfigManager", lambda *a, **k: real_manager(presets_dir=presets, settings_dir=presets)
+        )
 
     monkeypatch.delenv("STABLENEW_WEBUI_RUNTIME_IDENTITY", raising=False)
     monkeypatch.delenv("STABLENEW_WEBUI_BASE_URL", raising=False)

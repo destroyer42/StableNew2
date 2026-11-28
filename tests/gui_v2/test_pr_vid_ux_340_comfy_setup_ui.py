@@ -222,7 +222,7 @@ def _manager(tmp_path: Path, **settings: Any) -> ConfigManager:
     presets.mkdir(parents=True, exist_ok=True)
     if settings:
         (presets / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
-    return ConfigManager(presets_dir=presets, packs_dir=tmp_path / "packs")
+    return ConfigManager(presets_dir=presets, packs_dir=tmp_path / "packs", settings_dir=presets)
 
 
 def _found(tmp_path: Path):

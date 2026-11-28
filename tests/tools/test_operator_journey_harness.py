@@ -126,7 +126,8 @@ def test_workspace_redirects_and_restores_every_mutable_authority(tmp_path: Path
         )
         assert Path(ConfigManager().presets_dir).resolve() == workspace.presets_dir.resolve()
         assert Path.cwd().resolve() == (tmp_path / "ws").resolve()
-        settings = json.loads((workspace.presets_dir / "settings.json").read_text("utf-8"))
+        assert Path(ConfigManager().settings_dir).resolve() == workspace.settings_dir.resolve()
+        settings = json.loads((workspace.settings_dir / "settings.json").read_text("utf-8"))
         assert settings["webui_autostart_enabled"] is False
     assert workspace_paths.root == real_root and Path.cwd() == real_cwd
     assert ConfigManager.__init__.__defaults__[0] == "presets"
@@ -392,6 +393,34 @@ def test_activation_redirects_global_prompts_into_the_workspace_and_restores_env
     assert (workspace.global_prompts_dir / "global_negative.txt").read_text("utf-8") == "journey negative"
     assert "STABLENEW_GLOBAL_PROMPT_DIR" not in __import__("os").environ  # prior env restored exactly
     assert _snapshot_tree(real_local) == before  # byte-identical, nothing added
+
+
+def test_activation_redirects_app_settings_and_the_guard_watches_the_real_ones(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A journey cannot reach the operator's per-user settings.json, and a change to it is a violation."""
+
+    from src.utils.config import ConfigManager
+    from tools.operator_journey.workspace import UserDataGuard
+
+    real = tmp_path / "real-settings"
+    real.mkdir()
+    (real / "settings.json").write_text('{"output_dir": "REAL"}', encoding="utf-8")
+    monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(real))
+    guard = UserDataGuard(repo_root=tmp_path / "repo")
+    (tmp_path / "repo").mkdir()
+    guard.capture()
+
+    workspace = OperatorWorkspace(root=tmp_path / "ws", webui_base_url="http://127.0.0.1:1")
+    with workspace.activate():
+        manager = ConfigManager()
+        assert manager.settings_dir == workspace.settings_dir
+        assert manager.update_settings({"output_dir": "journey"})
+
+    assert (real / "settings.json").read_text(encoding="utf-8") == '{"output_dir": "REAL"}'
+    assert not any("app_settings" in problem for problem in guard.violations())
+    (real / "settings.json").write_text('{"output_dir": "changed"}', encoding="utf-8")
+    assert any("app_settings" in problem for problem in guard.violations())
 
 
 def test_activation_restores_a_preexisting_global_prompt_override(

@@ -126,6 +126,12 @@ data/job_history.jsonl
 /tmp_prompt_pack_probe4/
 /tmp_prompt_pack_probe5/
 
+# App settings are per-user state (see src/utils/settings_storage.py). A checkout updated from an older version may
+# still hold these files; they are copied to the per-user directory once and then left alone.
+/presets/settings.json
+/presets/last_settings.json
+/presets/pack_overrides.json
+
 # Saved Global Positive/Negative prompt text is per-user state (see src/prompting/global_prompt_paths.py).
 /presets/global_positive.txt
 /presets/global_negative.txt

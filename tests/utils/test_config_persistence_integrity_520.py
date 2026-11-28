@@ -62,6 +62,7 @@ def manager(tmp_path: Path) -> ConfigManager:
         presets_dir=tmp_path / "presets",
         packs_dir=tmp_path / "packs",
         global_prompt_dir=tmp_path / "global",
+        settings_dir=tmp_path / "settings",
     )
 
 
@@ -204,7 +205,7 @@ def test_pack_overrides_keep_prior_entries_and_fail_atomically(
 ) -> None:
     assert manager.save_pack_overrides("a", {"txt2img": {"steps": 5}}) is True
     assert manager.save_pack_overrides("b", {"txt2img": {"steps": 6}}) is True
-    path = manager.presets_dir / "pack_overrides.json"
+    path = manager.settings_dir / "pack_overrides.json"
     before = path.read_bytes()
 
     _ReplaceFails(monkeypatch)
@@ -213,13 +214,14 @@ def test_pack_overrides_keep_prior_entries_and_fail_atomically(
 
     assert path.read_bytes() == before
     assert manager.get_pack_overrides("a") == {"txt2img": {"steps": 5}}
-    _no_temp_files(manager.presets_dir)
+    _no_temp_files(manager.settings_dir)
 
 
 def test_unreadable_overrides_file_is_not_replaced_by_a_one_entry_object(
     manager: ConfigManager,
 ) -> None:
-    path = manager.presets_dir / "pack_overrides.json"
+    path = manager.settings_dir / "pack_overrides.json"
+    path.parent.mkdir()
     path.write_text('{"a": {"txt2img": {"steps": 5}', encoding="utf-8")  # truncated
     before = path.read_bytes()
 
@@ -232,7 +234,7 @@ def test_save_settings_fails_atomically(
     manager: ConfigManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     assert manager.save_settings({"output_dir": "D:/out", "model_dir": "D:/models"}) is True
-    path = manager.presets_dir / "settings.json"
+    path = manager.settings_dir / "settings.json"
     before = path.read_bytes()
 
     _ReplaceFails(monkeypatch)
@@ -240,7 +242,7 @@ def test_save_settings_fails_atomically(
     monkeypatch.undo()
 
     assert path.read_bytes() == before
-    _no_temp_files(manager.presets_dir)
+    _no_temp_files(manager.settings_dir)
 
 
 # --------------------------------------------------------------------------- Prompt tab model vs sidebar apply
@@ -327,7 +329,8 @@ def test_new_native_pack_is_versioned_discoverable_and_loadable(manager: ConfigM
 def test_settings_decoder_recursion_failure_is_reported_and_preserved(
     manager: ConfigManager, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = manager.presets_dir / "settings.json"
+    path = manager.settings_dir / "settings.json"
+    path.parent.mkdir()
     payload = '{"nested":[[null]]}'
     path.write_text(payload, encoding="utf-8")
     loads = json.loads

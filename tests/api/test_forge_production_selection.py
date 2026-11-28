@@ -136,7 +136,9 @@ def test_a_corrupt_settings_file_fails_closed_because_it_could_hide_an_a1111_rol
     (presets / "settings.json").write_text("{not json", encoding="utf-8")
     import src.utils.config as config_module
 
-    monkeypatch.setattr(config_module, "ConfigManager", lambda *a, **k: ConfigManager(presets_dir=presets))
+    monkeypatch.setattr(
+        config_module, "ConfigManager", lambda *a, **k: ConfigManager(presets_dir=presets, settings_dir=presets)
+    )
     monkeypatch.delenv("STABLENEW_WEBUI_RUNTIME_IDENTITY", raising=False)
     with pytest.raises(WebUIRuntimeConfigurationError, match="unreadable"):
         types.configured_image_backend_id()
@@ -185,7 +187,7 @@ def test_load_settings_presents_the_effective_identity_aware_endpoint(monkeypatc
         presets = tmp_path / f"p{len(list(tmp_path.iterdir()))}"
         presets.mkdir()
         (presets / "settings.json").write_text(json.dumps(stored), encoding="utf-8")
-        return ConfigManager(presets_dir=presets).load_settings()
+        return ConfigManager(presets_dir=presets, settings_dir=presets).load_settings()
 
     assert load({})["webui_base_url"] == "http://127.0.0.1:7871"  # the Engine Settings dialog shows the real endpoint
     assert load({"webui_base_url": "http://127.0.0.1:7860"})["webui_base_url"] == "http://127.0.0.1:7871"

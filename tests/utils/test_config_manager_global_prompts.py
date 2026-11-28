@@ -122,7 +122,7 @@ def test_state_saves_write_text_to_user_store_and_enablement_to_settings(tmp_pat
     store = tmp_path / "global-prompts"
     assert (store / "global_positive.txt").read_text(encoding="utf-8") == "pos"
     assert (store / "global_negative.txt").read_text(encoding="utf-8") == "neg"
-    settings = json.loads((tmp_path / "presets" / "settings.json").read_text(encoding="utf-8"))
+    settings = json.loads((manager.settings_dir / "settings.json").read_text(encoding="utf-8"))
     assert settings["global_positive_enabled"] is True
     assert settings["global_negative_enabled"] is False
     reloaded = _manager(tmp_path)
@@ -200,5 +200,5 @@ def test_exact_ignore_rules_block_re_adding_prompt_text_without_hiding_other_pre
     ).stdout.splitlines()
     assert sorted(ignored) == ["presets/global_negative.txt", "presets/global_positive.txt"]
 
-    for still_tracked in ("presets/settings.json", "presets/default.json", "presets/other.txt"):
+    for still_tracked in ("presets/default.json", "presets/other.txt"):
         assert _git("check-ignore", still_tracked).returncode == 1, still_tracked

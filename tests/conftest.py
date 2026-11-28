@@ -2,6 +2,7 @@ import gc
 import importlib.util
 import os
 import sys
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -45,6 +46,11 @@ hidden_test_windows.install()
 # A live Forge/ComfyUI/Ollama is refused like an absent one. ``STABLENEW_TESTS_CI_PARITY=1`` (the PR gate's
 # ``--parity``) also hides FFmpeg, RIFE and ``nvidia-smi``, which the hosted runner does not have.
 host_isolation.install_network_guard()
+
+# --- Tests never write the operator's per-user app settings ----------------------------------------------------------
+# Set at import so module- and session-scoped fixtures are covered too; each test then gets its own directory below.
+# After ``host_isolation`` is imported, which reads the operator's configured runtime ports (read-only).
+os.environ["STABLENEW_SETTINGS_DIR"] = str(Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}")
 
 
 # Hidden for the whole session, before collection: module-level ``skipif`` checks must see what the runner would see.
@@ -235,7 +241,7 @@ def _retire_the_shared_persistence_worker():
 def _pin_host_runtime_autostart_off(monkeypatch: pytest.MonkeyPatch) -> None:
     """Deterministic pytest never launches, adopts, or probes the owner's A1111/Comfy.
 
-    Tracked ``presets/settings.json`` and WebUI detection carry machine-local values
+    The app settings and WebUI detection carry machine-local values
     (install paths, ``comfy_autostart_enabled``), and ``get_webui_autostart_enabled``
     defaults to *enabled* whenever an install is detected and caches the answer
     process-wide. A test that builds the real application would then try to start the
@@ -439,6 +445,18 @@ def _isolate_global_prompt_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path:
     """
 
     monkeypatch.setenv("STABLENEW_GLOBAL_PROMPT_DIR", str(tmp_path / "GlobalPrompts"))
+
+
+@pytest.fixture(autouse=True)
+def _isolate_app_settings_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pytest never reads or writes the operator's per-user ``settings.json`` (or its two companion files).
+
+    A default ``ConfigManager()`` would resolve to ``%LOCALAPPDATA%\\StableNew\\Settings``, and saving or migrating there
+    would change the operator's application. Redirect it through the production override to a per-test directory (not
+    created here). A test that sets ``STABLENEW_SETTINGS_DIR`` itself, or injects ``settings_dir``, still wins.
+    """
+
+    monkeypatch.setenv("STABLENEW_SETTINGS_DIR", str(tmp_path / "AppSettings"))
 
 
 @pytest.fixture(autouse=True)

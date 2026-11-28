@@ -23,6 +23,7 @@ from typing import Any
 
 from src.learning.lora_variant import extract_lora_tokens
 from src.learning.recommendation_engine import RecommendationEngine
+from src.utils.settings_storage import settings_file_to_read
 from tools.operator_journey.capture import FaultCapture, leaked_non_daemon_threads, thread_snapshot
 from tools.operator_journey.control import JourneyAbort, JourneyHold
 from tools.operator_journey.evidence import JourneyEvidence
@@ -112,7 +113,7 @@ class JourneyConfig:
 def _resolve_webui_url(config: JourneyConfig) -> str:
     if config.webui_url:
         return config.webui_url
-    settings = REPO_ROOT / "presets" / "settings.json"  # read-only
+    settings = settings_file_to_read(REPO_ROOT / "presets")  # read-only
     try:
         data = json.loads(settings.read_text(encoding="utf-8"))
         if data.get("webui_base_url"):

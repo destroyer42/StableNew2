@@ -75,7 +75,7 @@ def effective_configuration() -> dict[str, Any]:
     stored = dict(manager._load_settings())
     settings = load_backend_settings(manager)
     evidence = {
-        "settings_path": str(manager._settings_path.resolve()),
+        "settings_path": str(manager.settings_path.resolve()),
         "stored_has_webui_runtime_identity": "webui_runtime_identity" in stored,
         "stored_forge_runtime_profile_path": stored.get("forge_runtime_profile_path", ""),
         "stored_webui_base_url": stored.get("webui_base_url"),

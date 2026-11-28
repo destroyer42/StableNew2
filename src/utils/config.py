@@ -11,6 +11,13 @@ from typing import Any
 from src.config.prompting_defaults import DEFAULT_PROMPT_OPTIMIZER_SETTINGS
 from src.state.workspace_paths import workspace_paths
 from src.utils.atomic_io import atomic_write_json, atomic_write_text
+from src.utils.settings_storage import (
+    PACK_OVERRIDES_FILENAME,
+    SETTINGS_FILENAME,
+    migrate_legacy_settings,
+    resolve_settings_dir,
+    settings_file_to_read,
+)
 
 DEFAULT_GLOBAL_NEGATIVE_PROMPT = (
     "blurry, bad quality, distorted, ugly, malformed, nsfw, nude, naked, explicit, "
@@ -182,17 +189,21 @@ class ConfigManager:
         packs_dir: str | Path | None = None,
         *,
         global_prompt_dir: str | Path | None = None,
+        settings_dir: str | Path | None = None,
     ):
         """
         Initialize configuration manager.
 
         Args:
-            presets_dir: Directory containing preset files.
+            presets_dir: Directory containing preset files. App settings are not kept here;
+                files an older version left here are copied to ``settings_dir`` once.
             packs_dir: Explicit PromptPack directory. When omitted, use the
                 canonical per-user storage resolver.
             global_prompt_dir: Explicit directory for the saved Global Positive/Negative
                 prompt text. When omitted, use the canonical per-user storage resolver;
                 the text is never read from or written to ``presets_dir``.
+            settings_dir: Explicit directory for ``settings.json``, ``last_settings.json`` and
+                ``pack_overrides.json``. When omitted, use the canonical per-user storage resolver.
         """
         self.presets_dir = Path(presets_dir)
         self.presets_dir.mkdir(exist_ok=True)
@@ -219,7 +230,9 @@ class ConfigManager:
         self._global_negative_cache: str | None = None
         self._global_positive_path = self.global_prompt_dir / GLOBAL_POSITIVE_FILENAME
         self._global_positive_cache: str | None = None
-        self._settings_path = self.presets_dir / "settings.json"
+        self.settings_dir = resolve_settings_dir(settings_dir)
+        migrate_legacy_settings(self.presets_dir, self.settings_dir)
+        self._settings_path = self.settings_dir / SETTINGS_FILENAME
         self._settings_cache: dict[str, Any] | None = None
         self._settings_load_error: str | None = None
 
@@ -524,7 +537,7 @@ class ConfigManager:
         Returns:
             Pack override configuration
         """
-        overrides_file = self.presets_dir / "pack_overrides.json"
+        overrides_file = self._file_to_read(PACK_OVERRIDES_FILENAME)
         if not overrides_file.exists():
             return {}
 
@@ -548,14 +561,15 @@ class ConfigManager:
         Returns:
             True if saved successfully
         """
-        overrides_file = self.presets_dir / "pack_overrides.json"
+        overrides_file = self.settings_dir / PACK_OVERRIDES_FILENAME
 
         try:
             # Load existing overrides. An unreadable or non-object file aborts the save: replacing it would
             # silently discard every other pack's entries.
             all_overrides: dict[str, Any] = {}
-            if overrides_file.exists():
-                with open(overrides_file, encoding="utf-8") as f:
+            current = self._file_to_read(PACK_OVERRIDES_FILENAME)
+            if current.exists():
+                with open(current, encoding="utf-8") as f:
                     loaded = json.load(f)
                 if not isinstance(loaded, dict):
                     raise ValueError("pack_overrides.json is not a JSON object")
@@ -702,13 +716,22 @@ class ConfigManager:
             logger.error(f"Failed to save pack config '{pack_name}': {e}")
             return False
 
+    def _file_to_read(self, name: str) -> Path:
+        return settings_file_to_read(self.presets_dir, name, settings_dir=self.settings_dir)
+
+    @property
+    def settings_path(self) -> Path:
+        """The ``settings.json`` that is read now (what a message about it should name)."""
+
+        return self._file_to_read(SETTINGS_FILENAME)
+
     def _load_settings(self) -> dict[str, Any]:
         if self._settings_cache is not None:
             return self._settings_cache
         self._settings_cache = {}
         self._settings_load_error = None
         try:
-            data = json.loads(self._settings_path.read_text(encoding="utf-8"))
+            data = json.loads(self.settings_path.read_text(encoding="utf-8"))
             if not isinstance(data, dict):
                 raise ValueError("settings.json is not a JSON object")
             self._settings_cache = data
@@ -768,7 +791,7 @@ class ConfigManager:
         try:
             # Another reader may have cached settings before the file was damaged.
             try:
-                existing = json.loads(self._settings_path.read_text(encoding="utf-8"))
+                existing = json.loads(self.settings_path.read_text(encoding="utf-8"))
                 if not isinstance(existing, dict):
                     raise ValueError("settings.json is not a JSON object")
             except FileNotFoundError:

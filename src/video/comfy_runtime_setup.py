@@ -2,7 +2,7 @@
 
 Four kinds of evidence are kept apart, because "Ready / Not ready" hides which one a statement rests on:
 
-- **saved**: the ``comfy_command`` in Engine Settings (``presets/settings.json``);
+- **saved**: the ``comfy_command`` in Engine Settings (the per-user ``settings.json``);
 - **environment**: ``STABLENEW_COMFY_COMMAND`` (a whitespace-split override that wins at startup, as documented);
 - **active**: the command of the launcher ``ComfyProcessManager`` registered in *this* process, or ``None`` when no launcher
   exists (unknown, never "the same as saved");

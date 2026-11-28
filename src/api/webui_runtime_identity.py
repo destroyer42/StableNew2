@@ -177,9 +177,10 @@ def load_backend_settings(config_manager: Any = None) -> Mapping[str, Any]:
         ) from exc
     load_error = getattr(config_manager, "settings_load_error", None)
     if isinstance(load_error, str) and load_error:
+        path = getattr(config_manager, "settings_path", None)
         raise WebUIRuntimeConfigurationError(
             f"The StableNew settings file is unreadable ({load_error}); the WebUI runtime was not selected and no "
-            "backend fallback is performed. Fix or remove presets/settings.json."
+            f"backend fallback is performed. Fix or remove {path or 'the settings file'}."
         )
     return settings if isinstance(settings, Mapping) else {}
 

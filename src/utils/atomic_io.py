@@ -88,6 +88,29 @@ def atomic_write_json(path: str | os.PathLike[str], payload: Any, **dumps_kwargs
     return atomic_write_text(path, json.dumps(payload, **dumps_kwargs))
 
 
+def atomic_publish_bytes(path: str | os.PathLike[str], data: bytes) -> Path:
+    """Publish a complete new file with exactly ``data``, refusing an existing destination (``FileExistsError``)."""
+
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f"{target.name}.", suffix=".tmp", dir=target.parent
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if os.name == "nt":
+            os.rename(temporary, target)
+        else:
+            os.link(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return target
+
+
 def atomic_publish_json(path: str | os.PathLike[str], payload: Any, **dumps_kwargs: Any) -> Path:
     """Publish a complete new immutable file, refusing an existing destination atomically.
 

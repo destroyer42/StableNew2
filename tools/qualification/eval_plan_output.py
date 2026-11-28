@@ -11,8 +11,8 @@ from src.utils.config import ConfigManager
 
 
 def configured_eval_plans_root() -> Path:
-    settings_dir = workspace_paths.root / "presets"
-    settings = ConfigManager(settings_dir).load_settings() if settings_dir.is_dir() else {}
+    presets_dir = workspace_paths.root / "presets"
+    settings = ConfigManager(presets_dir).load_settings() if presets_dir.is_dir() else {}
     output = settings.get("output_dir")
     override = settings.get("eval_plans_dir")
     return workspace_paths.eval_plans_root(

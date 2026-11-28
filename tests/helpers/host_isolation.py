@@ -24,13 +24,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from src.utils.settings_storage import settings_file_to_read
+
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0", "::", ""})
-_SETTINGS = Path(__file__).resolve().parents[2] / "presets" / "settings.json"
+_SETTINGS = settings_file_to_read(Path(__file__).resolve().parents[2] / "presets")
 _ENDPOINT_VARIABLES = ("STABLENEW_WEBUI_BASE_URL", "STABLENEW_COMFY_BASE_URL")
 
 
 def configured_ports(settings: Path = _SETTINGS) -> frozenset[int]:
-    """Loopback ports named by the repository's settings and the endpoint variables (an unreadable file names none)."""
+    """Loopback ports named by the operator's settings and the endpoint variables (an unreadable file names none)."""
 
     try:
         values = list(json.loads(settings.read_text(encoding="utf-8-sig")).values())

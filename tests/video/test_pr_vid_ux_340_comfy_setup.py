@@ -186,7 +186,7 @@ def test_a_command_with_spaces_round_trips_through_settings_exactly(tmp_path) ->
     presets = tmp_path / "presets"
     presets.mkdir()
     (presets / "settings.json").write_text(json.dumps({"comfy_command": command}), encoding="utf-8")
-    manager = ConfigManager(presets_dir=presets, packs_dir=tmp_path / "packs")
+    manager = ConfigManager(presets_dir=presets, packs_dir=tmp_path / "packs", settings_dir=presets)
 
     config = build_default_comfy_process_config(manager)
     assert config is not None and config.command == command

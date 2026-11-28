@@ -7,6 +7,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from src.utils.settings_storage import resolve_settings_dir
 from src.video import (
     ComfyHealthCheckTimeout,
     ComfyWorkflowVideoBackend,
@@ -276,7 +277,7 @@ def test_comfy_workflow_backend_reports_missing_managed_runtime_configuration(
     except RuntimeError as exc:
         message = str(exc)
         assert "no managed ComfyUI launch configuration" in message
-        assert "presets/settings.json" in message
+        assert str(resolve_settings_dir() / "settings.json") in message
         assert "comfy_command" in message
         assert "comfy_workdir" in message
     else:
