@@ -1,7 +1,7 @@
 # VID-CAND-LTX25 rematch: should LTX-2.5 replace the Make Video default?
 
-Status: **the owner answered "yes, run the rematch" (2026-11-28): LTX-2.5 could become the default. The code (steps 1
-and 2) is built; the frozen run plan still needs the owner's approval before any GPU work.**
+Status: **run on 2026-11-28 as approved by the owner (2 smoke and 36 clips, no stop rule); the blind ranking is
+pending.** Results: [VID-CAND-LTX25](VID-CAND-LTX25_ltx25_candidate.md) section 7. The text below is the plan as approved.
 
 ## The question
 

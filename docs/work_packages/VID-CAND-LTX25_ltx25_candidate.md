@@ -359,11 +359,37 @@ three-way sheet can be built only after it does.
    ```powershell
    python -m tools.qualification.vid_cand_ltx25 threeway --source <382 stage 1 run> a14b_base --source <382 stage 1 run> hy15_8step --source <LTX stage 1 run> ltx25_distilled --seed 382 --out-dir <Output>\video_eval\vidcand_threeway_stage1
    ```
-### Rematch (prepared, not run)
+### Rematch against the current default, 2026-11-28 (run; ranking pending)
 
-The owner decided on 2026-11-28 that LTX-2.5 could become the default and asked for a rematch against the current one.
-Version 1.1.0 of both ids picks the size from the source's shape; the design, decision rule and stop rules are in
-[VID-CAND-LTX25_rematch_plan](VID-CAND-LTX25_rematch_plan.md). No GPU work has run for it.
+The owner decided that LTX-2.5 could become the default, asked for a rematch against the current one and approved the
+frozen plan and the licence confirmation ("Yes, approve"). Design, decision rule and stop rules:
+[VID-CAND-LTX25_rematch_plan](VID-CAND-LTX25_rematch_plan.md).
+
+Frozen run: code `0e62135b` (its option code `4e98be2a` merged unchanged), plan digest `2325464f904e`, suite SHA-256
+`d936bf0b41754f5f3ae6d1d29b2486e7981760248f7c5ffe735e7d51032c310b`, smoke run
+`20261128_160626_vidcandltx25-rematchsmoke_cf3a3cc5`, main run `20261128_161155_vidcandltx25-rematch_9e5dccca`.
+
+**Result:** smoke 2 of 2 and main 36 of 36 completed, no retry, out-of-memory or stop rule. Every clip decodes with the
+expected size and frame count, and frames sampled from each showed nothing broken or explicit.
+
+| Measure (main run, 18 clips per arm) | A14B full picture 1.1.0, CK | LTX-2.5 1.1.0, silent |
+|---|---|---|
+| Sizes | 480x832, 544x720; 81 frames, 16 fps | 768x1344, 896x1152; 121 frames, 24 fps |
+| First clip, includes model load (s) | 183 | 145 |
+| Later clips, median (range) of 17 (s) | 90 (87-136) | 100 (97-109) |
+| Peak VRAM (MiB of 12,282) | 11,306 | 11,883 |
+| Peak host commit fraction | 0.64 | 0.65 |
+| Lowest available host RAM (GiB) | 8.5 | 12.3 |
+
+- Against the CK default, LTX-2.5 is no longer the faster of the two on later clips. Sizes, frame counts and frame rates
+  differ, so the times compare the workflows as shipped.
+- Smoke at 896x1152: 185 s and 110 s, peak VRAM 11,865 MiB.
+- Other sessions' test suites were running (22.8 GiB of RAM available at start), so times may be high. Peak GPU
+  temperature 86 C.
+
+**Rating:** blind sitting `vidcand-ltx25-rematch` (18 pictures, clips A and B, five questions), registered with
+StableNew closed; the app sends it when it next runs. No agent fills it. Score it with the plan's rule and record the
+verdict here. Until then no per-arm picture observation or metric is reported.
 
 ## 8. Acceptance and evidence boundary
 
