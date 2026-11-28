@@ -22,9 +22,7 @@ TEXT_MAX = 400
 
 #: The prompt syntax that names a file on the PC. An unterminated tag counts: its body runs to the end.
 _FILE_TAGS = (
-    re.compile(
-        r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", re.IGNORECASE
-    ),
+    re.compile(r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", re.IGNORECASE),
     re.compile(r"(?<![<\w])embedding:(?P<body>[^\s,()<>]+)", re.IGNORECASE),  # ComfyUI's form
     re.compile(r"__(?P<body>[^\s,]{1,200}?)__"),  # a wildcard
 )
@@ -157,7 +155,7 @@ def validate_settings(
 
     table = {spec["key"]: spec for spec in descriptor_set.get("settings", ())}
     version = descriptor_set.get("settings_version")
-    older = rendered_version is not None and bool(version) and rendered_version < version
+    older = rendered_version is not None and version is not None and rendered_version < version
     unknown = [key for key in values if key not in table]
     if unknown and not older:
         raise SettingError("setting_unknown")

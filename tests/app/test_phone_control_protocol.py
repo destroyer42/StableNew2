@@ -54,7 +54,10 @@ EXAMPLES = {
         {"step": "prepare", "variable": "cfg_scale", "values": [5, 6.5, 8], "images_per_value": 2},
     ),
     "learning_proposal": ({"proposal": "proposal-1"}, {"step": "queue"}),
-    "assist": ({"item": ITEM}, {"step": "prepare", "ask": "rework_advice", "text": "more contrast"}),
+    "assist": (
+        {"item": ITEM},
+        {"step": "prepare", "ask": "rework_advice", "text": "more contrast"},
+    ),
     "queue_op": ({"job": "0f" * 16}, {"step": "prepare", "op": "cancel"}),
 }
 
@@ -309,9 +312,7 @@ def test_a_settings_section_refuses_a_path_for_a_label():
         {**entry, "choices": [{"id": "x", "label": "a\\b"}]},
     ):
         with pytest.raises(ValidationError):
-            _valid(
-                {"sets": [{**body["sets"][0], "settings": [changed]}]}, "section_body_settings"
-            )
+            _valid({"sets": [{**body["sets"][0], "settings": [changed]}]}, "section_body_settings")
 
 
 @pytest.mark.parametrize("number", [10**400, -(10**400)])

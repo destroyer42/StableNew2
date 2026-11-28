@@ -69,8 +69,10 @@ def _fitted(sets: list[dict[str, Any]]) -> Section:
     limit = MAX_SECTION_BYTES - _ENVELOPE_ROOM
     while sets and len(encode_json({"sets": sets})) > limit:
         truncated = True
-        lists = [entry["choices"] for found in sets for entry in found["settings"] if "choices" in entry]
-        longest = max(lists, key=len, default=[])
+        lists = [
+            entry["choices"] for found in sets for entry in found["settings"] if "choices" in entry
+        ]
+        longest: list[Any] = max(lists, key=len, default=[])
         if len(longest) > 1:
             del longest[len(longest) // 2 :]
         else:

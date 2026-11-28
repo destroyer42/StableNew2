@@ -203,9 +203,7 @@ def test_an_older_gateway_is_spared_what_it_would_refuse():
         "settings": {"action": "fix_face"},
     }
     older = SimpleNamespace(_gateway_features=frozenset({"rework_settings"}))
-    newer = SimpleNamespace(
-        _gateway_features=frozenset({"rework_settings", "control_requests"})
-    )
+    newer = SimpleNamespace(_gateway_features=frozenset({"rework_settings", "control_requests"}))
 
     assert ReviewGatewaySync._for_gateway(older, receipt) == {
         "job_ids": ["j"],

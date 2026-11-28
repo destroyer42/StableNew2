@@ -38,7 +38,9 @@ def test_the_builder_leaves_out_what_does_not_apply_and_names_the_target():
     assert choice_entry("Euler") == {"id": "Euler", "label": "Euler", "warnings": []}
     assert (SET["target"], SET["settings_version"]) == ("run_pack", 3)
     assert "action" not in SET and "hint" not in SET
-    assert setting_set("fix_face", [], version=1, hint="h", action="fix_face")["action"] == "fix_face"
+    assert (
+        setting_set("fix_face", [], version=1, hint="h", action="fix_face")["action"] == "fix_face"
+    )
     with pytest.raises(ValueError):
         entry("a", "A", "brush")
 

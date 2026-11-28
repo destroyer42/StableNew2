@@ -115,7 +115,7 @@ class ControlEnv(Env):
             owner_of=gateway_owner,
             clock=self.clock,
             admitted=lambda owner, receipt: self.view.receipt(owner, receipt)["job_ids"],
-            controls=controls or {name: self.handler for name in CONTROLS},
+            controls=controls or dict.fromkeys(CONTROLS, self.handler),
         )
         self.applier = RecordApplier(
             self.ledger,
@@ -310,7 +310,7 @@ def test_a_queued_control_is_admitted_on_arrival_and_never_twice(env):
 
 def test_a_queued_control_waits_while_its_handler_is_not_ready(env):
     env.handler.is_ready = False
-    record = env.control("run_pack", step="queue", rows=[1])
+    env.control("run_pack", step="queue", rows=[1])
 
     env.sync.run_cycle()
 
@@ -319,7 +319,9 @@ def test_a_queued_control_waits_while_its_handler_is_not_ready(env):
 
 def test_a_handler_still_working_leaves_the_record_unanswered(env):
     env.handler.fail = StillWorking()
-    record = env.control("assist", {"item": {"library_id": env.library_id, "sha256": env.sha}}, ask="rework_advice")
+    record = env.control(
+        "assist", {"item": {"library_id": env.library_id, "sha256": env.sha}}, ask="rework_advice"
+    )
 
     env.sync.run_cycle()
     assert env.gateway.acks == [] and env.ledger.outcome(record["record_id"]) is None
@@ -499,12 +501,18 @@ def test_a_packages_new_action_is_compiled_by_its_handler(env, action):
     variants = {"key": "engine", "values": ["a14b", "ltx", "wan"]}
     prepared = env.request(action, variants=variants)
     summary = _summary(env.answer(prepared))
-    assert (summary["title"], summary["job_count"], summary["queue_position"]) == ("Again", 3, "last")
+    assert (summary["title"], summary["job_count"], summary["queue_position"]) == (
+        "Again",
+        3,
+        "last",
+    )
 
     ack = env.answer(env.confirm(prepared, summary["revision"], action))
 
     assert ack["outcome"] == "applied" and len(ack["receipt"]["job_ids"]) == 3
-    assert [job.extra_metadata[PHONE_CONTROL_KEY]["variants"]["index"] for job in env.admitted()] == [
+    assert [
+        job.extra_metadata[PHONE_CONTROL_KEY]["variants"]["index"] for job in env.admitted()
+    ] == [
         1,
         2,
         3,

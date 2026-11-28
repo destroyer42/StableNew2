@@ -366,7 +366,9 @@ class GatewayActions:
             return _refused(INVALID_RECORD)
         count = self._seed_count(request.action, request.count)
         if request.step != "confirm" and count > MAX_SEEDS:
-            return _refused(INVALID_RECORD)  # already refused by the codec; an input bound, not a quota
+            return _refused(
+                INVALID_RECORD
+            )  # already refused by the codec; an input bound, not a quota
         ask = _Ask(
             request.action,
             ActionInput.of(request),
@@ -375,7 +377,9 @@ class GatewayActions:
             path,
             count,
         )
-        return self._step(record, ask, request.step, request.prepared_record, request.summary_revision)
+        return self._step(
+            record, ask, request.step, request.prepared_record, request.summary_revision
+        )
 
     def handle_control(self, record: ControlRecord, path: Path | None) -> ActionOutcome:
         """A ``control_request``; ``path`` is its item target's file, already re-hashed."""
@@ -390,7 +394,9 @@ class GatewayActions:
             path,
             control=request,
         )
-        return self._step(record, ask, request.step, request.prepared_record, request.summary_revision)
+        return self._step(
+            record, ask, request.step, request.prepared_record, request.summary_revision
+        )
 
     def _step(
         self,
@@ -812,12 +818,8 @@ class AppActionCompiler:
         settings = dict(options.settings)
         # PHONE-CONTROL: a package compiles its new actions, and any of its others that carry more than before.
         extension = self._extensions.get(action)
-        if extension is not None and (
-            action in EXTENSION_ACTIONS or settings or options.variants
-        ):
-            return extension.compile_action(
-                self._context, action, path, digest, seeds, options
-            )
+        if extension is not None and (action in EXTENSION_ACTIONS or settings or options.variants):
+            return extension.compile_action(self._context, action, path, digest, seeds, options)
         if options.variants:
             raise ActionRefused("control_unavailable")
         if settings and action not in SETTINGS:

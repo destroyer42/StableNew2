@@ -312,9 +312,7 @@ def clean(
         )
         for setting in SETTINGS.get(action, ())
     ]
-    outcome = validate_settings(
-        setting_set(action, entries, version=SETTINGS_VERSION), requested
-    )
+    outcome = validate_settings(setting_set(action, entries, version=SETTINGS_VERSION), requested)
     return outcome.values, outcome.clamped
 
 

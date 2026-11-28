@@ -85,4 +85,12 @@ def setting_set(
     return built
 
 
-__all__ = ["KINDS", "MAX_CHOICES", "MAX_SETS", "MAX_SETTINGS", "choice_entry", "entry", "setting_set"]
+__all__ = [
+    "KINDS",
+    "MAX_CHOICES",
+    "MAX_SETS",
+    "MAX_SETTINGS",
+    "choice_entry",
+    "entry",
+    "setting_set",
+]

@@ -160,7 +160,9 @@ SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 #: The members of each control's ``params`` beside the step and its prepare reference. One line a control: the owning
 #: package changes only its own.
 CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
-    "run_pack": frozenset({"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}),
+    "run_pack": frozenset(
+        {"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}
+    ),
     "recipe_save": frozenset({"name", "for", "values", "settings_version"}),
     "recipe_delete": frozenset(),
     "learning_experiment": frozenset({"variable", "values", "images_per_value"}),

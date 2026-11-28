@@ -11,7 +11,9 @@ import sqlite3
 from typing import Any
 
 #: The same names the schema allows (``catalog_section.name``).
-NAME = re.compile(r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?")
+NAME = re.compile(
+    r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+)
 #: A technical bound on stored documents; the oldest per-pack ones are dropped first.
 MAX_SECTIONS = 500
 _PREFIX = "section:"

@@ -131,9 +131,7 @@ def test_an_item_target_must_be_a_published_item(queue_rig) -> None:
     values = {"step": "prepare", "variable": "cfg_scale", "values": [5, 7], "images_per_value": 1}
     unknown = {"library_id": "lib-unknown1", "sha256": "b" * 64}
 
-    assert (
-        control(queue_rig, "learning_experiment", {"item": unknown}, values).status_code == 404
-    )
+    assert control(queue_rig, "learning_experiment", {"item": unknown}, values).status_code == 404
     response = control(queue_rig, "learning_experiment", {"item": queue_rig.item}, values)
     assert response.status_code == 200, response.text
     found = read(queue_rig, response.json()["record_id"])
@@ -160,9 +158,9 @@ def test_a_deferred_control_waits_is_listed_and_can_be_cancelled(queue_rig) -> N
 
 def test_deleting_an_item_cancels_what_waits_for_it(queue_rig) -> None:
     queued = {"step": "queue", "variable": "steps", "values": [10, 20], "images_per_value": 1}
-    record_id = control(
-        queue_rig, "learning_experiment", {"item": queue_rig.item}, queued
-    ).json()["record_id"]
+    record_id = control(queue_rig, "learning_experiment", {"item": queue_rig.item}, queued).json()[
+        "record_id"
+    ]
     [item] = queue_rig.phone.get(f"/api/runs/{RUN}").json()["items"]
     assert item["waiting"] == ["learning_experiment"]
 
