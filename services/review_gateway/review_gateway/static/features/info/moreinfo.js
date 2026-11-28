@@ -24,6 +24,7 @@ function lines(item) {
     ["Made", made ? new Date(made).toLocaleString() : ""],
     ["Seed", info.seed || display.seed],
     ["Batch", info.batch || batch.name],
+    ["Phone settings", info.phone_settings],
     ["Duration", item.duration_s ? `${item.duration_s} s` : ""],
     ["File", info.file_name],
   ].filter(([, value]) => value);

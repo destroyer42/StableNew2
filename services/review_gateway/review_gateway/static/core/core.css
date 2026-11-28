@@ -212,6 +212,16 @@ button {
 .warning { margin: 0.6rem 0; padding: 0.5rem 0.6rem; border-left: 3px solid var(--favorite); background: var(--bg); }
 .warning-title { font-weight: 600; color: var(--favorite); }
 
+/* PHONE-REWORK-KNOBS: the rework's adjustable settings, on the sheet and the waiting list: shared */
+.adjust { margin: 0.6rem 0; }
+.adjust summary { cursor: pointer; padding: 0.4rem 0; font-weight: 600; }
+.setting { margin: 0.6rem 0; }
+.setting-name { display: block; }
+.setting select { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.setting p { font-size: 0.8rem; }
+.setting-hint { border-left: 3px solid var(--line); padding-left: 0.6rem; }
+.sheet-body .change { font-weight: 600; }
+
 /* a screen's main button and its section headings: shared */
 #view > .primary { width: 100%; min-height: 3rem; }
 .section-title { font-size: 1rem; margin: 1rem 0 0.25rem; }

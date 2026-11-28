@@ -4,9 +4,10 @@ import { api } from "../../core/api.js";
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
+import { describeSettings } from "../../core/rework-settings.js";
 import { QUEUE_KEY, changeList, without } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
-import { dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
+import { catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable } from "./queued.js";
 import { sheetFor } from "./request.js";
 
 let listing = 0;
@@ -38,12 +39,23 @@ async function cancel(recordId) {
   route();
 }
 
+// PHONE-REWORK-KNOBS: what a waiting request changes: the PC's "original → new" once it has answered.
+function changed(entry, summary) {
+  if (summary && summary.changes) return summary.changes.join(" · ");
+  const known = catalog();
+  const adjustable = ((known && known.actions) || []).find((found) => found.action === entry.action);
+  return describeSettings(adjustable, entry.settings || (entry.params && entry.params.settings));
+}
+
 function row(entry, text, buttons, warnings = []) {
   return el("section", { class: "run request-row" }, [
     el("img", { src: mediaUrl(entry, "thumb"), alt: "", loading: "lazy" }),
     el("div", {}, [
       el("h2", { text: actionLabel(entry.action) }),
       el("p", { class: entry.state === "refused" ? "error" : "muted", text }),
+      changed(entry, entry.receipt && entry.receipt.action_summary)
+        ? el("p", { class: "change", text: changed(entry, entry.receipt && entry.receipt.action_summary) })
+        : null,
       ...warnings.map((warning) => el("p", { class: "warning-title", text: `⚠ ${warning.title}` })),
       el("div", { class: "tools" }, buttons),
     ]),
@@ -65,7 +77,7 @@ function entryRow(entry) {
             ? button("Choose again", () => {
                 dismiss(entry.record_id);
                 const item = { library_id: entry.library_id, sha256: entry.sha256, kind: "image" };
-                sheetFor(item, entry.action, { text: entry.text || "" });
+                sheetFor(item, entry.action, { text: entry.text || "", settings: entry.settings || undefined });
               })
             : null,
           button("Dismiss", forget),

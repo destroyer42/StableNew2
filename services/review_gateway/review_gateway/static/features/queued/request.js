@@ -4,6 +4,7 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { bus } from "../../core/bus.js";
 import { PICKERS, REWORK, WORDS, actionLabel, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
+import { remember, remembered, settingFields } from "../../core/rework-settings.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { closeAfterRework, findItem, key, markRework } from "../../core/store.js";
@@ -37,6 +38,7 @@ function paramsFor(action, extra) {
     step: "queue",
     ...(extra.choice ? { choice: extra.choice } : {}),
     ...(extra.text ? { text: extra.text } : {}),
+    ...(extra.settings && Object.keys(extra.settings).length ? { settings: extra.settings } : {}),
     ...(action === "more_like_this" ? { count: 4 } : {}),
   };
 }
@@ -97,6 +99,11 @@ function sheetFor(item, action, extra = {}, note = "") {
   if (input) input.value = extra.text || "";
   const error = el("p", { class: "error", role: "alert" });
   const warnings = el("div", {});
+  // PHONE-REWORK-KNOBS: the catalog lists what a rework may adjust (nothing from an older PC).
+  const adjustable = (known.actions || []).find((entry) => entry.action === action);
+  const adjust = settingFields(adjustable, extra.settings || remembered(action), {
+    reset: () => remember(action, {}),
+  });
   const choices = !picker ? [] : action === "another_model" ? known.models : known.ratios;
   if (!choices.some((entry) => entry.id === choice)) choice = "";
   const queue = el("button", { type: "button", class: "primary", text: "Queue when the PC is back" });
@@ -124,7 +131,9 @@ function sheetFor(item, action, extra = {}, note = "") {
       return;
     }
     queue.disabled = true;
-    add(item, action, { choice, text });
+    const settings = adjust ? adjust.read() : {};
+    if (adjust) remember(action, settings);
+    add(item, action, { choice, text, settings });
   });
   const asOf = known.models_as_of
     ? ` · list as of ${new Date(known.models_as_of).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}`
@@ -147,6 +156,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     input,
     video,
     warnings,
+    adjust && adjust.node,
     alreadyWaiting(item, action) ? warningBlock({ title: "Already waiting. Queue another?" }) : null,
     error,
     el("p", { class: "muted", text: AWAY_SAVE }),

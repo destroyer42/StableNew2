@@ -13,6 +13,7 @@ import {
   warningBlock,
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { remember, remembered, settingFields } from "../../core/rework-settings.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { closeAfterRework, markRework } from "../../core/store.js";
@@ -119,6 +120,9 @@ function summaryView(summary) {
   return [
     el("h2", { text: summary.title }),
     ...summary.lines.map((line) => el("p", { text: line })),
+    // PHONE-REWORK-KNOBS: every changed setting as "original → new".
+    summary.changes ? el("p", { class: "muted", text: "Changed settings:" }) : null,
+    ...(summary.changes || []).map((line) => el("p", { class: "change", text: line })),
     el("p", { class: "muted", text: jobs }),
     ...summary.warnings.map(warningBlock),
   ];
@@ -136,7 +140,39 @@ async function sendAction(body) {
   }
 }
 
-async function openAction(item, action, extra = {}) {
+// A rework is asked with the settings the owner last used, unless this ask names its own (or none: {}).
+const withSettings = (action, extra) =>
+  REWORK.has(action) ? { ...extra, settings: extra.settings || remembered(action) } : extra;
+
+const hasSettings = (extra) => Object.keys(extra.settings || {}).length > 0;
+
+// The PC refused a setting (or is too old to take any): the way out is to ask again without them.
+const settingsRefused = (answer, extra) =>
+  hasSettings(extra) &&
+  (answer.reason_code === "invalid_record" ||
+    ["setting_unknown", "setting_invalid"].includes(answer.receipt && answer.receipt.detail));
+
+function offerReset(item, action, extra, answer) {
+  return sheet(
+    el("h2", { text: actionLabel(action) }),
+    el("p", { class: "error", text: `Not possible: ${refusalText(answer)}` }),
+    el("div", { class: "sheet-actions" }, [
+      el("button", { type: "button", text: "Close", onclick: closeSheet }),
+      el("button", {
+        type: "button",
+        class: "primary",
+        text: "Reset to defaults and ask again",
+        onclick: () => {
+          remember(action, {});
+          openAction(item, action, { ...extra, settings: {} });
+        },
+      }),
+    ]),
+  );
+}
+
+async function openAction(item, action, asked = {}) {
+  const extra = withSettings(action, asked);
   if (slots.claim("action.open", { why: "ask", item, action, extra })) return;
   const label = actionLabel(action);
   const asking = PICKERS[action] && !extra.choice ? "Asking the PC for its options…" : "Asking the PC for a summary…";
@@ -148,6 +184,7 @@ async function openAction(item, action, extra = {}) {
     ]);
   const fail = (text) => alive() && sheet(el("h2", { text: label }), el("p", { class: "error", text }), cancel());
   const params = { step: "prepare", ...extra };
+  if (!hasSettings(extra)) delete params.settings;
   if (action === "more_like_this") params.count = 4;
   const body = {
     library_id: item.library_id,
@@ -160,14 +197,14 @@ async function openAction(item, action, extra = {}) {
     const { record_id: recordId } = await sendAction(body);
     if (alive()) bus.emit("action:asked", { node, item, action, recordId, step: "prepare" });
     const answer = await waitFor(recordId, alive);
-    if (answer) showAnswer(item, action, recordId, answer, cancel, fail);
+    if (answer) showAnswer(item, action, recordId, answer, cancel, fail, extra);
   } catch (error) {
     if (!error.status && alive() && slots.claim("action.open", { why: "unreachable", item, action })) return;
     fail(error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
   }
 }
 
-function showAnswer(item, action, recordId, answer, cancel, fail) {
+function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
   const label = actionLabel(action);
   if (answer.state === "pending") return fail("The PC has not answered yet. It may be off; ask again later.");
   const summary = answer.receipt && answer.receipt.action_summary;
@@ -176,6 +213,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail) {
   if (answer.state === "refused" && REWORK.has(action)) markRework(item, false);
   if (answer.state === "refused" && slots.claim("action.open", { why: "not-ready", item, action, answer })) return;
   if (answer.state === "refused" && !(answer.reason_code === "summary_changed" && summary)) {
+    if (settingsRefused(answer, extra)) return offerReset(item, action, extra, answer);
     return fail(`Not possible: ${refusalText(answer)}`);
   }
   if (answer.step === "confirm" && answer.state === "applied") {
@@ -195,13 +233,31 @@ function showAnswer(item, action, recordId, answer, cancel, fail) {
       ]),
     );
   }
-  const node = sheet(
-    answer.state === "refused" ? el("p", { class: "error", text: "The PC's summary changed. Check it again." }) : null,
-    ...summaryView(summary),
-    el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
-      choices ? el("button", { type: "button", text: "Change", onclick: () => showChoices(item, action, choices) }) : null,
-      el("button", {
+  // PHONE-REWORK-KNOBS: edited fields must be seen in a summary before they can be queued.
+  let shownValues = "";
+  const adjust = settingFields(answer.receipt && answer.receipt.settings, extra.settings, {
+    changed: () => offerCheck(),
+    reset: () => remember(action, {}),
+  });
+  if (adjust) shownValues = JSON.stringify(adjust.read());
+  const check = el("button", {
+    type: "button",
+    class: "primary",
+    text: "Check the changes",
+    hidden: "",
+    onclick: () => {
+      const settings = adjust.read();
+      remember(action, settings);
+      openAction(item, action, { ...extra, ...(choices ? { choice: choices.selected } : {}), settings });
+    },
+  });
+  // After a reset the fields can match what the PC would do without this summary's settings: ask again then too.
+  const offerCheck = () => {
+    const edited = JSON.stringify(adjust.read()) !== shownValues;
+    check.hidden = !edited;
+    queue.hidden = edited;
+  };
+  const queue = el("button", {
         type: "button",
         class: "primary",
         text: "Queue",
@@ -225,12 +281,21 @@ function showAnswer(item, action, recordId, answer, cancel, fail) {
             );
             bus.emit("action:asked", { node, item, action, recordId: sent.record_id, step: "confirm" });
             const result = await waitFor(sent.record_id, alive);
-            if (result) showAnswer(item, action, sent.record_id, result, cancel, failHere);
+            if (result) showAnswer(item, action, sent.record_id, result, cancel, failHere, extra);
           } catch (error) {
             failHere(`Not sent: ${error.code || "no connection"}.`);
           }
         },
-      }),
+      });
+  const node = sheet(
+    answer.state === "refused" ? el("p", { class: "error", text: "The PC's summary changed. Check it again." }) : null,
+    ...summaryView(summary),
+    adjust && adjust.node,
+    el("div", { class: "sheet-actions" }, [
+      el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
+      choices ? el("button", { type: "button", text: "Change", onclick: () => showChoices(item, action, choices) }) : null,
+      check,
+      queue,
     ]),
   );
   return node;
