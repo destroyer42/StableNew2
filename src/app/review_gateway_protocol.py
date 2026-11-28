@@ -892,9 +892,7 @@ class ActionSummary:
             "expires_at": utc_text(self.expires_at),
         }
         if self.changes:
-            body["changes"] = [
-                scrub_text(line, 200) for line in self.changes[:MAX_SUMMARY_CHANGES]
-            ]
+            body["changes"] = [scrub_text(line, 200) for line in self.changes[:MAX_SUMMARY_CHANGES]]
         return body
 
 

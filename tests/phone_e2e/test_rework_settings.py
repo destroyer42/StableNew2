@@ -112,7 +112,9 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     section.locator("summary").click()
     denoise = phone.get_by_label("Denoise", exact=True)
     expect(denoise).to_have_value("0.31")
-    expect(section.get_by_text("Default 0.31. How much the redrawn area may change.")).to_be_visible()
+    expect(
+        section.get_by_text("Default 0.31. How much the redrawn area may change.")
+    ).to_be_visible()
     expect(section.get_by_text("Barely changed? Raise Denoise.")).to_be_visible()
     expect(section.get_by_text("Mask brush")).to_have_count(0)
     assert phone.locator(".sheet b").count() == 0  # S7: PC text is text
@@ -218,7 +220,10 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     ready(phone)
     phone.get_by_role("button", name="Fix face", exact=True).click()
     asked = unanswered(gateway, "prepare")
-    assert asked["action_request"]["params"]["settings"] == queued["action_request"]["params"]["settings"]
+    assert (
+        asked["action_request"]["params"]["settings"]
+        == queued["action_request"]["params"]["settings"]
+    )
     gateway.acknowledge(
         asked["record_id"],
         receipt={"action_summary": summary(gateway, "d" * 64, [LINE]), "settings": FIX_FACE},

@@ -243,7 +243,9 @@ def choice_catalog(features: frozenset[str] = frozenset()) -> dict[str, Any]:
         "image_backend_ready": True,
         "truncated": False,
     }
-    if "rework_settings" in features:  # PHONE-REWORK-KNOBS: the PC's own table, with fixture samplers
+    if (
+        "rework_settings" in features
+    ):  # PHONE-REWORK-KNOBS: the PC's own table, with fixture samplers
         catalog["settings_version"] = rework_settings.SETTINGS_VERSION
         catalog["actions"] = [
             rework_settings.descriptors(action, samplers=("Euler", "Euler a", "DPM++ 2M"))

@@ -125,7 +125,9 @@ _REWORK_IMG2IMG: tuple[Setting, ...] = (
 )
 
 
-def _adetailer(prefix: str, label: str, confidence: float, cfg: float, steps: int) -> tuple[Setting, ...]:
+def _adetailer(
+    prefix: str, label: str, confidence: float, cfg: float, steps: int
+) -> tuple[Setting, ...]:
     """One ADetailer pass: ``prefix`` is ``adetailer`` (face) or ``adetailer_hands``."""
 
     short = "ad" if prefix == "adetailer" else "ad_hands"
@@ -226,6 +228,12 @@ def listed_samplers(samplers: Sequence[Any]) -> tuple[str, ...]:
     )[:MAX_CHOICE_ITEMS]
 
 
+def _sendable(value: float) -> bool:
+    """Whether a reply can carry it: the gateway refuses an infinite or absurd number, and with it the answer."""
+
+    return math.isfinite(value) and abs(value) <= 10**9
+
+
 def _shown_seed(value: Any) -> str:
     text = str(value) if type(value) in (int, str) else ""
     return text if text.isascii() and text.isdigit() and len(text) <= 19 else "random"
@@ -270,8 +278,9 @@ def descriptors(
             if setting.kind == "choice":
                 if isinstance(value, str) and value:
                     entry["default"] = value[:MAX_CHOICE_LENGTH]
-            elif type(value) in (int, float) and math.isfinite(value) and abs(value) <= 10**9:
-                # Only what the reply can carry: a corrupt value must not make the gateway refuse the answer.
+            elif (
+                isinstance(value, int | float) and not isinstance(value, bool) and _sendable(value)
+            ):
                 entry["default"] = round(value, 4) if isinstance(value, float) else value
         entry["help"] = setting.help
         entries.append(entry)
@@ -334,7 +343,10 @@ def clean(
         raise SettingError("setting_unknown")
     values: dict[str, Any] = {}
     clamped: set[str] = set()
-    for key, setting in table.items():  # the table's order, so the same request always reads the same
+    for (
+        key,
+        setting,
+    ) in table.items():  # the table's order, so the same request always reads the same
         if key not in requested:
             continue
         raw = requested[key]
@@ -382,7 +394,11 @@ def effective_values(action: str, record: NormalizedJobRecord) -> dict[str, Any]
     merged = {**fields, **(fields.pop("extra", None) or {})}
     found: dict[str, Any] = {}
     if stage.stage_type == "img2img":
-        for name, key in (("steps", "steps"), ("cfg_scale", "cfg_scale"), ("sampler_name", "sampler_name")):
+        for name, key in (
+            ("steps", "steps"),
+            ("cfg_scale", "cfg_scale"),
+            ("sampler_name", "sampler_name"),
+        ):
             if fields.get(name):
                 merged[key] = fields[name]
     for setting in table:
@@ -435,7 +451,7 @@ def change_lines(
     values: Mapping[str, Any],
     clamped: frozenset[str],
 ) -> tuple[str, ...]:
-    """"Denoise 0.35 → 0.55", one line a change."""
+    """ "Denoise 0.35 → 0.55", one line a change."""
 
     lines = []
     for setting in SETTINGS.get(action, ()):
@@ -470,9 +486,7 @@ class ReworkAdjustment:
     denoise: float | None = None
 
 
-def adjustment(
-    action: str, values: Mapping[str, Any], lines: Sequence[str]
-) -> ReworkAdjustment:
+def adjustment(action: str, values: Mapping[str, Any], lines: Sequence[str]) -> ReworkAdjustment:
     overrides: dict[str, Any] = {}
     extra = ""
     denoise = None

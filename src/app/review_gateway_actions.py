@@ -512,7 +512,9 @@ class GatewayActions:
             "warnings": [item.payload() for item in warnings],
             "identity": list(compiled.identity),
         }
-        if compiled.settings:  # left out otherwise, so an unadjusted action keeps the revision it always had
+        if (
+            compiled.settings
+        ):  # left out otherwise, so an unadjusted action keeps the revision it always had
             body["settings"] = dict(compiled.settings)
             body["changes"] = list(compiled.changes)
         revision = hashlib.sha256(

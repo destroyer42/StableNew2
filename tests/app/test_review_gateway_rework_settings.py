@@ -229,7 +229,9 @@ def test_an_untouched_form_compiles_todays_job_byte_for_byte(
     restart = _frozen(monkeypatch)
     today = {
         "fix_face": lambda: host.compile_gateway_fix(image, _digest(image), face=True, hands=False),
-        "fix_hands": lambda: host.compile_gateway_fix(image, _digest(image), face=False, hands=True),
+        "fix_hands": lambda: host.compile_gateway_fix(
+            image, _digest(image), face=False, hands=True
+        ),
         "fix_both": lambda: host.compile_gateway_fix(image, _digest(image), face=True, hands=True),
         "another_model": lambda: host.compile_gateway_img2img(
             image, _digest(image), model="other_sdxl"

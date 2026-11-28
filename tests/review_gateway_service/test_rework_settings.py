@@ -78,7 +78,9 @@ def test_misplaced_or_unbounded_settings_never_reach_the_pc(rig, action, params)
 
 
 @pytest.mark.parametrize("number", ["1e400", "-1e400", "1e19", "10000000000000000000", "NaN"])
-def test_a_number_no_reply_could_carry_is_refused_and_the_outbox_stays_readable(rig, number) -> None:
+def test_a_number_no_reply_could_carry_is_refused_and_the_outbox_stays_readable(
+    rig, number
+) -> None:
     """``1e400`` parses as infinity: stored, it would fail every later outbox page, decisions included."""
 
     item = queueing(rig)
@@ -149,9 +151,9 @@ def test_the_catalog_and_the_receipt_carry_the_descriptors_to_the_phone(rig) -> 
 
 def test_the_staging_fixtures_publish_the_settings_only_to_a_gateway_that_takes_them() -> None:
     from review_gateway.contract import Contract
-    from tools.review_gateway_stage import choice_catalog, fixture_items
 
     from tests.review_gateway_service.conftest import SCHEMA_PATH
+    from tools.review_gateway_stage import choice_catalog, fixture_items
 
     contract = Contract(SCHEMA_PATH)
     features = frozenset({"item_info", "item_parent", "rework_settings"})
