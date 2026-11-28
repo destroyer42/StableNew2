@@ -48,6 +48,9 @@
     },
     {
       "$ref": "#/$defs/choice_catalog"
+    },
+    {
+      "$ref": "#/$defs/catalog_section"
     }
   ],
   "$defs": {
@@ -451,11 +454,12 @@
         "prompt_tweak",
         "make_video",
         "rerun_clip",
-        "continue_clip"
+        "continue_clip",
+        "prompt_edit"
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -504,25 +508,19 @@
               "pattern": "^[^\\u0000-\\u001f\\u007f]+$"
             },
             "settings": {
-              "description": "Rework actions only, on prepare or queue: {key: value} for keys from the PC's action_settings. Shape and size only; the PC refuses an unknown key (setting_unknown) or a wrong value (setting_invalid), clamps one outside its bounds, and uses text only as prompt text.",
-              "type": "object",
-              "maxProperties": 16,
-              "propertyNames": {
-                "pattern": "^[a-z0-9_]{1,40}$"
-              },
-              "additionalProperties": {
-                "oneOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 1000
-                  },
-                  {
-                    "type": "number",
-                    "minimum": -1000000000000000000,
-                    "maximum": 1000000000000000000
-                  }
-                ]
-              }
+              "$ref": "#/$defs/settings_values"
+            },
+            "settings_version": {
+              "$ref": "#/$defs/settings_version"
+            },
+            "recipe": {
+              "$ref": "#/$defs/recipe_ref"
+            },
+            "variants": {
+              "$ref": "#/$defs/variants"
+            },
+            "assist": {
+              "$ref": "#/$defs/assist_ref"
             }
           },
           "allOf": [
@@ -559,6 +557,26 @@
                     {
                       "required": [
                         "settings"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "settings_version"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "recipe"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "variants"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "assist"
                       ]
                     }
                   ]
@@ -736,34 +754,6 @@
               }
             }
           }
-        },
-        {
-          "if": {
-            "properties": {
-              "action": {
-                "not": {
-                  "enum": [
-                    "fix_face",
-                    "fix_hands",
-                    "fix_both",
-                    "another_model",
-                    "aspect_ratio"
-                  ]
-                }
-              }
-            }
-          },
-          "then": {
-            "properties": {
-              "params": {
-                "not": {
-                  "required": [
-                    "settings"
-                  ]
-                }
-              }
-            }
-          }
         }
       ]
     },
@@ -815,7 +805,14 @@
       ],
       "properties": {
         "action": {
-          "$ref": "#/$defs/action_name"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -879,7 +876,7 @@
         "settings_resolved": {
           "description": "Per rework setting, what the source picture was made with (source 'recorded'), or else what the PC will use, from its desktop settings or the backend's default. Shown, and fingerprinted by revision.",
           "type": "object",
-          "maxProperties": 16,
+          "maxProperties": 40,
           "propertyNames": {
             "pattern": "^[a-z0-9_]{1,40}$"
           },
@@ -913,14 +910,16 @@
           }
         },
         "job_count": {
+          "description": "A transport bound, not a quota.",
           "type": "integer",
-          "minimum": 1,
-          "maximum": 64
+          "minimum": 0,
+          "maximum": 10000
         },
         "queue_position": {
           "enum": [
             "next",
-            "last"
+            "last",
+            "none"
           ]
         },
         "warnings": {
@@ -1018,11 +1017,11 @@
         "max_length": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 1000
+          "maximum": 4000
         },
         "choices": {
           "type": "array",
-          "maxItems": 100,
+          "maxItems": 200,
           "items": {
             "oneOf": [
               {
@@ -1074,6 +1073,9 @@
             },
             {
               "type": "number"
+            },
+            {
+              "type": "boolean"
             }
           ]
         },
@@ -1084,6 +1086,16 @@
         "help": {
           "type": "string",
           "maxLength": 200
+        },
+        "group": {
+          "enum": [
+            "basic",
+            "advanced"
+          ]
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 20
         }
       }
     },
@@ -1098,7 +1110,14 @@
       ],
       "properties": {
         "action": {
-          "$ref": "#/$defs/action_name"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
         },
         "settings_version": {
           "type": "integer",
@@ -1111,7 +1130,7 @@
         },
         "settings": {
           "type": "array",
-          "maxItems": 16,
+          "maxItems": 40,
           "items": {
             "$ref": "#/$defs/setting_descriptor"
           }
@@ -1150,7 +1169,8 @@
           "enum": [
             "decision",
             "action_request",
-            "admin_request"
+            "admin_request",
+            "control_request"
           ]
         },
         "decision": {
@@ -1161,6 +1181,9 @@
         },
         "admin_request": {
           "$ref": "#/$defs/admin_request"
+        },
+        "control_request": {
+          "$ref": "#/$defs/control_request"
         }
       },
       "allOf": [
@@ -1187,6 +1210,11 @@
                 {
                   "required": [
                     "admin_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "control_request"
                   ]
                 }
               ]
@@ -1216,6 +1244,11 @@
                 {
                   "required": [
                     "admin_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "control_request"
                   ]
                 }
               ]
@@ -1250,13 +1283,56 @@
                   "required": [
                     "action_request"
                   ]
+                },
+                {
+                  "required": [
+                    "control_request"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "control_request"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "control_request"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "target"
+                  ]
+                },
+                {
+                  "required": [
+                    "decision"
+                  ]
+                },
+                {
+                  "required": [
+                    "action_request"
+                  ]
+                },
+                {
+                  "required": [
+                    "admin_request"
+                  ]
                 }
               ]
             }
           }
         }
       ],
-      "description": "Gateway to PC: one phone request. Decisions and action requests name an item target; an admin_request (LAUNCH-UPDATE-2) has none."
+      "description": "Gateway to PC: one phone request. Decisions and action requests name an item target; an admin_request (LAUNCH-UPDATE-2) has none. A control_request (PHONE-CONTROL) names what it is about inside control_request.target."
     },
     "outbox_page": {
       "description": "Gateway to PC, in reply to the PC's list request: pending records in creation order.",
@@ -1439,6 +1515,10 @@
                 "prompt_required",
                 "setting_unknown",
                 "setting_invalid",
+                "attest_required",
+                "settings_stale",
+                "control_unavailable",
+                "assist_unavailable",
                 "size_unsupported",
                 "video_unavailable",
                 "app_busy",
@@ -1448,6 +1528,36 @@
             },
             "update": {
               "$ref": "#/$defs/update_receipt"
+            },
+            "job_ids_truncated": {
+              "type": "boolean"
+            },
+            "result": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "run_pack": {
+                  "$ref": "#/$defs/control_result_run_pack"
+                },
+                "recipe_save": {
+                  "$ref": "#/$defs/control_result_recipe_save"
+                },
+                "recipe_delete": {
+                  "$ref": "#/$defs/control_result_recipe_delete"
+                },
+                "learning_experiment": {
+                  "$ref": "#/$defs/control_result_learning_experiment"
+                },
+                "learning_proposal": {
+                  "$ref": "#/$defs/control_result_learning_proposal"
+                },
+                "assist": {
+                  "$ref": "#/$defs/control_result_assist"
+                },
+                "queue_op": {
+                  "$ref": "#/$defs/control_result_queue_op"
+                }
+              }
             }
           }
         },
@@ -2541,6 +2651,1177 @@
           "items": {
             "$ref": "#/$defs/action_settings"
           }
+        }
+      }
+    },
+    "settings_values": {
+      "description": "{key: value} for keys of a published descriptor set. Shape and size only: the PC refuses an unknown key (setting_unknown) or a wrong value (setting_invalid), clamps one outside its bounds, and uses text only as prompt text.",
+      "type": "object",
+      "maxProperties": 40,
+      "propertyNames": {
+        "pattern": "^[a-z0-9_]{1,40}$"
+      },
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "maxLength": 4000
+          },
+          {
+            "type": "number",
+            "minimum": -1000000000000000000,
+            "maximum": 1000000000000000000
+          },
+          {
+            "type": "boolean"
+          }
+        ]
+      }
+    },
+    "settings_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000000
+    },
+    "recipe_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "revision"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000
+        }
+      }
+    },
+    "assist_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "suggestion_id"
+      ],
+      "properties": {
+        "suggestion_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        }
+      }
+    },
+    "variants": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "values"
+      ],
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "number",
+                "minimum": -1000000000000000000,
+                "maximum": 1000000000000000000
+              },
+              {
+                "type": "boolean"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "control_name": {
+      "enum": [
+        "run_pack",
+        "recipe_save",
+        "recipe_delete",
+        "learning_experiment",
+        "learning_proposal",
+        "assist",
+        "queue_op"
+      ]
+    },
+    "control_target": {
+      "description": "What a control is about, as opaque ids the PC resolves against its own current lists. Never a path.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "pack",
+            "digest"
+          ],
+          "properties": {
+            "pack": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "digest": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "recipe"
+          ],
+          "properties": {
+            "recipe": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "item"
+          ],
+          "properties": {
+            "item": {
+              "$ref": "#/$defs/item_ref"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "job"
+          ],
+          "properties": {
+            "job": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "proposal"
+          ],
+          "properties": {
+            "proposal": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {}
+        }
+      ]
+    },
+    "control_params_run_pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 200,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          }
+        },
+        "row_edits": {
+          "type": "object",
+          "maxProperties": 200,
+          "propertyNames": {
+            "pattern": "^[0-9]{1,6}$"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "positive": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "negative": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "assist": {
+          "$ref": "#/$defs/assist_ref"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rows"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_params_recipe_save": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\u0000-\\u001f\\u007f]*$"
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "values": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "name",
+              "for",
+              "values"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_params_recipe_delete": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_params_learning_experiment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "variable": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "values": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "oneOf": [
+              {
+                "type": "string",
+                "maxLength": 400
+              },
+              {
+                "type": "number",
+                "minimum": -1000000000000000000,
+                "maximum": 1000000000000000000
+              }
+            ]
+          }
+        },
+        "images_per_value": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "variable",
+              "values",
+              "images_per_value"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_params_learning_proposal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_params_assist": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare"
+          ]
+        },
+        "ask": {
+          "enum": [
+            "prompt_rewrite",
+            "slot_proposal",
+            "rework_advice"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "ask"
+            ]
+          }
+        }
+      ]
+    },
+    "control_params_queue_op": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "op": {
+          "enum": [
+            "cancel",
+            "run_next",
+            "retry",
+            "pause",
+            "resume"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "op"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 4
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_run_pack": {
+      "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_recipe_save": {
+      "description": "What the PC answers for recipe_save beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_recipe_delete": {
+      "description": "What the PC answers for recipe_delete beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_learning_experiment": {
+      "description": "What the PC answers for learning_experiment beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_learning_proposal": {
+      "description": "What the PC answers for learning_proposal beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_assist": {
+      "description": "What the PC answers for assist beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_result_queue_op": {
+      "description": "What the PC answers for queue_op beside the summary and job ids. Empty until its package lands.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "control_request": {
+      "description": "PHONE-CONTROL 5.3: an item-less phone request (a control), with the same steps, receipts and read-back as action_request. Each control has its own params definition; the PC checks everything again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "control",
+        "target",
+        "params"
+      ],
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/control_name"
+        },
+        "target": {
+          "$ref": "#/$defs/control_target"
+        },
+        "params": {
+          "type": "object"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "run_pack"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pack": {},
+                  "digest": {}
+                },
+                "required": [
+                  "pack",
+                  "digest"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_run_pack"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "recipe_save"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "recipe": {}
+                },
+                "required": [
+                  "recipe"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_recipe_save"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "recipe_delete"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "recipe": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "recipe"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_recipe_delete"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "learning_experiment"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "item": {}
+                },
+                "required": [
+                  "item"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_learning_experiment"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "learning_proposal"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "proposal": {}
+                },
+                "required": [
+                  "proposal"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_learning_proposal"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "assist"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "item": {}
+                    },
+                    "required": [
+                      "item"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "pack": {},
+                      "digest": {}
+                    },
+                    "required": [
+                      "pack",
+                      "digest"
+                    ]
+                  }
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_assist"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "queue_op"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "job": {}
+                    },
+                    "required": [
+                      "job"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {}
+                  }
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_queue_op"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "setting_set": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target",
+        "settings_version",
+        "settings"
+      ],
+      "properties": {
+        "target": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "$ref": "#/$defs/control_name"
+            }
+          ]
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "settings": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/setting_descriptor"
+              },
+              {
+                "properties": {
+                  "label": {
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "choices": {
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "pattern": "^[^\\\\/]*$"
+                            },
+                            "label": {
+                              "pattern": "^[^\\\\/]*$"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "section_body_settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sets"
+      ],
+      "properties": {
+        "sets": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "$ref": "#/$defs/setting_set"
+          }
+        }
+      }
+    },
+    "section_body_engines": {
+      "description": "Reserved for P4: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "section_body_packs": {
+      "description": "Reserved for P3: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "section_body_pack": {
+      "description": "Reserved for P3: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "section_body_recipes": {
+      "description": "Reserved for P5: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "section_body_learning": {
+      "description": "Reserved for P6: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "section_body_queue": {
+      "description": "Reserved for P8: nothing is accepted until that package defines it.",
+      "not": {}
+    },
+    "catalog_section": {
+      "description": "PC to gateway (PHONE-CONTROL 5.1), and gateway to phone with received_at added: one part of what the phone may choose. revision is the SHA-256 of the canonical body; at most 60 KiB. The body is checked against section_body_<the name before any slash>. Sent only to a gateway that lists the catalog_sections feature.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "type",
+        "name",
+        "revision",
+        "published_at",
+        "truncated",
+        "body"
+      ],
+      "properties": {
+        "schema_version": {
+          "$ref": "#/$defs/schema_version"
+        },
+        "type": {
+          "const": "catalog_section"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^(settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(/[0-9]{1,3})?)$"
+        },
+        "revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "published_at": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "body": {
+          "type": "object"
         }
       }
     }
