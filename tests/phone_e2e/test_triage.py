@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import time
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, pair, ready, release_held, swipe, wait_for
@@ -106,3 +107,39 @@ def test_deleting_a_run_asks_first(phone, gateway) -> None:
         lambda: len(decisions(gateway.outbox())) == 2 and gateway.outbox(), what="two deletes"
     )
     assert {record["decision"]["verdict"] for record in decisions(sent)} == {"delete"}
+
+
+def overlaps(one: dict[str, float], other: dict[str, float]) -> bool:
+    return (
+        one["x"] < other["x"] + other["width"]
+        and other["x"] < one["x"] + one["width"]
+        and one["y"] < other["y"] + other["height"]
+        and other["y"] < one["y"] + one["height"]
+    )
+
+
+@pytest.mark.parametrize("width", (412, 360))
+def test_undo_sits_below_the_choices_and_covers_no_tag(phone, gateway, width) -> None:
+    gateway.publish("one")
+    gateway.publish("two", colour=1)
+    pair(phone, gateway, scopes=("review", "queue"))  # with the action row, as on the owner's phone
+    phone.set_viewport_size({"width": width, "height": phone.viewport_size["height"]})
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    keep = phone.get_by_role("button", name="Keep", exact=True)
+    before = keep.bounding_box()
+    keep.click()
+    ready(phone)
+
+    undo = phone.get_by_role("button", name="Undo", exact=True)
+    expect(undo).to_be_visible()
+    box = undo.bounding_box()
+    for tag in phone.locator(".tags button").all():
+        assert not overlaps(box, tag.bounding_box()), tag.inner_text()
+    for choice in phone.locator(".actions button").all():
+        under = choice.bounding_box()
+        assert box["y"] >= under["y"] + under["height"]
+    assert box["y"] + box["height"] <= phone.viewport_size["height"]
+    assert box["x"] >= 0 and box["x"] + box["width"] <= width
+    assert box["height"] < before["height"], "a short button"
+    assert keep.bounding_box() == before, "the choices do not move when Undo appears"
