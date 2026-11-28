@@ -33,7 +33,7 @@ and an unmodified one has it deleted. Do not use the desktop or phone Update but
 StableNew first, then run in one PowerShell window:
 
 ```powershell
-$live = "C:\Users\rob\projects\StableNew-main"
+$live = "$env:USERPROFILE\projects\StableNew-main"   # the live checkout
 $backup = "$env:LOCALAPPDATA\StableNew\Backups\settings-out-$(Get-Date -Format yyyyMMdd-HHmmss)"
 $target = "$env:LOCALAPPDATA\StableNew\Settings\settings.json"
 ```
