@@ -27,7 +27,12 @@ from urllib.parse import urlsplit
 from src.utils.settings_storage import settings_file_to_read
 
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "0.0.0.0", "::", ""})
-_SETTINGS = settings_file_to_read(Path(__file__).resolve().parents[2] / "presets")
+#: Set by the root conftest before it redirects the settings directory away from the operator's.
+OPERATOR_SETTINGS_DIR_ENV = "STABLENEW_TESTS_OPERATOR_SETTINGS_DIR"
+_SETTINGS = settings_file_to_read(
+    Path(__file__).resolve().parents[2] / "presets",
+    settings_dir=os.environ.get(OPERATOR_SETTINGS_DIR_ENV),
+)
 _ENDPOINT_VARIABLES = ("STABLENEW_WEBUI_BASE_URL", "STABLENEW_COMFY_BASE_URL")
 
 

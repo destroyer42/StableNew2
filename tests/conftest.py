@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from src.utils.settings_storage import resolve_settings_dir
 from tests.helpers import checkout_write_guard, hidden_test_windows, host_isolation
 
 
@@ -49,7 +50,9 @@ host_isolation.install_network_guard()
 
 # --- Tests never write the operator's per-user app settings ----------------------------------------------------------
 # Set at import so module- and session-scoped fixtures are covered too; each test then gets its own directory below.
-# After ``host_isolation`` is imported, which reads the operator's configured runtime ports (read-only).
+# The operator's directory is remembered first: ``host_isolation`` reads the configured runtime ports from it, also in
+# a relaunched quiet-run child that inherits the override.
+os.environ.setdefault(host_isolation.OPERATOR_SETTINGS_DIR_ENV, str(resolve_settings_dir()))
 os.environ["STABLENEW_SETTINGS_DIR"] = str(
     Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}"
 )

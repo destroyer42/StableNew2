@@ -40,8 +40,8 @@ from src.state.output_routing import (
     get_output_root,
     is_photo_optimize_workspace,
 )
-from src.utils.settings_storage import settings_file_to_read
 from src.utils.image_metadata import build_review_sidecar_path
+from src.utils.settings_storage import settings_file_to_read
 
 EXTERNAL_DIR = "_external"
 UNC_DIR = "_unc"

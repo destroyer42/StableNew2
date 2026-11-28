@@ -1,7 +1,7 @@
 """Disposable, test-owned StableNew workspace for one operator journey.
 
 Every mutable authority the journey can reach (SQLite repository, Learning
-records/experiments, UI state, presets/settings, PromptPacks, outputs, logs) is
+records/experiments, UI state, presets, app settings, PromptPacks, outputs, logs) is
 redirected to a per-run directory through the existing path seams.  A guard
 snapshots the user's real data and the tracked Git tree before the run and fails
 the journey if either changes.

@@ -502,7 +502,7 @@ def test_runbook_documents_the_settings_comfy_command_array_as_the_managed_launc
     launch = RUNBOOK.read_text(encoding="utf-8").split("## Launch", 1)[1].split("## Rollback", 1)[0]
     flat = re.sub(r"\s+", " ", launch)
 
-    for required in ("%LOCALAPPDATA%\StableNew\Settings\settings.json", "`comfy_command`", "`comfy_workdir`", "`comfy_base_url`", "--port", "JSON array"):
+    for required in (r"%LOCALAPPDATA%\StableNew\Settings\settings.json", "`comfy_command`", "`comfy_workdir`", "`comfy_base_url`", "--port", "JSON array"):
         assert required in flat, required
     # The two flags the contract requires are named, and the verifier really emits both.
     for flag in ("--disable-pinned-memory", "--disable-auto-launch"):
