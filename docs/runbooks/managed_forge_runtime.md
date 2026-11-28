@@ -198,7 +198,7 @@ StableNew repository root; the evidence directory must not become the applicatio
 
 ## Production default (PR-IMG-FORGE-120)
 
-Forge is the default still-image backend. With no `webui_runtime_identity` in `presets/settings.json` (and no
+Forge is the default still-image backend. With no `webui_runtime_identity` in `%LOCALAPPDATA%\StableNew\Settings\settings.json` (and no
 `STABLENEW_WEBUI_RUNTIME_IDENTITY`), StableNew:
 
 - stamps new image work `forge_webui`;
@@ -238,7 +238,7 @@ refused before dispatch because the running runtime no longer matches the select
 existing identity-aware resolver will use (Forge `127.0.0.1:7871`, A1111 `127.0.0.1:7860`) and never writes an
 identity-default endpoint as an explicit URL, so switching back cannot inherit the other runtime's port.
 
-The equivalent manual edit, in `presets/settings.json`:
+The equivalent manual edit, in `%LOCALAPPDATA%\StableNew\Settings\settings.json`:
 
 ```json
 {

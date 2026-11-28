@@ -72,7 +72,7 @@ $Jobs  = "$Main\state\jobs.sqlite3"
 - Confirm your live output root first: Engine Settings (`Default output folder:`), or read the setting:
 
 ```powershell
-(Get-Content "$Main\presets\settings.json" -Raw | ConvertFrom-Json).output_dir   # empty = built-in default "output"
+(Get-Content "$env:LOCALAPPDATA\StableNew\Settings\settings.json" -Raw | ConvertFrom-Json).output_dir   # empty = built-in default "output"
 ```
 
 Record this value in section 12 (`Original output_dir`).
@@ -99,14 +99,14 @@ Keep `$Copy` on one drive. The archive moves with a same-volume rename (`archive
 ### 3.2 Point the app at the copy (and remember how to put it back)
 
 The archive location is `<output root>/_archive/...`, where the output root is the `output_dir` setting from
-`presets/settings.json` (`configured_output_root`, `archive.py`). A file outside that root goes to `_archive/_external/...`
+the per-user `settings.json` (`configured_output_root`, `archive.py`). A file outside that root goes to `_archive/_external/...`
 instead. So the copy must **be** the output root for the walk-through to exercise the normal archive path.
 
 1. In the app open **Engine Settings**, set **Default output folder:** to `D:\accept624\output`, then **Save & Close**.
 2. Verify (read-only):
 
 ```powershell
-(Get-Content "$Main\presets\settings.json" -Raw | ConvertFrom-Json).output_dir     # expect D:\accept624\output
+(Get-Content "$env:LOCALAPPDATA\StableNew\Settings\settings.json" -Raw | ConvertFrom-Json).output_dir     # expect D:\accept624\output
 ```
 
 3. Note from the Engine Settings text: changing it does not move or alter queued or finished jobs; new jobs save into the

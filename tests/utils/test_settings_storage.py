@@ -107,7 +107,11 @@ def test_saving_writes_the_user_directory_and_never_the_presets_directory(tmp_pa
 
     assert _snapshot(recipe.parent) == before
     stored = json.loads((tmp_path / "user" / "settings.json").read_text(encoding="utf-8"))
-    assert stored == {"output_dir": "D:/out", "model_dir": "D:/models", "global_negative_enabled": False}
+    assert stored == {
+        "output_dir": "D:/out",
+        "model_dir": "D:/models",
+        "global_negative_enabled": False,
+    }
     assert _manager(tmp_path).get_pack_overrides("hero") == {"txt2img": {"steps": 5}}
     assert (tmp_path / "user" / "pack_overrides.json").is_file()
 
@@ -142,7 +146,9 @@ def test_existing_files_are_copied_byte_for_byte_once_and_left_in_place(tmp_path
         assert (tmp_path / "user" / name).read_bytes() == text.encode("utf-8")
         assert (tmp_path / "presets" / name).read_bytes() == text.encode("utf-8")
         assert sum(f"Moved {name}" in record.getMessage() for record in caplog.records) == 1
-    assert [path.name for path in sorted((tmp_path / "user").iterdir())] == sorted(NAMES)  # no staging files left
+    assert [path.name for path in sorted((tmp_path / "user").iterdir())] == sorted(
+        NAMES
+    )  # no staging files left
 
 
 def test_a_file_already_at_the_new_location_is_never_overwritten(tmp_path):
@@ -182,7 +188,9 @@ def test_a_corrupt_old_file_is_not_copied_and_stays_a_recorded_load_error(tmp_pa
     assert manager.settings_load_error
     assert manager.settings_path == legacy  # the error names the file to repair
     assert any("settings.json" in record.getMessage() for record in caplog.records)
-    assert manager.save_settings({"output_dir": "D:/x"}) is False  # a damaged file is never replaced by defaults
+    assert (
+        manager.save_settings({"output_dir": "D:/x"}) is False
+    )  # a damaged file is never replaced by defaults
     assert manager.update_settings({"output_dir": "D:/x"}) is False
     assert not (tmp_path / "user").exists()
     assert legacy.read_text(encoding="utf-8") == text
@@ -204,7 +212,9 @@ def test_a_failed_copy_still_reads_the_old_values_rather_than_defaults(tmp_path,
     manager = _manager(tmp_path)
 
     assert manager.get_setting("output_dir") == "D:/owner"
-    assert manager.update_settings({"model_dir": "D:/m"})  # saved to the new location, old values kept
+    assert manager.update_settings(
+        {"model_dir": "D:/m"}
+    )  # saved to the new location, old values kept
     stored = json.loads((tmp_path / "user" / "settings.json").read_text(encoding="utf-8"))
     assert stored == {"output_dir": "D:/owner", "model_dir": "D:/m"}
     assert legacy.read_text(encoding="utf-8") == '{"output_dir": "D:/owner"}'
@@ -229,7 +239,9 @@ def test_a_copy_that_does_not_read_back_identically_is_removed(tmp_path, monkeyp
 # --- Read-only readers that build no ConfigManager -----------------------------------------------------------------
 
 
-def test_the_review_archive_reads_the_user_settings_and_falls_back_before_migration(tmp_path, monkeypatch):
+def test_the_review_archive_reads_the_user_settings_and_falls_back_before_migration(
+    tmp_path, monkeypatch
+):
     from src.review import archive
 
     monkeypatch.chdir(tmp_path)
@@ -254,7 +266,11 @@ def _git_available() -> bool:
 @pytest.mark.skipif(not _git_available(), reason="needs git")
 def test_the_repository_tracks_recipes_and_ignores_the_three_settings_files():
     probe = subprocess.run(
-        ["git", "rev-parse", "--is-inside-work-tree"], cwd=REPO_ROOT, capture_output=True, text=True, check=False
+        ["git", "rev-parse", "--is-inside-work-tree"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if probe.returncode != 0:
         pytest.skip("repository contract needs a git checkout")

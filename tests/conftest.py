@@ -50,7 +50,9 @@ host_isolation.install_network_guard()
 # --- Tests never write the operator's per-user app settings ----------------------------------------------------------
 # Set at import so module- and session-scoped fixtures are covered too; each test then gets its own directory below.
 # After ``host_isolation`` is imported, which reads the operator's configured runtime ports (read-only).
-os.environ["STABLENEW_SETTINGS_DIR"] = str(Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}")
+os.environ["STABLENEW_SETTINGS_DIR"] = str(
+    Path(tempfile.gettempdir()) / f"stablenew-test-settings-{os.getpid()}"
+)
 
 
 # Hidden for the whole session, before collection: module-level ``skipif`` checks must see what the runner would see.

@@ -103,9 +103,16 @@ def migrate_legacy_settings(legacy_dir: str | Path, settings_dir: str | Path) ->
         except (OSError, ValueError, RecursionError) as exc:
             if str(source) not in _reported:
                 _reported.add(str(source))
-                logger.warning("Could not move %s to %s; still reading the old file: %s", source, target, exc)
+                logger.warning(
+                    "Could not move %s to %s; still reading the old file: %s", source, target, exc
+                )
             continue
-        logger.info("Moved %s out of the checkout: copied %s to %s (the old file was left in place)", name, source, target)
+        logger.info(
+            "Moved %s out of the checkout: copied %s to %s (the old file was left in place)",
+            name,
+            source,
+            target,
+        )
 
 
 def _copy_verified(source: Path, target: Path) -> None:

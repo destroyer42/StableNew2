@@ -31,7 +31,7 @@ selected run. The rating count is the number of run jobs with filled review fiel
 
 ## Folders and naming
 
-Set `eval_plans_dir` in StableNew's `presets/settings.json` to override the plan root. An empty setting
+Set `eval_plans_dir` in StableNew's `%LOCALAPPDATA%\StableNew\Settings\settings.json` to override the plan root. An empty setting
 uses `<Output>/eval_plans`; relative settings paths start at the StableNew checkout. Runs use the
 configured Output folder even with a plan-root override.
 
