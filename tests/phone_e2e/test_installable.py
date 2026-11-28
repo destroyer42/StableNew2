@@ -11,15 +11,9 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import decisions, pair, ready, wait_for
+from tests.phone_e2e.harness import CONTROLLED, decisions, pair, ready, wait_for
 
 NEXT_COMMIT = "abcdef0" + "1" * 33
-
-# Resolves once the worker controls this page.
-CONTROLLED = """() => new Promise((resolve) => {
-  if (navigator.serviceWorker.controller) return resolve(true);
-  navigator.serviceWorker.addEventListener("controllerchange", () => resolve(true), { once: true });
-})"""
 
 # {cache name: [stored path]} for every cache of this origin.
 STORED = """async () => {
@@ -60,12 +54,19 @@ def shell_of(phone: Any, version: str) -> list[str]:
     )
 
 
+def shells(phone: Any) -> dict[str, list[str]]:
+    """The shell caches; the saved pictures (PW-2) are the business of test_rendition_cache."""
+
+    found = phone.evaluate(STORED)
+    return {name: paths for name, paths in found.items() if name.startswith("rg-shell-")}
+
+
 def saved(phone: Any) -> str:
     """Wait until the worker controls the page with its whole shell stored; return the page's version."""
 
     assert phone.evaluate(CONTROLLED)
     version = page_version(phone)
-    assert phone.evaluate(STORED) == {f"rg-shell-{version}": shell_of(phone, version)}
+    assert shells(phone) == {f"rg-shell-{version}": shell_of(phone, version)}
     return version
 
 
@@ -196,7 +197,7 @@ def test_a_version_with_wrong_bytes_is_not_installed(phone, gateway, tmp_path) -
     expect(phone.locator("#update")).to_be_visible()
 
 
-def test_api_answers_media_and_originals_are_never_stored(phone, gateway) -> None:
+def test_api_answers_and_originals_are_never_stored(phone, gateway) -> None:
     item = gateway.publish("one")
     pair(phone, gateway)
     version = saved(phone)
@@ -222,15 +223,27 @@ def test_api_answers_media_and_originals_are_never_stored(phone, gateway) -> Non
     expect(phone.get_by_role("button", name="Review all (1)")).to_be_visible()
 
     assert f"{media}/original" in through_worker and "/api/session" in through_worker
-    assert not any(through_worker.values()), through_worker
-    assert phone.evaluate(STORED) == {f"rg-shell-{version}": shell_of(phone, version)}
+    # Pictures on the page go through the worker (PW-2); nothing under /api/ and no original ever does.
+    never = {
+        p: seen
+        for p, seen in through_worker.items()
+        if p.startswith("/api/") or p.endswith("/original")
+    }
+    assert never and not any(never.values()), through_worker
+    assert shells(phone) == {f"rg-shell-{version}": shell_of(phone, version)}
+    stored = [path for paths in phone.evaluate(STORED).values() for path in paths]
+    assert not [path for path in stored if path.startswith("/api/") or path.endswith("/original")]
 
     # A revoked phone: the 401 comes from the network, never from anything stored, and only the shell is left.
     (device,) = [d["device_id"] for d in gateway.outbox_page()["enrolled_devices"]]
     assert gateway.store.revoke_device(device)
     phone.reload()
     expect(phone.locator("#title")).to_have_text("Pair this phone")
-    assert phone.evaluate(STORED) == {f"rg-shell-{version}": shell_of(phone, version)}
+    wait_for(
+        lambda: phone.evaluate(STORED) == {f"rg-shell-{version}": shell_of(phone, version)},
+        what="the saved pictures to go",
+        page=phone,
+    )
 
 
 def test_repair_fetches_the_app_again_and_keeps_pairing_and_unsent_work(phone, gateway) -> None:

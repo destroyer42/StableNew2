@@ -377,6 +377,7 @@ def test_outer_and_detached_show_share_one_value_without_clear_reset(tk_root, mo
         assert widget.model.renderable
         shown.set(False)
         widget.clear()
-        assert not shown.get() and not widget.model.shown and widget._window is None
+        assert not shown.get() and not widget.model.shown
+        assert widget._window is not None  # DETACH-VIEWER: only the operator closes the window
     finally:
         widget.destroy()

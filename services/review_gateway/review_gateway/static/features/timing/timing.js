@@ -4,6 +4,7 @@
 
 import { idempotencyKey } from "../../core/api.js";
 import { mediaUrl } from "../../core/media.js";
+import { wipeMedia } from "../../core/media-cache.js";
 
 const SEND_AFTER_MS = 45000; // one batch at most this often; leaving the page also sends
 const BATCH = 100; // the gateway's bound on one batch
@@ -64,13 +65,23 @@ function note(entries) {
 // An answer from the browser's cache moves no bytes, or only the headers that revalidated it.
 const fromCache = (entry) => entry.transferSize === 0 || entry.transferSize < entry.encodedBodySize;
 
+// PW-2: an answer through the service worker shows no bytes moved whether it was downloaded or saved, so the worker
+// says which. An answer that did not go through it (the browser's own memory) repeats that header, and is read above.
+const SOURCES = ["network", "prefetch", "cache"];
+const toldByWorker = (entry) => {
+  const told = entry?.workerStart > 0 && entry.serverTiming?.find((timing) => timing.name === "rg-source");
+  return told && SOURCES.includes(told.description) ? told.description : null;
+};
+
 // The browser's own record is read when the batch is made: it can arrive after the load event.
 function sample({ url, start, ms, again }) {
   const found = fetches.get(url) || [];
   const own = found.find((entry) => entry.startTime >= start - 1 && entry.startTime <= start + ms);
   const earlier = found.find((entry) => entry.startTime < start - 1);
+  const told = toldByWorker(own);
   let source = "unknown";
-  if (own && !fromCache(own)) source = "network";
+  if (told) source = told;
+  else if (own && !fromCache(own)) source = "network";
   else if (earlier && !again) source = "prefetch";
   else if (own || earlier) source = "cache";
   const size = (own || earlier)?.encodedBodySize;
@@ -94,6 +105,7 @@ async function send(batch, mayRetry) {
       headers: { "X-Review-Gateway": "1", "Content-Type": "application/json" },
       body: JSON.stringify(batch),
     });
+    if (response.status === 401) wipeMedia().catch(() => {}); // as for any call the gateway no longer accepts
     if (response.status < 500) return; // stored, or refused for good
   } catch {
     // No answer is treated like a server error.

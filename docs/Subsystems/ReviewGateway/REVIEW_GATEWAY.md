@@ -78,12 +78,12 @@ the phone header, and only the operator tools hold its settings; StableNew never
 
 - `GET /manifest.webmanifest`: start URL, scope and id are all `/` (an app already installed from this origin stays the
   same app), standalone, portrait; icons in `static/icons/`.
-- `GET /sw.js` (`no-cache`) is `static/sw.js` behind one line, `const VERSION = "<v>", COMMIT = "<sha12>";`, so every
-  deploy changes its bytes. Like the page, it needs no pairing.
-- The worker stores the shell only, in `rg-shell-<v>`: every listed file, `/` and the manifest, each checked against
-  its SHA-256 before any is stored. It answers those from that cache and leaves every other request alone: `/api/`,
-  `/rating-media/`, `/media/` (originals included) are never answered by it or stored. With no gateway the app opens and
-  says it is offline; nothing else works offline yet.
+- `GET /sw.js` (`no-cache`) is `static/sw.js` followed by `static/sw-media.js`, one script, behind one line,
+  `const VERSION = "<v>", COMMIT = "<sha12>";`, so every deploy changes its bytes. Like the page, it needs no pairing.
+- The worker stores the shell in `rg-shell-<v>`: every listed file, `/` and the manifest, each checked against its
+  SHA-256 before any is stored. Besides that it stores only phone renditions (below). It leaves every other request
+  alone: `/api/`, `/rating-media/`, originals and video are never answered by it or stored. With no gateway the app
+  opens and says it is offline; nothing else works offline yet.
 - `core/sw-client.js` registers it through the one Trusted Types policy, `rg-sw`, which accepts only `/sw.js`; the CSP
   adds `trusted-types rg-sw`. It asks for a new worker when the app comes back into view and every 30 minutes, and
   requests persistent storage.
@@ -92,6 +92,27 @@ the phone header, and only the operator tools hold its settings; StableNew never
 - **Settings** (a button at the end of the home screen and of the "could not reach" screen; `#/settings`) shows the
   version and commit and offers **Repair this app**: unregister the worker, delete `rg-shell-*` and `rg-media-*`,
   reload. The pairing cookie, unsent work and settings stay. Without the gateway it asks first.
+
+**Saved phone pictures** (PHONE-CORE PW-2; `static/sw-media.js`, page side `core/media-cache.js`):
+
+- A picture the page shows from `/media/<library>/<sha256>/thumb` or `/preview` (no query) is answered from the cache
+  `rg-media-1` when saved, else fetched and saved. The next 4 renditions of a triage or compare are fetched ahead into
+  it through the worker. Opening such an address by itself, or reading it from a script, goes to the gateway.
+- Saved only from a direct, successful (200) image answer of this gateway. The one function that stores refuses any
+  address ending `/original`. The worker's own fetch bypasses the browser's HTTP cache, so what it saves is the one
+  copy.
+- IndexedDB `rg` (version 1): `media`, one row per saved picture (`url`, `bytes`, `stored_at`, `used_at`, `ahead`);
+  `meta`, the phone's limits and which items are decided. A copy without a row is never shown.
+- Limits: 14 days from when it was saved, and 1 GB or half of the browser's quota, whichever is less. A phone can hold
+  its own in `localStorage` `rg.media.days` and `rg.media.cap` (bytes); no screen sets them. Past the lifetime a
+  picture is never shown and is removed. Past the cap, the pictures of decided items go first, then the longest unused,
+  until under 90 %.
+- A 401 from any API call or rendition request deletes every saved picture, the rows and the decided marks. No answer at
+  all deletes nothing. Unsent work and settings stay. A phone that never reaches the gateway again keeps its pictures
+  until they expire, and loses them the next time the app is opened after that (accepted, OD-6).
+- **Settings** shows how many are saved, their size and the limits.
+- Not covered by the wipe: renditions the browser's HTTP cache took when no worker controlled the page (before the
+  first installation, or before PW-2) stay there for at most their 7-day `max-age`.
 
 ## 2. Sync HTTP binding (v1)
 
@@ -185,7 +206,8 @@ Rules:
 - The decision buttons and swipes stay off until the item has loaded. If it cannot load, the owner may retry or choose
   to decide without seeing it.
 
-- The phone prefetches the next 4 image renditions while triaging.
+- The phone prefetches the next 4 image renditions while triaging; with the service worker they are saved on the phone
+  and a view of one asks the gateway nothing (section 1).
 
 ### 3.0 What the PC publishes (PHONE-FAST)
 
@@ -735,8 +757,10 @@ Built and tested hermetically only: not deployed, and no time from a real phone 
 open time on the phone". There is no figure from before PHONE-FAST; only sizes are known for then.
 
 **What is timed.** From an item becoming current in triage or compare to its `preview` rendition's `load` event. Where
-the bytes came from is read from the browser's resource timing: `network` (asked for at this view), `prefetch` (fetched
-ahead), `cache` (seen before, or answered by the browser's cache) or `unknown`. Not timed: videos, items without a
+the bytes came from: `network` (asked for at this view), `prefetch` (fetched ahead), `cache` (seen before, or saved)
+or `unknown`. Through the service worker, resource timing shows no bytes moved either way, so the worker says which in a
+`Server-Timing` entry `rg-source` it adds to its answer; an answer that did not pass through it (the browser's own
+memory, or no worker) is read from resource timing as before. Not timed: videos, items without a
 rendition, the grid and the full-resolution viewer, a load that fails, a page that goes hidden while loading, and a view
 left before its image loaded (so the figures lean slightly towards faster views).
 

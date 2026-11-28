@@ -26,6 +26,8 @@ TEMPLATE = "index.html"
 #: PHONE-CORE 2.3: each is served at its own fixed address only, never under ``/s/<version>/``.
 MANIFEST = "manifest.webmanifest"
 WORKER = "sw.js"
+#: PW-2: the worker's saved pictures. A file of its own, served as the end of the one script at /sw.js.
+WORKER_MEDIA = "sw-media.js"
 VERSION_MARK = "{{V}}"
 FEATURES_MARK = "{{FEATURES}}"
 STYLES_MARK = "{{STYLES}}"
@@ -52,7 +54,8 @@ class StaticSite:
     index: bytes
     #: The web app manifest with the version written into its icon addresses; empty when there is none.
     manifest: bytes
-    #: ``sw.js`` as written; the server puts the version and the commit in front of it. Empty when there is none.
+    #: ``sw.js`` and ``sw-media.js`` as written, one script; the server puts the version and the commit in front.
+    #: Empty when there is no ``sw.js``.
     worker: bytes
 
     def shell_digests(self) -> dict[str, str]:
@@ -83,7 +86,7 @@ def load_static(root: Path = STATIC_DIR, *, environment_label: str = "") -> Stat
             continue
         body = path.read_bytes()
         name = path.relative_to(root).as_posix()
-        if name in (MANIFEST, WORKER):
+        if name in (MANIFEST, WORKER, WORKER_MEDIA):
             fixed[name] = body
             continue
         files[name] = StaticFile(body, media_type, hashlib.sha256(body).hexdigest())
@@ -110,4 +113,7 @@ def load_static(root: Path = STATIC_DIR, *, environment_label: str = "") -> Stat
         .replace(ENVIRONMENT_MARK.encode(), badge.encode("utf-8"))
     )
     manifest = fixed.get(MANIFEST, b"").replace(VERSION_MARK.encode(), version.encode())
-    return StaticSite(version, files, index, manifest, fixed.get(WORKER, b""))
+    worker = fixed.get(WORKER, b"")
+    if worker:
+        worker += fixed.get(WORKER_MEDIA, b"")
+    return StaticSite(version, files, index, manifest, worker)

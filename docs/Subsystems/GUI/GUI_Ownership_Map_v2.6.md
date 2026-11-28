@@ -180,7 +180,8 @@ and representative operations in a subprocess that refuses both `tkinter` and `s
 `view_contracts/media_inspector_contract.py` owns ephemeral visibility, eligibility, selection revisions, zoom and dock state.
 `widgets/media_inspector.py` owns Tk renderers and non-modal detached windows. `view_contracts/media_image_decode.py` bounds
 image work; the existing keyed `EditWorkRunner`, `BackgroundTaskCoordinator`, `ThreadRegistry` and `TkUiDispatcher` own work
-and delivery. Video remains `VideoPreviewWidget` / `VideoPreviewSession` / `prepare_review_preview`, with one serial work key
+and delivery. A detached window outlives selection changes; `widgets/media_viewer_controls.py` draws its navigation and rating
+row, which call the host's own list selection and rating controls. Video remains `VideoPreviewWidget` / `VideoPreviewSession` / `prepare_review_preview`, with one serial work key
 across image and video transitions. Old renderers stop before replacement; widgets are recreated, never reparented.
 
 Adoption: Pipeline Preview, Job History including Browse All, Review, Photo Optimize's independent Original and Candidate,

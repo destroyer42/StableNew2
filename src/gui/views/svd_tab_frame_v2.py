@@ -13,6 +13,7 @@ from src.gui.help_text.stage_setting_help_v2 import SVD_SETTING_HELP
 from src.gui.help_text.workflow_guidance_v2 import build_svd_workflow_guidance
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.tooltip import attach_tooltip
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.pipeline_layout_contract import (
     PRIMARY_CONTROL_MIN_WIDTH,
     get_two_pane_workspace_column_specs,
@@ -773,6 +774,11 @@ class SVDTabFrameV2(ttk.Frame):
             placeholder_text="Select a recent SVD run",
         )
         self.recent_preview.grid(row=0, column=0, sticky="ew")
+        self.recent_preview.set_viewer_host(
+            navigator=ViewerNavigator(
+                position=self._recent_viewer_position, select=self._recent_viewer_select
+            )
+        )
         self.recent_meta_label = ttk.Label(
             details,
             text="No recent SVD run selected.",
@@ -1631,6 +1637,18 @@ class SVDTabFrameV2(ttk.Frame):
             self.use_recent_btn.configure(state=tk.DISABLED)
             self.open_recent_btn.configure(state=tk.DISABLED)
             self.open_manifest_btn.configure(state=tk.DISABLED)
+
+    def _recent_viewer_position(self) -> tuple[int, int]:
+        rows = self.recent_tree.get_children()
+        selection = self.recent_tree.selection()
+        current = selection[0] if selection else None
+        return (rows.index(current) if current in rows else -1), len(rows)
+
+    def _recent_viewer_select(self, index: int) -> None:
+        item = self.recent_tree.get_children()[index]
+        self.recent_tree.selection_set(item)  # its select event shows the run
+        self.recent_tree.focus(item)
+        self.recent_tree.see(item)
 
     def _on_recent_select(self, _event: tk.Event | None = None) -> None:
         selection = self.recent_tree.selection()

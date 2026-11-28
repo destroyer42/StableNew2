@@ -5,7 +5,7 @@ import { bus } from "./bus.js";
 import { actionLabel } from "./catalog.js";
 import { el, show, toast } from "./dom.js";
 import { mediaUrl } from "./media.js";
-import { currentTriage, findItem, key } from "./store.js";
+import { currentTriage, findItem, key, noteDecided } from "./store.js";
 
 // PHONE-FAST: the last decision stays on the phone this long, so it can be undone.
 const UNDO_MS = 8000;
@@ -83,6 +83,7 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0) {
   item.decision = { verdict, favorite, tags };
   item.state = "unsent";
   item.reason_code = null;
+  noteDecided([item]);
   flush();
   return entry.idempotency_key;
 }
@@ -129,6 +130,7 @@ function undo() {
   for (const [copy, decision, state, reason] of before) {
     Object.assign(copy, { decision, state, reason_code: reason });
   }
+  noteDecided(before.map(([copy]) => copy));
   toast("Undone");
   flush();
   const index = triage && at ? triage.list.findIndex((item) => item.library_id === at.libraryId) : -1;
@@ -203,6 +205,7 @@ export async function flush() {
           item.state = state;
           item.reason_code = reason;
         }
+        noteDecided(findItem(target)); // a refusal puts it back among those to review
         bus.emit("items:changed");
       }
     }

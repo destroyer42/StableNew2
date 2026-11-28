@@ -6,6 +6,7 @@ Nothing here reaches a network, a container, the PC app or the deployed gateway.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import struct
@@ -87,6 +88,24 @@ def _corrupting(app: Any, ending: str) -> Any:
     return wrapped
 
 
+def _observed(app: Any, requests: list[str], answers: dict[str, Any]) -> Any:
+    """Record the path of every request that reaches the phone app, and give a test's own answer where it set one."""
+
+    async def wrapped(scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] == "http":
+            requests.append(scope["path"])
+            if answer := answers.get(scope["path"]):
+                status, headers, body, delay = answer
+                await asyncio.sleep(delay)
+                raw = [(name.encode(), value.encode()) for name, value in headers.items()]
+                await send({"type": "http.response.start", "status": status, "headers": raw})
+                await send({"type": "http.response.body", "body": body})
+                return
+        await app(scope, receive, send)
+
+    return wrapped
+
+
 class TestGateway:
     """One gateway: the phone app served on loopback for the browser, the sync app called in process as the PC."""
 
@@ -117,6 +136,8 @@ class TestGateway:
             headers={"Authorization": f"Bearer {SECRET}"},
         )
         self.root = root
+        self.requests: list[str] = []  # the paths that reached the phone app, oldest first
+        self.answers: dict[str, Any] = {}  # path -> (status, headers, body, delay in seconds)
         self._app = self.gateway.phone_app()
         self._port = 0
         self.start()
@@ -129,7 +150,11 @@ class TestGateway:
         import uvicorn
 
         config = uvicorn.Config(
-            self._app, host="127.0.0.1", port=self._port, log_level="warning", lifespan="off"
+            _observed(self._app, self.requests, self.answers),
+            host="127.0.0.1",
+            port=self._port,
+            log_level="warning",
+            lifespan="off",
         )
         self._server = uvicorn.Server(config)
         self._thread = threading.Thread(
@@ -347,6 +372,12 @@ def swipe(page: Any, dx: float, dy: float, *, selector: str = ".stage", steps: i
 
 
 # --- phone steps ------------------------------------------------------------------------------------------------
+
+# Resolves once the service worker controls the page, so what the page asks for next goes through it.
+CONTROLLED = """() => new Promise((resolve) => {
+  if (navigator.serviceWorker.controller) return resolve(true);
+  navigator.serviceWorker.addEventListener("controllerchange", () => resolve(true), { once: true });
+})"""
 
 
 def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)) -> None:

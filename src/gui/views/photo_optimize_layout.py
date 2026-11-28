@@ -450,6 +450,9 @@ class PhotoOptimizeLayoutMixin:
             min_edge=PREVIEW_MIN_EDGE,
         )
         self.latest_preview.grid(row=1, column=1, sticky="new")
+        self.latest_preview.set_viewer_host(
+            navigator=cast(Any, self)._result_viewer_navigator()
+        )
 
         self.meta_label = ttk.Label(
             preview_frame,

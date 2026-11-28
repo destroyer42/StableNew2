@@ -20,6 +20,7 @@ from PIL import Image, ImageTk
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.motion_library_contract import (
     LibraryView,
     MotionLibraryPorts,
@@ -350,6 +351,9 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
             detail, decode=self._media_decode_arg(), edge=256, scale=1, allow_original=False
         )
         self.preview.grid(row=0, column=0, sticky="w", pady=(0, 6))
+        self.preview.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select)
+        )
         self.frames_frame = ttk.Frame(detail, style="Panel.TFrame")
         self.frames_frame.grid(row=1, column=0, sticky="w", pady=(0, 6))
         self.detail_text = tk.Text(detail, height=9, wrap="word", state="disabled", takefocus=True)
@@ -785,6 +789,18 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
         if wanted != self._columns:
             self._columns = wanted
             self.tree.configure(displaycolumns=wanted)
+
+    def _viewer_position(self) -> tuple[int, int]:
+        rows = self.tree.get_children()
+        selection = self.tree.selection()
+        current = selection[0] if selection else None
+        return (rows.index(current) if current in rows else -1), len(rows)
+
+    def _viewer_select(self, index: int) -> None:
+        item = self.tree.get_children()[index]
+        self.tree.selection_set(item)  # its select event shows the clip
+        self.tree.focus(item)
+        self.tree.see(item)
 
     def _on_select(self, _event: Any = None) -> None:
         chosen = self.tree.selection()

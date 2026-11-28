@@ -1,4 +1,8 @@
-"""Shared local media controls, bounded inspection and safely recreated dock/detach renderers."""
+"""Shared local media controls, bounded inspection and safely recreated dock/detach renderers.
+
+A detached window stays open until the operator closes it (DETACH-VIEWER): later selections load into it. A host
+may give it list navigation and its own rating controls with ``set_viewer_host``.
+"""
 
 from __future__ import annotations
 
@@ -23,9 +27,13 @@ from src.gui.view_contracts.media_image_decode import (
     decode_inspection_image,
     render_viewport,
 )
-from src.gui.view_contracts.media_inspector_contract import MediaInspectorState
+from src.gui.view_contracts.media_inspector_contract import (
+    MediaInspectorState,
+    ViewerNavigator,
+)
 from src.gui.view_contracts.photo_optimize_layout_contract import flow_rows
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.gui.widgets.media_viewer_controls import ViewerControls, ViewerStrip
 from src.gui.widgets.video_preview_widget_v2 import VideoPreviewWidget
 
 logger = logging.getLogger(__name__)
@@ -91,6 +99,9 @@ class MediaInspector(ttk.Frame):
         self._video: VideoPreviewWidget | None = None
         self._video_tooltip: Tooltip | None = None
         self._window: tk.Toplevel | None = None
+        self.viewer: ViewerControls | None = None  # the detached window's navigation and rating row
+        self._navigator: ViewerNavigator | None = None
+        self._rating_controls: Callable[[ViewerStrip], object] | None = None
         self._open_path: str | None = None
         self._resize_id: str | None = None
         self._loaded_revision = -1
@@ -234,6 +245,25 @@ class MediaInspector(ttk.Frame):
         self._status_label.configure(wraplength=max(96, event.width - 8))
         self._schedule_render()
 
+    def set_viewer_host(
+        self,
+        *,
+        navigator: ViewerNavigator | None = None,
+        rating_controls: Callable[[ViewerStrip], object] | None = None,
+    ) -> None:
+        """Offer the host's list navigation and rating controls in the detached window (from the next Detach)."""
+
+        self._navigator = navigator
+        self._rating_controls = rating_controls
+
+    @property
+    def is_detached(self) -> bool:
+        return self._window is not None
+
+    @property
+    def viewer_window(self) -> tk.Toplevel | None:
+        return self._window
+
     def set_media(
         self,
         path: str | Path | None,
@@ -258,14 +288,14 @@ class MediaInspector(ttk.Frame):
         if changed:
             self._source_region = None
             self._release()
-            if self._window is not None:
-                self.dock()
             if self._external_shown is None:
                 self.shown_var.set(self.model.shown)
             self._open_path = self.model.path or None
             if self._on_source_changed:
                 self._on_source_changed(self.model.path or None)
         self._refresh()
+        if changed and self.viewer is not None:
+            self.viewer.sync()
 
     def set_image_from_path(self, path: str | Path) -> None:
         self.set_media(path)
@@ -358,6 +388,8 @@ class MediaInspector(ttk.Frame):
                 runner=self._video_runner,
             )
             self._video.pack(fill="both", expand=True)
+            if self.viewer is not None:
+                self.viewer.bind_surface(self._video.canvas)
             token = self.model.revision
             self._video.bind(
                 "<<VideoPreviewChanged>>", lambda _e: self._video_changed(token), add="+"
@@ -459,6 +491,8 @@ class MediaInspector(ttk.Frame):
                     max(0, (min(VIEWPORT_EDGE, max(1, size[1])) - virtual[1]) // 2),
                 )
                 self._draw_region()
+            if self.viewer is not None:
+                self.viewer.redraw()
             label = (
                 "Fit"
                 if zoom is None
@@ -562,7 +596,14 @@ class MediaInspector(ttk.Frame):
             self._schedule_render()
 
     def detach(self) -> None:
-        if self._closed or self._window is not None or not self.model.path:
+        if self._closed:
+            return
+        if self._window is not None:  # one window per inspector: bring the open one forward
+            self._window.deiconify()
+            self._window.lift()
+            self._window.focus_set()
+            return
+        if not self.model.path:
             return
         self._release()
         self.model.move(True)
@@ -589,7 +630,20 @@ class MediaInspector(ttk.Frame):
         ttk.Button(container, text="Return to dock", command=self.dock, style="Dark.TButton").pack(
             anchor="w"
         )
-        self._build_image_host(container, width, height)
+        if self._navigator is not None or self._rating_controls is not None:
+            self.viewer = ViewerControls(
+                window,
+                container,
+                navigator=self._navigator,
+                rating_controls=self._rating_controls,
+            )
+        stage = ttk.Frame(container, style="Panel.TFrame")
+        stage.pack(fill="both", expand=True)
+        # The window size is set above; a small requested canvas keeps the status line from being squeezed out.
+        self._build_image_host(stage, width, 160)
+        if self.viewer is not None:
+            self.viewer.bind_surface(self._canvas)
+        window.focus_set()
         self.detach_button.configure(text="Return to dock", command=self.dock)
         self._layout_toolbar()
         self._refresh()
@@ -599,6 +653,7 @@ class MediaInspector(ttk.Frame):
         if window is None:
             return
         self._release()
+        self._close_viewer_controls()
         self.model.move(False)
         window.destroy()
         for child in self.body.winfo_children():
@@ -609,6 +664,11 @@ class MediaInspector(ttk.Frame):
         self.detach_button.configure(text="Detach", command=self.detach)
         self._layout_toolbar()
         self._refresh()
+
+    def _close_viewer_controls(self) -> None:
+        if self.viewer is not None:
+            self.viewer.close()
+            self.viewer = None
 
     def _release(self) -> None:
         self._cancel.set()
@@ -714,6 +774,7 @@ class MediaInspector(ttk.Frame):
             self._workspace_bindings.clear()
             if callable(getattr(self._app_state, "unsubscribe", None)):
                 self._app_state.unsubscribe("content_visibility_mode", self._policy_callback)
+            self._close_viewer_controls()
             if self._window is not None:
                 self._window.destroy()
                 self._window = None

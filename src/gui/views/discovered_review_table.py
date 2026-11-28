@@ -11,7 +11,9 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.theme_v2 import BODY_LABEL_STYLE, SURFACE_FRAME_STYLE
+from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.widgets.media_inspector import MediaInspector as ImageThumbnail
+from src.gui.widgets.media_viewer_controls import ViewerStrip
 from src.learning.discovered_review_models import (
     RATING_MAX,
     RATING_MIN,
@@ -163,6 +165,10 @@ class DiscoveredReviewTable(ttk.Frame):
         )
         self._preview_thumbnail.grid(row=1, column=0, sticky="nsew")
         self._preview_thumbnail.clear()
+        self._preview_thumbnail.set_viewer_host(
+            navigator=ViewerNavigator(position=self._viewer_position, select=self._viewer_select),
+            rating_controls=self._build_viewer_rating,
+        )
 
         # rating control strip
         rating_bar = ttk.Frame(self, style=SURFACE_FRAME_STYLE, padding=(4, 2))
@@ -170,19 +176,53 @@ class DiscoveredReviewTable(ttk.Frame):
         ttk.Label(rating_bar, text="Rate selected:", style=BODY_LABEL_STYLE).pack(
             side="left", padx=(0, 4)
         )
+        self._rating_buttons: list[ttk.Button] = []
         for r in range(RATING_MIN, RATING_MAX + 1):
-            ttk.Button(
+            button = ttk.Button(
                 rating_bar,
                 text=f"{r}★",
                 width=4,
                 command=lambda rv=r: self._apply_rating(rv),
-            ).pack(side="left", padx=1)
-        ttk.Button(
+            )
+            button.pack(side="left", padx=1)
+            self._rating_buttons.append(button)
+        clear_button = ttk.Button(
             rating_bar,
             text="Clear",
             width=5,
             command=lambda: self._apply_rating(RATING_UNRATED),
-        ).pack(side="left", padx=(8, 0))
+        )
+        clear_button.pack(side="left", padx=(8, 0))
+        self._rating_buttons.append(clear_button)
+
+    # ------------------------------------------------------------------
+    # Detached viewer (DETACH-VIEWER): the table stays the selection and rating authority
+    # ------------------------------------------------------------------
+
+    def _viewer_position(self) -> tuple[int, int]:
+        children = self._tree.get_children()
+        selected = self.get_selected_item_id()
+        return (children.index(selected) if selected in children else -1), len(children)
+
+    def _viewer_select(self, index: int) -> None:
+        item_id = self._tree.get_children()[index]
+        self._tree.selection_set(item_id)  # <<TreeviewSelect>> shows it, as a click would
+        self._tree.focus(item_id)
+        self._tree.see(item_id)
+
+    def _build_viewer_rating(self, strip: ViewerStrip) -> None:
+        for button in self._rating_buttons:
+            strip.mirror(button)
+        strip.status(self._viewer_rating_status)
+
+    def _viewer_rating_status(self) -> str:
+        item = self._get_item(self.get_selected_item_id())
+        if item is None:
+            return ""
+        if item.extra_fields.get("artifact_availability") == "missing":
+            return "Artifact unavailable — rating is disabled"
+        shown = self._tree.set(item.item_id, "rating")
+        return "Not rated" if shown == _RATING_LABELS[RATING_UNRATED] else f"Rating: {shown}"
 
     # ------------------------------------------------------------------
     # Public API

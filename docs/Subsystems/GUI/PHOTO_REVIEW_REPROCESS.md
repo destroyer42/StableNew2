@@ -94,8 +94,9 @@ Every route that replaces Review's selection is an *accepted selection* and bump
 ### 3.1.1 Shared media inspection
 
 Review's selected-image preview and Photo Optimize's independent Original / Candidate previews use the shared `MediaInspector`
-for local Show, Fit, zoom/pan and detach/return. Inspection never changes Review's selection, prompts or metadata, or Photo
-Optimize's working baseline, candidate, batch selection or sidecar. Photo Optimize validates candidate identity on its existing
+for local Show, Fit, zoom/pan and detach/return. Looking never changes Review's prompts or metadata, or Photo Optimize's
+working baseline, batch selection or sidecar. The detached window stays open across selections; its Previous / Next move
+Review's Images list or Photo Optimize's result list, and Review's decision and rating controls there are the tab's own. Photo Optimize validates candidate identity on its existing
 worker before handing the path to the inspector. Review withholds SFW media until the selected image's metadata arrives;
 content visibility is then resolved from that same image context. Review's specialized ADetailer comparison remains separate
 and closes when the primary inspector is hidden. Mask, outpaint and Smart Review editor canvases retain their editing behavior.

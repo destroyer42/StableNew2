@@ -552,6 +552,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `matrix_slot_picker.py`: MatrixSlotPickerDialog - Modal dialog for selecting matrix slot to insert
 - `matrix_tab_panel.py`: MatrixTabPanel v2.6 - Matrix configuration editor for Prompt Tab
 - `media_inspector.py`: Shared local media controls, bounded inspection and safely recreated dock/detach renderers
+- `media_viewer_controls.py`: Detached media viewer controls (DETACH-VIEWER): Previous/Next, hover arrows and the host's own rating row
 - `mirrored_text_v2.py`: A word-wrapped, multi-line text field that mirrors a ``StringVar`` (Storyboard Continue prompts)
 - `openpose_picker_panel.py`: PromptPack OpenPose reference picker (PR-IMG-CNET-210)
 - `reference_map_browser.py`: Searchable reference-map list with a bounded thumbnail (PR-GUI-UX-550)
