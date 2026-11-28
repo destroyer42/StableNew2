@@ -17,6 +17,8 @@ services only:
   which prepares a summary or admits through the phone admission service. Without one they are refused
   (``not_granted``). This module itself still has no reference to the queue, the runner or ``JobService`` (RG-100
   invariant 6).
+* **Control requests** (PHONE-CONTROL) need the same ``queue`` scope; one about an item resolves and re-hashes it the
+  same way, and ``GatewayActions`` takes them through the same steps.
 * **Admin requests** (LAUNCH-UPDATE-2) need the device's ``admin`` scope, issued only by the desktop's dedicated
   remote-update pairing offer (D2). They name no item; the injected ``AdminRequests`` handler
   (``src/app/live_update_remote.py``) runs them through the LAUNCH-UPDATE-1 service, which also requires the
@@ -36,7 +38,7 @@ import logging
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from src.app.review_gateway_protocol import (
     ARCHIVE_FAILED,
@@ -48,6 +50,7 @@ from src.app.review_gateway_protocol import (
     REVOKED_DEVICE,
     UNKNOWN_ITEM,
     AdminRecord,
+    ControlRecord,
     OutboxRecord,
     ProtocolError,
     parse_record,
@@ -77,6 +80,10 @@ log = logging.getLogger(__name__)
 _HASH_LIMIT = max(VIDEO_LIMIT, 64 * 1024 * 1024)
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 UPDATE_UNAVAILABLE = "update_unavailable"
+
+
+#: A record about a library item: a decision, an action, or a control with an item target.
+_Targeted = TypeVar("_Targeted", OutboxRecord, ControlRecord)
 
 
 @dataclass(frozen=True)
@@ -164,23 +171,25 @@ class RecordApplier:
 
     # -- checks ----------------------------------------------------------------------------------------------------
 
-    def _authorize(self, record: OutboxRecord | AdminRecord, scope: str) -> None:
+    def _authorize(self, record: OutboxRecord | AdminRecord | ControlRecord, scope: str) -> None:
         device = self._ledger.device(record.device_id)
         if device is None or device.revoked:
             raise _Refused(REVOKED_DEVICE)
         if scope not in device.scopes:
             raise _Refused(NOT_GRANTED)
 
-    def _resolve(self, record: OutboxRecord) -> tuple[OutboxRecord, Path, str]:
+    def _resolve(self, record: _Targeted) -> tuple[_Targeted, Path, str]:
         """The file a record is about. The record returned names the PC file's own digest (a video is sent without its
         metadata, so the phone knows it by other bytes)."""
 
+        assert record.target is not None
         published = self._ledger.published(record.target.library_id)
         if published is None or published["state"] != "published":
             raise _Refused(UNKNOWN_ITEM)
         if published["sha256"] != record.target.sha256:
             raise _Refused(DIGEST_MISMATCH)
         target = record.target
+        assert target is not None
         file_sha = self._ledger.file_digest(target.library_id, target.sha256)
         if file_sha != target.sha256:
             record = replace(record, target=replace(target, sha256=file_sha))
@@ -204,9 +213,11 @@ class RecordApplier:
 
     # -- apply -----------------------------------------------------------------------------------------------------
 
-    def _apply(self, record: OutboxRecord | AdminRecord) -> Applied:
+    def _apply(self, record: OutboxRecord | AdminRecord | ControlRecord) -> Applied:
         if isinstance(record, AdminRecord):
             return self._admin(record)
+        if isinstance(record, ControlRecord):
+            return self._control(record)
         if record.kind == "action_request":
             return self._action(record)
         decision = record.decision
@@ -247,14 +258,38 @@ class RecordApplier:
         # Before the file is hashed, so a waiting request costs almost nothing each cycle.
         if deferred and not self._actions.ready(request.action):
             return Applied(record.record_id, IN_PROGRESS)
+        record, path = self._checked(record)
+        result = self._actions.handle(record, path)
+        return Applied(record.record_id, result.outcome, result.reason, dict(result.receipt))
+
+    def _control(self, record: ControlRecord) -> Applied:
+        deferred = record.request.step == "queue"
+        if deferred and self._actions is not None:
+            done = self._actions.admitted_before(record)
+            if done is not None:
+                return Applied(record.record_id, done.outcome, done.reason, dict(done.receipt))
+        self._authorize(record, "queue")
+        if self._actions is None:
+            raise _Refused(NOT_GRANTED)
+        if deferred and not self._actions.ready_control(record.request):
+            return Applied(record.record_id, IN_PROGRESS)
+        path = None
+        if record.target is not None:
+            record, path = self._checked(record)
+        result = self._actions.handle_control(record, path)
+        return Applied(record.record_id, result.outcome, result.reason, dict(result.receipt))
+
+    def _checked(self, record: _Targeted) -> tuple[_Targeted, Path]:
+        """The record's item, resolved through the publish ledger and re-hashed now."""
+
         record, path, _rel_path = self._resolve(record)
         current = self._current_digest(path)
         if current is None:
             raise _Refused(UNKNOWN_ITEM)
+        assert record.target is not None
         if current != record.target.sha256:
             raise _Refused(DIGEST_MISMATCH)
-        result = self._actions.handle(record, path)
-        return Applied(record.record_id, result.outcome, result.reason, dict(result.receipt))
+        return record, path
 
     def _keep(self, record: OutboxRecord, path: Path) -> Applied:
         target = record.target

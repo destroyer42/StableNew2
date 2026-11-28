@@ -459,7 +459,7 @@ class ReviewGatewaySync:
                     continue  # a remote update under way, or a deferred action: asked again next cycle
                 if (
                     isinstance(raw, dict)
-                    and raw.get("kind") == "action_request"
+                    and raw.get("kind") in ("action_request", "control_request")
                     and result.outcome == "applied"
                 ):
                     self._follow_until = self._monotonic() + ACTION_FOLLOW_WINDOW

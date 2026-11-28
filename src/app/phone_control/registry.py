@@ -1,0 +1,51 @@
+"""Which module handles each control and extended action (design 5.3). Every one is named here already, so a package
+changes only its own module.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from src.app.phone_control import (
+    assist,
+    clips,
+    learning,
+    prompt_edit,
+    queue_ops,
+    recipes,
+    run_pack,
+)
+from src.app.phone_control.plan import ControlHandler
+
+CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
+    {
+        "run_pack": run_pack.HANDLER,
+        "recipe_save": recipes.HANDLER,
+        "recipe_delete": recipes.HANDLER,
+        "learning_experiment": learning.HANDLER,
+        "learning_proposal": learning.HANDLER,
+        "assist": assist.HANDLER,
+        "queue_op": queue_ops.HANDLER,
+    }
+)
+#: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) always.
+ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
+    {
+        "prompt_edit": prompt_edit.HANDLER,
+        "prompt_tweak": prompt_edit.HANDLER,
+        "more_like_this": prompt_edit.HANDLER,
+        "rerun_clip": clips.HANDLER,
+        "make_video": clips.HANDLER,
+        "continue_clip": clips.HANDLER,
+    }
+)
+
+
+def handlers() -> tuple[ControlHandler, ...]:
+    """Each handler once, in a stable order."""
+
+    return tuple(dict.fromkeys((*CONTROLS.values(), *ACTIONS.values())))
+
+
+__all__ = ["ACTIONS", "CONTROLS", "handlers"]

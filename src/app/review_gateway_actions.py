@@ -11,7 +11,9 @@ a prepare carries the settings with this image's own current values.
 
 An ``action_request`` outbox record is untrusted input. ``RecordApplier`` has already checked its closed lists, the
 device and its ``queue`` scope, and resolved the target by library id through this PC's publish ledger with the file
-re-hashed (S3, invariant 3). This module then:
+re-hashed (S3, invariant 3). PHONE-CONTROL: a ``control_request`` (``phone_control``) takes the same steps through this
+module; its handler compiles it, and admission, the fingerprint and one admission per prepare are the same code. This
+module then:
 
 * **prepare** compiles exactly what the action would queue with the existing compilers (the Review re-work compile
   for the ADetailer fixes, the History variation compiler for "more like this"), admits nothing, and answers with an
@@ -38,19 +40,29 @@ import json
 import logging
 import secrets
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Any, Protocol
 
+from src.app.phone_control import registry
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    StillWorking,
+)
 from src.app.review_gateway_protocol import (
     ACTION_UNAVAILABLE,
     ADMISSION_REFUSED,
     CHOICE_ACTIONS,
     CLIP_ACTIONS,
     DETAILS,
+    EXTENSION_ACTIONS,
     IN_PROGRESS,
     INVALID_RECORD,
+    MAX_RECEIPT_JOBS,
     MAX_SEEDS,
     PHONE_ACTIONS,
     PREPARE_REQUIRED,
@@ -58,6 +70,8 @@ from src.app.review_gateway_protocol import (
     ActionChoices,
     ActionInput,
     ActionSummary,
+    ControlRecord,
+    ControlRequest,
     OutboxRecord,
     SummaryWarning,
     parse_timestamp,
@@ -82,6 +96,7 @@ from src.app.review_gateway_settings import (
 from src.app.review_gateway_store import SyncLedger
 from src.app.site_media_files import SiteOutputError
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.phone_settings_provenance import phone_control_block
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings
 
 log = logging.getLogger(__name__)
@@ -93,6 +108,8 @@ READY_RECHECK = timedelta(seconds=3)
 #: A deferred request meeting one of these is left unanswered and tried again: it passes by itself.
 _PASSING = frozenset({"app_busy", "app_shutting_down"})
 _SEED_LIMIT = 2**31
+#: Design 5.5: above this many jobs the summary says how many. A warning, never a refusal.
+_WARN_ABOVE_JOBS = 200
 
 _TITLES = {
     "fix_face": "Fix face",
@@ -104,6 +121,8 @@ _TITLES = {
     "prompt_tweak": "Tweak the prompt",
     "make_video": "Make a video",
     "continue_clip": "Continue the clip",
+    "prompt_edit": "Edit the prompt",
+    "rerun_clip": "Make the clip again",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
@@ -116,33 +135,6 @@ _DETAIL_ALIASES = {
     "preview_changed": "source_changed",
     "preview_unavailable": "app_busy",
 }
-
-
-@dataclass(frozen=True)
-class CompiledAction:
-    """What an action would queue, compiled by the existing compilers, plus what the phone is shown about it."""
-
-    records: tuple[NormalizedJobRecord, ...]
-    lines: tuple[str, ...]
-    warnings: tuple[PolicyWarning, ...]
-    identity: tuple[str, ...]
-    reprocess: bool
-    kind: str
-    require_current: Callable[[], None] = lambda: None
-    #: Slice 2: for a ``CHOICE_ACTIONS`` action, the options with the one compiled selected, so the phone can change it.
-    choices: ActionChoices | None = None
-    #: RG-160: made while the PC was away, so admitted without a summary first.
-    deferred: bool = False
-    #: V1-6: a Storyboard take, built only when admitted (``records`` is then empty): it is given the admission
-    #: of its records and returns the admitted job ids.
-    build: Callable[[Callable[[list[Any]], Sequence[str]]], list[str]] | None = None
-    #: PHONE-REWORK-KNOBS: the settings the phone changed (``{key, label, from, to, note}``), and the settings it may
-    #: change with this image's current values (``None`` when the action has none).
-    changes: tuple[Mapping[str, str], ...] = ()
-    settings: Mapping[str, Any] = field(default_factory=dict)
-    adjustable: Mapping[str, Any] | None = None
-    #: What the source picture was made with, setting by setting (``settings_resolved``).
-    resolved: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -160,14 +152,6 @@ class _Tuned:
             adjustable=self.adjustable,
             resolved=self.resolved,
         )
-
-
-class ActionRefused(Exception):
-    """An action this PC cannot prepare or admit now; ``detail`` is one of the schema's closed codes."""
-
-    def __init__(self, detail: str) -> None:
-        super().__init__(detail)
-        self.detail = detail if detail in DETAILS else "compile_failed"
 
 
 class ActionCompiler(Protocol):
@@ -238,6 +222,77 @@ def model_name(record: NormalizedJobRecord) -> str:
     return PureWindowsPath(str(record.base_model or "")).name or "the recorded checkpoint"
 
 
+@dataclass(frozen=True)
+class _Ask:
+    """One request of either kind, reduced to what the steps need."""
+
+    name: str  # the action or control
+    options: ActionInput
+    library_id: str = ""
+    sha256: str = ""
+    path: Path | None = None
+    count: int = 0
+    control: ControlRequest | None = None
+
+    @property
+    def kind(self) -> str:
+        return "control_request" if self.control is not None else "action_request"
+
+
+def _stored_control(request: ControlRequest) -> dict[str, Any]:
+    """What a confirm compiles again: the prepare's request without its step."""
+
+    stored = asdict(replace(request, step="prepare", prepared_record="", summary_revision=""))
+    return {key: value for key, value in stored.items() if key != "step"}
+
+
+def _restored_control(stored: Mapping[str, Any]) -> ControlRequest:
+    recipe = stored.get("recipe")
+    return ControlRequest(
+        str(stored["control"]),
+        "prepare",
+        dict(stored["target"]),
+        dict(stored["params"]),
+        settings=tuple((key, value) for key, value in stored.get("settings") or ()),
+        settings_version=stored.get("settings_version"),
+        recipe=(recipe[0], recipe[1]) if recipe else None,
+        suggestion=str(stored.get("suggestion") or ""),
+    )
+
+
+def _references(ask: _Ask) -> dict[str, Any]:
+    """What the request said about where its values came from, as the fingerprint and provenance record it."""
+
+    source: ActionInput | ControlRequest = ask.control if ask.control is not None else ask.options
+    found: dict[str, Any] = {}
+    if source.recipe is not None:
+        found["recipe"] = {"id": source.recipe[0], "revision": source.recipe[1]}
+    if source.suggestion:
+        found["assist"] = {"suggestion_id": source.suggestion}
+    if ask.control is None and ask.options.variants is not None:
+        key, values = ask.options.variants
+        found["variants"] = {"key": key, "values": list(values)}
+    return found
+
+
+def _provenance(ask: _Ask, compiled: CompiledAction) -> dict[str, Any] | None:
+    """The ``phone_control`` block (design 5.6): every control, and an action that changed or referenced something.
+    An untouched action records none, so it queues exactly what it did before."""
+
+    references = _references(ask)
+    if ask.control is None and not (compiled.settings or references):
+        return None
+    source: ActionInput | ControlRequest = ask.control if ask.control is not None else ask.options
+    return phone_control_block(
+        kind=ask.kind,
+        name=ask.name,
+        settings=compiled.settings,
+        settings_version=compiled.settings_version or source.settings_version,
+        clamped=[entry["key"] for entry in compiled.changes if entry.get("note") == "clamped"],
+        references=references,
+    )
+
+
 class GatewayActions:
     def __init__(
         self,
@@ -249,7 +304,11 @@ class GatewayActions:
         clock: Callable[[], datetime] = utc_now,
         seeds: Callable[[], int] = lambda: secrets.randbelow(_SEED_LIMIT),
         admitted: Admitted = lambda _owner, _receipt: (),
+        controls: Mapping[str, ControlHandler] = registry.CONTROLS,
+        context: ControlContext | None = None,
     ) -> None:
+        self._controls = controls
+        self._context = context or ControlContext(ledger=ledger)
         self._ledger = ledger
         self._compiler = compiler
         self._admit = admit
@@ -259,66 +318,112 @@ class GatewayActions:
         self.admitted = admitted
         self._not_ready: dict[str, datetime] = {}
 
-    def admitted_before(self, record: OutboxRecord) -> ActionOutcome | None:
+    def admitted_before(self, record: OutboxRecord | ControlRecord) -> ActionOutcome | None:
         """The receipt of a deferred request already admitted (a restart before it was answered), else ``None``."""
 
-        request = record.action_request
-        assert request is not None
         receipt_id = record.record_id.replace("-", "")
         job_ids = list(self.admitted(self._owner_of(record.device_id), receipt_id))
         if not job_ids:
             return None
-        if request.action in REWORK_ACTIONS:
-            target = record.target
-            file_sha = self._ledger.file_digest(target.library_id, target.sha256)
-            self._ledger.remember_rework(job_ids, target.library_id, file_sha)
-        return ActionOutcome("applied", receipt={"job_ids": job_ids})
+        if isinstance(record, OutboxRecord):
+            request = record.action_request
+            assert request is not None
+            if request.action in REWORK_ACTIONS:
+                target = record.target
+                file_sha = self._ledger.file_digest(target.library_id, target.sha256)
+                self._ledger.remember_rework(job_ids, target.library_id, file_sha)
+        return ActionOutcome("applied", receipt=_jobs_receipt(job_ids))
 
     def ready(self, action: str) -> bool:
         """Whether this PC can compile ``action`` now. ``False`` only for what passes by itself."""
 
+        return self._ready(action, lambda: self._compiler.ready(action))
+
+    def ready_control(self, request: ControlRequest) -> bool:
+        handler = self._controls[request.control]
+        return self._ready(request.control, lambda: handler.ready(self._context, request))
+
+    def _ready(self, name: str, check: Callable[[], bool]) -> bool:
         now = self._clock()
-        found = self._not_ready.get(action)
+        found = self._not_ready.get(name)
         if found is not None and now - found < READY_RECHECK:
             return False
         try:
-            ready = bool(self._compiler.ready(action))
+            ready = bool(check())
         except Exception as error:  # noqa: BLE001 - a busy or closing app is asked again later
             log.debug("A waiting phone action is not ready (%s)", type(error).__name__)
             ready = False
         if ready:
-            self._not_ready.pop(action, None)
+            self._not_ready.pop(name, None)
         else:
-            self._not_ready[action] = now
+            self._not_ready[name] = now
         return ready
 
     def handle(self, record: OutboxRecord, path: Path) -> ActionOutcome:
         request = record.action_request
         assert request is not None
         if request.action not in PHONE_ACTIONS:
-            return _refused(INVALID_RECORD)  # reserved for a later slice (N8's clip actions)
+            return _refused(INVALID_RECORD)
+        count = self._seed_count(request.action, request.count)
+        if request.step != "confirm" and count > MAX_SEEDS:
+            return _refused(INVALID_RECORD)  # already refused by the codec; an input bound, not a quota
+        ask = _Ask(
+            request.action,
+            ActionInput.of(request),
+            record.target.library_id,
+            record.target.sha256,
+            path,
+            count,
+        )
+        return self._step(record, ask, request.step, request.prepared_record, request.summary_revision)
+
+    def handle_control(self, record: ControlRecord, path: Path | None) -> ActionOutcome:
+        """A ``control_request``; ``path`` is its item target's file, already re-hashed."""
+
+        request = record.request
+        item = record.target
+        ask = _Ask(
+            request.control,
+            ActionInput(),
+            item.library_id if item else "",
+            item.sha256 if item else "",
+            path,
+            control=request,
+        )
+        return self._step(record, ask, request.step, request.prepared_record, request.summary_revision)
+
+    def _step(
+        self,
+        record: OutboxRecord | ControlRecord,
+        ask: _Ask,
+        step: str,
+        prepared_record: str,
+        revision: str,
+    ) -> ActionOutcome:
         now = self._clock()
-        if request.step == "prepare":
-            return self._prepare(record, path, now)
-        if request.step == "queue":
-            return self._queue(record, path, now)
-        return self._confirm(record, path, now)
+        try:
+            if step == "prepare":
+                return self._prepare(record, ask, now)
+            if step == "queue":
+                return self._queue(record, ask, now)
+            return self._confirm(record, ask, prepared_record, revision, now)
+        except StillWorking:
+            return ActionOutcome(IN_PROGRESS)
 
     # -- steps -----------------------------------------------------------------------------------------------------
 
     def _seed_count(self, action: str, requested: int | None) -> int:
         if action == "more_like_this":
             return requested or DEFAULT_SEEDS
-        return (
-            1 if action in ("make_video", "continue_clip") else 0
-        )  # one clip, a fresh seed each step
+        # One clip, and a fresh seed each step (a package's new action may keep the recorded one instead).
+        return 1 if action in ("make_video", "continue_clip", *EXTENSION_ACTIONS) else 0
 
     def _guarded(self, compile_step: Callable[[], Any]) -> Any:
         """Run a compiler call; every failure becomes a closed ``ActionRefused`` code, never its text."""
 
         try:
             return compile_step()
-        except ActionRefused:
+        except (ActionRefused, StillWorking):
             raise
         except (SiteOutputError, ValueError, OSError) as error:
             raise ActionRefused(detail_of(error)) from error
@@ -326,115 +431,154 @@ class GatewayActions:
             log.error("A phone action could not be compiled (%s)", type(error).__name__)
             raise ActionRefused("compile_failed") from error
 
-    def _compile(
-        self,
-        action: str,
-        path: Path,
-        digest: str,
-        count: int,
-        options: ActionInput,
-        now: datetime,
-    ) -> tuple[CompiledAction, ActionSummary]:
-        seeds = tuple(self._seeds() for _ in range(count))
-        compiled: CompiledAction = self._guarded(
-            lambda: self._compiler.compile(action, path, digest, seeds, options)
-        )
-        # The compilers make one job per fix and one per seed; anything else is a compiler fault, not a request.
-        if compiled.build is None and len(compiled.records) != max(count, 1):
-            raise ActionRefused("compile_failed")
-        return compiled, self._summary(action, compiled, now)
+    def _compile(self, ask: _Ask, now: datetime) -> tuple[CompiledAction, ActionSummary]:
+        compiled: CompiledAction
+        if ask.control is None:
+            seeds = tuple(self._seeds() for _ in range(ask.count))
+            path = ask.path
+            assert path is not None  # every action names an item
+            compiled = self._guarded(
+                lambda: self._compiler.compile(ask.name, path, ask.sha256, seeds, ask.options)
+            )
+            # The compilers make one job per fix, per seed or per variant; anything else is a compiler fault, not a
+            # request. A package's new action says itself what it queues.
+            variants = ask.options.variants
+            expected = len(variants[1]) if variants else max(ask.count, 1)
+            if (
+                compiled.build is None
+                and ask.name not in EXTENSION_ACTIONS
+                and len(compiled.records) != expected
+            ):
+                raise ActionRefused("compile_failed")
+            if compiled.build is None and compiled.apply is None and not compiled.records:
+                raise ActionRefused("compile_failed")
+        else:
+            request = ask.control
+            handler = self._controls[ask.name]
+            item = (ask.path, ask.sha256) if ask.path is not None else None
+            compiled = self._guarded(
+                lambda: handler.compile(self._context, request, item, self._seeds)
+            )
+            if compiled.apply is None and compiled.build is None and not compiled.records:
+                if compiled.result is None:
+                    raise ActionRefused("compile_failed")  # nothing to queue, change or answer
+        compiled = replace(compiled, provenance=_provenance(ask, compiled))
+        return compiled, self._summary(ask, compiled, now)
 
-    def _prepare(self, record: OutboxRecord, path: Path, now: datetime) -> ActionOutcome:
-        request = record.action_request
-        assert request is not None
-        count = self._seed_count(request.action, request.count)
-        if count > MAX_SEEDS:  # already refused by the codec; an input bound, not a quota
-            return _refused(INVALID_RECORD)
-        options = ActionInput(request.choice, request.text.strip(), request.settings)
-        if request.action == "prompt_tweak" and not options.text:
+    def _refusal(self, refusal: ActionRefused) -> ActionOutcome:
+        current = {"settings": dict(refusal.settings)} if refusal.settings else {}
+        return _refused(ACTION_UNAVAILABLE, detail=refusal.detail, **current)
+
+    def _prepare(
+        self, record: OutboxRecord | ControlRecord, ask: _Ask, now: datetime
+    ) -> ActionOutcome:
+        options = ask.options
+        if ask.name == "prompt_tweak" and not options.text:
             return _refused(ACTION_UNAVAILABLE, detail="prompt_required")
-        if request.action in CHOICE_ACTIONS and not options.choice:
+        if ask.name in CHOICE_ACTIONS and not options.choice:
             # Slice 2: first the PC's options; the phone prepares again with one of them. Nothing to confirm yet.
+            path = ask.path
+            assert path is not None
             try:
                 listed: ActionChoices = self._guarded(
-                    lambda: self._compiler.choices(request.action, path, record.target.sha256)
+                    lambda: self._compiler.choices(ask.name, path, ask.sha256)
                 )
                 return ActionOutcome("applied", receipt={"choices": listed.payload()})
             except ActionRefused as refusal:
-                return _refused(ACTION_UNAVAILABLE, detail=refusal.detail)
+                return self._refusal(refusal)
         try:
-            compiled, summary = self._compile(
-                request.action, path, record.target.sha256, count, options, now
-            )
+            compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
-            return _refused(ACTION_UNAVAILABLE, detail=refusal.detail)
-        self._remember(record, request.action, count, options, summary, now)
+            return self._refusal(refusal)
+        self._remember(record, ask, summary, now)
         receipt: dict[str, Any] = {"action_summary": summary.payload()}
         if compiled.choices is not None:
             receipt["choices"] = replace(compiled.choices, selected=options.choice).payload()
         if compiled.adjustable is not None:
             receipt["settings"] = dict(compiled.adjustable)
+        if compiled.result is not None:
+            receipt["result"] = {ask.name: dict(compiled.result)}
         return ActionOutcome("applied", receipt=receipt)
 
-    def _queue(self, record: OutboxRecord, path: Path, now: datetime) -> ActionOutcome:
+    def _queue(
+        self, record: OutboxRecord | ControlRecord, ask: _Ask, now: datetime
+    ) -> ActionOutcome:
         """RG-160: compile against what is true now and admit at once."""
 
-        request = record.action_request
-        assert request is not None
-        count = self._seed_count(request.action, request.count)
-        if count > MAX_SEEDS:
-            return _refused(INVALID_RECORD)
-        options = ActionInput(request.choice, request.text.strip(), request.settings)
-        if request.action == "prompt_tweak" and not options.text:
+        if ask.name == "prompt_tweak" and not ask.options.text:
             return _refused(ACTION_UNAVAILABLE, detail="prompt_required")
         try:
-            compiled, summary = self._compile(
-                request.action, path, record.target.sha256, count, options, now
-            )
+            compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
             if refusal.detail in _PASSING:
                 return ActionOutcome(IN_PROGRESS)
-            return _refused(ACTION_UNAVAILABLE, detail=refusal.detail)
+            return self._refusal(refusal)
+        provenance = compiled.provenance
+        if provenance is not None:
+            provenance = {**provenance, "deferred": True}
         outcome = self._admit_compiled(
-            record, record.record_id.replace("-", ""), replace(compiled, deferred=True), summary
+            record,
+            ask,
+            record.record_id.replace("-", ""),
+            replace(compiled, deferred=True, provenance=provenance),
+            summary,
         )
         if outcome.reason == ADMISSION_REFUSED and outcome.receipt.get("detail") in _PASSING:
             return ActionOutcome(IN_PROGRESS)
         return outcome
 
-    def _confirm(self, record: OutboxRecord, path: Path, now: datetime) -> ActionOutcome:
-        request = record.action_request
-        assert request is not None
-        prepared = self._ledger.prepared(request.prepared_record)
+    def _confirm(
+        self,
+        record: OutboxRecord | ControlRecord,
+        ask: _Ask,
+        prepared_record: str,
+        revision: str,
+        now: datetime,
+    ) -> ActionOutcome:
+        prepared = self._ledger.prepared(prepared_record)
         if (
             prepared is None
             or prepared["device_id"] != record.device_id
-            or (prepared["library_id"], prepared["sha256"])
-            != (record.target.library_id, record.target.sha256)
-            or prepared["action"] != request.action
+            or (prepared["library_id"], prepared["sha256"]) != (ask.library_id, ask.sha256)
+            or prepared["action"] != ask.name
             or parse_timestamp(prepared["at"]) + PREPARE_TTL < now
         ):
             return _refused(PREPARE_REQUIRED)
+        control = None
+        if ask.control is not None:
+            stored = self._ledger.prepared_control(prepared)
+            if stored is None:
+                return _refused(PREPARE_REQUIRED)
+            control = _restored_control(stored)
+            # A confirm is about what its prepare was about, and may repeat only what that prepare said.
+            if control.target != dict(ask.control.target) or any(
+                control.params.get(key) != value for key, value in ask.control.params.items()
+            ):
+                return _refused(PREPARE_REQUIRED)
         if prepared["admitted_by"] is not None:
             # S8: one admission per prepare. A second confirm answers with the first receipt.
             return ActionOutcome("duplicate", receipt=json.loads(prepared["receipt"] or "{}"))
-        if prepared["revision"] != request.summary_revision:
+        if prepared["revision"] != revision:
             return _refused(SUMMARY_CHANGED)
-        count = self._seed_count(request.action, int(prepared["seeds"] or 0) or None)
-        options = self._ledger.prepare_options(prepared)
-        try:
-            compiled, summary = self._compile(
-                request.action, path, record.target.sha256, count, options, now
+        if control is None:
+            ask = replace(
+                ask,
+                options=self._ledger.prepare_options(prepared),
+                count=self._seed_count(ask.name, int(prepared["seeds"] or 0) or None),
             )
+        else:
+            ask = replace(ask, control=control)
+        try:
+            compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
-            return _refused(ACTION_UNAVAILABLE, detail=refusal.detail)
+            return self._refusal(refusal)
         if summary.revision != prepared["revision"]:
             # The phone shows this one instead; confirming this record admits it (it acts as a prepare).
-            self._remember(record, request.action, count, options, summary, now)
+            self._remember(record, ask, summary, now)
             shown = {"settings": dict(compiled.adjustable)} if compiled.adjustable else {}
             return _refused(SUMMARY_CHANGED, action_summary=summary.payload(), **shown)
         outcome = self._admit_compiled(
-            record, str(prepared["record_id"]).replace("-", ""), compiled, summary
+            record, ask, str(prepared["record_id"]).replace("-", ""), compiled, summary
         )
         if outcome.outcome == "applied":
             self._ledger.mark_prepare_admitted(
@@ -444,24 +588,28 @@ class GatewayActions:
 
     def _admit_compiled(
         self,
-        record: OutboxRecord,
+        record: OutboxRecord | ControlRecord,
+        ask: _Ask,
         receipt_id: str,
         compiled: CompiledAction,
         summary: ActionSummary,
     ) -> ActionOutcome:
-        """Admit what was compiled. Every admission path goes through here, so each rework is remembered."""
+        """Admit (or apply) what was compiled. Every path goes through here, so each rework is remembered."""
 
-        request = record.action_request
-        assert request is not None
         try:
             compiled.require_current()
-            job_ids = self._admit(
-                self._owner_of(record.device_id),
-                receipt_id,
-                compiled,
-                shown_warnings(compiled),
-                request.action in _PASSES,
-            )
+            if compiled.apply is not None:
+                result = dict(compiled.apply(receipt_id))
+                job_ids = []
+            else:
+                result = dict(compiled.result or {})
+                job_ids = self._admit(
+                    self._owner_of(record.device_id),
+                    receipt_id,
+                    compiled,
+                    shown_warnings(compiled),
+                    summary.queue_position == "next",
+                )
         except ActionRefused as refusal:
             return _refused(ADMISSION_REFUSED, detail=refusal.detail)
         except (SiteOutputError, ValueError, OSError) as error:
@@ -470,53 +618,61 @@ class GatewayActions:
         except Exception as error:  # noqa: BLE001 - answered, never retried into a second admission
             log.error("A phone action was not admitted (%s)", type(error).__name__)
             return _refused(ADMISSION_REFUSED, detail="compile_failed")
-        if request.action in REWORK_ACTIONS:
-            self._ledger.remember_rework(job_ids, record.target.library_id, record.target.sha256)
-        receipt = {"job_ids": job_ids, "action_summary": summary.payload()}
+        if ask.control is None and ask.name in REWORK_ACTIONS:
+            self._ledger.remember_rework(job_ids, ask.library_id, ask.sha256)
+        receipt = {
+            **(_jobs_receipt(job_ids) if compiled.apply is None else {}),
+            **({"result": {ask.name: result}} if result else {}),
+            "action_summary": summary.payload(),
+        }
         return ActionOutcome("applied", receipt=receipt)
 
     # -- summary ---------------------------------------------------------------------------------------------------
 
     def _remember(
         self,
-        record: OutboxRecord,
-        action: str,
-        count: int,
-        options: ActionInput,
+        record: OutboxRecord | ControlRecord,
+        ask: _Ask,
         summary: ActionSummary,
         now: datetime,
     ) -> None:
+        options = ask.options
+        stored: dict[str, Any] | None = None
+        if ask.control is not None:
+            stored = {"control": _stored_control(ask.control)}
+        elif options != ActionInput():
+            stored = {"choice": options.choice, "text": options.text}
+            if options.settings:
+                stored["settings"] = dict(options.settings)
+            for name in ("settings_version", "recipe", "variants", "suggestion"):
+                value = getattr(options, name)
+                if value:
+                    stored[name] = value
         self._ledger.remember_prepare(
             record.record_id,
             record.device_id,
-            record.target.library_id,
-            record.target.sha256,
-            action,
-            count if action == "more_like_this" else None,
+            ask.library_id,
+            ask.sha256,
+            ask.name,
+            ask.count if ask.name == "more_like_this" else None,
             summary.revision,
             utc_text(now),
-            options={
-                "choice": options.choice,
-                "text": options.text,
-                **({"settings": dict(options.settings)} if options.settings else {}),
-            }
-            if options != ActionInput()
-            else None,
+            options=stored,
         )
 
-    def _summary(self, action: str, compiled: CompiledAction, now: datetime) -> ActionSummary:
+    def _summary(self, ask: _Ask, compiled: CompiledAction, now: datetime) -> ActionSummary:
         warnings = tuple(_warning(item) for item in shown_warnings(compiled))
-        position = "next" if action in _PASSES else "last"
-        jobs = 1 if compiled.build is not None else len(compiled.records)
-        lines = (
-            *compiled.lines,
-            "Runs next, after the current job."
-            if position == "next"
-            else "Joins the end of the queue.",
-        )
+        queues = compiled.apply is None and bool(compiled.records or compiled.build is not None)
+        position = compiled.queue_position or ("next" if ask.name in _PASSES else "last")
+        position = position if queues else "none"
+        jobs = 0 if not queues else 1 if compiled.build is not None else len(compiled.records)
+        title = compiled.title or _TITLES.get(ask.name, "") or ask.name
+        many = (f"This queues {jobs} jobs.",) if jobs > _WARN_ABOVE_JOBS else ()
+        where = {"next": "Runs next, after the current job.", "last": "Joins the end of the queue."}
+        lines = (*many, *compiled.lines, *((where[position],) if queues else ()))
         body = {
-            "action": action,
-            "title": _TITLES[action],
+            "action": ask.name,
+            "title": title,
             "lines": list(lines),
             "job_count": jobs,
             "queue_position": position,
@@ -528,13 +684,16 @@ class GatewayActions:
             body["changes"] = [dict(entry) for entry in compiled.changes]
         if compiled.resolved:
             body["settings_resolved"] = dict(compiled.resolved)
+        if ask.control is not None:
+            body["request"] = _stored_control(ask.control)
+        body.update(_references(ask))
         revision = hashlib.sha256(
             json.dumps(body, sort_keys=True, ensure_ascii=True).encode()
         ).hexdigest()
         return ActionSummary(
-            action=action,
+            action=ask.name,
             revision=revision,
-            title=_TITLES[action],
+            title=title,
             lines=tuple(lines),
             job_count=jobs,
             queue_position=position,
@@ -580,6 +739,13 @@ def _same_model(left: str, right: str) -> bool:
 GatewayVideo = Callable[[Path, Path, str, str, int], tuple[Any, Any]]
 
 
+def _jobs_receipt(job_ids: Sequence[str]) -> dict[str, Any]:
+    """The first job ids (a transport bound); the queue lists them all."""
+
+    cut = {"job_ids_truncated": True} if len(job_ids) > MAX_RECEIPT_JOBS else {}
+    return {"job_ids": list(job_ids[:MAX_RECEIPT_JOBS]), **cut}
+
+
 def _adjusting(adjust: ReworkAdjustment | None) -> dict[str, Any]:
     """The host's ``adjust`` argument, only when something was changed."""
 
@@ -608,7 +774,13 @@ class AppActionCompiler:
         *,
         video: GatewayVideo = _default_video,
         storyboards: Callable[[], Any] | None = None,
+        context: ControlContext | None = None,
+        extensions: Mapping[str, ControlHandler] = registry.ACTIONS,
     ) -> None:
+        self._extensions = extensions
+        self._context = context or ControlContext(
+            host=host, repository=repository, output_root=output_root
+        )
         self._storyboards = storyboards
         self._host = host
         self._repository = repository
@@ -638,6 +810,16 @@ class AppActionCompiler:
         ):  # tweak, motion and continuation words are prompt text too
             raise ActionRefused("setting_invalid")
         settings = dict(options.settings)
+        # PHONE-CONTROL: a package compiles its new actions, and any of its others that carry more than before.
+        extension = self._extensions.get(action)
+        if extension is not None and (
+            action in EXTENSION_ACTIONS or settings or options.variants
+        ):
+            return extension.compile_action(
+                self._context, action, path, digest, seeds, options
+            )
+        if options.variants:
+            raise ActionRefused("control_unavailable")
         if settings and action not in SETTINGS:
             raise ActionRefused("setting_unknown")
         if action in CLIP_ACTIONS:

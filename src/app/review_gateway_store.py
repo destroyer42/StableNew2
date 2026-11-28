@@ -657,15 +657,27 @@ class SyncLedger:
 
     @staticmethod
     def prepare_options(row: sqlite3.Row) -> ActionInput:
-        """The choice, text and changed settings a prepare was made with (none for slice-1 prepares)."""
+        """The choice, text, changed settings and references a prepare was made with (none for slice-1 prepares)."""
 
         stored = json.loads(row["options"]) if row["options"] else {}
         settings = stored.get("settings") or {}
+        recipe, variants = stored.get("recipe"), stored.get("variants")
         return ActionInput(
             str(stored.get("choice") or ""),
             str(stored.get("text") or ""),
             tuple(sorted(settings.items())),
+            stored.get("settings_version"),
+            (recipe[0], recipe[1]) if recipe else None,
+            (variants[0], tuple(variants[1])) if variants else None,
+            str(stored.get("suggestion") or ""),
         )
+
+    @staticmethod
+    def prepared_control(row: sqlite3.Row) -> dict[str, Any] | None:
+        """The ``control_request`` a PHONE-CONTROL prepare was made with, without its step."""
+
+        stored = json.loads(row["options"]) if row["options"] else {}
+        return stored.get("control")
 
     def mark_prepare_admitted(
         self, record_id: str, confirm_id: str, receipt: Mapping[str, Any]
