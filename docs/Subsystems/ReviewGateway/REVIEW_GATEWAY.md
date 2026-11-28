@@ -837,14 +837,14 @@ keeps them, each stage manifest repeats them, and More info and the compare view
 **Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
 **Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
 used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
-without them. The controls are `core/controls.js` (section 13), used by the `actions` and `queued` features.
+without them. The controls are `core/controls.js` (section 14), used by the `actions` and `queued` features.
 
 **Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
 sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
 does. Either order
 works: with an older gateway or an older PC the phone shows no settings.
 
-## 13. Tabs, the settings form and what the control packages plug into (PHONE-CONTROL P0b)
+## 14. Tabs, the settings form and what the control packages plug into (PHONE-CONTROL P0b)
 
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
 browser, not on a phone. The control routes and catalog sections it reads are P0a's.
