@@ -125,7 +125,7 @@
     "src/photo_optimize/submission.py": 6,
     "src/pipeline/cli_njr_builder.py": 4,
     "src/pipeline/config_variant_plan_v2.py": 3,
-    "src/pipeline/executor.py": 25,
+    "src/pipeline/executor.py": 23,
     "src/pipeline/job_builder_v2.py": 1,
     "src/pipeline/njr_core_v26.py": 9,
     "src/pipeline/pipeline_runner.py": 5,
