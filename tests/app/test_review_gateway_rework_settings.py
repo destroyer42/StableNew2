@@ -431,6 +431,20 @@ def test_a_sampler_not_in_the_live_list_is_refused_and_an_unloaded_list_waits(tm
     ]
 
 
+def test_a_corrupt_current_value_is_left_out_of_what_the_phone_is_sent():
+    shown = descriptors(
+        "another_model",
+        samplers=SAMPLERS,
+        defaults={"denoise": float("inf"), "cfg": float("nan"), "steps": 10**40, "seed": "x" * 90},
+    )
+
+    entries = {item["key"]: item for item in shown["settings"]}
+    assert all("default" not in entries[key] for key in ("denoise", "cfg", "steps", "sampler"))
+    assert entries["seed"]["default_label"] == "random"
+    _schema_check("action_settings", shown)
+    json.dumps(shown, allow_nan=False)
+
+
 def test_listed_samplers_are_bounded_plain_names():
     assert listed_samplers(["Euler", "", "Euler", "a\\b", "x" * 200, "tab\there"]) == ("Euler",)
 

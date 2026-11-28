@@ -147,7 +147,7 @@ ADJUSTABLE_ACTIONS = frozenset(
 SETTING_KEY = re.compile(r"[a-z0-9_]{1,40}")
 MAX_SETTINGS = 16
 MAX_SETTING_TEXT = 1000
-_SETTING_NUMBER_LIMIT = 2**63
+_SETTING_NUMBER_LIMIT = 10**18  # the schema's bound; far beyond any setting
 _PLAIN_LINE = re.compile(r"[^\x00-\x1f\x7f]+")
 MAX_TEXT = 200
 MAX_CHOICES = 100
@@ -407,8 +407,11 @@ def _settings(value: Any) -> tuple[tuple[str, Any], ...]:
         _text(key, SETTING_KEY)
         if not (
             (isinstance(item, str) and len(item) <= MAX_SETTING_TEXT)
-            or (type(item) is int and -_SETTING_NUMBER_LIMIT < item < _SETTING_NUMBER_LIMIT)
-            or (type(item) is float and math.isfinite(item))
+            or (
+                type(item) in (int, float)
+                and math.isfinite(item)
+                and abs(item) <= _SETTING_NUMBER_LIMIT
+            )
         ):
             raise _fail()
         found.append((key, item))

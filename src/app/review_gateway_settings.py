@@ -227,7 +227,8 @@ def listed_samplers(samplers: Sequence[Any]) -> tuple[str, ...]:
 
 
 def _shown_seed(value: Any) -> str:
-    return "random" if value in (None, -1) else str(value)
+    text = str(value) if type(value) in (int, str) else ""
+    return text if text.isascii() and text.isdigit() and len(text) <= 19 else "random"
 
 
 def descriptors(
@@ -269,7 +270,8 @@ def descriptors(
             if setting.kind == "choice":
                 if isinstance(value, str) and value:
                     entry["default"] = value[:MAX_CHOICE_LENGTH]
-            elif isinstance(value, int | float) and not isinstance(value, bool):
+            elif type(value) in (int, float) and math.isfinite(value) and abs(value) <= 10**9:
+                # Only what the reply can carry: a corrupt value must not make the gateway refuse the answer.
                 entry["default"] = round(value, 4) if isinstance(value, float) else value
         entry["help"] = setting.help
         entries.append(entry)

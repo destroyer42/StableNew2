@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 
 import pytest
@@ -73,6 +74,28 @@ def test_misplaced_or_unbounded_settings_never_reach_the_pc(rig, action, params)
     response = post(rig, item, action, params)
 
     assert response.status_code == 422, response.text
+    assert rig.outbox()["records"] == []
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "1e19", "10000000000000000000", "NaN"])
+def test_a_number_no_reply_could_carry_is_refused_and_the_outbox_stays_readable(rig, number) -> None:
+    """``1e400`` parses as infinity: stored, it would fail every later outbox page, decisions included."""
+
+    item = queueing(rig)
+    body = json.dumps(
+        {
+            **item,
+            "action": "fix_face",
+            "params": prepare_with(ad_denoise=0),
+            "idempotency_key": uuid.uuid4().hex,
+        }
+    ).replace('"ad_denoise": 0', f'"ad_denoise": {number}')
+
+    response = rig.phone.post(
+        "/api/actions", content=body, headers={"Content-Type": "application/json"}
+    )
+
+    assert response.status_code in (400, 422), response.text
     assert rig.outbox()["records"] == []
 
 
