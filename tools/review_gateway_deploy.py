@@ -12,7 +12,8 @@ The console switch on the gateway (``review-gateway-deploy remote on|off``) deci
 
 ``--target`` (PHONE-CORE PS-1) is ``production`` (the default, described above) or ``staging``. ``configure`` asks for
 the staging gateway's address, certificate fingerprint, sync secret and phone address and stores them in a separate
-DPAPI file that only the tools read; the secret is never an argument, so it reaches no shell history.
+DPAPI file that only the tools read; the secret is never an argument, so it reaches no shell history. Its prompt is
+hidden: paste there, or copy the secret and press Enter to have it read from the clipboard.
 
 Exit codes: 0 deployed or already current; 1 refused, failed or rolled back; 2 usage or no gateway settings; 3 still
 running after the time limit; 4 the gateway is unreachable. Design: ``docs/work_packages/DEPLOY-PROXMOX_containers.md``.
@@ -38,7 +39,11 @@ from src.app.review_gateway_client import (
     PinnedHttpsTransport,
 )
 from src.app.review_gateway_protocol import SCHEMA_VERSION
-from src.app.review_gateway_store import GatewaySettings, GatewaySettingsStore
+from src.app.review_gateway_store import (
+    GatewaySettings,
+    GatewaySettingsStore,
+    normalize_fingerprint,
+)
 from tools import review_gateway_targets as targets
 
 EXIT_OK = 0
@@ -49,6 +54,8 @@ EXIT_UNREACHABLE = 4
 POLL_SECONDS = 5.0
 DEFAULT_TIMEOUT = 30 * 60.0
 SUCCESS = frozenset({"deployed", "already_current"})
+#: Windows' hidden prompt reads keystrokes: a Ctrl+V the terminal does not turn into a paste arrives as this.
+_CTRL_V = "\x16"
 _SHA = re.compile(r"[0-9a-f]{40}")
 _REFUSALS = {
     "remote_deploy_disabled": "Remote deploy is off on the gateway. At its console: review-gateway-deploy remote on",
@@ -67,14 +74,51 @@ def default_client(target: str = targets.PRODUCTION) -> GatewayClient:
     return GatewayClient(PinnedHttpsTransport(settings), settings.secret)
 
 
-def _configure(prompt: Callable[[str], str], secret_prompt: Callable[[str], str]) -> int:
+def clipboard_text() -> str:
+    """The clipboard's text, or empty. Through Tk, so no other program is run."""
+
+    import tkinter
+
+    try:
+        window = tkinter.Tk()
+    except tkinter.TclError:
+        return ""
+    try:
+        window.withdraw()
+        return window.clipboard_get()
+    except tkinter.TclError:  # empty, or not text
+        return ""
+    finally:
+        window.destroy()
+
+
+def _ask_secret(secret_prompt: Callable[[str], str], clipboard: Callable[[], str]) -> str:
+    """The sync secret from the hidden prompt, or from the clipboard when the prompt got nothing."""
+
+    typed = secret_prompt("Staging sync secret (hidden; paste it, or copy it and press Enter): ")
+    secret = typed.replace(_CTRL_V, "").strip()
+    if secret:
+        return secret
+    secret = clipboard().strip()
+    print(f"Read {len(secret)} characters from the clipboard; clear it afterwards.")
+    return secret
+
+
+def _configure(
+    prompt: Callable[[str], str],
+    secret_prompt: Callable[[str], str],
+    clipboard: Callable[[], str],
+) -> int:
     """Ask for the staging gateway's values and save them where only the tools read. Nothing is echoed back."""
 
     try:
         address = prompt("Staging sync address (host:port): ")
         fingerprint = prompt("Staging certificate SHA-256 fingerprint: ")
-        secret = secret_prompt("Staging sync secret (hidden): ")
+        secret = _ask_secret(secret_prompt, clipboard)
         phone_url = targets.parse_phone_url(prompt("Staging phone address (https://...): "))
+        # 64 hexadecimal characters would pass as a secret, and the fingerprint is often copied just before.
+        if secret.replace(":", "").lower() == normalize_fingerprint(fingerprint):
+            raise ValueError("That is the certificate fingerprint, not the sync secret.")
         settings = GatewaySettings.build(address, fingerprint, secret)
         targets.check_separate(settings, GatewaySettingsStore())
         GatewaySettingsStore(name=targets.STAGING).save(settings)
@@ -190,6 +234,7 @@ def main(
     sleep: Callable[[float], None] = time.sleep,
     prompt: Callable[[str], str] = input,
     secret_prompt: Callable[[str], str] = getpass.getpass,
+    clipboard: Callable[[], str] = clipboard_text,
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m tools.review_gateway_deploy", description=__doc__.split("\n\n")[0]
@@ -221,7 +266,7 @@ def main(
     staging = args.target == targets.STAGING
     if args.command == "configure":
         if staging:
-            return _configure(prompt, secret_prompt)
+            return _configure(prompt, secret_prompt, clipboard)
         print(
             "configure is for --target staging only: production's settings are entered in StableNew's Phone review"
             " gateway dialog.",

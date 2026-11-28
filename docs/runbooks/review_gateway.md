@@ -178,8 +178,9 @@ Values in angle brackets are yours; none belong in the repository.
    phone header then shows it. Never set it on production. Remove the line before rolling staging back to a release
    from before PS-1.
 6. **PC:** the promotion check loads the staging phone page, which is on the tailnet only, so the PC needs Tailscale.
-   Then store the staging values once. They go to a DPAPI file that only the tools read; the secret is asked for with
-   hidden input and refused if it, the certificate or the address is production's.
+   Then store the staging values once. They go to a DPAPI file that only the tools read. The secret prompt is hidden:
+   paste into it, or copy the secret and press Enter to have it read from the clipboard (then clear the clipboard).
+   A secret, certificate or address that is production's is refused.
 
 ```powershell
 python -m tools.review_gateway_deploy --target staging configure
