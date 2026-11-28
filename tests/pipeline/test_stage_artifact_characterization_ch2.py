@@ -167,7 +167,7 @@ def _normalise(value: Any, roots: tuple[str, ...]) -> Any:
     if isinstance(value, str):
         for root in roots:
             value = value.replace(root, "<ROOT>")
-        if "<ROOT>" in value:
+        if "<ROOT>" in value or re.search(r"(^| )(run|inputs)\\", value):
             value = value.replace("\\", "/")
         value = re.sub(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(\+00:00|Z)?", "<ISO>", value)
         value = re.sub(r"(?<!\d)\d{8}_\d{6}(?!\d)", "<TS>", value)
@@ -382,6 +382,17 @@ def test_adetailer_with_a_given_name_writes_under_that_name(tmp_path, monkeypatc
     pipeline = _pipeline(monkeypatch)
     result = _run_stage(pipeline, "adetailer", tmp_path, named="shot")
     _check("adetailer/named", _outcome(pipeline, result, tmp_path, caplog, contents="names"))
+
+
+@pytest.mark.parametrize("stage", STAGES)
+def test_relative_output_folders_are_recorded_the_same(stage, tmp_path, monkeypatch, caplog) -> None:
+    """The saved file's path is resolved, the requested one is not: the stages differ in which one they record."""
+
+    pipeline = _pipeline(monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    result = _run_stage(pipeline, stage, Path())
+    contents = "all" if stage == "txt2img" else "names"
+    _check(f"{stage}/relative_folders", _outcome(pipeline, result, tmp_path, caplog, contents=contents))
 
 
 def test_svd_returns_the_same_record(tmp_path, monkeypatch, caplog) -> None:
