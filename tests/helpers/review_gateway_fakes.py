@@ -395,8 +395,11 @@ class FakeGateway:
         tags: list[str] | None = None,
         record_id: str | None = None,
         key: str | None = None,
+        **members: Any,
     ) -> dict[str, Any]:
-        decision: dict[str, Any] = {"verdict": verdict, "favorite": favorite}
+        """``members``: REVIEW-LANES's ``reasons``, ``note``, ``lane``, ``lists_revision`` and ``pair``."""
+
+        decision: dict[str, Any] = {"verdict": verdict, "favorite": favorite, **members}
         if tags:
             decision["tags"] = tags
         record = {

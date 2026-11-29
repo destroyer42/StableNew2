@@ -11,7 +11,11 @@ services only:
   file through ``src/review/archive.py`` (the phone's Undo).
 * **Delete** is a phone Discard: a Discard disposition, then a move into ``<output root>/_archive/`` through
   ``src/review/archive.py`` (links refused, the digest re-checked immediately before the move, never a delete,
-  undoable with Restore).
+  undoable with Restore). A repeated Delete of archived bytes moves nothing; when its reasons, note or pair differ
+  from the current row it appends a row carrying them (REVIEW-LANES).
+* **Reasons, note and lane** (REVIEW-LANES) are checked against ``src/review/review_lists.py`` and written as additive
+  metadata; an unknown or misplaced id is dropped and recorded, never refused. The lane index
+  (``src/review/review_lanes.py``) is brought up to the evidence after each row; it is a projection only.
 * **Action requests** (RG-140) need the device's separate ``queue`` scope; the target is resolved and re-hashed
   exactly as for a decision, then handed to the injected ``GatewayActions`` (``src/app/review_gateway_actions.py``),
   which prepares a summary or admits through the phone admission service. Without one they are refused
@@ -35,6 +39,7 @@ applied twice.
 from __future__ import annotations
 
 import logging
+import sqlite3
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -48,13 +53,16 @@ from src.app.review_gateway_protocol import (
     INVALID_RECORD,
     NOT_GRANTED,
     REVOKED_DEVICE,
+    SUPERSEDED,
     UNKNOWN_ITEM,
     AdminRecord,
     ControlRecord,
+    Decision,
     OutboxRecord,
     ProtocolError,
     parse_record,
     record_id_of,
+    scrub_text,
     utc_now,
     utc_text,
 )
@@ -64,12 +72,33 @@ from src.app.site_video_playback import VIDEO_LIMIT
 from src.learning.learning_record import LearningRecordWriter
 from src.review.archive import apply_archive, archived_location, plan_archive, restore_file
 from src.review.review_evidence import (
+    IDENTITY_DIGEST,
+    REVIEW_ALBUM_DROPPED,
+    REVIEW_BATCH,
     REVIEW_FAVORITE,
     REVIEW_GATEWAY_RECEIPT,
+    REVIEW_LANE,
+    REVIEW_LANE_DROPPED,
+    REVIEW_LISTS_REVISION,
+    REVIEW_PAIR,
+    REVIEW_REASON_NOTE,
+    REVIEW_REASONS,
+    REVIEW_REASONS_DROPPED,
     REVIEW_TAGS,
+    EvidenceIndex,
     build_disposition_with_prior_settings,
     image_source_job,
     stamp_review_batch,
+)
+from src.review.review_lanes import LaneIndex, media_of, note_decision
+from src.review.review_lists import (
+    DELETE,
+    IMAGE,
+    MAX_NOTE,
+    TAG_REASONS,
+    DecisionChoices,
+    ReviewLists,
+    load_review_lists,
 )
 
 if TYPE_CHECKING:
@@ -121,6 +150,8 @@ class RecordApplier:
         actions: GatewayActions | None = None,
         admin: AdminRequests | None = None,
         batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None,
+        lists: Callable[[], ReviewLists] = load_review_lists,
+        lanes: LaneIndex | None = None,
     ) -> None:
         self._ledger = ledger
         self._root = output_root
@@ -129,6 +160,8 @@ class RecordApplier:
         self._actions = actions
         self.admin = admin
         self._batch_of_job = batch_of_job
+        self._lists = lists
+        self.lanes = lanes if lanes is not None else LaneIndex(ledger.path)
 
     def handle(self, raw: Any) -> Applied | None:
         """The outcome for one raw outbox record; ``None`` when it has no acknowledgeable record id.
@@ -227,6 +260,10 @@ class RecordApplier:
             raise _Refused(FAVORITE_WITH_DELETE)
         if decision.verdict == "delete" and "needs_fix" in decision.tags:
             raise _Refused(INVALID_RECORD)
+        if decision.verdict == "delete" and decision.lane is not None:
+            raise _Refused(INVALID_RECORD)
+        if decision.verdict == "keep" and decision.pair and decision.pair.role == SUPERSEDED:
+            raise _Refused(INVALID_RECORD)
         record, path, rel_path = self._resolve(record)
         if decision.verdict == "keep":
             return self._keep(record, path)
@@ -251,6 +288,7 @@ class RecordApplier:
             # happened to the phone or the file since; nothing is admitted here.
             done = self._actions.admitted_before(record)
             if done is not None:
+                self._note_jobs(record, done.receipt)
                 return Applied(record.record_id, done.outcome, done.reason, dict(done.receipt))
         self._authorize(record, "queue")
         if self._actions is None:
@@ -260,7 +298,24 @@ class RecordApplier:
             return Applied(record.record_id, IN_PROGRESS)
         record, path = self._checked(record)
         result = self._actions.handle(record, path)
+        if result.outcome == "applied":
+            self._note_jobs(record, result.receipt)
         return Applied(record.record_id, result.outcome, result.reason, dict(result.receipt))
+
+    def _note_jobs(self, record: OutboxRecord, receipt: Mapping[str, Any]) -> None:
+        """REVIEW-LANES: a lane item with an admitted job is "started"; its job's results say when it is done.
+
+        Best effort: the jobs are already admitted, so nothing here may change the answer.
+        """
+
+        job_ids = receipt.get("job_ids")
+        if not job_ids or record.target is None:
+            return
+        try:
+            digest = self._ledger.file_digest(record.target.library_id, record.target.sha256)
+            self.lanes.note_jobs(digest, list(job_ids), utc_now())
+        except (OSError, sqlite3.Error) as error:
+            log.warning("A phone action was not noted for its lane (%s)", type(error).__name__)
 
     def _control(self, record: ControlRecord) -> Applied:
         deferred = record.request.step == "queue"
@@ -315,7 +370,9 @@ class RecordApplier:
             if archived is None:
                 raise _Refused(UNKNOWN_ITEM)
             # Already in the archive (an earlier Delete of the same bytes): nothing to move.
-            return Applied(record.record_id, "applied", receipt={"archived": True})
+            evidence = self._amend_discard(record, path, archived)
+            added = {"review_evidence_id": evidence} if evidence else {}
+            return Applied(record.record_id, "applied", receipt={**added, "archived": True})
         if current != target.sha256:
             raise _Refused(DIGEST_MISMATCH)
         if not plan_archive(path, output_root=self._root, active_inputs=self._active_inputs).ok:
@@ -338,22 +395,72 @@ class RecordApplier:
             receipt={"review_evidence_id": evidence, "archived": True},
         )
 
-    def _write(self, record: OutboxRecord, path: Path, disposition: str) -> str:
+    def _choices(self, record: OutboxRecord, path: Path) -> tuple[DecisionChoices, str]:
+        """The decision's reasons and lane against the lists now, and its note without PC paths."""
+
         decision = record.decision
         assert decision is not None
-        image = path.suffix.lower() in _IMAGE_SUFFIXES
+        choices = self._lists().choose(
+            verdict=decision.verdict,
+            media=media_of(path.name),
+            reasons=decision.reasons,
+            note=decision.note,
+            lane=decision.lane,
+            tags=decision.tags,
+        )
+        return choices, scrub_text(choices.note, MAX_NOTE)
+
+    def _amend_discard(self, record: OutboxRecord, path: Path, archived: Path) -> str:
+        """E5: reasons tapped after a Delete was applied arrive as a second Delete. Returns the new row's id, or ""
+        when the current row already says the same."""
+
+        decision = record.decision
+        assert decision is not None and decision.verdict == DELETE
+        found = EvidenceIndex.read(self._records_path, strict_io=True).disposition_evidence(
+            path, record.target.sha256
+        )
+        metadata: Mapping[str, Any] = {}
+        if found.row is not None and found.identity == IDENTITY_DIGEST:
+            metadata = found.row["metadata"]
+        choices, note = self._choices(record, path)
+        said = (sorted(choices.reasons), note, decision.pair.role if decision.pair else "")
+        if metadata.get("review_disposition") == "discard" and said == _said(metadata):
+            return ""
+        job = str(metadata.get("source_job_id") or "")
+        if not job and media_of(path.name) == IMAGE:
+            job = image_source_job(archived)
+        batch = metadata.get(REVIEW_BATCH)
+        return self._write(record, path, "discard", source_job_id=job, batch=batch)
+
+    def _write(
+        self,
+        record: OutboxRecord,
+        path: Path,
+        disposition: str,
+        *,
+        source_job_id: str | None = None,
+        batch: Any = None,
+    ) -> str:
+        decision = record.decision
+        assert decision is not None
+        if source_job_id is None:
+            source_job_id = image_source_job(path) if media_of(path.name) == IMAGE else ""
+        choices, note = self._choices(record, path)
         evidence = build_disposition_with_prior_settings(
             self._records_path,
             image_path=path,
             disposition=disposition,
             artifact_sha256=record.target.sha256,
-            source_job_id=image_source_job(path) if image else "",
+            source_job_id=source_job_id,
         )
+        if isinstance(batch, Mapping):
+            evidence.metadata[REVIEW_BATCH] = dict(batch)
         stamp_review_batch(evidence, self._batch_of_job)
         if disposition == "retain" and decision.favorite:
             evidence.metadata[REVIEW_FAVORITE] = True
         if decision.tags:
             evidence.metadata[REVIEW_TAGS] = list(decision.tags)
+        evidence.metadata.update(_choice_metadata(decision, choices, note))
         evidence.metadata[REVIEW_GATEWAY_RECEIPT] = {
             "record_id": record.record_id,
             "idempotency_key": record.idempotency_key,
@@ -362,4 +469,35 @@ class RecordApplier:
         }
         if not LearningRecordWriter(self._records_path).append_record(evidence):
             raise ApplyDeferred("evidence_unavailable")
+        note_decision(self._records_path, index=self.lanes)
         return evidence.run_id[:128]
+
+
+def _choice_metadata(decision: Decision, choices: DecisionChoices, note: str) -> dict[str, Any]:
+    """The REVIEW-LANES members of a row; only what there is to say."""
+
+    pair = decision.pair
+    found = {
+        REVIEW_REASONS: list(choices.reasons),
+        REVIEW_REASON_NOTE: note,
+        REVIEW_LANE: dict(choices.lane) if choices.lane else None,
+        REVIEW_LISTS_REVISION: decision.lists_revision,
+        REVIEW_REASONS_DROPPED: list(choices.reasons_dropped),
+        REVIEW_LANE_DROPPED: choices.lane_dropped,
+        REVIEW_ALBUM_DROPPED: choices.album_dropped,
+        REVIEW_PAIR: {"group": pair.group, "role": pair.role} if pair else None,
+    }
+    return {key: value for key, value in found.items() if value}
+
+
+def _said(metadata: Mapping[str, Any]) -> tuple[list[str], str, str]:
+    """What a stored Delete row already says: its reasons (an older row has only tags), note and pair role."""
+
+    reasons = metadata.get(REVIEW_REASONS)
+    if not isinstance(reasons, list):
+        tags = metadata.get(REVIEW_TAGS)
+        tags = tags if isinstance(tags, list) else []
+        reasons = [TAG_REASONS[str(tag)] for tag in tags if str(tag) in TAG_REASONS]
+    pair = metadata.get(REVIEW_PAIR)
+    role = str(pair.get("role") or "") if isinstance(pair, Mapping) else ""
+    return sorted(map(str, reasons)), str(metadata.get(REVIEW_REASON_NOTE) or ""), role

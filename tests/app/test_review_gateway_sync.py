@@ -491,6 +491,46 @@ def test_keep_after_a_phone_delete_restores_the_file(env):
     assert env.disposition(env.small, sha)["metadata"]["review_disposition"] == "retain"
 
 
+def _rows(env) -> list[dict]:
+    lines = env.records.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def test_a_repeated_delete_records_the_reasons_it_adds(env):
+    # REVIEW-LANES E5: reasons tapped after the PC applied the Delete arrive as a second Delete of archived bytes.
+    env.publish_all()
+    env.pair()
+    library_id, sha = env.item(env.small)
+    env.gateway.decide(library_id, sha, "delete")
+    env.sync.run_cycle()
+    assert not env.small.exists()
+    again = env.gateway.decide(library_id, sha, "delete", tags=["hands"])
+    env.sync.run_cycle()
+
+    ack = env.ack(again)
+    assert ack["outcome"] == "applied"
+    assert ack["receipt"]["archived"] is True and ack["receipt"]["review_evidence_id"]
+    row = env.disposition(env.small, sha)
+    assert row["metadata"]["review_disposition"] == "discard"
+    assert row["metadata"][REVIEW_TAGS] == ["hands"]
+    assert len(_rows(env)) == 2
+    assert not env.small.exists()  # nothing was moved or restored
+
+
+def test_a_repeated_delete_that_says_nothing_new_appends_nothing(env):
+    env.publish_all()
+    env.pair()
+    library_id, sha = env.item(env.small)
+    env.gateway.decide(library_id, sha, "delete", tags=["hands"])
+    env.sync.run_cycle()
+    again = env.gateway.decide(library_id, sha, "delete", tags=["hands"])
+    env.sync.run_cycle()
+
+    assert env.ack(again)["outcome"] == "applied"
+    assert env.ack(again)["receipt"] == {"archived": True}
+    assert len(_rows(env)) == 1
+
+
 def test_retried_and_duplicate_records_are_answered_without_reapplying(env):
     env.publish_all()
     env.pair()

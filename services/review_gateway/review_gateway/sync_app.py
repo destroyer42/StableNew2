@@ -42,6 +42,8 @@ PAGE_LIMIT = 500
 #: summary ``changes``, the catalog's ``actions`` and ``info.phone_settings``.
 #: ``control_requests`` (PHONE-CONTROL): control records and what their answers may carry (``result``,
 #: ``job_ids_truncated``, the new detail codes). ``catalog_sections``: the sections route.
+#: ``review_lanes`` (REVIEW-LANES): decisions may carry reasons, a note, a lane and a pair, the ``review_lists`` and
+#: ``lanes`` sections are taken, and so is the ``lane_op`` control.
 #: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
 FEATURES = (
     "item_batch",
@@ -56,6 +58,7 @@ FEATURES = (
     "rework_settings",
     "control_requests",
     "catalog_sections",
+    "review_lanes",
     "clip_refusals",
 )
 _WRITE_BUFFER = 1024 * 1024

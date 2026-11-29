@@ -1,0 +1,178 @@
+"""REVIEW-LANES: what the sync worker publishes about lanes: the ``review_lists`` and ``lanes`` catalog sections.
+
+``review_lists`` is the PC's lists as they are now (``src/review/review_lists.py``). ``lanes`` is built from the lane
+index (``src/review/review_lanes.py``), brought up to the evidence first, with each item's state derived from the sync
+ledger (publish rows, rework lineage, Immich receipts) and, for clips, the outputs of the jobs admitted from the item.
+Only items the gateway has are listed, by library id and SHA-256; no path crosses. Nothing here queues anything.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Iterable, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from src.app.phone_control.plan import Section, SectionSource
+from src.app.phone_control.sections import MAX_SECTION_BYTES
+from src.app.review_gateway_protocol import utc_now
+from src.review.review_lanes import (
+    DONE,
+    FINISHED_FOR,
+    LaneEntry,
+    LaneIndex,
+    lane_documents,
+    lane_state,
+)
+from src.review.review_lists import CLIP, IMAGE, ReviewLists
+from src.video.storyboard_cuts import read_job
+from src.video.storyboard_import import recorded_output_paths
+
+log = logging.getLogger(__name__)
+
+#: Lanes are rebuilt at most this often (design 4.5), the lists less often.
+LANES_BUILD_SECONDS = 5.0
+LISTS_BUILD_SECONDS = 15.0
+_ENVELOPE_ROOM = 1024
+
+
+def job_outputs_reader(repository: Callable[[], Any]) -> Callable[[str], Sequence[str]]:
+    """The output files of a job id, read from the repository. A finished job's answer is remembered."""
+
+    known: dict[str, tuple[str, ...]] = {}
+
+    def read(job_id: str) -> Sequence[str]:
+        if job_id in known:
+            return known[job_id]
+        found = repository()
+        if found is None:
+            return ()
+        entry = found.get_job(job_id)
+        result = getattr(entry, "result", None) or getattr(read_job(found, job_id), "result", None)
+        paths = tuple(recorded_output_paths(result))
+        if paths:
+            known[job_id] = paths
+        return paths
+
+    return read
+
+
+class LedgerLaneFacts:
+    """``review_lanes.LaneFacts`` over the sync ledger."""
+
+    def __init__(
+        self,
+        ledger: Any,
+        output_root: Path,
+        outputs_of_job: Callable[[str], Sequence[str]] | None = None,
+    ) -> None:
+        self._ledger = ledger
+        self._root = output_root
+        self._outputs_of_job = outputs_of_job
+
+    def published(self, entry: LaneEntry) -> tuple[str, str] | None:
+        row = self._ledger.published(entry.library_id) if entry.library_id else None
+        if row is None or row["state"] != "published":
+            row = self._ledger.published_by_file(entry.digest)
+        if row is None or self._file_digest(row) != entry.digest:
+            return None
+        return str(row["library_id"]), str(row["sha256"])
+
+    def results(self, entry: LaneEntry, job_ids: Sequence[str]) -> Iterable[tuple[str, str]]:
+        found = self.published(entry)
+        rows = []
+        if found is not None:
+            rows = [self._ledger.published(key) for key in self._ledger.rework_results(found[0])]
+        for job_id in job_ids:
+            rows.extend(self._published_outputs(job_id))
+        return [
+            (self._file_digest(row), IMAGE if row["kind"] == "image" else CLIP)
+            for row in rows
+            if row is not None and row["state"] == "published"
+        ]
+
+    def uploaded(self, entry: LaneEntry) -> tuple[str, str] | None:
+        row = self._ledger.immich_receipt(entry.record_id) if entry.record_id else None
+        if row is None or row["status"] not in ("uploaded", "duplicate"):
+            return None
+        return str(row["at"]), self._ledger.immich_lane_album(entry.record_id)
+
+    def _file_digest(self, row: Any) -> str:
+        return str(self._ledger.file_digest(row["library_id"], row["sha256"]))
+
+    def _published_outputs(self, job_id: str) -> list[Any]:
+        if self._outputs_of_job is None:
+            return []
+        rows = []
+        try:
+            for text in self._outputs_of_job(job_id):
+                path = Path(text)
+                if path.is_absolute():
+                    path = path.resolve().relative_to(self._root)
+                rows.append(self._ledger.published_by_path(path.as_posix()))
+        except Exception as error:  # noqa: BLE001 - an unreadable job leaves its item "started"
+            log.debug("A lane job's outputs could not be read (%s)", type(error).__name__)
+        return rows
+
+
+def lane_section_sources(
+    index: LaneIndex,
+    records_path: Path,
+    facts: LedgerLaneFacts,
+    lists: Callable[[], ReviewLists],
+    *,
+    clock: Callable[[], datetime] = utc_now,
+) -> tuple[SectionSource, ...]:
+    """The two section sources the sync worker steps for a gateway that lists ``review_lanes``."""
+
+    #: Finished too long ago to be listed: not looked at again while the entry is unchanged.
+    expired: dict[tuple[str, str, str, str], str] = {}
+
+    def state_of(entry: LaneEntry) -> tuple[str, str]:
+        key = (entry.digest, entry.lane, entry.since, entry.record_id)
+        if key in expired:
+            return DONE, expired[key]
+        state, done_at = lane_state(entry, index, facts)
+        if state == DONE and _older(done_at, clock()):
+            expired[key] = done_at
+        return state, done_at
+
+    def review_lists_section() -> tuple[Section, ...]:
+        body, truncated = lists().body()
+        return (Section("review_lists", body, truncated),)
+
+    def lanes_sections() -> tuple[Section, ...]:
+        index.catch_up(records_path)
+        documents = lane_documents(
+            index.entries(),
+            lane_ids=[lane.id for lane in lists().lanes if not lane.retired],
+            state_of=state_of,
+            published_of=facts.published,
+            now=clock(),
+            budget=MAX_SECTION_BYTES - _ENVELOPE_ROOM,
+        )
+        return tuple(Section(name, body, truncated) for name, body, truncated in documents)
+
+    return (
+        SectionSource(review_lists_section, build_every=LISTS_BUILD_SECONDS),
+        SectionSource(lanes_sections, build_every=LANES_BUILD_SECONDS),
+    )
+
+
+def _older(done_at: str, now: datetime) -> bool:
+    try:
+        found = datetime.fromisoformat(done_at.replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if found.tzinfo is None:
+        found = found.replace(tzinfo=now.tzinfo)
+    return now - found > FINISHED_FOR
+
+
+__all__ = [
+    "LANES_BUILD_SECONDS",
+    "LedgerLaneFacts",
+    "job_outputs_reader",
+    "lane_section_sources",
+]

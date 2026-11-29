@@ -24,6 +24,7 @@ CONTROLS = (
     "learning_proposal",
     "assist",
     "queue_op",
+    "lane_op",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -59,6 +60,7 @@ EXAMPLES = {
         {"step": "prepare", "ask": "rework_advice", "text": "more contrast"},
     ),
     "queue_op": ({"job": "0f" * 16}, {"step": "prepare", "op": "cancel"}),
+    "lane_op": ({"lane": "rate", "items": [ITEM]}, {"step": "queue", "op": "rate_sitting"}),
 }
 
 
@@ -158,6 +160,10 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("assist", None, {"step": "queue", "ask": "prompt_rewrite"}),
         ("assist", None, _confirm()),
         ("queue_op", None, {"step": "queue", "op": "pause"}),
+        ("lane_op", {"lane": "rate", "items": []}, None),
+        ("lane_op", {"lane": "rate", "items": [ITEM, ITEM]}, None),
+        ("lane_op", {"lane": "../x", "items": [ITEM]}, None),
+        ("lane_op", {"lane": "rate"}, None),
         ("run_pack", None, {"step": "prepare", "rows": [1], "path": "x"}),
         ("run_pack", None, _confirm(rows=[1])),
         ("run_pack", None, {"step": "prepare", "rows": [1], "prepared_record": str(uuid.uuid4())}),
