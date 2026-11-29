@@ -1,0 +1,233 @@
+"""PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9).
+
+A bounded, read-only snapshot of the one job queue and its history: what runs (or is still stopping), the first
+``QUEUED_SHOWN`` waiting jobs in the order they will be claimed with how many wait in all, and the last finished or
+failed jobs. It reads ``JobService.job_queue`` and its repository and changes nothing. No path and no prompt text
+crosses: a job is shown by its pack or kind, its stages and its checkpoint's file name.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping
+from datetime import UTC, datetime, timedelta
+from pathlib import PureWindowsPath
+from typing import Any
+
+from src.app.phone_control.plan import ControlContext, Section
+from src.app.review_gateway_protocol import parse_timestamp, scrub_text, utc_now, utc_text
+from src.app.site_phone_queue import PHONE_SUBMISSION
+from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
+from src.queue.job_model import Job, JobPriority, JobStatus
+from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+
+#: Design 5.1: the section holds this many of each; the counts say how many there are.
+QUEUED_SHOWN = 50
+FINISHED_SHOWN = 20
+#: Looked at this often while a phone asked for something within ``PHONE_SEEN_WITHIN``, else every ``QUIET_EVERY``.
+#: Under the sync worker's five-second cycle, so no cycle is skipped. An unchanged snapshot is not sent again.
+BUILD_EVERY = 4.0
+PHONE_SEEN_WITHIN = timedelta(minutes=10)
+QUIET_EVERY = timedelta(seconds=60)
+
+_JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_LABEL_LIMIT = 120
+_DETAIL_LIMIT = 160
+_STAGE_LIMIT = 60
+_STAGE_NAMES = {
+    "txt2img": "New image",
+    "img2img": "Rework",
+    "adetailer": "ADetailer fix",
+    "upscale": "Upscale",
+}
+
+
+def _words(value: str, limit: int) -> str:
+    """Display text: paths cut to their last part, and no slash at all (the schema refuses them)."""
+
+    return scrub_text(value, limit).replace("/", "-").replace("\\", "-")
+
+
+def record_of(snapshot: Mapping[str, Any] | None) -> NormalizedJobRecord | None:
+    """The stored job record, or ``None`` when it cannot be read (the job is then shown by kind only)."""
+
+    try:
+        return normalized_job_from_snapshot(snapshot) if snapshot else None
+    except Exception:  # noqa: BLE001 - one unreadable old snapshot must not hide the queue
+        return None
+
+
+def _live_record(job: Job) -> NormalizedJobRecord | None:
+    return getattr(job, "_normalized_record", None) or record_of(job.snapshot)
+
+
+def describe(record: NormalizedJobRecord | None) -> tuple[str, str]:
+    """``(label, detail)``: what the job is, then its stages and checkpoint."""
+
+    if record is None:
+        return "A job", ""
+    stages = [str(stage) for stage in record.stage_chain_labels]
+    kind = record.source.kind
+    if kind is SourceKind.PROMPT_PACK and record.prompt_pack_name:
+        label = f"Pack “{record.prompt_pack_name}” · row {record.prompt_pack_row_index + 1}"
+        if (record.variant_total or 0) > 1:
+            label += f" · {record.variant_index + 1} of {record.variant_total}"
+    elif record.workload_kind is WorkloadKind.VIDEO:
+        label = "Clip"
+    elif record.workload_kind is WorkloadKind.TRAINING:
+        label = "Training"
+    elif kind is SourceKind.LEARNING:
+        label = "Learning test"
+    else:
+        label = " + ".join(_STAGE_NAMES.get(stage, stage) for stage in stages) or "A job"
+    model = PureWindowsPath(str(record.base_model or "")).name
+    detail = " · ".join(part for part in (" → ".join(stages), model) if part)
+    return _words(label, _LABEL_LIMIT) or "A job", _words(detail, _DETAIL_LIMIT)
+
+
+def from_phone(record: NormalizedJobRecord | None) -> bool:
+    metadata = getattr(getattr(record, "provenance", None), "metadata", None)
+    return isinstance(metadata, Mapping) and PHONE_SUBMISSION in metadata
+
+
+def running_job(service: Any, ordered: list[Job]) -> tuple[Job | None, bool]:
+    """``(job, stopping)``. A cancelled job the runner still holds is still using the GPU: it is "stopping"."""
+
+    running = next((job for job in ordered if job.status is JobStatus.RUNNING), None)
+    if running is not None:
+        return running, False
+    held = getattr(service.runner, "current_job", None)
+    if getattr(held, "status", None) in (JobStatus.CANCELLED, JobStatus.QUEUED):
+        return held, True
+    return None, False
+
+
+def _entry(job_id: str, record: NormalizedJobRecord | None) -> dict[str, Any]:
+    label, detail = describe(record)
+    return {"job": job_id, "label": label, "detail": detail, "phone": from_phone(record)}
+
+
+def _moment(value: datetime) -> str:
+    """The queue's times are naive UTC."""
+
+    return utc_text(value if value.tzinfo else value.replace(tzinfo=UTC))
+
+
+def _running_entry(app: Any, job: Job, stopping: bool) -> dict[str, Any]:
+    entry = {**_entry(job.job_id, _live_record(job)), "stopping": stopping}
+    if job.started_at is not None:
+        entry["started_at"] = _moment(job.started_at)
+    status = getattr(getattr(app, "app_state", None), "runtime_status", None)
+    if status is not None and getattr(status, "job_id", None) == job.job_id and not stopping:
+        # Only for a chain: the one stage of a single-stage job is already in its detail.
+        if status.current_stage and status.total_stages > 1:
+            stage = (
+                f"{status.current_stage} · stage {status.stage_index + 1} of {status.total_stages}"
+            )
+            entry["stage"] = _words(stage, _STAGE_LIMIT)
+    return entry
+
+
+def _held(queue: Any) -> str:
+    """Why waiting jobs are not starting, beside the owner's own pause."""
+
+    if queue.is_dispatch_fenced():
+        return "closing"
+    if queue.is_gpu_quarantined():
+        return "gpu"
+    if queue.is_webui_held():
+        return "backend"
+    if queue.is_update_held():
+        return "update"
+    return ""
+
+
+def queue_section(app: Any) -> Section | None:
+    """The snapshot now, or ``None`` when the application has no job service."""
+
+    service = getattr(app, "job_service", None)  # read through: it may be replaced
+    if service is None:
+        return None
+    queue = service.job_queue
+    ordered = queue.list_active_jobs_ordered()
+    running, stopping = running_job(service, ordered)
+    waiting = [
+        job
+        for job in ordered
+        if job.status is JobStatus.QUEUED
+        and (running is None or job.job_id != running.job_id)
+        and _JOB_ID.fullmatch(job.job_id)
+    ]
+    queued = [
+        {
+            **_entry(job.job_id, _live_record(job)),
+            "priority": JobPriority(job.priority).name.lower(),
+        }
+        for job in waiting[:QUEUED_SHOWN]
+    ]
+    finished = []
+    for found in queue.repository.list_recent_jobs(
+        statuses={JobStatus.COMPLETED, JobStatus.FAILED}, limit=FINISHED_SHOWN
+    ):
+        if not _JOB_ID.fullmatch(found.job_id):
+            continue
+        entry = {
+            **_entry(found.job_id, record_of(found.snapshot)),
+            "status": found.status.value,
+        }
+        entry["at"] = _moment(found.completed_at or found.created_at)
+        finished.append(entry)
+    finished.sort(key=lambda entry: entry["at"], reverse=True)
+    body: dict[str, Any] = {
+        "paused": bool(queue.is_paused()),
+        "held": _held(queue),
+        "running": None,
+        "queued": queued,
+        "queued_total": len(waiting),
+        "finished": finished,
+    }
+    if running is not None and _JOB_ID.fullmatch(running.job_id):
+        body["running"] = _running_entry(app, running, stopping)
+    return Section("queue", body, len(waiting) > len(queued))
+
+
+class QueueSectionSource:
+    """What the sync worker calls: the snapshot, less often while no phone has been there for a while."""
+
+    def __init__(self, context: ControlContext, clock: Callable[[], datetime] = utc_now) -> None:
+        self._context = context
+        self._clock = clock
+        self._built: datetime | None = None
+
+    def _phone_about(self, now: datetime) -> bool:
+        ledger = self._context.ledger
+        if ledger is None:
+            return False
+        seen = [device.last_seen_at for device in ledger.devices() if not device.revoked]
+        return any(at and now - parse_timestamp(at) <= PHONE_SEEN_WITHIN for at in seen)
+
+    def __call__(self) -> tuple[Section, ...]:
+        now = self._clock()
+        if (
+            self._built is not None
+            and now - self._built < QUIET_EVERY
+            and not self._phone_about(now)
+        ):
+            return ()
+        section = queue_section(self._context.app)
+        if section is None:
+            return ()
+        self._built = now
+        return (section,)
+
+
+__all__ = [
+    "BUILD_EVERY",
+    "QUEUED_SHOWN",
+    "QueueSectionSource",
+    "describe",
+    "from_phone",
+    "queue_section",
+    "record_of",
+    "running_job",
+]

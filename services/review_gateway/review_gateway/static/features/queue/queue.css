@@ -1,0 +1,6 @@
+/* PHONE-CONTROL P8: the Queue tab. Cards, toolbars and the wide button are shared and stay in core/core.css. */
+.run.queue-row { cursor: default; }
+.run.queue-row p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.run.queue-row .tools { margin: 0.3rem 0 0; }
+.run.queue-running { border-color: var(--accent); }
+.queue-heading { margin: 0.9rem 0 0.5rem; font-size: 1rem; }
