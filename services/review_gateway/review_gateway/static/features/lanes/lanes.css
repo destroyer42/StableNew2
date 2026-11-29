@@ -1,0 +1,58 @@
+/* REVIEW-LANES LANES-D: the Lanes row on Review home, the Lanes screen, a lane's lists and its item screen. */
+
+/* Review home: one line that scrolls sideways, never a block of chips (owner, 2026-11-28) */
+.lanes-home { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0; }
+.lanes-title { flex: none; font-weight: 600; }
+.lane-chips { display: flex; gap: 0.35rem; overflow-x: auto; scrollbar-width: none; white-space: nowrap; }
+.lane-chips button { flex: none; padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
+
+/* the Lanes screen */
+.lane-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.2rem 0.5rem;
+  width: 100%;
+  margin-bottom: 0.5rem;
+  text-align: left;
+}
+.lane-name { font-weight: 600; }
+.lane-detail { grid-column: 1 / -1; font-size: 0.8rem; }
+.lane-unsent { color: var(--favorite); font-size: 0.85rem; margin: 0 0 0.5rem; }
+
+/* one lane: a row per item */
+.lane-group { margin-bottom: 0.75rem; }
+.lane-group summary { padding: 0.4rem 0; cursor: pointer; color: var(--muted); }
+.lane-item {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.lane-item img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
+.lane-item-text { flex: 1; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.lane-item.selected { background: rgb(76 141 255 / 0.18); }
+.lane-item.moved .lane-item-text { color: var(--favorite); }
+.lane-fix { flex: none; font-size: 0.85rem; padding: 0.35rem 0.7rem; }
+.lane-combined { font-weight: 600; }
+
+/* select mode: the bar over the tabs, clear of the list */
+.lane-selectbar {
+  position: fixed;
+  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+}
+.lane-selectbar .muted { flex: 1; font-size: 0.85rem; }
+body:has(.lane-selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
+body:has(.lane-selectbar) #undo { bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
+
+/* the item screen: the review screen's layout with one row of choices */
+.actions.lane-actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.lane-actions button { overflow-wrap: anywhere; }

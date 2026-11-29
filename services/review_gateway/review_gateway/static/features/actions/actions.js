@@ -25,23 +25,29 @@ import { closeAfterRework, markRework } from "../../core/store.js";
 // that, and resends a decision already made for it with them).
 const FIX_TAGS = { fix_face: ["face"], fix_hands: ["hands"], fix_both: ["face", "hands"] };
 
+function ask(item, action) {
+  if (FIX_TAGS[action]) bus.emit("tags:wanted", item, FIX_TAGS[action]);
+  if (slots.claim("action.open", { why: "ask", item, action })) return; // RG-160: the PC is away
+  if (WORDS[action]) askWords(item, action);
+  else openAction(item, action);
+}
+
+// REVIEW-LANES: the action an item's lane suggests is marked on its row; "open" asks it at once (Fix ▸).
+let suggested = { item: null, action: "" };
+export function suggest({ item, action, open = false }) {
+  suggested = { item: `${item.library_id}/${item.sha256}`, action };
+  if (open && action) ask(item, action);
+}
+
 export function actionRow(item) {
   const offered = item.kind === "image" ? ACTIONS : item.kind === "video" ? CLIP_ACTIONS : null;
   if (!offered || !canQueue()) return null;
+  const marked = (action) => suggested.item === `${item.library_id}/${item.sha256}` && suggested.action === action;
   return el(
     "div",
     { class: "fixes", role: "group", "aria-label": "Ask the PC" },
     offered.map(([action, text]) =>
-      el("button", {
-        type: "button",
-        text,
-        onclick: () => {
-          if (FIX_TAGS[action]) bus.emit("tags:wanted", item, FIX_TAGS[action]);
-          if (slots.claim("action.open", { why: "ask", item, action })) return; // RG-160: the PC is away
-          if (WORDS[action]) askWords(item, action);
-          else openAction(item, action);
-        },
-      }),
+      el("button", { type: "button", text, class: marked(action) ? "suggested" : "", onclick: () => ask(item, action) }),
     ),
   );
 }

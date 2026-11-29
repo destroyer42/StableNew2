@@ -2,3 +2,4 @@
    shared and stay in core/core.css. */
 .fixes { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; padding: 0 0.5rem; }
 .fixes button { font-size: 0.85rem; padding: 0.35rem 0.7rem; }
+.fixes .suggested { border-color: var(--favorite); font-weight: 600; } /* REVIEW-LANES: what the lane suggests */

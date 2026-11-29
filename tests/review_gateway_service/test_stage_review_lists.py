@@ -50,3 +50,45 @@ def test_the_seed_sends_the_lists_only_to_a_gateway_that_lists_review_lanes() ->
     newer = _Client({"catalog_sections", "review_lanes"})
     seed(newer)  # type: ignore[arg-type]
     assert [name for name, _payload in newer.sections].count("review_lists") == 1
+
+
+def test_the_seed_puts_lane_items_into_a_valid_lanes_section_for_the_lanes_view() -> None:
+    """REVIEW-LANES LANES-D: staging has lanes with items in them, built by the PC's own ``lane_documents``."""
+
+    from datetime import UTC, datetime
+
+    from tools.review_gateway_stage import lane_fixture_items, lanes_sections, seed
+
+    items = lane_fixture_items()
+    sections = lanes_sections([manifest["item"] for manifest, _blobs in items], datetime.now(UTC))
+    contract = Contract(SCHEMA_PATH)
+    for name, payload in sections:
+        contract.validate("catalog_section", payload)
+        contract.validate("section_body_lanes", payload["body"])
+        assert payload["name"] == name
+    overview = dict(sections)["lanes"]["body"]
+    lanes = {lane["id"]: lane for lane in overview["lanes"]}
+    rework = lanes["rework"]
+    assert (rework["waiting"], rework["started"], rework["done_7d"], rework["count"]) == (
+        4,
+        1,
+        1,
+        5,
+    )
+    assert overview["not_on_phone"] == {"rework": 1}, "a desktop-only item is counted, not listed"
+    assert [item["state"] for item in rework["items"]] == ["waiting"] * 3 + ["started", "done"]
+    assert {lane: lanes[lane]["count"] for lane in ("clip", "rate", "inbox", "gallery")} == {
+        "clip": 1,
+        "rate": 2,
+        "inbox": 1,
+        "gallery": 0,
+    }
+    listed = {item["library_id"] for lane in overview["lanes"] for item in lane["items"]}
+    assert listed == {manifest["item"]["library_id"] for manifest, _blobs in items}
+
+    older = _Client({"catalog_sections"})
+    seed(older)  # type: ignore[arg-type]
+    assert "lanes" not in [name for name, _payload in older.sections]
+    newer = _Client({"catalog_sections", "review_lanes"})
+    seed(newer)  # type: ignore[arg-type]
+    assert [name for name, _payload in newer.sections].count("lanes") == 1

@@ -1,0 +1,369 @@
+"""REVIEW-LANES LANES-D in a real browser: the Lanes row on Review home, a lane's lists, Move to… with Undo, Mark
+done, Fix ▸, Fix all N (one combined summary, N confirms) and Rate these N, against a gateway holding the PC's
+``review_lists`` and ``lanes`` sections from fixtures.
+
+Every outcome is asserted on the records the PC would list, not only on the screen.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from playwright.sync_api import expect
+
+from tests.phone_e2e.harness import (
+    RUN,
+    SCHEMA_VERSION,
+    decisions,
+    pair,
+    ready,
+    release_held,
+    swipe,
+    wait_for,
+)
+from tests.phone_e2e.test_review_lanes_triage import publish_lists, sent
+
+REVISION = "cd" * 32
+
+
+def lib(name: str) -> str:
+    return f"lib-{name:_<8}"
+
+
+def entry(gateway, ref: dict[str, str], state: str = "waiting", **extra: Any) -> dict[str, Any]:
+    return {**ref, "media": "image", "state": state, "since": gateway.clock.stamp(), **extra}
+
+
+def publish_lanes(gateway, body: dict[str, Any]) -> None:
+    """The PC's ``lanes`` overview, through the real sync API."""
+
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    payload = {
+        "schema_version": SCHEMA_VERSION,
+        "type": "catalog_section",
+        "name": "lanes",
+        "revision": hashlib.sha256(canonical.encode()).hexdigest(),
+        "published_at": gateway.clock.stamp(),
+        "truncated": False,
+        "body": body,
+    }
+    response = gateway.sync.put("/sync/v1/catalog-sections/lanes", json=payload)
+    assert response.status_code == 200, response.text
+
+
+def lane(lane_id: str, items: list[dict[str, Any]], **counts: int) -> dict[str, Any]:
+    waiting = sum(1 for item in items if item["state"] == "waiting")
+    started = sum(1 for item in items if item["state"] == "started")
+    done = sum(1 for item in items if item["state"] == "done")
+    found = {"waiting": waiting, "started": started, "done_7d": done, **counts}
+    found["count"] = counts.get("count", found["waiting"] + found["started"])
+    return {"id": lane_id, "pages": 1, "items": items, **found}
+
+
+def start(phone, gateway) -> dict[str, dict[str, str]]:
+    """Six items, the lists and lanes as a PC would publish them, and a phone that has read both."""
+
+    refs = {
+        name: gateway.publish(name, colour=index)
+        for index, name in enumerate(["n0", "n1", "n2", "n3", "n4", "n5"])
+    }
+    rework = [
+        entry(gateway, refs["n0"], action="fix_hands", reasons=["hands"]),
+        entry(gateway, refs["n1"], action="fix_face", reasons=["face"]),
+        entry(gateway, refs["n2"], action="desk", reasons=["anatomy"]),
+        entry(gateway, refs["n3"], "started", action="fix_hands", reasons=["hands"]),
+        entry(gateway, refs["n4"], "done", action="fix_face"),
+    ]
+    publish_lanes(
+        gateway,
+        {
+            "lanes": [
+                lane("rework", rework, waiting=5, count=6),  # two more are on the desk only
+                lane("rate", [entry(gateway, refs["n5"])]),
+                lane("gallery", []),
+                lane("inbox", []),
+                lane("done", []),
+            ],
+            "not_on_phone": {"rework": 2},
+        },
+    )
+    publish_lists(gateway)
+    pair(phone, gateway, scopes=("review", "queue"))
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.lanes'))"),
+        what="the lanes on the phone",
+        page=phone,
+    )
+    phone.goto("/#/")  # drawn again with the sections in hand
+    expect(phone.locator(".lanes-home")).to_be_visible()
+    return refs
+
+
+def rows(phone, group: str):
+    return phone.locator(".lane-group", has=phone.get_by_text(group, exact=True)).locator(
+        ".lane-item"
+    )
+
+
+def open_rework(phone) -> None:
+    phone.locator(".lane-chips").get_by_role("button", name="Rework, 6").click()
+    expect(phone.locator("#title")).to_have_text("Rework (6)")
+
+
+def requests(gateway, step: str) -> list[dict[str, Any]]:
+    return [
+        record
+        for record in gateway.outbox()
+        if record["kind"] in ("action_request", "control_request")
+        and record[record["kind"]]["params"]["step"] == step
+    ]
+
+
+def summary(gateway, action: str, title: str) -> dict[str, Any]:
+    return {
+        "expires_at": gateway.clock.stamp(minutes=30),
+        "action": action,
+        "revision": REVISION,
+        "title": title,
+        "lines": [f"{title} on this image"],
+        "job_count": 1,
+        "queue_position": "last",
+        "warnings": [],
+    }
+
+
+def test_review_home_counts_the_lanes_and_a_lane_lists_waiting_started_and_finished(
+    phone, gateway
+) -> None:
+    start(phone, gateway)
+    home = phone.locator(".lanes-home")
+    expect(home.get_by_role("button", name="Rework, 6")).to_be_visible()
+    expect(home.get_by_role("button", name="Rate, 1")).to_be_visible()
+    expect(home.get_by_role("button", name="Later, 0")).to_be_visible()
+    expect(home.get_by_text("Finished")).to_have_count(0)  # the system lane is not a chip
+
+    open_rework(phone)
+    expect(rows(phone, "Waiting")).to_have_count(3)
+    expect(rows(phone, "Waiting").first).to_contain_text("Hands · Fix hands")
+    expect(rows(phone, "Waiting").nth(2)).to_contain_text("Anatomy · on the desk")
+    expect(rows(phone, "Waiting").nth(2).get_by_role("button")).to_have_count(
+        0
+    )  # no phone fix on the desk
+    expect(rows(phone, "Started")).to_have_count(1)
+    finished = phone.locator("details.lane-group")
+    expect(finished.locator("summary")).to_have_text("Finished this week (1)")
+    expect(finished.locator(".lane-item")).to_be_hidden()  # folded
+    expect(phone.get_by_text("2 more on the desk only.")).to_be_visible()
+
+    phone.locator("#back").click()
+    expect(phone.locator("#title")).to_have_text("Lanes")
+    expect(phone.locator(".lane-row[data-lane=rework]")).to_contain_text(
+        "5 waiting · 1 started · 1 finished this week · 2 on the desk only"
+    )
+
+
+def test_a_move_is_a_keep_into_the_new_lane_and_undo_takes_it_back(phone, gateway) -> None:
+    refs = start(phone, gateway)
+    open_rework(phone)
+    rows(phone, "Waiting").first.click()
+    expect(phone.locator(".lane-view [role=status]")).to_have_text("Rework · Fix hands · waiting")
+    phone.get_by_role("button", name="Move to…").click()
+    phone.locator(".sheet").get_by_role("button", name="Later", exact=True).click()
+    expect(phone.locator(".sheet")).to_contain_text("→ Later")
+    phone.locator(".sheet").get_by_role("button", name="Move", exact=True).click()
+
+    expect(phone.locator("#title")).to_have_text("Rework (5)")
+    expect(rows(phone, "Waiting")).to_have_count(2)
+    expect(phone.locator(".lane-unsent")).to_have_text("1 move not yet sent")
+    phone.get_by_role("button", name="Undo").click()
+    expect(phone.locator("#title")).to_have_text("Rework (6)")
+    expect(rows(phone, "Waiting")).to_have_count(3)
+    phone.wait_for_timeout(300)
+    assert decisions(gateway.outbox()) == [], "Undo took it back before anything was sent"
+
+    rows(phone, "Waiting").first.click()
+    phone.get_by_role("button", name="Move to…").click()
+    phone.locator(".sheet").get_by_role("button", name="Later", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Move", exact=True).click()
+    release_held(phone)
+    decision = sent(gateway)[refs["n0"]["library_id"]]["decision"]
+    assert decision["verdict"] == "keep" and decision["lane"] == {"id": "inbox"}
+    assert decision["reasons"] == ["hands"], "the move keeps why it was rescued"
+    # Sent, but the PC has not published its new lanes: the phone still shows where it went.
+    phone.goto("/#/lanes/inbox")
+    expect(phone.locator("#title")).to_have_text("Later (1)")
+    expect(phone.locator(".lane-unsent")).to_have_text("1 move waiting for the PC")
+
+
+def test_mark_done_sends_a_keep_into_the_done_lane(phone, gateway) -> None:
+    refs = start(phone, gateway)
+    open_rework(phone)
+    rows(phone, "Waiting").nth(1).click()
+    phone.get_by_role("button", name="Mark done").click()
+    expect(phone.locator("#title")).to_have_text("Rework (5)")
+    release_held(phone)
+    decision = sent(gateway)[refs["n1"]["library_id"]]["decision"]
+    assert decision["lane"] == {"id": "done"} and decision["verdict"] == "keep"
+
+
+def test_fix_opens_the_action_sheet_and_the_item_row_marks_the_lanes_action(phone, gateway) -> None:
+    refs = start(phone, gateway)
+    open_rework(phone)
+    rows(phone, "Waiting").first.get_by_role("button", name="Fix ▸").click()
+    (prepared,) = wait_for(lambda: requests(gateway, "prepare"), what="the prepare request")
+    assert prepared["action_request"]["action"] == "fix_hands"
+    assert prepared["target"] == refs["n0"]
+    phone.locator("#sheet").click(position={"x": 5, "y": 5})  # a tap outside the sheet closes it
+
+    rows(phone, "Waiting").nth(1).click()
+    expect(
+        phone.locator(".fixes").get_by_role("button", name="Fix face", exact=True)
+    ).to_have_class("suggested")
+    expect(phone.locator(".fixes .suggested")).to_have_count(1)
+
+
+def test_fix_all_shows_one_summary_sends_every_confirm_and_names_a_changed_summary(
+    phone, gateway
+) -> None:
+    refs = start(phone, gateway)
+    open_rework(phone)
+    phone.get_by_role("button", name="Fix all 2 ▸").click()
+    prepares = wait_for(
+        lambda: len(requests(gateway, "prepare")) == 2 and requests(gateway, "prepare"),
+        what="2 prepares",
+    )
+    by_item = {record["target"]["library_id"]: record for record in prepares}
+    assert {record["action_request"]["action"] for record in prepares} == {"fix_hands", "fix_face"}
+    for record in prepares:
+        action = record["action_request"]["action"]
+        gateway.acknowledge(
+            record["record_id"], receipt={"action_summary": summary(gateway, action, action)}
+        )
+
+    sheet = phone.locator(".sheet")
+    expect(sheet.locator(".lane-combined")).to_have_text(
+        "2 jobs · Fix hands 1, Fix face 1 · runs after queued work"
+    )
+    expect(sheet.locator("h2")).to_have_count(1)  # one summary, not two
+    sheet.get_by_role("button", name="Queue 2").click()
+
+    confirms = wait_for(
+        lambda: len(requests(gateway, "confirm")) == 2 and requests(gateway, "confirm"),
+        what="2 confirms",
+    )
+    for record in confirms:
+        params = record["action_request"]["params"]
+        assert params["prepared_record"] == by_item[record["target"]["library_id"]]["record_id"]
+        assert params["summary_revision"] == REVISION
+    changed = next(r for r in confirms if r["target"]["library_id"] == refs["n1"]["library_id"])
+    queued = next(r for r in confirms if r is not changed)
+    gateway.acknowledge(
+        queued["record_id"],
+        receipt={
+            "job_ids": ["a" * 32],
+            "action_summary": summary(gateway, "fix_hands", "Fix hands"),
+        },
+    )
+    gateway.acknowledge(
+        changed["record_id"],
+        outcome="refused",
+        reason_code="summary_changed",
+        receipt={
+            "action_summary": {**summary(gateway, "fix_face", "Fix face"), "revision": "ef" * 32}
+        },
+    )
+    expect(sheet.get_by_role("heading", name="Fix all: 1 queued")).to_be_visible()
+    expect(
+        sheet.get_by_text("The PC's summary changed for 1 item, so it was not queued:")
+    ).to_be_visible()
+    named = sheet.locator(".lane-item", has=phone.get_by_role("button", name="Check ▸"))
+    expect(named).to_contain_text("Fix face")
+    named.get_by_role("button", name="Check ▸").click()
+    wait_for(lambda: len(requests(gateway, "prepare")) == 1, what="the item asked again on its own")
+
+
+def test_rate_these_registers_one_sitting_through_lane_op(phone, gateway) -> None:
+    refs = start(phone, gateway)
+    phone.locator(".lane-chips").get_by_role("button", name="Rate, 1").click()
+    phone.get_by_role("button", name="Rate these 1").click()
+    (prepared,) = wait_for(lambda: requests(gateway, "prepare"), what="the lane_op prepare")
+    assert prepared["control_request"]["control"] == "lane_op"
+    assert prepared["control_request"]["target"] == {"lane": "rate", "items": [refs["n5"]]}
+    assert prepared["control_request"]["params"] == {"step": "prepare", "op": "rate_sitting"}
+    gateway.acknowledge(
+        prepared["record_id"],
+        receipt={
+            "action_summary": {
+                **summary(gateway, "lane_op", "Rate 1 picture"),
+                "queue_position": "none",
+            }
+        },
+    )
+    phone.get_by_role("button", name="Make the sitting").click()
+    (confirmed,) = wait_for(lambda: requests(gateway, "confirm"), what="the lane_op confirm")
+    assert confirmed["control_request"]["params"]["prepared_record"] == prepared["record_id"]
+
+
+def test_moves_made_offline_are_shown_as_not_yet_sent_and_sent_once_back(phone, gateway) -> None:
+    refs = start(phone, gateway)
+    open_rework(phone)
+    gateway.stop()
+    rows(phone, "Waiting").nth(1).click()
+    phone.get_by_role("button", name="Move to…").click()
+    phone.locator(".sheet").get_by_role("button", name="Later", exact=True).click()
+    phone.locator(".sheet").get_by_role("button", name="Move", exact=True).click()
+    release_held(phone)
+    phone.locator("#back").click()
+    expect(phone.locator(".lane-unsent")).to_have_text("1 move not yet sent")
+    expect(phone.locator(".lane-row[data-lane=inbox] .chip")).to_have_text("1")
+    gateway.start()
+    phone.evaluate("window.dispatchEvent(new Event('online'))")
+    assert sent(gateway)[refs["n1"]["library_id"]]["decision"]["lane"] == {"id": "inbox"}
+
+
+def test_the_lane_item_keeps_the_picture_as_large_as_review_on_a_small_phone(
+    phone, gateway
+) -> None:
+    """Owner, 2026-11-28: the picture must not get smaller or crowded. At 375 x 812 a lane item's picture has at least
+    the room the review screen gives the same item; its choices are one row, clear of Undo; Review home's lanes are
+    one short line."""
+
+    start(phone, gateway)
+    phone.set_viewport_size({"width": 375, "height": 812})
+    home = phone.locator(".lanes-home").bounding_box()
+    assert home["height"] <= 48, "the Lanes row is one short line"
+    chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
+    assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
+
+    phone.goto(f"/#/triage/{RUN}/{lib('n0')}")
+    ready(phone)
+    review = phone.locator(".stage img").first.bounding_box()
+    swipe(phone, -220, 0)  # a decision held for Undo while the lane item is open
+    phone.goto(f"/#/lanes/rework/{lib('n1')}")
+    expect(phone.locator(".lane-view")).to_be_visible()
+    picture = wait_for(
+        lambda: (box := phone.locator(".lane-view .stage img").bounding_box())
+        and box["height"] > 0
+        and box,
+        what="the picture",
+        page=phone,
+    )
+    assert picture["height"] >= review["height"] - 2 and picture["width"] >= review["width"] - 2, (
+        review,
+        picture,
+    )
+    choices = [b.bounding_box() for b in phone.locator(".lane-actions button").all()]
+    assert len({round(box["y"]) for box in choices}) == 1, "one row of choices"
+    stage = phone.locator(".lane-view .stage").bounding_box()
+    assert all(box["y"] >= stage["y"] + stage["height"] - 1 for box in choices), (
+        "under the picture, never over it"
+    )
+    undo = phone.locator("#undo")
+    expect(undo).to_be_visible()
+    box = undo.bounding_box()
+    assert all(box["y"] >= choice["y"] + choice["height"] for choice in choices), (
+        "Undo stays in its strip below"
+    )
+    assert box["y"] + box["height"] <= 812, "on screen"

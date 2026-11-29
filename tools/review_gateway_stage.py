@@ -7,8 +7,8 @@
 It talks to staging only: ``--target production`` is refused, and so are staging settings that share production's
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
-placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES) and a PC status. Nothing
-comes from the PC's library.
+placeholder that does not play, a rating set, a choice catalog, the review lists and lanes with items in them
+(REVIEW-LANES) and a PC status. Nothing comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
 which does nothing unless that container's gateway is labelled as an environment other than production.
@@ -39,7 +39,7 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
-from src.review import review_lists
+from src.review import review_lanes, review_lists
 from tools import review_gateway_targets as targets
 
 EXIT_OK = 0
@@ -60,6 +60,19 @@ _PACK_RUN = "20260101_100000_stage_pack"
 _BATCH = {"batch_id": "5a9e0000-0000-4000-8000-000000000001", "name": "Staging batch"}
 #: REVIEW-LANES: one PC album for the Gallery picker (LANES-G checks 2 and 3).
 _ALBUM = "Staging album"
+#: REVIEW-LANES LANES-D: the lanes the fixture lane items are in, as (lane, action, reasons, state), one per item.
+_LANE_RUN = "20260101_140000_stage_lanes"
+_LANE_ITEMS = (
+    ("rework", "fix_hands", ("hands",), review_lanes.WAITING),
+    ("rework", "fix_face", ("face", "eyes"), review_lanes.WAITING),
+    ("rework", "desk", ("objects",), review_lanes.WAITING),
+    ("rework", "fix_hands", ("hands",), review_lanes.STARTED),
+    ("rework", "fix_face", ("face",), review_lanes.DONE),
+    ("clip", "", (), review_lanes.WAITING),
+    ("rate", "", (), review_lanes.WAITING),
+    ("rate", "", (), review_lanes.WAITING),
+    ("inbox", "", (), review_lanes.WAITING),
+)
 
 
 def png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
@@ -200,6 +213,75 @@ def fixture_items(features: frozenset[str]) -> list[tuple[dict[str, Any], dict[s
     return items
 
 
+def lane_fixture_items() -> list[tuple[dict[str, Any], dict[str, bytes]]]:
+    """REVIEW-LANES LANES-D: one image for each lane fixture item, in a run of their own."""
+
+    return [
+        image_item(f"stage-lane-{number:02d}", run_id=_LANE_RUN, source="pipeline", colour=number)
+        for number in range(1, len(_LANE_ITEMS) + 1)
+    ]
+
+
+def lanes_sections(
+    refs: Sequence[Mapping[str, str]], now: datetime
+) -> list[tuple[str, dict[str, Any]]]:
+    """REVIEW-LANES LANES-D: the ``lanes`` section a PC would publish with the fixture items in lanes (Rework with
+    waiting, started and finished items and one on the desk only, Make clip, Rate and Later), built by the PC's own
+    ``lane_documents``, so the phone's Lanes view has something to show on staging."""
+
+    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    states: dict[str, str] = {}
+    published: dict[str, tuple[str, str]] = {}
+    entries = []
+    away = {
+        "library_id": "stage-lane-desk",
+        "sha256": "0" * 64,
+    }  # a desktop-only item: counted, not listed
+    for number, (ref, (lane, action, reasons, state)) in enumerate(
+        zip(
+            [*refs, away],
+            [*_LANE_ITEMS, ("rework", "desk", ("background",), review_lanes.WAITING)],
+            strict=True,
+        ),
+        1,
+    ):
+        digest = f"{number:064x}"
+        entries.append(
+            review_lanes.LaneEntry(
+                digest=digest,
+                library_id=ref["library_id"],
+                media=review_lists.IMAGE,
+                lane=lane,
+                action=action,
+                album=None,
+                since=stamp,
+                evidence_id=f"stage-evidence-{number}",
+                source="phone",
+                record_id="",
+                reasons=reasons,
+                image_path="",
+            )
+        )
+        states[digest] = state
+        if ref is not away:
+            published[digest] = (ref["library_id"], ref["sha256"])
+    lists = review_lists.default_lists()
+    documents = review_lanes.lane_documents(
+        entries,
+        lane_ids=[lane.id for lane in lists.lanes if not lane.retired],
+        state_of=lambda entry: (
+            states[entry.digest],
+            stamp if states[entry.digest] == review_lanes.DONE else "",
+        ),
+        published_of=lambda entry: published.get(entry.digest),
+        now=now,
+        budget=60 * 1024,
+    )
+    return [
+        (name, envelope(Section(name, body, truncated), now)) for name, body, truncated in documents
+    ]
+
+
 def publish(client: GatewayClient, manifest: Mapping[str, Any], blobs: Mapping[str, bytes]) -> str:
     state, missing = client.post_manifest(manifest)
     for digest in sorted(missing):
@@ -324,6 +406,15 @@ def seed(client: GatewayClient) -> int:
     lanes = {"catalog_sections", "review_lanes"} <= features
     if lanes and client.send_catalog_section("review_lists", review_lists_section()):
         print("published the review lists")
+    if lanes:
+        lane_items = lane_fixture_items()
+        for manifest, blobs in lane_items:
+            publish(client, manifest, blobs)
+        sections = lanes_sections(
+            [manifest["item"] for manifest, _blobs in lane_items], datetime.now(UTC)
+        )
+        if all(client.send_catalog_section(name, payload) for name, payload in sections):
+            print(f"published {len(lane_items)} lane items and the lanes")
     status = protocol.pc_status(
         head_sha="1" * 40,
         origin_main_sha="1" * 40,
