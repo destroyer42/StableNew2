@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
 
@@ -64,6 +64,133 @@ class ZImageProfile:
 
 
 ZIMAGE_PROFILE_V1 = ZImageProfile()
+#: v2 (2026-11-29): v1's bundle and txt2img envelope, plus one ADetailer stage after txt2img under the sampling lock.
+#: v1 stays exactly as published, so persisted work keeps what it froze.
+ZIMAGE_PROFILE_V2 = replace(ZIMAGE_PROFILE_V1, version=2, modes=("txt2img", "adetailer"))
+
+
+def latest_zimage_profile() -> ZImageProfile:
+    """The version fresh work freezes."""
+
+    return ZIMAGE_PROFILE_V2
+
+
+def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
+    """The published version a persisted ``{"id", "version"}`` reference names, exactly; otherwise ``None``."""
+
+    for profile in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2):
+        if reference == profile.reference() and type(reference.get("version")) is int:
+            return profile
+    return None
+
+
+def zimage_chain_allowed(profile: ZImageProfile, stages: Any) -> bool:
+    """txt2img alone, or (v2) txt2img followed by ADetailer. ADetailer alone is not a qualified mode."""
+
+    chain = tuple(stages)
+    return chain == ("txt2img",) or (chain == ("txt2img", "adetailer") and "adetailer" in profile.modes)
+
+
+@dataclass(frozen=True, slots=True)
+class SamplingLock:
+    """Sampling values a model family fixes for every fresh compile (owner rule, 2026-11-29).
+
+    Pipeline, pack, preset, recipe and phone settings never override them; a conflicting value is replaced, recorded and
+    never an error. Prompt, seed, size, ADetailer on/off, upscale choices and denoise are not part of it. Stored jobs
+    replay as recorded. ``src/pipeline/sampling_lock.py`` applies it; the model policy shows the fields as fixed.
+    """
+
+    lock_id: str
+    version: int
+    label: str
+    #: Substrings of the checkpoint name with every separator removed (``zImageTurbo_turbo`` -> ``zimageturboturbo``).
+    name_markers: tuple[str, ...]
+    sampler: str
+    scheduler: str
+    steps: int
+    cfg_scale: float
+    reason: str
+    sources: tuple[str, ...]
+
+    @property
+    def note(self) -> str:
+        return f"locked by the {self.label}"
+
+    @property
+    def values(self) -> dict[str, Any]:
+        """The locked record values, by their canonical setting names."""
+
+        return {"sampler_name": self.sampler, "scheduler": self.scheduler, "steps": self.steps,
+                "cfg_scale": self.cfg_scale}
+
+    def reference(self) -> dict[str, Any]:
+        return {"id": self.lock_id, "version": self.version}
+
+    def matches(self, name: str | None) -> bool:
+        key = re.sub(r"[^a-z0-9]", "", _model_key(str(name or "")))
+        return any(marker in key for marker in self.name_markers)
+
+
+ZIMAGE_TURBO_LOCK = SamplingLock(
+    lock_id="z_image_turbo_sampling",
+    version=1,
+    label="Z-Image Turbo profile",
+    name_markers=("zimageturbo",),
+    sampler=ZIMAGE_PROFILE_V1.sampler,
+    scheduler=ZIMAGE_PROFILE_V1.scheduler,
+    steps=ZIMAGE_PROFILE_V1.steps,
+    cfg_scale=ZIMAGE_PROFILE_V1.cfg_scale,
+    reason=(
+        f"Z-Image Turbo is distilled for CFG {ZIMAGE_PROFILE_V1.cfg_scale:g}, {ZIMAGE_PROFILE_V1.steps} steps, "
+        f"{ZIMAGE_PROFILE_V1.sampler}, {ZIMAGE_PROFILE_V1.scheduler}; higher CFG adds artifacts and a negative prompt "
+        "is ignored, so it is not sent."
+    ),
+    sources=(
+        "Hugging Face model card Tongyi-MAI/Z-Image-Turbo (https://huggingface.co/Tongyi-MAI/Z-Image-Turbo)",
+        "Civitai Z-Image recipe",
+        "WaveSpeed CFG guide for Z-Image Turbo",
+    ),
+)
+
+
+def turbo_lock_for(model_name: str | None) -> SamplingLock | None:
+    """The sampling lock of the checkpoint ``model_name``, or ``None`` for every other model."""
+
+    return ZIMAGE_TURBO_LOCK if ZIMAGE_TURBO_LOCK.matches(model_name) else None
+
+
+def turbo_lock_selected(config: Mapping[str, Any]) -> SamplingLock | None:
+    """The sampling lock of the checkpoint a configuration selects, if any (the keys :func:`zimage_selected` reads)."""
+
+    for section in _sections(config):
+        for key in ("model", "model_name", "base_model", "sd_model_checkpoint"):
+            lock = turbo_lock_for(str(section.get(key) or ""))
+            if lock is not None:
+                return lock
+    return None
+
+
+def override_locked_values(config: dict[str, Any], lock: SamplingLock) -> dict[str, Any]:
+    """Replace the locked values a compiling configuration carries (in place), before any validator reads it.
+
+    Only keys that are present are rewritten (``sampler`` is the historical alias of ``sampler_name``); a negative prompt,
+    the global negative included, is cleared. Record-level application and its evidence belong to
+    ``src/pipeline/sampling_lock.py``.
+    """
+
+    fixed = {**lock.values, "sampler": lock.sampler, "negative_prompt": "", "global_negative_prompt": ""}
+    for section in (config, config.get("txt2img")):
+        if not isinstance(section, dict):
+            continue
+        for key, value in fixed.items():
+            if section.get(key) is not None:
+                section[key] = value
+    pipeline = config.get("pipeline")
+    if isinstance(pipeline, dict) and pipeline.get("apply_global_negative_txt2img"):
+        config["pipeline"] = {**pipeline, "apply_global_negative_txt2img": False}
+    return config
+
+
 #: The one fixed CLIP-skip value of v1; used by both the validator and the shared-baseline projection.
 FIXED_CLIP_SKIP = 1
 
@@ -93,9 +220,16 @@ def zimage_selected(config: Mapping[str, Any]) -> bool:
                for key in ("model", "model_name", "base_model", "sd_model_checkpoint"))
 
 
-def validate_zimage_config(config: Mapping[str, Any], *, prompt: str = "", negative: str = "") -> None:
-    """Reject every represented conflict before projection/adaptation; missing values get v1 defaults."""
+def validate_zimage_config(
+    config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False
+) -> None:
+    """Reject every represented conflict before projection/adaptation; missing values get v1 defaults.
+
+    ``adetailer`` admits the v2 ADetailer stage after txt2img (its own settings: ``validate_zimage_adetailer``).
+    """
     p = ZIMAGE_PROFILE_V1
+    allowed_stage = {"adetailer_enabled", "adetailer"} if adetailer else set()
+    chains = {("txt2img",), ("txt2img", "adetailer")} if adetailer else {("txt2img",)}
     problems: list[str] = []
     fixed = {
         "sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler,
@@ -138,16 +272,16 @@ def validate_zimage_config(config: Mapping[str, Any], *, prompt: str = "", negat
         for key in ("enable_hr", "use_refiner", "refiner_enabled", "adetailer_enabled", "upscale_enabled",
                     "img2img_enabled", "restore_faces", "tiling", "styles", "alwayson_scripts",
                     "lora_strengths", "positive_embeddings", "negative_embeddings", "adaptive_refinement"):
-            if section.get(key):
+            if section.get(key) and key not in allowed_stage:
                 problems.append(f"{key} is unsupported")
         if section.get("hypernetworks") or section.get("override_settings") or section.get("aesthetic_enabled"):
             problems.append("hypernetwork/override/aesthetic modifiers are unsupported")
-        if section.get("stages") and tuple(section["stages"]) != ("txt2img",):
-            problems.append("only the txt2img stage is supported")
+        if section.get("stages") and tuple(section["stages"]) not in chains:
+            problems.append("only txt2img, optionally followed by ADetailer, is supported")
         for key in ("prompt_optimizer", "hires_fix", "refiner", "adetailer", "upscale", "img2img",
                     "aesthetic", "style_lora", "animatediff", "video_workflow"):
             value = section.get(key)
-            if isinstance(value, Mapping) and value.get("enabled"):
+            if isinstance(value, Mapping) and value.get("enabled") and key not in allowed_stage:
                 problems.append(f"{key} is unsupported")
         for key, value in section.items():
             if "controlnet" in str(key).lower() and value:
@@ -163,11 +297,43 @@ def validate_zimage_config(config: Mapping[str, Any], *, prompt: str = "", negat
         raise ZImageProfileError(f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems)))
 
 
+def validate_zimage_adetailer(stage: Mapping[str, Any]) -> None:
+    """The v2 ADetailer stage: this checkpoint, the locked recipe, no adapter tokens and no ControlNet.
+
+    Denoise, detection, mask and prompt wording are the owner's.
+    """
+    p = ZIMAGE_PROFILE_V1
+    problems: list[str] = []
+    selection = stage.get("adetailer_checkpoint_selection")
+    chosen = selection.get("checkpoint") if isinstance(selection, Mapping) else None
+    for name in (chosen, stage.get("model"), stage.get("adetailer_checkpoint_model"), stage.get("sd_model_checkpoint")):
+        if str(name or "").strip() not in {"", "None", "Inherit Base Generation"} and not is_zimage_transformer_name(
+            str(name)
+        ):
+            problems.append(f"ADetailer must use the job's checkpoint, not {name}")
+    fixed = {"sampler_name": p.sampler, "scheduler": p.scheduler, "steps": p.steps, "cfg_scale": p.cfg_scale}
+    for prefix in ("adetailer", "adetailer_hands"):
+        fixed.update({f"{prefix}_sampler": p.sampler, f"{prefix}_scheduler": p.scheduler,
+                      f"{prefix}_steps": p.steps, f"{prefix}_cfg": p.cfg_scale})
+    for key, expected in fixed.items():
+        value = stage.get(key)
+        if value is not None and value != expected:
+            problems.append(f"{key} {value!r} conflicts with fixed {expected!r}")
+    for key, value in stage.items():
+        if "controlnet" in str(key).lower() and str(value or "").strip().lower() not in {"", "none", "false"}:
+            if str(key).lower().endswith("model"):
+                problems.append("ControlNet is unsupported")
+        if "prompt" in str(key).lower() and re.search(r"<(lora|lyco|hypernet):|embedding:", str(value or ""), re.I):
+            problems.append("ADetailer prompts cannot carry adapter or embedding tokens")
+    if problems:
+        raise ZImageProfileError(f"{p.display_name} cannot run this ADetailer stage: " + "; ".join(dict.fromkeys(problems)))
+
+
 def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     if not zimage_selected(config):
         return config
-    validate_zimage_config(config)
-    p = ZIMAGE_PROFILE_V1
+    validate_zimage_config(config, adetailer=True)
+    p = latest_zimage_profile()
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
         resolve_image_backend_id,
@@ -176,8 +342,8 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     options = normalize_image_backend_options(config.get("backend_options"), model_name=p.transformer.filename)
     from src.image_backends.exact_model_profile import resolve_model_profile
 
-    if resolve_image_backend_id(options) != p.backend_id or resolve_model_profile(options) is not p:
-        raise ZImageProfileError("Z-Image requires Forge and its exact v1 profile; no backend switch or profile upgrade")
+    if resolve_image_backend_id(options) != p.backend_id or not isinstance(resolve_model_profile(options), ZImageProfile):
+        raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
     config["backend_options"] = options
     stage = config.setdefault("txt2img", {})
     defaults = {"model": p.transformer.filename, "sampler": p.sampler, "sampler_name": p.sampler,
@@ -265,21 +431,25 @@ def project_shared_baseline(
 
 
 def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
-    """Pure compiler/admission check; persisted/replayed work must already carry v1 values."""
+    """Pure compiler/admission check; persisted/replayed work must already carry the profile's values."""
     from src.image_backends.image_backend_types import resolve_image_backend_id
 
-    p = ZIMAGE_PROFILE_V1
+    p = ZIMAGE_PROFILE_V1  # the values v1 and v2 share
     options = njr.backend_options
     reference = (options.get("image") or {}).get("model_profile")
     if not is_zimage_transformer_name(njr.base_model) and not (isinstance(reference, Mapping) and reference.get("id") == p.profile_id):
         return
     stages = stage_names if stage_names is not None else [s.stage_type for s in njr.stage_chain if s.enabled]
-    if reference != p.reference() or resolve_image_backend_id(options) != p.backend_id or stages != ["txt2img"]:
-        raise ZImageProfileError("Z-Image requires its frozen v1 Forge txt2img profile")
-    validate_zimage_config(njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt)
+    profile = zimage_profile_for_reference(reference)
+    if profile is None or resolve_image_backend_id(options) != p.backend_id or not zimage_chain_allowed(profile, stages):
+        raise ZImageProfileError(
+            "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2; no other stage)"
+        )
+    detailed = "adetailer" in stages
+    validate_zimage_config(njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed)
     from src.image_backends.exact_model_profile import validate_profile_intent
 
-    validate_profile_intent(p, backend_id=resolve_image_backend_id(options), stage_names=stages,
+    validate_profile_intent(profile, backend_id=resolve_image_backend_id(options), stage_names=stages,
                            model_name=njr.base_model, sampler=njr.sampler_name, scheduler=njr.scheduler,
                            steps=njr.steps, cfg_scale=njr.cfg_scale, width=njr.width, height=njr.height,
                            negative_prompt=njr.negative_prompt)
@@ -289,7 +459,9 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     if not str(njr.positive_prompt or "").strip() or njr.input_image_paths or njr.lora_tags or njr.positive_embeddings or njr.negative_embeddings:
         raise ZImageProfileError("Z-Image requires a positive natural-language prompt and no input images/LoRA/embeddings")
     for stage in njr.stage_chain:
-        if stage.enabled:
+        if stage.enabled and stage.stage_type == "adetailer":
+            validate_zimage_adetailer(dict(stage.extra or {}))
+        elif stage.enabled:
             validate_zimage_config(stage.extra or {})
             validate_zimage_config({k: getattr(stage, k, None) for k in
                                    ("model", "sampler_name", "scheduler", "steps", "cfg_scale")})

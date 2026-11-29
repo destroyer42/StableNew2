@@ -1,0 +1,18 @@
+/* PHONE-CONTROL P5: recipes under a settings form and More › Recipes. Cards and toolbars are core/core.css's. */
+.recipes-tool { flex: 1 1 100%; }
+.recipe-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.recipe-tools button { flex: 1 1 8rem; min-height: 2.6rem; }
+.recipe-picks { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0; }
+.recipe-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 0.1rem; }
+.recipe-name { font-weight: 600; overflow-wrap: anywhere; }
+.recipe-values { font-size: 0.8rem; overflow-wrap: anywhere; }
+.recipe-save { margin: 0.5rem 0; padding: 0.5rem 0.6rem; border-left: 3px solid var(--accent); background: var(--bg); }
+.recipe-save input { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.recipe-for { font-weight: 600; overflow-wrap: anywhere; }
+.recipe-note:empty { display: none; }
+.recipe-heading { margin: 0.9rem 0 0.5rem; font-size: 1rem; }
+.run.recipe-row { display: block; width: 100%; text-align: left; }
+.run.recipe-row p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+.recipe-value { margin: 0.25rem 0; overflow-wrap: anywhere; }
+.recipe-ask { margin-top: 0.6rem; }
+.recipe-ask input { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }

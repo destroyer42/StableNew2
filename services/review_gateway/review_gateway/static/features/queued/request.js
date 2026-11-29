@@ -39,6 +39,7 @@ function paramsFor(action, extra) {
     ...(extra.choice ? { choice: extra.choice } : {}),
     ...(extra.text ? { text: extra.text } : {}),
     ...(extra.settings && Object.keys(extra.settings).length ? { settings: extra.settings } : {}),
+    ...(extra.recipe ? { recipe: extra.recipe } : {}), // PHONE-CONTROL P5: the recipe the form was filled from
     ...(action === "more_like_this" ? { count: 4 } : {}),
   };
 }
@@ -133,7 +134,7 @@ function sheetFor(item, action, extra = {}, note = "") {
     queue.disabled = true;
     const settings = adjust ? adjust.read() : {};
     if (adjust) remember(action, settings);
-    add(item, action, { choice, text, settings });
+    add(item, action, { choice, text, settings, recipe: adjust ? adjust.recipe() : null });
   });
   const asOf = known.models_as_of
     ? ` · list as of ${new Date(known.models_as_of).toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" })}`

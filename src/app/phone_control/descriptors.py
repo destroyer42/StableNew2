@@ -12,7 +12,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from typing import Any
 
-KINDS = ("number", "integer", "choice", "seed", "text", "toggle", "attest")
+#: ``fixed`` is shown read-only and never sent; ``default`` is the value and ``help`` why.
+KINDS = ("number", "integer", "choice", "seed", "text", "toggle", "attest", "fixed")
 #: The schema's transport bounds (design 5.1), not quotas.
 MAX_SETS = 40
 MAX_SETTINGS = 40

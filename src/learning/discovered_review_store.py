@@ -367,8 +367,8 @@ class DiscoveredReviewStore:
         Results are sorted by ``created_at`` ascending (oldest first).
 
         Each ``items.json`` is parsed once, and a stored path that is still a file is confirmed with one stat. Only
-        a path that no longer exists takes the (slow) output-route repair. This runs on the Tk thread, so its
-        cost is per item, not per group.
+        a path that no longer exists takes the (slow) output-route repair. The cost is per item, not per group:
+        callers on the Tk thread must run it on a worker.
         """
         handles: list[DiscoveredReviewHandle] = []
         for group_dir in sorted(self._groups_root.iterdir()):

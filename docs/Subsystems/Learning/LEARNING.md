@@ -41,6 +41,7 @@ Compile first, then admit once: `ExperimentAdmissionService.compile_all` builds 
 | Model Comparison | `model_comparison.py` (`build_comparison_snapshot`, `verify_arms_admissible`, `frozen_arm`, `materialize_njr`, `rating_classification`, `runtime_prompt_readback`, `RECORD_KIND`); `model_evidence_readiness.py` (`prepare_comparison_evidence`: refresh checkpoint evidence through `AssetRegistry`) |
 | Prompt x Model Matrix | `prompt_model_matrix.py` (`learning_prompt_model_matrix/1`: bounds, `build_matrix_snapshot`, `frozen_cell`, `materialize_njr`, aesthetic/excluded-conditioning refusals, per-cell readback, descriptive `conclusion`, `RECORD_KIND`); `prompt_model_matrix_results.py` (`build_matrix_model`, the existing `GridModel`); `learning_controller_services/prompt_model_matrix.py` (plan/variant coordination); `src/gui/views/prompt_model_matrix_design_frame.py`; arm sealing and envelope preparation are the shared helpers in `model_comparison.py` (`prepare_arm_envelope`, `build_arm`, `verify_arm`, `arm_njr`) |
 | Two-Axis Grid | `two_axis_grid.py` (`parse_axis`, `plan_cells`, `build_grid_snapshot`, `frozen_cell`, `materialize_njr`, `rating_classification`, limits); `grid_results.py` (`build_grid_model`: exact cell/job/artifact projection, placeholders, visibility); `grid_contact_sheet.py` (`render_contact_sheet`, `export_contact_sheet`, bounded `load_thumbnail`); `learning_njr.py` (`assemble_txt2img_njr`, the one assembly Model Comparison and the grid share) |
+| Phone tests (PHONE-CONTROL P6; no Tk) | `phone_experiment.py` (`picture_recipe`, `checked_values`, `picture_payload`, `prepare_picture_test`, `prepare_proposal_test`, `admit_test`: a test from the phone through the catalog's own compiler and `QualificationBatchService.admit_entry`); `learning_rating.py` (the RG-170 `learning_rating` result adapter: blind phone scores through `record_rating`); section 3.21 |
 | Execution tracking and recovery | `execution_controller.py` (`LearningExecutionController`: sole job-to-variant callback owner, admission integrity, serialized restore/completion); `experiment_reconciliation.py` (exact repository lookup, immutable Learning identity/snapshot checks, evidence and status projections) |
 | Study eligibility (LEARN-NAV-871; pure, no Tk) | `study_eligibility.py` (`eligible_studies`, `EligibleStudies`, `StudyEligibility`, `describe`: each study available or unavailable for the Learning baseline's model with the study's own refusal, plus the testable variables; delegates to each descriptor's `target_check_ref`, adds no rule); section 3.18 |
 | Study catalog and outcome (LEARN-OUTCOME-870) | `study_catalog.py` (one frozen `StudyDescriptor` per study: objective, evidence class, eligibility/target-check/conclusion/exclusion references, objective group and navigation tier, rating record kind, feeds-recommendations flag, plus `OBJECTIVES`; data and references only); `experiment_outcome.py` (`derive_outcome`, `closure_blocker`, `build_closure`, `close_experiment`, `reopen_experiment`: a pure derivation that delegates to each study's own rule, plus the operator's closure); section 3.17 |
@@ -114,6 +115,7 @@ retains its specialized bounded contact-sheet layout; selecting a cell opens its
 | Source | Entry point | Record kind (`metadata.record_kind`) |
 |---|---|---|
 | Designed experiment image | `LearningController.record_rating` (aggregate rating, subscores, context flags, notes; embeds the frozen snapshot, executed config, seed read-back) | `learning_experiment_rating` |
+| Phone test image (PHONE-CONTROL P6) | the RG-170 `learning_rating` adapter calls the same `record_rating` on the saved experiment (Overall only); section 3.21 | `learning_experiment_rating` |
 | Model Comparison image | same method; `rating_classification` picks the kind | `learning_model_comparison_rating` |
 | Two-Axis Grid image | same method; `two_axis_grid.rating_classification` | `learning_grid_rating` |
 | Review tab | `LearningController.save_review_feedback` (digest-bound record via `src/review/review_evidence.py`; the image file is never rewritten) | `review_tab_feedback` |
@@ -765,6 +767,54 @@ included; an id the lists no longer have is shown as it is. A **Clips** view cou
 the engine and workflow of the clip's NJR, with no significance rule. Phone scores from a Rate-lane sitting are ordinary
 review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
 window.
+
+**A clip decision names its job (DATA-HOLES).** Every Keep, Delete, favorite or lane row about a video, phone or
+desktop, records `source_job_id` from `src/review/clip_job.py`: the completed job whose result recorded the file
+(`resolve_published_clip`), else the job the run manifest beside the clip names when the repository has it. Two
+jobs recording the same file, or no evidence, leaves the field out; nothing is guessed. Rows saved before are
+joined once with `python tools/backfill_review_video_jobs.py` (report only) and `--apply`, run from the app's
+checkout: it appends one `review_job_link` row per provable clip, rewrites nothing, skips a file whose bytes
+changed, and a later run adds nothing. The keep-rates join uses a link only when no decision row names a job;
+no other Learning reader counts it. Run `--apply` with the app closed (the evidence file lock is per process).
+
+**Re-work results (DATA-HOLES).** A re-work (desktop Review or a phone fix) is a Review reprocess job naming its
+source picture's bytes. When it finishes (completed, failed or cancelled), `src/review/rework_results.py`, attached
+to the one `JobService` at composition, appends one `review_rework_result` row: the source digest, the decision those
+bytes had when the job was queued (none is recorded as none), the job, and each result image's digest. The report
+counts the re-works and the current Keep or Delete of their results. The backfill command above also records
+earlier re-works of decided pictures. A result row is not a rating and feeds no recommendation. A job that finishes
+while the app is closing may be missed; the backfill command records it.
+
+### 3.21 Learning tests from the phone (PHONE-CONTROL P6)
+
+The phone starts ordinary Learning experiments; it adds no experiment store, compiler, runner, admission or rating
+authority. `src/learning/phone_experiment.py` is Tk-free and uses what the Model Evidence catalog's Queue Selected uses.
+
+- **Test a setting on a picture** is a `controlled_variable` txt2img experiment. Its baseline is the picture's own
+  recorded recipe (checkpoint, VAE, sampler, scheduler, steps, CFG, size, CLIP skip, the picture's own seed, the
+  recorded prompts), authored as `learning_authored` with source `phone_picture`; later stages are left out. One of
+  the four qualification variables (CFG Scale, Steps, Sampler, Scheduler) varies over 2 to 8 values with 1 to 4
+  images per value and the same seeds for every value. A number must be an even sweep (start, end, step), as Learning
+  makes one; one outside Learning's bounds is moved to them. The id is `phone-` plus a digest of the picture and the
+  design, so the same test asked for twice is one experiment.
+- **A proposed test** is one runnable `EvidenceProposalPlanner` proposal for the Learning baseline's checkpoint (the
+  planning context the catalog builds), prepared by `QualificationBatchService.prepare` with the saved draft's prompt
+  context or the open experiment's.
+- **Preview once.** Build Preview stamps its own time into the snapshot, so the first prepare freezes the draft
+  (`compile_qualification_state` with `build=True`) and saves it in the Experiment Library; every later prepare and the
+  confirm compile that frozen draft with `build=False`, as `QualificationBatchService.admit` re-checks a batch.
+- **Admission** is `QualificationBatchService.admit_entry`, the per-experiment step of `admit` (exact ids written
+  ahead, `submit_experiment_jobs`, repository confirmation, no retry), given the jobs with the phone's identities from
+  `admit_phone_records`. The experiment carries a `phone_test` block and the `qualification_batch` marker, so restart
+  reconciliation, completion and the Library treat it as a batch experiment.
+- **Rating.** When every job of a phone test has ended, the PC registers one blind RG-170 sitting over its pictures
+  (`src/app/phone_control/learning.py`). Its adapter, `learning_rating`, writes each Overall score with
+  `LearningController.record_rating` on an isolated controller over the saved session (no execution binding), so the
+  record is a normal `learning_experiment_rating` and counts as controlled evidence by the usual rules. A picture whose
+  bytes changed, or one already rated with another score, refuses the whole submission; nothing is rewritten.
+
+Not offered from the phone: other stages (img2img denoise, ADetailer, upscale), LoRA strength, prompt slots and the
+other study types. Contract and phone screens: `docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20.
 
 ## 4. Data and persistence
 

@@ -73,6 +73,7 @@ async def _run(gateway: Gateway, configs: tuple[uvicorn.Config, ...]) -> int:
     loop = asyncio.get_running_loop()
 
     def stop() -> None:
+        gateway.store.close_waiters()  # PHONE-LATENCY: held reads answer now, so a stop is not held up by them
         for server in servers:
             server.should_exit = True
 

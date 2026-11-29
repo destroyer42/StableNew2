@@ -9,6 +9,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.api.webui_resource_service import CANONICAL_WEBUI_RESOURCE_KEYS, normalize_resource_map
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.utils.config import ConfigManager
 from src.utils.webui_resource_names import normalize_vae_config_value, strip_webui_resource_suffix
 
@@ -113,7 +114,7 @@ class DropdownLoader:
             self._apply_var_if_present(
                 card,
                 "model_var",
-                resources.get("models", []),
+                visible_checkpoints(resources.get("models", [])),
                 resource_key="models",
             )
             self._apply_var_if_present(
@@ -168,7 +169,7 @@ class DropdownLoader:
             panel,
             "_model_combo",
             getattr(panel, "model_var", None),
-            resources.get("models", []),
+            visible_checkpoints(resources.get("models", [])),
             resource_key="models",
         )
         self._apply_combo(

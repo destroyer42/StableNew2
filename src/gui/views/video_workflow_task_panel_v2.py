@@ -1,4 +1,4 @@
-"""Task selector and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360).
+"""The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2).
 
 Presentation only.  The selector asks its owner whether a task may be selected and stays where it was
 when the owner refuses; the summary line shows what was filled in for the operator and offers to change
@@ -15,54 +15,106 @@ from functools import partial
 from tkinter import ttk
 from typing import Any
 
+from src.gui import theme_v2 as theme
 from src.gui.tooltip import attach_tooltip
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.video.workflow_tasks import TASKS
+from src.video.make_modes import MAKE_MODES, mode_for_task
+from src.video.workflow_tasks import TASK_BATCH
 
 SUMMARY_SEPARATOR = " · "
 
 
+MAKE_BAR_STYLE = "MakeBar.Toolbutton"
+
+
+def configure_make_bar_style(style: ttk.Style) -> None:
+    """The segmented look of the Make bar, from the shared theme constants (the task bar's recipe, no new tokens)."""
+
+    style.configure(
+        MAKE_BAR_STYLE,
+        background=theme.BACKGROUND_ELEVATED,
+        foreground=theme.TEXT_PRIMARY,
+        padding=(10, 4),
+        borderwidth=1,
+        relief="flat",
+        focusthickness=2,
+    )
+    style.map(
+        MAKE_BAR_STYLE,
+        background=[("selected", theme.ACCENT_GOLD), ("active", theme.ASWF_MED_GREY)],
+        foreground=[("disabled", theme.TEXT_DISABLED), ("selected", theme.BACKGROUND_DARK)],
+    )
+
+
 class WorkflowTaskSelector(ttk.Frame):
-    """One row of mutually exclusive task choices: "What do you want to make?"."""
+    """The Make bar (VIDEO-UX, VUX-2): one segmented row of the five Make options, with the chosen one's description.
+
+    The options and words come from ``src.video.make_modes`` (the table the phone reads too).  "Several images" is a
+    switch on the Source card, not an option (D2): the saved ``batch`` task is shown as Prompt-only motion, and
+    choosing the option already shown changes nothing."""
 
     def __init__(self, master: tk.Misc, *, on_select: Callable[[str], bool], **kwargs: Any) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
         self._on_select = on_select
-        self._current = TASKS[0].task_id
-        self._descriptions = {task.task_id: task.description for task in TASKS}
+        self._current = MAKE_MODES[0].task_id
+        self._descriptions = {mode.task_id: mode.description for mode in MAKE_MODES}
         self.task_var = tk.StringVar(master=self, value=self._current)
+        self.description_var = tk.StringVar(master=self, value=self._descriptions[self._current])
         self.buttons: dict[str, ttk.Radiobutton] = {}
         self._tooltips: dict[str, Any] = {}
-        ttk.Label(self, text="Make", style="Dark.TLabel").pack(side="left", padx=(0, 8))
-        for task in TASKS:
+        configure_make_bar_style(ttk.Style(self))
+        row = ttk.Frame(self, style="Panel.TFrame")
+        row.grid(row=0, column=0, sticky="w")
+        ttk.Label(row, text="Make", style="Dark.TLabel").pack(side="left", padx=(0, 8))
+        for mode in MAKE_MODES:
             button = ttk.Radiobutton(
-                self,
-                text=task.label,
-                value=task.task_id,
+                row,
+                text=mode.label,
+                value=mode.task_id,
                 variable=self.task_var,
-                style="Dark.TRadiobutton",
-                command=partial(self._on_click, task.task_id),
+                style=MAKE_BAR_STYLE,
+                command=partial(self._on_click, mode.task_id),
             )
-            button.pack(side="left", padx=(0, 12))
-            self.buttons[task.task_id] = button
-            self._tooltips[task.task_id] = attach_tooltip(button, task.description)
+            button.pack(side="left", padx=(0, 2))
+            self.buttons[mode.task_id] = button
+            self._tooltips[mode.task_id] = attach_tooltip(button, mode.description)
+        self.description_label = ttk.Label(
+            self, textvariable=self.description_var, style="Muted.TLabel", justify="left"
+        )
+        self.description_label.grid(row=1, column=0, sticky="w", pady=(4, 0))
+        bind_wraplength(self.description_label)
+
+    @property
+    def current(self) -> str:
+        """The task id the owner is in (``batch`` included), not only the option shown."""
+
+        return self._current
+
+    def _shown(self, task_id: str) -> str:
+        return mode_for_task(task_id).task_id
+
+    def _show(self) -> None:
+        shown = self._shown(self._current)
+        self.task_var.set(shown)
+        self.description_var.set(self._descriptions[shown])
 
     def _on_click(self, task_id: str) -> None:
-        if task_id == self._current:
+        if task_id == self._shown(self._current):
+            self._show()
             return
         if self._on_select(task_id):
             self._current = task_id
-        self.task_var.set(self._current)
+        self._show()
 
     def set_task(self, task_id: str) -> None:
-        """Show ``task_id`` as selected without asking the owner."""
+        """Show ``task_id`` as selected without asking the owner (``batch`` shows as Prompt-only motion)."""
 
-        if task_id in self.buttons:
+        if task_id in self.buttons or task_id == TASK_BATCH:
             self._current = task_id
-            self.task_var.set(task_id)
+            self._show()
 
     def set_availability(self, reasons: Mapping[str, str]) -> None:
-        """Disable each task that has a reason (shown as its tooltip); enable the rest."""
+        """Disable each option that has a reason (shown as its tooltip); enable the rest."""
 
         for task_id, button in self.buttons.items():
             reason = str(reasons.get(task_id) or "")
@@ -168,4 +220,10 @@ class PinTracker:
         self.pinned.clear()
 
 
-__all__ = ["PinTracker", "SuggestedSettingsLine", "WorkflowTaskSelector"]
+__all__ = [
+    "MAKE_BAR_STYLE",
+    "PinTracker",
+    "SuggestedSettingsLine",
+    "WorkflowTaskSelector",
+    "configure_make_bar_style",
+]

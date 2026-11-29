@@ -161,12 +161,13 @@ edit. Four tabs plus **More**, because a 6.6-inch screen fits five targets of 64
 | Tab | Route | Feature | Holds |
 |---|---|---|---|
 | **Review** | `#/` and today's inbox, triage and item routes | inbox, triage, compare, actions (existing) | Today's home and review flow. The item's action row gains **Prompt**, **Video**, **Test a setting**; sheets gain **Adjust**. |
-| **Create** | `#/create`, `#/create/pack/:id`, `#/create/clip`, `#/create/tests` | `create` (new), `clips` (new), `learn` (new) | Run a pack, start a clip from a picked image, suggested and recent Learning tests. |
+| **Lanes** | `#/lanes`, `#/lanes/:id`, `#/lanes/:id/:item` | lanes (REVIEW-LANES) | PHONE-NAV, 2026-11-29: the lanes, with their total on the tab. |
+| **Create** | `#/create`, `#/create/packs`, `#/create/pack/:id`, `#/create/clip`, `#/create/tests` | `create` (new), `clips` (new), `learn` (new) | Cards: Clip lab, Learning tests, Prompt packs (PHONE-NAV: one card that opens the list of packs). |
 | **Queue** | `#/queue`, `#/requests` | `queue` (new), queued (existing) | PC queue snapshot and controls, then the RG-160 waiting list as today. |
-| **Rate** | `#/rate/...` | rating (existing) | To rate, unchanged; Learning and clip sittings appear there. |
-| **More** | `#/more`, `#/recipes`, `#/recipes/:id`, `#/settings`, `#/update` | `recipes` (new), core about, status | Recipes, phone settings, About, Update the PC. |
+| **More** | `#/more`, `#/rate/...`, `#/recipes`, `#/recipes/:id`, `#/settings`, `#/update` | rating (existing), `recipes` (new), core about, status | To rate (PHONE-NAV moved it here from its own tab; Learning and clip sittings appear there), Recipes, phone settings, About, Update the PC. |
 
-The header pill (PHONE-CORE 3.6) stays. The tab bar hides inside full-screen triage and the viewer, as the header
+The header pill (PHONE-CORE 3.6) stays; since PHONE-NAV the PC's state ("PC last seen … · Queue: …") is one small
+line under the title inside it, not a line in the body. The tab bar hides inside full-screen triage and the viewer, as the header
 does today.
 
 ### 4.2 How it fits PHONE-CORE
@@ -578,6 +579,47 @@ S9:
 └──────────────────────────────────┘
 ```
 
+### 8.1 Addendum (2026-11-29): motion prompts to pick from (MOTION-PROMPTS)
+
+The owner asked for motion prompt options to pick from, either AI-suggested or saved by them, on the phone's clip
+sheets (Make a clip, Again with changes, Continue) and beside the desktop Video Workflow tab's Motion field, from one
+shared list. Picking an option only fills the field; nothing is queued.
+
+- **One list, three sources.** `src/video/motion_prompt_ideas.py` (Tk-free) builds it; `src/app/motion_prompts.py`
+  keeps one `MotionPromptSource` per running app, so both surfaces read the same list and cache.
+  - **Saved.** No new store. A saved motion prompt is a P5 clip recipe (`profiles/video/<id>/rNNNN.json`) for
+    `make_video` holding only `values: {motion}`, with `provenance.made_as: motion_prompt`. Every clip recipe that
+    has motion words is listed too, newest first, one per phrase (spacing and case ignored), at most 50. A star saves
+    the current words; words already saved are not saved again. On the phone the star is P5's `recipe_save`
+    (`for: make_video`, `values: {motion}`); on the desktop it is the same shelf's `save`. Before P5 is on `main`,
+    `can_save` is false and the star says why.
+  - **From kept clips.** Read-only: the Learning evidence file (`review_disposition`, `review_tab_feedback` scores
+    and `video_workflow_quality_rating` clip reviews), latest per clip by its bytes. A clip **worked** when rated 4
+    or 5, or kept and not rated; it **missed** when rated 1 or 2, or deleted and not rated; a 3 is tried only. The
+    clip's job is its recorded `source_job_id`, the clip review's `job_id`, or `resolve_published_clip` (by the
+    file, however old the job). Its phrase is the frozen NJR's `video_workflow.motion_intent.motion_phrase`, so
+    clips from before motion intent was recorded, and moved clips, have none. **Ranking rule:** a phrase is listed
+    once at least one clip with it worked; order by clips that worked, then by `(worked + 1) / (tried + 2)`, then by
+    the newest verdict; at most 30. Rebuilt only when the evidence file changes; each clip is resolved once per run.
+  - **Suggested.** A new AI Assist kind `motion_ideas` beside `motion_phrase`: the same inputs (the prompt and one
+    reduced JPEG) and the same remote vision-model need; the answer is `phrases`, 1 to 3 different single-line
+    phrases of at most 160 characters, no brackets, checked again by the PC. The picture is the source picture, or
+    for a clip its last recorded frame (else decoded into a temporary folder that is removed). The AI never sees
+    anything else and its answer is never applied by itself.
+- **Phone wire.** One new catalog section, `motion_prompts`: `{can_save, saved: [{text, name, id, revision}] ≤ 50,
+  kept: [{text, kept, tried, rating?}] ≤ 30}`, 60 KiB, built every 60 s, published by the `assist` handler. The AI
+  ask is P7's `assist` control with `ask: motion_ideas` and `for` one of the three clip forms, answered
+  asynchronously like `rework_advice`, in P7's suggestion shape (`{values: {motion}, label, why}`, at most 3). No new
+  control and no new store. Motion words are owner prompt text on the same private gateway (the 9 precedent for pack
+  rows and recipe values); tests use neutral sample words only.
+- **Phone screens.** A **Motion ideas ▸** row under the motion field in each clip sheet opens the list in the sheet
+  (Saved / Suggested / From kept clips); picking fills the field and marks it. A ☆ beside it saves the current words.
+  The review picture is not touched (sheets may use the full screen).
+- **Desktop.** A **Motion ideas ▾** button and a ☆ beside the Motion field of the Video Workflow tab
+  (`video_workflow_motion_ideas_v2.py`): a small window with the three tabs; Use fills the field (it counts as the
+  operator's edit). Reading the lists and asking the AI run on `ThreadRegistry` workers; results come back through
+  the Tk dispatcher.
+
 ## 9. Security (security-review threat notes)
 
 | Threat | Control |
@@ -713,6 +755,17 @@ PC side: hermetic tests per handler with the real compilers where cheap and a re
 4. Save a recipe on one picture and apply it on another.
 5. Queue tab shows the running job within 10 s of it starting; Run next moves a job.
 6. With the PC off (staging PC sync stopped), a rework with settings queues and runs when it is back.
+
+**PHONE-NAV staging checks (owner, 2026-11-29 request).**
+
+7. The tab bar reads Review · Lanes · Create · Queue · More; Lanes shows the lanes' total and opens the Lanes screen;
+   a lane chip on Review home still opens that lane.
+8. More has **To rate** (with its count) above Settings; it opens the list, Back returns to More, and a Rate link from
+   a Learning test or a lane still opens its set.
+9. Create shows short cards only: Clip lab, Learning tests and **Prompt packs**; Prompt packs opens the full list,
+   and a pack opens its rows; Back goes pack → packs → Create.
+10. "PC last seen … · Queue: …" is a small line under the title in the header on every screen, and nowhere in the
+    body; on the review screen the picture still takes at least three quarters of the screen under the header.
 
 ## 14. Execution class, model and stop conditions
 

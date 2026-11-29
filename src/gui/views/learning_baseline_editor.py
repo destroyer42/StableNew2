@@ -191,7 +191,12 @@ class LearningBaselineEditor(ttk.Frame):
                 if owner == authoring.OWNERSHIP_VARIABLE:
                     note, state = NOTE_VARIABLE, "disabled"
                 elif spec.variable and notes.get(spec.variable) not in (None, ""):
+                    reason = str(notes[spec.variable])
                     note = NOTE_MODEL
+                    if reason.startswith(
+                        "locked by"
+                    ):  # the compile replaces whatever is typed here
+                        note, state = reason, "disabled"
                 widget["state"] = state
                 self._notes[spec.name].set(note)
         finally:

@@ -158,3 +158,31 @@ establish application behavior, not physical image quality or hardware stability
 No local source/test blocker remains. Hosted required Python 3.14 CI has not run for this branch, so this is ready for
 publication review, not merge-ready. Publication and the first normal StableNew Z-Image physical acceptance require
 separate current authorization. No physical qualification case was rerun, promoted, edited or cleared by this package.
+
+## Anatomy comparison, arms A and B (2026-11-29, not yet rated)
+
+Owner-approved test of anatomy wording. Ten SFW prompts written for the test (people with both hands visible), one fixed
+seed each (770100-770109), 1024x1024, the exact v1 profile (Euler / Beta / 9 steps / CFG 1, no negative prompt):
+
+- **A:** the prompt as written.
+- **B:** the same prompt plus `Anatomically correct, five fingers on each hand, natural proportions.`
+
+An operator harness (not committed) submitted one NJR per image through `JobService` and the canonical runner on the
+app's pinned Forge launch profile, with its own queue and output folder; StableNew was closed. Code `e6920524`.
+
+- 20 of 20 completed, no retry. First image 38 s (model load), then median 14.8 s; 317 s of job time in all.
+- Peak VRAM 10,139 MiB. Free RAM low 2.9 GiB, on the last image, while other test processes ran on the same host.
+- All 20 manifests record the Z-Image selection verified before dispatch and the requested seed.
+- One process of the Forge tree was still alive immediately after shutdown and gone shortly after; no port stayed open.
+- **No quality result yet.** The phone sitting `zimage-anatomy` (20 pictures, shuffled, arms hidden; hands, body, keep)
+  is registered. The sitting folder holds the key.
+
+**Not run, because the product refuses them (no change was made):**
+
+- **ADetailer arm:** the v1 profile is txt2img only and refuses an ADetailer stage at admission
+  (`adetailer is unsupported`). This holds for any ADetailer recipe.
+- **Full-precision `zImageTurbo_turbo.safetensors` arm:** the file holds the transformer only (no text encoder or VAE),
+  the profile recognises only the FP8 file by name, and the generic Forge route clears persisted modules before dispatch
+  (read from the code and the file header; the arm was not dispatched).
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T183454Z_h_zimage_anatomy\` (prompts in `evidence.json`).

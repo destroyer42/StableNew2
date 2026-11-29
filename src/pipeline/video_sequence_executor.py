@@ -9,6 +9,8 @@ Runtime ownership. Every segment is dispatched with ``hold_runtime=True`` so a S
 segments. ``release_runtime`` is called exactly once, in ``finally``, on success, failure, cancellation and any
 ``BaseException``; it goes through the backend's existing ownership interface, which only stops a process StableNew
 launched and still owns and never touches an external one. The release never masks the error that ended the sequence.
+A segment whose launch (attention profile, required flags) the held process cannot serve is the one exception: the
+backend releases that process before dispatching the segment and relaunches with the segment's own flags (VUX-9).
 
 Storyboard takes (policy v2, PR-VID-STORY-380). A take that continues from a parent cut checks the pinned parent
 manifest and the handoff PNG before anything is dispatched, at every start. After each committed segment, and before the
@@ -37,7 +39,13 @@ from src.video.sequence_admission import (
     verify_provided_anchors,
     verify_segment_drivers,
 )
-from src.video.sequence_assembly import assemble_sequence_frames
+from src.video.sequence_assembly import (
+    FrameRateJoin,
+    SequenceAssemblyError,
+    assemble_sequence_frames,
+    blend_seam,
+    convert_segment_frame_rate,
+)
 from src.video.sequence_frames import (
     ClipDecoder,
     SegmentArtifacts,
@@ -285,6 +293,7 @@ class VideoSequenceExecutor:
         interpolate: Callable[..., Any] | None = None,
         assembly_stem: str = "",
         licence_attestation: Mapping[str, Any] | None = None,
+        convert_rate: Callable[..., Any] | None = None,
     ) -> None:
         self._plan = plan
         #: NAME-INFO: the assembled movie's file stem when the plan keeps the default name.
@@ -292,6 +301,8 @@ class VideoSequenceExecutor:
         #: VID-FRAME: the job's frozen ``cut_interpolation`` block; only the assembled cut is smoothed.
         self._smoothing = smoothing
         self._interpolate = interpolate or interpolate_cut_frames
+        #: VUX-9c: raises a segment made at a lower rate to the plan's (``convert_segment_frame_rate``).
+        self._convert_rate = convert_rate or convert_segment_frame_rate
         self._job_id = job_id
         self._run_dir = Path(
             run_dir
@@ -607,7 +618,8 @@ class VideoSequenceExecutor:
             frames=frames,
             processing={
                 **dict(artifacts.processing),
-                "fps": self._plan.fps,
+                # The rate this segment's frames were made at (VUX-9c: its own, when it is not the plan's).
+                "fps": self._plan.segment_fps(segment),
                 # Native SVD may export more frames than it generated (RIFE), so compare with what was expected.
                 "frame_count_matches_plan": len(frames)
                 == int(artifacts.processing.get("expected_exported_frames", segment.frame_count)),
@@ -648,7 +660,12 @@ class VideoSequenceExecutor:
             return
         name = f"seg_{segment.index:02d}"
         base = self._run_dir / "sequence"
-        for folder in (base / "decoded" / name, base / "color_matched" / name):
+        for folder in (
+            base / "decoded" / name,
+            base / "color_matched" / name,
+            base / "converted" / name,
+            base / "blended" / name,
+        ):
             shutil.rmtree(folder, ignore_errors=True)
         for leftover in (base / "anchors" / f"{name}_last.png",):
             leftover.unlink(missing_ok=True)
@@ -673,6 +690,9 @@ class VideoSequenceExecutor:
         for position, ledger_segment in enumerate(self._ledger.segments):
             spec = self._plan.segments[ledger_segment.index]
             originals = [Path(record.path) for record in ledger_segment.frames]
+            join = self._join_frame_rate(spec, originals)
+            if join is not None:
+                originals = list(join.frames)
             kept = trim_overlap(originals, spec.overlap_frames)
             transformed = matching and ledger_segment.index > 0
             if transformed:
@@ -701,16 +721,36 @@ class VideoSequenceExecutor:
                     "transformed": transformed,
                 },
             )
+            if spec.seam_blend_frames and frames:
+                kept = blend_seam(
+                    frames[-1],
+                    kept,
+                    spec.seam_blend_frames,
+                    out_dir=self._run_dir
+                    / "sequence"
+                    / "blended"
+                    / f"seg_{ledger_segment.index:02d}",
+                )
             frames.extend(kept)
-            used.append(
-                {
-                    "segment": ledger_segment.index,
-                    "origin": ledger_segment.origin,
-                    "frames_used": len(kept),
-                    "frames_dropped": len(originals) - len(kept),
-                    "color_matched": transformed,
-                }
-            )
+            entry: dict[str, Any] = {
+                "segment": ledger_segment.index,
+                "origin": ledger_segment.origin,
+                "frames_used": len(kept),
+                "frames_dropped": len(originals) - len(kept),
+                "color_matched": transformed,
+            }
+            # VUX-9c: only a joined or blended segment has these records, so older ledgers read as before.
+            if join is not None:
+                entry["fps_conversion"] = join.to_record()
+            if spec.seam_blend_frames:
+                entry["seam_blend_frames"] = spec.seam_blend_frames
+            used.append(entry)
+        if self._plan.has_frame_rate_join or self._plan.has_seam_blend:
+            expected = self._plan.assembled_frames + (0 if lead_in is None else lead_in.frame_count)
+            if len(frames) != expected:
+                raise SequenceAssemblyError(
+                    f"the joined segments hold {len(frames)} frames, but the plan assembles {expected}"
+                )
         named: dict[str, Any] = {"file_stem": self._assembly_stem} if self._assembly_stem else {}
         if self._ledger.licence_attestation is not None:
             named["manifest_extra"] = {ATTESTATION_KEY: dict(self._ledger.licence_attestation)}
@@ -734,6 +774,37 @@ class VideoSequenceExecutor:
         if self._smoothing and self._smoothing.get("enabled"):
             self._smooth_movie(frames)
         return str(self._ledger.assembly["output_path"]), str(outcome.manifest_path)
+
+    def _join_frame_rate(
+        self, spec: SegmentSpec, originals: Sequence[Path]
+    ) -> FrameRateJoin | None:
+        """VUX-9c: ``spec``'s frames raised to the plan's rate, or ``None`` when it is made at the plan's rate.
+
+        RIFE is the job's own (the cut smoothing block's executable and models, else the default search)."""
+
+        native = self._plan.segment_fps(spec)
+        if native == self._plan.fps:
+            return None
+        settings = self._smoothing or {}
+        join: FrameRateJoin = self._convert_rate(
+            originals,
+            native_fps=native,
+            output_fps=self._plan.fps,
+            out_dir=self._run_dir / "sequence" / "converted" / f"seg_{spec.index:02d}",
+            request=VideoInterpolationRequest(
+                executable_path=settings.get("executable_path") or None,
+                model_dir=settings.get("model_dir") or None,
+            ),
+            cancel_token=self._cancel_token,
+        )
+        if len(join.frames) != self._plan.output_frame_count(spec):
+            raise SequenceAssemblyError(
+                f"segment {spec.index} was joined to {len(join.frames)} frames at {self._plan.fps} fps, "
+                f"but the plan expects {self._plan.output_frame_count(spec)}"
+            )
+        if join.warning:
+            logger.warning("Segment %s frame-rate join: %s", spec.index, join.warning)
+        return join
 
     def _smooth_movie(self, frames: Sequence[Path]) -> None:
         """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained."""

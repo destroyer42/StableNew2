@@ -45,7 +45,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Any, Protocol
 
-from src.app.phone_control import registry
+from src.app.phone_control import recipes, registry
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -91,6 +91,7 @@ from src.app.review_gateway_settings import (
     clean,
     descriptors,
     effective_values,
+    locked_settings,
     recorded_values,
     resolved_values,
     unsafe_file_tag,
@@ -482,14 +483,22 @@ class GatewayActions:
             if compiled.apply is None and compiled.build is None and not compiled.records:
                 if compiled.result is None:
                     raise ActionRefused("compile_failed")  # nothing to queue, change or answer
+        # P5: a recipe the form was filled from is resolved again now and said in the summary.
+        named = (ask.control or ask.options).recipe
+        if named is not None and ask.name not in ("recipe_save", "recipe_delete"):
+            compiled = recipes.with_reference(self._context, named, compiled)
         # What is sent or stored must be writable: a handler's mistake is refused, never raised past the outbox.
         self._guarded(lambda: json.dumps([compiled.settings, compiled.result, compiled.adjustable]))
         compiled = replace(compiled, provenance=_provenance(ask, compiled))
         summary: ActionSummary = self._guarded(lambda: self._summary(ask, compiled, now))
         return compiled, summary
 
-    def _refusal(self, refusal: ActionRefused) -> ActionOutcome:
-        current = {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
+    def _refusal(self, refusal: ActionRefused, name: str = "") -> ActionOutcome:
+        current: dict[str, Any] = (
+            {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
+        )
+        if refusal.result and name:
+            current["result"] = {name: dict(refusal.result)}  # P7: why the AI could not answer
         return _refused(ACTION_UNAVAILABLE, detail=refusal.detail, **current)
 
     def _prepare(
@@ -512,7 +521,7 @@ class GatewayActions:
         try:
             compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
-            return self._refusal(refusal)
+            return self._refusal(refusal, ask.name)
         self._remember(record, ask, summary, now)
         receipt: dict[str, Any] = {"action_summary": summary.payload()}
         if compiled.choices is not None:
@@ -928,6 +937,7 @@ class AppActionCompiler:
         draft = build(None)
         [job] = draft.records
         samplers: tuple[str, ...] = ()
+        locked: Mapping[str, str] = {}
         if "sampler" in requested:
             samplers = tuple(self._host.gateway_samplers())
             if not samplers:
@@ -937,7 +947,8 @@ class AppActionCompiler:
             listed = samplers
             if not listed and any(item.kind == "choice" for item in SETTINGS[action]):
                 listed = tuple(self._host.gateway_samplers())
-            adjustable = descriptors(action, samplers=listed, defaults=before)
+            locked = locked_settings(action, job)  # Z-Image Turbo: shown fixed, never changed
+            adjustable = descriptors(action, samplers=listed, defaults=before, locked=locked)
         except Exception as error:  # noqa: BLE001 - the list of fields is extra; today's action does not need it
             if requested:
                 raise
@@ -946,6 +957,7 @@ class AppActionCompiler:
         resolved = self._resolved(action, path, job)
         values, clamped = clean(action, requested, samplers=samplers)
         values = changed_values(values, clamped, before)
+        values = {key: value for key, value in values.items() if key not in locked}
         if not values:
             return draft, _Tuned(adjustable=adjustable, resolved=resolved)
         entries = change_entries(action, before, values, clamped)

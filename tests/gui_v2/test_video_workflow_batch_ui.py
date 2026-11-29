@@ -287,12 +287,16 @@ def _tab(tk_root, tmp_path, count=3):
 
 
 @pytest.mark.gui
-def test_header_strip_stays_compact_and_details_live_in_the_scrolled_body(tk_root, tmp_path):
+def test_the_image_list_lives_in_the_source_card_and_the_one_queue_queues_it(tk_root, tmp_path):
+    # VUX-2: the strip and its table sit in the Source card; their own Preview / Queue buttons are not shown, the
+    # Run summary's Preview plan and Queue drive them, and the fixed header (the Make bar) does not grow.
     app, _controller, _service = _app(tmp_path)
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
     tab.pack(fill="both", expand=True)
     tk_root.geometry("1280x800")
-    assert tab.select_task("batch")  # PR-VID-UX-360: the strip belongs to the "Many images" task
+    assert tab.select_task(
+        "batch"
+    )  # PR-VID-UX-360: the saved "Many images" task (Prompt-only since VUX-2)
     tk_root.update_idletasks()
     panel = tab.batch_panel
     header = tab._header_frame
@@ -304,9 +308,8 @@ def test_header_strip_stays_compact_and_details_live_in_the_scrolled_body(tk_roo
             widget = widget.master
         return chain
 
-    # The source strip and the primary actions are in the fixed header, not the scrolled body.
-    assert tab._body_scroll.inner not in ancestors(panel)
-    assert tab._body_scroll.inner in ancestors(panel.details)  # the tall table is scrollable
+    source_card = tab._cards.cards["source"]
+    assert source_card in ancestors(panel) and source_card in ancestors(panel.details)
     assert panel.grid_info() and not panel.details.grid_info()  # single mode: no table
     single_height = header.winfo_reqheight()
 
@@ -314,18 +317,17 @@ def test_header_strip_stays_compact_and_details_live_in_the_scrolled_body(tk_roo
     panel.refresh()
     tk_root.update_idletasks()
     assert panel.details.grid_info()
-    assert panel.preview_button.master is tab._action_bar
-    assert panel.queue_button.master is tab._action_bar
-    assert panel.preview_button.winfo_manager() == "pack"
-    assert panel.queue_button.winfo_manager() == "pack"
-    # 25 sources add one summary line to the fixed header; they do not squeeze the form.
-    assert header.winfo_reqheight() - single_height < 40
+    assert panel.preview_button.winfo_manager() == ""
+    assert panel.queue_button.winfo_manager() == ""
+    assert tab.frozen_plan_button.winfo_manager() == "pack"  # Preview plan checks the list
+    assert header.winfo_reqheight() == single_height
 
 
 @pytest.mark.gui
 def test_batch_mode_disables_single_queue_and_clearing_restores_it(tk_root, tmp_path):
     tab, panel, _runner, _app_stub, _controller, service, _paths = _tab(tk_root, tmp_path)
-    assert str(tab.queue_workflow_button.cget("state")) == "disabled"
+    assert str(tab.queue_workflow_button.cget("state")) == "disabled"  # VUX-2: Preview plan first
+    assert "Preview plan first" in tab.queue_block_reason_var.get()
     assert "batch of 3" in tab.source_summary_var.get()
     assert len(panel.tree.get_children()) == 3
     assert str(panel.queue_button.cget("state")) == "disabled"  # nothing previewed yet
@@ -468,7 +470,7 @@ def test_editing_the_form_after_preview_disables_queue(tk_root, tmp_path):
 
     tab.seed_var.set("1234")
     assert str(panel.queue_button.cget("state")) == "disabled"
-    assert panel.preview_text.get("1.0", "end").strip().startswith("Press Preview Batch")
+    assert panel.preview_text.get("1.0", "end").strip().startswith("Press Preview plan")
 
     panel._on_preview()
     runner.drain()

@@ -115,8 +115,10 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     is_zimage_transformer_name,
+    validate_zimage_adetailer,
     validate_zimage_config,
     validate_zimage_njr,
+    verify_zimage_dispatch_state,
 )
 from src.image_backends.image_backend_types import (
     FORGE_IMAGE_BACKEND_ID,
@@ -403,8 +405,13 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         profile = self._profile_for(request.backend_options)
         if profile is None and is_zimage_transformer_name(request.selected_model):
             raise ZImageProfileError("Z-Image requires its immutable execution profile; no generic fallback")
-        if isinstance(profile, ZImageProfile):
-            validate_zimage_config(request.execution_config, prompt=request.prompt, negative=request.negative_prompt)
+        if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
+            self._validate_zimage_adetailer_request(profile, request)
+        elif isinstance(profile, ZImageProfile):
+            validate_zimage_config(
+                request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
+                adetailer="adetailer" in profile.modes,
+            )
             stage = dict(request.stage_config or {})
             extra = stage.pop("extra", {})
             validate_zimage_config(extra if isinstance(extra, Mapping) else {}, prompt=request.prompt)
@@ -583,6 +590,21 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 CODE_BACKEND,
                 "This exact-profile model does not support ControlNet conditioning, so the job was not dispatched.",
             )
+
+    @staticmethod
+    def _validate_zimage_adetailer_request(profile: ZImageProfile, request: ImageExecutionRequest) -> None:
+        """v2: ADetailer on the picture this job's txt2img just made, under the sampling lock."""
+
+        if "adetailer" not in profile.modes:
+            raise ZImageProfileError("Z-Image v1 has no ADetailer stage")
+        validate_zimage_config(
+            request.execution_config, prompt=request.prompt, negative=request.negative_prompt, adetailer=True
+        )
+        stage = dict(request.stage_config or {})
+        extra = stage.pop("extra", {})
+        validate_zimage_adetailer({**stage, **(extra if isinstance(extra, Mapping) else {})})
+        if request.input_image_path is None:
+            raise ZImageProfileError("Z-Image ADetailer needs the picture txt2img made")
 
     def _controlnet_root(self) -> Path | None:
         if self._controlnet_root_override is not None:
@@ -835,6 +857,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 else verify_klein_assets(profile, endpoint=endpoint)
             )
         self._assert_assets_listed(pipeline, profile)
+        if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
+            # The txt2img of this job selected the checkpoint and modules; read back that they still are.
+            verify_zimage_dispatch_state({"backend_options": request.backend_options}, pipeline.client)
         if self._lora_evidence.get(request.job_id, ((), ()))[1]:
             self._identity[request.job_id]["lora_served"] = self._assert_lora_served(pipeline, request)
         if request.stage_name == "img2img":

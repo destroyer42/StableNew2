@@ -220,6 +220,10 @@ def test_a_blocked_gate_disables_queue_with_the_reason_and_a_refresh_enables_it(
     runner.drain()
 
     assert strip.last_view is not None and strip.last_view.state == STATE_READY
+    # VUX-2: the gates sit behind the ComfyUI chip on the Run summary; the chip says it is blocked.
+    assert not strip.grid_info()
+    assert tab.runtime_chip.winfo_manager() and "ComfyUI" in str(tab.runtime_chip.cget("text"))
+    strip.set_open(True)
     assert strip.grid_info()
     assert tab.queue_workflow_button.instate(["disabled"])
     assert "ComfyUI" in tab.queue_block_reason_var.get()

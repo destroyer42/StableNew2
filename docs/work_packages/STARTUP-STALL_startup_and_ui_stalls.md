@@ -138,12 +138,13 @@ calling, not because it is slow by itself.
    Fewer Tk calls shorten the stall; it ends only if these start after the window has settled or cost less CPU. That
    is a startup-sequencing change, not made here. Re-measure in the live log first.
 2. Group E, now instrumented; wait for a recurrence.
-3. Groups F and G. Group F recurred once on 2026-11-28 06:38 (1.15 s, the storyboard's dirty poll reading the form).
+3. Group G. Group F is fixed by PERF-LOCKS: it was the storyboard's 250 ms dirty poll reading the whole Video form,
+   even off screen (93 stalls, 121 s, in the 2026-11-26..29 logs).
 4. File reads still on Tk without a stall record: the Preview's effective-settings profile lines (only while that
    section is shown), the AI Preview dialog's remote status (only while open) and the profile reads inside an operator
    action (choosing a model, saving).
-5. `HistoryProjectionRefresh` held `job_repository` for up to 12 s in `list_recent_jobs`, delaying the queue worker's
-   claim. Not a UI stall.
+5. Fixed by PERF-LOCKS: `HistoryProjectionRefresh` held `job_repository` for up to 14.7 s in `list_recent_jobs`,
+   delaying the queue worker's claim. UI reads no longer take that lock (`QUEUE_AND_RUNTIME.md` 9.4).
 
 ## Related findings, not changed
 

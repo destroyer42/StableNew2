@@ -46,7 +46,7 @@ Facts from the code that shape the design:
 | E8 | The PC ledger already records rework lineage (`rework_result`: result → original), action outcomes per item and Immich receipts with their album. | `review_gateway_store.py:243`, `:270` |
 | E9 | Phone rework actions are ADetailer passes (`fix_face`, `fix_hands`, `fix_both`) and img2img (`another_model`, `aspect_ratio`), now with KNOBS settings. **There is no inpainting action**: inpainting needs a mask and lives on the desktop only. | RG-140; PHONE-REWORK-KNOBS |
 | E10 | Continue is `continue_clip` (V1-6), which is not available offline. A Storyboard root is created by the Tk-free `StoryboardSubmissionService`. Harvest cuts a frame window into the Motion Library from a desktop window. | V1 section 5.5; `storyboard_submission_service.py` |
-| E11 | P0a reserves the section names `settings`, `engines`, `packs`, `pack/…`, `recipes`, `learning` and `queue`, and the closed `control` enum. P0b adds the tab bar Review · Create · Queue · Rate · More and the slots `nav.tabs`, `form.tools`, `item.result`, `queue.rows`, `create.cards` and `more.rows`. | P0a and P0b notes |
+| E11 | P0a reserves the section names `settings`, `engines`, `packs`, `pack/…`, `recipes`, `learning` and `queue`, and the closed `control` enum. P0b adds the tab bar Review · Create · Queue · Rate · More (Review · Lanes · Create · Queue · More since PHONE-NAV) and the slots `nav.tabs`, `form.tools`, `item.result`, `queue.rows`, `create.cards` and `more.rows`. | P0a and P0b notes |
 | E12 | **Every stage of a job writes its own image into the run folder**, with the job's short id in the name and the stage in `stage_manifest` (for example `…_txt2img_…_923a91a2.png` and `…_txt2img+adetailer_…_923a91a2.png`). **Both are published today as separate, unlinked phone items.** The PC ledger, read-only on 2026-11-28, holds 265 `txt2img` and 264 `txt2img+adetailer` images from November Pipeline runs. So the owner decides each such job twice, and the txt2img decision is counted as evidence for the job. | `executor.py:3629`, `:4758`; `stage_artifact_writer.py`; `review_gateway_sources.py` (no stage filter); PC `ledger.sqlite3` `published` |
 
 ## 1. The decision, invariants and success
@@ -148,6 +148,57 @@ After a Keep:
 └──────────────────────────────────┘
   Gallery ▾ opens the album picker (3.6). "Later" = the Inbox lane.
 ```
+
+### 3.1a Room for the picture (owner, 2026-11-29; replaces the wireframes' chip layout above)
+
+After checking staging the owner wrote: "I need the images given more space. Two thin rows can be devoted to the new
+chips, but the old chips should be moved to their respective workflow. So fix face and fix hands goes to the Rework
+workflow for example. The keep/fav/del moves closer to the bottom of the screen, and the image can expand. [...] It
+should be 3/4 of more devoted to image." The review screen is now, top to bottom:
+
+```
+┌──────────────────────────────────┐
+│ ‹ Today                          │ header
+│ Not decided      3 / 40 · More   │ thin status line
+│ ┌──────────────────────────────┐ │
+│ │                              │ │
+│ │   picture: at least 75% of   │ │
+│ │   the height under the header│ │
+│ │                              │ │
+│ └──────────────────────────────┘ │
+│ ▫ Kept → Rework        [Fix ▸][×]│ band line 1: the item just decided, where it went
+│ [Rework][Make clip][Rate][Gall…  │ band line 2: the chips, scrolling sideways
+│ [‹][Delete][★ Favorite][Keep][›] │ the choices, at the bottom
+│            [Undo]                │ Undo's thin strip (and the safe-area inset)
+└──────────────────────────────────┘
+```
+
+- **The band** under the picture is two thin lines (4rem) and keeps them while empty, so the picture never changes
+  size. With the PC's lists, line 1 is the thumbnail, the verdict and lane, the workflow's **▸** once its lane is
+  chosen, and **×**; line 2 is the chips (one group at a time, as in 3.1). Without the lists (an older PC), line 1 is
+  the six reason tags and line 2 is **Rework ▸** and **Make clip ▸** (a clip: **Continue ▸**) for the item on screen.
+- **The old per-item action buttons are not on the review screen.** Each is in its workflow's sheet:
+
+  | Sheet | Opened by | Holds |
+  |---|---|---|
+  | **Rework** | choosing the Rework chip, later **Fix ▸** on the row; **Rework ▸** without lists | Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Tweak prompt, Edit prompt (P2) |
+  | **Make clip** | choosing the Make clip chip, later **Make video ▸**; **Make clip ▸** without lists | Make video (P4's clip sheet once the PC publishes its engines) |
+  | **Continue** (a clip) | choosing the Continue chip, later **Continue ▸**; **Continue ▸** without lists | Continue clip, Again with changes (P4) |
+
+  Every action is at most two taps from triage: the chip, then the action on the sheet. The sheet shows the thumbnail
+  of the item it acts on, which after a Keep is the item just decided, not the next one on screen. A rescue chip still
+  only parks the item in Rework (D3); **Fix ▸** opens the sheet later. The sheets are drawn from the `item.tools` slot
+  with `place` set to the lane's id (`rework`, `clip`, `continue`), so P2, P4, P7 and LANES-D contribute their actions
+  where they belong; a contribution with nothing for that place gives nothing. Screens that are not triage (a compare,
+  a lane's item) still render `item.tools` without a place, so they keep the whole row.
+- **The choices** (‹ Delete / ★ Favorite / Keep ›) are the last row, at the bottom, above Undo's thin strip and the
+  safe-area inset. Undo sits in that strip and overlaps nothing.
+- **Checked** in headless Chromium at 375 x 812 and 412 x 915, with and without the lists, before deciding, after
+  Delete, after Keep and with Later, Rework, Make clip or the Keep reasons chosen: the picture's box has 76% and 80% of
+  the height under the header, the band is at most two lines, no old action button is on the screen, and nothing but
+  Undo is below the choices (`tests/phone_e2e/test_triage_space.py`). A portrait picture fills the width at 375 px, so
+  its own height is set by its width; the 75% rule measures the box it is fitted into. On a phone with safe-area
+  insets the header and the strip under the choices grow by those insets.
 
 ### 3.2 Clips
 
@@ -329,6 +380,11 @@ the options for keeping one, both, or neither. Even for normal batch generation.
   goes on every kept member. Rescue works the same way: after **Neither** + Hands, **Fix hands instead?** keeps the
   final in Rework.
 - **Undo** takes back the whole group decision (one `decideUndoably` call over every member).
+- *As built (LANES-I):* the member strip shares the view toggles' line and the five choices share the one action row
+  (Neither, Keep this, Keep both, Keep final, ★) at the bottom; the per-item actions open in a sheet from ⋯, so the
+  pictures get at least 75% of the height under the header (owner, 2026-11-28 and 2026-11-29). In the slider view a drag that starts on the divider slides; any other swipe decides. A rework or desk
+  reprocess pair gains Neither; its records carry no `pair`. The home counts (`/api/sections?groups=1`) count a group
+  once. Details in `REVIEW_GATEWAY.md` section 24.
 - **Batches:** a batch of 40 two-stage jobs is 40 group items, not 80 pictures. Swiping right through them keeps each
   final and sets its txt2img aside. In the run grid a group is one tile with a small `2` badge. Batch select, "Keep the
   rest" and "Delete this run" act on groups: Keep keeps finals and Delete deletes all members.
@@ -695,7 +751,7 @@ existing rows:
 | P0a catalog sections | Two new names, `review_lists` and `lanes` (with `lanes/{id}/{page}`), added to the gateway's closed name list | LANES-A adds them; no P2–P8 package touches them |
 | P0a `control_request` | One new control, `lane_op`, with ops `rate_sitting` and `fix_all_summary`. The second is reserved for the combined summary in case per-item prepares prove too slow; see the 11 self-critique. Target `{lane, items: [{library_id, sha256}] ≤ 50}` | LANES-A adds it to the enum, the target union and the registry (`control_unavailable` until LANES-F) |
 | P0a descriptors | The Rework lane's **Fix ▸** and **Fix all** reuse the KNOBS sets as they are | none |
-| P0b slots | The Lanes row on Review home is a new slot `review.home`. A `lanes` feature registers `#/lanes` and `#/lanes/:id` with `tab: "review"`. The lane action highlight is a bus topic `item:suggest {item, action}` that `features/actions` listens to | `review.home` and `item:suggest` are the one core change, made in LANES-C's small core PR |
+| P0b slots | The Lanes row on Review home is a new slot `review.home`. A `lanes` feature registers `#/lanes` and `#/lanes/:id` with `tab: "review"` (PHONE-NAV, 2026-11-29: `tab: "lanes"`, its own tab next to Review). The lane action highlight is a bus topic `item:suggest {item, action}` that `features/actions` listens to | `review.home` and `item:suggest` are the one core change, made in LANES-C's small core PR |
 | P0b `core/outbox.js` | `amendHeld(key, change)` (chips edit the held record), and an extended `hold` (restarts up to 30 s) | LANES-C; P0b must be merged first |
 | P2 CTL-PROMPT | Adds `prompt_edit` to the Rework lane's actions when it lands (a list edit on the PC, no phone change) | P2 owns the action; LANES owns the list |
 | P4 CTL-CLIPS | The Clip lane's **Make clip** and the Continue lane's options open P4's clip sheet. Until P4 lands they open today's Make Video and V1-6 Continue | P4 owns the sheet; LANES only links to it |
@@ -719,7 +775,7 @@ staging (PS-1) before production.
 | **LANES-F** | **Rate lane and Learning** | `lane_op rate_sitting` handler, which registers a `scores` sitting; RG-170 adapter `review_scores` → `build_review_rating_record`; LEARN-JOIN reason, keep-reason and lane shares plus the clip count table | `src/app/phone_control/lane_ops.py`, `src/video/video_eval_rating_task.py` (adapter), `src/learning/decision_rates.py`, `src/gui/views/keep_rates_window.py` | LANES-A | A sitting is registered with the items and criteria; scores land as review ratings; LEARN-JOIN fixtures give reason shares with "not enough yet"; building writes nothing (`mode=ro`) | **yes** (Learning view; Rate tab) |
 | **LANES-H** | **Stage groups: PC, gateway, Learning rule** | 4.7: `stage_group` in the manifest (job id key, stage order); one label pass for items already published; hold earlier stages until the job finishes; the "Final only" setting with withdrawal; gateway groups the stream and run lists for `?groups=1`; `pair` on the decision; `superseded` rows; the Learning readers skip `superseded` (section 7) | PC `review_gateway_{publish,sources}.py`, `src/review/stage_groups.py` (new, pure), `review_gateway_apply.py` (pair metadata); gateway `store.py` (stream grouping), `phone_app.py`; `src/learning/{decision_rates,recommendation_engine}.py`, `src/app/site_native_review.py` (skip rule) | LANES-A (schema `$defs` incl. `pair` and `stage_group`) | A txt2img+ADetailer job gives one group of 2 and a single-stage job none; a pre-NAME-INFO file groups by job id; a running job's earlier image waits; Final only withdraws undecided earlier images only; superseded on a Keep refused; each reader ignores a superseded row (keep rate, soft scores, native review); "which version you kept" fixture | no |
 | **LANES-I** | **Phone stage pairs** | 3.9: a group opens in compare, member strip, Keep this, Keep both, Keep final, Neither, swipe right = Keep final, swipe left = Neither, one Undo per group, group tiles in the run grid, batch acting on groups, chips on the right members | `static/features/{compare,triage,inbox}/` | LANES-H, LANES-C | e2e from fixture groups: swipe right sends Keep final plus a superseded Delete; Keep both sends two Keeps; Neither + Hands puts `hands` on both; one Undo restores the group; 40 groups swiped in a row stay one decision each; an ungrouped gateway shows separate items | **yes** |
-| LANES-G | **Staging check** (owner, short) | 16 checks below, on PS-1 | none | B–F, H, I | owner on staging | — |
+| LANES-G | **Staging check** (owner, short) | 18 checks below, on PS-1 | none | B–F, H, I | owner on staging | — |
 
 **Parallel lanes.**
 
@@ -776,6 +832,14 @@ Codex GPT-6 Astra High and GPT-6.1 Sol High respectively.
     are in the archive.
 15. On one pair, Keep both: both are in Immich. On another, Keep this (txt2img): the final is in the archive.
 16. On the desktop, Group stage versions shows the same pairs, and Retain sets the earlier version aside.
+17. Room for the picture (3.1a), on the phone: before deciding, after a Delete and after a Keep, the picture takes at
+    least three quarters of the screen under the header; the chips are two thin lines under it; Delete, Favorite and
+    Keep are at the bottom, with Undo below them covering nothing; no Fix face, Make video or Edit prompt button is on
+    the screen.
+18. Keep, then **Rework**: the Rework sheet opens with the kept item's thumbnail and Fix face, Fix hands, Fix both,
+    More like this, Another model, Aspect ratio, Tweak prompt and Edit prompt. Close it; **Fix ▸** opens it again.
+    Keep, then **Make clip**: its sheet has Make video. A clip kept, then **Continue**: Continue clip and Again with
+    changes.
 
 ## 10. Owner decisions (decided 2026-11-28)
 
@@ -832,7 +896,8 @@ The questions as they were put to the owner:
   which already happens today when the owner deletes the txt2img copy.
 - **The chip row covers the next item's lower edge.** It sits over the bottom 30% while visible. If the owner finds
   that it hides hands at the bottom of portrait images, the row can be made more compact (one line, scrolling) in
-  LANES-C without a contract change.
+  LANES-C without a contract change. (Done: LANES-C made it one line under the picture. On 2026-11-29 the owner
+  asked for three quarters of the screen for the picture and allowed two thin lines: section 3.1a.)
 
 ## 12. Documentation impact (per package, when it lands)
 

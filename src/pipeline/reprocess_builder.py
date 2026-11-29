@@ -18,7 +18,7 @@ import json
 import time
 import uuid
 from copy import deepcopy
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -38,6 +38,7 @@ from src.pipeline.job_models_v2 import (
 )
 from src.pipeline.klein_edit_reprocess import is_klein_edit_item, prepare_klein_edit_item
 from src.pipeline.njr_compiler import NjrDraft, PolicyState, compile_njr, reprocess_source_kind
+from src.pipeline.sampling_lock import locked_stages
 
 REPROCESS_SCHEMA_VERSION = "stablenew.reprocess.v2.6"
 IMAGE_EDIT_SCHEMA_VERSION = "stablenew.image_edit.v2.6"
@@ -596,6 +597,38 @@ class ReprocessJobBuilder:
         effective_model = str(
             source_model or merged_config.get("model") or merged_config.get("model_name") or ""
         ).strip()
+        negative_behavior = self.describe_prompt_behavior(
+            negative_prompt_mode, negative_prompt_delta
+        )
+        locks = locked_stages(
+            merged_config,
+            [
+                {
+                    "stage_type": item.stage,
+                    "enabled": True,
+                    "model": effective_model,
+                    "extra": merged_config.get(item.stage)
+                    if isinstance(merged_config.get(item.stage), dict)
+                    else {},
+                }
+                for item in stage_settings
+            ],
+        )  # a sampling lock (Z-Image Turbo): show what the compile will use, and say why
+        for index, item in enumerate(stage_settings):
+            if (lock := locks.get(item.stage)) is not None:
+                stage_settings[index] = replace(
+                    item,
+                    sampler=lock.sampler,
+                    scheduler=lock.scheduler,
+                    steps=lock.steps,
+                    cfg_scale=lock.cfg_scale,
+                    sampler_source=lock.label,
+                    scheduler_source=lock.label,
+                    steps_source=lock.label,
+                    cfg_scale_source=lock.label,
+                )
+        if base := next((locks[name] for name in ("img2img", "upscale") if name in locks), None):
+            negative_behavior = f"not sent ({base.note})"
         return ReprocessEffectiveSettingsPreview(
             effective_model=effective_model or None,
             source_stage=str(source_stage or "unknown"),
@@ -603,9 +636,7 @@ class ReprocessJobBuilder:
             source_vae=str(source_vae).strip() if source_vae else None,
             target_stages=[str(stage) for stage in stages],
             positive_prompt_behavior=self.describe_prompt_behavior(prompt_mode, prompt_delta),
-            negative_prompt_behavior=self.describe_prompt_behavior(
-                negative_prompt_mode, negative_prompt_delta
-            ),
+            negative_prompt_behavior=negative_behavior,
             stage_settings=stage_settings,
             source_baseline_label=source_baseline_label,
             metadata_source_label=metadata_source_label,

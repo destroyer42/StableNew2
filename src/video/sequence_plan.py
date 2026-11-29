@@ -76,6 +76,16 @@ MAX_FPS: Final = 120
 MAX_SEED_WORKFLOW: Final = 2**31 - 1
 MAX_SEED_SVD: Final = 2**32 - 1
 
+#: VUX-9c: the one declared frame-rate join.  A segment made at a lower rate is interpolated with RIFE x4, then the frame
+#: nearest in time to each output frame is taken; without RIFE the nearest native frame is taken (it judders).  An
+#: output frame that falls exactly on a native frame is always that native frame, so the hand-off frame is kept exactly.
+FPS_CONVERSION_RIFE_X4_NEAREST: Final = "rife_x4_nearest"
+FPS_CONVERSIONS: Final = (FPS_CONVERSION_RIFE_X4_NEAREST,)
+#: The RIFE factor of the join; the plan's rate is at most this many times a segment's own rate.
+FPS_CONVERSION_FACTOR: Final = 4
+#: VUX-9c: the longest dissolve from the hand-off frame into the next segment (one second at 24 fps).
+MAX_SEAM_BLEND_FRAMES: Final = 24
+
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _CLIP_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -93,13 +103,15 @@ SEGMENT_KEYS: Final = frozenset(
         "anchor_sha256",
         "overlap_frames",
         "driver",
+        "fps",
+        "seam_blend_frames",
     }
 )
 #: VUX-9b: a driven segment's frozen driver (absent from a segment without one, so older digests are unchanged).
 DRIVER_KEYS: Final = frozenset(
     {"pose_path", "pose_sha256", "window_start", "window_end", "prepared_motion_source", "controls"}
 )
-ASSEMBLY_KEYS: Final = frozenset({"enabled", "clip_name", "quality", "codec"})
+ASSEMBLY_KEYS: Final = frozenset({"enabled", "clip_name", "quality", "codec", "fps_conversion"})
 COLOR_KEYS: Final = frozenset({"enabled", "algorithm", "reference"})
 SOURCE_KEYS: Final = frozenset({"path", "sha256"})
 PLAN_KEYS: Final = frozenset(
@@ -298,6 +310,12 @@ class SegmentSpec:
     overlap_frames: int = 0
     #: VUX-9b: the driving video this segment follows; ``None`` (and no key at all) for a prompt-only segment.
     driver: SegmentDriver | None = None
+    #: VUX-9c: the rate this segment's workflow makes frames at, when it is not the plan's (``None``, and no key at
+    #: all, when it is).  Assembly converts it to the plan's rate with the plan's declared ``fps_conversion``.
+    fps: int | None = None
+    #: VUX-9c: how many of this segment's first kept frames dissolve from the hand-off frame (the cut's frame before
+    #: them).  0, and no key at all, is a hard cut as before.  The frame count is unchanged.
+    seam_blend_frames: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -316,6 +334,11 @@ class SegmentSpec:
         # Only a driven segment has the key, so every older plan's digest stays byte-identical.
         if self.driver is not None:
             data["driver"] = self.driver.to_dict()
+        # VUX-9c: likewise only a segment at another rate, or with a seam blend, has these keys.
+        if self.fps is not None:
+            data["fps"] = self.fps
+        if self.seam_blend_frames:
+            data["seam_blend_frames"] = self.seam_blend_frames
         return data
 
     @classmethod
@@ -339,6 +362,8 @@ class SegmentSpec:
                 driver=None
                 if data.get("driver") is None
                 else SegmentDriver.from_dict(data["driver"]),
+                fps=None if data.get("fps") is None else _strict_int(data["fps"]),
+                seam_blend_frames=_strict_int(data.get("seam_blend_frames", 0)),
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, SequencePlanError):
@@ -350,32 +375,45 @@ class SegmentSpec:
 class SequenceAssembly:
     """The one movie assembled from the segments' frames inside this job (an ASM-332 frame sequence).
 
-    The sequence joins segments with exact frame trims (cuts); a crossfade is not offered, so a ``transition`` key is
-    refused as an unknown field rather than silently ignored."""
+    The sequence joins segments with exact frame trims (cuts); a crossfade that overlaps segments is not offered, so a
+    ``transition`` key is refused as an unknown field rather than silently ignored.  (A segment's ``seam_blend_frames``
+    dissolves frames in place and keeps the count.)  ``fps_conversion`` (VUX-9c) is the declared frame-rate join that a
+    segment at another rate needs; it is empty, and absent from the digest, otherwise."""
 
     enabled: bool = True
     clip_name: str = "sequence"
     quality: str = "balanced"
     codec: str = "libx264"
+    fps_conversion: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "enabled": self.enabled,
             "clip_name": self.clip_name,
             "quality": self.quality,
             "codec": self.codec,
         }
+        # Only a plan with a frame-rate join has the key, so every older plan's digest stays byte-identical.
+        if self.fps_conversion:
+            data["fps_conversion"] = self.fps_conversion
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SequenceAssembly:
         if not isinstance(data, Mapping):
             raise SequencePlanError("the sequence assembly must be a mapping")
         _unknown("assembly", data, ASSEMBLY_KEYS)
+        conversion = str(data.get("fps_conversion") or "").strip()
+        if conversion and conversion not in FPS_CONVERSIONS:
+            raise SequencePlanError(
+                f"unknown frame-rate conversion {conversion!r}; only {', '.join(FPS_CONVERSIONS)} is declared"
+            )
         return cls(
             enabled=bool(data.get("enabled", True)),
             clip_name=sanitize_clip_name(data.get("clip_name") or "sequence"),
             quality=str(data.get("quality") or "balanced"),
             codec=str(data.get("codec") or "libx264"),
+            fps_conversion=conversion,
         )
 
 
@@ -529,7 +567,44 @@ class SequencePlan:
 
     @property
     def total_frames(self) -> int:
+        """Frames generated, each segment at its own rate (the generation budget counts these)."""
+
         return sum(segment.frame_count for segment in self.segments)
+
+    def segment_fps(self, segment: SegmentSpec) -> int:
+        """The rate ``segment``'s frames are made at (VUX-9c): its own, else the plan's."""
+
+        return self.fps if segment.fps is None else segment.fps
+
+    def output_frame_count(self, segment: SegmentSpec) -> int:
+        """``segment``'s frames at the plan's rate, before its overlap is dropped (VUX-9c).
+
+        Both ends are kept: its first and last native frames fall on the plan's frame grid (``validate`` checks it)."""
+
+        native = self.segment_fps(segment)
+        if native == self.fps:
+            return segment.frame_count
+        return (segment.frame_count - 1) * self.fps // native + 1
+
+    @property
+    def assembled_frames(self) -> int:
+        """The movie's frames from the segments (a take's lead-in not counted): at the plan's rate, overlap dropped."""
+
+        return sum(
+            self.output_frame_count(segment) - segment.overlap_frames for segment in self.segments
+        )
+
+    @property
+    def has_frame_rate_join(self) -> bool:
+        """VUX-9c: any segment is made at another rate than the plan's."""
+
+        return any(segment.fps is not None for segment in self.segments)
+
+    @property
+    def has_seam_blend(self) -> bool:
+        """VUX-9c: any seam dissolves from its hand-off frame instead of cutting."""
+
+        return any(segment.seam_blend_frames for segment in self.segments)
 
     def validate(self) -> list[str]:
         """Every structural reason this plan cannot run (empty when it can)."""
@@ -578,6 +653,82 @@ class SequencePlan:
             errors.append("only a v2 plan carries a storyboard link")
         for position, segment in enumerate(self.segments):
             errors.extend(self._validate_segment(position, segment, max_seed))
+        errors.extend(self._validate_join())
+        return errors
+
+    def _validate_join(self) -> list[str]:
+        """VUX-9c: a segment at another rate needs the declared conversion, and every hand-off frame stays exact."""
+
+        errors: list[str] = []
+        conversion = self.assembly.fps_conversion
+        mixed, blended = self.has_frame_rate_join, self.has_seam_blend
+        if conversion and not mixed:
+            errors.append(
+                f"the plan declares the {conversion} frame-rate conversion, but every segment plays at "
+                f"{self.fps} fps"
+            )
+        if (mixed or blended) and self.policy_version == SEQUENCE_POLICY_VERSION_V2:
+            errors.append(
+                "a storyboard take keeps every frame exact, so it is not converted between frame rates or blended"
+            )
+        if (mixed or blended) and not self.assembly.enabled:
+            errors.append(
+                "the frame-rate join and the seam blend happen when the movie is assembled, so it must be assembled"
+            )
+        for position, segment in enumerate(self.segments):
+            errors.extend(self._segment_join_errors(position, segment, conversion))
+        return errors
+
+    def _segment_join_errors(
+        self, position: int, segment: SegmentSpec, conversion: str
+    ) -> list[str]:
+        label = f"segment {position}"
+        errors: list[str] = []
+        native = segment.fps
+        if native is not None:
+            if self.stage != STAGE_VIDEO_WORKFLOW:
+                errors.append(f"{label}: only a Comfy workflow segment plays at its own rate")
+            elif not MIN_FPS <= native <= MAX_FPS or native == self.fps:
+                errors.append(
+                    f"{label} fps must be {MIN_FPS}-{MAX_FPS} and differ from the plan's {self.fps} "
+                    f"(a segment at the plan's rate states none), got {native}"
+                )
+            elif not conversion:
+                errors.append(
+                    f"{label} plays at {native} fps but this sequence plays at {self.fps}, and the plan "
+                    "declares no frame-rate conversion"
+                )
+            elif not native < self.fps <= native * FPS_CONVERSION_FACTOR:
+                errors.append(
+                    f"{label} plays at {native} fps, which {conversion} cannot raise to {self.fps} fps "
+                    f"(up to {FPS_CONVERSION_FACTOR}x, never down)"
+                )
+            elif (segment.frame_count - 1) * self.fps % native:
+                errors.append(
+                    f"{label}: the last of its {segment.frame_count} frames at {native} fps does not fall on a "
+                    f"{self.fps} fps frame, so the hand-off frame would not be kept exactly"
+                )
+            elif segment.overlap_frames >= self.output_frame_count(segment):
+                errors.append(
+                    f"{label} overlap_frames ({segment.overlap_frames}) leaves no frame after conversion"
+                )
+        blend = segment.seam_blend_frames
+        if blend < 0:
+            errors.append(f"{label} seam_blend_frames must not be negative")
+        elif blend:
+            kept = self.output_frame_count(segment) - segment.overlap_frames
+            if position == 0 or segment.anchor_policy != ANCHOR_CARRY:
+                errors.append(
+                    f"{label}: only a segment that carries the frame before it blends from it"
+                )
+            elif blend > MAX_SEAM_BLEND_FRAMES:
+                errors.append(
+                    f"{label} seam_blend_frames must be 0-{MAX_SEAM_BLEND_FRAMES}, got {blend}"
+                )
+            elif blend >= kept:
+                errors.append(
+                    f"{label} seam_blend_frames ({blend}) must be below the {kept} frames it keeps"
+                )
         return errors
 
     def _has_lead_in(self) -> bool:
@@ -821,6 +972,10 @@ __all__ = [
     "STAGE_SVD_NATIVE",
     "STAGE_VIDEO_WORKFLOW",
     "DRIVER_KEYS",
+    "FPS_CONVERSIONS",
+    "FPS_CONVERSION_FACTOR",
+    "FPS_CONVERSION_RIFE_X4_NEAREST",
+    "MAX_SEAM_BLEND_FRAMES",
     "SegmentDriver",
     "SegmentSpec",
     "SequenceAssembly",

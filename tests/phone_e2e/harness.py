@@ -154,6 +154,7 @@ class TestGateway:
 
         import uvicorn
 
+        self.store.open_waiters()  # PHONE-LATENCY: held reads again after a stop
         config = uvicorn.Config(
             _observed(self._app, self.requests, self.answers),
             host="127.0.0.1",
@@ -176,6 +177,7 @@ class TestGateway:
     def stop(self) -> None:
         """Nothing listens any more, as when the phone cannot reach the gateway."""
 
+        self.store.close_waiters()  # a held answer read ends now, as the service's own stop does
         self._server.should_exit = True
         self._thread.join(timeout=10)
 
@@ -217,6 +219,7 @@ class TestGateway:
         parent: dict[str, str] | None = None,
         colour: int = 0,
         info: dict[str, Any] | None = None,
+        stage_group: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         """Publish one image item with real thumb, preview and original PNGs; return its ``item_ref``."""
 
@@ -245,6 +248,8 @@ class TestGateway:
             manifest["parent"] = parent
         if info is not None:
             manifest["info"] = info
+        if stage_group is not None:  # REVIEW-LANES: one of a job's stage versions
+            manifest["stage_group"] = stage_group
         response = self.sync.post("/sync/v1/items", json=manifest)
         assert response.status_code == 200, response.text
         by_digest = {sha(data): data for data in blobs.values()}
@@ -395,6 +400,22 @@ def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)
     phone.get_by_label("Pairing code").fill(CODE)
     phone.get_by_role("button", name="Pair this phone").click()
     expect(phone.locator("#title")).to_have_text("Review")
+
+
+#: Owner, 2026-11-29: on the review screen an item's actions are in its workflow's sheet. Rework has the rest.
+WORKFLOW = {
+    "Make video": "Make clip ▸",
+    "Continue clip": "Continue ▸",
+    "Again with changes": "Continue ▸",
+}
+
+
+def open_action(phone: Any, name: str) -> None:
+    """Tap an item's action on the review screen (a phone without the PC's lists): the workflow's ▸ under the
+    picture, then the action on that workflow's sheet."""
+
+    phone.get_by_role("button", name=WORKFLOW.get(name, "Rework ▸"), exact=True).click()
+    phone.locator(".tool-sheet").get_by_role("button", name=name, exact=True).click()
 
 
 def release_held(phone: Any) -> None:

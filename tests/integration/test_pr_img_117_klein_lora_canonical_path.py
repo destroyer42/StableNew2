@@ -13,6 +13,7 @@ from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 import src.image_backends.forge_webui_backend as forge_backend_module
 from src.api.forge_client import ForgeWebUIClient
@@ -299,11 +300,13 @@ def test_hires_and_other_unsupported_features_stay_rejected_alongside_a_lora(res
     _failed_before_any_generation(entry, transport, "hires fix")
 
 
-def test_a_lora_is_not_qualified_for_single_reference_edit(resolver, forge_log) -> None:
+def test_a_lora_is_not_qualified_for_single_reference_edit(resolver, forge_log, tmp_path) -> None:
     transport = _transport()
+    source = tmp_path / "source.png"
+    Image.new("RGB", (768, 1024)).save(source)  # Queue refuses a source it cannot read
     njr = _njr(
         stage_chain=(make_stage_config("img2img", steps=4, cfg_scale=1.0, sampler_name="Euler", scheduler="Beta", model=KLEIN),),
-        input_image_paths=("source.png",),
+        input_image_paths=(str(source),),
         job_id="klein-edit-lora",
     )
     entry = _run(njr, transport)

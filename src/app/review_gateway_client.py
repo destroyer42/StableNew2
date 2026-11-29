@@ -11,10 +11,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import http.client
+import socket
 import ssl
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from threading import Lock
 from typing import Any, BinaryIO, Protocol
 from urllib.parse import urlencode
 
@@ -150,6 +152,25 @@ class PinnedHttpsTransport:
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
         self._context = context
+        #: PHONE-LATENCY: the connections open now, so a stop can cut a held outbox read short (``abort``).
+        self._open: set[http.client.HTTPSConnection] = set()
+        self._open_lock = Lock()
+        self._aborted = False
+
+    def abort(self) -> None:
+        """Any thread: end every request in flight now, and refuse any later one (``GatewayUnavailable``)."""
+
+        with self._open_lock:
+            self._aborted = True
+            connections = list(self._open)
+        for connection in connections:
+            sock = connection.sock
+            if sock is None:
+                continue
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed
 
     def request(
         self,
@@ -164,12 +185,19 @@ class PinnedHttpsTransport:
         connection = http.client.HTTPSConnection(
             self._host, self._port, timeout=CONNECT_TIMEOUT, context=self._context
         )
+        with self._open_lock:
+            if self._aborted:
+                raise GatewayUnavailable("gateway_unreachable")
+            self._open.add(connection)
         try:
             connection.connect()
             sock = connection.sock
             if not isinstance(sock, ssl.SSLSocket):
                 raise GatewayPinMismatch("certificate_mismatch")
             check_pin(sock.getpeercert(binary_form=True), self._fingerprint)
+            with self._open_lock:
+                if self._aborted:  # cut while connecting: ``abort`` found no socket to shut yet
+                    raise GatewayUnavailable("gateway_unreachable")
             sock.settimeout(timeout)
             connection.request(method, path, body=body, headers=dict(headers))
             response = connection.getresponse()
@@ -180,6 +208,8 @@ class PinnedHttpsTransport:
         except (OSError, http.client.HTTPException) as error:
             raise GatewayUnavailable("gateway_unreachable") from error
         finally:
+            with self._open_lock:
+                self._open.discard(connection)
             connection.close()
 
 
@@ -347,7 +377,10 @@ class GatewayClient:
 
     # -- pull ------------------------------------------------------------------------------------------------------
 
-    def outbox(self, cursor: str | None, limit: int = 100) -> Any:
+    def outbox(self, cursor: str | None, limit: int = 100, *, wait: float | None = None) -> Any:
+        """One outbox page. PHONE-LATENCY: ``wait`` (seconds, first page only) asks an ``outbox_wait`` gateway to hold
+        the read until there is a record this PC has not read yet; the call's timeout grows by as much."""
+
         # PHONE-CORE PP-1: ask for each device's last-seen time; an older gateway ignores the question.
         query = {
             "limit": str(max(1, min(MAX_PAGE_RECORDS, limit))),
@@ -355,7 +388,15 @@ class GatewayClient:
         }
         if cursor:
             query["cursor"] = cursor
-        response = self._call("GET", f"{ROUTES['outbox']}?{urlencode(query)}", limit=MAX_PAGE_BYTES)
+        held = wait if wait and not cursor else 0.0
+        if held:
+            query["wait"] = f"{held:g}"
+        response = self._call(
+            "GET",
+            f"{ROUTES['outbox']}?{urlencode(query)}",
+            limit=MAX_PAGE_BYTES,
+            timeout=IO_TIMEOUT + held,
+        )
         return self._json(self._require(response, 200))
 
     def immich_receipts(self, cursor: str | None) -> Any | None:

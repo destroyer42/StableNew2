@@ -844,8 +844,12 @@ driving video, which a storyboard take cannot supply", `storyboard_root.py:327-3
   1. joins the segments with hard cuts at one fps and one size (`sequence_assembly.py`);
   2. applies optional colour matching;
   3. optionally runs RIFE over the whole cut.
-- There is one warm-runtime release at the end. Switching engine between segments relaunches ComfyUI, because the
-  warm-hold claim is keyed on the workflow (`comfy_workflow_backend.py:642-650`). Resume and the ledger work as today.
+- There is one warm-runtime release at the end. Segments hold the runtime without the warm-hold slot, so a segment
+  whose launch the held ComfyUI cannot serve (another attention profile, such as CK Animate-2 1.3.0 next to TI2V-5B, or
+  a missing required flag) releases it and relaunches with its own flags
+  (`ComfyWorkflowVideoBackend._release_sequence_runtime_for_launch`, recorded as `runtime_profile_switch`). The
+  2026-11-29 Stage A run failed at the second segment before this fix. Same-launch segments stay warm. Resume and the
+  ledger work as today.
 
 **The seam depends on the order.**
 
@@ -916,6 +920,22 @@ plan above, for VUX-9b, 9c and 9f:
   prompt-mode arm of the outline cannot run (retired; admission refuses it). Each Animate-2 segment carries a decoded
   carry basis.
 
+**VUX-9c built (2026-11-29): the frame-rate join and the seam blend**, CPU only (no RIFE or GPU run). Where it settles the plan
+above, for 9e and 9f:
+
+- A segment at another rate records its own `fps`; the plan declares `assembly.fps_conversion: "rife_x4_nearest"`, and the intent's
+  `fps` is the clip's rate (the first workflow's when absent). Each key, and `seam_blend_frames`, is absent when unused, so older plans and
+  digests are byte-identical. Storyboard takes and unassembled plans are never joined or blended.
+- An output frame that falls on a native frame is a byte copy of it, not RIFE's output, so the hand-off frame is exact whatever RIFE
+  returns at a zero timestep. The output frame nearest in time otherwise takes RIFE output `j` at `j / 64` s, which assumes RIFE's
+  `-n` output `i` sits at source time `i / 4` (what `interpolate_cut_frames` already assumes). Stage B should check one seam by eye.
+- RIFE missing or failing falls back to the nearest native frames with a judder warning in the ledger's assembly entry, so a finished job
+  never fails at the join. The RIFE executable and models are the job's cut-smoothing ones, else the default search.
+- The seam blend dissolves the receiving shot's first N kept frames from the hand-off frame (frame *i* is (i+1)/(N+1) of the new
+  shot). The facade's `seam_blend_frames` applies it after every seam that is not pinned; the card (9f) chooses N.
+- **Stage B (9e) needs** RIFE found on the PC (the join then records `method: rife_x4_nearest` and the model) and the owner's OK. The
+  A14B 1.0.0 → Animate-2 arm builds through `build_two_shot_njr` like Stage A, with `seam_blend_frames` 0 and, say, 6 to compare.
+
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 
 - **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and
@@ -936,6 +956,60 @@ plan above, for VUX-9b, 9c and 9f:
   - About 1.5 hours.
 - **Decision rule:** an order and pairing is offered in the card when at least 3 of its 4 cases are rated "none" or
   "slight" at the join and "same person". Otherwise it stays "coming later", with the evidence recorded.
+
+**VUX-9e Stage A, first attempt (2026-11-29, overnight): 0 of 4 completed; the engine switch inside the job fails.**
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." An operator harness (not committed) called `plan_two_shot`,
+`prepare_driver_windows` and `build_two_shot_njr`, then `JobService.submit_njrs` and `PipelineRunner.run_once`: one
+sequence job each, code `3efd02c5`, with StableNew, Forge and the live ComfyUI closed. TI2V-5B 1.3.0 with Animate-2
+Driving Video 1.3.0 at 480x832, `fit_driver`, the SFW Pexels wave clip (frames 0-81), `subject_a` and `subject_b`, both
+orders. Record-only rules.
+
+| Order | Subject | First segment | Second segment | Error |
+|---|---|---|---|---|
+| prompt then driven | a | TI2V-5B, 49 frames, completed (132 s) | Animate-2: refused at launch | `ComfyUI launch flags do not match attention profile 'ck'.` |
+| prompt then driven | b | TI2V-5B, 49 frames, completed (117 s) | Animate-2: refused at launch | the same |
+| driven then prompt | a | Animate-2, 81 frames, completed (382 s) | TI2V-5B: refused at launch | `Release the job-specific CK ComfyUI before running this workflow.` |
+| driven then prompt | b | Animate-2, 81 frames, completed (401 s) | TI2V-5B: refused at launch | the same |
+
+- **Cause (read from the code, not fixed):** a sequence holds the owned ComfyUI warm between segments. Animate-2 1.3.0
+  runs with Comfy Kitchen (CK) attention and TI2V-5B without it. At the switch, the process manager finds the runtime
+  launched with the other attention profile and refuses (`_check_a14b_running_args` in
+  `src/video/comfy_process_manager.py`; `verify_a14b_launch_args` in `src/video/managed_comfy_runtime.py`) instead of
+  releasing and relaunching. VUX-9b's fake-backend runner tests do not model attention profiles, so they passed. Every
+  pairing of Animate-2 1.3.0 with a non-CK engine in one sequence fails this way until the switch relaunches.
+- Peak VRAM 11,244-11,288 MiB, free RAM low 6.5-18.1 GiB (48 GB host). No out-of-memory error, device loss,
+  `nvlddmkm` event or retry. No join exists to rate, so no sitting was registered.
+- **Not tried:** a different arm (for example Animate-2 1.2.0, the no-CK baseline), because a failed job is never
+  re-run with changed settings in the same run. Stage A needs a fix (relaunch on an attention-profile switch), then a
+  re-run.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T101321Z_f_vux9e_stage_a\`.
+
+**VUX-9e Stage A, re-run (2026-11-29, after the relaunch fix): 4 of 4 completed; not yet rated.** The owner approved the
+re-run. Same operator harness (copied, not committed), same inputs, seeds (1129, 1130), prompts and both orders, through
+the VUX-9b facade, `JobService.submit_njrs` and `PipelineRunner.run_once`; code `e6920524` (documentation-only above the
+live app's `82ce43c9`), StableNew and Forge closed, own queue and output folder. Record-only rules.
+
+| Order | Subject | Segment 1 | Segment 2 | Wall | Peak VRAM | Free RAM low | Result |
+|---|---|---|---|---|---|---|---|
+| prompt then driven | a | TI2V-5B, 86 s | Animate-2, 310 s | 401 s | 11,650 MiB | 21.3 GiB | pass |
+| prompt then driven | b | TI2V-5B, 70 s | Animate-2, 312 s | 387 s | 11,848 MiB | 20.5 GiB | pass |
+| driven then prompt | a | Animate-2, 327 s | TI2V-5B, 69 s | 400 s | 11,626 MiB | 17.6 GiB | pass |
+| driven then prompt | b | Animate-2, 370 s | TI2V-5B, 82 s | 457 s | 11,751 MiB | 14.5 GiB | pass |
+
+- Each job assembled one 480x832 clip of 129 frames (5.4 s) from an 81-frame and a 49-frame segment.
+- **The relaunch works in both directions.** Every job recorded `runtime_profile_switch` with `released: true` (reason
+  `launch_requirements_changed`; `to_profile: ck` for prompt then driven, `from_profile: ck` for driven then prompt). The
+  harness read the owned ComfyUI's command line from the process table: `--use-ck-attention` was present only while the
+  Animate-2 segment ran. The record is in the job's variant metadata for the second segment.
+- No error, out-of-memory, device loss, `nvlddmkm` event or retry.
+- **Join quality is unknown until rated.** The phone sitting `stage-a-two-shot-join` (4 items, shuffled, no order or
+  engine named; join none / slight / jump, same person, motion, keep) is registered. The decision rule below is not
+  applied yet, and no order is offered in the card.
+- Not run: the Animate-2 prompt-mode arm of the outline (retired; admission refuses it), so Stage A is 4 jobs, not 8.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T175752Z_f_vux9e_stage_a\`; clips are under its `output\`.
 
 **Effort.** 9a is 1 session. 9b is 1-2 sessions. 9c is 1 session. 9d is 1 session, with an unknown in the spike. 9f
 is part of a session. That makes about 4-5 sessions, plus about 3.5 hours of GPU over two stages and the owner's
@@ -1089,7 +1163,7 @@ All eight were answered by the owner on 2026-11-28 and relayed by the orchestrat
 | D5 | Prompt before or after the driver | "Plan VUX-9 now too" | VUX-9 is planned now (7.1). 9a and the 9d spike start at once, and the card option waits for Stage A. |
 | D6 | Automatic "Fit to my subject" | "Auto-fit too" | VUX-10 (7.2) after VUX-5. DWPose files are placed by the owner if missing; faces fallback otherwise. |
 | D7 | Unused controls | "Remove from the form (Recommended)" | VUX-2 removes them from the form; code, specs and tests stay. |
-| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. |
+| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. Ran 2026-11-29 (6 clips, all completed; sitting `overnight-driver-modes`, not yet rated; `VUX-6_driver_length_modes.md` section 5). |
 
 Also decided: "Yes, fix now" for the three traps (Multi-shot Queue, Continue's typed source, the multi-image hand-off
 dropping the driver). They are fixed in a separate bug-fix PR (section 7).

@@ -101,15 +101,48 @@ MOTION = AssistRequest(
     positive_text="a barn in a field",
     image_jpeg=bytes.fromhex("ffd8") + b"test",
 )
-REQUESTS = {r.kind: r for r in (REWRITE, TARGET, WORKFLOW, PLAN, VARIETY, PROPOSAL, PHRASE, MOTION)}
+IDEAS = AssistRequest(
+    request_id="s10",
+    kind=SuggestionKind.MOTION_IDEAS,
+    positive_text="a barn in a field",
+    image_jpeg=bytes.fromhex("ffd8") + b"test",
+)
+ADVICE = AssistRequest(
+    request_id="s9",
+    kind=SuggestionKind.REWORK_ADVICE,
+    positive_text="a barn in a field",
+    goal_text="wanted more contrast",
+    setting_lines=(
+        ("cfg", "CFG, a number from 1 to 30; this picture 7"),
+        ("denoise", "Denoise, 0 to 1"),
+    ),
+)
+REQUESTS = {
+    r.kind: r
+    for r in (REWRITE, TARGET, WORKFLOW, PLAN, VARIETY, PROPOSAL, PHRASE, MOTION, IDEAS, ADVICE)
+}
 
 #: One document the validator accepts for each kind (``changes`` omitted: it is the only optional field).
 ACCEPTED: dict[SuggestionKind, dict[str, Any]] = {
+    SuggestionKind.REWORK_ADVICE: {
+        "schema": SUGGESTION_SCHEMA_ID,
+        "status": "ok",
+        "kind": "rework_advice",
+        "advice": [
+            {"key": "cfg", "value": "9", "why": "A higher CFG follows the prompt more strongly."}
+        ],
+    },
     SuggestionKind.MOTION_PHRASE: {
         "schema": SUGGESTION_SCHEMA_ID,
         "status": "ok",
         "kind": "motion_phrase",
         "phrase": "the camera pushes in slowly",
+    },
+    SuggestionKind.MOTION_IDEAS: {
+        "schema": SUGGESTION_SCHEMA_ID,
+        "status": "ok",
+        "kind": "motion_ideas",
+        "phrases": ["the camera pushes in slowly", "leaves drift across the field"],
     },
     SuggestionKind.PROMPT_REWRITE: {
         "schema": SUGGESTION_SCHEMA_ID,
@@ -200,6 +233,8 @@ SCHEMA_STRICTER_THAN_VALIDATOR = {
     SuggestionKind.SLOT_PROPOSAL: set(),
     SuggestionKind.PHRASE_SLOT: set(),
     SuggestionKind.MOTION_PHRASE: set(),
+    SuggestionKind.MOTION_IDEAS: set(),
+    SuggestionKind.REWORK_ADVICE: set(),
 }
 
 

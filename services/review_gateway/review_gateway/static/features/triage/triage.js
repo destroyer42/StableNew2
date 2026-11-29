@@ -1,8 +1,10 @@
 // The triage stream: one item at a time, swipes, reason tags (or, with the PC's lists, the chip row) and the three
-// choices.
+// choices. Owner, 2026-11-29: the picture has at least three quarters of the screen under the header; the band under
+// it is two thin lines, the item's actions are in their workflow's sheet (tools.js), and the choices are at the bottom.
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { groupDecided, isStageGroup } from "../../core/groups.js";
 import { TAGS, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
 import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
@@ -12,6 +14,7 @@ import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, key, loadRun, needsReview, setTriage } from "../../core/store.js";
 import { REASONS, isStream, runName } from "../../core/text.js";
 import { chipRow, showChips } from "./chips.js";
+import { toolLine } from "./tools.js";
 import { doubleTaps, openViewer } from "./viewer.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------
@@ -35,17 +38,27 @@ export async function showTriage(runId, libraryId, view) {
 
 function statusText(item) {
   if (item.state === "rework") return "Sent for rework";
+  if (isStageGroup(item)) {
+    // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
+    const decided = groupDecided(item);
+    if (!decided) return "Which to keep?"; // short: the status line stays one thin line on a small phone
+    return `${decided}${progress(item)}`;
+  }
   if (!item.decision) {
     if (item.original_missing) return "Not decided · original not found";
     if (!item.compare) return "Not decided";
     return item.compare.desk ? "Reprocess result: which is better?" : "Rework result: which is better?";
   }
   const choice = item.decision.favorite ? "Favorite" : item.decision.verdict === "keep" ? "Keep" : "Delete";
-  if (item.state === "unsent") return `${choice} · sending…`;
-  if (item.state === "pending") return `${choice} · waiting for PC`;
-  if (item.state === "refused") return `${choice} refused: ${REASONS[item.reason_code] || "no reason given"}`;
-  if (item.state === "rejected") return `${choice} not saved: ${NOT_SAVED[item.reason_code] || "not accepted"}`;
-  return `${choice} · applied`;
+  return `${choice}${progress(item)}`;
+}
+
+function progress(item) {
+  if (item.state === "unsent") return " · sending…";
+  if (item.state === "pending") return " · waiting for PC";
+  if (item.state === "refused") return ` refused: ${REASONS[item.reason_code] || "no reason given"}`;
+  if (item.state === "rejected") return ` not saved: ${NOT_SAVED[item.reason_code] || "not accepted"}`;
+  return " · applied";
 }
 
 export function updateTriageStatus() {
@@ -119,7 +132,7 @@ export function renderItem() {
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
   // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with, and the
   // chip row of the decision before it to hold (REVIEW-LANES).
-  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow };
+  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow, showChips };
   if (slots.claim("item.view", { item, ...controls })) return;
 
   const media = mediaElement(item);
@@ -127,9 +140,10 @@ export function renderItem() {
   const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 
-  // With the PC's lists the reasons come after the decision, on the chip row, which keeps its line in the place of these
-  // tags even while it is empty, so the picture never changes size. Without them, these tags come first.
-  const tags = reviewLists() ? el("div", { class: "chipslot" }, [chipRow()]) : el(
+  // The band under the picture keeps its two lines whatever it holds, so the picture never changes size. With the PC's
+  // lists the reasons come after the decision, on the chip row. Without them, these tags come first, on one line, and
+  // the second line opens the item's workflows.
+  const tags = reviewLists() ? null : el(
     "div",
     { class: "tags", role: "group", "aria-label": "Reason tags" },
     TAGS.map(([value, text]) => {
@@ -190,8 +204,7 @@ export function renderItem() {
         el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
       stage,
-      tags,
-      ...slots.render("item.tools", { item }),
+      el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [chipRow()]),
       el("div", { class: "actions" }, [
         previous,
         ...choices,

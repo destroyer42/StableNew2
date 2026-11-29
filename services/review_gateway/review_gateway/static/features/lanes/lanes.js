@@ -1,0 +1,207 @@
+// REVIEW-LANES 3.5: the Lanes row on Review home, the Lanes screen and one lane's Waiting, Started and Finished lists,
+// with select mode for Move to…, Mark done and Delete on many items at once. Owner, 2026-11-28: controls never crowd
+// the screen, so the home row is one line that scrolls sideways.
+
+import { bus } from "../../core/bus.js";
+import { actionLabel } from "../../core/catalog.js";
+import { el, show, toast } from "../../core/dom.js";
+import { mediaUrl } from "../../core/media.js";
+import { key } from "../../core/store.js";
+import { fixAll, fixable, rateThese, ratable } from "./fix.js";
+import { decideMany, deleteSheet, moveSheet } from "./item.js";
+import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
+
+const MAX_AT_ONCE = 500; // the selection's bound, as for a run's grid (design 3.3)
+let drawn = null; // what redraws the lanes screen on show, when a move or a new copy of the section changes it
+let choosing = null; // {lane, keys: Set} while a lane's list is in select mode
+
+export function leaveLanes() {
+  drawn = null;
+  if (choosing && !location.hash.startsWith(`#/lanes/${choosing.lane}`)) choosing = null;
+}
+
+// Drawn again where it stands, so the list does not jump.
+export function redraw() {
+  if (!drawn) return;
+  const y = window.scrollY;
+  drawn();
+  window.scrollTo(0, y);
+}
+
+const countText = (lane) => (lane.system ? lane.done : lane.count);
+const open = (hash) => () => (location.hash = hash);
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+function unsentLine(model) {
+  const parts = [model.unsent ? `${plural(model.unsent, "move")} not yet sent` : "", model.sent ? `${plural(model.sent, "move")} waiting for the PC` : ""];
+  const text = parts.filter(Boolean).join(" · ");
+  return text ? el("p", { class: "lane-unsent", role: "status", text }) : null;
+}
+
+// --- Review home ----------------------------------------------------------------------------------------------------
+
+export function homeRow() {
+  const model = laneModel();
+  if (!model) return [];
+  const chips = model.lanes
+    .filter((lane) => !lane.system)
+    .map((lane) =>
+      el("button", {
+        type: "button",
+        "data-lane": lane.id,
+        "aria-label": `${lane.label}, ${lane.count}`,
+        text: `${lane.label} ${lane.count}`,
+        onclick: open(`#/lanes/${lane.id}`),
+      }),
+    );
+  return [
+    el("div", { class: "lanes-home" }, [
+      el("button", { type: "button", class: "lanes-title", text: "Lanes ›", onclick: open("#/lanes") }),
+      el("div", { class: "lane-chips", role: "group", "aria-label": "Lanes" }, chips),
+    ]),
+  ];
+}
+
+// --- the Lanes screen -----------------------------------------------------------------------------------------------
+
+function laneRow(lane) {
+  const parts = lane.system
+    ? [`${lane.done} this week`]
+    : [`${lane.waiting} waiting`, `${lane.started} started`, `${lane.done} finished this week`];
+  return el("button", { type: "button", class: "lane-row", "data-anchor": lane.id, "data-lane": lane.id, onclick: open(`#/lanes/${lane.id}`) }, [
+    el("span", { class: "lane-name", text: lane.label }),
+    el("span", { class: "chip todo", text: String(countText(lane)) }),
+    el("span", { class: "lane-detail muted", text: [...parts, lane.away ? `${lane.away} on the desk only` : ""].filter(Boolean).join(" · ") }),
+  ]);
+}
+
+export async function showLanes(view, again = false) {
+  await refreshLanes(again ? 15000 : 0);
+  if (!view.alive()) return;
+  drawn = () => {
+    const model = laneModel();
+    if (!model) return show("Lanes", false, el("p", { class: "muted", text: "The PC has not published its lanes yet." }));
+    show("Lanes", false, unsentLine(model), ...model.lanes.map(laneRow)); // a tab's own screen
+  };
+  drawn();
+}
+
+// --- one lane -------------------------------------------------------------------------------------------------------
+
+const reasonText = (lists, id) => lists.body.reasons.find((reason) => reason.id === id)?.label || id;
+
+function itemText(model, lane, item) {
+  const what = item.reasons.map((id) => reasonText(model.lists, id));
+  const doing = item.action === "desk" ? "on the desk" : item.action ? actionLabel(item.action) || item.action : item.album;
+  const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState === "started" ? "started" : "";
+  return [what.join(", "), doing, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
+}
+
+function itemRow(model, lane, item) {
+  const action = item.laneState === "waiting" ? suggestion(lane, item) : "";
+  const fix = action
+    ? el("button", {
+        type: "button",
+        class: "lane-fix",
+        text: lane.id === "rework" ? "Fix ▸" : `${actionLabel(action)} ▸`,
+        onclick: (event) => {
+          event.stopPropagation();
+          bus.emit("item:suggest", { item, action, open: true });
+        },
+      })
+    : null;
+  const chosen = choosing?.keys.has(key(item));
+  const tap = () => {
+    if (!choosing) return (location.hash = `#/lanes/${lane.id}/${encodeURIComponent(item.library_id)}`);
+    if (!choosing.keys.delete(key(item))) choosing.keys.add(key(item));
+    redraw();
+  };
+  return el(
+    "div",
+    { class: `lane-item${chosen ? " selected" : ""}${item.mark ? " moved" : ""}`, role: "button", tabindex: "0", "data-anchor": item.library_id, onclick: tap, ...(choosing ? { "aria-pressed": String(Boolean(chosen)) } : {}) },
+    [
+      el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
+      el("span", { class: "lane-item-text", text: itemText(model, lane, item) }),
+      choosing ? null : fix,
+    ],
+  );
+}
+
+function group(title, rows, folded = false) {
+  if (!rows.length) return null;
+  if (!folded) return el("section", { class: "lane-group" }, [el("h2", { class: "section-title", text: title }), ...rows]);
+  return el("details", { class: "lane-group" }, [el("summary", { text: title }), ...rows]);
+}
+
+function laneTools(model, lane) {
+  if (choosing) {
+    const all = lane.items.filter((item) => !item.mark);
+    return el("div", { class: "tools" }, [
+      el("button", { type: "button", text: "Select all", onclick: () => ((choosing.keys = new Set(all.map(key))), redraw()) }),
+      el("span", { class: "grow" }),
+      el("button", { type: "button", text: "Done ✕", onclick: () => ((choosing = null), redraw()) }),
+    ]);
+  }
+  return el("div", { class: "tools" }, [
+    el("span", { class: "grow" }),
+    lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => ((choosing = { lane: lane.id, keys: new Set() }), redraw()) }) : null,
+  ]);
+}
+
+function selectBar(model, lane) {
+  const items = lane.items.filter((item) => choosing.keys.has(key(item)));
+  const count = items.length;
+  const many = count > MAX_AT_ONCE;
+  const media = [...new Set(items.map((item) => item.media))];
+  const done = (text) => () => {
+    choosing = null;
+    toast(text);
+  };
+  const button = (text, onclick) => {
+    const node = el("button", { type: "button", text, onclick });
+    node.disabled = count === 0 || many;
+    return node;
+  };
+  return el("div", { class: "lane-selectbar" }, [
+    el("span", { class: "muted", text: many ? `At most ${MAX_AT_ONCE} at once` : `${count} selected` }),
+    button("Move to…", () => moveSheet(model.lists, media, items, done(`${plural(count, "item")} moved`))),
+    lane.system ? null : button("Mark done", () => (decideMany(model.lists, items, { id: DONE }), done(`${plural(count, "item")} done`)())),
+    button("Delete", () => deleteSheet(media, items, done(`${plural(count, "item")} deleted`))),
+  ]);
+}
+
+function laneOp(model, lane) {
+  if (choosing) return null;
+  const ready = lane.items.filter(fixable);
+  if (lane.id === "rework" && ready.length) {
+    return el("button", { type: "button", class: "primary wide", text: `Fix all ${Math.min(ready.length, 50)} ▸`, onclick: () => fixAll(ready, redraw) });
+  }
+  const rate = lane.actions.includes("rate_sitting") ? lane.items.filter(ratable) : [];
+  if (rate.length) return el("button", { type: "button", class: "primary wide", text: `Rate these ${Math.min(rate.length, 50)}`, onclick: () => rateThese(lane, rate) });
+  return null;
+}
+
+export async function showLane(id, view, again = false) {
+  await refreshLanes(again ? 15000 : 0, id);
+  if (!view.alive()) return;
+  drawn = () => {
+    const model = laneModel();
+    const lane = model?.lanes.find((entry) => entry.id === id);
+    if (!lane) return show("Lanes", true, el("p", { class: "muted", text: "This lane is not on the PC's list." }));
+    const rows = (state) => lane.items.filter((item) => item.laneState === state).map((item) => itemRow(model, lane, item));
+    show(
+      `${lane.label} (${countText(lane)})`,
+      true,
+      laneTools(model, lane),
+      unsentLine(model),
+      laneOp(model, lane),
+      group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting")),
+      lane.system ? null : group("Started", rows("started")),
+      lane.system ? null : group(`Finished this week (${lane.done})`, rows("done"), true),
+      lane.away ? el("p", { class: "muted", text: `${lane.away} more on the desk only.` }) : null,
+      lane.items.length ? null : el("p", { class: "muted", text: "Nothing here." }),
+      choosing ? selectBar(model, lane) : null,
+    );
+  };
+  drawn();
+}

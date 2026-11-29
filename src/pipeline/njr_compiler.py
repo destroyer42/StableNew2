@@ -48,6 +48,7 @@ from src.pipeline.job_models_v2 import (
 )
 from src.pipeline.njr_core_v26 import Workload, thaw_json
 from src.pipeline.retired_execution import require_no_retired_execution
+from src.pipeline.sampling_lock import LOCK_METADATA_KEY, apply_sampling_lock
 
 
 class PolicyState(Enum):
@@ -109,7 +110,9 @@ class NjrDraft:
     """Envelope-shaped: the parts of one NJR before validation. Not a configuration IR.
 
     ``checks`` run in the declared order after construction, so a route's refusal order is unchanged. A ``RAW`` draft
-    needs an image workload and ``raw_plan``; a ``FROZEN`` draft needs ``frozen``.
+    needs an image workload and ``raw_plan``; a ``FROZEN`` draft needs ``frozen``. ``requested_config`` is the
+    configuration as the operator's settings stated it, when the planner normalized it: a sampling lock reports its
+    overrides against it.
     """
 
     job_id: str
@@ -123,6 +126,7 @@ class NjrDraft:
     checks: tuple[CompileCheck, ...] = ()
     raw_plan: RawImagePlan | None = None
     frozen: FrozenExpectation | None = None
+    requested_config: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +134,8 @@ class NjrDerivation:
     """A new identity for an existing record: what changes; every omitted part is carried over unchanged.
 
     ``source=None`` keeps the parent's source (a re-identification); a history derivation passes ``history_lineage``.
+    ``fresh=True`` marks a derivation with changed settings (a new compile): the sampling lock applies. A replay, resume
+    or re-identification leaves it ``False``, so stored work runs exactly as recorded.
     """
 
     job_id: str
@@ -138,6 +144,7 @@ class NjrDerivation:
     stages: tuple[StageConfig, ...] | None = None
     provenance: NJRProvenance | None = None
     checks: tuple[CompileCheck, ...] = ()
+    fresh: bool = False
 
 
 def mint_job_id(id_fn: Callable[[], Any] | None = None) -> str:
@@ -217,6 +224,8 @@ def _prepare_raw(draft: NjrDraft) -> NjrDraft:
     plan = draft.raw_plan
     if plan is None:
         raise ValueError("a RAW draft needs a raw_plan")
+    if draft.requested_config is None:
+        draft = replace(draft, requested_config=deepcopy(thaw_json(workload.config)))
     config, evidence = prepare_image_config(deepcopy(thaw_json(workload.config)))
     if plan.bind is not None:
         draft = plan.bind(draft, config)
@@ -279,6 +288,58 @@ def _with_fresh_adetailer_mode(stages: tuple[StageConfig, ...]) -> tuple[StageCo
     return tuple(stamped)
 
 
+def _with_sampling_lock(
+    record: NormalizedJobRecord, requested: Mapping[str, Any] | None
+) -> NormalizedJobRecord:
+    """A new image record with its family's sampling lock applied and recorded (a no-op for every other model).
+
+    The one place the lock reaches a record (owner rule, 2026-11-29): every planner and every fresh derivation passes
+    through here, so no pipeline, pack, recipe or phone setting can override it.
+    """
+
+    workload = record.workload
+    if record.workload_kind is not WorkloadKind.IMAGE or not isinstance(
+        workload, ImageWorkloadSpec
+    ):
+        return record
+    locked = apply_sampling_lock(
+        record.config,
+        [stage.to_dict() for stage in record.stages],
+        workload.negative_prompt,
+        requested=requested,
+    )
+    if locked is None:
+        return record
+    stages = tuple(
+        replace(
+            stage,
+            steps=values["steps"],
+            cfg_scale=values["cfg_scale"],
+            sampler_name=values["sampler_name"],
+            scheduler=values["scheduler"],
+            extra=values["extra"],
+        )
+        for stage, values in zip(record.stages, locked.stages, strict=True)
+    )
+    provenance = record.provenance
+    changes: dict[str, Any] = {
+        "metadata": {**thaw_json(provenance.metadata), LOCK_METADATA_KEY: locked.evidence}
+    }
+    if locked.negative_prompt != workload.negative_prompt:
+        changes["negative_embeddings"] = ()
+    info = provenance.txt2img_prompt_info
+    if info is not None and not locked.negative_prompt and info.final_negative_prompt:
+        changes["txt2img_prompt_info"] = replace(
+            info, final_negative_prompt="", global_negative_applied=False, global_negative_terms=""
+        )
+    return replace(
+        record,
+        workload=replace(workload, config=locked.config, negative_prompt=locked.negative_prompt),
+        stages=stages,
+        provenance=replace(provenance, **changes),
+    )
+
+
 def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     """Assemble exactly one record from ``draft``, then run its declared checks."""
 
@@ -297,7 +358,9 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         provenance=draft.provenance,
     )
     if draft.policy_state is PolicyState.FROZEN:
+        # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
+    record = _with_sampling_lock(record, draft.requested_config)
     _run_checks(record, draft.checks)
     return record
 
@@ -316,6 +379,8 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
         if value is not None
     }
     record = replace(parent, job_id=change.job_id, **parts)
+    if change.fresh:
+        record = _with_sampling_lock(record, None)
     _run_checks(record, change.checks)
     return record
 

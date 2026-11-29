@@ -18,6 +18,10 @@ from typing import Any
 
 from src.ai_assist.contracts import (
     CHANGE_CODES,
+    MAX_ADVICE,
+    MAX_ADVICE_VALUE_CHARS,
+    MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
     MAX_PHRASE_VALUES,
@@ -41,6 +45,7 @@ from src.ai_assist.contracts import (
     OutcomeCode,
     PhraseSlot,
     PlanStep,
+    SettingAdvice,
     SlotProposal,
     SlotValues,
     SuggestionKind,
@@ -63,8 +68,11 @@ _ALLOWED_KEYS = frozenset(
         "proposals",
         "phrase_slots",
         "phrase",
+        "advice",
+        "phrases",
     }
 )
+_ADVICE_ENTRY_KEYS = frozenset({"key", "value", "why"})
 _PROPOSAL_KEYS = frozenset({"slot_name", "values", "insertion_point", "rationale"})
 _PHRASE_KEYS = frozenset({"slot_name", "values", "rationale"})
 _STEP_KEYS = frozenset({"stage", "target", "workflow", "count", "rationale"})
@@ -107,6 +115,7 @@ def _refusal_in_content(suggestion: AssistSuggestion, request: AssistRequest) ->
     called a refusal."""
 
     texts: list[str] = [suggestion.motion_phrase] if suggestion.motion_phrase else []
+    texts.extend(suggestion.motion_ideas)
     if suggestion.positive_text and not looks_like_refusal(request.positive_text):
         texts.append(suggestion.positive_text)
     for entry in suggestion.slot_values:
@@ -115,6 +124,8 @@ def _refusal_in_content(suggestion: AssistSuggestion, request: AssistRequest) ->
         texts.extend(proposal.values)
     for phrase in suggestion.phrase_slots:
         texts.extend(phrase.values)
+    for advice in suggestion.setting_advice:
+        texts.extend((advice.value, advice.why))
     return any(looks_like_refusal(text) for text in texts)
 
 
@@ -302,6 +313,63 @@ def _validate_phrase_slots(
     return tuple(entries), ""
 
 
+def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingAdvice, ...], str]:
+    """Structure and bounds of a rework-advice answer (PHONE-CONTROL P7): each key from the request's closed list, once.
+    Whether a value fits its setting is checked by the PC against that setting's own descriptor. Never repairs."""
+
+    if not isinstance(value, list) or not value:
+        return (), "advice_missing"
+    if len(value) > MAX_ADVICE:
+        return (), "too_many_values"
+    keys = {key for key, _line in request.setting_lines}
+    seen: set[str] = set()
+    entries: list[SettingAdvice] = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) != _ADVICE_ENTRY_KEYS:
+            return (), "advice_fields_invalid"
+        key = item["key"]
+        if not isinstance(key, str) or key not in keys:
+            return (), "setting_not_in_closed_list"
+        if key in seen:
+            return (), "setting_repeated"
+        seen.add(key)
+        text, problem = _text_field(item["value"], "value", limit=MAX_ADVICE_VALUE_CHARS)
+        if problem or text is None or not text.strip():
+            return (), problem or "value_missing"
+        if "\n" in text or "\r" in text:
+            return (), "value_not_plain"
+        why, problem = _text_field(item["why"], "why", limit=MAX_ADVICE_WHY_CHARS)
+        if problem or why is None or not why.strip():
+            return (), problem or "why_missing"
+        entries.append(SettingAdvice(key, text.strip(), " ".join(why.split())))
+    return tuple(entries), ""
+
+
+def _validate_motion_ideas(value: Any) -> tuple[tuple[str, ...], str]:
+    """1 to ``MAX_MOTION_IDEAS`` plain single-line phrases (MOTION-PROMPTS). A repeat is dropped, never repaired."""
+
+    if not isinstance(value, list) or not value:
+        return (), "phrases_missing"
+    if len(value) > MAX_MOTION_IDEAS:
+        return (), "too_many_values"
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        text, problem = _text_field(item, "phrase", limit=MAX_MOTION_PHRASE_CHARS)
+        if problem:
+            return (), problem
+        text = (text or "").strip()
+        if not text:
+            return (), "phrase_missing"
+        if any(char in text for char in "\n\r\t<>[]"):
+            return (), "phrase_not_plain"
+        key = " ".join(text.casefold().split())
+        if key not in seen:
+            seen.add(key)
+            found.append(text)
+    return tuple(found), ""
+
+
 def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResult:
     """Classify the model's complete stdout for ``request``."""
 
@@ -369,7 +437,35 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
     motion_phrase: str | None = None
     if "phrase" in document and request.kind is not SuggestionKind.MOTION_PHRASE:
         return _malformed("unexpected_phrase_field")
-    if request.kind is SuggestionKind.MOTION_PHRASE:
+    if "advice" in document and request.kind is not SuggestionKind.REWORK_ADVICE:
+        return _malformed("unexpected_advice_field")
+    if "phrases" in document and request.kind is not SuggestionKind.MOTION_IDEAS:
+        return _malformed("unexpected_phrases_field")
+    setting_advice: tuple[SettingAdvice, ...] = ()
+    motion_ideas: tuple[str, ...] = ()
+    if request.kind is SuggestionKind.MOTION_IDEAS:
+        if (
+            positive is not None
+            or negative is not None
+            or target is not None
+            or workflow is not None
+        ):
+            return _malformed("unexpected_text_field")
+        motion_ideas, problem = _validate_motion_ideas(document.get("phrases"))
+        if problem:
+            return _malformed(problem)
+    elif request.kind is SuggestionKind.REWORK_ADVICE:
+        if (
+            positive is not None
+            or negative is not None
+            or target is not None
+            or workflow is not None
+        ):
+            return _malformed("unexpected_text_field")
+        setting_advice, problem = _validate_advice(document.get("advice"), request)
+        if problem:
+            return _malformed(problem)
+    elif request.kind is SuggestionKind.MOTION_PHRASE:
         if (
             positive is not None
             or negative is not None
@@ -471,6 +567,8 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         slot_proposals=slot_proposals,
         phrase_slots=phrase_slots,
         motion_phrase=motion_phrase,
+        setting_advice=setting_advice,
+        motion_ideas=motion_ideas,
     )
     if _refusal_in_content(suggestion, request):
         return ValidationResult(OutcomeCode.REFUSED_BY_MODEL, "refusal_in_content")
