@@ -299,6 +299,12 @@ def _recorded_paths(result: Any) -> list[str]:
     return found
 
 
+def recorded_output_paths(result: Any) -> list[str]:
+    """The output files a completed job's result names (read only)."""
+
+    return _recorded_paths(result)
+
+
 def resolve_known_clip(
     path: str | Path, *, repository: Any, window: int = KNOWN_CLIP_WINDOW
 ) -> KnownClip:

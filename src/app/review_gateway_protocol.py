@@ -5,6 +5,8 @@ Everything the gateway sends is untrusted. Each payload is checked field by fiel
 anything path-shaped are refused. Items are named only by library id plus SHA-256 (RG-100 invariant 3).
 PHONE-CONTROL adds ``control_request``: an item-less request about opaque ids, each control with a closed set of
 members; what they mean is checked by the control's own handler.
+REVIEW-LANES adds reason ids, a note, a lane and a stage pair to a decision, checked for shape only: what they mean
+is ``src/review/review_lists.py``'s business, and an unknown id never refuses a record.
 
 Pure functions and frozen records; no I/O, no logging of payload text.
 """
@@ -22,6 +24,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
+from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
 #: PHONE-FAST: the phone's review sections (the schema's ``item_source``).
@@ -39,6 +42,12 @@ GIT_SHA = re.compile(r"[0-9a-f]{40}")
 RECORD_KINDS = frozenset({"decision", "action_request", "admin_request", "control_request"})
 VERDICTS = frozenset({"keep", "delete"})
 TAGS = frozenset({"face", "hands", "anatomy", "artifact", "prompt_miss", "needs_fix"})
+#: REVIEW-LANES: which member of a stage pair a decision is about; ``superseded`` is only a Delete.
+PAIR_ROLES = frozenset({"chosen", "superseded", "both", "neither"})
+SUPERSEDED = "superseded"
+#: A stage group id has the shape of an album id: 16 hex.
+_GROUP_ID = ALBUM_ID
+MAX_REASONS_PER_DECISION = 8
 ACTIONS = frozenset(
     {
         "fix_face",
@@ -169,6 +178,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "learning_proposal": frozenset(),
     "assist": frozenset({"ask", "text", "row", "settings"}),
     "queue_op": frozenset({"op"}),
+    "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -180,17 +190,24 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "learning_proposal": frozenset({"proposal"}),
     "assist": frozenset({"item", "pack"}),
     "queue_op": frozenset({"job", ""}),
+    "lane_op": frozenset({"lane"}),
 }
+#: REVIEW-LANES: the most items one ``lane_op`` names.
+MAX_LANE_ITEMS = 50
 #: The steps a control takes, where not all of them.
 CONTROL_STEPS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"prepare"}),
     "queue_op": frozenset({"prepare", "confirm"}),
 }
 #: Members a confirm may repeat beside its prepare reference.
-CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {"queue_op": frozenset({"op"})}
-#: The catalog sections (design 5.1), each its own document.
+CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
+    "queue_op": frozenset({"op"}),
+    "lane_op": frozenset({"op"}),
+}
+#: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES.
 SECTION_NAME = re.compile(
     r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -358,10 +375,24 @@ class ItemRef:
 
 
 @dataclass(frozen=True)
+class PairRef:
+    """REVIEW-LANES: the stage group a decision belongs to (16 hex) and the member's part in it."""
+
+    group: str
+    role: str
+
+
+@dataclass(frozen=True)
 class Decision:
     verdict: str
     favorite: bool
     tags: tuple[str, ...]
+    #: REVIEW-LANES, all optional and untrusted.
+    reasons: tuple[str, ...] = ()
+    note: str = ""
+    lane: LaneRequest | None = None
+    lists_revision: str = ""
+    pair: PairRef | None = None
 
 
 @dataclass(frozen=True)
@@ -492,15 +523,60 @@ def _item_ref(value: Any) -> ItemRef:
     return ItemRef(_text(body["library_id"], LIBRARY_ID), _text(body["sha256"], SHA256))
 
 
+#: Also no unpaired surrogate: a section carrying one would be refused every cycle.
+_ALBUM_NAME = re.compile(r"[^/\\\x00-\x1f\x7f\ud800-\udfff]+")
+
+
+def _lane(value: Any) -> LaneRequest:
+    body = _object(value, {"id"}, {"action", "album"})
+    action = body.get("action")
+    album_id = album_name = ""
+    if "album" in body:
+        album = body["album"]
+        if isinstance(album, dict) and "id" in album:
+            album_id = _text(_object(album, {"id"})["id"], ALBUM_ID)
+        else:
+            album_name = _text(_object(album, {"name"})["name"], _ALBUM_NAME)
+            if len(album_name) > MAX_ALBUM_NAME:
+                raise _fail()
+    return LaneRequest(
+        _text(body["id"], ENTRY_ID),
+        "" if action is None else _choice(action, ACTIONS | {"desk"}),
+        album_id,
+        album_name,
+    )
+
+
 def _decision(value: Any) -> Decision:
-    body = _object(value, {"verdict", "favorite"}, {"tags"})
+    body = _object(
+        value,
+        {"verdict", "favorite"},
+        {"tags", "reasons", "note", "lane", "lists_revision", "pair"},
+    )
     tags_value = body.get("tags", [])
     if not isinstance(tags_value, list) or len(tags_value) > 6:
         raise _fail()
     tags = tuple(_choice(tag, TAGS) for tag in tags_value)
-    if len(set(tags)) != len(tags):
+    reasons_value = body.get("reasons", [])
+    if not isinstance(reasons_value, list) or len(reasons_value) > MAX_REASONS_PER_DECISION:
         raise _fail()
-    return Decision(_choice(body["verdict"], VERDICTS), _bool(body["favorite"]), tags)
+    reasons = tuple(_text(reason, ENTRY_ID) for reason in reasons_value)
+    if len(set(tags)) != len(tags) or len(set(reasons)) != len(reasons):
+        raise _fail()
+    pair = None
+    if "pair" in body:
+        found = _object(body["pair"], {"group", "role"})
+        pair = PairRef(_text(found["group"], _GROUP_ID), _choice(found["role"], PAIR_ROLES))
+    return Decision(
+        _choice(body["verdict"], VERDICTS),
+        _bool(body["favorite"]),
+        tags,
+        reasons,
+        _bounded_text(body.get("note", ""), MAX_NOTE),
+        _lane(body["lane"]) if "lane" in body else None,
+        _text(body["lists_revision"], SHA256) if "lists_revision" in body else "",
+        pair,
+    )
 
 
 def _scalar(value: Any, text_limit: int = MAX_SETTING_TEXT) -> Any:
@@ -575,11 +651,20 @@ def _plain(value: Any, depth: int = 0) -> Any:
 def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef | None]:
     if not isinstance(value, dict):
         raise _fail()
-    kind = "pack" if "pack" in value else next(iter(value), "")
+    kind = next((name for name in ("pack", "lane") if name in value), next(iter(value), ""))
     if kind not in CONTROL_TARGETS[control]:
         raise _fail()
     if not kind:
         return {}, None
+    if kind == "lane":
+        body = _object(value, {"lane", "items"})
+        _text(body["lane"], ENTRY_ID)
+        items = body["items"]
+        if not isinstance(items, list) or not 1 <= len(items) <= MAX_LANE_ITEMS:
+            raise _fail()
+        if len({_item_ref(item) for item in items}) != len(items):
+            raise _fail()
+        return body, None  # many items: the control's handler resolves them
     if kind == "pack":
         body = _object(value, {"pack", "digest"})
         _text(body["pack"], _PACK_ID)
@@ -794,13 +879,15 @@ class ImmichReceipt:
     favorite: bool | None
     error_code: str
     at: datetime
+    #: REVIEW-LANES: the Gallery album the asset was also added to (or, on a failure, refused for).
+    lane_album: str = ""
 
 
 def parse_immich_receipt(value: Any) -> ImmichReceipt:
     body = _object(
         value,
         {"schema_version", "type", "record_id", "item", "status", "at"},
-        {"immich_asset_id", "album", "favorite", "error_code"},
+        {"immich_asset_id", "album", "favorite", "error_code", "lane_album"},
     )
     if body["schema_version"] != SCHEMA_VERSION or body["type"] != "immich_receipt":
         raise _fail()
@@ -813,6 +900,7 @@ def parse_immich_receipt(value: Any) -> ImmichReceipt:
         favorite=_bool(body["favorite"]) if "favorite" in body else None,
         error_code=_bounded_text(body.get("error_code", ""), 64),
         at=parse_timestamp(body["at"]),
+        lane_album=_bounded_text(body.get("lane_album", ""), MAX_ALBUM_NAME),
     )
 
 

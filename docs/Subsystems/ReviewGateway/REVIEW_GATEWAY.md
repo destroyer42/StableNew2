@@ -903,7 +903,7 @@ The `phone_settings` keys of section 12 stay beside it.
 `section_body_<name>`. `revision` is the SHA-256 of the canonical body. The gateway keeps the latest per name (a
 `pc_note` row, so no migration; at most 500) and decides nothing from it. Only `settings` is published (the rework sets
 without values, when they change and every ten minutes); the other bodies are refused until their package defines
-them.
+them. REVIEW-LANES adds `review_lists`, `lanes` and `lanes/<id>/<page>` (section 15).
 
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update the PC: a gateway
 without `catalog_sections` gets no section, and one without `control_requests` gets no `result`, `job_ids_truncated`
@@ -943,3 +943,42 @@ settings from the `settings` section when it has them, else from the choice cata
 **Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` is posted to `/api/controls` with
 `{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
 send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).
+
+## 15. Reasons, lanes and their sections (REVIEW-LANES LANES-A)
+
+Contract and PC authority only: **no phone screen sends or shows any of it yet, the gateway does nothing with a lane,
+and `lane_op` is refused.** Tested hermetically; not deployed. Design:
+[REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md).
+
+**Decision members** (`$defs/decision`, all optional): `reasons` (up to 8 ids), `note` (up to 200 characters), `lane`
+`{id, action?, album? {id} | {name}}`, `lists_revision` and `pair` `{group, role}`. `POST /api/decisions` passes on only
+those the phone sent. The gateway checks shape only; `lane` with `delete` and `pair.role: superseded` with `keep` are
+422 `invalid_record`, and the PC refuses both again.
+
+**The PC** (`src/review/review_lists.py`) drops a reason that is unknown, retired or wrong for the media (and a Keep
+reason on a Delete) and records it; a Delete reason on a Keep stays. An unknown, retired or wrong lane becomes the
+default lane (Gallery). Older phones' `tags` are mapped (`needs_fix` on a Keep is the Rework lane). The disposition row
+gains `review_reasons`, `review_reason_note` (control characters and paths removed), `review_lane`
+`{id, action, album}`, `review_lists_revision`, `review_reasons_dropped`, `review_lane_dropped`,
+`review_album_dropped` and `review_pair`, only where there is something to say. A move is another Keep. A repeated
+Delete of archived bytes appends a row when its reasons, note or pair role differ from the current one.
+
+**Lane index** (`src/review/review_lanes.py`): `review_lane*` tables in the sync ledger file, replayed from the
+evidence (the authority) and never a queue. State is derived: **started** when a job was admitted from the item since it
+entered the lane (or a rating sitting lists it); **done** when a result of it was decided since then (Rework, Make
+clip, Continue), Immich has it (Gallery, in its album when it named one), its sitting was submitted (Rate), or it was
+marked done.
+
+**Sections** (published only to a gateway that lists `catalog_sections` and `review_lanes`): `review_lists` (the merged
+defaults and the owner's `%LOCALAPPDATA%\StableNew\Settings\review_lists.json`) and `lanes`. `lanes` holds every lane's
+`count` (waiting plus started), `waiting`, `started`, `done_7d`, `pages` and its first items, and `not_on_phone`; the
+rest are in `lanes/{id}/{page}` for pages 2 up to `pages` (a higher page the gateway still holds is stale). Items are
+`{library_id, sha256, media, state, since, action?, reasons?, album?}`. A phone needs the `queue` grant to read any
+section, so a review-only phone sees no lists.
+
+**Also in the contract, unused until their packages:** manifest `stage_group` (LANES-H), the Immich receipt's
+`lane_album` (LANES-B; `album` stays the run album) and `control: "lane_op"` with target `{lane, items: 1..50}` and ops
+`rate_sitting` and `fix_all_summary` (LANES-F; answered `control_unavailable`).
+
+**Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
+A gateway without `review_lanes` gets neither section. The phone page is unchanged.

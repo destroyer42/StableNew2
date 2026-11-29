@@ -270,6 +270,22 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
     return SectionPublisher(section_sources(context, catalog.sampler_names))
 
 
+def _gateway_lane_sections(app: Any, ledger: Any, lanes: Any, root: Path, records: Path) -> Any:
+    """REVIEW-LANES: the review_lists and lanes sections (published only to a gateway that takes them)."""
+
+    from src.app.phone_control.sections import SectionPublisher
+    from src.app.review_gateway_lanes import (
+        LedgerLaneFacts,
+        job_outputs_reader,
+        lane_section_sources,
+    )
+    from src.review.review_lineage import repository_of
+    from src.review.review_lists import load_review_lists
+
+    facts = LedgerLaneFacts(ledger, root, job_outputs_reader(lambda: repository_of(app)))
+    return SectionPublisher(lane_section_sources(lanes, records, facts, load_review_lists))
+
+
 def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
     """LEARN-JOIN: the batch stamped on a phone decision, read when it is applied (``None`` without a repository)."""
 
@@ -380,6 +396,7 @@ def build_review_gateway_sync(
         busy=busy,
         catalog=catalog,
         sections=_gateway_sections(app, catalog, root, records, ledger),
+        lane_sections=_gateway_lane_sections(app, ledger, applier.lanes, root, records),
         **extra,
     )
     owner.append(sync)

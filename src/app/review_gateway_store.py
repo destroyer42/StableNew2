@@ -270,6 +270,9 @@ CREATE TABLE IF NOT EXISTS immich (
     asset_id TEXT NOT NULL, album TEXT NOT NULL, favorite INTEGER, error_code TEXT NOT NULL, at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- REVIEW-LANES: the Gallery album a receipt names (its own table, so an older app's inserts still work). The lane
+-- index tables (review_lane*) live in this file too; src/review/review_lanes.py owns them.
+CREATE TABLE IF NOT EXISTS immich_lane_album (record_id TEXT PRIMARY KEY, album TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS action_prepares (
     record_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, library_id TEXT NOT NULL, sha256 TEXT NOT NULL,
     action TEXT NOT NULL, seeds INTEGER, revision TEXT NOT NULL, at TEXT NOT NULL,
@@ -447,6 +450,26 @@ class SyncLedger:
         )
         return {str(row["library_id"]): row for row in rows}
 
+    def published_by_file(self, file_sha256: str) -> sqlite3.Row | None:
+        """The published item (image or video) whose file on this PC has this digest."""
+
+        rows = self._read(
+            "SELECT published.* FROM published"
+            " LEFT JOIN public_digest ON public_digest.library_id = published.library_id"
+            " WHERE published.state = 'published'"
+            " AND (published.sha256 = ? OR public_digest.file_sha256 = ?) ORDER BY published.at LIMIT 1",
+            (file_sha256, file_sha256),
+        )
+        return rows[0] if rows else None
+
+    def published_by_path(self, rel_path: str) -> sqlite3.Row | None:
+        rows = self._read(
+            "SELECT * FROM published WHERE state = 'published' AND rel_path = ?"
+            " ORDER BY at DESC LIMIT 1",
+            (rel_path,),
+        )
+        return rows[0] if rows else None
+
     def mark_missing(self, rows: Sequence[tuple[str, str, str, str]], at: str) -> None:
         """``(library_id, version, rel_path, kind)`` of rows whose file is gone, in one transaction."""
 
@@ -537,6 +560,15 @@ class SyncLedger:
             (library_id,),
         )
         return (str(rows[0][0]), str(rows[0][1])) if rows else None
+
+    def rework_results(self, original_id: str) -> list[str]:
+        """The published results of reworking this item."""
+
+        rows = self._read(
+            "SELECT library_id FROM rework_result WHERE original_id = ? ORDER BY library_id",
+            (original_id,),
+        )
+        return [str(row["library_id"]) for row in rows]
 
     def publish_counts(self) -> dict[str, int]:
         rows = self._read("SELECT state, count(*) AS n FROM published GROUP BY state")
@@ -839,8 +871,13 @@ class SyncLedger:
         favorite: bool | None,
         error_code: str,
         at: str,
+        *,
+        lane_album: str = "",
     ) -> None:
         with self._transaction() as db:
+            db.execute(
+                "INSERT OR REPLACE INTO immich_lane_album VALUES (?, ?)", (record_id, lane_album)
+            )
             db.execute(
                 "INSERT INTO immich VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(record_id) DO UPDATE SET"
                 " status=excluded.status, asset_id=excluded.asset_id, album=excluded.album,"
@@ -857,6 +894,10 @@ class SyncLedger:
                     at,
                 ),
             )
+
+    def immich_lane_album(self, record_id: str) -> str:
+        rows = self._read("SELECT album FROM immich_lane_album WHERE record_id = ?", (record_id,))
+        return str(rows[0]["album"]) if rows else ""
 
     def immich_receipt(self, record_id: str) -> sqlite3.Row | None:
         rows = self._read("SELECT * FROM immich WHERE record_id = ?", (record_id,))

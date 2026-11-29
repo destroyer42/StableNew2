@@ -73,6 +73,7 @@ PHONE_CONTROLS = frozenset(
         "learning_proposal",
         "assist",
         "queue_op",
+        "lane_op",
     }
 )
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
@@ -707,8 +708,10 @@ class Store:
         if decision["verdict"] == "delete":
             if decision["favorite"]:
                 raise GatewayError(422, "favorite_with_delete")
-            if "needs_fix" in decision.get("tags", []):
+            if "needs_fix" in decision.get("tags", []) or "lane" in decision:
                 raise GatewayError(422, "invalid_record")
+        elif decision.get("pair", {}).get("role") == "superseded":  # REVIEW-LANES: only a Delete
+            raise GatewayError(422, "invalid_record")
         key = (target["library_id"], target["sha256"])
         with self.write() as db:
             # Checked again here: the request body may have arrived after a revocation (S11).
