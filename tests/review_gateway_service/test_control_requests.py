@@ -239,3 +239,67 @@ def test_a_decision_that_reuses_a_controls_key_conflicts(queue_rig) -> None:
     response = queue_rig.decide(queue_rig.item, "keep", key="k" * 20)
 
     assert response.status_code == 409
+
+
+def test_an_ai_ask_and_its_answer_or_its_refusal_reach_the_phone(queue_rig) -> None:
+    """P7: ``assist`` names the form it is for; the PC's suggestions (or why there are none) are read back."""
+
+    ask = {
+        "step": "prepare",
+        "ask": "rework_advice",
+        "for": "another_model",
+        "text": "more contrast",
+    }
+    target = {"item": queue_rig.item}
+    record_id = control(queue_rig, "assist", target, ask).json()["record_id"]
+    queue_rig.outbox()
+    answer = {
+        "ask": "rework_advice",
+        "for": "another_model",
+        "suggestion_id": "a" * 32,
+        "said": "more contrast",
+        "suggestions": [
+            {"values": {"cfg": 9.0}, "label": "CFG 7 → 9", "why": "Follows the prompt more."},
+            {
+                "values": {"denoise": 1.0},
+                "label": "Denoise 0.55 → 1",
+                "why": "More change.",
+                "note": "clamped",
+            },
+        ],
+        "by": "local",
+        "preview": False,
+    }
+    receipt = {
+        "action_summary": summary("assist", job_count=0, queue_position="none", title="What next?"),
+        "result": {"assist": answer},
+    }
+
+    assert queue_rig.acknowledge(record_id, receipt=receipt).status_code == 200
+    assert read(queue_rig, record_id)["receipt"]["result"]["assist"] == answer
+
+    second = control(queue_rig, "assist", target, ask).json()["record_id"]
+    queue_rig.outbox()
+    why = {
+        "detail": "assist_unavailable",
+        "result": {
+            "assist": {**{k: answer[k] for k in ("ask", "for")}, "unavailable": "generating"}
+        },
+    }
+    refused = queue_rig.acknowledge(
+        second, outcome="refused", reason_code="action_unavailable", receipt=why
+    )
+    assert refused.status_code == 200, refused.text
+    assert read(queue_rig, second)["receipt"]["result"]["assist"]["unavailable"] == "generating"
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"step": "prepare", "ask": "rework_advice", "for": "Another/Model"},
+        {"step": "prepare", "ask": "rework_advice", "for": "another_model", "text": "x" * 301},
+        {"step": "confirm", "ask": "rework_advice", "for": "another_model"},
+    ],
+)
+def test_a_malformed_ai_ask_is_refused_at_the_gateway(queue_rig, params) -> None:
+    assert control(queue_rig, "assist", {"item": queue_rig.item}, params).status_code == 422
