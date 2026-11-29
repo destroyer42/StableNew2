@@ -133,7 +133,7 @@
       ]
     },
     "item_sources": {
-      "description": "PC to gateway (PHONE-FAST): the review sections of items published before manifests carried one. Sent only to a gateway that lists the item_source feature.",
+      "description": "PC to gateway (PHONE-FAST): the review sections of items published before manifests carried one. Sent only to a gateway that lists the item_source feature. REVIEW-LANES: an entry may also carry the item's stage_group, only to a gateway that lists item_stage_group.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -165,6 +165,9 @@
               },
               "source": {
                 "$ref": "#/$defs/item_source"
+              },
+              "stage_group": {
+                "$ref": "#/$defs/stage_group"
               }
             }
           }
@@ -4956,7 +4959,7 @@
           "pattern": "^[a-z0-9_]+(\\+[a-z0-9_]+){0,7}$"
         }
       },
-      "description": "REVIEW-LANES: one of a job's stage versions. group is the first 16 hex of the SHA-256 of the job id. Sent only to a gateway whose health lists item_stage_group."
+      "description": "REVIEW-LANES: one of a job's stage versions of one picture. group is the first 16 hex of the SHA-256 of the job id and the name of the job's first image in the chain (a job with batch_size above one makes several groups). Sent only to a gateway whose health lists item_stage_group."
     },
     "lane_item": {
       "type": "object",

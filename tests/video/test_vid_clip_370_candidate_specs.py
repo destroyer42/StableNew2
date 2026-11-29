@@ -517,13 +517,13 @@ def test_a_missing_expert_or_lora_refuses_before_any_queue_prompt(
     assert client.queued == []  # nothing was dispatched
 
 
-def test_a14b_gpu_readiness_still_gates_execution_and_ram_stays_advisory(
+def test_a14b_low_gpu_memory_warns_and_runs_and_ram_stays_advisory(
     tmp_path: Path, _no_encode
 ) -> None:
     low = _FramesFake(tmp_path, save_node="16", info=_a14b_info(), stats=_stats(free_mib=5000))
-    with pytest.raises(RuntimeError, match="not resource-ready"):
-        _a14b_backend(low, tmp_path).execute(None, _a14b_request(tmp_path))
-    assert low.queued == []
+    warned = _a14b_backend(low, tmp_path).execute(None, _a14b_request(tmp_path))
+    assert warned is not None and len(low.queued) == 1  # warn, don't block (owner, 2026-11-28)
+    assert "old 8600 MiB" in warned.diagnostic_payload["resource_readiness"]["vram_advisories"][0]
 
     short_ram = _FramesFake(
         tmp_path, save_node="16", info=_a14b_info(), stats=_stats(free_mib=11000)

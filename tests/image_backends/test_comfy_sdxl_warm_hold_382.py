@@ -268,29 +268,39 @@ def test_a_warm_reused_comfy_is_not_refused_for_the_vram_its_own_model_occupies(
     assert len(rig.client.payloads) == 2
 
 
-def test_a_cold_start_still_refuses_when_another_program_holds_the_gpu(tmp_path: Path) -> None:
-    from src.image_backends.comfy_image_readiness import ComfyImageResourceError
+def _manifest_floors(result: Any) -> dict:
+    import json
+
+    return json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))["comfy_sdxl"][
+        "floors"
+    ]
+
+
+def test_a_cold_start_with_another_program_on_the_gpu_warns_and_runs(tmp_path: Path) -> None:
     from tests.helpers.comfy_image_fakes import system_stats
 
     rig = Rig(tmp_path)
     rig.client.stats = system_stats(vram_free=int(4.3 * GIB))
 
-    with pytest.raises(ComfyImageResourceError, match="free GPU memory"):
-        rig.run()
+    result = rig.run()  # warn, don't block (owner decision 2026-11-28)
 
-    assert rig.client.payloads == []
+    assert len(rig.client.payloads) == 1
+    [warning] = _manifest_floors(result)["warnings"]
+    assert warning.startswith("Low GPU memory: ComfyUI reports 4.3 GiB free, below the old 6 GiB")
 
 
-def test_a_warm_reused_comfy_still_needs_host_ram(tmp_path: Path) -> None:
-    from src.image_backends.comfy_image_readiness import ComfyImageResourceError
+def test_a_warm_reused_comfy_still_measures_host_ram_and_warns(tmp_path: Path) -> None:
     from tests.helpers.comfy_image_fakes import system_stats
 
     rig = Rig(tmp_path)
     rig.run()
     rig.client.stats = system_stats(vram_free=int(4.3 * GIB), ram_free=1 * GIB)
 
-    with pytest.raises(ComfyImageResourceError, match="free host RAM"):
-        rig.run()
+    result = rig.run()
+
+    assert len(rig.client.payloads) == 2
+    [warning] = _manifest_floors(result)["warnings"]  # the VRAM floor is waived for the warm model
+    assert warning.startswith("Low host RAM: ComfyUI reports 1.0 GiB free")
 
 
 # -- the configured idle grace -----------------------------------------------------------------------------------------

@@ -40,6 +40,12 @@ class FakeSync:
     def sync_now(self) -> None:
         pass
 
+    def stage_versions(self) -> str:
+        return "pair"
+
+    def set_stage_versions(self, mode: str) -> None:
+        pass
+
 
 @pytest.fixture
 def opened(tk_root):

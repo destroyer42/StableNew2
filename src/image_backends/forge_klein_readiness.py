@@ -2,9 +2,12 @@
 
 PR-IMG-115 proved the GPU fit but severe host-memory pressure on the only qualified machine: the
 Forge process tree's private memory peaked near 26 GiB and available RAM fell to ~0 during the lazy
-model load. So a Klein dispatch is gated on the *total* physical RAM of the qualified machine class
-(a hard failure below 32e9 bytes). Currently available RAM is recorded as evidence only: no floor and no
-numeric warning exist because IMG-115 captured no trustworthy pre-dispatch baseline to derive one from.
+model load. The *total* physical RAM of the qualified machine class (32e9 bytes) was a hard failure
+until the owner's 2026-11-28 decision ("remove all RAM blocking effects, only warn and run anyway",
+superseding the earlier Q3 choice to keep it a block): below it the job is warned about at Queue and
+dispatch, then runs, and a real out-of-memory failure names the warning. Currently available RAM is
+recorded as evidence only: no floor exists because IMG-115 captured no trustworthy pre-dispatch
+baseline to derive one from.
 
 This is a read-only probe. It does not schedule, lease, free or kill anything, and it is not a
 generic resource manager (PR-IMG-130 / scheduler work is out of scope).
@@ -20,7 +23,6 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.image_backends.exact_model_profile import ForgeExactModelProfile
-from src.image_backends.forge_klein_profile import KleinProfileError
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +51,18 @@ class HostMemorySnapshot:
 @dataclass(frozen=True, slots=True)
 class KleinReadiness:
     snapshot: HostMemorySnapshot
+    min_total_ram_bytes: int = 0
+    #: Total RAM below the qualified host class: a warning the job runs anyway with, never a refusal.
+    warnings: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
-        return {**self.snapshot.as_dict(), "available_ram_policy": "observational only; no floor"}
+        return {
+            **self.snapshot.as_dict(),
+            "available_ram_policy": "observational only; no floor",
+            "total_ram_threshold_gb": round(self.min_total_ram_bytes / _GB, 2),
+            "total_ram_policy": "warn and run (owner decision 2026-11-28)",
+            "warnings": list(self.warnings),
+        }
 
 
 class _PerformanceInformation(ctypes.Structure):
@@ -103,21 +114,33 @@ def check_klein_host_memory(
     *,
     probe: Callable[[], HostMemorySnapshot] = read_host_memory,
 ) -> KleinReadiness:
-    """Raise ``KleinProfileError`` below the 32-GB-class total RAM; otherwise return the readings (evidence)."""
+    """The host readings, with a warning (never a refusal) below the 32-GB-class total RAM."""
 
     snapshot = probe()
+    warnings: tuple[str, ...] = ()
     if snapshot.total_bytes < profile.min_total_ram_bytes:
-        raise KleinProfileError(
-            f"{profile.display_name} requires a 32-GB-class host (at least "
-            f"{profile.min_total_ram_bytes / _GB:.0f} GB of physical RAM); this host reports "
-            f"{snapshot.total_bytes / _GB:.1f} GB. Host memory readings: {snapshot.as_dict()}"
-        )
-    return KleinReadiness(snapshot=snapshot)
+        warnings = (klein_host_memory_warning(profile, snapshot.total_bytes),)
+        logger.warning("%s Host memory readings: %s", warnings[0], snapshot.as_dict())
+    return KleinReadiness(
+        snapshot=snapshot, min_total_ram_bytes=profile.min_total_ram_bytes, warnings=warnings
+    )
+
+
+def klein_host_memory_warning(profile: ForgeExactModelProfile, total_bytes: int) -> str:
+    """Operator text: what is low, the old threshold, and that the job runs anyway."""
+
+    return (
+        f"Low host RAM: this PC has {total_bytes / _GB:.1f} GB of physical RAM, below the "
+        f"{profile.min_total_ram_bytes / _GB:.0f} GB host class {profile.display_name} was qualified on "
+        "(the old threshold). The job runs anyway; loading may be slow, and if it runs out of memory, "
+        "close other programs or choose another model."
+    )
 
 
 __all__ = [
     "HostMemorySnapshot",
     "KleinReadiness",
     "check_klein_host_memory",
+    "klein_host_memory_warning",
     "read_host_memory",
 ]

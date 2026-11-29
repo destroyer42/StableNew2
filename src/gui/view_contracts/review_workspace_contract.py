@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import os
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
@@ -497,7 +497,8 @@ class ReviewWorkspaceSession:
         runner: EditWorkRunner,
         records_path: Callable[[], Path | None] = lambda: None,
         repository: Callable[[], Any] = lambda: None,
-        write_disposition: Callable[[Path, str, str, str], Any] | None = None,
+        #: ``(path, digest, job id, disposition)``, plus ``metadata=`` when a decision carries reasons or a lane.
+        write_disposition: Callable[..., Any] | None = None,
         on_change: Callable[[], None] | None = None,
         output_root: Callable[[], Path | None] = lambda: None,
         archive: Callable[[Path, str], ArchiveOutcome] | None = None,
@@ -919,7 +920,11 @@ class ReviewWorkspaceSession:
             ),
         )
 
-    def decide(self, key: str | None, disposition: str) -> bool:
+    def decide(
+        self, key: str | None, disposition: str, *, metadata: Mapping[str, Any] | None = None
+    ) -> bool:
+        """Record one decision; ``metadata`` (REVIEW-LANES reasons and lane) goes on its row."""
+
         gate = self.decide_state(key, disposition)
         if not gate.enabled or key is None:
             self._say(gate.reason)
@@ -927,10 +932,18 @@ class ReviewWorkspaceSession:
         item = self.item(key)
         assert item is not None
         before = self.facts_of(key)
-        self._submit_write(item, before, disposition, push_undo=True)
+        self._run_writes(
+            [self._plan_write(item, before, disposition, push_undo=True, metadata=metadata)]
+        )
         return True
 
-    def decide_many(self, keys: Sequence[str], disposition: str) -> int:
+    def decide_many(
+        self,
+        keys: Sequence[str],
+        disposition: str,
+        *,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> int:
         """Record ``disposition`` for each image (one write and, for Discard, one move each); returns how many began."""
 
         plans: list[_WritePlan] = []
@@ -940,7 +953,37 @@ class ReviewWorkspaceSession:
             if not gate.enabled or item is None:
                 self._say(gate.reason)
                 continue
-            plans.append(self._plan_write(item, self.facts_of(key), disposition, push_undo=True))
+            plans.append(
+                self._plan_write(
+                    item, self.facts_of(key), disposition, push_undo=True, metadata=metadata
+                )
+            )
+        self._run_writes(plans)
+        return len(plans)
+
+    def add_reasons(self, keys: Sequence[str], metadata: Mapping[str, Any]) -> int:
+        """REVIEW-LANES 6.1: say why archived images were discarded. One more Discard row each, which becomes the
+        current decision; nothing is moved again and Undo is unchanged. Returns how many began."""
+
+        plans: list[_WritePlan] = []
+        for key in dict.fromkeys(keys):
+            item = self.item(key)
+            if item is None or self.state_of(key) is not ItemState.ARCHIVED:
+                continue
+            gate = self.decide_state(key, "discard")
+            if not gate.enabled:
+                self._say(gate.reason)
+                continue
+            plans.append(
+                self._plan_write(
+                    item,
+                    self.facts_of(key),
+                    "discard",
+                    push_undo=False,
+                    metadata=metadata,
+                    move=False,
+                )
+            )
         self._run_writes(plans)
         return len(plans)
 
@@ -1038,13 +1081,23 @@ class ReviewWorkspaceSession:
         push_undo: bool,
         use_alternative: bool = False,
         retry: UndoEntry | None = None,
+        metadata: Mapping[str, Any] | None = None,
+        move: bool = True,
     ) -> _WritePlan:
-        write = self._write
-        assert write is not None
+        given = self._write
+        assert given is not None
+        extra = dict(metadata or {})
+
+        def write(path: Path, digest: str, job_id: str, value: str) -> Any:
+            if extra:
+                return given(path, digest, job_id, value, metadata=extra)
+            return given(path, digest, job_id, value)
+
         self._pending[item.key] = disposition
         self._changed()
         digest, job_id = before.digest, before.job_id
-        archive, restore = self._archive, self._restore
+        archive = self._archive if move else None
+        restore = self._restore if move else None
         was_discarded = before.disposition == "discard"
 
         def work() -> _WriteResult:
@@ -1072,7 +1125,11 @@ class ReviewWorkspaceSession:
                 self._restore_blocked(item, outcome)
                 return
             current = self.facts.get(item.key, before)
-            location = self._location_after(item, current, disposition, outcome)
+            location = (
+                self._location_after(item, current, disposition, outcome)
+                if move
+                else current.location
+            )
             self.facts[item.key] = replace(
                 current,
                 disposition="" if disposition == DISPOSITION_CLEARED else disposition,

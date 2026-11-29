@@ -521,6 +521,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_tab_frame_v2.py`: Prompt Tab Frame v2.6 - Main prompt editing interface with matrix integration
 - `qualification_rating_card.py`: One image's existing overall/details rating controls in guided qualification review
 - `qualification_review_window.py`: Guided Compare & Rate over verified qualification pairs and existing image ratings
+- `review_lanes_v2.py`: REVIEW-LANES on the Review tab (design 6.1, 6.2): the lane filter, the lane view, Lane ▾ and the reasons afte…
+- `review_lists_window_v2.py`: REVIEW-LANES 5.3: the "Review reasons and lanes" window (opened from Settings and from the Review tab's lane…
 - `review_set_picker.py`: A small picker for Review's Open menu (Recent job and Batch)
 - `review_tab_frame_v2.py`: Present image selection, ratings, disposition, and reprocessing actions in Review
 - `stage_cards_panel.py`: Re-export the V2 stage cards panel at the existing GUI import path
@@ -536,6 +538,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_experiment_review_window.py`: Tk window for comparing and rating the clips of one Video Workflow experiment (PR-VID-QUALITY-211)
 - `video_workflow_alignment_host.py`: Owns the one Align Motion session, workspace window and status row of the Video Workflow tab (PR-VID-MOTION-4…
 - `video_workflow_batch_panel_v2.py`: Tk rendering of the Video Workflow multi-source batch section (PR-VID-BATCH-200)
+- `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
 - `video_workflow_continue_v2.py`: The "Continue a clip" rows of the Video Workflow tab and their off-Tk work (V1-6)
 - `video_workflow_controls_panel_v2.py`: Renders the operator controls a video workflow declares (PR-VID-192)
 - `video_workflow_driver_host_v2.py`: The driver clip of the "Follow a driving video" task (V1-3): read it, fit the length, prepare it
@@ -771,6 +774,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `sdxl_study_target.py`: N1b target verdict for the SDXL-only Learning studies (Embedding, LoRA Composition, Prompt Slot, Two-Axis Gri…
 - `setting_evidence.py`: Frozen Research -> selection -> compiled -> dispatch -> reported comparison
 - `stage_capabilities.py`: Declare which stages and variables Learning experiment design can offer
+- `stage_picks.py`: REVIEW-LANES: "which version you kept"
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs
 - `study_catalog.py`: One declarative catalog of the Learning study types: data and references, no behaviour
 - `study_eligibility.py`: What the Learning baseline's model can be tested with, before the operator picks a study form (LEARN-NAV-871)
@@ -960,12 +964,15 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `improvement_evidence.py`: Verify Review comparison evidence and prepare bounded judgments for the existing feedback writer
 - `inspection.py`: Bounded inspection and explicit Smart Review imports for the guided finding workspace
 - `output_info.py`: NAME-INFO: what "More info" says about one output, for the phone and the desktop Review
+- `review_desk_lanes.py`: REVIEW-LANES on the desktop (design 6.1, 6.2): what a Review decision says about reasons and lanes, and the l…
 - `review_evidence.py`: Non-mutating, digest-bound Review evidence (PR-REVIEW-EVIDENCE-620)
 - `review_lanes.py`: REVIEW-LANES: the lane index (a projection of the review decisions), each lane's state and the ``lanes`` sect…
 - `review_lineage.py`: Read-only lookup of the jobs derived from reviewed images (PR-REVIEW-LIFECYCLE-621)
 - `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
+- `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
+- `stage_groups.py`: REVIEW-LANES stage groups: one job's stage versions of one picture, reviewed together (design section 4.7)
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)
 
@@ -1041,6 +1048,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `lora_scanner.py`: Compatibility projection from AssetRegistry; it owns no scan or cache
 - `managed_forge_runtime.py`: The single StableNew-owned authority for the managed Forge Neo launch profile (PR-IMG-FORGE-RUNTIME-100 / -12…
 - `managed_process.py`: Contained, bounded child processes (audit P3-3, findings B7/B8/E6; fail-closed containment)
+- `memory_warnings.py`: Warn, don't block, for VRAM and RAM numbers (owner decision 2026-11-28)
 - `negative_helpers_v2.py`: Helper utilities for global prompt merging
 - `njr_identity.py`: The one identity of a stored NJR snapshot
 - `os_shell.py`: Open a file in the system viewer or reveal it in the file manager (PR-VID-UX-314)

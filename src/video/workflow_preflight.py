@@ -430,11 +430,16 @@ def _resource_gates(spec: Any, probes: PreflightProbes, state: str) -> tuple[Pre
     result = readiness.evaluate(spec, system_stats=stats)
     observed = result.observations
     gates: list[PreflightGate] = []
-    vram_blocks = [text for text in result.blocking if "GPU" in text or "NVIDIA" in text]
+    # Low GPU memory is a warning (the job runs anyway); an unreadable device is reported the same way here,
+    # because execution checks it again after the runtime handoff.
+    vram_blocks = [
+        *result.vram_advisories,
+        *(text for text in result.blocking if "GPU" in text or "NVIDIA" in text),
+    ]
     if "vram_floor_mib" in observed or vram_blocks:
         detail = (
             f"{observed.get('vram_available_to_comfy_mib', '?')} MiB available to ComfyUI "
-            f"(needs {observed.get('vram_floor_mib', '?')} MiB)."
+            f"(readiness threshold {observed.get('vram_floor_mib', '?')} MiB)."
         )
         gates.append(
             PreflightGate(
@@ -442,7 +447,8 @@ def _resource_gates(spec: Any, probes: PreflightProbes, state: str) -> tuple[Pre
                 "GPU memory",
                 GATE_ADVISORY if vram_blocks else GATE_OK,
                 (vram_blocks[0] if vram_blocks else detail)
-                + " Execution checks GPU readiness after runtime handoff and before dispatch."
+                + " Execution measures GPU memory again after runtime handoff and before dispatch;"
+                " low memory there is a warning, and the job runs."
                 " Consecutive standalone jobs skip that check when StableNew verifies reuse"
                 " of the same held ComfyUI process."
                 + (

@@ -275,16 +275,20 @@ def test_dependency_probe_names_missing_files_nodes_and_unverifiable_loaders() -
 # ---------------------------------------------------------------------- resource readiness
 
 
-def test_readiness_uses_driver_free_vram_plus_comfy_held_and_reports_what_blocks() -> None:
+def test_readiness_uses_driver_free_vram_plus_comfy_held_and_warns_below_the_threshold() -> None:
     spec = _wan_spec()
     ok_stats = _stats(free_mib=10500)
     ok = _readiness(ok_stats).evaluate(spec, system_stats=ok_stats)
     assert ok.ready and ok.observations["vram_available_to_comfy_mib"] == 10500
     warm_stats = _stats(free_mib=600, held_mib=10200)
     assert _readiness(warm_stats).evaluate(spec, system_stats=warm_stats).ready  # warm Comfy ok
-    blocked_stats = _stats(free_mib=6000, held_mib=100)
-    blocked = _readiness(blocked_stats).evaluate(spec, system_stats=blocked_stats)
-    assert not blocked.ready and "A1111" in blocked.message and "will not stop" in blocked.message
+    low_stats = _stats(free_mib=6000, held_mib=100)
+    low = _readiness(low_stats).evaluate(spec, system_stats=low_stats)
+    # Warn, don't block (owner, 2026-11-28): the figure and the old threshold, and the job runs.
+    assert low.ready and not low.blocking and low.observations["vram_below_floor"] is True
+    [warning] = low.vram_advisories
+    assert "6100 MiB" in warning and "old 10000 MiB" in warning and "runs anyway" in warning
+    assert "A1111" in warning and "will not stop" in warning and low.memory_warnings == (warning,)
     low_ram = _readiness(ok_stats, ram_gb=9.0).evaluate(spec, system_stats=ok_stats)
     assert low_ram.ready and not low_ram.blocking
     assert "system RAM" in low_ram.advisories[0]
@@ -303,7 +307,8 @@ def test_comfys_own_free_figure_is_not_trusted_and_an_unreadable_driver_fails_cl
         ram_probe=lambda: 24.0, gpu_probe=lambda _i: (12282.0, 3298.0)
     )
     result = driver_truth.evaluate(spec, system_stats=lying)
-    assert not result.ready  # the unsafe pass a Comfy-stats guard would have given
+    # A Comfy-stats guard would have said nothing; the driver figure gives the low-memory warning.
+    assert result.ready and "3298 MiB" in result.vram_advisories[0]
     assert result.observations["comfy_reported_free_mib"] == 11056
     assert result.observations["vram_free_mib"] == 3298
     unreadable = WorkflowResourceReadiness(ram_probe=lambda: 24.0, gpu_probe=lambda _i: None)
@@ -339,7 +344,13 @@ def test_success_compiles_the_wan_graph_and_returns_a_canonical_local_artifact(t
             "wan22_text_encoder",
         ),
         ({"info": _object_info(missing_node="KSampler")}, True, 24.0, "node_ksampler"),
-        ({"stats": _stats(free_mib=5000)}, True, 24.0, "not resource-ready"),
+        # No CUDA device is not a number, so it still refuses; low VRAM alone runs (see the memory-policy tests).
+        (
+            {"stats": {"devices": [{"type": "cpu", "index": 0, "vram_total": 0, "_driver_free_mib": 0}]}},
+            True,
+            24.0,
+            "not resource-ready",
+        ),
     ],
 )
 def test_governance_dependency_and_readiness_fail_before_queue_prompt(

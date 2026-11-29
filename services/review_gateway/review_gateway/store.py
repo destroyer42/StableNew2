@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalog_sections, deferred, lane_policy, upload_queue
+from . import catalog_sections, deferred, lane_policy, stage_groups, upload_queue
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -308,6 +308,12 @@ class Store:
                     "UPDATE item SET info = ? WHERE library_id = ? AND sha256 = ?",
                     (json.dumps(info), *key),
                 )
+            if stage_group := manifest.get("stage_group"):  # REVIEW-LANES, likewise
+                db.execute(
+                    "UPDATE item SET stage_group = ?, stage_group_id = ?"
+                    " WHERE library_id = ? AND sha256 = ?",
+                    (json.dumps(stage_group), stage_group["group"], *key),
+                )
             missing: list[str] = []
             for variant, entry in media.items():
                 digest, size = entry["sha256"], int(entry["bytes"])
@@ -414,14 +420,27 @@ class Store:
 
     # --- the phone's view ---------------------------------------------------------------------------------------
 
-    def label_sources(self, items: list[tuple[str, str]]) -> int:
-        """Name the review sections of items published without one (PHONE-FAST). Returns how many it named."""
+    def label_sources(
+        self, items: list[tuple[str, str]], groups: dict[str, dict[str, Any]] | None = None
+    ) -> int:
+        """Name the review sections of items published without one (PHONE-FAST). Returns how many it named.
+
+        REVIEW-LANES: ``groups`` (by library id) names the stage group of items published without one; an item
+        that already has one keeps it."""
 
         with self.write() as db:
             named = db.executemany(
                 "UPDATE item SET source = ? WHERE library_id = ? AND source IS NULL",
                 [(source, library_id) for library_id, source in items],
             ).rowcount
+            db.executemany(
+                "UPDATE item SET stage_group = ?, stage_group_id = ?"
+                " WHERE library_id = ? AND stage_group IS NULL",
+                [
+                    (json.dumps(group), group["group"], library_id)
+                    for library_id, group in (groups or {}).items()
+                ],
+            )
             # A rework result belongs to its original's section, whatever folder the PC wrote it to.
             db.execute(
                 "UPDATE item SET source = COALESCE((SELECT original.source FROM item AS original"
@@ -453,11 +472,12 @@ class Store:
             "sections": [{"id": name, **counts[name]} for name in SOURCES if name in counts],
         }
 
-    def runs(self, source: str | None = None) -> list[dict[str, Any]]:
+    def runs(self, source: str | None = None, *, groups: bool = False) -> list[dict[str, Any]]:
         """The inbox: one group per named batch (N5), and per output run folder for everything else.
 
         A group's ``run_id`` is what the phone opens: the run folder, or ``batch:<batch_id>``. Groups come newest
         activity first (their latest item), then by that key. ``source`` limits it to one review section.
+        ``groups`` (REVIEW-LANES) counts a job's stage versions of one picture once, by its latest stage.
         """
 
         where, values = (f" AND {_SOURCE} = ?", (source,)) if source else ("", ())
@@ -471,7 +491,8 @@ class Store:
             reworked = _reworked(db)
         runs: dict[str, dict[str, Any]] = {}
         latest: dict[str, str] = {}
-        for row in rows:
+        for unit in stage_groups.units(rows) if groups else [[row] for row in rows]:
+            row = unit[-1]
             batch = json.loads(row["batch"]) if row["batch_id"] else None
             group = f"{BATCH_GROUP}{row['batch_id']}" if batch else row["run_id"]
             run = runs.setdefault(
@@ -485,8 +506,13 @@ class Store:
                     "covers": [],
                 },
             )
-            latest[group] = max(latest.get(group, ""), row["created_at"])
-            state, decision, _reason = _item_state(row, reworked)
+            latest[group] = max(latest.get(group, ""), *(member["created_at"] for member in unit))
+            if len(unit) > 1:
+                state, decision = stage_groups.unit_outcome(
+                    unit, lambda member: _item_state(member, reworked)
+                )
+            else:
+                state, decision, _reason = _item_state(row, reworked)
             run["total"] += 1
             run[state] += 1
             if decision is not None and state != "refused":
@@ -512,7 +538,10 @@ class Store:
             ).fetchone()
         return json.loads(row["batch"])["name"] if row is not None else None
 
-    def run_items(self, run_id: str) -> list[dict[str, Any]]:
+    def run_items(self, run_id: str, *, groups: bool = False) -> list[dict[str, Any]]:
+        """A run's items, or the review stream (``all``, ``all:<section>``). ``groups`` (REVIEW-LANES): a job's stage
+        versions of one picture are one entry, and a result beside its original is one too (``stage_groups``)."""
+
         batch_id = run_id.removeprefix(BATCH_GROUP)
         stream, _, source = run_id.partition(":")
         if run_id == STREAM:
@@ -573,6 +602,9 @@ class Store:
                     "original_missing": open_result and had_input and original is None,
                 }
             )
+        if groups:
+            entries = stage_groups.group_items(items, rows)
+            return _stream(entries, rows, stage_groups.is_todo) if stream == STREAM else entries
         if stream == STREAM:
             return _stream(items, rows)
         return items
@@ -1390,7 +1422,15 @@ class Store:
         ]
 
 
-def _stream(items: list[dict[str, Any]], rows: list[sqlite3.Row]) -> list[dict[str, Any]]:
+def _todo(item: dict[str, Any]) -> bool:
+    return item["state"] in ("undecided", "refused")
+
+
+def _stream(
+    items: list[dict[str, Any]],
+    rows: list[sqlite3.Row],
+    todo_of: Callable[[dict[str, Any]], bool] = _todo,
+) -> list[dict[str, Any]]:
     """The items still to review, the group with the newest activity first, oldest first within a group."""
 
     groups = {(row["library_id"], row["sha256"]): row["batch_id"] or row["run_id"] for row in rows}
@@ -1398,7 +1438,7 @@ def _stream(items: list[dict[str, Any]], rows: list[sqlite3.Row]) -> list[dict[s
     for row in rows:
         group = groups[(row["library_id"], row["sha256"])]
         latest[group] = max(latest.get(group, ""), row["created_at"])
-    todo = [item for item in items if item["state"] in ("undecided", "refused")]
+    todo = [item for item in items if todo_of(item)]
     todo.sort(key=lambda item: (item["created_at"], item["library_id"]))
     todo.sort(
         key=lambda item: (
@@ -1459,6 +1499,10 @@ def _migrate(db: sqlite3.Connection) -> None:
     # PHONE-FAST: the image a desk job made an item from, or that it cannot be found.
     if "input_missing" not in item_columns:
         db.execute("ALTER TABLE item ADD COLUMN input_missing INTEGER")
+    # REVIEW-LANES: the item's place in its job's stage group (the manifest's ``stage_group``) and its group key.
+    for column in ("stage_group", "stage_group_id"):
+        if column not in item_columns:
+            db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
     # PHONE-FAST: the original a rework result was made from, the item's review section and its desk input.
     for column in (
         "parent_library_id",

@@ -217,37 +217,41 @@ def test_a1111_with_a_klein_profile_is_rejected_and_never_switched() -> None:
     assert transport.generation_calls == []
 
 
-def test_host_ram_below_the_qualified_class_is_refused_at_queue(monkeypatch: pytest.MonkeyPatch) -> None:
-    """N1 follow-up: total RAM is a fixed host fact, so the block is reported at Queue, before anything waits."""
-
+def _small_host(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
         forge_backend_module,
         "read_host_memory",
         lambda: HostMemorySnapshot(total_bytes=17_000_000_000, available_bytes=9_000_000_000),
     )
-    transport = _transport()
-    with pytest.raises(ValueError, match="32-GB-class host.*Nothing was queued"):
-        _run(_t2i_njr(), transport)
-    assert transport.calls == []
 
 
-def test_host_ram_below_the_qualified_class_fails_before_generation_for_work_admitted_earlier(
+def test_host_ram_below_the_qualified_class_is_warned_about_and_the_job_runs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The dispatch copy stays for a job admitted before the Queue check existed (simulated by skipping admission)."""
+    """Warn, don't block (owner decision 2026-11-28, superseding Q3): queued, dispatched, and the warning recorded."""
 
-    monkeypatch.setattr(
-        forge_backend_module,
-        "read_host_memory",
-        lambda: HostMemorySnapshot(total_bytes=17_000_000_000, available_bytes=9_000_000_000),
-    )
-    monkeypatch.setattr("src.controller.job_service.require_execution_admission", lambda record: None)
+    _small_host(monkeypatch)
     transport = _transport()
-    entry = _run(_t2i_njr(), transport)
+    entry = _run(_t2i_njr(job_id="klein-smallhost"), transport)
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert transport.generation_calls
+    evidence = ((entry.result or {}).get("variants") or [{}])[0]["image_backend_metadata"]["klein_profile"]
+    [warning] = evidence["host_memory_before_dispatch"]["warnings"]
+    assert "this PC has 17.0 GB of physical RAM, below the 32 GB host class" in warning
+    assert "The job runs anyway" in warning
+
+
+def test_a_generation_failure_on_a_small_host_names_the_warning(monkeypatch: pytest.MonkeyPatch) -> None:
+    _small_host(monkeypatch)
+    transport = FakeWebUITransport(
+        flavor="forge",
+        checkpoint=KLEIN,
+        modules=MODULES,
+        generation_error=RuntimeError("CUDA out of memory"),
+    )
+    entry = _run(_t2i_njr(job_id="klein-oom"), transport)
     assert entry.status is JobStatus.FAILED
-    assert "32-GB-class host" in str(entry.error_message)
-    assert transport.generation_calls == []
-    assert not any("forge_additional_modules" in w for w in _option_writes(transport))
+    assert "Before it ran, StableNew had warned: Low host RAM: this PC has 17.0 GB" in str(entry.error_message)
 
 
 def test_low_available_ram_is_recorded_but_never_blocks(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -260,7 +264,7 @@ def test_low_available_ram_is_recorded_but_never_blocks(monkeypatch: pytest.Monk
     assert entry.status is JobStatus.COMPLETED, entry.error_message
     evidence = ((entry.result or {}).get("variants") or [{}])[0]["image_backend_metadata"]["klein_profile"]
     assert evidence["host_memory_before_dispatch"]["available_physical_gb"] == 0.5
-    assert "warnings" not in evidence["host_memory_before_dispatch"]
+    assert evidence["host_memory_before_dispatch"]["warnings"] == []  # available RAM never warns
 
 
 def test_an_unavailable_module_fails_before_generation(monkeypatch: pytest.MonkeyPatch) -> None:

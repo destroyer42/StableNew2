@@ -11,6 +11,7 @@ No file, endpoint or GPU is touched; ``validate_njr_intent`` (which can need liv
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from functools import lru_cache
 from typing import Any
@@ -22,6 +23,8 @@ from src.image_backends import (
 )
 from src.image_backends.model_policy import resolve_model_policy
 from src.pipeline.njr_core_v26 import thaw_json
+
+logger = logging.getLogger(__name__)
 
 IMAGE_STAGE_NAMES = frozenset({"txt2img", "img2img", "adetailer", "upscale"})
 
@@ -93,13 +96,14 @@ def require_image_admission(record: Any) -> None:
 def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str]) -> None:
     """Queue twins of the backend's static dispatch refusals (N1 follow-up; the backends keep theirs at dispatch).
 
-    Each is decided from the frozen NJR and a fixed host fact, so no job that cannot run waits in the queue for them.
+    Each is decided from the frozen NJR, so no job that cannot run waits in the queue for them. Total host RAM below a
+    profile's qualified class is only a warning here (owner decision 2026-11-28).
     """
 
     from src.image_backends import forge_webui_backend as forge
     from src.image_backends.exact_model_profile import resolve_model_profile
     from src.image_backends.forge_flux1_profile import Flux1Profile
-    from src.image_backends.forge_klein_profile import KleinProfile, KleinProfileError
+    from src.image_backends.forge_klein_profile import KleinProfile
     from src.image_backends.forge_klein_readiness import check_klein_host_memory
     from src.image_backends.forge_zimage_profile import ZImageProfile
     from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
@@ -121,16 +125,12 @@ def _require_backend_intent(record: Any, backend: Any, stage_names: Sequence[str
         )
     profile = resolve_model_profile(getattr(record, "backend_options", None) or {})
     if isinstance(profile, (KleinProfile, ZImageProfile, Flux1Profile)):
-        # Total physical RAM is a fixed host fact (owner Q3: it stays a block). It is read through the backend's own
-        # seam, looked up at call time, so the probe the dispatch check uses is the one Queue uses.
+        # Total physical RAM below the qualified host class is a warning, then the job is queued (owner decision
+        # 2026-11-28, superseding Q3's block). It is read through the backend's own seam, looked up at call time, so
+        # the probe the dispatch check uses is the one Queue uses.
         probe = getattr(forge, "read_host_memory")  # noqa: B009 - a module seam, not an exported name
-        try:
-            check_klein_host_memory(profile, probe=probe)
-        except KleinProfileError as exc:
-            raise ValueError(
-                f"{exc}. Nothing was queued. Run this model on a host with at least "
-                f"{profile.min_total_ram_bytes / 1e9:.0f} GB of RAM, or choose a model without this profile."
-            ) from exc
+        for warning in check_klein_host_memory(profile, probe=probe).warnings:
+            logger.warning("Queued anyway: %s", warning)
 
 
 def _require_no_localized_adetailer(record: Any, backend_id: str) -> None:

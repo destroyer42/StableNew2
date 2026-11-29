@@ -41,6 +41,8 @@ DECODE_TIMEOUT_SECONDS = 600.0
 MAX_SOURCE_FRAMES = 400
 # VID-FRAME: a stitched cut can be far longer, so it is interpolated this many frames at a time.
 CUT_CHUNK_FRAMES = 200
+#: The temporary folder a smoothing pass makes beside its clip (``<stem>_smooth_work``); removed when it ends.
+WORK_DIR_SUFFIX = "_smooth_work"
 
 
 @dataclass(frozen=True)
@@ -162,7 +164,7 @@ def interpolate_video_file(
 
     source = Path(video_path)
     root = Path(output_dir)
-    work_dir = root / f"{source.stem}_smooth_work"
+    work_dir = root / f"{source.stem}{WORK_DIR_SUFFIX}"
 
     def _load() -> list[Image.Image]:
         return _decode_frames(video_path=source, work_dir=work_dir, cancel_token=cancel_token)
@@ -215,7 +217,7 @@ def interpolate_frame_files(
         load_frames=_load,
         source_label=str(paths[0].parent),
         output_path=root / f"{stem}_smooth.mp4",
-        work_dir=root / f"{stem}_smooth_work",
+        work_dir=root / f"{stem}{WORK_DIR_SUFFIX}",
         source_fps=source_fps,
         request=request,
         cancel_token=cancel_token,

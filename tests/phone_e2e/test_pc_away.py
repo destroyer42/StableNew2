@@ -7,7 +7,7 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, ready, wait_for
 
 
-def publish_catalog(gateway) -> None:
+def publish_catalog(gateway, *, image_backend_ready: bool = True) -> None:
     """What the PC offers while it is away. The PC never polls the outbox here, so the gateway has not seen it."""
 
     catalog = {
@@ -19,7 +19,7 @@ def publish_catalog(gateway) -> None:
         "ratios": [{"id": "1x1", "label": "Square 1:1"}],
         "video": {"available": True, "label": "Wan2.2 I2V"},
         "models_as_of": gateway.clock.stamp(),
-        "image_backend_ready": True,
+        "image_backend_ready": image_backend_ready,
         "truncated": False,
     }
     response = gateway.sync.put("/sync/v1/choice-catalog", json=catalog)
@@ -78,3 +78,29 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
 
     expect(phone.locator(".status button")).to_contain_text("2 / 2")
     expect(phone.locator(".sheet")).to_have_count(0)
+
+
+def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway) -> None:
+    """BUG-FORGE-WAIT (2026-11-28): with Forge down a clip was said to wait for it, though it runs on ComfyUI."""
+
+    gateway.publish("one")
+    gateway.publish("two", colour=1)
+    publish_catalog(gateway, image_backend_ready=False)
+    pair(phone, gateway, scopes=("review", "queue"))
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    phone.get_by_role("button", name="Make video", exact=True).click()
+    phone.get_by_role("button", name="Queue when the PC is back").click()
+    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    phone.get_by_role("button", name="Fix face", exact=True).click()
+    phone.get_by_role("button", name="Queue when the PC is back").click()
+    wait_for(
+        lambda: len([r for r in gateway.outbox() if r["kind"] == "action_request"]) == 2,
+        what="both waiting requests at the gateway",
+    )  # listing them is the PC taking them: both are now delivered
+
+    phone.goto("/#/requests")
+    clip = phone.locator(".request-row").filter(has=phone.get_by_role("heading", name="Make video"))
+    fix = phone.locator(".request-row").filter(has=phone.get_by_role("heading", name="Fix face"))
+    expect(clip.locator("p.muted").first).to_have_text("The PC has it")
+    expect(fix.locator("p.muted").first).to_have_text("Waiting for Forge on the PC")

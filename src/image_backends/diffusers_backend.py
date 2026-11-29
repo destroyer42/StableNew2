@@ -6,7 +6,8 @@ cancellation authorities are the existing ones. ``execute`` runs a fixed, fail-c
 1. **validate** the frozen intent again (profile, envelope, caption) - pure, no side effect;
 2. **lease** the GPU: ``RuntimeTransitionCoordinator.prepare_for("diffusers")`` releases StableNew's own WebUI-family
    runtime, managed Comfy and the SVD cache through their owners; an external occupant refuses the job;
-3. **floors**: installation (packages + pinned snapshot), driver-visible free VRAM and available host RAM;
+3. **floors**: installation (packages + pinned snapshot); driver-visible free VRAM and available host RAM below the
+   floors are warnings and the job loads anyway (owner decision 2026-11-28);
 4. **launch** ``diffusers_ideogram4_worker`` with ``run_bounded``: job-object containment with a verified commit limit,
    a wall-clock timeout, cancellation that kills the whole tree, and recorded ownership evidence;
 5. **teardown proof**: the child has exited and the container proves no process of its tree remains, so the driver has
@@ -62,6 +63,7 @@ from src.services.runtime_transition_service import (
     RuntimeTransitionError,
 )
 from src.utils.managed_process import ProcessOutcome, run_bounded
+from src.utils.memory_warnings import append_memory_warning
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +100,9 @@ class Ideogram4Unavailable(Ideogram4ProfileError):
 
 
 class Ideogram4ResourceError(RuntimeError):
-    """A fail-closed resource floor (free VRAM, host RAM) is not met; nothing was loaded."""
+    """Free GPU memory could not be read before the load; nothing was loaded.
+
+    Figures below a floor are not this error: they are warnings and the job runs (owner decision 2026-11-28)."""
 
 
 class Ideogram4ExecutionError(RuntimeError):
@@ -278,24 +282,32 @@ class DiffusersImageBackend:
             raise Ideogram4ResourceError(
                 f"StableNew could not read free GPU memory before loading Ideogram 4 ({exc}); nothing was loaded"
             ) from exc
+        # Warn, don't block (owner, 2026-11-28): below a floor Ideogram 4 still loads; a real out-of-memory error
+        # is the failure, and its message names this warning.
+        warnings: list[str] = []
         if memory.free_mib < policy.min_free_vram_mib:
-            raise Ideogram4ResourceError(
-                f"Ideogram 4 needs {policy.min_free_vram_mib} MiB of free GPU memory, but only {memory.free_mib} MiB "
-                f"of {memory.total_mib} MiB is free. Another application is using the GPU; StableNew released its own "
-                "runtimes and does not close other programs. Nothing was loaded."
+            warnings.append(
+                f"Low GPU memory: only {memory.free_mib} MiB of {memory.total_mib} MiB is free, below the old "
+                f"{policy.min_free_vram_mib} MiB threshold for Ideogram 4. Another application may be using the GPU; "
+                "StableNew released its own runtimes and does not close other programs. The job runs anyway."
             )
         host = int(self._host_ram())
         if host < policy.min_available_host_ram_bytes:
-            raise Ideogram4ResourceError(
-                f"Ideogram 4 needs {policy.min_available_host_ram_bytes / 1024**3:.0f} GiB of available host RAM while "
-                f"loading, but only {host / 1024**3:.1f} GiB is available. Close other programs and try again. "
-                "Nothing was loaded."
+            warnings.append(
+                f"Low host RAM: only {host / 1024**3:.1f} GiB is available, below the old "
+                f"{policy.min_available_host_ram_bytes / 1024**3:.0f} GiB loading threshold for Ideogram 4. "
+                "The job runs anyway; if it fails, close other programs and try again."
             )
+        for text in warnings:
+            logger.warning(text)
         return {
             "free_vram_mib": memory.free_mib,
             "used_vram_mib": memory.used_mib,
             "total_vram_mib": memory.total_mib,
             "available_host_ram_bytes": host,
+            "min_free_vram_mib": policy.min_free_vram_mib,
+            "min_available_host_ram_bytes": policy.min_available_host_ram_bytes,
+            "warnings": warnings,
         }
 
     # -- execution ---------------------------------------------------------------------------------------------
@@ -309,9 +321,15 @@ class DiffusersImageBackend:
             raise RuntimeTransitionError(transition)
         floors = self._check_floors()
         self._raise_if_cancelled(request.cancel_token)
+        self._emit_memory_warning(pipeline, request, floors["warnings"])
         job_dir = Path(tempfile.mkdtemp(prefix="stablenew-ideogram4-", dir=self._temp_root))
         try:
-            outcome, document = self._run_child(pipeline, request, caption, plan, job_dir)
+            try:
+                outcome, document = self._run_child(pipeline, request, caption, plan, job_dir)
+            except Exception as exc:
+                if not self._cancelled(request.cancel_token):
+                    append_memory_warning(exc, floors["warnings"])
+                raise
             teardown = self._teardown_evidence(outcome)
             return self._publish(
                 pipeline,
@@ -331,9 +349,33 @@ class DiffusersImageBackend:
             shutil.rmtree(job_dir, ignore_errors=True)
 
     @staticmethod
-    def _raise_if_cancelled(token: Any) -> None:
+    def _cancelled(token: Any) -> bool:
         checker = getattr(token, "is_cancelled", None)
-        if callable(checker) and checker():
+        return bool(checker()) if callable(checker) else False
+
+    @staticmethod
+    def _emit_memory_warning(
+        pipeline: Any, request: ImageExecutionRequest, warnings: list[str]
+    ) -> None:
+        """Show a low-memory warning on the job's status line once, before the load (best effort)."""
+
+        emit = getattr(pipeline, "_emit_status_update", None)
+        if not warnings or not callable(emit) or not request.job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": request.job_id,
+                    "current_stage": "txt2img",
+                    "stage_detail": "Warning, running anyway: " + " ".join(warnings),
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug("Could not show the low-memory warning on the status line", exc_info=True)
+
+    @classmethod
+    def _raise_if_cancelled(cls, token: Any) -> None:
+        if cls._cancelled(token):
             from src.controller.runtime_state import CancellationError
 
             raise CancellationError("Cancelled before Ideogram 4 started")

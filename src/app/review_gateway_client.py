@@ -330,10 +330,16 @@ class GatewayClient:
         self._require(response, 200, 201)
         return True
 
-    def label_items(self, items: Sequence[tuple[str, str]]) -> bool:
-        """PHONE-FAST: name the sections of items published earlier; ``False`` when the gateway did not accept it."""
+    def label_items(
+        self,
+        items: Sequence[tuple[str, str]],
+        stage_groups: Mapping[str, Mapping[str, Any]] | None = None,
+    ) -> bool:
+        """PHONE-FAST: name the sections of items published earlier; ``False`` when the gateway did not accept it.
+        REVIEW-LANES: ``stage_groups`` (by library id) also names their stage groups, for an ``item_stage_group``
+        gateway only."""
 
-        response = self._post("item_sources", item_sources(items))
+        response = self._post("item_sources", item_sources(items, stage_groups))
         if response.status in (404, 422):
             return False
         self._require(response, 200, 201)
