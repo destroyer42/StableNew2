@@ -1160,8 +1160,7 @@ again later; the phone then keeps today's screens.
 | `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
 | `continue_clip` | `duration_seconds` | V1-6's continuation at the engine's nearest legal length. Still never left waiting. |
 
-A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as the phone's Make Video now is
-(the desktop suggests it when RIFE is found). A re-run of a driving-video clip is offered only where the desktop would
+A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as on the desktop. A re-run of a driving-video clip is offered only where the desktop would
 reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
 
 **Variants** (`make_video`, `rerun_clip`): one key, 2 to 4 values. Compiled together, one seed (unless the seed is
