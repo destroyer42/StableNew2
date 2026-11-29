@@ -7,6 +7,6 @@ export default {
   order: 40,
   start({ bus, slots }) {
     slots.contribute("item.tools", ({ item }) => actionRow(item));
-    bus.on("item:suggest", suggest); // REVIEW-LANES: a lane's suggested action, marked or asked (Fix ▸)
+    bus.on("item:suggest", suggest); // REVIEW-LANES: a lane's Fix ▸ asks its action
   },
 };

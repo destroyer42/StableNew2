@@ -53,6 +53,8 @@
 body:has(.lane-selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
 body:has(.lane-selectbar) #undo { bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
 
-/* the item screen: the review screen's layout with one row of choices */
+/* the item screen: the picture fills at least 75% of the screen below the header (owner, 2026-11-29), then one row of
+   choices at the bottom */
+.lane-view .stage img, .lane-view .stage video { width: 100%; height: 100%; object-fit: contain; }
 .actions.lane-actions { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
 .lane-actions button { overflow-wrap: anywhere; }

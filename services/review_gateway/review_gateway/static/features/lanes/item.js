@@ -1,7 +1,8 @@
 // REVIEW-LANES 3.5 and 4.3: one lane item on its own screen, and the decisions a lane makes. A move is a Keep with the
 // new lane; Mark done is a Keep into the system lane "done"; Delete is an ordinary Delete with reasons. Each is one
-// decideUndoably call, so one Undo takes back a whole selection. Owner, 2026-11-28: the picture keeps the room it has
-// on the review screen, with one row of choices under it, clear of Undo.
+// decideUndoably call, so one Undo takes back a whole selection. Owner, 2026-11-29: the picture gets at least 75% of the
+// screen below the header; per-item actions live in their own sheets (the lane's suggested one opens its sheet), and
+// the choices are one row at the bottom, clear of Undo.
 
 import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
@@ -105,7 +106,6 @@ export async function showLaneItem(id, libraryId, view) {
     location.hash = `#/lanes/${id}`;
   };
   const action = item.laneState === "waiting" ? suggestion(lane, item) : "";
-  bus.emit("item:suggest", { item, action }); // its action row shows what the lane suggests
   const button = (text, onclick, className = "") => el("button", { type: "button", class: className, text, onclick });
   show(
     lane.label,
@@ -113,7 +113,6 @@ export async function showLaneItem(id, libraryId, view) {
     el("div", { class: "triage lane-view" }, [
       el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item) })]),
       el("div", { class: "stage" }, [mediaOf(item)]),
-      ...slots.render("item.tools", { item }),
       el("div", { class: "actions lane-actions" }, [
         action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
         button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),

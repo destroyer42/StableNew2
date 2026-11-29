@@ -1240,7 +1240,8 @@ week", and how many are on the desk only (`not_on_phone`). **Finished** is the s
 **One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
 thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
 suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
-the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`. **Select**
+the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
+`features/actions` listens to. **Select**
 turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
 
 - **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
@@ -1252,10 +1253,10 @@ turns the rows into a selection, with **Select all**, then **Move to…**, **Mar
 - **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
   the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
 
-**An item** (`#/lanes/{id}/{library_id}`): the picture at its phone size with the review screen's layout, its action
-row with the lane's action marked (`item:suggest`), and one row of choices: the suggested action, **Move to…**, **Mark
-done** and **Delete**. At 375 x 812 the picture has at least the room the review screen gives it, and Undo stays in its
-strip under the choices.
+**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
+2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
+(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
+this screen; they live in their sheets. Undo stays in its strip under the choices.
 
 **The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
 with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a

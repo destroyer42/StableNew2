@@ -19,7 +19,7 @@ const TOPICS = Object.freeze([
   // REVIEW-LANES.
   "decision:held", // (keys, by) new decisions are held for Undo; ``by`` is whoever made them
   "decision:undone", // (keys) Undo took those decisions back
-  "item:suggest", // ({item, action, open?}) the action an item's lane suggests: its action row marks it; open asks it now
+  "item:suggest", // ({item, action, open?}) the action an item's lane suggests; open: ask it now (Fix ▸)
 ]);
 
 export function createBus() {

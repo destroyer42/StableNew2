@@ -208,7 +208,7 @@ def test_mark_done_sends_a_keep_into_the_done_lane(phone, gateway) -> None:
     assert decision["lane"] == {"id": "done"} and decision["verdict"] == "keep"
 
 
-def test_fix_opens_the_action_sheet_and_the_item_row_marks_the_lanes_action(phone, gateway) -> None:
+def test_fix_opens_the_action_sheet_from_the_row_and_from_the_item_screen(phone, gateway) -> None:
     refs = start(phone, gateway)
     open_rework(phone)
     rows(phone, "Waiting").first.get_by_role("button", name="Fix ▸").click()
@@ -218,10 +218,16 @@ def test_fix_opens_the_action_sheet_and_the_item_row_marks_the_lanes_action(phon
     phone.locator("#sheet").click(position={"x": 5, "y": 5})  # a tap outside the sheet closes it
 
     rows(phone, "Waiting").nth(1).click()
-    expect(
-        phone.locator(".fixes").get_by_role("button", name="Fix face", exact=True)
-    ).to_have_class("suggested")
-    expect(phone.locator(".fixes .suggested")).to_have_count(1)
+    # Owner, 2026-11-29: per-item actions live in their sheets, so the item screen has no row of them, only the
+    # lane's own action among its choices.
+    expect(phone.locator(".fixes")).to_have_count(0)
+    phone.locator(".lane-actions").get_by_role("button", name="Fix face ▸").click()
+    wait_for(
+        lambda: [
+            r for r in requests(gateway, "prepare") if r["action_request"]["action"] == "fix_face"
+        ],
+        what="the Fix face prepare",
+    )
 
 
 def test_fix_all_shows_one_summary_sends_every_confirm_and_names_a_changed_summary(
@@ -323,24 +329,8 @@ def test_moves_made_offline_are_shown_as_not_yet_sent_and_sent_once_back(phone, 
     assert sent(gateway)[refs["n1"]["library_id"]]["decision"]["lane"] == {"id": "inbox"}
 
 
-def test_the_lane_item_keeps_the_picture_as_large_as_review_on_a_small_phone(
-    phone, gateway
-) -> None:
-    """Owner, 2026-11-28: the picture must not get smaller or crowded. At 375 x 812 a lane item's picture has at least
-    the room the review screen gives the same item; its choices are one row, clear of Undo; Review home's lanes are
-    one short line."""
-
-    start(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
-    home = phone.locator(".lanes-home").bounding_box()
-    assert home["height"] <= 48, "the Lanes row is one short line"
-    chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
-    assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
-
-    phone.goto(f"/#/triage/{RUN}/{lib('n0')}")
-    ready(phone)
-    review = phone.locator(".stage img").first.bounding_box()
-    swipe(phone, -220, 0)  # a decision held for Undo while the lane item is open
+def lane_item_boxes(phone, width: int, height: int) -> dict[str, Any]:
+    phone.set_viewport_size({"width": width, "height": height})
     phone.goto(f"/#/lanes/rework/{lib('n1')}")
     expect(phone.locator(".lane-view")).to_be_visible()
     picture = wait_for(
@@ -350,20 +340,41 @@ def test_the_lane_item_keeps_the_picture_as_large_as_review_on_a_small_phone(
         what="the picture",
         page=phone,
     )
-    assert picture["height"] >= review["height"] - 2 and picture["width"] >= review["width"] - 2, (
-        review,
-        picture,
-    )
+    bar = phone.locator("#bar").bounding_box()
     choices = [b.bounding_box() for b in phone.locator(".lane-actions button").all()]
-    assert len({round(box["y"]) for box in choices}) == 1, "one row of choices"
-    stage = phone.locator(".lane-view .stage").bounding_box()
-    assert all(box["y"] >= stage["y"] + stage["height"] - 1 for box in choices), (
-        "under the picture, never over it"
-    )
+    return {"below": height - (bar["y"] + bar["height"]), "picture": picture, "choices": choices}
+
+
+def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gateway) -> None:
+    """Owner, 2026-11-29: a picture gets at least 75% of the viewport height below the header, and its choices sit in
+    one row at the bottom, clear of Undo. At 375 x 812 and 412 x 915; Review home's lanes stay one short line."""
+
+    start(phone, gateway)
+    phone.set_viewport_size({"width": 375, "height": 812})
+    home = phone.locator(".lanes-home").bounding_box()
+    assert home["height"] <= 48, "the Lanes row is one short line"
+    chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
+    assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
+
+    for width, height in ((375, 812), (412, 915)):
+        found = lane_item_boxes(phone, width, height)
+        picture, choices = found["picture"], found["choices"]
+        assert picture["height"] >= 0.75 * found["below"], (width, height, found)
+        assert len({round(box["y"]) for box in choices}) == 1, "one row of choices"
+        assert all(box["y"] >= picture["y"] + picture["height"] - 1 for box in choices), (
+            "under the picture, never over it"
+        )
+        assert all(box["y"] + box["height"] <= height for box in choices), "on screen"
+
+    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.goto(f"/#/triage/{RUN}/{lib('n0')}")
+    ready(phone)
+    swipe(phone, -220, 0)  # a decision held for Undo while the lane item is open
+    found = lane_item_boxes(phone, 375, 812)
     undo = phone.locator("#undo")
     expect(undo).to_be_visible()
     box = undo.bounding_box()
-    assert all(box["y"] >= choice["y"] + choice["height"] for choice in choices), (
-        "Undo stays in its strip below"
+    assert all(box["y"] >= choice["y"] + choice["height"] for choice in found["choices"]), (
+        "Undo stays in its strip below the choices"
     )
     assert box["y"] + box["height"] <= 812, "on screen"
