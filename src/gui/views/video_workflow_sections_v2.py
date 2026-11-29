@@ -1,7 +1,10 @@
 """Section builders for the Video Workflow tab's left pane (VID-UX-384).
 
-Mechanical extraction from the tab so the tab file shrinks: each function builds one section into ``body`` and
-attaches the same attributes to ``tab`` that the tab always had.  Presentation only; no controller access.
+Mechanical extraction from the tab so the tab file shrinks: each function builds one section and attaches the same
+attributes to ``tab`` that the tab always had.  VUX-2 (decision D7) removes the controls no production engine uses from
+the form: "Keyframes and conditioning", "Motion profile", the raw frame-count "Length", "Use native SVD instead",
+"Output Route" and the raw "Effective settings" are still built (their code, specs and tests stay) but never shown.
+Presentation only; no controller access.
 """
 
 from __future__ import annotations
@@ -15,11 +18,6 @@ from src.gui.help_text.workflow_guidance_v2 import build_video_workflow_guidance
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
 from src.gui.tooltip import attach_tooltip
-from src.gui.views.video_workflow_cards_v2 import (
-    build_continue_rows,
-    build_driver_row,
-    build_end_image_row,
-)
 from src.gui.views.video_workflow_controls_panel_v2 import WorkflowControlsPanel
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
 from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
@@ -49,11 +47,11 @@ _CAMERA_PRESETS = (
 _DEPTH_INPUT_MODES = ("none", "auto", "upload")
 
 
-def build_settings_section(tab: Any, body: ttk.Frame) -> None:
-    """Row 1: the task's own settings (motion phrase, preset, duration); row 3: Advanced (engine, raw length, seed,
-    smoothing, negative prompt, declared controls).  V1-1 (section 5.2): the summary line names the engine."""
+def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -> None:
+    """Row 1 of the What happens card: the task's own settings (motion phrase, preset, duration); row 1 of the Length
+    and size card: Advanced (engine, seed, smoothing, negative prompt, declared controls, finishing)."""
 
-    visible = ttk.Frame(body, style="Panel.TFrame")
+    visible = ttk.Frame(what_card, style="Panel.TFrame")
     visible.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.settings_block = visible
     tab._settings_frame = visible
@@ -70,9 +68,6 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
     bind_wraplength(reasons_label)
     reasons_label.grid_remove()
     tab.reasons_label = reasons_label
-    build_driver_row(tab, visible, row=2)
-    build_continue_rows(tab, visible, row=2)  # never shown with the driver row: one task at a time
-    build_end_image_row(tab, visible, row=4)
     tab.motion_intent_panel = MotionIntentPanel(
         visible,
         on_preset=tab._on_preset_chosen,
@@ -84,7 +79,7 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
     tab.motion_intent_panel.grid(row=3, column=0, columnspan=4, sticky="ew")
     # Advanced (today's More settings): the section keeps its ``advanced_section`` name; it opens by itself for a
     # required control or an experimental engine (see _apply_workflow_visibility).
-    tab.advanced_section = DisclosureSection(body, title="Advanced")
+    tab.advanced_section = DisclosureSection(length_card, title="Advanced")
     tab.advanced_section.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.advanced_section.toggle_button.configure(command=tab._toggle_settings)
     adv = tab.advanced_section.body
@@ -134,9 +129,13 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
         help_key="motion",
     )
     tab.motion_label = tab.motion_combo.master.grid_slaves(row=1, column=0)[0]
+    # D7: no production engine binds a motion profile, so the picker is not on the form.
+    tab.motion_label.grid_remove()
+    tab.motion_combo.grid_remove()
     # The raw generation length (the Duration above resolves to one of these), only for a declared frame-count policy.
     tab.frame_count_frame = ttk.Frame(adv, style="Panel.TFrame")
     tab.frame_count_frame.grid(row=1, column=2, columnspan=2, sticky="w", padx=(6, 0))
+    tab.frame_count_frame.grid_remove()  # VUX-2: Length is chosen in seconds only (the Duration above)
     frame_count_label = ttk.Label(tab.frame_count_frame, text="Length", style="Dark.TLabel")
     frame_count_label.pack(side="left", padx=(0, 6))
     tab.frame_count_combo = ttk.Combobox(
@@ -181,6 +180,7 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
     )
     negative_label = ttk.Label(adv, text="Negative", style="Dark.TLabel")
     negative_label.grid(row=3, column=0, sticky="nw", padx=(0, 8), pady=(0, 6))
+    tab.negative_label = negative_label  # shown only for an engine that reads it (VUX-2)
     tab.negative_prompt_text = tk.Text(
         adv,
         height=4,
@@ -211,6 +211,8 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
     )
     svd_row = ttk.Frame(adv, style="Panel.TFrame")
     svd_row.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    svd_row.grid_remove()  # D7: SVD keeps its own tab
+    tab.use_svd_row = svd_row
     tab.use_svd_button = ttk.Button(
         svd_row, text="Use native SVD instead", style="Dark.TButton", command=tab._on_use_svd
     )
@@ -222,11 +224,12 @@ def build_settings_section(tab: Any, body: ttk.Frame) -> None:
     ).pack(side="left", padx=(8, 0))
 
 
-def build_keyframes_section(tab: Any, body: ttk.Frame) -> None:
-    """Row 7: anchors and camera/depth conditioning; hidden when the engine declares none of them."""
+def build_keyframes_section(tab: Any, body: tk.Misc) -> None:
+    """Anchors and camera/depth conditioning.  D7: no production engine uses them, so the section is never shown."""
 
     tab.keyframes_section = DisclosureSection(body, title="Keyframes and conditioning")
     tab.keyframes_section.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.keyframes_section.grid_remove()
     keyframes = tab.keyframes_section.body
     configure_grid_columns(keyframes, tab._form_columns)
     tab.end_anchor_entry = tab._add_labeled_entry(
@@ -334,8 +337,9 @@ def build_keyframes_section(tab: Any, body: ttk.Frame) -> None:
     )
 
 
-def build_details_section(tab: Any, body: ttk.Frame) -> None:
-    """Row 8: what the job will use, where its output goes, and the reference text for the tab."""
+def build_details_section(tab: Any, body: tk.Misc) -> None:
+    """Row 8: the reference text for the tab.  D7: Output Route and the raw Effective settings are not shown (Preview
+    plan shows the frozen settings; a changed route is named on the Run summary)."""
 
     tab.details_section = DisclosureSection(body, title="Details")
     tab.details_section.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(0, 6))
@@ -344,6 +348,7 @@ def build_details_section(tab: Any, body: ttk.Frame) -> None:
     # The effective-settings string repeats what the form shows, so it is disclosed on demand.
     tab.effective_settings_section = DisclosureSection(details, title="Effective settings")
     tab.effective_settings_section.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.effective_settings_section.grid_remove()
     tab.effective_settings_section.body.columnconfigure(0, weight=1)
     tab.effective_settings_label = ttk.Label(
         tab.effective_settings_section.body,
@@ -353,7 +358,7 @@ def build_details_section(tab: Any, body: ttk.Frame) -> None:
     )
     tab.effective_settings_label.grid(row=0, column=0, sticky="ew")
     bind_wraplength(tab.effective_settings_label)
-    tab._add_labeled_entry(
+    tab.output_route_combo = tab._add_labeled_entry(
         details,
         2,
         "Output Route",
@@ -362,6 +367,8 @@ def build_details_section(tab: Any, body: ttk.Frame) -> None:
         values=_OUTPUT_ROUTES,
         help_key="output_route",
     )
+    for widget in details.grid_slaves(row=2):
+        widget.grid_remove()
     tab.workflow_help_panel = ActionExplainerPanel(
         details,
         content=build_video_workflow_guidance(),
