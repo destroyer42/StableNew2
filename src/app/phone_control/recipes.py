@@ -328,6 +328,7 @@ class RecipeHandler(ControlHandler):
                 )
             if _target_of(existing) != target:
                 raise ActionRefused("setting_invalid")  # a recipe keeps the form it was saved for
+        spec: dict[str, Any]
         if target == DESKTOP_TARGET:
             # A profile saved in the desktop's model picker: the phone has no form for it, so only its name changes.
             if existing is None or sent:

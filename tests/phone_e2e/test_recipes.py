@@ -12,7 +12,7 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
-from tests.phone_e2e.test_rework_settings import FIX_FACE, summary, unanswered
+from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog, summary, unanswered
 
 REVISION = "cd" * 32
 SOFT = {
@@ -364,3 +364,40 @@ def test_a_review_only_phone_has_no_recipes(phone, gateway) -> None:
     pair(phone, gateway)
     phone.locator("#tabs a", has_text="More").click()
     expect(phone.get_by_role("button", name="Recipes", exact=False)).to_have_count(0)
+
+
+def test_a_recipe_fills_the_waiting_sheet_while_the_pc_is_away(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_catalog(gateway)
+    publish_recipes(gateway, [SOFT])
+    pair(phone, gateway, scopes=("review", "queue"))
+    recipes_kept(phone)
+    phone.get_by_role("button", name="Review all (1)").click()
+    ready(phone)
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.catalog'))"),
+        what="the catalog on the phone",
+    )
+    gateway.stop()
+
+    phone.get_by_role("button", name="Fix face", exact=True).click()
+    phone.locator(".sheet details.adjust summary").click()
+    phone.get_by_role("button", name="Recipes (1) ▾").click()
+    phone.locator(".recipe-pick", has_text="Soft face").click()
+    expect(phone.get_by_label("Denoise", exact=True)).to_have_value("0.45")
+    phone.get_by_role("button", name="Queue when the PC is back").click()
+    expect(phone.locator("#unsent")).to_have_text("1 unsent")  # review moves on, so its toast is replaced
+
+    gateway.start()
+    phone.evaluate("window.dispatchEvent(new Event('online'))")
+    [queued] = wait_for(
+        lambda: [r for r in gateway.outbox() if r["kind"] == "action_request"],
+        what="the waiting request",
+        timeout=40,
+        page=phone,
+    )
+    assert queued["action_request"]["params"] == {
+        "step": "queue",
+        "settings": {"ad_denoise": 0.45},
+        "recipe": {"id": SOFT["id"], "revision": 1},
+    }

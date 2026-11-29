@@ -373,6 +373,18 @@ def test_the_section_lists_every_recipe_in_the_phones_terms(service):
     assert "\\" not in json.dumps(section.body)
 
 
+def test_a_desktop_profiles_odd_name_never_stops_the_section(service):
+    service.save_custom(
+        "Odd\x01name/with\\slash", "C:\\models\\x\x02y.safetensors [ab]", {"steps": 20}
+    )
+
+    section = recipes_section(service)
+    validate_def(section.body, "section_body_recipes")
+    [entry] = section.body["recipes"]
+    assert entry["name"] == "Odd name with slash"
+    assert entry["model_label"] == "x y.safetensors"
+
+
 def test_the_section_keeps_its_bounds(service):
     for n in range(205):
         service.video_recipes.save(f"Clip {n}", "make_video", {"prompt": "x" * 300})

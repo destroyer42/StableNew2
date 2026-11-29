@@ -36,6 +36,12 @@ _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _REVISION_RE = re.compile(r"^r(\d{4,})\.json$")
 
 
+def _whole(value: Any, label: str) -> int:
+    if type(value) is not int:
+        raise ProfileError(f"{label} must be a whole number")
+    return value
+
+
 def _name(value: Any) -> str:
     if not isinstance(value, str) or not 1 <= len(value.strip()) <= NAME_MAX:
         raise ProfileError(f"a clip recipe needs a name of 1 to {NAME_MAX} characters")
@@ -96,14 +102,14 @@ class VideoRecipe:
             raise ProfileError("values and provenance must be objects")
         return cls(
             recipe_id=str(data.get("recipe_id") or ""),
-            revision=data.get("revision"),  # type: ignore[arg-type] - checked in __post_init__
-            name=data.get("name"),  # type: ignore[arg-type]
+            revision=_whole(data.get("revision"), "revision"),
+            name=_name(data.get("name")),
             target=str(data.get("target") or ""),
             values=dict(values),
-            settings_version=data.get("settings_version", 1),  # type: ignore[arg-type]
+            settings_version=_whole(data.get("settings_version", 1), "settings_version"),
             provenance=copy.deepcopy(dict(provenance)),
             created_at=str(data.get("created_at") or ""),
-            schema_version=data.get("schema_version"),  # type: ignore[arg-type]
+            schema_version=_whole(data.get("schema_version"), "schema_version"),
         )
 
 

@@ -68,14 +68,20 @@ def applies(target: str) -> list[str]:
     return list(next((group for group in GROUPS if target in group), (target,)))
 
 
+def _printable(text: str) -> str:
+    return "".join(char if char.isprintable() else " " for char in str(text))
+
+
 def model_label(name: str) -> str:
     """A checkpoint as the phone compares it: before any ``[hash]``, the last part of the name only."""
 
-    return PureWindowsPath(str(name or "").split(" [", 1)[0].strip()).name
+    return _printable(PureWindowsPath(str(name or "").split(" [", 1)[0].strip()).name)[:200]
 
 
 def _plain(text: str) -> str:
-    return " ".join(str(text).replace("/", " ").replace("\\", " ").split())[:60]
+    """A label the section's schema takes whatever a desktop profile was named: one line, no path separator."""
+
+    return " ".join(_printable(text).replace("/", " ").replace("\\", " ").split())[:60]
 
 
 def profile_values(profile: GenerationProfile) -> dict[str, Any]:
@@ -101,7 +107,7 @@ def image_entry(profile: GenerationProfile) -> dict[str, Any]:
         "applies": applies(target),
         "values": profile_values(profile),
         "settings_version": version if type(version) is int and version >= 1 else 1,
-        "updated_at": profile.created_at,
+        "updated_at": str(profile.created_at)[:40],
         "source": "phone" if phone else "desktop",
     }
     label = model_label(profile.model.display_name or profile.model.model_key)
@@ -120,7 +126,7 @@ def clip_entry(recipe: VideoRecipe) -> dict[str, Any]:
         "applies": applies(recipe.target),
         "values": dict(recipe.values),
         "settings_version": recipe.settings_version,
-        "updated_at": recipe.created_at,
+        "updated_at": str(recipe.created_at)[:40],
         "source": "phone" if recipe.provenance.get("surface") == "phone" else "desktop",
     }
 
