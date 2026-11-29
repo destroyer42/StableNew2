@@ -48,6 +48,9 @@ MAX_AUTH_HOURS = 24 * 14
 RUNTIME_OWNERSHIP = ("managed", "external")
 _EXCLUDED_FROM_DIGEST = ("digest", "authorization", "generated_at")
 
+#: ``min_available_ram_gb``, ``max_commit_gb`` and ``max_vram_used_mib`` are near-maximum observation markers (owner rule
+#: 2026-11-28): crossing them is recorded with the samples and seconds past them, never a stop or a refusal to start.
+#: ``max_vram_used_mib`` also bounds VRAM another program may already hold before dispatch (a fairness pre-start check).
 COMMON_LIMITS = (
     "min_available_ram_gb",
     "max_commit_gb",
@@ -58,12 +61,13 @@ COMMON_LIMITS = (
 GPU_LIMITS = ("max_vram_used_mib",)
 IMAGE_SETTINGS = ("sampler", "scheduler", "steps", "cfg")
 VIDEO_SETTINGS = ("frames", "fps")
-#: Every stop condition a plan must declare; each one stops the arm and none is retried or silently downgraded.
+#: Resource levels a plan records and never stops on (``safety.evaluate_telemetry`` ``observations``).
+RECORDED_OBSERVATIONS = ("host_commit_near_max", "low_available_ram", "vram_near_max")
+#: Every stop condition a plan must declare; each one stops the arm and none is retried or silently downgraded.  Every one
+#: is a real failure; a resource number alone is a recorded observation.
 STOP_CONDITIONS = (
     "device_loss",
     "allocation_failure",
-    "host_commit_pressure",
-    "low_available_ram",
     "identity_mismatch",
     "timeout",
     "unsafe_teardown",
@@ -89,6 +93,11 @@ def digest_of(body: Mapping[str, Any]) -> str:
 def default_stop_policy() -> dict[str, Any]:
     return {
         "conditions": list(STOP_CONDITIONS),
+        "recorded_not_stopped": list(RECORDED_OBSERVATIONS),
+        "resource_policy": (
+            "host commit, available RAM and VRAM are recorded with the samples and seconds past each near-maximum "
+            "marker; reaching maximum usage never stops the arm or refuses its start; only a real failure stops it"
+        ),
         "on_stop": "stop the arm and every dependent GPU arm; inspect evidence before anything else",
         "retry": "never",  # an ambiguous dispatched generation POST is never replayed
         "downgrade_after_resource_failure": "never",  # no silent lowering of settings and no model substitution

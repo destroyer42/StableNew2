@@ -34,7 +34,9 @@ def test_frozen_control_hashes_are_pinned() -> None:
 def test_verify_control_refuses_a_hash_mismatch(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    fake = {"A": {"workspace": "a.mp4", "staged": str(tmp_path / "staged_a.mp4"), "sha256": "0" * 64}}
+    fake = {
+        "A": {"workspace": "a.mp4", "staged": str(tmp_path / "staged_a.mp4"), "sha256": "0" * 64}
+    }
     monkeypatch.setattr(harness, "CONTROLS", fake)
     (tmp_path / "a.mp4").write_bytes(b"not the frozen control")
     with pytest.raises(RuntimeError, match="hash mismatch"):
@@ -63,7 +65,9 @@ def test_verify_control_stages_and_accepts_the_exact_frozen_bytes(
 def test_verify_control_reports_a_missing_frozen_control(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    fake = {"A": {"workspace": "missing.mp4", "staged": str(tmp_path / "s.mp4"), "sha256": "0" * 64}}
+    fake = {
+        "A": {"workspace": "missing.mp4", "staged": str(tmp_path / "s.mp4"), "sha256": "0" * 64}
+    }
     monkeypatch.setattr(harness, "CONTROLS", fake)
     with pytest.raises(RuntimeError, match="frozen control missing"):
         harness.verify_control("A", workspace=tmp_path)
@@ -71,10 +75,16 @@ def test_verify_control_reports_a_missing_frozen_control(
 
 def test_spec_is_the_frozen_animate_configuration_without_face_video() -> None:
     spec_a = CharacterizationSpec(
-        reference_image="ref.png", pose_video_file="a.mp4", width=harness.WIDTH, height=harness.HEIGHT
+        reference_image="ref.png",
+        pose_video_file="a.mp4",
+        width=harness.WIDTH,
+        height=harness.HEIGHT,
     )
     spec_b = CharacterizationSpec(
-        reference_image="ref.png", pose_video_file="b.mp4", width=harness.WIDTH, height=harness.HEIGHT
+        reference_image="ref.png",
+        pose_video_file="b.mp4",
+        width=harness.WIDTH,
+        height=harness.HEIGHT,
     )
     assert (spec_a.width, spec_a.height, spec_a.length, spec_a.fps) == (480, 832, 13, 8.0)
     assert (spec_a.steps, spec_a.cfg, spec_a.shift) == (20, 1.0, 5.0)
@@ -115,7 +125,9 @@ def test_run_case_submits_once_never_retries_and_persists_evidence(
     monkeypatch.setattr(harness, "_run_case", failing)
     assert harness.run_case(argparse.Namespace(reference_image="r.png", case="A")) == 1
     assert calls == ["attempt"]
-    data = json.loads((tmp_path / "reports" / "run_a" / "evidence.json").read_text(encoding="utf-8"))
+    data = json.loads(
+        (tmp_path / "reports" / "run_a" / "evidence.json").read_text(encoding="utf-8")
+    )
     assert data["status"] == "dependency_blocked"
 
 
@@ -135,7 +147,9 @@ def test_run_case_tears_down_and_keeps_partial_evidence_on_exception(
     with pytest.raises(RuntimeError, match="GPU lost"):
         harness.run_case(argparse.Namespace(reference_image="r.png", case="B"))
     assert torn == [1]
-    data = json.loads((tmp_path / "reports" / "run_b" / "evidence.json").read_text(encoding="utf-8"))
+    data = json.loads(
+        (tmp_path / "reports" / "run_b" / "evidence.json").read_text(encoding="utf-8")
+    )
     assert data["prompt_id"] == "in-flight" and "GPU lost" in data["aborted"]
 
 
@@ -148,13 +162,14 @@ def test_teardown_is_owner_only() -> None:
     external.stop.assert_not_called()
 
 
-def test_commit_aware_thresholds_are_unchanged() -> None:
+def test_commit_aware_near_max_marks_are_unchanged() -> None:
     from tools.qualification.vid160c.telemetry import (
-        COMMIT_HEADROOM_ABORT_GB,
-        COMMIT_PERCENT_ABORT,
+        COMMIT_HEADROOM_MARK_GB,
+        COMMIT_PERCENT_MARK,
         CONSECUTIVE_SAMPLES,
-        EMERGENCY_RAM_GB,
+        RAM_FLOOR_MARK_GB,
     )
 
-    assert (COMMIT_PERCENT_ABORT, COMMIT_HEADROOM_ABORT_GB) == (97.0, 1.0)
-    assert (EMERGENCY_RAM_GB, CONSECUTIVE_SAMPLES) == (0.25, 2)
+    # Recorded observation marks, never a stop (owner rule 2026-11-28).
+    assert (COMMIT_PERCENT_MARK, COMMIT_HEADROOM_MARK_GB) == (97.0, 1.0)
+    assert (RAM_FLOOR_MARK_GB, CONSECUTIVE_SAMPLES) == (0.25, 2)

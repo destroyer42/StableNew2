@@ -7,6 +7,9 @@ launch/verification but submits nothing. Without ``--dry`` it performs exactly O
 The harness owns only the Comfy process it launches; it never touches the StableNew-managed Comfy,
 A1111, or any other process. Unlike PR-VID-184's monitor, samples are persisted incrementally and
 the monitor survives an ``nvidia-smi`` failure.
+
+Commit / commit-headroom / physical-RAM marks are recorded (``near_max`` in the result), never a
+stop (owner rule 2026-11-28); the historical Arm B run used them as a commit-aware safety stop.
 """
 
 from __future__ import annotations
@@ -24,10 +27,11 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from tools.qualification.vid110.monitor import NearMaxCounter  # noqa: E402
 from tools.qualification.vid160c.telemetry import (  # noqa: E402
-    COMMIT_HEADROOM_ABORT_GB,
-    COMMIT_PERCENT_ABORT,
-    EMERGENCY_RAM_GB,
+    COMMIT_HEADROOM_MARK_GB,
+    COMMIT_PERCENT_MARK,
+    RAM_FLOOR_MARK_GB,
 )
 from tools.qualification.vid160c.win_memory import (  # noqa: E402
     read_process_memory,
@@ -39,7 +43,7 @@ ENV = Path(r"C:\Users\rob\qual\vid184\env")
 EVID = ENV / "evidence_184r"
 GRAPH = ENV / "evidence" / "run5_flat_graph.json"
 BASE = f"http://127.0.0.1:{am.PORT}"
-CONSECUTIVE = 2
+CONSECUTIVE = 2  # streak at which the historical safety stop fired; now an observation marker
 SAMPLE_SECONDS = 2.0
 RUN_TIMEOUT_SECONDS = 1200.0
 EVENT_QUERY = (
@@ -224,6 +228,31 @@ def latest_step(log_path: Path) -> str | None:
     return f"{steps[-1][0]}/10 @ {steps[-1][1]}s/it" if steps else None
 
 
+def new_near_max() -> dict[str, NearMaxCounter]:
+    return {
+        "commit_percent_near_max": NearMaxCounter(),
+        "commit_headroom_near_max": NearMaxCounter(),
+        "ram_below_floor": NearMaxCounter(),
+    }
+
+
+def observe_near_max(near_max: dict[str, NearMaxCounter], s: dict[str, Any], dt: float) -> bool:
+    """Record one sample against the near-maximum marks; True once a historical stop condition
+    (``CONSECUTIVE`` samples in a row past a mark) holds.
+
+    Owner rule 2026-11-28: the PR-VID-184R run used these marks as a commit-aware safety stop
+    (outcome ``SAFETY_STOP``). They are now recorded only; the run ends on completion, an execution
+    error, the owned process exiting, or the wall-clock timeout.
+    """
+
+    near_max["commit_percent_near_max"].observe(s["commit_percent"] >= COMMIT_PERCENT_MARK, dt)
+    near_max["commit_headroom_near_max"].observe(
+        s["commit_headroom_gb"] < COMMIT_HEADROOM_MARK_GB, dt
+    )
+    near_max["ram_below_floor"].observe(s["physical_available_gb"] < RAM_FLOOR_MARK_GB, dt)
+    return max(c.streak for c in near_max.values()) >= CONSECUTIVE
+
+
 def run_and_monitor(proc: subprocess.Popen[bytes], log_path: Path) -> dict[str, Any]:
     graph = json.loads(GRAPH.read_text(encoding="utf-8"))
     payload = json.dumps({"prompt": graph, "client_id": "vid184r-armb"}).encode()
@@ -240,12 +269,13 @@ def run_and_monitor(proc: subprocess.Popen[bytes], log_path: Path) -> dict[str, 
     }
     peaks = {"vram_peak_mib": 0.0, "commit_peak_percent": 0.0, "commit_min_headroom_gb": 1e9,
              "physical_min_available_gb": 1e9, "temp_peak_c": 0.0, "power_peak_w": 0.0, "proc_private_peak_gb": 0.0}  # fmt: skip
-    consec = {"pct": 0, "head": 0, "ram": 0}
+    near_max = new_near_max()
+    first_seen: str | None = None
     gpu_ok = True
-    stop_reason = None
     outcome = "TIMEOUT"
     samples = (EVID / "telemetry.jsonl").open("a", encoding="utf-8")
     t0 = time.time()
+    last_t = 0.0
     while time.time() - t0 < RUN_TIMEOUT_SECONDS:
         s: dict[str, Any] = {
             "t": round(time.time() - t0, 1),
@@ -276,15 +306,11 @@ def run_and_monitor(proc: subprocess.Popen[bytes], log_path: Path) -> dict[str, 
             peaks["physical_min_available_gb"], s["physical_available_gb"]
         )
 
-        consec["pct"] = consec["pct"] + 1 if s["commit_percent"] >= COMMIT_PERCENT_ABORT else 0
-        consec["head"] = (
-            consec["head"] + 1 if s["commit_headroom_gb"] < COMMIT_HEADROOM_ABORT_GB else 0
-        )
-        consec["ram"] = consec["ram"] + 1 if s["physical_available_gb"] < EMERGENCY_RAM_GB else 0
-        if max(consec.values()) >= CONSECUTIVE:
-            stop_reason = f"commit-aware safety stop: {consec} at t={s['t']}s"
-            outcome = "SAFETY_STOP"
-            break
+        dt = max(0.0, s["t"] - last_t) or SAMPLE_SECONDS
+        last_t = s["t"]
+        if observe_near_max(near_max, s, dt) and first_seen is None:
+            streaks = {k: c.streak for k, c in near_max.items()}
+            first_seen = f"near-max marks held {streaks} at t={s['t']}s (recorded, not a stop)"
         if proc.poll() is not None:
             outcome = "PROCESS_EXITED"
             break
@@ -298,7 +324,10 @@ def run_and_monitor(proc: subprocess.Popen[bytes], log_path: Path) -> dict[str, 
             break
         time.sleep(SAMPLE_SECONDS)
     samples.close()
-    result.update(outcome=outcome, safety_stop=stop_reason, gpu_query_failed=not gpu_ok, peaks=peaks,
+    near_max_record: dict[str, Any] = {"first_seen": first_seen}
+    for key, counter in near_max.items():
+        near_max_record.update(counter.as_dict(key))
+    result.update(outcome=outcome, near_max=near_max_record, gpu_query_failed=not gpu_ok, peaks=peaks,
                   wall_seconds=round(time.time() - t0, 1), last_step=latest_step(log_path))  # fmt: skip
     return result
 

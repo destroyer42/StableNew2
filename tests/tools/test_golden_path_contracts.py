@@ -427,7 +427,7 @@ def test_managed_plan_against_an_externally_served_endpoint_is_no_go_and_never_t
     assert killed == []  # no process was started, stopped or signalled
 
 
-def test_competing_generation_gpu_pressure_and_missing_telemetry_are_no_go(
+def test_competing_generation_and_missing_telemetry_are_no_go(
     tmp_path, model_file, source_file
 ) -> None:
     plan, _ = frozen(tmp_path, model_file, source_file)
@@ -436,14 +436,30 @@ def test_competing_generation_gpu_pressure_and_missing_telemetry_are_no_go(
         gate(evaluate_readiness(plan, ctx_for(busy)), "image:no_competing_generation")["state"]
         == NO_GO
     )
-    pressured = make_probes(tmp_path, gpu=lambda: {**GPU, "used_mib": 9000.0})
-    assert gate(evaluate_readiness(plan, ctx_for(pressured)), "gpu_idle_vram")["state"] == NO_GO
     blind = make_probes(tmp_path, gpu=lambda: None)
     assert gate(evaluate_readiness(plan, ctx_for(blind)), "gpu_telemetry")["state"] == NO_GO
-    low = make_probes(tmp_path, memory=lambda: {**MEM, "available_gb": 2.0})
-    assert gate(evaluate_readiness(plan, ctx_for(low)), "host_available_ram")["state"] == NO_GO
-    committed = make_probes(tmp_path, memory=lambda: {**MEM, "commit_used_gb": 99.0})
-    assert gate(evaluate_readiness(plan, ctx_for(committed)), "system_commit")["state"] == NO_GO
+    deaf = make_probes(tmp_path, memory=lambda: None)
+    assert gate(evaluate_readiness(plan, ctx_for(deaf)), "host_memory_telemetry")["state"] == NO_GO
+
+
+def test_resource_numbers_past_the_plan_markers_are_advisory_and_never_refuse_the_start(
+    tmp_path, model_file, source_file
+) -> None:
+    """Owner rule 2026-11-28: VRAM in use, available RAM and commit are recorded, never a refusal to start."""
+
+    plan, _ = frozen(tmp_path, model_file, source_file)
+    cases = {
+        "gpu_idle_vram": make_probes(tmp_path, gpu=lambda: {**GPU, "used_mib": 9000.0}),
+        "host_available_ram": make_probes(tmp_path, memory=lambda: {**MEM, "available_gb": 2.0}),
+        "system_commit": make_probes(tmp_path, memory=lambda: {**MEM, "commit_used_gb": 99.0}),
+    }
+    for gate_id, probes in cases.items():
+        report = evaluate_readiness(plan, ctx_for(probes))
+        assert gate(report, gate_id)["state"] == PASS, gate_id
+        assert "advisory" in gate(report, gate_id)["detail"], gate_id
+        assert report["verdict"] == PASS, report["gates"]
+    calm = evaluate_readiness(plan, ctx_for(make_probes(tmp_path)))
+    assert not any("advisory" in g["detail"] for g in calm["gates"])
 
 
 # --- 18-20 physical gates ----------------------------------------------------------------------------------------
@@ -778,33 +794,128 @@ def test_device_loss_stops_the_run_with_no_go_and_no_second_attempt(
     assert evidence["overall_verdict"] == evidence["outcomes"]["verdict"] == NO_GO
 
 
-def test_monitor_trips_on_vram_ram_commit_timeout_and_blind_telemetry(tmp_path) -> None:
+MAXED_GPU = {**GPU, "used_mib": 11900.0, "free_mib": 100.0}
+MAXED_MEM = {**MEM, "available_gb": 0.5, "commit_used_gb": 99.0}
+
+
+def test_monitor_at_maximum_usage_keeps_going_and_records_peaks_and_time_past_the_markers(
+    tmp_path,
+) -> None:
+    """Owner rule 2026-11-28: VRAM, RAM and commit at maximum are evidence, never a trip."""
+
     clock = {"t": 0.0}
-    cases = {
-        "VRAM": {"gpu": lambda: {**GPU, "used_mib": 5000.0}},
-        "available RAM": {"memory": lambda: {**MEM, "available_gb": 1.0}},
-        "commit": {"memory": lambda: {**MEM, "commit_used_gb": 70.0}},
-        "unavailable": {"gpu": lambda: None},
+    monitor = ResourceMonitor(
+        LIMITS,
+        make_probes(tmp_path, gpu=lambda: dict(MAXED_GPU), memory=lambda: dict(MAXED_MEM)),
+        tmp_path / "max.jsonl",
+        clock=lambda: clock["t"],
+    )
+    for t in (0.0, 2.0, 4.0, 10.0):
+        clock["t"] = t
+        monitor.sample_once()
+    assert monitor.tripped is None
+    peaks = monitor.peaks
+    assert (peaks["vram_used_mib"], peaks["commit_gb"], peaks["min_available_ram_gb"]) == (
+        11900.0,
+        99.0,
+        0.5,
+    )
+    for name in ("vram", "available_ram", "commit"):
+        assert peaks[f"{name}_past_marker_samples"] == 4, name
+        assert peaks[f"{name}_past_marker_seconds"] == 10.0, name
+    records = [json.loads(line) for line in (tmp_path / "max.jsonl").read_text().splitlines()]
+    assert all(r["past_marker"] == ["vram", "available_ram", "commit"] for r in records)
+    assert not any("tripped" in r for r in records)
+    calm = ResourceMonitor(
+        LIMITS, make_probes(tmp_path), tmp_path / "calm.jsonl", clock=lambda: 0.0
+    )
+    calm.sample_once()
+    assert calm.tripped is None and calm.peaks["vram_used_mib"] == 800.0
+    assert calm.peaks["vram_past_marker_samples"] == 0
+    assert calm.peaks["vram_past_marker_seconds"] == 0.0
+
+
+def test_monitor_still_trips_on_timeout_and_lost_telemetry(tmp_path) -> None:
+    clock = {"t": 0.0}
+    lost = {
+        "GPU telemetry became unavailable": {"gpu": lambda: None},
+        "host memory telemetry became unavailable": {"memory": lambda: None},
     }
-    for needle, over in cases.items():
+    for needle, over in lost.items():
         monitor = ResourceMonitor(
             LIMITS,
             make_probes(tmp_path, **over),
-            tmp_path / f"{needle[:3]}.jsonl",
-            clock=lambda: clock["t"],
+            tmp_path / f"{needle[:4]}.jsonl",
+            clock=lambda: 0.0,
         )
         monitor.sample_once()
-        assert monitor.tripped and needle in monitor.tripped
+        assert monitor.tripped == needle
     ok = ResourceMonitor(
-        LIMITS, make_probes(tmp_path), tmp_path / "ok.jsonl", clock=lambda: clock["t"]
+        LIMITS,
+        make_probes(tmp_path, gpu=lambda: dict(MAXED_GPU)),
+        tmp_path / "ok.jsonl",
+        clock=lambda: clock["t"],
     )
     ok.sample_once()
-    assert ok.tripped is None and ok.peaks["vram_used_mib"] == 800.0
+    assert ok.tripped is None
     clock["t"] = 901.0
     ok.sample_once()
-    assert "timeout" in ok.tripped
+    assert ok.tripped is not None and "timeout" in ok.tripped
     lines = (tmp_path / "ok.jsonl").read_text().splitlines()
     assert json.loads(lines[-1])["tripped"].startswith("execution exceeded")
+
+
+def test_a_physical_run_at_maximum_usage_passes_with_its_peaks_recorded(
+    tmp_path, model_file, source_file
+) -> None:
+    maxed = make_probes(tmp_path, gpu=lambda: dict(MAXED_GPU), memory=lambda: dict(MAXED_MEM))
+    plan, _ = frozen(tmp_path, model_file, source_file, probes=maxed)
+
+    def executor(journey, target, monitor, run_dir):
+        monitor.sample_once()  # the job runs at maximum usage the whole time
+        return ok_executor(journey, target, monitor, run_dir)
+
+    verdict, run_dir = run_gate(
+        tmp_path,
+        authorize(plan),
+        maxed,
+        ctx_for(maxed),
+        executor=executor,
+        confirm=lambda _p: confirmation_phrase(plan),
+    )
+    outcomes = json.loads((run_dir / "evidence.json").read_text())["outcomes"]
+    assert verdict == PASS, outcomes["reason"]
+    assert outcomes["safety"] == PASS and outcomes["functional"] == PASS
+    assert outcomes["peaks"]["vram_used_mib"] == 11900.0
+    assert outcomes["peaks"]["min_available_ram_gb"] == 0.5
+    for name in ("vram", "available_ram", "commit"):
+        assert outcomes["peaks"][f"{name}_past_marker_samples"] >= 2, name
+        assert outcomes["peaks"][f"{name}_past_marker_seconds"] >= 0.0, name
+
+
+def test_gpu_telemetry_lost_during_a_physical_run_is_still_a_no_go(
+    tmp_path, model_file, source_file
+) -> None:
+    state = {"lost": False}
+    probes = make_probes(tmp_path, gpu=lambda: None if state["lost"] else dict(GPU))
+    plan, _ = frozen(tmp_path, model_file, source_file, probes=probes)
+
+    def executor(journey, target, monitor, run_dir):
+        state["lost"] = True
+        monitor.sample_once()
+        return ok_executor(journey, target, monitor, run_dir)
+
+    verdict, run_dir = run_gate(
+        tmp_path,
+        authorize(plan),
+        probes,
+        ctx_for(probes),
+        executor=executor,
+        confirm=lambda _p: confirmation_phrase(plan),
+    )
+    outcomes = json.loads((run_dir / "evidence.json").read_text())["outcomes"]
+    assert verdict == NO_GO and outcomes["safety"] == NO_GO
+    assert "GPU telemetry became unavailable" in outcomes["reason"]
 
 
 # --- QUAL-927: owned worker-tree memory and bounded teardown in the physical lane ---------------------------------------

@@ -1,6 +1,7 @@
 """PR-VID-160C commit-aware adjudication: Windows commit-metric conversion, EX2->EX fallback,
-owned-process sampling, the revised two-sample stop rule (commit%, commit-headroom, emergency
-physical-RAM floor), the original 0.77 GB-alone-does-not-trigger regression, exactly-one-additional
+owned-process sampling, near-maximum commit / commit-headroom / physical-RAM-floor use recorded
+but never a stop (owner rule 2026-11-28; historical runs used these marks as a two-sample stop
+rule), a run at maximum usage completes while a real OOM still fails, exactly-one-additional
 -submission, no retry, evidence persistence, and owner-only teardown (no GPU, no real Comfy,
 no Windows API calls beyond what ctypes structs decode from synthetic bytes)."""
 
@@ -17,13 +18,14 @@ from unittest.mock import Mock
 
 import pytest
 
+from tools.qualification.vid110.comfy_client import ComfyRunError
 from tools.qualification.vid160c import adjudicate as harness
 from tools.qualification.vid160c import win_memory
 from tools.qualification.vid160c.telemetry import (
-    COMMIT_HEADROOM_ABORT_GB,
-    COMMIT_PERCENT_ABORT,
+    COMMIT_HEADROOM_MARK_GB,
+    COMMIT_PERCENT_MARK,
     CONSECUTIVE_SAMPLES,
-    EMERGENCY_RAM_GB,
+    RAM_FLOOR_MARK_GB,
     WARN_RAM_GB,
     CommitAwarePeaks,
     CommitAwareResourceSampler,
@@ -67,9 +69,7 @@ def test_read_system_commit_converts_pages_to_gb_and_derives_headroom_and_percen
 
 
 def test_read_system_commit_raises_oserror_on_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        win_memory.ctypes.windll.psapi, "GetPerformanceInfo", lambda buf_ptr, cb: 0
-    )
+    monkeypatch.setattr(win_memory.ctypes.windll.psapi, "GetPerformanceInfo", lambda buf_ptr, cb: 0)
     with pytest.raises(OSError, match="GetPerformanceInfo failed"):
         win_memory.read_system_commit()
 
@@ -151,7 +151,7 @@ def test_read_process_memory_returns_none_when_process_cannot_be_opened(
     assert win_memory.read_process_memory(999999) is None
 
 
-# --- revised stop rule: helper to drive the sampler without threads/real APIs --------------------
+# --- near-max observations: helper to drive the sampler without threads/real APIs --------------
 
 
 def _sampler_with_fakes(
@@ -161,7 +161,8 @@ def _sampler_with_fakes(
     commit_series: list[tuple[float, float]] | None = None,  # (commit_total_gb, commit_limit_gb)
 ) -> CommitAwareResourceSampler:
     sampler = CommitAwareResourceSampler.__new__(CommitAwareResourceSampler)
-    sampler.peaks = CommitAwarePeaks()
+    sampler.interval = 0.5
+    sampler.peaks = CommitAwarePeaks(sample_interval_s=0.5)
     sampler._lock = threading.Lock()
     sampler._log = None
     sampler._t0 = 0.0
@@ -205,11 +206,11 @@ def _sampler_with_fakes(
     return sampler
 
 
-def test_low_physical_ram_alone_does_not_trigger_the_new_guard_when_commit_headroom_is_healthy(
+def test_low_physical_ram_with_healthy_commit_is_a_warning_only(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression for the exact PR-VID-160C first-run reading: 0.77 GB available physical RAM,
-    but commit headroom stays far above the abort floor -- must NOT abort."""
+    """The exact PR-VID-160C first-run reading: 0.77 GB available physical RAM, ~48 GB commit
+    headroom -- recorded as a warning, no abort, no historical stop condition noted."""
 
     sampler = _sampler_with_fakes(
         monkeypatch,
@@ -221,29 +222,39 @@ def test_low_physical_ram_alone_does_not_trigger_the_new_guard_when_commit_headr
     assert sampler.abort_reason() == ""
     assert sampler.peaks.warn_ram_low_seen is True  # still recorded as a warning
     assert sampler.peaks.ram_available_min_gb == pytest.approx(0.77, abs=0.01)
+    peaks = sampler.peaks.as_dict()
+    assert peaks["ram_below_warn_samples"] == 3
+    assert peaks["near_max_first_seen"] == ""
 
 
-def test_commit_percent_at_or_above_97_for_two_consecutive_samples_triggers_stop(
+def test_commit_at_maximum_is_recorded_with_time_near_max_and_never_aborts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sampler = _sampler_with_fakes(
         monkeypatch,
-        ram_series=[10.0, 10.0],
-        commit_series=[(62.5, 64.0), (63.0, 64.0)],  # 97.66%, 98.44%
+        ram_series=[10.0, 10.0, 10.0, 10.0],
+        commit_series=[(62.5, 64.0), (63.0, 64.0), (63.5, 64.0), (63.9, 64.0)],  # 97.7%..99.8%
     )
-    sampler._sample()
+    for _ in range(4):
+        sampler._sample()
     assert sampler.abort_reason() == ""
-    sampler._sample()
-    reason = sampler.abort_reason()
-    assert "system commit" in reason and "97" in reason
+    peaks = sampler.peaks.as_dict()
+    assert peaks["commit_percent_peak"] == pytest.approx(99.84, abs=0.01)
+    assert peaks["commit_percent_near_max_samples"] == 4
+    assert peaks["commit_percent_near_max_seconds"] == pytest.approx(2.0)
+    assert peaks["commit_percent_near_max_longest_streak_samples"] == 4
+    assert peaks["commit_headroom_near_max_samples"] == 2  # 0.5 and 0.1 GB headroom
+    assert peaks["commit_headroom_min_gb"] == pytest.approx(0.1, abs=0.01)
+    first = str(peaks["near_max_first_seen"])
+    assert "system commit" in first and "not a stop" in first
+    assert "stop_reason" not in peaks
 
 
-def test_commit_headroom_below_1gb_for_two_consecutive_samples_triggers_stop(
+def test_commit_headroom_below_the_mark_is_recorded_without_an_abort(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Isolate the headroom-only branch: for a commit limit >= ~33 GB, headroom < 1 GB always also
-    # implies commit% >= 97% (they become mathematically coupled), so a small synthetic limit is
-    # used here specifically to exercise the headroom rule without the percent rule also firing.
+    # A small synthetic limit isolates the headroom mark from the percent mark (they are coupled
+    # for limits >= ~33 GB).
     sampler = _sampler_with_fakes(
         monkeypatch,
         ram_series=[10.0, 10.0],
@@ -251,30 +262,125 @@ def test_commit_headroom_below_1gb_for_two_consecutive_samples_triggers_stop(
     )
     sampler._sample()
     sampler._sample()
-    reason = sampler.abort_reason()
-    assert "commit headroom" in reason
+    assert sampler.abort_reason() == ""
+    assert sampler.peaks.commit_headroom_near_max.longest_streak == 2
+    assert sampler.peaks.commit_percent_near_max.samples == 0
+    assert "commit headroom" in sampler.peaks.near_max_first_seen
 
 
-def test_emergency_physical_ram_floor_triggers_independent_of_commit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_former_emergency_ram_floor_is_record_only(monkeypatch: pytest.MonkeyPatch) -> None:
     sampler = _sampler_with_fakes(
         monkeypatch,
-        ram_series=[0.2, 0.1],  # below EMERGENCY_RAM_GB
-        commit_series=[(5.0, 64.0), (5.0, 64.0)],  # huge healthy commit headroom
+        ram_series=[0.2, 0.1, 0.4],  # below the former emergency floor for two samples
+        commit_series=[(5.0, 64.0), (5.0, 64.0), (5.0, 64.0)],  # huge healthy commit headroom
     )
-    sampler._sample()
-    sampler._sample()
-    reason = sampler.abort_reason()
-    assert "emergency floor" in reason
+    for _ in range(3):
+        sampler._sample()
+    assert sampler.abort_reason() == ""
+    peaks = sampler.peaks.as_dict()
+    assert peaks["ram_below_floor_samples"] == 2
+    assert peaks["ram_below_floor_seconds"] == pytest.approx(1.0)
+    assert peaks["ram_available_min_gb"] == pytest.approx(0.1, abs=0.01)
+    assert "former emergency floor" in str(peaks["near_max_first_seen"])
 
 
-def test_frozen_thresholds_match_the_documented_revised_rule() -> None:
-    assert WARN_RAM_GB == 1.0  # the original threshold, now a warning only
-    assert EMERGENCY_RAM_GB == 0.25
-    assert COMMIT_PERCENT_ABORT == 97.0
-    assert COMMIT_HEADROOM_ABORT_GB == 1.0
+def test_near_max_marks_keep_the_historical_values() -> None:
+    assert WARN_RAM_GB == 1.0
+    assert RAM_FLOOR_MARK_GB == 0.25
+    assert COMMIT_PERCENT_MARK == 97.0
+    assert COMMIT_HEADROOM_MARK_GB == 1.0
     assert CONSECUTIVE_SAMPLES == 2
+
+
+# --- a run at maximum usage completes; a real OOM still fails ------------------------------------
+
+
+class _FakeClient:
+    def __init__(self, wait_error: Exception | None) -> None:
+        self._wait_error = wait_error
+
+    def upload_image(self, path: Path) -> str:
+        return path.name
+
+    def queue(self, graph: object) -> str:
+        return "p1"
+
+    def wait(self, prompt_id: str, **kwargs: object) -> dict:
+        if self._wait_error is not None:
+            raise self._wait_error
+        abort_reason = kwargs["abort_reason"]
+        assert callable(abort_reason) and abort_reason() == ""
+        return {"outputs": {"9": {"videos": [{"filename": "out.mp4"}]}}}
+
+    def output_files(self, entry: dict) -> list:
+        return [f for n in entry["outputs"].values() for f in n["videos"]]
+
+    def download(self, descriptor: dict, target: Path) -> Path:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"mp4")
+        return target
+
+
+def _wire_adjudication(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, wait_error: Exception | None
+) -> None:
+    import contextlib
+
+    from src.video import comfy_process_manager as cpm
+
+    sampler = _sampler_with_fakes(
+        monkeypatch,
+        ram_series=[0.1, 0.1, 0.1],
+        commit_series=[(63.5, 64.0)] * 3,  # ~99% commit, 0.5 GB headroom throughout
+    )
+    snapshot = SimpleNamespace(
+        commit_total_gb=63.5,
+        commit_limit_gb=64.0,
+        commit_headroom_gb=0.5,
+        commit_percent=99.2,
+        physical_available_gb=0.1,
+    )
+    monkeypatch.setattr(win_memory, "read_system_commit", lambda: snapshot)  # baseline read
+    for _ in range(3):
+        sampler._sample()
+
+    config = SimpleNamespace(base_url="http://x", command=["comfy", "--base-directory", "b"])
+    manager = SimpleNamespace(ensure_running=Mock(), pid=4321, owns_process=True)
+    monkeypatch.setattr(cpm, "build_default_comfy_process_config", lambda: config)
+    monkeypatch.setattr(cpm, "ComfyProcessManager", lambda _cfg: manager)
+    monkeypatch.setattr(harness, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(harness, "verify_dependencies", lambda _url: [])
+    monkeypatch.setattr(harness, "stage_pose_video", lambda _cmd, src: src.name)
+    monkeypatch.setattr(harness, "ComfyClient", lambda _url: _FakeClient(wait_error))
+    monkeypatch.setattr(
+        harness, "CommitAwareResourceSampler", lambda **_kw: contextlib.nullcontext(sampler)
+    )
+
+
+def test_adjudication_at_maximum_commit_and_ram_completes_and_records_near_max(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _wire_adjudication(monkeypatch, tmp_path, wait_error=None)
+    evidence: dict = {}
+    args = argparse.Namespace(reference_image="ref.png", pose_video="pose.mp4")
+    assert harness._run_adjudication(harness._Stack(), args, evidence) == 0
+    assert evidence["status"] == "completed"
+    peaks = evidence["peaks"]
+    assert peaks["commit_percent_near_max_samples"] == 3
+    assert peaks["ram_below_floor_samples"] == 3
+    assert peaks["near_max_first_seen"]
+
+
+def test_adjudication_still_fails_on_a_real_oom(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _wire_adjudication(monkeypatch, tmp_path, wait_error=ComfyRunError("CUDA out of memory"))
+    evidence: dict = {}
+    args = argparse.Namespace(reference_image="ref.png", pose_video="pose.mp4")
+    assert harness._run_adjudication(harness._Stack(), args, evidence) == 1
+    assert evidence["status"] == "comfy_run_error"
+    assert "out of memory" in evidence["error"]
+    assert evidence["peaks"]["commit_percent_near_max_samples"] == 3
 
 
 # --- exactly-one-additional-submission / no retry / evidence / teardown --------------------------

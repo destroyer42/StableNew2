@@ -200,8 +200,9 @@ wall time.
 **Pass:** in both continue clips the join is "none" or "slight", the person is the same, and neither is worse than its
 control.
 
-**Stop rules:** Animate-2 peak VRAM above 12,000 MiB; free host RAM below 3 GiB (re-baseline after the RAM upgrade);
-any `nvlddmkm` event; any node or startup error (no retry); clip 2's first frame visibly unlike the carried frame.
+**Stop rules:** out-of-memory or another error, a crash, any `nvlddmkm` event, a job past its wall-clock timeout; any
+node or startup error (no retry); clip 2's first frame visibly unlike the carried frame. Peak VRAM and the host-RAM low
+are recorded, not stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 
 ## 6. Risks and effort
 

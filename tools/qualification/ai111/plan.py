@@ -90,6 +90,11 @@ THRESHOLDS: dict[str, Any] = {
     "min_cases_for_rates": 30,
 }
 
+#: Owner rule (2026-11-28): host memory and VRAM are recorded, never a stop. The three ``*_abort`` memory values below are
+#: read by ``physical.py`` only as "near maximum" observation markers (samples and seconds past them are reported in
+#: ``result.json``'s ``host_memory``). The key names and values stay byte-identical because this dict is part of the frozen
+#: screening plan digest (``17814e40...``) that ``final_plan``, ``lfm3_contract.QWEN_FROZEN`` and recorded readiness evidence
+#: pin. ``consecutive_infrastructure_failures_abort`` remains a real stop.
 SAFETY: dict[str, Any] = {
     # Mirrors the WAN-321F session limits (GiB, two consecutive samples) and the service's own running guard.
     "commit_percent_abort": 97.0,

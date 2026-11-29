@@ -1,6 +1,6 @@
 """PR-VID-160C qualification harness: pose-video graph freeze, no face_video, identical
 frozen model/seed/settings to VID-160B, exactly-one-submit, external-runtime refusal, no retry,
-ownership-safe teardown, safety thresholds unchanged, pose-asset determinism, evidence
+ownership-safe teardown, near-max observation marks unchanged, pose-asset determinism, evidence
 persistence on exception (no GPU, no real Comfy, no queue)."""
 
 from __future__ import annotations
@@ -15,7 +15,11 @@ import pytest
 
 from tests.helpers.optional_deps import requires_numpy
 from tools.qualification.vid160b import graph as backbone_graph
-from tools.qualification.vid160b.telemetry import HIGH_SWAP_PERCENT, LOW_RAM_CONSECUTIVE, LOW_RAM_GB
+from tools.qualification.vid160b.telemetry import (
+    HIGH_SWAP_MARK_PERCENT,
+    LOW_RAM_MARK_CONSECUTIVE,
+    LOW_RAM_MARK_GB,
+)
 from tools.qualification.vid160c import graph as pose_graph
 from tools.qualification.vid160c import pose_asset
 from tools.qualification.vid160c import run as harness
@@ -241,13 +245,13 @@ def test_teardown_never_stops_an_unowned_or_external_process() -> None:
             manager.stop.assert_not_called()
 
 
-# --- safety thresholds unchanged from VID-160B ------------------------------------------------------
+# --- near-max observation marks unchanged from VID-160B (recorded, never a stop) ----------------
 
 
-def test_safety_thresholds_are_reused_unchanged_from_vid160b() -> None:
-    assert LOW_RAM_GB == 1.0
-    assert LOW_RAM_CONSECUTIVE == 2
-    assert HIGH_SWAP_PERCENT == 90.0
+def test_near_max_marks_are_reused_unchanged_from_vid160b() -> None:
+    assert LOW_RAM_MARK_GB == 1.0
+    assert LOW_RAM_MARK_CONSECUTIVE == 2
+    assert HIGH_SWAP_MARK_PERCENT == 90.0
 
 
 # --- pose-video staging (filesystem copy, no mutation of the frozen source) -----------------------

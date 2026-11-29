@@ -912,13 +912,16 @@ def test_readiness_passes_for_an_intact_offline_plan_without_touching_any_runtim
 def test_an_offline_plan_still_observes_the_gpu_and_host_so_idle_is_evidence(
     tmp_path: Path, assets: Path, blender_exe: Path
 ) -> None:
-    """Readiness must not need a GPU *runtime*, but the shared resource gates are unchanged: a GPU already busy is NO-GO."""
+    """Readiness must not need a GPU *runtime*, but the shared resource gates still observe it: VRAM already in use is
+    recorded as advisory (owner rule 2026-11-28, never a refusal); lost GPU telemetry is still NO-GO."""
 
     plan, probes = freeze(tmp_path, assets, blender_exe)
     busy = make_probes(gpu=lambda: {**GPU, "used_mib": 9000.0})
     # the environment changed (the GPU is not the one frozen) only in VRAM use, which is not part of the identity
     report = evaluate_readiness(authorize(plan), make_ctx(busy))
-    assert gate(report, "gpu_idle_vram")["state"] == NO_GO and report["verdict"] == NO_GO
+    assert gate(report, "gpu_idle_vram")["state"] == PASS and report["verdict"] == PASS
+    assert "9000 MiB in use" in gate(report, "gpu_idle_vram")["detail"]
+    assert "advisory" in gate(report, "gpu_idle_vram")["detail"]
     blind = make_probes(gpu=lambda: None)
     report = evaluate_readiness(authorize(plan), make_ctx(blind))
     assert gate(report, "gpu_telemetry")["state"] == NO_GO

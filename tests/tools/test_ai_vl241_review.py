@@ -79,10 +79,10 @@ def test_memory_requirements_keep_the_old_rule_for_lfm_and_plan_for_gemma() -> N
     )  # unchanged: pinned download plus the 4 GiB margin
     available, commit = driver.memory_requirements(gemma)
     assert available == 11.0 and commit == 12.0
-    # The commit requirement covers the planned private peak, the watch's own kill threshold and the margin ...
+    # The commit requirement covers the planned private peak, the watch's near-maximum marker and the margin ...
     assert commit == (
         driver.PLANNED_PRIVATE_GIB[gemma.candidate_id]
-        + driver.GUARD_COMMIT_HEADROOM_GIB
+        + driver.NEAR_MAXIMUM_COMMIT_HEADROOM_GIB
         + driver.HEADROOM_MARGIN_GIB
     )
     # ... and is the job object's own commit cap, so no child can be admitted into a host that cannot hold the worst case.
@@ -90,34 +90,69 @@ def test_memory_requirements_keep_the_old_rule_for_lfm_and_plan_for_gemma() -> N
     assert driver.PLANNED_PRIVATE_GIB[gemma.candidate_id] * GIB > gemma.download_bytes
 
 
-def test_gemma_is_refused_cleanly_when_headroom_is_short_and_records_not_run(world: World) -> None:  # noqa: F811
+def _valid_answer(case: Any) -> bytes:
+    return contract.canonical_json(
+        {
+            "schema": contract.RESPONSE_SCHEMA,
+            "status": "ok",
+            "kind": case.kind,
+            "preferred": "tie",
+            "reason": "no_difference",
+        }
+    ).encode()
+
+
+def test_gemma_short_headroom_is_recorded_and_the_case_still_runs(world: World) -> None:  # noqa: F811
+    # Owner rule 2026-11-28: a host below the planned requirement is an observation, not a refusal. Each case launches,
+    # passes, and its evidence says which requirement the host was below and what it read.
     gw = gemma_world(world)
-    case = gw.case(contract.KIND_ADHERENCE)
-    for memory, code in (
-        (HostMemory(10.9, 64.0), driver.REFUSED_MEMORY),
+    case = gw.case(contract.KIND_BEFORE_AFTER)
+
+    def runner(command: list[str], **opts: Any) -> ProcessOutcome:
+        opts["observe"](Child(7 * GIB, 9 * GIB))
+        assert opts["cancel"]() is False
+        return ProcessOutcome(0, _valid_answer(case), contained=True, memory_limit_enforced=True)
+
+    for memory, codes in (
+        (HostMemory(10.9, 64.0), (driver.OBSERVED_AVAILABLE_BELOW_REQUIREMENT,)),
+        # the old 10.66 GiB rule would have admitted this; the plan rule records it
+        (HostMemory(64.0, 11.9), (driver.OBSERVED_COMMIT_BELOW_REQUIREMENT,)),
         (
-            HostMemory(64.0, 11.9),
-            driver.REFUSED_COMMIT,
-        ),  # the old 10.66 GiB rule would have admitted this
-        (HostMemory(64.0, 10.7), driver.REFUSED_COMMIT),
+            HostMemory(5.0, 8.0),
+            (
+                driver.OBSERVED_AVAILABLE_BELOW_REQUIREMENT,
+                driver.OBSERVED_COMMIT_BELOW_REQUIREMENT,
+            ),
+        ),
     ):
-        run = gw.driver(memory_probe=lambda m=memory: m).run_case(gw.case_set, case)
-        assert run.refusal is not None and run.refusal.code == code
-        assert run.evidence.status == driver.STATUS_NOT_RUN and run.evidence.reason == code
-        assert run.evidence.argv_shape_sha256 == "" and run.evidence.peak_private_bytes == 0
-    assert gw.launches == [], "a refused case must launch nothing"
+        run = gw.driver(memory_probe=lambda m=memory: m, runner=runner).run_case(gw.case_set, case)
+        assert run.refusal is None and run.evidence.status == driver.STATUS_VALID, run.evidence
+        assert run.evidence.resource_observations == codes
+        assert run.evidence.admission_available_gib == memory.available_gib
+        assert run.evidence.admission_commit_headroom_gib == memory.commit_headroom_gib
     assert not (gw.kwargs["evaluation_root"] / driver.LOCK_NAME).exists()
-    # A set stops at the first such refusal with no score, and the evidence document says not_run, not a failure.
-    stopped = gw.driver(memory_probe=lambda: HostMemory(64.0, 8.0)).run_cases(
+    # A whole set on a short host completes and is scored; the evidence document carries the observation per case.
+    full = gw.driver(memory_probe=lambda: HostMemory(64.0, 8.0), runner=runner).run_cases(
         gw.case_set, gw.labels
     )
-    assert stopped.refusal is not None and stopped.refusal.code == driver.REFUSED_COMMIT
-    assert len(stopped.evidence) == 1 and stopped.report is None and not stopped.complete
+    assert full.refusal is None and full.complete and full.report is not None
     document = driver.evidence_document(
-        stopped, plan_sha256="0" * 64, case_set_sha256="0" * 64, candidate=gw.candidate
+        full, plan_sha256="0" * 64, case_set_sha256="0" * 64, candidate=gw.candidate
     )
-    assert document["cases"][0]["status"] == driver.STATUS_NOT_RUN
-    assert document["refusal"] == {"code": driver.REFUSED_COMMIT, "reasons": []}
+    assert document["refusal"] is None
+    assert all(
+        driver.OBSERVED_COMMIT_BELOW_REQUIREMENT in row["resource_observations"]
+        for row in document["cases"]
+    )
+
+
+def test_unreadable_host_memory_still_refuses_before_launch(world: World) -> None:  # noqa: F811
+    gw = gemma_world(world)
+    run = gw.driver(memory_probe=lambda: None).run_case(
+        gw.case_set, gw.case(contract.KIND_ADHERENCE)
+    )
+    assert run.refusal is not None and run.refusal.code == driver.REFUSED_MEMORY_UNREADABLE
+    assert run.evidence.status == driver.STATUS_NOT_RUN and gw.launches == []
 
 
 def test_gemma_is_admitted_at_exactly_the_required_headroom(world: World) -> None:  # noqa: F811
@@ -144,6 +179,40 @@ def test_gemma_is_admitted_at_exactly_the_required_headroom(world: World) -> Non
         gw.case_set, case
     )
     assert run.refusal is None and run.evidence.status == driver.STATUS_VALID, run.evidence
+    assert run.evidence.resource_observations == ()
+
+
+def _watch(memory: Any) -> Any:
+    from src.ai_assist.host import GenerationActivity
+    from src.ai_assist.observe import ChildObserver
+
+    ticks = iter(range(10_000))
+    observer = ChildObserver(cap_gib=1000.0, clock=lambda: 0.0)
+    observer.bind(Child(GIB, GIB))  # type: ignore[arg-type]
+    return driver._Watch(
+        token=lambda: False,
+        observer=observer,
+        activity=GenerationActivity,
+        memory=memory,
+        clock=lambda: float(next(ticks)),
+        interval=1.0,
+    )
+
+
+def test_the_watch_records_host_memory_at_maximum_and_never_stops_on_it() -> None:
+    # Owner rule 2026-11-28: thirty consecutive samples far below both near-maximum markers keep the child running.
+    watch = _watch(lambda: HostMemory(0.05, 0.1))
+    assert [watch() for _ in range(30)] == [False] * 30
+    assert watch.reason == ""
+    assert watch.near_maximum_samples == 30
+    assert watch.min_available_gib == 0.05 and watch.min_commit_headroom_gib == 0.1
+
+
+def test_the_watch_still_stops_when_host_memory_cannot_be_read() -> None:
+    readings = iter([HostMemory(8.0, 8.0), None, HostMemory(8.0, 8.0), None, None])
+    watch = _watch(lambda: next(readings))
+    assert [watch() for _ in range(5)] == [False, False, False, False, True]
+    assert watch.reason == driver.REFUSED_MEMORY_UNREADABLE
 
 
 def test_the_working_set_tripwire_is_the_ceiling_plus_the_pinned_files(world: World) -> None:  # noqa: F811
@@ -161,18 +230,20 @@ def test_the_working_set_tripwire_is_the_ceiling_plus_the_pinned_files(world: Wo
     readings: list[bool] = []
 
     def runner(command: list[str], **opts: Any) -> ProcessOutcome:
-        # A load whose working set is above the 12 GiB ceiling but explained by the mapped pinned files (the old working-set
-        # kill would have cancelled the first Gemma case for nothing), then one that the ceiling and every pinned byte
-        # cannot explain.
+        # A load whose working set is above the 12 GiB ceiling but explained by the mapped pinned files, then one that the
+        # ceiling and every pinned byte cannot explain. Owner rule 2026-11-28: neither stops the child; the second is
+        # recorded as an observation and the case completes.
         opts["observe"](Child(7 * GIB, 12 * GIB + 100, (7 * GIB, tripwire + GIB)))
         readings.extend([bool(opts["cancel"]()), bool(opts["cancel"]())])
-        return ProcessOutcome(None, cancelled=True, contained=True, memory_limit_enforced=True)
+        return ProcessOutcome(0, _valid_answer(case), contained=True, memory_limit_enforced=True)
 
+    case = gw.case(contract.KIND_BEFORE_AFTER)
     run = gw.driver(runner=runner).run_case(gw.case_set, case)
-    assert readings == [False, True]
-    assert run.evidence.status == driver.STATUS_CANCELLED
-    assert run.evidence.reason == "working_set_limit"
+    assert readings == [False, False]
+    assert run.evidence.status == driver.STATUS_VALID, run.evidence
+    assert run.evidence.reason == ""
     assert run.evidence.peak_working_set_bytes > tripwire
+    assert run.evidence.resource_observations == (driver.OBSERVED_WORKING_SET_ABOVE_TRIPWIRE,)
 
 
 def test_the_private_bytes_cap_still_stops_a_child_that_commits_past_the_ceiling(

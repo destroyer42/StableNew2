@@ -1,7 +1,9 @@
 # VID-FINISH: optional loop, trim and SeedVR2 upscale for finished clips
 
 Status: built 2026-11-28 with deterministic tests. GPU trial the same day in two runs: upscale pairs completed at 33 and 81
-frames; the 121-frame upscale was stopped on low host RAM (sections 7 and 8). Built on `origin/main` 841f9b49, then
+frames; the 121-frame upscale was cancelled by the old 3 GiB host-RAM stop rule, not by an error (sections 7 and 8).
+Under the 2026-11-28 record-don't-stop rule (`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d) a re-run of it is
+allowed. Built on `origin/main` 841f9b49, then
 merged with 71e2a4a0; branch
 `claude/vid-finish-eceb88`. Finishes slice (d) of the 2026-11-27 Value Assessment's VID-FRAME item (owner pick
 2026-11-28).
@@ -79,7 +81,7 @@ model on an RTX 5090):
 - the largest input is 399,360 pixels, so the output is at most 1.60 MP; 5 frames are 2 latent frames.
 
 That gives **about 7.2 GiB** at the peak, about 9.4 GiB with ComfyUI's margin. Tiled VAE encode and decode (512 px) are
-expected to stay below that. The gate is the existing VRAM stop rule (`WorkflowResourceReadiness`) with a floor of
+expected to stay below that. The gate is the existing production VRAM readiness check (`WorkflowResourceReadiness`) with a floor of
 **10,000 MiB available to ComfyUI**, checked again after generation, just before the upscale is queued. Under ComfyUI's
 own fp16 law this PC would only fit 1-frame chunks, so the first GPU run must treat out-of-memory as likely until shown
 otherwise.
@@ -107,7 +109,9 @@ job fails; the native clip and frames stay on disk.
 - **Send to Movie Clips** prefers a clip's frames, so it assembles the native frames. Smoothed clips already behave
   this way.
 - On a GPU (sections 7 and 8) the pass completed for A14B clips of 33 and 81 frames, in the same ComfyUI process as the
-  CK default. At 121 frames it ran out of the 3 GiB host RAM margin before finishing. TI2V-5B input is unmeasured.
+  CK default. At 121 frames the trial was cancelled during the final decode when free host RAM reached 2.96 GiB, under the
+  3 GiB stop rule the session had set; no error had occurred, so whether it completes is not yet known (re-run allowed).
+  TI2V-5B input is not yet tried.
 - The Queue warning still says the pass has never been run on this PC; changing that text is a code change.
 - The lossless clip uploaded for the upscale is H.264 RGB (`libx264rgb -qp 0`); ComfyUI decoding it pixel-exactly is
   unverified.
@@ -136,6 +140,10 @@ differs only by the upscale; check the two native clips look the same before rat
 failed VRAM readiness check, host RAM free below 3 GiB, an upscale stage longer than 20 minutes, or any `nvlddmkm`
 event (the device-loss quarantine applies). On out-of-memory the next step is a new pass version with 1-frame chunks,
 not a retry.
+
+*Superseded 2026-11-28 (owner):* the 3 GiB host-RAM floor and the VRAM line are no longer stop rules. A re-run records
+peak VRAM, the host-RAM low and the time spent near maximum, and stops only on out-of-memory or another error, a crash,
+device loss (`nvlddmkm`) or the wall-clock limit (`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 
 **Measured per run:** upscale stage wall time (the job's log lines), total job time, peak VRAM and minimum free host RAM
 (1 s `nvidia-smi` and memory sampling), output size and frame count.
@@ -170,7 +178,8 @@ cases were planned (the three of section 6 plus 720x544, 81 frames); 3 of 8 jobs
   frame-for-frame identical, so the pair differs only by the upscale.
 - The stop was U2's **plain TI2V-5B generation, with no upscale**, at its first sampling step. Earlier clean TI2V-5B
   runs on this card peaked at 11,386 to 11,820 MiB, so the 11,500 line was below its normal peak; the case should not
-  have been run under it. It says nothing about SeedVR2.
+  have been run under it. It says nothing about SeedVR2. The 11,500 MiB line was a session-made stop rule and is
+  retired (2026-11-28 owner rule): TI2V-5B with the upscale is **not yet tried, re-run allowed**, not excluded.
 - An `nvlddmkm` event 153 was logged in the same second as the interrupt and ComfyUI stop. Its cause is not established
   (a 153 on forced termination has been seen before). `nvidia-smi` and device status were normal afterwards; no further
   GPU work tested it. Nothing was retried.
@@ -182,7 +191,8 @@ Evidence: `%USERPROFILE%\Videos\StableNewAcceptance\GPU-CHECKS\seedvr2\`.
 
 ## 8. Second run (2026-11-28): the two A14B cases, TI2V-5B dropped
 
-Owner decision: finish with A14B only. Eval harness at `e15f3e4d`, StableNew and Forge closed, A14B 1.1.0, seed 374,
+Owner decision at the time: finish with A14B only (TI2V-5B was dropped only because of the 11,500 MiB line, since
+retired; see section 7). Eval harness at `e15f3e4d`, StableNew and Forge closed, A14B 1.1.0, seed 374,
 smoothing on in both arms. Stop rules as in section 7 plus the 3 GiB host RAM floor and a 20-minute limit on the pass.
 
 | Case | Arm | Result | Wall s | Upscale pass s | Smoothing s | Peak VRAM MiB | Free RAM low GiB |
@@ -196,13 +206,15 @@ smoothing on in both arms. Stop rules as in section 7 plus the 3 GiB host RAM fl
   frame. The two native clips are frame-for-frame identical, so the pair differs only by the upscale.
 - **121 frames:** all sampling chunks finished with free host RAM near 12 GiB. As ComfyUI moved to decoding the whole
   1088x1440 clip, free RAM fell to 2.96 GiB within 8 s, under the floor, and the job was cancelled. No upscaled clip was
-  made. Whether it would have finished is unknown; it was not retried.
+  made. Whether it would have finished is unknown; it was not retried. The cancel came from the 3 GiB floor, not from an
+  error; under the 2026-11-28 rule the floor is recorded only, so a re-run may go to completion or a real failure.
 - No out-of-memory error, device loss, `nvlddmkm` event or retry in this run. The pass peaked under 6.8 GiB of VRAM at
   81 and 121 frames.
 - The "before" VRAM peaks are single one-second samples during the final decode, so measured peaks vary between runs.
 - **Rating:** the 81-frame pair is sitting `vid-finish-seedvr2-upscale-2`, blind; not rated when recorded. Its upscaled
   clip is shown on the phone at 1280 px on the long edge. The 33-frame pair stays in `vid-finish-seedvr2-upscale`.
-- Before the pass is offered for long clips, its host RAM at the final decode needs a fix or a limit: a lower frame cap,
-  a chunked decode, or a re-measurement after a RAM upgrade.
+- Before the pass is offered for long clips, re-run the 121-frame case to completion or a real failure (recording the
+  host-RAM low and how long it stayed near zero). Only if it actually fails does it need a fix or a limit: a lower frame
+  cap or a chunked decode.
 
 Evidence: `%USERPROFILE%\Videos\StableNewAcceptance\GPU-CHECKS\seedvr2\runs\20261128T152316Z\`.

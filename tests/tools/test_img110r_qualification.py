@@ -235,6 +235,87 @@ def test_preflight_refuses_unfinished_or_poisoned_history(
     assert orchestrate.preflight(tmp_path, acknowledge_crash=False)
 
 
+def test_preflight_records_low_available_ram_and_still_starts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import psutil
+
+    monkeypatch.setattr(
+        orchestrate, "query_gpu", lambda: common.parse_gpu_line("900, 12282, 40, 30.0, 210, 0, 0x1")
+    )
+    monkeypatch.setattr(orchestrate, "_boot_time", lambda: 1000.0)
+    monkeypatch.setattr(psutil, "virtual_memory", lambda: type("VM", (), {"available": 0.5e9})())
+    baseline = orchestrate.preflight(tmp_path, acknowledge_crash=False)  # no SystemExit
+    assert baseline["ram_available_gb"] == 0.5
+    assert baseline["ram_below_start_marker"] is True
+
+
+class _FakeChild:
+    def __init__(self, polls_until_exit: int | None, code: int = 0) -> None:
+        self.remaining, self.code = polls_until_exit, code
+
+    def poll(self) -> int | None:
+        if self.remaining is None:
+            return None  # never exits on its own
+        if self.remaining <= 0:
+            return self.code
+        self.remaining -= 1
+        return None
+
+
+class _FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def test_supervise_lets_a_run_at_exhausted_host_ram_finish_and_records_it() -> None:
+    clock = _FakeClock()
+    child = _FakeChild(polls_until_exit=60)  # runs 120 s, all of it at 0.1 GB available
+    timed_out, watch = orchestrate.supervise(
+        child,
+        bound=900,
+        began=0.0,
+        read_available_gb=lambda: 0.1,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert timed_out is False and child.poll() == 0  # never terminated for RAM
+    summary = watch.as_dict()
+    assert summary["recording_only"] is True
+    assert summary["low_samples"] == 60 and summary["ram_available_min_gb"] == 0.1
+    assert (
+        summary["low_seconds"] == 118.0 and summary["longest_low_s"] == 118.0
+    )  # far past the old 30 s kill
+
+
+def test_supervise_still_ends_a_hung_run_at_the_wall_clock_bound() -> None:
+    clock = _FakeClock()
+    timed_out, watch = orchestrate.supervise(
+        _FakeChild(polls_until_exit=None),
+        bound=10,
+        began=0.0,
+        read_available_gb=lambda: 20.0,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+    assert timed_out is True and watch.low_samples == 0
+
+
+def test_supervise_returns_when_the_child_crashes() -> None:
+    clock = _FakeClock()
+    child = _FakeChild(polls_until_exit=2, code=-1073741819)  # access violation
+    timed_out, _ = orchestrate.supervise(
+        child, bound=900, began=0.0, read_available_gb=lambda: 20.0, clock=clock, sleep=clock.sleep
+    )
+    assert timed_out is False and child.poll() == -1073741819
+
+
 def test_runtimes_map_to_the_right_environment_and_run_ids_increment(tmp_path: Path) -> None:
     assert orchestrate.RUNTIMES["official-staged"]["env"] == "venv-ref"
     assert orchestrate.RUNTIMES["official-staged-swap"]["args"] == ["--mode", "staged_swap"]

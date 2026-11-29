@@ -52,6 +52,8 @@ FAIRNESS_RULES = (
 )
 
 THRESHOLDS: dict[str, Any] = {
+    # Owner rule 2026-11-28: resource levels are recorded, never a NO-GO or a stop on their own.
+    "recorded_observations": base.THRESHOLDS["recorded_observations"],
     "no_go": {
         **base.THRESHOLDS["no_go"],
         "material_regression_baseline": "the A14B clip and rating of the same case in the VID-CAND-382 run",

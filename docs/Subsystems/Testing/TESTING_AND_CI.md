@@ -258,6 +258,27 @@ WAL-mode database read-only. Verification reports any unlisted sidecars as unexp
 
 `tools/qualification/system840/` (runbook `docs/runbooks/qual_system_840.md`) is operator-only qualification control: a ledger of 50 capabilities across arms IMG-Q0..Q4, VID-Q0..Q5 and AI-Q0..Q3, frozen per-arm plans, owner-authorization and typed-launch gates, immutable evidence archives, per-dimension verdicts and a read-only comparator. Its tests are deterministic and CPU-only: `tests/tools/test_qual840_ledger.py` (completeness, evidence and precedence rules, live reconciliation), `test_qual840_plan_and_safety.py` (digest, authorization, readiness gates, stop classification, AI offline/egress contract), `test_qual840_evidence_verdict_compare.py` (archive immutability, verdicts, comparator) and `test_qual840_coordinator.py` (simulated campaign, stop propagation, no-retry, hygiene). They use fake probes and the simulated adapter only; no model, download, GPU, runtime, network or approval is involved, and the package refuses physical dispatch under CI and pytest. A ledger status is changed only by an owner-accepted edit of `ledger.v1.json` (run `python -m tools.qualification.system840 ledger --check --live` after it). The campaign plan (harness coverage per capability, gaps, waves and the proposed human quality rubric) is `docs/Subsystems/Testing/QUAL-CAMPAIGN-920_Wave0_Capability_Campaign_Plan.md`.
 
+### 11d. GPU and engine test runs: record usage, stop only on failure
+
+Owner rule (2026-11-28): "If it works, it works." A GPU, engine or model test run (qualification harnesses under
+`tools/qualification/` and `tools/acceptance/`, golden-path physical lanes, eval-harness runs, ad hoc session scripts)
+is there to find out whether the workload completes on this PC, even at maximum usage or when on paper it should not fit.
+
+- **Record, don't stop.** Peak VRAM, the host-RAM low, peak commit and how long usage stayed near maximum are recorded
+  in the run's evidence and report. A VRAM line (such as the old 11,500 MiB whole-GPU line), a host-RAM floor or a commit
+  ceiling is never an abort, a "safety stop" or a reason to cancel. Old threshold values may stay only as named
+  "near maximum" markers.
+- **Stop or fail only on a real failure:** out-of-memory or another raised error, a process crash or exit, device loss
+  (`nvlddmkm`, the GPU-loss quarantine), or a hang past the run's wall-clock timeout. Telemetry that cannot be read is
+  an evidence gap and is reported as one.
+- **No paper exclusions.** An engine or size that "should not fit" is "not yet tried", not excluded. A run cancelled
+  earlier by a resource number is "re-run allowed".
+- Guards that existed only to keep the PC responsive (emergency RAM floors) are record-only too; if a run does freeze
+  the PC, that is a finding to report, not something to prevent by a number.
+- Out of scope here: production job preflight (`src/video/workflow_readiness.py`, `src/video/workflow_preflight.py`,
+  `src/image_backends/comfy_image_readiness.py` and the other backend floors) still blocks or warns on real jobs; the
+  owner decides that separately. Each physical run still needs the owner's OK (`docs/runbooks/qual_system_840.md`).
+
 ## 12. Hermetic seams: fakes, helpers and autouse guards
 
 Root `tests/conftest.py` [V] applies to every test:

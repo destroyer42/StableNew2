@@ -143,22 +143,31 @@ def test_t07_missing_observation_and_missing_coverage_are_inconclusive():
 # --- T08 -----------------------------------------------------------------------------------------------------------------
 
 
-def test_t08_actual_commit_headroom_is_used_not_a_theoretical_ceiling():
-    # the theoretical ceiling (RAM + pagefile - reserve) would be ~45.8 GiB; only the real reading may decide
+def _severity(result, code):
+    return next(f.severity for f in result.findings if f.code == code)
+
+
+def test_t08_actual_commit_headroom_is_recorded_not_a_theoretical_ceiling():
+    # the theoretical ceiling (RAM + pagefile - reserve) would be ~45.8 GiB; the real reading is what is recorded
     observations = good_observations(
         commit_headroom_bytes=16.1 * GIB, commit_limit_bytes=49.8 * GIB
     )
     result = evaluate(good_inputs(observations=observations))
-    assert result.decision == pf.REFUSED_RESOURCE_THRESHOLD
+    # Owner rule 2026-11-28: a low reading is recorded, never a refusal (the run still needs its other gates).
+    assert (
+        result.decision == pf.INCONCLUSIVE
+    )  # only the unverified VRAM baseline keeps it from PREPARED
     assert "COMMIT_HEADROOM_BELOW_THRESHOLD" in result.reason_codes
+    assert _severity(result, "COMMIT_HEADROOM_BELOW_THRESHOLD") == "recorded"
     assert result.measurements["commit_headroom_gib"] == 16.1
 
 
-def test_t08_commit_limit_below_threshold_is_unreachable_and_policy_is_not_lowered():
+def test_t08_commit_limit_below_marker_is_recorded_and_policy_is_not_lowered():
     observations = good_observations(commit_headroom_bytes=30 * GIB, commit_limit_bytes=36 * GIB)
     result = evaluate(good_inputs(observations=observations))
-    assert result.decision == pf.REFUSED_RESOURCE_THRESHOLD
+    assert result.decision != pf.REFUSED_RESOURCE_THRESHOLD
     assert "COMMIT_THRESHOLD_UNREACHABLE" in result.reason_codes
+    assert _severity(result, "COMMIT_THRESHOLD_UNREACHABLE") == "recorded"
     assert pf.PreflightPolicy().commit_headroom.limit == 37 * GIB  # unchanged by the host
 
 
@@ -180,12 +189,32 @@ def test_t08_headroom_above_limit_is_an_inconsistent_reading():
         ("pagefile_volume_free_bytes", 30 * GIB),
     ],
 )
-def test_t09_minimums_pass_at_exact_equality_and_fail_one_byte_below(name, limit):
+def test_t09_markers_are_quiet_at_equality_and_recorded_one_byte_below(name, limit):
     at_limit = evaluate(good_inputs(observations=good_observations(**{name: limit})))
     assert at_limit.decision == pf.INCONCLUSIVE
     assert not any(code.endswith("BELOW_THRESHOLD") for code in at_limit.reason_codes)
     below = evaluate(good_inputs(observations=good_observations(**{name: limit - 1})))
-    assert below.decision == pf.REFUSED_RESOURCE_THRESHOLD
+    assert below.decision == pf.INCONCLUSIVE  # unchanged: the low reading never refuses the launch
+    recorded = [f for f in below.findings if f.code.endswith("BELOW_THRESHOLD")]
+    assert recorded and all(f.severity == "recorded" for f in recorded)
+
+
+def test_t09_every_resource_reading_at_its_worst_still_never_refuses_the_launch():
+    observations = good_observations(
+        commit_headroom_bytes=0.5 * GIB,
+        commit_limit_bytes=10 * GIB,
+        ram_available_bytes=0.1 * GIB,
+        pagefile_volume_free_bytes=0.1 * GIB,
+    )
+    result = evaluate(good_inputs(observations=observations))
+    assert result.decision == pf.INCONCLUSIVE
+    assert not any(f.severity == "refuse" for f in result.findings)
+    assert {
+        "COMMIT_HEADROOM_BELOW_THRESHOLD",
+        "COMMIT_THRESHOLD_UNREACHABLE",
+        "RAM_AVAILABLE_BELOW_THRESHOLD",
+        "PAGEFILE_VOLUME_FREE_BELOW_THRESHOLD",
+    } <= set(result.reason_codes)
 
 
 def test_t09_vram_maximum_comparator_edges_do_not_validate_a_baseline():
@@ -213,13 +242,13 @@ def test_t09_no_threshold_is_claimed_proven():
     assert all(t["source"] and t["sensitivity"] for t in policy["thresholds"])
 
 
-def test_t09_launch_headroom_leaves_room_above_the_simulated_commit_stop():
+def test_t09_launch_headroom_marker_sits_above_the_monitor_near_floor_marker():
     policy = pf.PreflightPolicy()
-    stop = mon.MonitorConfig().commit_headroom_floor_bytes
+    near_floor = mon.MonitorConfig().commit_near_floor_bytes
     high_analogue = 30.7 * GIB  # PR-IMG-MODELS-153 ratio analogue of the Forge-tree private commit
     assert (
-        policy.commit_headroom.limit - high_analogue > stop
-    )  # a launch at the minimum would not start at the stop line
+        policy.commit_headroom.limit - high_analogue > near_floor
+    )  # both are observation markers; they stay ordered so the records read consistently
 
 
 def test_preflight_assessment_goes_stale_and_binds_to_the_manifest():
@@ -347,7 +376,7 @@ def test_nominal_samples_request_nothing():
 # --- T10 -----------------------------------------------------------------------------------------------------------------
 
 
-def test_t10_ram_below_one_gib_for_exactly_ten_seconds_does_not_stop():
+def test_t10_ram_below_one_gib_for_exactly_ten_seconds_is_recorded():
     monitor, clock = machine()
     low = {"ram_available_bytes": 0.9 * GIB}
     actions = [
@@ -357,13 +386,16 @@ def test_t10_ram_below_one_gib_for_exactly_ten_seconds_does_not_stop():
     assert actions[-1] == mon.WARN
 
 
-def test_t10_ram_below_one_gib_for_over_ten_seconds_requests_stop():
+def test_t10_ram_below_one_gib_for_over_ten_seconds_is_recorded_as_sustained_not_stopped():
     monitor, clock = machine()
     low = {"ram_available_bytes": 0.9 * GIB}
-    actions = [feed(monitor, clock, i, i, **low).action for i in range(1, 13)]  # 10.0 s then 11.0 s
-    assert actions[:11].count(mon.REQUEST_OWNER_STOP) == 0
-    assert actions[11] == mon.REQUEST_OWNER_STOP
-    assert monitor.first_trigger == "RAM_AVAILABLE_BELOW_FLOOR"
+    decisions = [feed(monitor, clock, i, i, **low) for i in range(1, 13)]  # 10.0 s then 11.0 s
+    assert mon.REQUEST_OWNER_STOP not in [d.action for d in decisions]
+    assert decisions[10].codes == ("RAM_AVAILABLE_BELOW_FLOOR",)
+    assert decisions[11].action == mon.WARN
+    assert "RAM_AVAILABLE_BELOW_FLOOR_SUSTAINED" in decisions[11].codes
+    assert monitor.latched_action == mon.WARN
+    assert monitor.observed_violations["ram_available_bytes"] == 12
 
 
 def test_t10_one_recovered_sample_resets_the_hold_and_exact_floor_is_not_a_violation():
@@ -380,12 +412,14 @@ def test_t10_one_recovered_sample_resets_the_hold_and_exact_floor_is_not_a_viola
 # --- T11 -----------------------------------------------------------------------------------------------------------------
 
 
-def test_t11_commit_headroom_below_four_gib_requests_stop_after_debounce():
+def test_t11_commit_headroom_below_four_gib_is_recorded_after_debounce_never_stopped():
     monitor, clock = machine()
     first = feed(monitor, clock, 1, 1, commit_headroom_bytes=3.9 * GIB)
-    assert first.action == mon.WARN  # one sample is debounced
+    assert (
+        first.action == mon.WARN and "COMMIT_HEADROOM_BELOW_FLOOR" not in first.codes
+    )  # debounced
     second = feed(monitor, clock, 2, 2, commit_headroom_bytes=3.9 * GIB)
-    assert second.action == mon.REQUEST_OWNER_STOP
+    assert second.action == mon.WARN
     assert "COMMIT_HEADROOM_BELOW_FLOOR" in second.codes
 
 
@@ -413,7 +447,7 @@ def test_t09_flapping_never_reaches_the_debounce_but_warns_each_time():
 # --- T12 -----------------------------------------------------------------------------------------------------------------
 
 
-def test_t12_vram_at_95_percent_shared_growth_and_temperature_edges():
+def test_t12_vram_at_95_percent_shared_growth_and_temperature_edges_are_recorded():
     cases = (
         # 95/100 is exactly the 0.95 ratio; 94.9/100 is inside
         (
@@ -424,13 +458,48 @@ def test_t12_vram_at_95_percent_shared_growth_and_temperature_edges():
         ({"shared_vram_bytes": 1.5 * GIB + 1}, {"shared_vram_bytes": 1.5 * GIB}),
         ({"gpu_temperature_c": 80.0}, {"gpu_temperature_c": 79.9}),
     )
-    for at_edge, inside in cases:
-        stop, clock = machine()
-        actions = [feed(stop, clock, i, i, **at_edge).action for i in (1, 2)]
-        assert actions[-1] == mon.REQUEST_OWNER_STOP, at_edge
+    codes = ("VRAM_AT_OR_ABOVE_RATIO", "SHARED_MEMORY_GROWTH", "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT")
+    for (at_edge, inside), code in zip(cases, codes, strict=True):
+        edge, clock = machine()
+        decisions = [feed(edge, clock, i, i, **at_edge) for i in (1, 2)]
+        assert decisions[-1].action == mon.WARN and code in decisions[-1].codes, at_edge
+        assert edge.latched_action == mon.WARN
         calm, clock = machine()
-        actions = [feed(calm, clock, i, i, **inside).action for i in (1, 2)]
-        assert mon.REQUEST_OWNER_STOP not in actions, inside
+        decisions = [feed(calm, clock, i, i, **inside) for i in (1, 2)]
+        assert not any(code in d.codes for d in decisions), inside
+
+
+def test_t12_a_job_at_maximum_on_every_resource_for_a_minute_keeps_running():
+    monitor, clock = machine()
+    maxed = {
+        "ram_available_bytes": 0.1 * GIB,
+        "commit_headroom_bytes": 0.5 * GIB,
+        "vram_used_bytes": 12 * GIB,
+        "shared_vram_bytes": 4 * GIB,
+        "gpu_temperature_c": 90.0,
+    }
+    decisions = [feed(monitor, clock, i, i, **maxed) for i in range(1, 61)]
+    assert {d.action for d in decisions} == {mon.WARN}
+    assert monitor.latched_action == mon.WARN  # nothing halts; the readings are recorded
+    stream = [
+        {"mono_s": 1000.0 + i, "values": dict(sample(i, 1000.0 + i, **maxed).__dict__)}
+        for i in range(1, 61)
+    ]
+    usage = mon.usage_summary(stream, mon.MonitorConfig(shared_baseline_bytes=0.5 * GIB))
+    assert usage["recording_only"] is True
+    assert usage["ram_available_bytes_low"] == 0.1 * GIB
+    assert usage["commit_headroom_bytes_low"] == 0.5 * GIB
+    assert usage["vram_used_ratio_peak"] == 1.0 and usage["gpu_temperature_c_peak"] == 90.0
+    assert usage["near_max_samples"] == dict.fromkeys(usage["near_max_samples"], 60)
+    assert usage["near_max_seconds"] == dict.fromkeys(usage["near_max_seconds"], 59.0)
+
+
+def test_t12_a_device_loss_while_at_maximum_still_halts():
+    monitor, clock = machine()
+    feed(monitor, clock, 1, 1, vram_used_bytes=12 * GIB, ram_available_bytes=0.1 * GIB)
+    lost = feed(monitor, clock, 2, 2, vram_used_bytes=12 * GIB, gpu_device_present=False)
+    assert lost.action == mon.CANNOT_VERIFY_SAFE_STATE
+    assert "GPU_DEVICE_LOST" in lost.codes
 
 
 def test_t12_shared_rule_without_a_measured_baseline_is_unobservable_not_assumed():
@@ -443,7 +512,7 @@ def test_t12_shared_rule_without_a_measured_baseline_is_unobservable_not_assumed
 # --- T13 -----------------------------------------------------------------------------------------------------------------
 
 
-def test_t13_gpu_fault_event_takes_precedence_over_a_resource_stop():
+def test_t13_gpu_fault_event_takes_precedence_over_a_resource_observation():
     monitor, clock = machine()
     feed(monitor, clock, 1, 1, commit_headroom_bytes=3 * GIB)
     decision = feed(monitor, clock, 2, 2, commit_headroom_bytes=3 * GIB, fault_events=("nvlddmkm",))
@@ -572,7 +641,15 @@ def test_no_rule_is_called_enforceable_and_the_policy_is_self_consistent():
     assert all(rule["enforceable"] is False for rule in mon.RULE_CLASSIFICATION.values())
     assert mon.policy_findings(mon.MonitorConfig()) == []
     bad = mon.MonitorConfig(temperature_warn_c=85.0)
-    assert [f.code for f in mon.policy_findings(bad)] == ["WARN_NOT_BELOW_STOP_TEMPERATURE"]
+    assert [f.code for f in mon.policy_findings(bad)] == ["WARN_NOT_BELOW_NEAR_MAX_TEMPERATURE"]
+    resource_rules = (
+        "ram_available_below_floor",
+        "commit_headroom_below_floor",
+        "vram_ratio",
+        "shared_memory_delta",
+        "temperature",
+    )
+    assert {mon.RULE_CLASSIFICATION[name]["effect"] for name in resource_rules} == {"recorded"}
     assert (
         "Pages Input/sec" in mon.WINDOWS_COUNTERS["hard_fault_pages"]
     )  # hard-fault page reads, not total page faults

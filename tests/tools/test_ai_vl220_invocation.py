@@ -812,6 +812,9 @@ def test_no_image_prompt_or_answer_text_is_persisted(
     assert set(document["cases"][0]) == {
         "case_id", "status", "reason", "wall_seconds", "peak_working_set_bytes", "peak_private_bytes", "exit_code",
         "argv_shape_sha256", "context_tokens", "cpu_only",
+        # owner rule 2026-11-28: host memory is recorded per case (numbers and codes only, no text)
+        "admission_available_gib", "admission_commit_headroom_gib", "min_available_gib", "min_commit_headroom_gib",
+        "near_maximum_samples", "near_maximum_seconds", "resource_observations",
     }  # fmt: skip
     assert MARKER not in json.dumps(document)
     leftovers = list((world.kwargs["evaluation_root"] / driver.WORK_NAME).iterdir())
@@ -959,18 +962,43 @@ def test_refuses_without_an_attestation_for_this_build_and_executable(world: Wor
     refused(world, driver.REFUSED_ATTESTATION)
 
 
-def test_refuses_without_memory_headroom(world: World) -> None:
+def test_refuses_only_when_host_memory_cannot_be_read(world: World) -> None:
     refused(world, driver.REFUSED_MEMORY_UNREADABLE, memory_probe=lambda: None)
 
     def broken() -> HostMemory:
         raise OSError("no")
 
     refused(world, driver.REFUSED_MEMORY_UNREADABLE, memory_probe=broken)
-    refused(world, driver.REFUSED_MEMORY, memory_probe=lambda: HostMemory(1.0, 64.0))
-    refused(world, driver.REFUSED_COMMIT, memory_probe=lambda: HostMemory(64.0, 1.0))
     refused(
         world, driver.REFUSED_MEMORY_UNREADABLE, memory_probe=lambda: HostMemory(float("nan"), 64.0)
     )
+
+
+@pytest.mark.parametrize(
+    ("memory", "codes"),
+    [
+        (HostMemory(1.0, 64.0), (driver.OBSERVED_AVAILABLE_BELOW_REQUIREMENT,)),
+        (HostMemory(64.0, 1.0), (driver.OBSERVED_COMMIT_BELOW_REQUIREMENT,)),
+        (
+            HostMemory(0.1, 0.2),
+            (driver.OBSERVED_AVAILABLE_BELOW_REQUIREMENT, driver.OBSERVED_COMMIT_BELOW_REQUIREMENT),
+        ),
+    ],
+)
+def test_low_host_memory_is_recorded_and_the_case_still_runs(
+    world: World, memory: HostMemory, codes: tuple[str, ...]
+) -> None:
+    # Owner rule 2026-11-28: a host at its memory maximum is an observation; the case launches and passes.
+    case = world.case(contract.KIND_ADHERENCE)
+    world.respond(answer(world, case.kind, **adherence_payload(world)))
+    run = world.driver(memory_probe=lambda: memory).run_case(world.case_set, case)
+    assert run.refusal is None and run.evidence.status == driver.STATUS_VALID, run.evidence
+    assert len(world.launches) == 1
+    assert run.evidence.resource_observations == codes
+    assert run.evidence.admission_available_gib == memory.available_gib
+    assert run.evidence.admission_commit_headroom_gib == memory.commit_headroom_gib
+    record = run.evidence.record()
+    assert record["resource_observations"] == codes and "near_maximum_seconds" in record
 
 
 def test_refuses_images_that_are_missing_unpinned_or_unsafe(world: World) -> None:
@@ -1322,7 +1350,7 @@ def test_the_flag_flips_only_because_every_contract_gate_is_implemented() -> Non
     )  # gate 3
     for refusal in (  # gate 4: fail-closed admission, each a stable code
         driver.REFUSED_NOT_APPROVED, driver.REFUSED_BUSY, driver.REFUSED_ACTIVITY, driver.REFUSED_GENERATION,
-        driver.REFUSED_VISION_BUILD, driver.REFUSED_RUNTIME, driver.REFUSED_ATTESTATION, driver.REFUSED_MEMORY,
+        driver.REFUSED_VISION_BUILD, driver.REFUSED_RUNTIME, driver.REFUSED_ATTESTATION, driver.REFUSED_MEMORY_UNREADABLE,
         driver.REFUSED_IMAGE, driver.REFUSED_CANDIDATE,
     ):  # fmt: skip
         assert isinstance(refusal, str) and refusal

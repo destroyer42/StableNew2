@@ -208,15 +208,32 @@ class SessionPaths:
     operator_corpus: Path | None = None
 
 
+#: Owner rule (2026-11-28): host memory is RECORDED, never a stop. The frozen plan's ``physical_available_gib_abort`` and
+#: ``commit_headroom_gib_abort`` values (0.25 GiB / 1 GiB) are read only as "near maximum" observation markers; their key
+#: names stay as frozen because the plan digest is a pinned identity. A run stops only on a real failure (an allocation
+#: failure or other error the child or service reports, a crash or exit, a timeout, teardown/ownership/identity problems)
+#: or when the memory telemetry itself cannot be read.
+UNREADABLE_MEMORY_SAMPLES_STOP = 2
+
+
 @dataclass
 class _Sampler:
-    """Background evidence: system memory (1 Hz). Process, connection and file evidence is the monitor's, not this one's."""
+    """Background evidence: system memory (1 Hz). Process, connection and file evidence is the monitor's, not this one's.
+
+    Low available RAM or commit headroom is recorded (each sample's ``near_maximum`` flag, plus :meth:`observations`),
+    never acted on. Only unreadable telemetry for ``UNREADABLE_MEMORY_SAMPLES_STOP`` consecutive samples sets
+    ``abort_reason``: an observation that cannot be made is a telemetry failure, not a resource number."""
 
     evidence: Path
     safety: dict[str, Any]
     memory_probe: MemoryProbe = read_host_memory
     stop: threading.Event = field(default_factory=threading.Event)
     abort_reason: str = ""
+    samples: int = 0
+    near_maximum_samples: int = 0
+    longest_near_maximum_run: int = 0
+    min_available_gib: float | None = None
+    min_commit_headroom_gib: float | None = None
 
     def start(self) -> None:
         self._thread = threading.Thread(target=self._memory_loop, name="AI111-memory")
@@ -226,42 +243,85 @@ class _Sampler:
         self.stop.set()
         self._thread.join(10)
 
+    def observations(self) -> dict[str, Any]:
+        """How close the host came to its memory maximum. Seconds are samples times the sampling interval."""
+
+        interval = float(self.safety["sample_seconds"])
+        return {
+            "samples": self.samples,
+            "min_available_gib": self.min_available_gib,
+            "min_commit_headroom_gib": self.min_commit_headroom_gib,
+            "near_maximum_available_gib_marker": self.safety["physical_available_gib_abort"],
+            "near_maximum_commit_headroom_gib_marker": self.safety["commit_headroom_gib_abort"],
+            "near_maximum_samples": self.near_maximum_samples,
+            "near_maximum_seconds": round(self.near_maximum_samples * interval, 3),
+            "longest_near_maximum_seconds": round(self.longest_near_maximum_run * interval, 3),
+            "policy": "recorded only; host memory never stops the run (owner rule 2026-11-28)",
+        }
+
+    def _observe(self, memory: Any) -> bool:
+        self.samples += 1
+        available, commit = memory.available_gib, memory.commit_headroom_gib
+        self.min_available_gib = round(
+            available if self.min_available_gib is None else min(self.min_available_gib, available),
+            3,
+        )
+        self.min_commit_headroom_gib = round(
+            commit
+            if self.min_commit_headroom_gib is None
+            else min(self.min_commit_headroom_gib, commit),
+            3,
+        )
+        near = (
+            available < self.safety["physical_available_gib_abort"]
+            or commit < self.safety["commit_headroom_gib_abort"]
+        )
+        if near:
+            self.near_maximum_samples += 1
+        return bool(near)
+
     def _memory_loop(self) -> None:
-        breaches = 0
+        unreadable = 0
+        run = 0
         # A baseline sample before anything runs, one per interval, and a final one when the session stops.
         while True:
             memory = self.memory_probe()
             row: dict[str, Any] = {"utc": datetime.now(UTC).isoformat()}
             if memory is None:
-                breaches += 1
+                unreadable += 1
                 row["unreadable"] = True
             else:
+                unreadable = 0
+                near = self._observe(memory)
+                run = run + 1 if near else 0
+                self.longest_near_maximum_run = max(self.longest_near_maximum_run, run)
                 row.update(
                     available_gib=round(memory.available_gib, 3),
                     commit_headroom_gib=round(memory.commit_headroom_gib, 3),
+                    near_maximum=near,
                 )
-                bad = (
-                    memory.available_gib < self.safety["physical_available_gib_abort"]
-                    or memory.commit_headroom_gib < self.safety["commit_headroom_gib_abort"]
-                )
-                breaches = breaches + 1 if bad else 0
             append_jsonl(self.evidence / "telemetry.jsonl", row)
-            if breaches >= 2:
-                self.abort_reason = "host memory guard"
+            if unreadable >= UNREADABLE_MEMORY_SAMPLES_STOP:
+                self.abort_reason = "host memory telemetry unreadable"
                 return
             if self.stop.wait(self.safety["sample_seconds"]):
                 break
 
 
-#: The service's own admission rule (model file + this margin, in GiB, for BOTH available RAM and commit headroom), applied
-#: once up front for the largest requested model so a session does not import 19 GB before discovering it cannot run.
+#: The service's own admission rule (model file + this margin, in GiB, for BOTH available RAM and commit headroom) is read
+#: once up front for every requested model and recorded; a shortfall is an observation, not a refusal (owner rule
+#: 2026-11-28). The preferred level for the full screening session is likewise only a warning.
 PREFERRED_AVAILABLE_GIB = 12.0
 
 
 def resource_check(
     memory_probe: MemoryProbe, registry: ModelRegistry, arms: list[str]
 ) -> tuple[dict[str, Any], list[str]]:
-    """Readings, per-arm requirements and refusals. The preferred 12 GiB is advisory and only recorded as a warning."""
+    """Readings, per-arm requirements and refusals.
+
+    Owner rule (2026-11-28): the per-arm requirement (model file + the service margin) and the preferred 12 GiB are
+    recorded as warnings and ``below_requirement`` observations, never refusals. Only memory that cannot be read refuses
+    (a telemetry failure). The production service applies its own admission per request; that is not this harness's."""
 
     from src.ai_assist.service import MEMORY_MARGIN_GIB
 
@@ -280,22 +340,24 @@ def resource_check(
         return report, ["memory could not be read"]
     report["available_gib"] = round(memory.available_gib, 3)
     report["commit_headroom_gib"] = round(memory.commit_headroom_gib, 3)
-    problems: list[str] = []
+    below: list[str] = []
     for model_id, need in sorted(needs.items()):
         if memory.available_gib < need:
-            problems.append(
+            below.append(
                 f"available RAM {memory.available_gib:.2f} GiB is below {model_id}'s requirement {need:.2f} GiB"
             )
         if memory.commit_headroom_gib < need:
-            problems.append(
+            below.append(
                 f"commit headroom {memory.commit_headroom_gib:.2f} GiB is below {model_id}'s requirement {need:.2f} GiB"
             )
+    report["below_requirement"] = below
+    report["warnings"].extend(f"{note} (recorded; the session still starts)" for note in below)
     if needs and memory.available_gib < PREFERRED_AVAILABLE_GIB:
         report["warnings"].append(
             f"available RAM {memory.available_gib:.2f} GiB is under the preferred {PREFERRED_AVAILABLE_GIB:.0f} GiB "
             "for the full screening session"
         )
-    return report, problems
+    return report, []
 
 
 def preflight(
@@ -613,7 +675,13 @@ def _run_session(
             )
             append_jsonl(
                 evidence / "arm-integrity.jsonl",
-                {"arm": model_id, "phase": "before", "problems": arm_problems, "utc": _now()},
+                {
+                    "arm": model_id,
+                    "phase": "before",
+                    "problems": arm_problems,
+                    "gpu_observation": getattr(gpu_probe, "last_reading", None),
+                    "utc": _now(),
+                },
             )
             if arm_problems:
                 abort = f"arm precondition failed for {model_id}: " + "; ".join(arm_problems)
@@ -849,6 +917,7 @@ def _run_session(
     result = {
         "verdict": overall,
         "abort_reason": abort,
+        "host_memory": sampler.observations(),
         "teardown_verified": teardown_verified,
         "no_processes_launched": no_processes_launched,
         "egress_connections_observed": monitor.connection_attempts(),
@@ -1134,36 +1203,63 @@ def _refused_prefixes() -> list[tuple[Path, str]]:
     ]
 
 
-def nvidia_smi_probe(
-    max_utilization_percent: float = 40.0, max_memory_growth_mib: float = 2048.0
-) -> Callable[[], list[str]]:
-    """Read-only GPU guard: the GPU must stay queryable and unused by anyone else while the CPU-only runtime works."""
+class NvidiaSmiProbe:
+    """Read-only GPU check: the GPU must stay queryable and unused by anyone else while the CPU-only runtime works.
 
-    from tools.qualification.ai111.tool_runner import bounded_tool
+    Owner rule (2026-11-28): global VRAM use is RECORDED, never a stop. Growth past ``max_memory_growth_mib`` since the
+    first reading is kept as a "near maximum" observation marker in ``last_reading``/``readings``. An unreadable or
+    failing nvidia-smi is still a stop (telemetry failure), and utilization above ``max_utilization_percent`` is still the
+    quiet-host refusal (another workload is running), which is measurement isolation, not a resource limit."""
 
-    root = os.environ.get("SystemRoot", "C:\\Windows")
-    tool = str(Path(root) / "System32" / "nvidia-smi.exe")
-    baseline: list[float] = []
+    def __init__(
+        self, max_utilization_percent: float = 40.0, max_memory_growth_mib: float = 2048.0
+    ) -> None:
+        root = os.environ.get("SystemRoot", "C:\\Windows")
+        self.tool = str(Path(root) / "System32" / "nvidia-smi.exe")
+        self.max_utilization_percent = max_utilization_percent
+        self.max_memory_growth_mib = max_memory_growth_mib
+        self.readings: list[dict[str, Any]] = []
+        self.last_reading: dict[str, Any] | None = None
 
-    def probe() -> list[str]:
+    def query(self) -> tuple[int, str]:
+        from tools.qualification.ai111.tool_runner import bounded_tool
+
+        return bounded_tool(
+            [self.tool, "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"]
+        )
+
+    def __call__(self) -> list[str]:
         try:
-            code, text = bounded_tool(
-                [tool, "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"]
-            )
+            code, text = self.query()
             utilization, memory = (float(part) for part in text.strip().splitlines()[0].split(","))
         except Exception:  # noqa: BLE001 - a GPU that cannot be read is a stop, not a pass
             return ["gpu: nvidia-smi could not be read"]
         if code != 0:
             return ["gpu: nvidia-smi failed"]
-        baseline.append(memory)
+        baseline = self.readings[0]["memory_used_mib"] if self.readings else memory
+        growth = memory - baseline
+        reading = {
+            "utc": _now(),
+            "utilization_percent": utilization,
+            "memory_used_mib": memory,
+            "memory_growth_mib": growth,
+            "near_maximum_growth_mib_marker": self.max_memory_growth_mib,
+            "memory_growth_near_maximum": growth > self.max_memory_growth_mib,
+        }
+        self.readings.append(reading)
+        self.last_reading = reading
         problems = []
-        if utilization > max_utilization_percent:
+        if utilization > self.max_utilization_percent:
             problems.append(f"gpu: utilization {utilization:.0f}% (another workload is running)")
-        if memory - baseline[0] > max_memory_growth_mib:
-            problems.append("gpu: memory use grew since the session started")
         return problems
 
-    return probe
+
+def nvidia_smi_probe(
+    max_utilization_percent: float = 40.0, max_memory_growth_mib: float = 2048.0
+) -> NvidiaSmiProbe:
+    """The session's GPU probe (see :class:`NvidiaSmiProbe`); VRAM growth is recorded, not refused."""
+
+    return NvidiaSmiProbe(max_utilization_percent, max_memory_growth_mib)
 
 
 def main(argv: list[str] | None = None) -> int:

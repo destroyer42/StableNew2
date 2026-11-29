@@ -47,6 +47,7 @@ from tools.qualification.img154.monitor import (
     WARN,
     MonitorConfig,
     SafetyMonitor,
+    usage_summary,
 )
 from tools.qualification.img154.preflight import (
     PREPARED,
@@ -268,6 +269,8 @@ class CaseReport:
     telemetry: dict[str, Any] | None = None
     faults: dict[str, Any] | None = None
     halt: dict[str, Any] | None = None
+    #: Recorded peaks, lows and near-maximum time (never a stop reason; owner rule 2026-11-28).
+    usage: dict[str, Any] | None = None
     evidence: dict[str, Any] | None = None
     recovery_instructions: tuple[str, ...] = ()
     exception: str | None = None
@@ -286,6 +289,7 @@ class CaseReport:
             "telemetry": self.telemetry,
             "faults": self.faults,
             "halt": self.halt,
+            "usage": self.usage,
             "evidence": self.evidence,
             "recovery_instructions": list(self.recovery_instructions),
             "exception": self.exception,
@@ -1087,6 +1091,13 @@ class CaseCoordinator:
         ports, run = self.ports, self._run
         records = _read_stream(ports.sample_path)
         samples = [r for r in records if r.get("kind") == "sample"]
+        usage = usage_summary(
+            samples,
+            self._monitor_config
+            or MonitorConfig(
+                shared_baseline_bytes=baseline.shared_vram_bytes if baseline else None
+            ),
+        )
         coverage = evaluate_telemetry_coverage(records)
         validation = run.validation
         halt = (
@@ -1108,6 +1119,7 @@ class CaseCoordinator:
             classification,
             halt,
             shutdown,
+            usage,
         )
         facts = CaseFacts(
             authority=self._authority_kind,
@@ -1162,6 +1174,7 @@ class CaseCoordinator:
             telemetry=coverage.as_dict(),
             faults=_fault_dict(classification, after),
             halt=halt,
+            usage=usage,
             evidence=bundle["index"],
             recovery_instructions=instructions,
             exception=run.exception,
@@ -1179,6 +1192,7 @@ class CaseCoordinator:
         classification: Any,
         halt: dict[str, Any] | None,
         shutdown: ShutdownResult | None,
+        usage: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         b, run, ports = self.ports.bundle, self._run, self.ports
         try:
@@ -1241,6 +1255,7 @@ class CaseCoordinator:
                 if run.validation.png:
                     b.put_artifact("output.png", run.validation.png)
             b.put_json("halt", halt or {})
+            b.put_json("usage", usage or {})
             b.put_json("exception", {"class": run.exception, "refusals": run.refusals})
             index = b.finalize(extra={"complete_items": b.complete()})
             return {"index": index, "complete": b.complete()}

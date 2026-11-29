@@ -314,16 +314,21 @@ def verdict(
     )
     reasons: list[str] = []
     not_evidenced: list[str] = []
+    observations: list[str] = []
     for message in errors.get(candidate_arm, ()):
         if any(marker in message.lower() for marker in ALLOCATION_MARKERS):
             reasons.append(f"allocation failure or device loss: {message[:120]}")
+    # Owner rule 2026-11-28: host commit is recorded, never a NO-GO on its own.
     peak = (telemetry or {}).get("peak_commit_fraction")
+    marker = THRESHOLDS["recorded_observations"]["host_commit_fraction_near_max"]
     if peak is None:
         not_evidenced.append("host commit (no telemetry supplied)")
-    elif peak >= no_go_rules["host_commit_fraction_at_or_above"]:
-        reasons.append(
-            f"host commit {peak:.2f} >= {no_go_rules['host_commit_fraction_at_or_above']}"
+    elif peak >= marker:
+        observations.append(
+            f"host commit peaked at {peak:.2f}, at or past the {marker} near-maximum marker"
         )
+    else:
+        observations.append(f"host commit peaked at {peak:.2f}")
     candidate, baseline = stats.get(candidate_arm, {}), stats.get(baseline_arm, {})
     if not candidate.get("rated"):
         not_evidenced.append("owner ratings (ratings.csv has no rated rows for the candidate)")
@@ -375,6 +380,7 @@ def verdict(
         "as_good_or_better": as_good,
         "faster": faster,
         "warm_median_ratio": ratio,
+        "resource_observations": observations,
         "not_evidenced": not_evidenced,
         "decision": "none: the analysis reports a verdict; adoption or promotion is the owner's decision",
     }

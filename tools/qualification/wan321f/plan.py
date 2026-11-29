@@ -260,17 +260,22 @@ def frozen_plan() -> dict[str, Any]:
             "automatic_retries": 1,
             "retry_policy": (
                 "At most one retry of a positively resolved failure within three total attempts; "
-                "never retry ambiguous dispatch, safety stop, allocation failure or device loss"
+                "never retry ambiguous dispatch, telemetry or device stop, allocation failure or device loss"
             ),
         },
         "safety_proposal": {
             "owner_accepted": False,
             "attempt_time_owner_accepted": True,
             "sample_seconds": 0.5,
-            "commit_percent_abort": 97.0,
-            "commit_headroom_gib_abort": 1.0,
-            "physical_available_gib_abort": 0.25,
-            "consecutive": 2,
+            # Near-maximum observation markers, never stops (owner rule 2026-11-28): the former abort thresholds.
+            "commit_percent_near_max": 97.0,
+            "commit_headroom_gib_near_max": 1.0,
+            "physical_available_gib_near_max": 0.25,
+            "memory_policy": (
+                "record commit percent, commit headroom, physical RAM and VRAM with the samples and seconds past each "
+                "marker; reaching maximum usage never stops an attempt; only allocation failure, device loss, "
+                "missing telemetry or a time limit stops it"
+            ),
             "attempt_seconds": 300.0,
             "session_seconds": 3600.0,
             "telemetry_gap_seconds": 2.0,

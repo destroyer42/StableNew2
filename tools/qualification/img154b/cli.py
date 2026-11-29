@@ -116,7 +116,7 @@ def _dry_run(args: argparse.Namespace) -> dict[str, Any]:
         "result_classes": [
             "PREFLIGHT_REFUSED",
             "LOADER_FAILED",
-            "RESOURCE_ABORT_REQUESTED",
+            "STALL_STOP_REQUESTED",
             "AMBIGUOUS_DISPATCH",
             "SYSTEM_OR_GPU_FAULT",
             "INSTRUMENTATION_GAP",

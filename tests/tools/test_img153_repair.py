@@ -160,7 +160,7 @@ def test_the_policy_commit_limit_is_ram_plus_pagefile_minus_the_declared_reserve
     assert bigger.estimated["policy_commit_limit_bytes"] == total + pagefile - 8 * GIB
 
 
-def test_the_policy_limit_boundaries_set_the_resource_no_go_and_the_upper_band(tree):
+def test_the_policy_limit_boundaries_set_the_resource_advisory_and_the_upper_band(tree):
     low = estimated(tree).estimated["host_peak_projection_low_bytes"]
     high = estimated(tree).estimated["host_peak_projection_high_bytes"]
 
@@ -173,8 +173,13 @@ def test_the_policy_limit_boundaries_set_the_resource_no_go_and_the_upper_band(t
         )
         return estimated(tree, telemetry)
 
-    assert at(low - 1).verdict == f.NO_GO_RESOURCE_RISK
-    assert "HOST_PEAK_PROJECTION_EXCEEDS_POLICY_COMMIT_LIMIT" in at(low - 1).reason_codes
+    below = at(low - 1)
+    assert below.verdict == f.ELIGIBLE  # advisory only (owner rule 2026-11-28)
+    assert {
+        "HOST_PEAK_PROJECTION_EXCEEDS_POLICY_COMMIT_LIMIT",
+        "RESOURCE_ESTIMATE_ADVISORY",
+    } <= set(below.reason_codes)
+    assert "RESOURCE_ESTIMATE_ADVISORY" not in at(low).reason_codes
     inside = at(low)
     assert (
         inside.verdict == f.ELIGIBLE
@@ -245,16 +250,18 @@ def test_vram_boundaries_thin_exceeding_total_and_insufficient(tree):
 
     short = vram_report(tree, documented - 1)  # even the documented peak would not fit
     assert (
-        short.verdict == f.NO_GO_RESOURCE_RISK
+        short.verdict == f.ELIGIBLE  # advisory, not a disproof: the physical run is allowed
         and "VRAM_DOCUMENTED_PEAK_EXCEEDS_DEDICATED" in short.reason_codes
+        and "RESOURCE_ESTIMATE_ADVISORY" in short.reason_codes
     )
 
     small = vram_report(
         tree, 8 * GIB
     )  # the transformer cannot be resident after the activation reserve
     assert (
-        small.verdict == f.NO_GO_RESOURCE_RISK
+        small.verdict == f.ELIGIBLE
         and "VRAM_TRANSFORMER_EXCEEDS_DEDICATED" in small.reason_codes
+        and "RESOURCE_ESTIMATE_ADVISORY" in small.reason_codes
     )
 
 

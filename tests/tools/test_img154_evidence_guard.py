@@ -1052,9 +1052,10 @@ def reg_commit_comparison():
     observations["commit_headroom_bytes"] = Observation(
         "commit_headroom_bytes", 3 * GIB, "bytes", "fake", NOW, None
     )
-    refused = pf.evaluate_preflight(_good_inputs(observations=observations), now_mono_s=NOW)
-    assert refused.decision == pf.REFUSED_RESOURCE_THRESHOLD
-    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" in refused.reason_codes
+    low = pf.evaluate_preflight(_good_inputs(observations=observations), now_mono_s=NOW)
+    # A low reading is recorded, not refused (owner rule 2026-11-28); the comparison still has to be right.
+    assert low.decision != pf.REFUSED_RESOURCE_THRESHOLD
+    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" in low.reason_codes
     accepted = pf.evaluate_preflight(good, now_mono_s=NOW)
     assert accepted.decision == pf.INCONCLUSIVE
     assert "VRAM_BASELINE_UNVERIFIED" in accepted.reason_codes
