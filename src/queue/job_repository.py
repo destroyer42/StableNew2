@@ -486,6 +486,7 @@ class JobRepository(JobHistoryStore):
 
         reader = cls.__new__(cls)
         reader.path = Path(path)
+        reader._read_uri = f"{reader.path.absolute().as_uri()}?mode=ro"
         reader._lock = ContentionLock("job_repository_reader")
         reader._callbacks = []
         reader._deferral = threading.local()
