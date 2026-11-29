@@ -6,6 +6,7 @@ and run through the real ``Pipeline.run_adetailer``. Nothing contacts a runtime 
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -14,7 +15,7 @@ import pytest
 from PIL import Image
 
 from src.image_backends.webui_family_backend import WebUIFamilyImageBackend
-from src.pipeline.executor import Pipeline
+from src.pipeline.executor import Pipeline, PipelineStageError
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 
@@ -88,10 +89,14 @@ def executor_config(record, stage_name: str) -> dict:
     return config
 
 
-def forge_payload(tmp_path: Path, record) -> dict:
-    """The ADetailer request ``record`` sends (the legacy whole-image form carries every pass argument)."""
+def forge_payload(tmp_path: Path, record, *, localized: bool = False) -> dict:
+    """The ADetailer request ``record`` sends: localized-only (what fresh work runs) or the legacy whole-image form."""
 
-    from src.pipeline.adetailer_localized import EXECUTION_MODE_KEY, LEGACY_WHOLE_IMAGE
+    from src.pipeline.adetailer_localized import (
+        EXECUTION_MODE_KEY,
+        LEGACY_WHOLE_IMAGE,
+        LOCALIZED_ONLY,
+    )
 
     source = tmp_path / "in.png"
     Image.new("RGB", (64, 64), "#445566").save(source)
@@ -99,14 +104,24 @@ def forge_payload(tmp_path: Path, record) -> dict:
     client.get_current_model.return_value = record.base_model
     client.get_current_vae.return_value = "Automatic"
     pipeline = Pipeline(client, Mock())
-    config = {**executor_config(record, "adetailer"), EXECUTION_MODE_KEY: LEGACY_WHOLE_IMAGE}
+    config = executor_config(record, "adetailer")
+    assert config[EXECUTION_MODE_KEY] == LOCALIZED_ONLY  # newly compiled work
+    if not localized:
+        config[EXECUTION_MODE_KEY] = LEGACY_WHOLE_IMAGE
     with (
         patch.object(pipeline, "_load_image_base64", return_value="b64"),
         patch.object(pipeline, "_generate_images_with_progress", return_value=None) as generate,
     ):
-        pipeline.run_adetailer(
-            source, record.positive_prompt, record.negative_prompt, config, tmp_path / "out", "case"
-        )
+        # No backend answers: the localized path then fails the stage, after the request is already built.
+        with contextlib.suppress(PipelineStageError):
+            pipeline.run_adetailer(
+                source,
+                record.positive_prompt,
+                record.negative_prompt,
+                config,
+                tmp_path / "out",
+                "case",
+            )
     return generate.call_args.args[1]
 
 
@@ -170,6 +185,47 @@ def test_both_adetailer_passes_reach_forge_with_the_locked_recipe(tmp_path, stat
         model=TURBO,
     )
     assert_locked_passes(forge_payload(tmp_path, record))
+
+
+def test_the_localized_request_fresh_jobs_send_is_locked_too(tmp_path):
+    image = tmp_path / "source.png"
+    Image.new("RGB", (64, 64)).save(image)
+    record = ReprocessJobBuilder().build_reprocess_job(
+        input_image_paths=[image],
+        stages=["adetailer"],
+        config={"adetailer": dict(STATED)},
+        prompt="a ceramic teapot",
+        negative_prompt="blurry",
+        model=TURBO,
+    )
+    request = forge_payload(tmp_path, record, localized=True)
+    assert (
+        request["steps"],
+        request["cfg_scale"],
+        request["sampler_name"],
+        request["scheduler"],
+    ) == (
+        9,
+        1.0,
+        "Euler",
+        "Beta",
+    )
+    assert request["negative_prompt"] == ""
+    passes = {entry["label"]: entry["args"] for entry in request["passes"]}
+    assert set(passes) == {"face", "hands"}
+    for args in passes.values():
+        assert (
+            args["ad_steps"],
+            args["ad_cfg_scale"],
+            args["ad_sampler"],
+            args["ad_scheduler"],
+        ) == (
+            9,
+            1.0,
+            "Euler",
+            "Beta",
+        )
+    assert passes["face"]["ad_denoising_strength"] == 0.27
 
 
 def test_curation_and_photo_optimize_routes_are_the_same_builder_and_are_locked(tmp_path):
