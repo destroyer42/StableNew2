@@ -23,7 +23,8 @@ from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
 from src.gui.view_contracts.video_sequence_contract import SequenceSession
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
-from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
+from src.gui.views.video_workflow_align_card_v2 import AlignCard
+from src.gui.views.video_workflow_alignment_host import AlignmentHost
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_media_pane_v2 import VideoWorkflowMediaPane
@@ -190,7 +191,9 @@ def build_driver_tools(tab: Any, parent: tk.Misc, *, row: int) -> None:
 
 
 def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """PR-VID-MOTION-420: optional explicit spatial alignment of the driving motion (VUX-5 owns this card)."""
+    """The Line up the movement card (VUX-5): the inline alignment canvas over the PR-VID-MOTION-420 session.
+
+    The card's status line is ``tab.alignment_row``; its "More alignment tools..." opens today's window."""
 
     tab.alignment_host = AlignmentHost(
         tab,
@@ -199,8 +202,9 @@ def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
         media_allowed=tab._alignment_media_allowed,
         on_change=tab._invalidate_experiment_preview,
     )
-    tab.alignment_row = AlignmentRow(parent, host=tab.alignment_host)
-    tab.alignment_row.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.align_card = AlignCard(parent, host=tab.alignment_host)
+    tab.align_card.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.alignment_row = tab.align_card.alignment_row
 
 
 def build_motion_library(tab: Any, parent: tk.Misc) -> None:

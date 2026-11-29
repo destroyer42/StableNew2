@@ -19,11 +19,25 @@ The **Compatibility** panel names these mismatches (always as advice, never as a
 
 ## What you need
 
-A workflow that takes a driving video and whose resize is verified for alignment (today: **Wan-Animate-2 Driving Video Motion**; other workflows say why they are not offered), a source image, a driving video (a Motion Library clip is fine), and the length you want. The row `Alignment: ... [Align Motion...]` appears under the driving-motion panel.
+A workflow that takes a driving video and whose resize is verified for alignment (today: **Wan-Animate-2 Driving Video Motion**; other workflows say why they are not offered), a source image, a driving video (a Motion Library clip is fine), and the length you want. In **Follow a driving video**, the **Line up the movement** card appears under the Driving video card.
 
-## Using the workspace
+## Using the Line up card (VUX-5)
 
-1. **Open** `Align Motion...`. The first, middle and last frames of the selected window are decoded (never the GPU). The left view is your prepared source image at its true frame size; the right is the driving frame as the workflow would use it today (**Original motion**) or after your changes (**Aligned motion**). White line: the target frame. Dashed yellow: where the whole driving frame sits; gray areas are fill.
+The card is the quick way to do steps 2, 3 and 7 below without opening a window. It drives the same alignment, so the prepared clip and what the job freezes are exactly what the window would produce for the same numbers.
+
+* **The canvas** shows your picture with the driver's first prepared frame blended on top (the same render the clip uses). The **yellow box** is where the whole driving frame sits; the white line is your picture's frame.
+* **Drag the box** to move the driver's person over yours. **Drag a corner** to resize it; the opposite corner stays where it is. While you drag, a quick preview moves; the exact frame follows when you let go. A move or size outside the supported range is refused with the reason, and the box stays at the last place that was accepted.
+* **Centre** removes the shift. **Mirror** flips left to right (this reverses the direction of travel, and the card says so). **Crop driver...**: drag a box over the part of the driver that should fill your picture; it takes your picture's shape, because the size is uniform, and becomes the same zoom and shift. **Reset** returns to the driver as it is (no alignment). **Outline my person** draws the subject bounds of your picture with one drag (the window's *Subject bounds*).
+* **See-through** sets how much of the driver shows; **Play the check frames** steps through the same sampled frames as the window.
+* **Exact numbers**: Move right (% of the picture's width), Move down (% of its height), Size (% of the driver's fitted size), and Mirror.
+* **Warnings** in words come from the same compatibility check as the window, and never block.
+* About a second after your last change the alignment is applied and its frames are prepared on a worker; the status line says Preparing, Verified or Stale. A preparing, stale or failed alignment still stops Queue with its reason; **Prepare again** re-runs it for the current inputs.
+* **More alignment tools...** opens the window below for point pairs, the subject questionnaire, inspection frames and the full compatibility text.
+
+## Using the workspace window
+
+
+1. **Open** `More alignment tools...` in the Line up card. The first, middle and last frames of the selected window are decoded (never the GPU). The left view is your prepared source image at its true frame size; the right is the driving frame as the workflow would use it today (**Original motion**) or after your changes (**Aligned motion**). White line: the target frame. Dashed yellow: where the whole driving frame sits; gray areas are fill.
 2. **Position and size.** Scale is uniform (about the frame centre); Shift moves the motion right/down in target pixels (negative moves left/up); the arrows nudge by 10. Values outside the supported range are refused with a message, never quietly changed.
 3. **Mirror** flips the motion left-to-right. It reverses the movement's direction and swaps left and right, so it is off unless you turn it on, it is flagged whenever on, and your motion prompt is never rewritten.
 4. **Corresponding points** (optional). Choose a point type (head, shoulders, hip, feet or other), press *Mark pair*, click the point on the source image, then the same point on the driving frame. Mark one pair for position, two or more for position and scale. *Suggest alignment* fits scale and shift by least squares and shows the residual error and any conflict (for example points that disagree about size). It is only a proposal: *Accept* copies it into the controls, *Discard* drops it, and editing a number afterwards makes it your own. Pairs you mark are things you say, not detected landmarks.
