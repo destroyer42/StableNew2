@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from src.contracts import PackJobEntry
 from src.controller.app_controller_services.gui_config_service import PackDraftConfig
+from src.pipeline.prompt_pack_parser import PackRow
 from src.pipeline.site_create_settings import Choice, apply_site_settings
 from src.utils.prompt_packs import PromptPackInfo
 
@@ -44,6 +45,21 @@ def build_pack_config(
     return config_snapshot
 
 
+def edited_row(row: PackRow, positive: str | None, negative: str | None) -> PackRow:
+    """PHONE-CONTROL P3: ``row`` with the owner's words for one run (``None`` keeps that part as authored).
+
+    Only the words change: the row's LoRAs, embeddings and conditioning stay as the pack has them.
+    """
+
+    found = row
+    if positive is not None:
+        found = replace(found, quality_line=positive, subject_template="")
+    if negative is not None:
+        phrases = tuple(phrase.strip() for phrase in negative.split(",") if phrase.strip())
+        found = replace(found, negative_phrases=phrases)
+    return found
+
+
 def build_pack_entries(
     pack_id: str,
     pack: PromptPackInfo,
@@ -53,20 +69,35 @@ def build_pack_entries(
     randomizer_metadata: dict[str, Any],
     *,
     slots: tuple[int, ...] | None = None,
+    row_overrides: Mapping[int, PackRow] | None = None,
 ) -> list[PackJobEntry]:
-    return [
-        PackJobEntry(
+    """One entry per selected row. ``row_overrides`` (row index to ``PackRow``) are compiled for this run only."""
+
+    overrides = row_overrides or {}
+
+    def entry(index: int, row: dict[str, str]) -> PackJobEntry:
+        override = overrides.get(index)
+        positive = row.get("positive", "").strip()
+        negative = row.get("negative", "").strip()
+        if override is not None:
+            positive = " ".join(
+                part for part in (override.quality_line, override.subject_template) if part
+            )
+            negative = ", ".join(override.negative_phrases)
+        return PackJobEntry(
             pack_id=pack_id,
             pack_name=pack.name,
             config_snapshot=config_snapshot,
-            prompt_text=row.get("positive", "").strip(),
-            negative_prompt_text=row.get("negative", "").strip(),
+            prompt_text=positive,
+            negative_prompt_text=negative,
             stage_flags=stage_flags,
             randomizer_metadata=randomizer_metadata,
             pack_row_index=index,
+            row_override=override,
         )
-        for index, row in enumerate(prompts)
-        if slots is None or index in slots
+
+    return [
+        entry(index, row) for index, row in enumerate(prompts) if slots is None or index in slots
     ]
 
 

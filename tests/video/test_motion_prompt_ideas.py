@@ -354,3 +354,39 @@ def test_a_suggestion_request_carries_the_picture_and_the_answer_is_checked_agai
         ideas.suggested_ideas(AssistOutcome(OutcomeCode.BUSY, "motion-ideas-1"), "motion-ideas-1")
         == []
     )
+
+
+# -- P5's real store ------------------------------------------------------------------------------------------------
+
+
+def test_a_star_is_a_real_p5_clip_recipe_listed_by_the_recipes_section(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from src.app.motion_prompts import recipe_shelf
+    from src.app.phone_control.sections_recipes import recipes_section
+    from src.generation_profiles.identity import ModelIdentityResolver
+    from src.generation_profiles.service import GenerationProfileService
+    from src.generation_profiles.store import GenerationProfileStore
+
+    service = GenerationProfileService(
+        GenerationProfileStore(tmp_path / "profiles"), ModelIdentityResolver()
+    )
+    app = SimpleNamespace(generation_profiles=SimpleNamespace(service=service))
+    shelf = recipe_shelf(app)
+    assert shelf is not None
+
+    saved = ideas.save_motion_prompt(shelf, "the camera pans left", surface="desktop")
+    files = list((tmp_path / "profiles").rglob("r0001.json"))
+    assert len(files) == 1 and files[0].parent.parent.name == "video"
+    assert json.loads(files[0].read_text(encoding="utf-8"))["values"] == {
+        "motion": "the camera pans left"
+    }
+    assert [idea.text for idea in ideas.saved_ideas(shelf)] == ["the camera pans left"]
+    assert (
+        ideas.save_motion_prompt(shelf, "The camera pans left", surface="phone").recipe_id
+        == saved.recipe_id
+    )
+
+    [entry] = recipes_section(service).body["recipes"]
+    assert (entry["kind"], entry["target"], entry["source"]) == ("clip", "make_video", "desktop")
+    assert entry["values"] == {"motion": "the camera pans left"}

@@ -138,7 +138,11 @@ Discovery polls known directory changes and periodically reconciles the full
 tree. A brief settling interval avoids publishing actively written files.
 In-place external changes may wait for periodic reconciliation. Speculative
 preparation targets the newest 200 indexed artifacts and pauses while native
-generation is active. Foreground video misses use a bounded queue. Poster
+generation is active. Videos are probed (FFprobe, CPU only) only while no job
+runs, with one exception (VIDEO-INDEX-LIVE): the files a finished job's result
+names, and the new clips in their run folder, are probed on the index thread
+while the next job runs, one at a time, at most one a second and twelve per
+job, for ten minutes after the job. Foreground video misses use a bounded queue. Poster
 extraction requires a supported local FFmpeg build with seekable file
 descriptor input and remains inside the native playback size limit.
 Unavailable decoders and unsupported clips yield placeholders.

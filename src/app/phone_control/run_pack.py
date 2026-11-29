@@ -1,10 +1,531 @@
-"""PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set.
+"""PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone.
 
-Until the package lands, the base handler refuses it.
+The request names a pack by its opaque id and file digest (``sections_packs``), the rows (numbered from 1), the words
+the owner changed for this run (``row_edits``) and the run's settings. The compile is the Operator Site's
+(``PhonePreviewHost.compile_pack``: the desktop's current pack settings, the pack's saved config, the native Preview
+compiler) with the Site's typed overrides (``site_create_settings``), the stages switched on or off and the edited rows
+handed to the pack builder as this run's rows. Equal values give the Site's jobs. The pack file is never written (owner
+decision Q2) and the desktop's saved settings are never changed (Q3).
+
+Numbers outside their bounds are clamped and shown; a size is moved to the next multiple of 8. A setting the model's
+compile policy decides is shown "set by this model". Nothing here admits: ``GatewayActions`` does, once, through
+``admit_phone_records``.
 """
 
 from __future__ import annotations
 
-from src.app.phone_control.plan import ControlHandler
+import hashlib
+import logging
+import secrets
+from collections import Counter
+from collections.abc import Mapping, Sequence
+from pathlib import PureWindowsPath
+from typing import Any
 
-HANDLER = ControlHandler()
+from src.app.phone_control.descriptors import choice_entry, entry, setting_set
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    SectionSource,
+)
+from src.app.phone_control.sections_packs import LIMITS, Pack, find_pack, plain, row_words
+from src.app.phone_control.sections_packs import section_source as packs_source
+from src.app.phone_control.validate import SEED_MAX, SettingError, plain_words, validate_settings
+from src.app.review_gateway_protocol import ActionRequest, ControlRequest
+from src.app.site_media_files import SiteOutputError
+from src.app.site_pack_catalog import PreparePack
+from src.app.site_phone_queue import MAX_PHONE_JOBS
+from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.site_create_settings import NUMBERS, option_names
+from src.pipeline.site_create_settings import validate_settings as site_settings
+
+log = logging.getLogger(__name__)
+
+CONTROL = "run_pack"
+SETTINGS_VERSION = 1
+MAX_RUN_ROWS = 200
+#: The image stages a run may switch on or off over the desktop's (txt2img always runs).
+STAGES = {"adetailer": "ADetailer", "upscale": "Upscale"}
+_LABELS = {
+    "model": "Checkpoint",
+    "sampler": "Sampler",
+    "scheduler": "Scheduler",
+    "vae": "VAE",
+    "steps": "Steps",
+    "cfg_scale": "CFG",
+    "width": "Width",
+    "height": "Height",
+    "loop_count": "Batch runs",
+    "seed": "Seed",
+    "subseed": "Variation seed",
+    "subseed_strength": "Variation strength",
+    **STAGES,
+}
+_SIZE = ("width", "height")
+_CHOICES = ("model", "sampler", "scheduler", "vae")
+_MAX_CHANGES = 40
+_HINT = "Every row runs with these. Batch runs repeat each row; leave a value as it is to keep the desktop's."
+
+
+def _choice_id(name: str) -> str:
+    return hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
+
+
+def _file_label(name: str) -> str:
+    return (PureWindowsPath(name).name or name)[:80]
+
+
+def _named(resources: Mapping[str, Any], key: str) -> dict[str, str]:
+    """``{choice id: name}`` for ``key``; checkpoints and VAEs go by an opaque id, as their names may be paths."""
+
+    names = option_names(resources, key)
+    if key == "model":  # one choice a checkpoint, by its name (the list also holds display names)
+        listed = {str(getattr(item, "name", item) or "") for item in resources.get("models") or ()}
+        names = [name for name in names if name in listed] or names
+    if key in ("model", "vae"):
+        return {_choice_id(name): name for name in names}
+    return {
+        name: name for name in names if len(name) <= 80 and "\\" not in name and "/" not in name
+    }
+
+
+def _number(
+    key: str, label: str, kind: str, help_text: str, group: str = "", unit: str = ""
+) -> dict[str, Any]:
+    minimum, maximum, step = NUMBERS[key]
+    step = 0.5 if key == "cfg_scale" else step
+    return entry(
+        key,
+        label,
+        kind,
+        minimum=minimum,
+        maximum=maximum,
+        step=step,
+        help=help_text,
+        group=group,
+        unit=unit,
+    )
+
+
+def descriptor_set(resources: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """The run's settings: the Operator Site's Create settings (F4) plus batch runs and two stages."""
+
+    found = resources or {}
+
+    def choices(key: str) -> list[dict[str, Any]]:
+        named = _named(found, key)
+        return [
+            choice_entry(choice, _file_label(name) if key in ("model", "vae") else name)
+            for choice, name in named.items()
+        ]
+
+    shown = [
+        entry(
+            "model",
+            "Checkpoint",
+            "choice",
+            choices=choices("model"),
+            help="The checkpoint for every row.",
+        ),
+        _number("steps", "Steps", "integer", "More steps take longer and can add detail."),
+        _number("cfg_scale", "CFG", "number", "How closely to follow the prompt."),
+        _number("width", "Width", "integer", "Moved to a multiple of 8.", unit="px"),
+        _number("height", "Height", "integer", "Moved to a multiple of 8.", unit="px"),
+        _number("loop_count", "Batch runs", "integer", "How many times each row runs."),
+        entry("seed", "Seed", "seed", default="keep", help="Keep: as the desktop has it."),
+        entry("sampler", "Sampler", "choice", choices=choices("sampler")),
+        entry("adetailer", "ADetailer", "toggle", help="The face pass after each picture."),
+        entry("upscale", "Upscale", "toggle", help="Upscale each picture."),
+        entry("scheduler", "Scheduler", "choice", choices=choices("scheduler"), group="advanced"),
+        entry("vae", "VAE", "choice", choices=choices("vae"), group="advanced"),
+        _number("subseed", "Variation seed", "integer", "-1: random.", group="advanced"),
+        _number(
+            "subseed_strength", "Variation strength", "number", "0: no variation.", group="advanced"
+        ),
+    ]
+    return setting_set(CONTROL, shown, version=SETTINGS_VERSION, hint=_HINT)
+
+
+# -- the request ---------------------------------------------------------------------------------------------------
+
+
+def _rows(raw: Any, pack: Pack) -> tuple[int, ...]:
+    """The 1-based rows asked for, in order; each once and in the pack."""
+
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_RUN_ROWS:
+        raise ActionRefused("setting_invalid")
+    if any(type(row) is not int for row in raw) or len(set(raw)) != len(raw):
+        raise ActionRefused("setting_invalid")
+    if any(not 1 <= row <= len(pack.rows) for row in raw):
+        raise ActionRefused("choice_unavailable")
+    return tuple(raw)
+
+
+def _edits(
+    raw: Any, rows: tuple[int, ...], pack: Pack
+) -> dict[int, tuple[str | None, str | None, bool]]:
+    """``{row: (positive, negative, cut)}`` for the rows whose words differ from the pack's (``None``: as authored)."""
+
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ActionRefused("setting_invalid")
+    found: dict[int, tuple[str | None, str | None, bool]] = {}
+    for name, words in raw.items():
+        if not (isinstance(name, str) and name.isdigit()) or int(name) not in rows:
+            raise ActionRefused("setting_invalid")
+        if not isinstance(words, dict) or not words.keys() <= set(LIMITS):
+            raise ActionRefused("setting_invalid")
+        number = int(name)
+        authored = dict(zip(LIMITS, row_words(pack.rows[number - 1]), strict=True))
+        edited: dict[str, str | None] = {}
+        cut = False
+        for part, limit in LIMITS.items():
+            sent = words.get(part)
+            if sent is None or plain(_text(sent)) == authored[part][:limit].rstrip():
+                edited[part] = None
+                continue
+            try:
+                text, was_cut = plain_words(sent, limit)
+            except SettingError as error:
+                raise ActionRefused(error.code) from error
+            cut = cut or was_cut
+            edited[part] = text
+        if edited["positive"] == "":
+            raise ActionRefused("prompt_required")
+        if edited["positive"] is not None or edited["negative"] is not None:
+            found[number] = (edited["positive"], edited["negative"], cut)
+    return found
+
+
+def _text(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ActionRefused("setting_invalid")
+    return value
+
+
+def _step_size(value: int) -> tuple[int, bool]:
+    minimum, maximum, step = NUMBERS["width"]
+    moved = int(minimum + round((value - minimum) / step) * step)
+    moved = int(min(max(moved, minimum), maximum))
+    return moved, moved != value
+
+
+# -- what the job runs with ------------------------------------------------------------------------------------------
+
+
+def _values(record: NormalizedJobRecord) -> dict[str, Any]:
+    """What one compiled job runs with, under the descriptor keys."""
+
+    labels = set(record.stage_chain_labels)
+    txt2img = dict(record.config.get("txt2img") or {})
+    return {
+        "model": _file_label(record.base_model or "") or "the desktop's",
+        "steps": record.steps,
+        "cfg_scale": record.cfg_scale,
+        "width": record.width,
+        "height": record.height,
+        "loop_count": record.batch_total,
+        "sampler": record.sampler_name,
+        "scheduler": record.scheduler,
+        "vae": _file_label(record.vae or "") or "Automatic",
+        "subseed": txt2img.get("subseed", record.config.get("subseed", -1)),
+        "subseed_strength": txt2img.get(
+            "subseed_strength", record.config.get("subseed_strength", 0)
+        ),
+        "adetailer": "adetailer" in labels,
+        "upscale": "upscale" in labels,
+    }
+
+
+def _shown(value: Any) -> str:
+    if value is True:
+        return "on"
+    if value is False:
+        return "off"
+    if isinstance(value, float):
+        return f"{value:g}"
+    return str(value)[:200]
+
+
+def _reached(key: str, asked: Any, value: Any) -> bool:
+    if key in ("model", "vae"):
+        return str(value).casefold() == _file_label(str(asked)).casefold()
+    if isinstance(asked, int | float) and not isinstance(asked, bool):
+        return isinstance(value, int | float) and abs(float(value) - float(asked)) < 1e-6
+    return bool(value == asked)
+
+
+def _terms(text: str) -> list[str]:
+    return [term.strip() for term in text.split(",") if term.strip()]
+
+
+def _brief(terms: list[str]) -> str:
+    text = ", ".join(terms)
+    return text if len(text) <= 200 else text[:199].rstrip() + "…"
+
+
+def _word_changes(number: int, part: str, old: str, new: str, cut: bool) -> list[dict[str, str]]:
+    """Which words a row gains and loses for this run (design 5.5's short diff line)."""
+
+    before, after = Counter(_terms(old)), Counter(_terms(new))
+    added, removed = list((after - before).elements()), list((before - after).elements())
+    label = f"Row {number} {'prompt' if part == 'positive' else 'negative'}"
+    key = f"row_{number}" if part == "positive" else f"row_{number}_negative"
+    found = []
+    if added:
+        found.append({"key": key, "label": label, "from": "", "to": _brief(added)})
+    if removed:
+        found.append(
+            {"key": f"{key}_removed", "label": label, "from": _brief(removed), "to": "removed"}
+        )
+    if not found:
+        found.append({"key": key, "label": label, "from": "same words", "to": "reordered"})
+    if cut:
+        found[0]["note"] = "clamped"
+    return found
+
+
+def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
+    """What the jobs run (rows, model, numbers, stages), without what each compile draws afresh: ids, seeds, and the
+    prompt text a pack's randomizer may pick. The pack's digest and the row edits are in the request already."""
+
+    digest = hashlib.sha256()
+    for record in records:
+        values = _values(record)
+        line = (record.prompt_pack_row_index, sorted(values.items()))
+        digest.update(repr(line).encode("utf-8"))
+    return digest.hexdigest()
+
+
+class RunPackHandler(ControlHandler):
+    def ready(
+        self, context: ControlContext, request: ControlRequest | ActionRequest | None
+    ) -> bool:
+        """A waiting run that names a backend choice waits until the backend's lists are loaded."""
+
+        settings = dict(getattr(request, "settings", ()) or ())
+        if context.host is None or not set(settings) & set(_CHOICES):
+            return True
+        resources = context.host.gateway_resources()
+        return all(_named(resources, key) for key in _CHOICES if key in settings)
+
+    def setting_sets(self, context: ControlContext) -> list[dict[str, Any]]:
+        if context.host is None:
+            return []
+        try:
+            resources = context.host.gateway_resources()
+        except Exception as error:  # noqa: BLE001 - without the backend's lists the form has no choices
+            log.debug("No backend lists for the pack form (%s)", type(error).__name__)
+            resources = {}
+        return [descriptor_set(resources)]
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        return (packs_source(context),) if context.host is not None else ()
+
+    def compile(
+        self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
+    ) -> CompiledAction:
+        if context.host is None:
+            raise ActionRefused("control_unavailable")
+        target = dict(request.target)
+        pack = find_pack(context, str(target.get("pack") or ""))
+        if pack is None:
+            raise ActionRefused("choice_unavailable")
+        if pack.digest != target.get("digest"):
+            raise ActionRefused("source_changed")
+        rows = _rows(request.params.get("rows"), pack)
+        edits = _edits(request.params.get("row_edits"), rows, pack)
+        resources = context.host.gateway_resources()
+        form = descriptor_set(resources)
+        requested = dict(request.settings)
+        for key in _CHOICES:
+            if key in requested and not _named(resources, key):
+                raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
+        try:
+            outcome = validate_settings(form, requested, request.settings_version)
+        except SettingError as error:
+            raise ActionRefused(error.code, settings=form) from error
+        values = dict(outcome.values)
+        clamped = set(outcome.clamped)
+        overrides: dict[str, Any] = {}
+        stages: dict[str, bool] = {}
+        for key, value in values.items():
+            if key in STAGES:
+                stages[key] = value
+            elif key in ("model", "vae"):
+                overrides[key] = _named(resources, key)[value]
+            elif key == "seed":
+                overrides[key] = -1 if value == "random" else min(int(value), SEED_MAX)
+            elif key in _SIZE:
+                overrides[key], moved = _step_size(int(value))
+                values[key] = overrides[key]
+                clamped |= {key} if moved else set()
+            else:
+                overrides[key] = value
+        try:
+            typed = site_settings(overrides, resources)
+        except ValueError as error:
+            raise ActionRefused("setting_invalid") from error
+        slots = tuple(row - 1 for row in rows)
+        command = PreparePack(
+            secrets.token_hex(16),
+            pack.info,
+            pack.digest,
+            slots,
+            tuple(typed.items()),
+            row_edits=tuple(
+                (number - 1, words[0], words[1]) for number, words in sorted(edits.items())
+            ),
+            stages=tuple(sorted(stages.items())),
+        )
+        draft = self._compiled(context, command)
+        records = tuple(draft.records)
+        if len(records) > MAX_PHONE_JOBS:
+            raise ActionRefused(
+                "size_unsupported"
+            )  # one phone admission takes at most this many jobs
+        before = _values(records[0])
+        if values or stages:
+            plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
+            before = _values(self._compiled(context, plain_run).records[0])
+        return self._summary(
+            context, pack, rows, edits, values, clamped, before, records, draft, form
+        )
+
+    @staticmethod
+    def _compiled(context: ControlContext, command: PreparePack) -> Any:
+        try:
+            return context.host.compile_pack(command)
+        except SiteOutputError as error:
+            code = str(error)
+            if code == "image_preview_required":  # txt2img is off on the desktop
+                raise ActionRefused("operation_unsupported") from error
+            if code == "promptpack_changed":
+                raise ActionRefused("source_changed") from error
+            raise
+
+    def _summary(
+        self,
+        context: ControlContext,
+        pack: Pack,
+        rows: tuple[int, ...],
+        edits: Mapping[int, tuple[str | None, str | None, bool]],
+        values: Mapping[str, Any],
+        clamped: set[str],
+        before: Mapping[str, Any],
+        records: tuple[NormalizedJobRecord, ...],
+        draft: Any,
+        form: Mapping[str, Any],
+    ) -> CompiledAction:
+        from src.image_backends.model_policy_warnings import shown_model_warnings
+
+        after = _values(records[0])
+        changes: list[dict[str, str]] = []
+        owned: list[str] = []
+        names = {
+            key: {c["id"]: c["label"] for c in item.get("choices", ())}
+            for key, item in _table(form).items()
+        }
+        for key, value in values.items():
+            asked = names.get(key, {}).get(value, value) if key in _CHOICES else value
+            if key == "seed":
+                asked = "random" if value == "random" else value
+                found = {
+                    "key": key,
+                    "label": _LABELS[key],
+                    "from": "as the desktop has it",
+                    "to": _shown(asked),
+                }
+            elif not _reached(key, asked, after[key]):
+                owned.append(_LABELS[key])
+                found = {
+                    "key": key,
+                    "label": _LABELS[key],
+                    "from": _shown(before[key]),
+                    "to": _shown(asked),
+                }
+                found["note"] = "policy_owned"
+            elif _reached(key, after[key], before[key]) and key not in clamped:
+                continue  # what the desktop would use anyway
+            else:
+                found = {
+                    "key": key,
+                    "label": _LABELS[key],
+                    "from": _shown(before[key]),
+                    "to": _shown(after[key]),
+                }
+            if key in clamped and "note" not in found:
+                found["note"] = "clamped"
+            changes.append(found)
+        for number, (positive, negative, cut) in sorted(edits.items()):
+            authored = row_words(pack.rows[number - 1])
+            if positive is not None:
+                changes += _word_changes(number, "positive", authored[0], positive, cut)
+            if negative is not None:
+                changes += _word_changes(number, "negative", authored[1], negative, cut)
+        runs = after["loop_count"]
+        lines = [
+            f"{len(rows)} row{'s' if len(rows) != 1 else ''} of {pack.label}"
+            + (f", each {runs} times." if runs > 1 else "."),
+            f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps.",
+        ]
+        if edits:
+            lines.append(
+                f"Your words in {len(edits)} row{'s' if len(edits) != 1 else ''}, for this run only."
+            )
+        if owned:
+            lines.append(("Set by this model: " + ", ".join(owned) + ".")[:200])
+        lines.append("The pack file is not changed.")
+        settings = dict(values)
+        resolved = {
+            key: {
+                "value": value
+                if isinstance(value, int | float) and not isinstance(value, bool)
+                else _shown(value)[:80],
+                "source": "desktop",
+            }
+            for key, value in before.items()
+        }
+        return CompiledAction(
+            records,
+            tuple(lines),
+            tuple(shown_model_warnings(records[0])),
+            (CONTROL, pack.id, pack.digest, ",".join(map(str, rows)), _fingerprint(records)),
+            reprocess=False,
+            kind="promptpack",
+            require_current=draft.require_current,
+            title=f"Run {pack.label}",
+            changes=tuple(changes[:_MAX_CHANGES]),
+            settings=settings,
+            settings_version=SETTINGS_VERSION,
+            adjustable=_with_defaults(form, before),
+            resolved=resolved,
+        )
+
+
+def _table(form: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
+    return {item["key"]: item for item in form["settings"]}
+
+
+def _with_defaults(form: Mapping[str, Any], before: Mapping[str, Any]) -> dict[str, Any]:
+    """The set with what the run would use now as each number's ``default`` (shown "Default 30")."""
+
+    found = []
+    for item in form["settings"]:
+        value = before.get(item["key"])
+        if (
+            item["kind"] in ("number", "integer")
+            and isinstance(value, int | float)
+            and not isinstance(value, bool)
+        ):
+            item = {**item, "default": value}
+        found.append(item)
+    return {**form, "settings": found}
+
+
+HANDLER = RunPackHandler()
+
+__all__ = ["CONTROL", "HANDLER", "SETTINGS_VERSION", "STAGES", "RunPackHandler", "descriptor_set"]

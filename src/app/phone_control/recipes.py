@@ -1,10 +1,511 @@
-"""PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls.
+"""PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section.
 
-Until the package lands, the base handler refuses them.
+A phone recipe is a generation profile, never a second store (design section 6, owner decision Q4):
+
+* an **image recipe** is a Custom profile (``GenerationProfileService.save_custom``), bound to one model and shown in
+  the desktop's model picker. Its Base Generation values are profile settings; the values a profile cannot hold
+  (denoise, an ADetailer pass's) go in the same revision's ``phone_values``;
+* a **clip recipe** is a ``video_recipes`` record beside the Custom profiles, in the same store and kept by the same
+  immutable-revision rule.
+
+``recipe_save`` takes the settings of the current form (``values``), of a picture or clip (``item``), or both (the form
+over the picture's own). Every value is checked against the PC's current descriptor set for the form it is saved for,
+so a recipe only ever holds what that form could send. A target ``{recipe: id}`` saves the next revision (a rename or
+an update); ``recipe_delete`` removes one of the operator's recipes, never a Research or Learning profile. Neither
+queues a job: a confirmed request is applied, idempotently by its receipt id. A recipe named on an action
+(``params.recipe``) is resolved again on arrival and said in the summary.
 """
 
 from __future__ import annotations
 
-from src.app.phone_control.plan import ControlHandler
+import json
+import logging
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
 
-HANDLER = ControlHandler()
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    SectionSource,
+)
+from src.app.phone_control.sections_recipes import (
+    CLIP_TARGETS,
+    DESKTOP_TARGET,
+    LABELS,
+    PROFILE_KEYS,
+    PROFILE_TARGETS,
+    model_label,
+    profile_values,
+    recipes_section,
+)
+from src.app.phone_control.validate import SettingError, SettingsOutcome, validate_settings
+from src.app.review_gateway_protocol import ControlRequest
+from src.app.site_media_files import SiteOutputError, checked_digest, inside, open_scoped
+from src.app.site_video_playback import VIDEO_LIMIT
+from src.generation_profiles.contract import (
+    KIND_CUSTOM,
+    KIND_LEARNING,
+    KIND_RESEARCH,
+    GenerationProfile,
+    ProfileError,
+    ProfileRef,
+)
+from src.generation_profiles.store import ProfileStoreError
+from src.generation_profiles.video_recipes import VideoRecipe
+
+log = logging.getLogger(__name__)
+
+NAME_MAX = 60
+_HASH_LIMIT = max(VIDEO_LIMIT, 64 * 1024 * 1024)
+_VIDEO_SUFFIXES = frozenset({".mp4", ".webm"})
+#: Never part of a recipe: a confirmation is given for one ask (design 4.2), and a seed belongs to one picture.
+_NEVER_SAVED = frozenset({"licence_attestation", "attestation_version"})
+
+
+def _service(context: ControlContext) -> Any:
+    app = context.app
+    profiles = getattr(app, "generation_profiles", None) if app is not None else None
+    if profiles is None:
+        raise ActionRefused("control_unavailable")
+    return profiles.service
+
+
+def recipe_name(value: Any) -> str:
+    """Plain text of 1 to 60 characters; no path separator (it is a label on the phone)."""
+
+    if not isinstance(value, str) or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ActionRefused("setting_invalid")
+    name = " ".join(value.split())
+    if not 1 <= len(name) <= NAME_MAX or "/" in name or "\\" in name:
+        raise ActionRefused("setting_invalid")
+    return name
+
+
+def find_recipe(service: Any, recipe_id: str, revision: int | None = None) -> Any:
+    """The operator's recipe (a Custom profile or a clip recipe) of that id, or ``None``."""
+
+    if recipe_id.startswith("clip-"):
+        return service.video_recipes.load(recipe_id, revision)
+    return service.store.load(ProfileRef(KIND_CUSTOM, recipe_id, revision))
+
+
+def _read_only(service: Any, recipe_id: str) -> bool:
+    """A Research or Learning profile: shown by the desktop, never changed or deleted from the phone."""
+
+    if any(p.profile_id == recipe_id for p in service.store.list_latest(KIND_LEARNING)):
+        return True
+    try:
+        return service.get(ProfileRef(KIND_RESEARCH, recipe_id)) is not None
+    except Exception:  # noqa: BLE001 - an id the research catalog cannot read is not one of its profiles
+        return False
+
+
+def _target_of(recipe: Any) -> str:
+    if isinstance(recipe, VideoRecipe):
+        return recipe.target
+    provenance = recipe.provenance
+    phone = provenance.get("surface") == "phone"
+    return str(provenance.get("for") or DESKTOP_TARGET) if phone else DESKTOP_TARGET
+
+
+def _values_of(recipe: Any) -> dict[str, Any]:
+    return dict(recipe.values) if isinstance(recipe, VideoRecipe) else profile_values(recipe)
+
+
+def _descriptor_set(
+    context: ControlContext, target: str, wanted: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The PC's current set for ``target``, without the ticks (they are never saved)."""
+
+    from src.app.phone_control import registry
+    from src.app.review_gateway_settings import SETTINGS, descriptors
+
+    found: dict[str, Any] | None = None
+    if target in SETTINGS:
+        samplers: tuple[str, ...] = ()
+        if context.host is not None:
+            samplers = tuple(context.host.gateway_samplers())
+        if "sampler" in wanted and not samplers:
+            raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
+        found = descriptors(target, samplers=samplers)
+    else:
+        for handler in registry.handlers():
+            if handler is HANDLER:
+                continue
+            found = next(
+                (s for s in handler.setting_sets(context) if s.get("target") == target), None
+            )
+            if found is not None:
+                break
+    if found is None or target not in LABELS:
+        raise ActionRefused("setting_unknown")
+    settings = [
+        s for s in found["settings"] if s.get("kind") != "attest" and s["key"] not in _NEVER_SAVED
+    ]
+    return {**found, "settings": settings}
+
+
+def _item_file(context: ControlContext, item: Any) -> Path:
+    """The PC file of the picture or clip the phone named, re-hashed now (as an item action's is)."""
+
+    if not isinstance(item, Mapping) or set(item) != {"library_id", "sha256"}:
+        raise ActionRefused("setting_invalid")
+    if context.ledger is None or context.output_root is None:
+        raise ActionRefused("control_unavailable")
+    library_id, sha256 = str(item["library_id"]), str(item["sha256"])
+    published = context.ledger.published(library_id)
+    if published is None or published["state"] != "published" or published["sha256"] != sha256:
+        raise ActionRefused("choice_unavailable")
+    root = Path(context.output_root)
+    path = root / str(published["rel_path"])
+    try:
+        inside(root, path)
+        with open_scoped(root, path) as stream:
+            current = checked_digest(stream, size_limit=_HASH_LIMIT)
+    except (SiteOutputError, OSError) as error:
+        raise ActionRefused("choice_unavailable") from error
+    if current != context.ledger.file_digest(library_id, sha256):
+        raise ActionRefused("source_changed")
+    return path
+
+
+def _picture(context: ControlContext, path: Path, target: str) -> tuple[dict[str, Any], str]:
+    """What a picture was made with, for ``target``'s keys, and its checkpoint (the seed is the picture's own)."""
+
+    from src.app.review_gateway_settings import SETTINGS, recorded_values
+    from src.utils.image_metadata import resolve_model_vae_fields
+
+    payload = context.host.gateway_recorded(path) if context.host is not None else {}
+    values = recorded_values(target if target in SETTINGS else "another_model", payload)
+    values.pop("seed", None)
+    model, _vae = resolve_model_vae_fields(payload)
+    return values, str(model or "")
+
+
+def _clip(context: ControlContext, path: Path) -> dict[str, Any]:
+    """What a finished clip's job asked for, in the clip sheets' keys."""
+
+    from src.app.phone_control.clips import _finished_clip
+
+    clip = _finished_clip(context, path)
+    found: dict[str, Any] = {"workflow_id": clip.workflow_id}
+    if clip.duration_seconds:
+        found["duration_seconds"] = round(clip.duration_seconds, 2)
+    if clip.preset_id:
+        found["preset"] = clip.preset_id
+    if clip.motion_phrase:
+        found["motion"] = clip.motion_phrase
+    return found
+
+
+def _shown(value: Any) -> str:
+    if value is True:
+        return "on"
+    if value is False:
+        return "off"
+    text = str(value)
+    return text if len(text) <= 40 else text[:39] + "…"
+
+
+def _saves_line(spec: Mapping[str, Any], values: Mapping[str, Any]) -> str:
+    labels = {s["key"]: s.get("label") or s["key"] for s in spec["settings"]}
+    return (
+        "Saves: "
+        + ", ".join(f"{labels.get(key, key)} {_shown(value)}" for key, value in values.items())
+        + "."
+    )
+
+
+def _by_receipt(service: Any, receipt_id: str) -> Any:
+    """The revision a restart already wrote for this receipt, so a repeated apply writes nothing more."""
+
+    for recipe in (*service.store.list_latest(KIND_CUSTOM), *service.video_recipes.list_latest()):
+        if recipe.provenance.get("receipt") == receipt_id:
+            return recipe
+    return None
+
+
+def _result(recipe: Any) -> dict[str, Any]:
+    recipe_id = recipe.recipe_id if isinstance(recipe, VideoRecipe) else recipe.profile_id
+    return {"recipe": {"id": recipe_id, "revision": recipe.revision}, "name": recipe.name}
+
+
+class RecipeHandler(ControlHandler):
+    """``service`` gives the ``GenerationProfileService`` (the app's own unless a test names one)."""
+
+    def __init__(self, service: Callable[[ControlContext], Any] = _service) -> None:
+        self._service = service
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        def build() -> tuple[Any, ...]:
+            try:
+                service = self._service(context)
+            except ActionRefused:
+                return ()  # no app (a test, or the gateway's own tools): nothing to publish
+            return (recipes_section(service),)
+
+        return (SectionSource(build, build_every=30.0),)
+
+    def compile(
+        self,
+        context: ControlContext,
+        request: ControlRequest,
+        item: tuple[Path, str] | None,
+        seeds: Callable[[], int],
+    ) -> CompiledAction:
+        service = self._service(context)
+        try:
+            if request.control == "recipe_delete":
+                return self._delete(service, request)
+            if request.settings or request.recipe is not None:
+                raise ActionRefused("setting_unknown")  # a recipe's values are its own ``values``
+            return self._save(context, service, request)
+        except SettingError as error:
+            raise ActionRefused(error.code) from error
+
+    # -- delete ----------------------------------------------------------------------------------------------------
+
+    def _delete(self, service: Any, request: ControlRequest) -> CompiledAction:
+        recipe_id = str(request.target.get("recipe") or "")
+        recipe = find_recipe(service, recipe_id)
+        if recipe is None:
+            raise ActionRefused(
+                "operation_unsupported" if _read_only(service, recipe_id) else "choice_unavailable"
+            )
+        image = not isinstance(recipe, VideoRecipe)
+
+        def apply(_receipt_id: str) -> Mapping[str, Any]:
+            try:
+                if image:
+                    service.delete_custom(recipe_id)
+                else:
+                    service.video_recipes.delete(recipe_id)
+            except ProfileStoreError as error:
+                raise ActionRefused("compile_failed") from error
+            return {"recipe": {"id": recipe_id, "revision": recipe.revision}, "deleted": True}
+
+        lines = [
+            f"Deletes the recipe “{recipe.name}”.",
+            "What was made with it keeps its own settings.",
+        ]
+        if image:
+            lines.append("It also leaves the desktop's model picker.")
+        return CompiledAction(
+            (),
+            tuple(lines),
+            (),
+            ("recipe_delete", recipe_id, str(recipe.revision)),
+            reprocess=False,
+            kind="followup",
+            title="Delete recipe",
+            apply=apply,
+        )
+
+    # -- save ------------------------------------------------------------------------------------------------------
+
+    def _save(
+        self, context: ControlContext, service: Any, request: ControlRequest
+    ) -> CompiledAction:
+        params = request.params
+        name = recipe_name(params.get("name"))
+        target = params.get("for")
+        sent = params.get("values")
+        if not isinstance(target, str) or not isinstance(sent, Mapping):
+            raise ActionRefused("setting_invalid")
+        recipe_id = request.target.get("recipe")
+        existing = None
+        if recipe_id is not None:
+            existing = find_recipe(service, str(recipe_id))
+            if existing is None:
+                raise ActionRefused(
+                    "operation_unsupported"
+                    if _read_only(service, str(recipe_id))
+                    else "choice_unavailable"
+                )
+            if _target_of(existing) != target:
+                raise ActionRefused("setting_invalid")  # a recipe keeps the form it was saved for
+        spec: dict[str, Any]
+        if target == DESKTOP_TARGET:
+            # A profile saved in the desktop's model picker: the phone has no form for it, so only its name changes.
+            if existing is None or sent:
+                raise ActionRefused("setting_unknown")
+            spec = {
+                "settings_version": 1,
+                "settings": [{"key": k, "label": k} for k in _values_of(existing)],
+            }
+            sent = _values_of(existing)
+        else:
+            spec = _descriptor_set(context, target, sent)
+        keys = {s["key"] for s in spec["settings"]}
+        base: dict[str, Any] = {}
+        model = ""
+        if "item" in params:
+            path = _item_file(context, params["item"])
+            if target in CLIP_TARGETS:
+                if path.suffix.lower() not in _VIDEO_SUFFIXES:
+                    raise ActionRefused("operation_unsupported")
+                base = _clip(context, path)
+            else:
+                if path.suffix.lower() in _VIDEO_SUFFIXES:
+                    raise ActionRefused("not_an_image")
+                base, model = _picture(context, path, target)
+        elif existing is not None:
+            base = _values_of(existing)
+        merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
+        unknown = set(sent) - keys
+        if unknown:
+            raise ActionRefused("setting_unknown")
+        if target == DESKTOP_TARGET:
+            outcome = SettingsOutcome(merged)
+        else:
+            outcome = validate_settings(spec, merged, request.settings_version)
+        values = {key: value for key, value in outcome.values.items() if key not in _NEVER_SAVED}
+        if not values:
+            raise ActionRefused("no_change")
+        version = int(spec.get("settings_version") or 1)
+        clip = target in CLIP_TARGETS
+        if not clip:
+            if isinstance(existing, GenerationProfile):
+                model = (
+                    existing.model.display_name
+                )  # a recipe stays with its model, whatever picture is named
+            if not model:
+                raise ActionRefused("operation_unsupported")  # an image recipe belongs to one model
+        label = LABELS[target] + ("" if clip else f" · {model_label(model)}")
+        lines = [
+            (
+                f"Renames “{existing.name}” to “{name}”."
+                if existing is not None and existing.name != name
+                else f"{'Updates' if existing is not None else 'Saves'} “{name}” for {label}."
+            ),
+            _saves_line(spec, values),
+        ]
+        if outcome.clamped:
+            lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")
+        lines.append(
+            "Kept on the PC beside the desktop's profiles."
+            if clip
+            else "Shared with the desktop: it is a Custom profile in the model picker."
+        )
+        identity = (
+            "recipe_save",
+            str(recipe_id or ""),
+            str(existing.revision) if existing is not None else "",
+            target,
+            model,
+            name,
+            json.dumps(values, sort_keys=True),
+        )
+        apply = self._applier(
+            service, name, target, values, version, str(recipe_id or "") or None, model
+        )
+        return CompiledAction(
+            (),
+            tuple(lines),
+            (),
+            identity,
+            reprocess=False,
+            kind="followup",
+            title="Save recipe" if existing is None else "Update recipe",
+            apply=apply,
+            settings_version=version,
+        )
+
+    @staticmethod
+    def _applier(
+        service: Any,
+        name: str,
+        target: str,
+        values: Mapping[str, Any],
+        version: int,
+        recipe_id: str | None,
+        model: str,
+    ) -> Callable[[str], Mapping[str, Any]]:
+        def apply(receipt_id: str) -> Mapping[str, Any]:
+            done = _by_receipt(service, receipt_id)
+            if done is not None:
+                return _result(done)
+            origin = {
+                "surface": "phone",
+                "for": target,
+                "settings_version": version,
+                "receipt": receipt_id,
+            }
+            try:
+                if target in CLIP_TARGETS:
+                    saved = service.video_recipes.save(
+                        name,
+                        target,
+                        values,
+                        settings_version=version,
+                        recipe_id=recipe_id,
+                        provenance=origin,
+                    )
+                else:
+                    profile_part = (
+                        {PROFILE_KEYS[k]: v for k, v in values.items() if k in PROFILE_KEYS}
+                        if target in PROFILE_TARGETS
+                        else {}
+                    )
+                    mapped = {k for k in values if k in PROFILE_KEYS} if profile_part else set()
+                    saved = service.save_custom(
+                        name,
+                        model,
+                        profile_part,
+                        update_ref=ProfileRef(KIND_CUSTOM, recipe_id) if recipe_id else None,
+                        phone_values={k: v for k, v in values.items() if k not in mapped},
+                        provenance=origin,
+                        select=False,
+                    )
+            except ProfileError as error:
+                raise ActionRefused("setting_invalid") from error
+            except ProfileStoreError as error:
+                raise ActionRefused("compile_failed") from error
+            return _result(saved)
+
+        return apply
+
+
+def with_reference(
+    context: ControlContext, recipe: tuple[str, int], compiled: CompiledAction
+) -> CompiledAction:
+    """An action's summary with the recipe it was filled from, resolved again now (design 6).
+
+    The values are the ones the phone sent (from the revision it applied); this says which recipe that was and whether
+    it has changed since, and marks the changed settings it holds ``from_recipe``.
+    """
+
+    recipe_id, revision = recipe
+    try:
+        service = _service(context)
+        latest = find_recipe(service, recipe_id)
+        used = find_recipe(service, recipe_id, revision) if latest is not None else None
+    except Exception as error:  # noqa: BLE001 - provenance only; the action does not depend on it
+        log.debug("A recipe named by a phone request could not be read (%s)", type(error).__name__)
+        return compiled
+    if latest is None:
+        line = "The recipe used is no longer on the PC; the values sent are used."
+    elif used is None:
+        line = f"From recipe “{latest.name}”; the version applied is gone, so the values sent are used."
+    elif latest.revision != revision:
+        line = f"From recipe “{used.name}”, as applied (it has been changed since)."
+    else:
+        line = f"From recipe “{used.name}”."
+    held = _values_of(used) if used is not None else {}
+    changes = tuple(
+        {**change, "note": "from_recipe"}
+        if change.get("key") in held and not change.get("note")
+        else change
+        for change in compiled.changes
+    )
+    lines = (*compiled.lines[:1], line, *compiled.lines[1:])
+    return replace(compiled, lines=lines, changes=changes)
+
+
+HANDLER = RecipeHandler()
+
+__all__ = ["HANDLER", "RecipeHandler", "find_recipe", "recipe_name", "with_reference"]

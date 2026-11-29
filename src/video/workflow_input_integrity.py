@@ -7,7 +7,12 @@ from fractions import Fraction
 from typing import Any
 
 from src.video.motion_source_plan import motion_source_contract
-from src.video.motion_source_preparation import sha256_file, validate_prepared_record
+from src.video.motion_source_preparation import (
+    FUN_CONTROL_RESIZE_POLICY,
+    FUN_CONTROL_WORKFLOW_ID,
+    sha256_file,
+    validate_prepared_record,
+)
 from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 
 
@@ -59,7 +64,17 @@ def verify_exact_motion(
         raise ValueError(
             "Prepared motion source has no verified ordered-frame identity. Prepare it again."
         )
-    if data.get("processing", {}).get("lossless") is not True:
+    # Lossless, or the one intended scaled input: the Fun Control safety resize of a driver over 832 px, whose size
+    # and policy ``validate_prepared_record`` has already matched to the original's geometry (and refuses when the
+    # original does not need it).  Its frames were verified against the planned resized source frames when prepared.
+    processing = data.get("processing") or {}
+    resize = processing.get("resize")
+    safety_resized = (
+        contract.workflow_id == FUN_CONTROL_WORKFLOW_ID
+        and isinstance(resize, Mapping)
+        and resize.get("policy") == FUN_CONTROL_RESIZE_POLICY
+    )
+    if processing.get("lossless") is not True and not safety_resized:
         raise ValueError("Prepared motion source must be verified lossless. Prepare it again.")
     if data["contract"].get("runtime_revision") != contract.runtime_revision:
         raise ValueError("Prepared motion source runtime identity changed. Prepare it again.")

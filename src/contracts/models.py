@@ -19,6 +19,9 @@ class PackJobEntry:
     pack_version: str | None = None
     matrix_slot_values: dict[str, str] = field(default_factory=dict)
     learning_metadata: dict[str, Any] | None = None
+    #: PHONE-CONTROL P3: the row compiled for this run instead of the pack's own (a ``PackRow`` with the owner's
+    #: words); the pack file is never changed.
+    row_override: Any = None
 
 
 @dataclass

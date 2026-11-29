@@ -844,8 +844,12 @@ driving video, which a storyboard take cannot supply", `storyboard_root.py:327-3
   1. joins the segments with hard cuts at one fps and one size (`sequence_assembly.py`);
   2. applies optional colour matching;
   3. optionally runs RIFE over the whole cut.
-- There is one warm-runtime release at the end. Switching engine between segments relaunches ComfyUI, because the
-  warm-hold claim is keyed on the workflow (`comfy_workflow_backend.py:642-650`). Resume and the ledger work as today.
+- There is one warm-runtime release at the end. Segments hold the runtime without the warm-hold slot, so a segment
+  whose launch the held ComfyUI cannot serve (another attention profile, such as CK Animate-2 1.3.0 next to TI2V-5B, or
+  a missing required flag) releases it and relaunches with its own flags
+  (`ComfyWorkflowVideoBackend._release_sequence_runtime_for_launch`, recorded as `runtime_profile_switch`). The
+  2026-11-29 Stage A run failed at the second segment before this fix. Same-launch segments stay warm. Resume and the
+  ledger work as today.
 
 **The seam depends on the order.**
 
@@ -915,6 +919,22 @@ plan above, for VUX-9b, 9c and 9f:
   one NJR; the pairings are TI2V-5B 1.3.0 with Animate-2 1.3.0 at 480x832, both orders, `fit_driver`. The Animate-2
   prompt-mode arm of the outline cannot run (retired; admission refuses it). Each Animate-2 segment carries a decoded
   carry basis.
+
+**VUX-9c built (2026-11-29): the frame-rate join and the seam blend**, CPU only (no RIFE or GPU run). Where it settles the plan
+above, for 9e and 9f:
+
+- A segment at another rate records its own `fps`; the plan declares `assembly.fps_conversion: "rife_x4_nearest"`, and the intent's
+  `fps` is the clip's rate (the first workflow's when absent). Each key, and `seam_blend_frames`, is absent when unused, so older plans and
+  digests are byte-identical. Storyboard takes and unassembled plans are never joined or blended.
+- An output frame that falls on a native frame is a byte copy of it, not RIFE's output, so the hand-off frame is exact whatever RIFE
+  returns at a zero timestep. The output frame nearest in time otherwise takes RIFE output `j` at `j / 64` s, which assumes RIFE's
+  `-n` output `i` sits at source time `i / 4` (what `interpolate_cut_frames` already assumes). Stage B should check one seam by eye.
+- RIFE missing or failing falls back to the nearest native frames with a judder warning in the ledger's assembly entry, so a finished job
+  never fails at the join. The RIFE executable and models are the job's cut-smoothing ones, else the default search.
+- The seam blend dissolves the receiving shot's first N kept frames from the hand-off frame (frame *i* is (i+1)/(N+1) of the new
+  shot). The facade's `seam_blend_frames` applies it after every seam that is not pinned; the card (9f) chooses N.
+- **Stage B (9e) needs** RIFE found on the PC (the join then records `method: rife_x4_nearest` and the model) and the owner's OK. The
+  A14B 1.0.0 → Animate-2 arm builds through `build_two_shot_njr` like Stage A, with `seam_blend_frames` 0 and, say, 6 to compare.
 
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 

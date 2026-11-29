@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from threading import Event, Lock, Thread
@@ -79,6 +79,8 @@ IDLE_PUBLISH_BATCH = 8
 FRESH_SECONDS = 30.0
 #: How old an output may be and still count as the completed job's.
 FRESH_OUTPUT_S = 15 * 60
+#: VIDEO-INDEX-LIVE: at most this many output paths of finished jobs wait to be handed to the Output index.
+FINISHED_OUTPUTS_LIMIT = 256
 MAX_PAGES_PER_CYCLE = 10
 PAGE_SIZE = 100
 #: The outbox is read to its end, so requests waiting for the image backend (RG-160) never hide what follows them.
@@ -180,6 +182,8 @@ class ReviewGatewaySync:
         self._settings_loaded = False
         self._last_busy_publish = -BUSY_PUBLISH_SECONDS
         self._fresh_until: float | None = None
+        #: Output paths finished jobs named, until the worker hands them to the Output index (under ``_lock``).
+        self._finished_outputs: list[str] = []
         self._backoff = 0.0
         self._follow_until = -1.0
         self._last_full_cycle = -interval
@@ -221,11 +225,29 @@ class ReviewGatewaySync:
     def stopping(self) -> bool:
         return self._stop.is_set()
 
-    def notify_job_completed(self) -> None:
-        """Publish the finished job's outputs at once, even if the next job is already running. Any thread."""
+    def notify_job_completed(self, outputs: Iterable[str] = ()) -> None:
+        """Publish the finished job's outputs at once, even if the next job is already running. Any thread.
 
+        ``outputs`` are the files the job's result names. They are only recorded here; the worker asks the Output
+        index to probe them (VIDEO-INDEX-LIVE), so a movie is indexed although videos otherwise wait for idle.
+        """
+
+        paths = [path for path in outputs if isinstance(path, str) and path]
+        if paths:
+            with self._lock:
+                self._finished_outputs = (self._finished_outputs + paths)[-FINISHED_OUTPUTS_LIMIT:]
         self._fresh_until = self._monotonic() + FRESH_SECONDS
         self._wake.set()
+
+    def _hand_over_outputs(self) -> None:
+        """Worker: pass the finished jobs' output paths to the Output index (which probes them on its own thread)."""
+
+        if self._publisher is None:
+            return
+        with self._lock:
+            paths, self._finished_outputs = self._finished_outputs, []
+        if paths:
+            self._publisher.prioritize(paths)
 
     def fresh_outputs_wanted(self) -> bool:
         until = self._fresh_until
@@ -388,6 +410,7 @@ class ReviewGatewaySync:
             self._refresh_status()
             return self._interval
         client = GatewayClient(self._transport_factory(settings), settings.secret)
+        self._hand_over_outputs()  # first, so the index probes while this cycle talks to the gateway
         now = self._monotonic()
         quick = now < self._follow_until and now - self._last_full_cycle < self._interval
         try:
@@ -680,6 +703,7 @@ class ReviewGatewaySync:
                 return
             if self._publisher is None:
                 return
+            self._hand_over_outputs()
         self._publisher.withdraw_unpublishable(client, self._stop)
         self._publisher.label_published(client, self._stop)
         self._publisher.label_stage_groups(client, self._stop)

@@ -114,17 +114,19 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
-- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
+- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
 - `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
-- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
+- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section
 - `registry.py`: Which module handles each control and extended action (design 5.3)
-- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
+- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
+- `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
+- `sections_recipes.py`: The ``recipes`` catalog section (PHONE-CONTROL P5, design 5.1 and 6): the PC's saved recipes, for the phone
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 
 ## src/assets/
@@ -298,6 +300,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `service.py`: Tk-free session service for generation-settings profiles (PR-IMG-PROFILE-630)
 - `startup.py`: Startup defaults: the operator's saved starting configuration, and how it is restored (PR-IMG-PROFILE-630)
 - `store.py`: Application-owned, versioned store for generation-settings profiles, favorites and startup defaults (PR-IMG-P…
+- `video_recipes.py`: Clip recipes beside the Custom generation profiles (PHONE-CONTROL P5, design section 6)
 
 ## src/gui/
 
@@ -562,6 +565,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_runtime_strip_v2.py`: Tk rendering of the Video Workflow "Runtime readiness" strip (PR-VID-UX-311)
 - `video_workflow_sections_v2.py`: Section builders for the Video Workflow tab's left pane (VID-UX-384)
 - `video_workflow_sequence_panel_v2.py`: Tk rendering of the Video Workflow "Multi-shot sequence" section (PR-VID-SEQ-331A)
+- `video_workflow_source_card_v2.py`: The Source card of the Video Workflow tab (VIDEO-UX, VUX-3)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
 - `video_workflow_task_panel_v2.py`: The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2)
 
@@ -737,6 +741,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_paths.py`: Canonical paths for learning data artifacts
 - `learning_plan.py`: Learning-mode plan data structures
 - `learning_profile_sidecar.py`: Model & LoRA Profile Sidecar support for learning runs
+- `learning_rating.py`: PHONE-CONTROL P6: the RG-170 result adapter ``learning_rating``, a phone test's blind scores as Learning rati…
 - `learning_record.py`: Learning record models and persistence helpers
 - `learning_record_builder.py`: Helper for constructing LearningRecord instances from pipeline runs
 - `learning_runner.py`: Learning runner stub implementation
@@ -758,6 +763,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `ordinary_snapshot.py`: The frozen snapshot of an ordinary (single-variable) Learning experiment
 - `output_scan_models.py`: Scan record models — the canonical normalized representation of one scanned image
 - `output_scanner.py`: OutputScanner — manifest-first artifact scanner
+- `phone_experiment.py`: PHONE-CONTROL P6 (CTL-LEARN): a Learning test from the phone, through Learning's own Preview and admission
 - `preference_evidence.py`: Read-only preference summary from saved Learning ratings
 - `preview_summary.py`: Structured, read-only summary of what a frozen Preview would submit
 - `probe_verdict.py`: Operator verdicts on compatibility probes (MEC-902) and the explicit classification they may lead to

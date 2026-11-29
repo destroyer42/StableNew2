@@ -1,4 +1,5 @@
-"""VUX-9b: the Tk-free two-shot facade -- window requests, one preparation per driven shot, the NJR, refusals."""
+"""VUX-9b/9c: the Tk-free two-shot facade -- window requests, one preparation per driven shot, the NJR, the frame-rate
+join and seam blend it declares, refusals."""
 
 from __future__ import annotations
 
@@ -18,7 +19,7 @@ from src.controller.two_shot_clip import (
     two_shot_sequence_intent,
 )
 from src.controller.video_workflow_controller import VideoWorkflowController
-from src.video.sequence_plan import SequencePlan
+from src.video.sequence_plan import FPS_CONVERSION_RIFE_X4_NEAREST, SequencePlan
 from src.video.two_shot_plan import (
     ORDER_DRIVEN_ONLY,
     ORDER_PROMPT_THEN_DRIVEN,
@@ -30,6 +31,7 @@ from tests.video.test_vux9b_driven_segments import driver_file, prepared_record
 
 ANIMATE = ("wan_animate2_drive_i2v_v1", "1.3.0")
 TI2V = ("wan22_ti2v_5b_i2v_v1", "1.3.0")
+A14B = ("wan22_i2v_a14b_4step_v1", "1.0.0")
 
 
 def _controller(tmp_path: Path) -> VideoWorkflowController:
@@ -132,18 +134,86 @@ def test_each_driven_shot_is_prepared_once_for_its_own_length(tmp_path: Path) ->
         )
 
 
-def test_plans_this_package_cannot_run_are_refused(tmp_path: Path) -> None:
-    controller = _controller(tmp_path)
-    a14b = plan_two_shot(
+def _a14b_plan(controller: VideoWorkflowController) -> Any:
+    return plan_two_shot(
         TwoShotRequest(
             order=ORDER_PROMPT_THEN_DRIVEN,
             driven_engine=_engine(controller, ANIMATE),
-            prompt_engine=_engine(controller, ("wan22_i2v_a14b_4step_v1", "1.0.0")),
+            prompt_engine=_engine(controller, A14B),
             driver_frames=33,
         )
     )
-    with pytest.raises(TwoShotClipError, match="VUX-9c"):
-        check_plan(a14b)
+
+
+def test_a_16_fps_prompt_shot_declares_the_frame_rate_join(tmp_path: Path) -> None:
+    """VUX-9c lifts the 9b refusal: the intent states the clip's rate and the declared conversion."""
+
+    plan = _a14b_plan(_controller(tmp_path))
+    check_plan(plan)  # no longer refused
+    intent = two_shot_sequence_intent(
+        plan, driver_path="C:/d.mp4", prepared={}, prompt="x", seam_blend_frames=6
+    )
+
+    assert intent["fps"] == 24
+    assert intent["assembly"] == {
+        "enabled": True,
+        "clip_name": "two_shot",
+        "fps_conversion": FPS_CONVERSION_RIFE_X4_NEAREST,
+    }
+    # The prompt-then-driven seam is not pinned, so the driven shot dissolves from the hand-off frame.
+    assert [seg.get("seam_blend_frames") for seg in intent["segments"]] == [None, 6]
+    with pytest.raises(TwoShotClipError, match="must be assembled"):
+        two_shot_sequence_intent(
+            plan, driver_path="C:/d.mp4", prepared={}, prompt="x", assemble=False
+        )
+
+
+def test_a_plan_at_one_rate_states_no_rate_and_blends_only_when_asked(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    plan = plan_two_shot(
+        TwoShotRequest(
+            order=ORDER_PROMPT_THEN_DRIVEN,
+            driven_engine=_engine(controller, ANIMATE),
+            prompt_engine=_engine(controller, TI2V),
+            driver_frames=33,
+        )
+    )
+    intent = two_shot_sequence_intent(plan, driver_path="C:/d.mp4", prepared={}, prompt="x")
+
+    assert "fps" not in intent and intent["assembly"] == {"enabled": True, "clip_name": "two_shot"}
+    assert all("seam_blend_frames" not in seg for seg in intent["segments"])
+
+
+def test_the_a14b_then_driven_clip_is_one_njr_with_a_16_fps_first_segment(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
+    plan = _a14b_plan(controller)
+    source = tmp_path / "source.png"
+    Image.new("RGB", (480, 832), (1, 2, 3)).save(source)
+    driver = driver_file(tmp_path / "dance.mp4")
+
+    built = build_two_shot_njr(
+        njr_builder=controller._njr_builder,
+        registry=controller._workflow_registry,
+        plan=plan,
+        source_image_path=str(source),
+        form_data={"prompt": "she dances", "experimental_opt_in": True},
+        driver_path=str(driver),
+        prepared={},
+        prompt_shot_prompt="she stands",
+        seam_blend_frames=4,
+    )
+
+    stage = built.njr.workload.config["video_workflow"]
+    frozen = SequencePlan.from_dict(stage["sequence_metadata"])
+    assert stage["workflow_id"] == A14B[0] and frozen.fps == 24
+    assert [s.fps for s in frozen.segments] == [16, None]
+    assert [s.seam_blend_frames for s in frozen.segments] == [0, 4]
+    assert frozen.assembly.fps_conversion == FPS_CONVERSION_RIFE_X4_NEAREST
+    assert frozen.assembled_frames == plan.total_frames
+
+
+def test_plans_this_package_cannot_run_are_refused(tmp_path: Path) -> None:
+    controller = _controller(tmp_path)
     retired = plan_two_shot(
         TwoShotRequest(
             order=ORDER_PROMPT_THEN_DRIVEN,

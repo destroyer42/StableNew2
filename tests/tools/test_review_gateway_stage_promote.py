@@ -276,6 +276,11 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
     assert "published the video engines" in out
     engines = local.store.catalog_section("engines")
     assert engines is not None and engines["body"]["engines"]
+    # PHONE-CONTROL P5: sample recipes, taken against the section's schema.
+    assert "published sample recipes" in out
+    recipes = local.store.catalog_section("recipes")
+    assert recipes is not None
+    assert {entry["kind"] for entry in recipes["body"]["recipes"]} == {"image", "clip"}
 
 
 def test_pair_prints_a_code_that_pairs_a_phone(local, capsys) -> None:

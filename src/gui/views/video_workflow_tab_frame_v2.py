@@ -2,6 +2,10 @@
 
 VUX-2: the Make bar at the top, the cards ``make_modes.cards_for`` lists for the mode, and one Queue on the Run
 summary bar that routes by mode to the submission each old Queue button called.
+
+VUX-3: one Source card owns the picture.  Every way in writes it through :meth:`_write_source` (which also drops a
+stale clip bundle), and its badge says what that Queue will send.  Preview plan previews the job in its own session
+and never turns the image list on; the end image is set aside while another mode is shown.
 """
 
 from __future__ import annotations
@@ -10,7 +14,7 @@ import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
 from src.app.motion_prompts import source_for as motion_prompt_source_for
@@ -111,6 +115,19 @@ from src.gui.views.video_workflow_sections_v2 import (
     build_settings_section,
 )
 from src.gui.views.video_workflow_sequence_panel_v2 import WorkflowSequencePanel
+from src.gui.views.video_workflow_source_card_v2 import (
+    HIDE_CROP_LABEL,
+    LEAVE_CONTINUE_QUESTION,
+    LEAVE_CONTINUE_TITLE,
+    SEVERAL_IMAGES_TASKS,
+    SHOW_CROP_LABEL,
+    SourceThumbnail,
+    photo_from_png,
+    picture_size,
+    run_size_line,
+    source_badge,
+    source_detail_line,
+)
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
     PinTracker,
@@ -118,7 +135,6 @@ from src.gui.views.video_workflow_task_panel_v2 import (
     WorkflowTaskSelector,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
-from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.pipeline.policy_warnings import PolicyWarning
 from src.state.output_routing import (
@@ -282,6 +298,27 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     use_latest_output_button: ttk.Button
     use_latest_output_tooltip: Any
     source_hint_label: ttk.Label
+    # Widgets built by ``video_workflow_source_card_v2`` (VUX-3), declared for the same reason.
+    source_badge_label: ttk.Label
+    source_one_frame: ttk.Frame
+    source_size_label: ttk.Label
+    show_crop_button: ttk.Button
+    source_crop_warning_label: ttk.Label
+    change_source_button: ttk.Button
+    source_history_button: ttk.Button
+    source_crop_frame: ttk.Frame
+    source_crop_image: ttk.Label
+    source_crop_caption_var: tk.StringVar
+    _source_crop_photo: tk.PhotoImage | None
+    source_mode_switch: ttk.Frame
+    one_image_radio: ttk.Radiobutton
+    several_images_radio: ttk.Radiobutton
+    end_preview: SourceThumbnail
+    end_image_entry: ttk.Entry
+    change_end_button: ttk.Button
+    swap_images_button: ttk.Button
+    end_detail_var: tk.StringVar
+    plan_preview_panel: WorkflowBatchPanel
     prompt_label: ttk.Label
     prompt_text: tk.Text
     follow_clip_tools: ttk.Frame
@@ -294,7 +331,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     sequence_panel: WorkflowSequencePanel
     _media_pane: VideoWorkflowMediaPane
     show_media_check: ttk.Checkbutton
-    source_preview: MediaInspector
+    source_preview: SourceThumbnail
     motion_readiness_panel: WorkflowMotionReadinessPanel
     recent_outputs_panel: WorkflowRecentOutputsPanel
     compare_section: VideoWorkflowEvaluateView
@@ -324,6 +361,18 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._library_bound_path = ""
         self._last_folder = ""
         self._source_bundle: dict[str, Any] | None = None
+        # VUX-3: where the Source card's picture came from (shown, never submitted) and the path that was written with
+        # it; a different value in the field is the operator's own (typed), so a stale clip bundle is dropped.
+        self._source_origin = ""
+        self._origin_path = ""
+        # The end picture set aside while another mode is shown; it comes back with Start & end image until a queue.
+        self._end_aside = ""
+        self._show_crop = False
+        self._readiness_view: Any = None
+        self._shown_media: dict[str, str] = {}
+        self._card_memo: dict[str, Any] = {}
+        # Asked before Change… or Latest output leaves Continue a clip; tests inject their answer (no dialog).
+        self._confirm: Callable[[str, str], bool] | None = None
         self._setting_tooltips: dict[str, Any] = {}
         self._pending_visibility_refresh = False
         # PR-VID-UX-360: what the operator is making (a GUI intent only, never submitted), the fields
@@ -424,6 +473,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # when there is neither. With images listed it says why the one Queue waits for Preview plan (VUX-2).
         self.queue_block_reason_var = tk.StringVar(value="")
         self.source_summary_var = tk.StringVar(value="Source: none selected")
+        # VUX-3: the Source card's badge (what Queue will send) and its lines; the switch is D2's Several images.
+        self.source_badge_var = tk.StringVar(master=self, value="")
+        self.source_detail_var = tk.StringVar(master=self, value="")
+        self.source_size_var = tk.StringVar(master=self, value="")
+        self.source_crop_warning_var = tk.StringVar(master=self, value="")
+        self.several_images_var = tk.BooleanVar(master=self, value=False)
         self.effective_settings_var = tk.StringVar(value="Effective settings: defaults loaded")
         self._submitted_effective_settings: dict[str, Any] = {}
         self._defaults = dict(defaults)
@@ -437,6 +492,20 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         # Transient multi-source batch state (PR-VID-BATCH-200); never saved with the form.
         self._batch_session = VideoBatchSession(
+            build_preview=lambda **kw: self._experiment_controller().preview_batch(**kw),
+            submit_plan=lambda plan, **kw: self._experiment_controller().submit_batch(plan, **kw),
+            select_sources=lambda paths, lineage=None, review_origin=False: (
+                self._experiment_controller().select_batch_sources(
+                    paths, lineage, review_origin=review_origin
+                )
+            ),
+            scan_folder=lambda folder, recursive=True: (
+                self._experiment_controller().scan_batch_folder(folder, recursive=recursive)
+            ),
+        )
+
+        # VUX-3: Preview plan of one picture has its own session, so previewing never turns the image list on.
+        self._plan_preview_session = VideoBatchSession(
             build_preview=lambda **kw: self._experiment_controller().preview_batch(**kw),
             submit_plan=lambda plan, **kw: self._experiment_controller().submit_batch(plan, **kw),
             select_sources=lambda paths, lineage=None, review_origin=False: (
@@ -633,7 +702,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self,
             status_var=self.status_var,
             block_var=self.queue_block_reason_var,
-            source_var=self.source_summary_var,
+            source_var=self.source_badge_var,  # VUX-3: the Source card's badge stays in view beside Queue
             on_queue=self._on_queue,
             on_preview=self._on_preview_plan,
             on_runtime_chip=self._on_runtime_chip,
@@ -721,6 +790,20 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         self.runtime_readiness_strip.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
         self.runtime_readiness_strip.grid_remove()
+        # VUX-3: Preview plan of the one picture shows here, from its own session (the list is never turned on).
+        self.plan_preview_panel = WorkflowBatchPanel(
+            body,
+            details_parent=body,
+            session=self._plan_preview_session,
+            read_form=self._read_plan_form,
+            action_parent=self._action_bar,
+            show_actions=False,
+            on_status=self.status_var.set,
+            plan_only=True,
+        )
+        self.plan_preview_panel.place_details(
+            row=2, column=0, columnspan=4, sticky="ew", pady=(0, 6)
+        )
         self.bind("<Map>", self._on_tab_shown, add="+")
         build_keyframes_section(self, body)  # D7: built for its code and tests, never shown
         build_details_section(self, body)
@@ -961,13 +1044,16 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
         session = getattr(self, "_batch_session", None)
         panel = getattr(self, "batch_panel", None)
-        if session is None or not session.active:
-            return True
-        if session.busy:
+        if session is not None and session.busy:
             self.status_var.set(
                 "A batch step is still running; wait for it to finish before choosing a single image."
             )
             return False
+        # VUX-3: a single picture puts the switch back on One image.
+        self.several_images_var.set(False)
+        if session is None or not session.active:
+            self._sync_batch_strip()
+            return True
         session.clear()
         if panel is not None:
             panel.refresh()
@@ -985,12 +1071,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         *,
         status_message: str | None = None,
         lineage: dict[str, str] | None = None,
+        origin: str = "handed over",
     ) -> None:
         if not self._leave_batch_mode():
             return
         self._leave_batch_task()
-        self.source_image_var.set(str(image_path))
-        self._source_bundle = None
+        self._write_source(str(image_path), origin=origin)
         # Trusted parent ids from the entry point (History job, Review metadata); valid only for this exact path.
         self._source_lineage = {key: str(value) for key, value in (lineage or {}).items() if value}
         self._source_lineage_path = str(image_path) if self._source_lineage else ""
@@ -1017,13 +1103,255 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             if not self._leave_batch_mode():
                 return
             self._leave_batch_task()
-            self._source_bundle = dict(bundle)
-            self.source_image_var.set(str(best_path))
+            self._write_source(str(best_path), origin="from a clip", bundle=bundle)
             self.status_var.set(
                 status_message
                 or f"Loaded from video output: {best_path.rsplit('/', 1)[-1].rsplit(chr(92), 1)[-1]}"
             )
             self._refresh_workspace_summary()
+
+    # ------------------------------------------------------------------ the Source card (VUX-3)
+
+    def _write_source(
+        self, path: str, *, origin: str, bundle: Mapping[str, Any] | None = None
+    ) -> None:
+        """The one writer of the Source card's picture: every way in comes through here (4.4)."""
+
+        if str(path).strip() != self.source_image_var.get().strip():
+            panel = getattr(self, "plan_preview_panel", None)
+            if panel is not None:
+                panel.dismiss()  # a plan previewed for another picture no longer describes the form
+        # Before the write, so the field's new value is known as this one's.
+        self._origin_path = str(path).strip()
+        self._source_origin = origin if self._origin_path else ""
+        self._source_bundle = dict(bundle) if bundle else None
+        self.source_image_var.set(str(path))
+        self._refresh_source_card()
+
+    def note_source_origin(self, origin: str) -> None:
+        """A hand-over names where the picture came from ("from Review"); shown in the card, never submitted."""
+
+        if origin and self.source_image_var.get().strip():
+            self._source_origin = origin
+            self._refresh_source_card()
+
+    def _adopt_source_write(self) -> None:
+        """A value in the field that no way in wrote is the operator's own: typed, with no clip bundle behind it."""
+
+        path = self.source_image_var.get().strip()
+        if path == self._origin_path:
+            return
+        self._origin_path = path
+        self._source_origin = "typed" if path else ""
+        # The stale-bundle fix: a bundle describes only the picture it came with.
+        self._source_bundle = None
+        panel = getattr(self, "plan_preview_panel", None)
+        if panel is not None:
+            panel.dismiss()  # a plan previewed for another picture no longer describes the form
+
+    def _ask(self, title: str, question: str) -> bool:
+        if self._confirm is not None:
+            return bool(self._confirm(title, question))
+        return bool(messagebox.askyesno(title, question, parent=self))
+
+    def _may_leave_continue(self) -> bool:
+        """Choosing a new picture in Continue a clip asks first (4.4): it no longer switches silently."""
+
+        return self._task != TASK_CONTINUE or self._ask(
+            LEAVE_CONTINUE_TITLE, LEAVE_CONTINUE_QUESTION
+        )
+
+    def _several_images(self) -> bool:
+        session = getattr(self, "_batch_session", None)
+        active = bool(session is not None and session.active)
+        return active or (
+            bool(self.several_images_var.get()) and self._task in SEVERAL_IMAGES_TASKS
+        )
+
+    def _on_source_mode_chosen(self) -> None:
+        """The One image | Several images switch (D2)."""
+
+        if self.several_images_var.get():
+            if self._task not in SEVERAL_IMAGES_TASKS:
+                self.several_images_var.set(False)
+                return
+            panel = getattr(self, "plan_preview_panel", None)
+            if panel is not None:
+                panel.dismiss()
+        else:
+            session = self._batch_session
+            if session.active:
+                count = session.count
+                if session.busy:
+                    self.several_images_var.set(True)
+                    self.status_var.set(
+                        "A step of the image list is still running; wait for it before going back to one image."
+                    )
+                    return
+                if not self._ask(
+                    "Back to one image?",
+                    f"The {count} listed image(s) are taken off the list. The pictures themselves are not touched.",
+                ):
+                    self.several_images_var.set(True)
+                    return
+                session.clear()
+                self.batch_panel.refresh()
+        self._sync_batch_strip()
+        self._refresh_queue_gate()
+        self._refresh_workspace_summary()
+
+    def _thumbnail_allowed(self, path: str) -> bool:
+        return bool(self.show_media_var.get()) and media_allowed(self._content_mode(), path)
+
+    def _picture(self, key: str, path: str) -> tuple[bool, tuple[int, int] | None]:
+        """Whether ``path`` exists and its size, read once per value (the card refreshes often)."""
+
+        memo = self._card_memo.get(key)
+        if memo is not None and memo[0] == path:
+            return memo[1], memo[2]
+        found = bool(path) and Path(path).is_file()
+        size = picture_size(path) if found else None
+        self._card_memo[key] = (path, found, size)
+        return found, size
+
+    def _show_picture(self, key: str, thumbnail: SourceThumbnail, path: str) -> None:
+        if self._shown_media.get(key) != path:
+            self._shown_media[key] = path
+            thumbnail.set_path(path)
+
+    def _refresh_source_card(self) -> None:
+        """Badge, picture, size line, crop warning and the end picture, from what the one Queue would send."""
+
+        if not hasattr(self, "source_badge_label") or not hasattr(self, "continue_panel"):
+            return  # the card is still being built
+        self._adopt_source_write()
+        path = self.source_image_var.get().strip()
+        end = self.end_anchor_var.get().strip() if self._task == TASK_BETWEEN else ""
+        found, size = self._picture("source", path)
+        end_found, end_size = self._picture("end", end)
+        route = self._queue_route()
+        host = getattr(self, "_continue_host", None)
+        opening = getattr(host, "opening", None)
+        clip = getattr(opening, "clip", None)
+        badge = source_badge(
+            route,
+            task_id=self._task,
+            source_path=path,
+            source_found=found,
+            image_count=self._batch_session.count,
+            end_path=end,
+            end_found=end_found,
+            clip_open=opening is not None,
+            clip_takes_storyboard=bool(getattr(clip, "takes_storyboard", True)),
+            continue_frame=self.continue_panel.chosen_index(),
+        )
+        self.source_badge_var.set(badge.line)
+        several = route == ROUTE_BATCH
+        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        policy = (meta.get("motion_readiness") or {}).get("source_preparation")
+        self.source_detail_var.set(source_detail_line(path, size, self._source_origin))
+        self.source_size_var.set(run_size_line(policy, size))
+        warning = self._card_crop_warning(meta, path, end)
+        self.source_crop_warning_var.set(warning)
+        if warning and not several:
+            self.source_crop_warning_label.grid()
+        else:
+            self.source_crop_warning_label.grid_remove()
+        if several:
+            self.source_one_frame.grid_remove()
+        else:
+            self.source_one_frame.grid()
+        self._show_picture("source", self.source_preview, path if found else "")
+        self._show_picture("end", self.end_preview, end if end_found else "")
+        self.end_detail_var.set(source_detail_line(end, end_size, "end picture") if end else "")
+        if found:
+            self.show_crop_button.grid()
+        else:
+            self.show_crop_button.grid_remove()
+        self._render_crop()
+
+    def _card_crop_warning(self, meta: Mapping[str, Any], path: str, end: str) -> str:
+        """VID-FRAME: the crop warning for this picture (and the end picture), shown in the card (4.4)."""
+
+        key = (path, end, meta.get("workflow_id"), meta.get("workflow_version"))
+        memo = self._card_memo.get("crop")
+        if memo is not None and memo[0] == key:
+            return str(memo[1])
+        policy = (meta.get("motion_readiness") or {}).get("source_preparation")
+        subject = f"{meta.get('workflow_id')}@{meta.get('workflow_version')}"
+        titles = []
+        crop = source_crop_warning_for_path(policy, subject, path) if path else None
+        if crop is not None:
+            titles.append(crop.title)
+        if end and path:
+            end_crop = end_frame_crop_warning_for_paths(policy, subject, path, end)
+            if end_crop is not None:
+                titles.append(end_crop.title)
+        text = (
+            f"⚠ {' '.join(titles)} Queue runs it with the crop; Show crop shows it."
+            if titles
+            else ""
+        )
+        self._card_memo["crop"] = (key, text)
+        return text
+
+    def _toggle_show_crop(self) -> None:
+        """Show crop: the prepared (cover-cropped) copy the builder freezes, as the readiness details computed it."""
+
+        self._show_crop = not self._show_crop
+        panel = getattr(self, "motion_readiness_panel", None)
+        if self._show_crop and panel is not None:
+            panel.request_refresh()  # debounced; the session reuses a preview it already made
+        self._render_crop()
+
+    def _render_crop(self) -> None:
+        frame = getattr(self, "source_crop_frame", None)
+        if frame is None:
+            return
+        shown = self._show_crop and self._queue_route() != ROUTE_BATCH
+        self.show_crop_button.configure(text=HIDE_CROP_LABEL if shown else SHOW_CROP_LABEL)
+        if not shown:
+            frame.grid_remove()
+            return
+        frame.grid()
+        view = self._readiness_view
+        state = getattr(view, "source_state", "idle")
+        photo = None
+        if state == "ready":
+            lines = [line for line in getattr(view, "source_lines", ()) if line]
+            caption = " ".join(lines[1:2]) or "The prepared copy the engine is given."
+            if self._readiness_media_allowed():
+                photo = photo_from_png(getattr(view, "source_png", None))
+            else:
+                caption += " (Show media is off or the content setting hides it.)"
+        elif state == "loading":
+            caption = "Preparing the crop preview…"
+        elif state == "error":
+            caption = f"Crop preview unavailable: {getattr(view, 'source_message', '')}"
+        else:
+            caption = "This engine is given the picture as it is: there is no prepared copy."
+        # A PhotoImage with no Python reference is garbage collected.
+        self._source_crop_photo = photo
+        self.source_crop_image.configure(image=photo or "")
+        self.source_crop_caption_var.set(caption)
+
+    def _on_source_from_history(self) -> None:
+        from src.gui.controllers.video_workspace_handoff import show_queue_view
+
+        if show_queue_view(getattr(self.app_controller, "main_window", None)):
+            self.status_var.set(
+                "In Job History, choose a finished job and Make Video: its picture comes back to this card."
+            )
+        else:
+            self.status_var.set("Job History is not available from here; open the Pipeline tab.")
+
+    def _swap_start_and_end(self) -> None:
+        start, end = self.source_image_var.get().strip(), self.end_anchor_var.get().strip()
+        if not start and not end:
+            return
+        self.end_anchor_var.set(start)
+        self._write_source(end, origin="swapped with the end picture")
+        self._refresh_workspace_summary()
 
     def get_video_workflow_state(self, *, for_submission: bool = False) -> dict[str, Any]:
         workflow_meta = self._workflow_map.get(self.workflow_var.get(), {})
@@ -1152,7 +1480,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._restore_task_and_engine(state)
         self._invalidate_experiment_preview()
         self._refresh_queue_gate()
-        self.source_image_var.set(str(state.get("source_image_path") or ""))
+        self._write_source(str(state.get("source_image_path") or ""), origin="saved form")
+        self._end_aside = ""
         self.end_anchor_var.set(str(state.get("end_anchor_path") or ""))
         mid_anchors = state.get("mid_anchor_paths") or []
         if isinstance(mid_anchors, str):
@@ -1200,6 +1529,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         """A Storyboard restores the form from any task (Job History opens one), so its task comes too."""
 
         self.restore_video_workflow_state({**state, "task": TASK_SEQUENCE})
+        self.note_source_origin("from the Storyboard")
 
     def _restore_task_and_engine(self, state: Mapping[str, Any]) -> None:
         """Select the saved engine and its task.  A snapshot without a task keeps the current task when
@@ -1317,10 +1647,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     # ------------------------------------------------------------------ one Queue (VUX-2, 4.9)
 
     def _queue_route(self) -> str:
-        session = getattr(self, "_batch_session", None)
-        return queue_route(self._task, several_images=bool(session is not None and session.active))
+        return queue_route(self._task, several_images=self._several_images())
 
     def _batch_queue_reason(self) -> str:
+        if self._batch_session.count == 0:
+            return "Add images to the list first (Add images… or Folder…)."
         if self._batch_session.busy:
             return "A step of the image list is still running."
         if not self._batch_session.preview_valid:
@@ -1452,6 +1783,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         strip = getattr(self, "runtime_readiness_strip", None)
         bar.set_runtime_chip(runtime_chip_text(strip.last_view if strip is not None else None))
         self._refresh_run_summary()
+        self._refresh_source_card()
 
     def _apply_frame_count_choices(self, workflow_meta: dict[str, Any], enabled: bool) -> None:
         """Offer exactly the legal lengths the selected workflow declares (default selected)."""
@@ -1673,7 +2005,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
         if task_id not in {task.task_id for task in TASKS}:
             return False
-        if self._task == TASK_BATCH and task_id != TASK_BATCH and not self._leave_batch_mode():
+        leaves_list = (self._task == TASK_BATCH and task_id != TASK_BATCH) or (
+            self._batch_session.active and task_id not in SEVERAL_IMAGES_TASKS
+        )
+        if leaves_list and not self._leave_batch_mode():
             self.task_selector.set_task(self._task)
             return False
         current = self.workflow_var.get().strip()
@@ -1761,6 +2096,15 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.keyframes_section.grid_remove()
         else:
             self.end_image_frame.grid_remove()
+        self._set_end_image_aside(previous, task_id)
+        if task_id == TASK_BATCH:
+            # The saved "Many images" task is Prompt-only with Several images.
+            self.several_images_var.set(True)
+        elif task_id not in SEVERAL_IMAGES_TASKS and not self._batch_session.active:
+            self.several_images_var.set(False)
+        plan = getattr(self, "plan_preview_panel", None)
+        if plan is not None and previous != task_id:
+            plan.dismiss()
         self._sync_length_row()
         self._sync_duration()
         self._sync_batch_strip()
@@ -1771,14 +2115,35 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if readiness is not None:
             readiness.render()
 
+    def _set_end_image_aside(self, previous: str, task_id: str) -> None:
+        """VUX-3: the end image never travels to another mode; it comes back with Start & end image until a queue."""
+
+        if previous == TASK_BETWEEN and task_id != TASK_BETWEEN:
+            self._end_aside = self.end_anchor_var.get().strip()
+            if self._end_aside:
+                with self._pins.applying():
+                    self.end_anchor_var.set("")
+        elif task_id == TASK_BETWEEN and previous != TASK_BETWEEN:
+            if self._end_aside and not self.end_anchor_var.get().strip():
+                with self._pins.applying():
+                    self.end_anchor_var.set(self._end_aside)
+            self._end_aside = ""
+
     def _sync_batch_strip(self) -> None:
-        """The image list shows where Several images applies (D2: Prompt-only and Follow a driving video, where many
-        images can share one clip; the saved batch task is Prompt-only) and whenever a list is in force."""
+        """The One image | Several images switch shows where Several images applies (D2: Prompt-only and Follow a
+        driving video, where many images can share one clip; the saved batch task is Prompt-only) and whenever a list
+        is in force; the list shows while the switch is on Several images."""
 
         panel = getattr(self, "batch_panel", None)
-        if panel is None:
+        switch = getattr(self, "source_mode_switch", None)
+        if panel is None or switch is None:
             return
-        if self._task in (TASK_ANIMATE, TASK_BATCH, TASK_FOLLOW_CLIP) or self._batch_session.active:
+        offered = self._task in SEVERAL_IMAGES_TASKS or self._batch_session.active
+        if offered:
+            switch.grid()
+        else:
+            switch.grid_remove()
+        if offered and self._several_images():
             panel.grid()
         else:
             panel.grid_remove()
@@ -2255,7 +2620,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.continue_host.open(job_id)
 
     def _on_continue_frame(self, path: str) -> None:
-        self.source_image_var.set(path)
+        self._write_source(path, origin="the clip's chosen frame")
         self._refresh_workspace_summary()
 
     def _continue_as_prompt_only(self) -> None:
@@ -2264,6 +2629,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.set_source_image_path(
                 frame,
                 status_message="The clip's last frame starts a new clip, outside any Storyboard.",
+                origin="the clip's frame",
             )
 
     def _continue_to_picture(self) -> None:
@@ -2272,10 +2638,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.set_source_image_path(
                 frame,
                 status_message="Choose the end image. This clip is made on its own, outside any Storyboard.",
+                origin="the clip's frame",
             )
 
     def _on_continue_queued(self, result: Any) -> None:
         message = f"Queued continuation job {', '.join(result.job_ids)} in Storyboard '{result.tree.title}'"
+        self._end_aside = ""
         self.status_var.set(message)
         self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
 
@@ -2310,6 +2678,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.select_view(VIEW_CREATE)
         self.submission_notice.clear()
         self.restore_video_workflow_state(dict(opening.form))
+        self.note_source_origin(f"re-run of job {opening.snapshot.job_id[:8]}")
         self._rerun = opening
         message = (
             f"Re-run with tweaks of job {opening.snapshot.job_id}: change what you like, then Queue "
@@ -2428,15 +2797,26 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         pane = getattr(self, "_media_pane", None)
         if pane is not None:
             pane.apply_show_media()
+        for name in ("source_preview", "end_preview"):
+            thumbnail = getattr(self, name, None)
+            if thumbnail is not None:
+                thumbnail.refresh()
+        panel = getattr(self, "batch_panel", None)
+        if panel is not None:
+            panel.refresh_thumbnails()
+        self._render_crop()
 
     def _sync_source_preview(self) -> None:
-        pane = getattr(self, "_media_pane", None)
-        if pane is not None:
-            pane.sync_source(self.source_image_var.get().strip())
+        """VUX-3: the source picture is the Source card's (the right pane no longer previews it)."""
+
+        self._refresh_source_card()
 
     def _on_readiness_rendered(self, view: Any) -> None:
-        """Decide whether the readiness details earn a place on screen, and say the gist in the header chip."""
+        """Decide whether the readiness details earn a place on screen, and say the gist in the header chip.  The
+        prepared copy it computed is what the Source card's Show crop shows (VUX-3)."""
 
+        self._readiness_view = view
+        self._render_crop()
         panel = getattr(
             self, "motion_readiness_panel", None
         )  # absent while the panel is being built
@@ -2865,29 +3245,38 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         panel = getattr(self, "experiment_panel", None)
         if panel is not None:
             panel.invalidate_if_changed()
-        batch_panel = getattr(self, "batch_panel", None)
-        if batch_panel is not None:
-            batch_panel.invalidate_if_changed()
+        for name in ("batch_panel", "plan_preview_panel"):
+            batch_panel = getattr(self, name, None)
+            if batch_panel is not None:
+                batch_panel.invalidate_if_changed()
 
     def _read_batch_form(self) -> dict[str, Any]:
         # The batch owns its sources; the single-image field is not part of the batch inputs.
         form = self.get_video_workflow_state(for_submission=True)
         form.pop("source_image_path", None)
-        if getattr(self, "_single_frozen_plan", False):
-            form["_preview_reference_path"] = self.source_image_var.get().strip()
+        return form
+
+    def _read_plan_form(self) -> dict[str, Any]:
+        # Preview plan of the one picture: the same inputs, with the picture as the reference the plan is for.
+        form = self._read_batch_form()
+        form["_preview_reference_path"] = self.source_image_var.get().strip()
         return form
 
     def _preview_frozen_plan(self) -> None:
-        """Use the existing one-source batch compiler/worker and its edit-invalidated preview."""
+        """Preview plan: freeze the one picture through the existing one-source batch compiler and worker, in the
+        plan preview's own session (VUX-3: it never enters batch mode, so Queue still queues this one job)."""
         source = self.source_image_var.get().strip()
         if not source:
-            self.status_var.set("Choose a reference image before Preview Frozen Plan.")
+            self.status_var.set("Choose a picture in the Source card before Preview plan.")
             return
-        self._single_frozen_plan = True
-        self.batch_panel.preview_single_source(source)
+        self.plan_preview_panel.preview_single_source(source)
+        self._body_scroll.reveal(self.plan_preview_panel.details)
 
     def _on_batch_mode_change(self, active: bool) -> None:
         # One authoritative source mode at a time: while images are listed, the one Queue queues the list.
+        if hasattr(self, "source_mode_switch"):
+            # The switch follows the list: images listed is Several images, and Clear goes back to One image.
+            self.several_images_var.set(active)
         if not active and self._task == TASK_BATCH and hasattr(self, "motion_intent_panel"):
             self._adopt_task(TASK_ANIMATE)  # D2: an emptied list leaves plain Prompt-only motion
         self._sync_batch_strip()
@@ -2908,6 +3297,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             sync()
         if not job_ids:
             return  # a refusal: the session message (already shown) is the status
+        self._end_aside = ""
         result = self._batch_session.last_result
         batch_id = getattr(result, "batch_id", "")
         message = f"Queued {len(job_ids)} video jobs as batch {batch_id}"
@@ -2934,6 +3324,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
         if callable(sync):
             sync()
+        self._end_aside = ""
         message = f"Queued multi-shot sequence job {job_id}"
         self.status_var.set(message)
         self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
@@ -2966,6 +3357,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         readiness = getattr(self, "motion_readiness_panel", None)
         if readiness is not None:
             readiness.render()  # an application "hidden" mode wins over the Show media checkbox
+        batch = getattr(self, "batch_panel", None)
+        if batch is not None:
+            batch.refresh_thumbnails()  # the list's thumbnails follow the same rule
+        for name in ("source_preview", "end_preview"):
+            thumbnail = getattr(self, name, None)
+            if thumbnail is not None:
+                thumbnail.refresh()
 
     def _on_content_visibility_mode_changed(self) -> None:
         if not bool(self.winfo_ismapped()):
@@ -2986,10 +3384,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         if path:
             self._last_folder = str(Path(path).parent)
-            if not self._leave_batch_mode():
+            if not self._may_leave_continue() or not self._leave_batch_mode():
                 return
             self._leave_batch_task()
-            self.source_image_var.set(path)
+            self._write_source(path, origin="chosen file")
 
     def _on_browse_pose_video(self) -> None:
         path = filedialog.askopenfilename(
@@ -3046,11 +3444,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         getter = getattr(controller, "get_latest_output_image_path", None)
         latest = getter() if callable(getter) else None
         if latest:
-            if not self._leave_batch_mode():
+            if not self._may_leave_continue() or not self._leave_batch_mode():
                 return
             self._leave_batch_task()
-            self._source_bundle = None
-            self.source_image_var.set(str(latest))
+            self._write_source(str(latest), origin="latest output")
             self.status_var.set(f"Loaded latest output: {Path(str(latest)).name}")
             self._refresh_workspace_summary()
         else:
@@ -3110,7 +3507,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         source_image_path = self.source_image_var.get().strip()
         if not source_image_path:
             self._fail(
-                "Choose a source image first: Browse..., Use Latest Output, or Make Video from "
+                "Choose a source image first: Change… or Latest output in the Source card, or Make Video from "
                 "Review, History or the Pipeline preview."
             )
             return
@@ -3135,6 +3532,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         submitted_seed = self._submitted_effective_settings.get("seed")
         status_suffix = f" (seed {submitted_seed})" if submitted_seed is not None else ""
         message = f"Queued video workflow job {job_id}{status_suffix}"
+        self._end_aside = ""
         self.status_var.set(message)
         self._refresh_workspace_summary()
         self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)

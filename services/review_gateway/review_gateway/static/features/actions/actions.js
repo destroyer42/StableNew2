@@ -216,6 +216,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
         ...(choices ? { choice: choices.selected } : {}),
         settings,
         assist: adjust.assist() || undefined, // PHONE-CONTROL P7: filled from an AI suggestion (left out if not)
+        recipe: adjust.recipe() || undefined, // PHONE-CONTROL P5: the recipe the form was filled from
       });
     },
   });

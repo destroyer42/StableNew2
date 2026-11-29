@@ -378,3 +378,51 @@ def test_an_unverified_ck_startup_cannot_dispatch_the_speed_revision(
     with pytest.raises(ComfyStartupError, match="startup did not verify"):
         backend.execute(None, _request(tmp_path, WAN_ANIMATE2_SPEED_VERSION, "job-bad"))
     assert client.queued == []
+
+
+# ------------------------------------------------------------- sequence segments switching attention profile
+
+
+def _segment(tmp_path: Path, version: str, job: str) -> VideoExecutionRequest:
+    request = _request(tmp_path, version, job)
+    request.hold_runtime = True  # what the sequence executor dispatches every segment with
+    return request
+
+
+@pytest.mark.parametrize("first, second", [("1.3.0", "1.2.0"), ("1.2.0", "1.3.0")])
+def test_a_sequence_segment_needing_another_attention_profile_relaunches_the_held_runtime(
+    stack, tmp_path, first, second
+) -> None:
+    """VUX-9e Stage A: a CK segment followed by a non-CK one (and the reverse) failed at segment 1 because the
+    sequence's held ComfyUI was never relaunched for the other launch profile."""
+
+    backend, client, _manager, children = stack
+
+    results = [
+        backend.execute(None, _segment(tmp_path, version, f"seg-{index}"))
+        for index, version in enumerate((first, second))
+    ]
+
+    assert len(children) == 2 and len(client.queued) == 2
+    assert children[0].stopped and not children[1].stopped
+    assert (CK_ATTENTION_FLAG in children[0].command) is (first == "1.3.0")
+    assert (CK_ATTENTION_FLAG in children[1].command) is (second == "1.3.0")
+    switch = results[1].backend_metadata["runtime_profile_switch"]
+    assert switch["released"] is True
+    assert switch["from_profile"] == ("ck" if first == "1.3.0" else None)
+    assert switch["to_profile"] == ("ck" if second == "1.3.0" else None)
+    assert "runtime_profile_switch" not in results[0].backend_metadata
+    # the sequence's one end-of-job release stops the relaunched runtime
+    backend.release_for_sequence([(WAN_ANIMATE2_DRIVE_ID, first), (WAN_ANIMATE2_DRIVE_ID, second)])
+    assert children[1].stopped
+
+
+@pytest.mark.parametrize("version", ["1.3.0", "1.2.0"])
+def test_a_same_profile_sequence_keeps_reusing_the_warm_runtime(stack, tmp_path, version) -> None:
+    backend, client, _manager, children = stack
+
+    for index in range(3):
+        result = backend.execute(None, _segment(tmp_path, version, f"seg-{index}"))
+        assert "runtime_profile_switch" not in result.backend_metadata
+    assert len(children) == 1 and not children[0].stopped
+    assert len(client.queued) == 3
