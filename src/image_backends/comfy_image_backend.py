@@ -19,7 +19,8 @@ cancellation authorities are the existing ones, and Comfy's own queue and histor
    the hold before it prepares the runtime and skips the cold start; any other job, a failure, the grace elapsing or
    application exit ends it. Qwen-Image keeps its qualified release-after-every-job policy.
 
-Nothing is retried and nothing falls back to another backend. No ``src/video`` behaviour is changed: the managed
+Nothing is retried (except a status poll that got no answer, until the history deadline) and nothing falls back to
+another backend. No ``src/video`` behaviour is changed: the managed
 runtime, transport and the pure prompt-observation predicates are reused as they are.
 """
 
@@ -779,25 +780,40 @@ class ComfyImageBackend:
         prompt_id: str,
         profile: Any,
     ) -> dict[str, Any]:
+        from src.api.http_transport import DispatchOutcomeUnknown
         from src.video.comfy_workflow_backend import (
+            HistoryPollRetry,
             _history_entry_from_payload,
             _history_failed,
             _history_failure_detail,
             _history_nonterminal,
             _history_ready,
+            _owned_comfy_exited,
             _queue_membership,
         )
 
         started = self._clock()
         deadline = started + profile.resources.history_timeout_seconds
         last_report: float | None = None
+        retry = HistoryPollRetry(profile.display_name, prompt_id)
         while self._clock() < deadline:
             if _cancelled(request.cancel_token):
                 self._cancel_prompt(client, prompt_id)
                 _raise_cancelled(f"{profile.display_name} cancelled (prompt_id '{prompt_id}')")
-            entry = _history_entry_from_payload(
-                dict(client.get_history(prompt_id) or {}), prompt_id
-            )
+            try:
+                payload = client.get_history(prompt_id)
+            except DispatchOutcomeUnknown as exc:
+                # An unanswered status poll is retried until the deadline (see HistoryPollRetry).
+                if _owned_comfy_exited(self._process_manager):
+                    raise ComfyImageExecutionError(
+                        "runtime_exited",
+                        f"ComfyUI exited while running {profile.display_name} (prompt_id '{prompt_id}')",
+                    ) from exc
+                backoff = retry.record(exc, self._clock())
+                self._sleep(max(0.0, min(backoff, deadline - self._clock())))
+                continue
+            retry.answered()
+            entry = _history_entry_from_payload(dict(payload or {}), prompt_id)
             if entry is not None and _history_failed(entry):
                 detail = _history_failure_detail(entry)
                 raise ComfyImageExecutionError(
@@ -823,7 +839,7 @@ class ComfyImageBackend:
         raise ComfyImageExecutionError(
             "timeout",
             f"{profile.display_name} took longer than {profile.resources.history_timeout_seconds:.0f} s; its prompt "
-            "was stopped",
+            "was stopped" + retry.timeout_detail(),
         )
 
     @staticmethod
