@@ -64,6 +64,7 @@ See [Anthropic’s supported models and effort levels](https://platform.claude.c
 Start at the lowest effort likely to complete the package. Use High for substantial work and consider XHigh for expensive lifecycle,
 concurrency or persistence failures. Use Max only with evidence of need. Move up a model if capability is the constraint.
 Delegate a separable hard part only when the benefit justifies fresh context. Prefer the productive session when switching offers little gain.
+Orchestrators set every child's model and effort explicitly: [orchestrated sessions](ai/workflows/ORCHESTRATED_SESSIONS.md).
 
 ## Keeping the table honest
 
