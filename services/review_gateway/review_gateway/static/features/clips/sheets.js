@@ -223,6 +223,10 @@ function againSheet(item) {
     () => (total.textContent = count(tries?.key() ? Math.max(tries.values().length, 1) : 1)),
   );
   const read = () => {
+    // The PC refuses the two together; say which is in the way before asking.
+    if (step.value() && (preset.value || tries.key() === "preset")) {
+      return { problem: "Choose a motion preset or a motion step, not both." };
+    }
     const settings = {};
     put(settings, "preset", preset.value);
     put(settings, "duration_seconds", length.value() ? Number(length.value()) : undefined);

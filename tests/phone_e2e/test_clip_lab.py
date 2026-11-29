@@ -329,3 +329,18 @@ def test_again_with_changes_shows_the_pcs_confirmation_when_it_asks(phone, gatew
         "licence_attestation": True,
         "attestation_version": TICK["version"],
     }
+
+
+def test_again_with_changes_takes_a_preset_or_a_motion_step_not_both(phone, gateway) -> None:
+    publish_clip(gateway)
+    publish_engines(gateway)
+    paired(phone, gateway)
+    phone.get_by_role("button", name="Review all (1)").click()
+
+    phone.get_by_role("button", name="Again with changes").click()
+    phone.get_by_label("Motion preset").select_option("gesture")
+    phone.get_by_role("button", name="More motion", exact=True).click()
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+
+    expect(phone.get_by_text("Choose a motion preset or a motion step, not both.")).to_be_visible()
+    assert actions(gateway, "prepare") == []
