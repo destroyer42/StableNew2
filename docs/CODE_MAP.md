@@ -556,11 +556,12 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
 - `video_workflow_recent_outputs_panel_v2.py`: Tk rendering of the Video Workflow "Recent outputs" section (PR-VID-UX-314)
 - `video_workflow_rerun_host.py`: Re-run with tweaks for the Video Workflow tab (V1-2): read a finished job off the Tk thread, then fill the fo…
+- `video_workflow_run_summary_v2.py`: The Run summary bar of the Video Workflow tab: what will run, and the one Queue (VIDEO-UX, VUX-2)
 - `video_workflow_runtime_strip_v2.py`: Tk rendering of the Video Workflow "Runtime readiness" strip (PR-VID-UX-311)
 - `video_workflow_sections_v2.py`: Section builders for the Video Workflow tab's left pane (VID-UX-384)
 - `video_workflow_sequence_panel_v2.py`: Tk rendering of the Video Workflow "Multi-shot sequence" section (PR-VID-SEQ-331A)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
-- `video_workflow_task_panel_v2.py`: Task selector and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360)
+- `video_workflow_task_panel_v2.py`: The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2)
 
 ## src/gui/widgets/
 
