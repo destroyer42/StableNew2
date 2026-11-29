@@ -25,6 +25,7 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfileError,
     apply_zimage_compile_policy,
     is_zimage_transformer_name,
+    latest_zimage_profile,
     project_zimage_wire_payload,
     validate_zimage_njr,
 )
@@ -48,7 +49,7 @@ def config(**changes):
 def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     for name in (P.transformer.filename, P.transformer.logical_name, "C:/models/" + P.transformer.filename + " [12345678]"):
         assert is_zimage_transformer_name(name)
-        assert model_profile_for_model(name) == P.reference()
+        assert model_profile_for_model(name) == latest_zimage_profile().reference()  # v2 for fresh work
     for name in ("z_image.safetensors", "prefix-" + P.transformer.filename, "zImageTurboQuantized_fp16.safetensors"):
         assert not is_zimage_transformer_name(name)
         assert model_profile_for_model(name) is None
@@ -56,7 +57,8 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     for old in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
-    for reference in ({"id": P.profile_id, "version": 2}, {"id": P.profile_id, "version": "1"},
+    for reference in ({"id": P.profile_id, "version": 3}, {"id": P.profile_id, "version": "2"},
+                      {"id": P.profile_id, "version": "1"},
                       {"id": P.profile_id, "version": True}, {"id": P.profile_id, "version": 1.0},
                       {"id": "unknown", "version": 1}):
         with pytest.raises(KleinProfileError):
@@ -68,7 +70,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     {"shift": 3}, {"distilled_cfg_scale": 3}, {"negative_prompt": "bad"}, {"batch_size": 2}, {"n_iter": 2},
     {"pipeline": {"images_per_prompt": 2}}, {"prompt_optimizer": {"enabled": True}},
     {"global_positive_prompt": "quality"}, {"global_negative_prompt": "bad"}, {"enable_hr": True},
-    {"use_refiner": True}, {"adetailer": {"enabled": True}}, {"upscale": {"enabled": True}},
+    {"use_refiner": True}, {"upscale": {"enabled": True}},
     {"pipeline": {"img2img_enabled": True}}, {"aesthetic": {"enabled": True}},
     {"hypernetwork": "foo"}, {"controlnet": {"enabled": True}}, {"style_lora": {"enabled": True}},
     {"prompt": "portrait <lora:x:1>"}, {"prompt": "embedding:x"}, {"seed": 4_294_967_296},
@@ -90,10 +92,10 @@ def test_cli_builder_and_serialized_replay_preserve_the_exact_version():
     record = JobBuilderV2(time_fn=lambda: 1, id_fn=lambda: "z-cli").build_jobs(base_config=source)[0]
     validate_zimage_njr(record)
     restored = NormalizedJobRecord.from_dict(record.to_dict())
-    assert restored.backend_options["image"]["model_profile"] == P.reference()
+    assert restored.backend_options["image"]["model_profile"] == P.reference()  # a stated v1 stays v1
     validate_zimage_njr(restored)
     assert source == config()
-    assert normalize_image_backend_options({}, backend_id="forge_webui", model_name=P.transformer.filename)["image"]["model_profile"] == P.reference()
+    assert normalize_image_backend_options({}, backend_id="forge_webui", model_name=P.transformer.filename)["image"]["model_profile"] == latest_zimage_profile().reference()
 
 
 @pytest.mark.parametrize("backend", ["a1111_webui", "unknown"])
@@ -231,9 +233,9 @@ def test_a_file_forge_never_lists_still_refuses_within_the_bound(tmp_path, monke
 
 def test_zimage_policy_is_limited_not_generic_family_qualification():
     policy = resolve_model_policy(P.transformer.filename)
-    assert policy.family == "z_image" and policy.stages == ("txt2img",)
+    assert policy.family == "z_image" and policy.stages == ("txt2img", "adetailer")
     assert policy.controls["geometry"].allowed == ((1024, 1024),)
-    assert all(not item.supported for item in policy.features.values())
+    assert [name for name, item in policy.features.items() if item.supported] == ["adetailer"]
     assert "INSTRUMENTATION" not in policy.note or "incomplete" in policy.note
     assert "repeated-run stability remain incomplete" in policy.note
 

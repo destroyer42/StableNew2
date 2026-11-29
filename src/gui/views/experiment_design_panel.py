@@ -1725,7 +1725,7 @@ class ExperimentDesignPanel(ttk.Frame):
         if not variable_name:
             return
         if self._learning_capabilities is not None and variable_name not in self._learning_capabilities.variables:
-            self.feedback_var.set(f"{variable_name} is unavailable for this model/stage.")
+            self.feedback_var.set(self._learning_capabilities.unavailable_text(variable_name))
             return
 
         # Look up metadata
@@ -1815,7 +1815,11 @@ class ExperimentDesignPanel(ttk.Frame):
         capability = self._learning_capabilities
         if capability is None:
             return {}
-        return {name: reason for name, reason in capability.unavailable if reason in {"fixed", "unsupported"}}
+        return {
+            name: reason
+            for name, reason in capability.unavailable
+            if reason in {"fixed", "unsupported"} or reason.startswith("locked by")
+        }
 
     def _on_baseline_changed(self) -> None:
         self._refresh_model_capabilities()
@@ -1893,7 +1897,7 @@ class ExperimentDesignPanel(ttk.Frame):
         self.variable_combo.configure(values=capability.variables)
         self.model_target_var.set(capability.target + ("\n" + capability.guidance if capability.guidance else ""))
         if self.variable_var.get() and self.variable_var.get() not in capability.variables:
-            self.feedback_var.set(f"{self.variable_var.get()} is unavailable for this model/stage.")
+            self.feedback_var.set(capability.unavailable_text(self.variable_var.get()))
             self.variable_var.set("")
         if not capability.stage_supported:
             self.feedback_var.set("Selected stage is unavailable for this model.")
@@ -2001,7 +2005,7 @@ class ExperimentDesignPanel(ttk.Frame):
         if not variable:
             return "Choose the variable to test."
         if variable not in capability.variables:
-            return f"{variable} is unavailable for this model/stage."
+            return str(capability.unavailable_text(variable))
         return self._baseline_reason()
 
     def _checked(self, readiness: Any) -> str:

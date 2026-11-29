@@ -51,6 +51,7 @@ from src.pipeline.result_contract_v26 import (
     build_replay_descriptor,
 )
 from src.pipeline.run_stage_handlers import StageRunContext, resolve_stage_handler
+from src.pipeline.sampling_lock import lock_manifest_block
 from src.pipeline.stage_sequencer import (
     StageExecutionPlan,
     StageSequencer,
@@ -1320,8 +1321,9 @@ class PipelineRunner:
         # NAME-INFO: pack, prompt and variant travel in each image, so a later reprocess or clip can name them.
         names = self._job_output_names
         self._pipeline._current_pack_block = names.pack_block() if names is not None else None
-        # PHONE-REWORK-KNOBS: what a phone changed is written into each stage manifest.
-        setattr(self._pipeline, "_current_phone_settings", phone_settings_block(njr.extra_metadata))  # noqa: B010
+        # PHONE-REWORK-KNOBS: what a phone changed, and any sampling lock, are written into each stage manifest.
+        manifest_extra = {**phone_settings_block(njr.extra_metadata), **lock_manifest_block(njr.extra_metadata)}
+        setattr(self._pipeline, "_current_phone_settings", manifest_extra)  # noqa: B010
         self._pipeline._provenance_incomplete = []
         try:
             from src.utils.njr_identity import snapshot_envelope, snapshot_fingerprint

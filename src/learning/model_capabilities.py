@@ -104,6 +104,14 @@ class LearningCapabilities:
     target: str
     guidance: str
 
+    def unavailable_text(self, variable: str) -> str:
+        """The sentence the designer shows for a variable it cannot vary; a sampling lock is named."""
+
+        reason = dict(self.unavailable).get(variable_name(variable), "")
+        if reason.startswith("locked by"):
+            return f"{variable} is {reason}."
+        return f"{variable} is unavailable for this model/stage."
+
     def require(self, variable: str) -> None:
         name = variable_name(variable)
         if not self.stage_supported or name not in self.parameters:
@@ -138,7 +146,7 @@ def project_learning_capabilities(
         if not stage_supported:
             reason = "stage_unsupported"
         elif control.mode is not ControlMode.CONFIGURABLE:
-            reason = control.mode.value
+            reason = control.reason or control.mode.value
         elif control.allowed:
             reason = "restricted_control"
         elif name == "lora_strength":

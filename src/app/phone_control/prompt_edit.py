@@ -49,6 +49,7 @@ from src.app.review_gateway_settings import (
     descriptors,
     effective_values,
     listed_samplers,
+    locked_settings,
     recorded_values,
     resolved_values,
 )
@@ -59,6 +60,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
 )
+from src.pipeline.sampling_lock import lock_summary
 
 log = logging.getLogger(__name__)
 
@@ -177,6 +179,7 @@ def _descriptor_set(
     samplers: tuple[str, ...] = (),
     seed: int | None = None,
     target: str = ACTION,
+    locked: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """The settings of ``mode``. The phone draws ``mode``, ``positive`` and ``negative`` itself, in its editor."""
 
@@ -186,7 +189,7 @@ def _descriptor_set(
         entry("negative", _LABELS["negative"], "text", max_length=LIMITS["negative"]),
     ]
     if mode == "rework":
-        rework = descriptors(_REWORK, samplers=samplers, defaults=values)
+        rework = descriptors(_REWORK, samplers=samplers, defaults=values, locked=locked)
         assert rework is not None
         shown += [item for item in rework["settings"] if item["key"] != "prompt_extra"]
     else:
@@ -217,6 +220,19 @@ def _descriptor_set(
             ),
             seed_field,
         ]
+        if locked:
+            shown = [
+                entry(
+                    item["key"],
+                    item["label"],
+                    "fixed",
+                    default=options.get(item["key"]),
+                    help=locked[item["key"]],
+                )
+                if item["key"] in locked
+                else item
+                for item in shown
+            ]
     return setting_set(
         target,
         shown,
@@ -334,6 +350,7 @@ class PromptEditHandler(ControlHandler):
             HistoryVariationDraft,
             compile_history_variation,
             negative_prompt_editable,
+            variation_lock,
         )
 
         record = source.record
@@ -341,8 +358,15 @@ class PromptEditHandler(ControlHandler):
             "positive": str(record.positive_prompt or ""),
             "negative": str(record.negative_prompt or ""),
         }
+        lock = variation_lock(record)
+        locked = (
+            {} if lock is None else dict.fromkeys(("steps", "cfg"), f"Locked by the {lock.label}.")
+        )
         current = {"steps": int(record.steps), "cfg": float(record.cfg_scale), "seed": source.seed}
-        form = _descriptor_set("regenerate", values=current, seed=source.seed)
+        if lock is not None:
+            current.update(steps=lock.steps, cfg=lock.cfg_scale)
+            requested = {key: value for key, value in requested.items() if key not in locked}
+        form = _descriptor_set("regenerate", values=current, seed=source.seed, locked=locked)
         outcome = validate_settings(
             {
                 **form,
@@ -432,6 +456,7 @@ class PromptEditHandler(ControlHandler):
                 "A new picture from this picture's recipe: same checkpoint and settings.",
                 seed_line,
                 f"Checkpoint {_model(job)}.",
+                *((summary[:200],) if (summary := lock_summary(job.extra_metadata)) else ()),
             ),
             tuple(shown_model_warnings(job)),
             (ACTION, "regenerate", record.job_id, source.snapshot, digest, _fingerprint(job)),
@@ -486,9 +511,18 @@ class PromptEditHandler(ControlHandler):
         plain = host.compile_gateway_img2img(path, digest)  # says what each setting is now
         [job] = plain.records
         before = effective_values(_REWORK, job)
+        locked = locked_settings(_REWORK, job)
+        negative_editable = not locked
+        if (
+            not negative_editable and "negative" in prompts
+        ):  # Z-Image Turbo: not sent, so never claimed as a change
+            del prompts["negative"]
+            changes[:] = [found for found in changes if not found["key"].startswith("negative")]
+            lines = [_diff_line(found) for found in changes]
         values, clamped = clean(_REWORK, requested, samplers=samplers)
         values.pop("prompt_extra", None)  # not offered here: the whole prompt is
         values = changed_values(values, clamped, before)
+        values = {key: value for key, value in values.items() if key not in locked}
         numbers = change_entries(_REWORK, before, values, clamped)
         changes += numbers
         lines += [change_line(found) for found in numbers]
@@ -533,6 +567,7 @@ class PromptEditHandler(ControlHandler):
                 "The original stays as it is; the result is a new image in Reprocess.",
                 f"Checkpoint {_model(job)}.",
                 *((note[:200],) if note else ()),
+                *((summary[:200],) if (summary := lock_summary(job.extra_metadata)) else ()),
             ),
             tuple(shown_model_warnings(job)),
             (ACTION, "rework", str(job.base_model or ""), digest, _fingerprint(job)),
@@ -544,9 +579,12 @@ class PromptEditHandler(ControlHandler):
             settings=settings,
             settings_version=SETTINGS_VERSION,
             adjustable=_editor(
-                _descriptor_set("rework", modes=modes, values=before, samplers=samplers),
+                _descriptor_set(
+                    "rework", modes=modes, values=before, samplers=samplers, locked=locked
+                ),
                 "rework",
                 recorded,
+                negative_editable=negative_editable,
                 note=note,
             ),
             resolved=resolved,

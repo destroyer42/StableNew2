@@ -147,5 +147,6 @@ def build_cli_njr(
             },
         ),
         policy_state=PolicyState.EFFECTIVE,
+        requested_config=deepcopy(config),
     )
     return compile_njr(draft)

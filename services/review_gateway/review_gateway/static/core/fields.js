@@ -129,7 +129,15 @@ function attestField() {
   };
 }
 
-const KINDS = { choice: choiceField, seed: seedField, text: textField, toggle: toggleField, attest: attestField };
+// A value the model locks: shown, never edited or sent.
+function fixedField(spec) {
+  const input = el("input", { type: "text", value: known(spec.default) ? String(spec.default) : "", disabled: "" });
+  return { inputs: [input], read: () => undefined, reset: () => {}, set: null };
+}
+
+const KINDS = {
+  choice: choiceField, seed: seedField, text: textField, toggle: toggleField, attest: attestField, fixed: fixedField,
+};
 
 export function buildField(spec, chosen) {
   if (NUMBERS.has(spec.kind)) return numberField(spec, chosen);

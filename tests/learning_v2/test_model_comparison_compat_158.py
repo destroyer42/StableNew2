@@ -13,6 +13,7 @@ import pytest
 import src.learning.model_comparison as comparison_module
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.image_backends.model_policy import prepare_candidate_baseline
 from src.learning.execution_controller import LearningExecutionController
 from src.learning.experiment_execution import freeze_snapshot, thaw_snapshot
@@ -90,8 +91,8 @@ def test_sdxl_and_zimage_arms_are_prepared_independently_from_one_source(tmp_pat
     assert zimage["effective_config"]["global_negative_prompt"] == ""
     assert zimage["effective_config"]["pipeline"]["apply_global_negative_txt2img"] is False
     assert zimage["effective_config"]["prompt_optimizer"] == {"enabled": False}
-    assert zimage["effective_backend_options"]["image"]["model_profile"] == ZP.reference()
-    assert zimage["model_policy_context"]["profile_ref"] == ZP.reference()
+    assert zimage["effective_backend_options"]["image"]["model_profile"] == latest_zimage_profile().reference()
+    assert zimage["model_policy_context"]["profile_ref"] == latest_zimage_profile().reference()
     assert ":1.2" not in zimage["executor_base_positive_prompt"]
     assert "BREAK" not in zimage["executor_base_positive_prompt"]
     assert zimage["executor_base_negative_prompt"] == ""
@@ -107,7 +108,7 @@ def test_klein_and_zimage_keep_independent_fixed_model_settings(tmp_path):
     _, snapshot = build(tmp_path, models=[KLEIN, ZIMAGE])
     klein, zimage = snapshot["model_comparison"]["arms"]
     assert klein["effective_backend_options"]["image"]["model_profile"]["id"] == "flux2_klein_4b_fp8"
-    assert zimage["effective_backend_options"]["image"]["model_profile"] == ZP.reference()
+    assert zimage["effective_backend_options"]["image"]["model_profile"] == latest_zimage_profile().reference()
     assert klein["effective_config"]["txt2img"]["steps"] == 4
     assert zimage["effective_config"]["txt2img"]["steps"] == ZP.steps
     assert klein["effective_config"]["txt2img"]["steps"] != zimage["effective_config"]["txt2img"]["steps"]

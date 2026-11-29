@@ -361,6 +361,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `randomizer_panel_v2.py`: Randomizer panel for GUI v2 - Full plan builder UI
 - `review_batch_dialog.py`: Transient whole-selection review; confirmation admits the exact prepared NJRs
 - `review_gateway_dialog.py`: Desktop settings for the phone review gateway (RG-120): address, pinned certificate, sync secret, pairing, de…
+- `sampling_lock_stage_projection.py`: Shows a model's sampling lock on the img2img, ADetailer and upscale stage cards (Z-Image Turbo)
 - `scrolling.py`: Scrolling helpers for V2 GUI widgets
 - `settings_actions_presenter.py`: Toolkit-neutral behavior behind the Pipeline sidebar's load / apply actions (PR-GUI-UX-520)
 - `sidebar_panel_v2.py`: Present Pipeline working settings, PromptPack selection, base generation values, and run controls
@@ -884,6 +885,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_config.py`: Run configuration model with prompt source tracking
 - `run_plan.py`: Derive the ordered stage execution plan from a normalized job record
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
+- `sampling_lock.py`: Applies a model family's sampling lock to the parts of one fresh job (owner rule, 2026-11-29)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
 - `source_image_check.py`: DATA-HOLES: a job is not queued when a source image it names cannot be read

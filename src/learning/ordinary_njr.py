@@ -45,6 +45,7 @@ from src.pipeline.njr_compiler import (
     derive_njr,
 )
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
+from src.pipeline.sampling_lock import lock_manifest_block
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +113,7 @@ def materialize_njr(
                     variant_total=variant_total,
                     learning_context=learning_ctx,
                     lora_tags=tuple(selected_loras.values()),
-                    metadata=learning_metadata,
+                    metadata={**learning_metadata, **lock_manifest_block(record.extra_metadata)},
                 ),
             ),
         )

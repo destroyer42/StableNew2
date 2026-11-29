@@ -26,6 +26,7 @@ from src.learning.model_capabilities import (
     variable_name,
 )
 from src.learning.variable_metadata import get_variable_metadata
+from src.pipeline.sampling_lock import lock_stage_config
 
 
 def resolve_policy(model: str, controller=None, config=None) -> ModelPolicy:
@@ -262,6 +263,11 @@ def compile_variant(config, experiment):
 
     before = read()
     apply_model_compile_policy(config)
+    locked = lock_stage_config(
+        config, experiment.stage
+    )  # Preview shows exactly what the compile will lock
+    config.clear()
+    config.update(locked)
     if read() != before:
         raise ValueError("Learning variable overwritten by model compile normalization")
     if experiment.execution_snapshot_json:

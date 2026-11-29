@@ -679,6 +679,14 @@ class PromptPackNormalizedJobBuilder:
                     # and runs the exact-profile check once.
                     policy_state=PolicyState.EFFECTIVE,
                     checks=(CompileCheck.PROFILE_NJR,),
+                    # What the pack and settings stated, so a sampling lock reports what it replaced or dropped.
+                    requested_config={
+                        **prepared.source_config,
+                        "negative_prompt": prepared.intent.pack_negative
+                        or " ".join(name for name, _weight in prepared.intent.negative_embeddings)
+                        or entry.negative_prompt_text
+                        or prepared.source_config.get("negative_prompt"),
+                    },
                 )
             )
         return [compile_njr(draft) for draft in drafts]

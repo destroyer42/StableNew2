@@ -19,6 +19,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
+from src.image_backends.forge_zimage_profile import SamplingLock, turbo_lock_for
 from src.image_backends.image_backend_types import resolve_image_backend_id
 from src.image_backends.model_policy import Support
 from src.image_backends.operation_compatibility import policy_for_njr
@@ -42,6 +43,7 @@ from src.pipeline.njr_compiler import (
     mint_job_id,
 )
 from src.pipeline.njr_core_v26 import thaw_json
+from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from src.prompting.pack_lora_selection import SELECTION_METADATA_KEY
 from src.queue.batch_membership import ACTIVE_BATCH_KEYS
 
@@ -137,6 +139,12 @@ class HistoryVariationDraft:
         if unknown:
             raise ValueError(f"not an editable variation field: {sorted(unknown)}")
         return replace(self, edits=replace(self.edits, **changes))
+
+
+def variation_lock(source: NormalizedJobRecord) -> SamplingLock | None:
+    """The sampling lock a variation of ``source`` compiles under: its steps, CFG and sampling are not the operator's."""
+
+    return turbo_lock_for(source.base_model)
 
 
 def negative_prompt_editable(source: NormalizedJobRecord) -> bool:
@@ -239,10 +247,16 @@ def inherited_settings_summary(source: NormalizedJobRecord) -> tuple[tuple[str, 
     raw_pipeline = config.get("pipeline")
     pipeline: Mapping[str, Any] = raw_pipeline if isinstance(raw_pipeline, Mapping) else {}
     optimizer = config.get("prompt_optimizer")
+    lock = variation_lock(source)
+    sampling = (
+        f"{lock.sampler} / {lock.scheduler} ({lock.note})"
+        if lock is not None
+        else f"{source.sampler_name or '-'} / {source.scheduler or '-'}"
+    )
     rows = [
         ("Checkpoint", source.base_model or "-"),
         ("VAE", source.vae or "model default"),
-        ("Sampler / scheduler", f"{source.sampler_name or '-'} / {source.scheduler or '-'}"),
+        ("Sampler / scheduler", sampling),
         ("Size", f"{source.width}x{source.height}" if source.width and source.height else "-"),
         ("Backend", resolve_image_backend_id(source.backend_options) or "-"),
         (
@@ -361,6 +375,7 @@ def compile_history_variation(
     provenance_metadata = {
         k: v for k, v in source.extra_metadata.items() if k not in _STALE_PROVENANCE_KEYS
     }
+    provenance_metadata.pop(LOCK_METADATA_KEY, None)  # the parent's; this compile records its own
     provenance_metadata.update(metadata or {})
     provenance_metadata.update(parent_job_id=source.job_id, **{VARIATION_KEY: True})
     prompt_info = StagePromptInfo(
@@ -392,6 +407,7 @@ def compile_history_variation(
             provenance=provenance,
             # Re-run the current operation policy and the exact-profile admission check on the *edited* record.
             checks=(CompileCheck.OPERATION, CompileCheck.PROFILE_NJR),
+            fresh=True,  # a tweaked re-run is a new compile: the sampling lock applies
         ),
     )
 
@@ -408,5 +424,6 @@ __all__ = [
     "negative_prompt_editable",
     "summarize_variation_changes",
     "validate_edits",
+    "variation_lock",
     "variation_refusals",
 ]
