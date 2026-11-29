@@ -1,7 +1,9 @@
 // REVIEW-LANES 3.1 to 3.4: the chip row for the item just decided. It stays until the next decision, Undo or ×, and
-// tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-28: the picture must not get smaller or
-// crowded, so the row is one line across the full width that scrolls sideways, in the place the six tags had (design
-// section 11 allows "one line, scrolling"). Why? + and Other… change what that one line shows; they add no line.
+// tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-29: "Two thin rows can be devoted to
+// the new chips", and the picture gets three quarters of the screen. The first line says which item and where it went
+// (with the workflow's ▸ once its lane is chosen, and ×); the second holds the chips and scrolls sideways. Why? + and
+// Other… change what that line shows; they add no line. Choosing Rework, Make clip or Continue opens that workflow's
+// sheet (tools.js), where the item's actions now are.
 //
 // While the decision is still held for Undo, a chip edits that record in place (the same idempotency key; nothing more
 // is sent) and the hold starts again, up to 30 s. Afterwards a chip sends a new decision for the same item, which the
@@ -16,11 +18,12 @@ import { el, toast } from "../../core/dom.js";
 import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, rescueText } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { amendHeld, decideUndoably, orderHeld } from "../../core/outbox.js";
+import { PLACES, hasTools, openTools } from "./tools.js";
 
 const BY = "chips"; // how this row's own decisions are told apart from the next one
 const row = el("div", { class: "chiprow", role: "region", "aria-label": "Chips for the last decision", hidden: "" });
-// { item, lists, media, favorite, state, targets: [{item, key, kept, favorite, pair}] }; state: {verdict, reasons,
-// note, lane, why, noting, aside: the Delete reasons of the members set aside}
+// { item, lists, media, favorite, lane, state, targets: [{item, key, kept, favorite, pair}] }; state: {verdict,
+// reasons, note, lane, why, noting, aside: the Delete reasons of the members set aside}; lane: the chosen lane's id
 let shown = null;
 
 // The row's node, for the screen showing the next item to hold. A route that is not review keeps none.
@@ -65,18 +68,25 @@ function nodes() {
 
 function draw() {
   if (!shown) return;
-  const { state, targets } = shown;
+  const { state } = shown;
   row.className = `chiprow ${state.verdict}`;
   const title = heading();
-  const pictured = (targets.find((target) => target.kept && state.verdict === "keep") || targets.at(-1)).item;
+  const item = pictured();
+  const place = state.verdict === "keep" && state.lane && hasTools(item, state.lane.id) ? state.lane.id : null;
   row.replaceChildren(
-    el("img", { src: mediaUrl(pictured, "thumb"), alt: "" }),
-    el("span", { class: "chiprow-title", title, text: title }),
+    el("div", { class: "chiprow-head" }, [
+      el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
+      el("span", { class: "chiprow-title", title, text: title }),
+      place ? el("button", { type: "button", class: "chiprow-open", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
+      el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
+    ]),
     el("div", { class: "chipline" }, nodes()),
-    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
   );
   row.hidden = false;
 }
+
+// The item the row is about: the (first) kept member, else the final.
+const pictured = () => (shown.targets.find((target) => target.kept && shown.state.verdict === "keep") || shown.targets.at(-1)).item;
 
 // What one member's record says now.
 function recordFor(target) {
@@ -91,9 +101,11 @@ function recordFor(target) {
   return { verdict: "delete", favorite: false, ...membersFor(lists, state.aside), pair: role("superseded") };
 }
 
-// The records now say what the chips say: edited while held, else decided again (Keeps first, as LANES-H wants).
-function send(asideChange = null) {
+// The records now say what the chips say: edited while held, else decided again (Keeps first, as LANES-H wants). A lane
+// with a workflow, just chosen, opens its sheet; a rescue only parks the item there (owner decision D3).
+function send(asideChange = null, { parking = false } = {}) {
   if (asideChange) Object.assign(shown.state.aside, asideChange);
+  const before = shown.lane;
   const { targets } = shown;
   const records = targets.map(recordFor);
   const amended = records.map((record, i) => amendHeld(targets[i].key, record));
@@ -113,7 +125,9 @@ function send(asideChange = null) {
     );
     shown.targets = order.map((i, at) => ({ ...targets[i], key: keys[at] }));
   }
+  shown.lane = shown.state.verdict === "keep" ? shown.state.lane?.id : undefined;
   draw();
+  if (!parking && shown.lane && shown.lane !== before) openTools(pictured(), shown.lane);
 }
 
 // Design 3.4 and owner decision D3: the held Delete becomes a Keep in the rescue's lane with its action preselected.
@@ -125,7 +139,7 @@ function rescue(found) {
   Object.assign(state, { verdict: "keep", lane: { id: found.lane, ...(found.action ? { action: found.action } : {}) } });
   shown.favorite = false;
   shown.targets = targets.map((target, i) => ({ ...target, kept: i === targets.length - 1 }));
-  send();
+  send(null, { parking: true });
   toast(`Kept for ${rescueText(shown.lists, found)}`);
 }
 

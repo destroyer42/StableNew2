@@ -338,7 +338,7 @@ def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gate
     chips = box_of(phone, ".stage .chiprow")
     choices = box_of(phone, ".actions")
     assert chips["y"] + chips["height"] <= choices["y"] + 1, "clear of the choices"
-    assert chips["height"] <= 48, "one thin line"
+    assert chips["height"] <= 66, "two thin lines (owner, 2026-11-29)"
     undo = box_of(phone, "#undo")
     keep = box_of(phone, ".actions .keep")
     assert undo["y"] >= keep["y"] + keep["height"], "Undo stays in its strip below the choices"

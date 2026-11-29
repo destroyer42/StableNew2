@@ -400,6 +400,22 @@ def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)
     expect(phone.locator("#title")).to_have_text("Review")
 
 
+#: Owner, 2026-11-29: on the review screen an item's actions are in its workflow's sheet. Rework has the rest.
+WORKFLOW = {
+    "Make video": "Make clip ▸",
+    "Continue clip": "Continue ▸",
+    "Again with changes": "Continue ▸",
+}
+
+
+def open_action(phone: Any, name: str) -> None:
+    """Tap an item's action on the review screen (a phone without the PC's lists): the workflow's ▸ under the
+    picture, then the action on that workflow's sheet."""
+
+    phone.get_by_role("button", name=WORKFLOW.get(name, "Rework ▸"), exact=True).click()
+    phone.locator(".tool-sheet").get_by_role("button", name=name, exact=True).click()
+
+
 def release_held(phone: Any) -> None:
     """What leaving the page does: the decision still held for Undo is sent now (``pagehide``)."""
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, ready, wait_for
 
 
 def publish_catalog(gateway, *, image_backend_ready: bool = True) -> None:
@@ -35,7 +35,7 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
 
-    phone.get_by_role("button", name="Make video", exact=True).click()
+    open_action(phone, "Make video")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     expect(phone.locator("#toast")).to_have_text("Saved; the PC runs it when it can")
     expect(phone.locator("#state")).to_have_text("Not decided · request waiting for PC")
@@ -70,7 +70,7 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
 
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     expect(phone.get_by_role("button", name="Face", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
@@ -89,10 +89,10 @@ def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway)
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
-    phone.get_by_role("button", name="Make video", exact=True).click()
+    open_action(phone, "Make video")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     phone.get_by_role("button", name="Queue when the PC is back").click()
     wait_for(
         lambda: len([r for r in gateway.outbox() if r["kind"] == "action_request"]) == 2,
