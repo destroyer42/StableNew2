@@ -13,6 +13,10 @@ services only:
   ``src/review/archive.py`` (links refused, the digest re-checked immediately before the move, never a delete,
   undoable with Restore). A repeated Delete of archived bytes moves nothing; when its reasons, note or pair differ
   from the current row it appends a row carrying them (REVIEW-LANES).
+* **Stage pairs** (REVIEW-LANES LANES-H): a decision on one of a job's stage versions is an ordinary Keep or Delete of
+  that member; a set-aside one is a Delete with ``pair.role`` ``superseded`` (refused on a Keep). Its row's
+  ``review_pair`` adds the member's stage and order from the publish ledger and, when one is kept already, the
+  SHA-256 of the kept member (``chosen``), so Learning reads it as a stage pick, not a dislike.
 * **Reasons, note and lane** (REVIEW-LANES) are checked against ``src/review/review_lists.py`` and written as additive
   metadata; an unknown or misplaced id is dropped and recorded, never refused. The lane index
   (``src/review/review_lanes.py``) is brought up to the evidence after each row; it is a projection only.
@@ -461,6 +465,8 @@ class RecordApplier:
         if decision.tags:
             evidence.metadata[REVIEW_TAGS] = list(decision.tags)
         evidence.metadata.update(_choice_metadata(decision, choices, note))
+        if pair := self._pair_metadata(record):
+            evidence.metadata[REVIEW_PAIR] = pair
         evidence.metadata[REVIEW_GATEWAY_RECEIPT] = {
             "record_id": record.record_id,
             "idempotency_key": record.idempotency_key,
@@ -471,6 +477,49 @@ class RecordApplier:
             raise ApplyDeferred("evidence_unavailable")
         note_decision(self._records_path, index=self.lanes)
         return evidence.run_id[:128]
+
+    def _pair_metadata(self, record: OutboxRecord) -> dict[str, Any] | None:
+        """LANES-H: ``review_pair``: the group and role the phone sent, the member's place in its group, and for a
+        set-aside Delete the kept member's SHA-256 when there is one."""
+
+        decision = record.decision
+        pair = decision.pair if decision is not None else None
+        if pair is None:
+            return None
+        found: dict[str, Any] = {"group": pair.group, "role": pair.role}
+        member = self._ledger.stage_member(record.target.library_id)
+        if member is not None and member.group == pair.group:
+            found.update(
+                stage=member.stage, order=member.order, of=member.of, stage_path=member.stage_path
+            )
+        if pair.role == SUPERSEDED and (chosen := self._kept_member(record, pair.group)):
+            found["chosen"] = chosen
+        return found
+
+    def _kept_member(self, record: OutboxRecord, group: str) -> str:
+        """The file SHA-256 of the member of ``group`` whose current decision is a Keep ("" when none is yet)."""
+
+        others = [
+            library_id
+            for library_id, _member in self._ledger.stage_group_members(group)
+            if library_id != record.target.library_id
+        ]
+        if not others:
+            return ""
+        index = EvidenceIndex.read(self._records_path, strict_io=True)
+        for library_id in others:
+            published = self._ledger.published(library_id)
+            if published is None or not published["rel_path"]:
+                continue
+            digest = self._ledger.file_digest(library_id, str(published["sha256"]))
+            found = index.disposition_evidence(self._root / str(published["rel_path"]), digest)
+            if (
+                found.row is not None
+                and found.identity == IDENTITY_DIGEST
+                and found.row["metadata"].get("review_disposition") == "retain"
+            ):
+                return digest
+        return ""
 
 
 def _choice_metadata(decision: Decision, choices: DecisionChoices, note: str) -> dict[str, Any]:

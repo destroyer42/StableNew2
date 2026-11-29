@@ -14,6 +14,11 @@ the PC (``src/app/review_gateway_sources.py``; a file whose metadata names it ``
 never reach phone review or Immich. While a job runs, a video with no StableNew metadata yet, or an image that could be
 its frame, waits: the job may still be about to record what it is.
 
+REVIEW-LANES LANES-H: an image that is one of a job's stage versions carries its ``stage_group`` to a gateway that
+lists ``item_stage_group``, so the phone reviews the versions together; an earlier version waits until its job is over.
+Items sent before that are labelled once (``label_stage_groups``), and nothing is sent again. With the owner's
+"Final only" setting earlier versions are not sent, and the undecided ones already sent are withdrawn once.
+
 Everything here is blocking file and network work for the sync worker thread, never Tk.
 """
 
@@ -50,13 +55,25 @@ from src.app.review_gateway_protocol import (
     utc_text,
 )
 from src.app.review_gateway_scrub import Unclean, scrub_image
-from src.app.review_gateway_sources import RETAINED, SourceFilter, may_be_unrecorded_frame
-from src.app.review_gateway_store import SyncLedger
+from src.app.review_gateway_sources import (
+    RETAINED,
+    SourceFilter,
+    StageFacts,
+    StageOf,
+    may_be_unrecorded_frame,
+)
+from src.app.review_gateway_store import (
+    EARLIER_HELD_BACK,
+    EARLIER_WITHDRAW_CURSOR,
+    EARLIER_WITHDRAWN,
+    SyncLedger,
+)
 from src.app.site_library_reconcile import key_for
 from src.app.site_media_files import SiteOutputError, checked_digest, open_scoped
 from src.app.site_output_library import LibraryItem, OutputLibrary
 from src.app.site_video_playback import VIDEO_LIMIT
 from src.pipeline.artifact_contract import OUTPUT_ROLE_RETAINED_SOURCE
+from src.review.stage_groups import EARLIER, FINAL_ONLY
 from src.state.output_routing import ARCHIVE_DIR_NAME
 
 log = logging.getLogger(__name__)
@@ -84,6 +101,14 @@ WITHDRAW_PAGES = 10
 #: that already swept looks through its ledger once again.
 _SWEEP_DONE = "sources_withdrawn_v3"
 _SWEEP_CURSOR = "sources_withdraw_cursor_v3"
+#: REVIEW-LANES: the one labelling of stage groups on items published before manifests carried them. Each image is
+#: read for its metadata, so fewer pages go per pass than for the sections.
+_GROUPS_LABELLED = "stage_groups_labelled"
+_GROUPS_LABEL_CURSOR = "stage_groups_label_cursor"
+LABEL_GROUP_PAGES = 2
+#: How long an earlier stage version waits before its job is looked at again.
+STAGE_HOLD_S = 15.0
+HELD = "held"
 _SKIPPED_FOLDERS = (ARCHIVE_DIR_NAME, ".stablenew-library")
 _RUN_SAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _SEED = re.compile(r"-?[0-9]{1,19}")
@@ -386,6 +411,7 @@ class GatewayPublisher:
         monotonic: Callable[[], float] = time.monotonic,
         strip: Transcode = ffmpeg_strip_metadata,
         info_of: InfoOf | None = None,
+        stage_of: StageOf | None = None,
     ) -> None:
         self._library = library
         self._ledger = ledger
@@ -393,6 +419,7 @@ class GatewayPublisher:
         self._now = now
         self._batch_of = batch_of
         self._info_of = info_of
+        self._stage_of = stage_of
         self._input_of = input_of
         self._sources = SourceFilter(library.root)
         self._monotonic = monotonic
@@ -429,6 +456,17 @@ class GatewayPublisher:
         if "rework_settings" not in client.features:  # PHONE-REWORK-KNOBS, likewise
             info.pop("phone_settings", None)
         return info
+
+    def _stage(self, path: Path) -> StageFacts | None:
+        """REVIEW-LANES: the image's place in its job's stage group (``None`` when in none or unreadable)."""
+
+        if self._stage_of is None:
+            return None
+        try:
+            return self._stage_of(path)
+        except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
+            log.debug("Review gateway publish could not read an item's stage group")
+            return None
 
     def _parent(self, key: str, item: LibraryItem, path: Path) -> tuple[str, str] | None:
         """The original a phone rework made this image from, recorded in the ledger as its lineage; named as the
@@ -648,6 +686,67 @@ class GatewayPublisher:
             cursor = int(rows[-1]["rowid"])
             self._ledger.set_meta({"sections_label_cursor": str(cursor)})
 
+    def label_stage_groups(self, client: GatewayClient, cancel: Event) -> None:
+        """REVIEW-LANES: once per ledger, tell the gateway the stage groups of images published before manifests
+        carried them, through the sections route. Nothing is published again. Resumes like ``label_published``."""
+
+        features = client.features
+        if self._stage_of is None or not {"item_stage_group", "item_source"} <= features:
+            return
+        if self._ledger.get_meta(_GROUPS_LABELLED) == "done":
+            return
+        cursor = int(self._ledger.get_meta(_GROUPS_LABEL_CURSOR) or 0)
+        for _ in range(LABEL_GROUP_PAGES):
+            if cancel.is_set():
+                return
+            rows = self._ledger.published_after(cursor, WITHDRAW_PAGE)
+            if not rows:
+                self._ledger.set_meta({_GROUPS_LABELLED: "done"})
+                return
+            named: list[tuple[str, str]] = []
+            groups: dict[str, Mapping[str, Any]] = {}
+            for row in rows:
+                if cancel.is_set():
+                    return
+                rel_path, kind = str(row["rel_path"]), str(row["kind"])
+                if kind != "image" or not rel_path:
+                    continue
+                facts = self._stage(self.root / rel_path)
+                if facts is None or not facts.grouped or facts.wait:
+                    continue
+                library_id = str(row["library_id"])
+                self._ledger.set_stage_member(library_id, facts.member)
+                named.append((library_id, source_of(rel_path, kind)))
+                groups[library_id] = facts.member.manifest()
+            if named and not client.label_items(named, groups):
+                log.info("Review gateway did not accept the stage groups of earlier items")
+                return
+            cursor = int(rows[-1]["rowid"])
+            self._ledger.set_meta({_GROUPS_LABEL_CURSOR: str(cursor)})
+
+    def withdraw_earlier_versions(self, client: GatewayClient, cancel: Event) -> None:
+        """REVIEW-LANES "Final only": once after it is turned on, ask the gateway to stop showing the earlier stage
+        versions sent so far. Not a decision: the gateway leaves an item with a decision or a waiting request as it
+        is, and the files stay on the PC."""
+
+        if self._ledger.stage_versions() != FINAL_ONLY or "item_withdraw" not in client.features:
+            return
+        if self._ledger.get_meta(EARLIER_WITHDRAWN) == "done":
+            return
+        cursor = int(self._ledger.get_meta(EARLIER_WITHDRAW_CURSOR) or 0)
+        for _ in range(WITHDRAW_PAGES):
+            if cancel.is_set():
+                return
+            rows = self._ledger.published_earlier_versions(cursor, WITHDRAW_PAGE)
+            if not rows:
+                self._ledger.set_meta({EARLIER_WITHDRAWN: "done"})
+                return
+            if not client.withdraw_items([str(row["library_id"]) for row in rows]):
+                log.info("Review gateway did not accept the withdrawal of earlier stage versions")
+                return
+            cursor = int(rows[-1]["rowid"])
+            self._ledger.set_meta({EARLIER_WITHDRAW_CURSOR: str(cursor)})
+
     def publish(
         self,
         client: GatewayClient,
@@ -691,6 +790,9 @@ class GatewayPublisher:
                 continue
             if state == "published":
                 result.published += 1
+            elif state == HELD:  # an earlier stage version while its job runs
+                result.pending += 1
+                self.defer(key, version, STAGE_HOLD_S)
             elif state == "pending":
                 result.pending += 1
                 if not cancel.is_set():
@@ -724,6 +826,8 @@ class GatewayPublisher:
                 continue
             if state == "published":
                 result.published += 1
+            elif state == EARLIER_HELD_BACK:
+                self._ledger.set_input_checked(key)  # "Final only": it is not sent again
 
     def _unchanged_item(self, key: str) -> LibraryItem | None:
         """The library item behind a published row, while it is still the file that was sent and may be sent."""
@@ -768,6 +872,8 @@ class GatewayPublisher:
                 continue
             if state == "published":
                 result.published += 1
+            elif state == EARLIER_HELD_BACK:
+                self._ledger.set_rendition(key)  # "Final only": it is not sent again
 
     def _skip(self, key: str, item: LibraryItem, state: str) -> str:
         known = self._ledger.published(key)
@@ -808,6 +914,16 @@ class GatewayPublisher:
         if not 0 < size <= limit:
             return self._skip(key, item, "too_large")
         path = self._library.path_for(item)
+        facts = self._stage(path) if item.kind == "image" else None
+        if facts is not None and facts.wait:
+            return HELD
+        member = facts.member if facts is not None and facts.grouped else None
+        if (
+            member is not None
+            and member.role == EARLIER
+            and self._ledger.stage_versions() == FINAL_ONLY
+        ):
+            return self._skip(key, item, EARLIER_HELD_BACK)
         version = json.dumps(list(item.version))
         known = self._ledger.published(key)
         digest = str(known["sha256"]) if known is not None and known["version"] == version else ""
@@ -866,6 +982,12 @@ class GatewayPublisher:
                 made_from=made_from,
                 made_from_missing=missing_input,
                 info=self._info(client, path, item),
+                # REVIEW-LANES: only for a gateway that groups them; an older one's schema refuses the field.
+                stage_group=(
+                    member.manifest()
+                    if member is not None and "item_stage_group" in client.features
+                    else None
+                ),
             )
             # The file must still be the bytes the manifest names when the gateway records it.
             self._library.path_for(item)
@@ -885,6 +1007,7 @@ class GatewayPublisher:
             key, version, item.path, digest, item.kind, "published", utc_text(self._now())
         )
         if item.kind == "image":
+            self._ledger.set_stage_member(key, member)
             self._ledger.set_rendition(key)
             if "item_input" in client.features:
                 self._ledger.set_input_checked(key)

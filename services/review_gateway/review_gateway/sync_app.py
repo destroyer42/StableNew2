@@ -45,6 +45,8 @@ PAGE_LIMIT = 500
 #: ``review_lanes`` (REVIEW-LANES): decisions may carry reasons, a note, a lane and a pair, the ``review_lists`` and
 #: ``lanes`` sections are taken, and so is the ``lane_op`` control.
 #: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
+#: ``item_stage_group`` (REVIEW-LANES LANES-H): the manifest's ``stage_group`` and ``stage_group`` on the item-sources
+#: route (a job's stage versions of one picture, grouped for a phone that asks with ``?groups=1``).
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -60,6 +62,7 @@ FEATURES = (
     "catalog_sections",
     "review_lanes",
     "clip_refusals",
+    "item_stage_group",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -214,7 +217,13 @@ def build_sync_app(
     async def item_sources(request: Request) -> Response:
         body = await payload(request, "item_sources")
         pairs = [(entry["library_id"], entry["source"]) for entry in body["items"]]
-        return JSONResponse({"labelled": await run_in_threadpool(store.label_sources, pairs)})
+        groups = {
+            entry["library_id"]: entry["stage_group"]
+            for entry in body["items"]
+            if "stage_group" in entry
+        }
+        labelled = await run_in_threadpool(store.label_sources, pairs, groups)
+        return JSONResponse({"labelled": labelled})
 
     async def immich_receipts(request: Request) -> Response:
         cursor = request.query_params.get("cursor", "")

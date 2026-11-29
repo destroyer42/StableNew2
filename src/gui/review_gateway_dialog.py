@@ -1,5 +1,5 @@
 """Desktop settings for the phone review gateway (RG-120): address, pinned certificate, sync secret, pairing,
-devices, revocation and sync status.
+devices, revocation and sync status, and (REVIEW-LANES) whether a job's earlier stage versions go to the phone.
 
 Presentation only. Every action records intent on ``ReviewGatewaySync`` (which does its network and file work on its
 own worker thread); this dialog reads ``status()`` snapshots on a Tk timer, so nothing here waits on the gateway.
@@ -17,6 +17,11 @@ from src.app.review_gateway_sync import ReviewGatewaySync, SyncStatus
 from src.utils.qr_code import qr_modules
 
 _REFRESH_MS = 1000
+#: REVIEW-LANES "Phone review: earlier stage versions" (D4): the shown text of each ledger value.
+STAGE_VERSION_CHOICES = {
+    "pair": "Pair them with the final",
+    "final_only": "Final only",
+}
 #: PHONE-CORE PP-1: the QR is drawn in black on white whatever the theme, with the four-module quiet zone.
 _QR_QUIET = 4
 _QR_PIXELS = 220
@@ -58,6 +63,7 @@ class ReviewGatewayDialog:
         self.confirm: Callable[[tk.Misc, str, str], bool] = _confirm
         self._vars: dict[str, tk.StringVar] = {}
         self._allow_queue: tk.BooleanVar | None = None
+        self._stage_versions: tk.StringVar | None = None
         self._pairing_scope = "review and queueing"
         self._devices: ttk.Treeview | None = None
         self._qr: tk.Canvas | None = None
@@ -114,6 +120,25 @@ class ReviewGatewayDialog:
         ttk.Label(status, textvariable=self._vars["status"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["counts"], wraplength=460).pack(anchor="w")
         ttk.Label(status, textvariable=self._vars["refusals"], wraplength=460).pack(anchor="w")
+
+        review = ttk.LabelFrame(panel, text="Phone review", padding=8)
+        review.pack(fill="x", pady=(12, 0))
+        ttk.Label(review, text="Earlier stage versions (txt2img before ADetailer, …)").pack(
+            side="left"
+        )
+        shown = STAGE_VERSION_CHOICES.get(
+            self._sync.stage_versions(), STAGE_VERSION_CHOICES["pair"]
+        )
+        self._stage_versions = tk.StringVar(master=dialog, value=shown)
+        picker = ttk.Combobox(
+            review,
+            textvariable=self._stage_versions,
+            values=list(STAGE_VERSION_CHOICES.values()),
+            state="readonly",
+            width=26,
+        )
+        picker.pack(side="left", padx=(8, 0))
+        picker.bind("<<ComboboxSelected>>", lambda _event: self.save_stage_versions())
 
         pairing = ttk.LabelFrame(panel, text="Phones", padding=8)
         pairing.pack(fill="both", expand=True, pady=(12, 0))
@@ -186,6 +211,20 @@ class ReviewGatewayDialog:
             self._dialog.destroy()
         self._dialog = self._devices = self._qr = None
         self._qr_link = ""
+
+    def save_stage_versions(self) -> None:
+        """Save the chosen "earlier stage versions" setting; Final only withdraws the undecided ones sent so far."""
+
+        if self._stage_versions is None:
+            return
+        shown = self._stage_versions.get()
+        mode = next((key for key, text in STAGE_VERSION_CHOICES.items() if text == shown), "")
+        try:
+            self._sync.set_stage_versions(mode)
+        except (ValueError, OSError):
+            messagebox.showerror(
+                "Phone review gateway", "The setting could not be saved.", parent=self._parent()
+            )
 
     def save_phone_address(self) -> None:
         try:
