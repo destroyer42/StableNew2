@@ -138,16 +138,21 @@ def test_every_registered_version_needs_it(tmp_path, version: str) -> None:
         require_workflow_admission(njr)
 
 
-def test_ltx_is_offered_only_with_show_experimental_and_is_never_the_default(tmp_path) -> None:
+def test_ltx_silent_is_a_standard_choice_audio_needs_show_experimental_neither_is_the_default(
+    tmp_path,
+) -> None:
+    # Owner decision 2026-11-28: "Let's add LTX as a standard option" (the silent graph; audio is unrated).
     records = _controller(tmp_path, _Jobs()).list_workflow_specs()
-    hidden = picker.offered_workflow_ids(records, show_experimental=False)
+    plain = picker.offered_workflow_ids(records, show_experimental=False)
     shown = picker.offered_workflow_ids(records, show_experimental=True)
+    standard = {"ltx25_distilled_i2v_v1": picker.TIER_DEFAULT}
 
     for workflow_id in LTX25_IDS:
-        assert workflow_id not in hidden and workflow_id in shown
+        expected = standard.get(workflow_id, picker.TIER_EXPERIMENTAL_ONLY)
+        assert workflow_id in shown and (workflow_id in plain) == (expected == picker.TIER_DEFAULT)
         [record] = [item for item in records if item["workflow_id"] == workflow_id]
         assert record["experimental"] and not record["make_video_default"]
-        assert picker.picker_tier(record).tier == picker.TIER_EXPERIMENTAL_ONLY
+        assert picker.picker_tier(record).tier == expected
         assert "confirmation" in picker.picker_tier(record).reason
     assert picker.recommended_workflow_id(records) not in LTX25_IDS
 
