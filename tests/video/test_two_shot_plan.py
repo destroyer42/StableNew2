@@ -4,17 +4,17 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import asdict, replace
-from importlib import import_module
 from typing import Any
 
 import pytest
 
+from src.video.make_modes import DRIVER_LENGTH_CHOICES
 from src.video.motion_intent import LengthPolicy
+from src.video.motion_source_plan import LENGTH_MODES
 from src.video.sequence_plan import MAX_SEQUENCE_SEGMENTS, MAX_SEQUENCE_TOTAL_FRAMES
 from src.video.two_shot_plan import (
     CARRY_DECODED_VIDEO,
     CARRY_NATIVE_FRAMES,
-    DRIVER_LENGTH_MODES,
     JOIN_DIRECT,
     JOIN_RIFE_X4_NEAREST,
     ORDER_DRIVEN_ONLY,
@@ -424,7 +424,7 @@ def _sweep() -> list[TwoShotRequest]:
     for order, frames, mode, total, prompt, starts in itertools.product(
         orders,
         (5, 17, 40, 81, 84, 85, 93, 161, 250, 401),
-        DRIVER_LENGTH_MODES,
+        LENGTH_MODES,
         (None, 2, 4.3, 6.7, 10),
         (TI2V, A14B),
         (None, 1.9),
@@ -570,16 +570,16 @@ def test_the_v1_pairing_plans_from_the_real_catalog() -> None:
 # ---------------------------------------------------------------- names shared with VUX-1 and VUX-6
 
 
-def test_length_modes_match_vux6() -> None:
-    motion = import_module("src.video.motion_source_plan")
-    if not hasattr(motion, "LENGTH_MODES"):
-        pytest.skip("VUX-6 (driver length modes) is not merged yet")
-    assert DRIVER_LENGTH_MODES == motion.LENGTH_MODES
+@pytest.mark.parametrize("mode", [value for value, _label in DRIVER_LENGTH_CHOICES])
+def test_every_make_modes_length_choice_plans(mode: str) -> None:
+    lead = 0.5 if mode == "lead_in" else None
+    plan = plan_two_shot(
+        _request(ORDER_DRIVEN_ONLY, 49, driver_length_mode=mode, driver_lead_in_s=lead)
+    )
+    assert (plan.driver_length_mode, plan.driver_lead_in_s) == (mode, lead)
+    assert mode in LENGTH_MODES
 
 
-def test_length_modes_match_vux1() -> None:
-    try:
-        table = import_module("src.video.make_modes")
-    except ModuleNotFoundError:
-        pytest.skip("VUX-1 (the Make modes table) is not merged yet")
-    assert DRIVER_LENGTH_MODES == tuple(value for value, _ in table.DRIVER_LENGTH_CHOICES)
+def test_an_empty_length_mode_is_the_default() -> None:
+    plan = plan_two_shot(_request(ORDER_DRIVEN_ONLY, 49, driver_length_mode=""))
+    assert plan.driver_length_mode == "fit_driver"

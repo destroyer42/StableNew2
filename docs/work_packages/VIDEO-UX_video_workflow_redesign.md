@@ -892,7 +892,9 @@ plan above, for VUX-9b, 9c and 9f:
 - **A short tail:** when the last window would be under 17 frames, it borrows from the one before, so that window does
   not start at 80·*k*.
 - **"Driver starts at"** is the clip time of a prompt-first join (prompt lengths come in steps, so the plan reports the
-  time it gets). It is neither `driver.start_s` (a position inside the driver video) nor `driver_lead_in_s`.
+  time it gets). It is neither `driver.start_s` (a position inside the driver video) nor `driver_lead_in_s`
+  (`driver.lead_in_s`, which holds the driver still). VUX-1 labels that last key "Start the driver at (s)", so 9f needs
+  different words, and its own key, for the two-shot join.
 - A driven part over 81 frames is split. It is refused only when the caller turns splitting off (for 9f, while *driven,
   then driven* has not passed Stage A).
 

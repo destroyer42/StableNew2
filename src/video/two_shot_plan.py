@@ -27,13 +27,20 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any, Final
 
 from src.video.driving_frame_consumption import driving_frame_consumption
 from src.video.frames_out import frames_output_fps
 from src.video.motion_intent import NOTE_HELD_LAST_FRAME, LengthPolicy, length_policy
+from src.video.motion_source_plan import (
+    LENGTH_FIT_DRIVER,
+    LENGTH_LEAD_IN,
+    LENGTH_SLOW,
+    SLOW_MIN_SPEED,
+    parse_driver_length,
+)
 from src.video.sequence_admission import SUPPORTED_REQUIRED_INPUTS
 from src.video.sequence_plan import (
     DEFAULT_OVERLAP_CARRY,
@@ -64,24 +71,6 @@ JOIN_DIRECT: Final = "direct"
 JOIN_RIFE_X4_NEAREST: Final = "rife_x4_nearest"
 _RIFE_FACTOR: Final = 4
 
-# Mirrors ``motion_source_plan.LENGTH_*`` (VUX-6) and ``make_modes.DRIVER_LENGTH_CHOICES`` (VUX-1), neither merged
-# when this was written.  Their tests here pin the values equal once they land; import them then.
-LENGTH_FIT_DRIVER: Final = "fit_driver"
-LENGTH_HOLD: Final = "hold"
-LENGTH_LOOP: Final = "loop"
-LENGTH_PING_PONG: Final = "ping_pong"
-LENGTH_SLOW: Final = "slow"
-LENGTH_LEAD_IN: Final = "lead_in"
-DRIVER_LENGTH_MODES: Final = (
-    LENGTH_FIT_DRIVER,
-    LENGTH_HOLD,
-    LENGTH_LOOP,
-    LENGTH_PING_PONG,
-    LENGTH_SLOW,
-    LENGTH_LEAD_IN,
-)
-#: Mirrors ``motion_source_plan.SLOW_MIN_SPEED`` (VUX-6).
-SLOW_MIN_SPEED: Final = Fraction(1, 2)
 #: These make the driven part as long as the movement (a lead-in adds its still start); the others fill what is asked.
 _BOUNDED_MODES: Final = (LENGTH_FIT_DRIVER, LENGTH_LEAD_IN)
 
@@ -391,26 +380,18 @@ def _check_engines(request: TwoShotRequest) -> None:
         )
 
 
-def _check_driver(request: TwoShotRequest) -> Fraction | None:
-    """Validate the driver values and return the lead-in in seconds (``None`` unless the mode is ``lead_in``)."""
+def _check_driver(request: TwoShotRequest) -> tuple[str, Fraction | None]:
+    """The driver's length mode and its lead-in in seconds (``None`` unless the mode is ``lead_in``), as VUX-6 parses
+    them."""
 
     frames = request.driver_frames
     if isinstance(frames, bool) or not isinstance(frames, int) or frames < 1:
         raise TwoShotRefused("driver", "The driving video has no frames to follow.")
-    mode = request.driver_length_mode
-    if mode not in DRIVER_LENGTH_MODES:
-        raise TwoShotRefused("driver", f"Unknown driver length mode: {mode!r}.")
-    if mode != LENGTH_LEAD_IN:
-        return None
-    lead = request.driver_lead_in_s
-    if (
-        not isinstance(lead, int | float)
-        or isinstance(lead, bool)
-        or not math.isfinite(lead)
-        or lead <= 0
-    ):
-        raise TwoShotRefused("driver", "A lead-in needs a lead-in time of more than 0 seconds.")
-    return Fraction(str(lead))
+    try:
+        mode, lead = parse_driver_length(request.driver_length_mode, request.driver_lead_in_s)
+    except ValueError as exc:
+        raise TwoShotRefused("driver", str(exc)) from exc
+    return mode, None if lead is None else Fraction(str(lead))
 
 
 # ---------------------------------------------------------------- lengths
@@ -494,7 +475,8 @@ def plan_two_shot(request: TwoShotRequest) -> TwoShotPlan:
     if request.order not in ORDERS:
         raise TwoShotRefused("request", f"Unknown shot order: {request.order!r}.")
     _check_engines(request)
-    lead = _check_driver(request)
+    mode, lead = _check_driver(request)
+    request = replace(request, driver_length_mode=mode)
     driven_engine, prompt_engine = request.driven_engine, request.prompt_engine
     fps = driven_engine.policy.fps
     total_asked = (
@@ -679,7 +661,6 @@ def _warnings(
 __all__ = [
     "CARRY_DECODED_VIDEO",
     "CARRY_NATIVE_FRAMES",
-    "DRIVER_LENGTH_MODES",
     "JOIN_DIRECT",
     "JOIN_RIFE_X4_NEAREST",
     "ORDERS",
