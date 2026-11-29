@@ -734,7 +734,7 @@ class PromptPackNormalizedJobBuilder:
         A run-only row (``row_override``, PHONE-CONTROL P3) is compiled instead of the persisted one.
         """
 
-        if entry.row_override is not None:
+        if isinstance(entry.row_override, PackRow):
             return entry.row_override
         pack_rows = self._load_pack_rows(entry.pack_id)
         if not pack_rows:

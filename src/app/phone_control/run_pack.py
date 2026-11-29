@@ -93,7 +93,7 @@ def _named(resources: Mapping[str, Any], key: str) -> dict[str, str]:
 
 def _number(
     key: str, label: str, kind: str, help_text: str, group: str = "", unit: str = ""
-) -> dict:
+) -> dict[str, Any]:
     minimum, maximum, step = NUMBERS[key]
     step = 0.5 if key == "cfg_scale" else step
     return entry(
@@ -255,7 +255,7 @@ def _reached(key: str, asked: Any, value: Any) -> bool:
         return str(value).casefold() == _file_label(str(asked)).casefold()
     if isinstance(asked, int | float) and not isinstance(asked, bool):
         return isinstance(value, int | float) and abs(float(value) - float(asked)) < 1e-6
-    return value == asked
+    return bool(value == asked)
 
 
 def _terms(text: str) -> list[str]:
@@ -289,17 +289,13 @@ def _word_changes(number: int, part: str, old: str, new: str, cut: bool) -> list
 
 
 def _fingerprint(records: Sequence[NormalizedJobRecord]) -> str:
-    """What the jobs run (rows, prompts, model, numbers, stages), without their random ids and seeds."""
+    """What the jobs run (rows, model, numbers, stages), without what each compile draws afresh: ids, seeds, and the
+    prompt text a pack's randomizer may pick. The pack's digest and the row edits are in the request already."""
 
     digest = hashlib.sha256()
     for record in records:
         values = _values(record)
-        line = (
-            record.prompt_pack_row_index,
-            record.positive_prompt,
-            record.negative_prompt,
-            sorted(values.items()),
-        )
+        line = (record.prompt_pack_row_index, sorted(values.items()))
         digest.update(repr(line).encode("utf-8"))
     return digest.hexdigest()
 
