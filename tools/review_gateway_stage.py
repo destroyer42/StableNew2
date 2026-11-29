@@ -30,6 +30,7 @@ from src.app import review_gateway_protocol as protocol
 from src.app import review_gateway_settings as rework_settings
 from src.app.phone_control.plan import Section
 from src.app.phone_control.sections import envelope
+from src.app.phone_control.sections_engines import engines_section
 from src.app.review_gateway_client import (
     GatewayClient,
     GatewayError,
@@ -319,6 +320,11 @@ def seed(client: GatewayClient) -> int:
         "queue", envelope(queue_fixture(datetime.now(UTC)), datetime.now(UTC))
     ):
         print("published a sample queue")
+    # PHONE-CONTROL P4: the clip lab shows once the PC has published its video engines; staging has no PC.
+    if "catalog_sections" in features and client.send_catalog_section(
+        "engines", envelope(engines_section(), datetime.now(UTC))
+    ):
+        print("published the video engines")
     return EXIT_OK
 
 

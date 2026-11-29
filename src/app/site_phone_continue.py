@@ -26,11 +26,12 @@ from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPo
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.pipeline.policy_warnings import PolicyWarning
 from src.video.licence_attestation import attestation_record, declared_attestation
-from src.video.motion_intent import compose_prompt
+from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.rife_runtime import find_rife_executable
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_warnings import accepted_workflow_warnings
 
 #: Where a fallback's decoded last frame is kept, under the Output root.
@@ -63,6 +64,11 @@ class PhoneContinuation:
     identity: tuple[str, ...]
     build: Callable[[AdmitRecords], list[str]] | None = None
     video: Any = None
+    #: PHONE-CONTROL, when a length was asked: the new one and the clip's own ("5.1 s"), and whether the engine's
+    #: limits moved it. Empty for an engine with one length.
+    length: str = ""
+    length_before: str = ""
+    length_clamped: bool = False
 
 
 def phone_storyboard_service(
@@ -84,7 +90,9 @@ def phone_storyboard_service(
     )
 
 
-def _job_of(repository: Any, path: Path) -> str:
+def published_clip_job(repository: Any, path: Path) -> str:
+    """The job that made the published video at ``path``, or a refusal saying why there is none."""
+
     known = resolve_published_clip(path, repository=repository)
     if known.job_id is None:
         raise SiteOutputError(_NO_JOB.get(known.cause, "provenance_unverified"))
@@ -96,10 +104,10 @@ def _shown(prompt: str) -> str:
     return text if len(text) <= _PROMPT_SHOWN else text[: _PROMPT_SHOWN - 1] + "…"
 
 
-def _length(clip: ClipContinuation) -> str:
+def _length(clip: ClipContinuation, frames: int) -> str:
     if clip.policy is None:
         return ""
-    return f"{clip.policy.seconds(clip.frame_count):.1f} s"
+    return f"{clip.policy.seconds(frames):.1f} s"
 
 
 def compile_continuation(
@@ -111,11 +119,15 @@ def compile_continuation(
     seed: int,
     *,
     video: MakeVideo,
+    seconds: float | None = None,
 ) -> PhoneContinuation:
-    """Continue the clip at ``path`` (already re-hashed as ``digest``) with ``text``, or its own prompt when blank."""
+    """Continue the clip at ``path`` (already re-hashed as ``digest``) with ``text``, or its own prompt when blank.
+
+    ``seconds`` asks for another length than the clip's own: the engine's nearest legal one (V1 5.3).
+    """
 
     repository = service.job_repository()
-    job_id = _job_of(repository, path)
+    job_id = published_clip_job(repository, path)
     try:
         clip = inspect_continuation(service, job_id)
     except ContinueRefused as exc:
@@ -124,7 +136,11 @@ def compile_continuation(
     if not prompt:
         raise SiteOutputError("prompt_required")
     if not clip.takes_storyboard:
-        return _from_last_frame(service, root, clip, prompt, seed, video=video)
+        return _from_last_frame(service, root, clip, prompt, seed, video=video, seconds=seconds)
+    asked = None
+    if seconds is not None and clip.policy is not None:
+        asked = frames_for_duration(seconds, clip.policy)
+    frame_count = clip.frame_count if asked is None else asked.frames
     spec = service.registry.get(clip.workflow_id, clip.workflow_version or None)
     # VID-CAND-LTX25: the phone's confirm of a summary that states the sentence is the operator's attestation.
     attestation = declared_attestation(clip.workflow_id)
@@ -135,6 +151,7 @@ def compile_continuation(
             inspect_continuation(service, job_id),
             prompt=prompt,
             seed=str(seed),
+            frame_count=None if asked is None else asked.frames,
             experimental_opt_in=clip.experimental,
             admit=admit,
             licence_attestation=None if attestation is None else attestation_record(attestation),
@@ -145,7 +162,11 @@ def compile_continuation(
     return PhoneContinuation(
         lines=(
             f"Continues from the clip's last frame, in {where}.",
-            " · ".join(part for part in (clip.workflow_label, _length(clip), "new seed") if part),
+            " · ".join(
+                part
+                for part in (clip.workflow_label, _length(clip, frame_count), "new seed")
+                if part
+            ),
             f"Prompt: {_shown(prompt)}",
             *(() if attestation is None else (attestation.text,)),
         ),
@@ -155,12 +176,15 @@ def compile_continuation(
             job_id,
             clip.workflow_id,
             clip.workflow_version,
-            str(clip.frame_count),
+            str(frame_count),
             prompt,
             digest,
             *(() if attestation is None else (attestation.version,)),
         ),
         build=build,
+        length="" if asked is None else _length(clip, asked.frames),
+        length_before=_length(clip, clip.frame_count),
+        length_clamped=bool(asked is not None and asked.clamped),
     )
 
 
@@ -172,6 +196,7 @@ def _from_last_frame(
     seed: int,
     *,
     video: MakeVideo,
+    seconds: float | None = None,
 ) -> PhoneContinuation:
     folder = root / FRAMES_FOLDER / clip.job_id
     try:
@@ -181,16 +206,34 @@ def _from_last_frame(
     except (StoryboardRootError, OSError) as exc:
         raise SiteOutputError("operation_unsupported") from exc
     spec, preview = video(root, frame, frame_digest, prompt, seed)
+    length = before = ""
+    clamped = False
+    # The fallback runs the Make Video workflow, so its legal lengths apply.
+    policy = None if seconds is None else length_policy(frame_count_policy(spec))
+    if seconds is not None and policy is not None:
+        asked = frames_for_duration(seconds, policy)
+        length, clamped = f"{policy.seconds(asked.frames):.1f} s", bool(asked.clamped)
+        before = f"{policy.seconds(policy.default):.1f} s"
     return PhoneContinuation(
         lines=(
             "This clip's engine cannot continue in a Storyboard.",
             "Makes a new clip from its last frame instead.",
-            f"{spec.display_name} · new seed",
+            " · ".join(part for part in (spec.display_name, length, "new seed") if part),
             f"Prompt: {_shown(prompt)}",
         ),
         warnings=(),
-        identity=("continue_clip", clip.job_id, *spec.registry_key, prompt, frame_digest),
+        identity=(
+            "continue_clip",
+            clip.job_id,
+            *spec.registry_key,
+            prompt,
+            frame_digest,
+            length,
+        ),
         video=preview,
+        length=length,
+        length_before=before,
+        length_clamped=clamped,
     )
 
 
