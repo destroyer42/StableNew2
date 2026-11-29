@@ -592,9 +592,8 @@ def test_the_library_panel_offers_conditioning_preview_only_for_a_verified_selec
     panel.pack()
     assert str(panel.condition_button["state"]) == "disabled"  # nothing selected
     panel.request_refresh()
-    assert _pump_until(tk_root, lambda: len(panel.tree.get_children()) == 1)
-    panel.tree.selection_set(ids["walk"])
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    assert _pump_until(tk_root, lambda: len(panel.clip_grid.ids()) == 1)
+    panel.clip_grid.select(ids["walk"])
     assert _pump_until(tk_root, lambda: str(panel.condition_button["state"]) == "normal")
     panel.condition_button.invoke()
     assert len(seen) == 1 and seen[0].asset.asset_id == ids["walk"] and seen[0].media_path

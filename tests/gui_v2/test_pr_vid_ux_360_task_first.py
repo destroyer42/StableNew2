@@ -147,7 +147,7 @@ def test_default_task_hides_everything_it_does_not_need(env):
     # VUX-2: whole cards that do not apply are off the grid; the image list belongs to Prompt-only (D2).
     assert tab.visible_card_ids() == ("source", "what_happens", "length_size")
     assert tab.batch_panel.winfo_manager()
-    assert tab.motion_library_panel.master is tab.follow_clip_tools
+    assert tab.motion_library_panel is None  # VUX-4: the library has its own tab
     for section in (tab.advanced_section, tab.keyframes_section, tab.details_section):
         assert not section.is_expanded()
     # V1-1: the task's own settings are in the open; the engine and raw settings sit under Advanced, and the

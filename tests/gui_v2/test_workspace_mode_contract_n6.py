@@ -13,6 +13,7 @@ TODAY_TABS = (
     "review",
     "photo_optimize",
     "video_workflow",
+    "motion_library",  # VUX-4: the library's own tab, next to Video Workflow
     "storyboard",
     "svd",
     "movie_clips",
@@ -42,6 +43,7 @@ def test_simple_navigation_is_generate_review_video_storyboard_and_learning() ->
         "generate",
         "review",
         "video_workflow",
+        "motion_library",
         "storyboard",
         "learning",
     )
@@ -88,8 +90,10 @@ def test_the_historic_notebook_order_is_unchanged_and_generate_is_appended() -> 
         "video_workflow",
         "storyboard",
         "generate",
+        "motion_library",
     )
     assert nav.legacy_tab_id_for_index(10) == "generate"
+    assert nav.legacy_tab_id_for_index(11) == "motion_library"
 
 
 @pytest.mark.parametrize(
