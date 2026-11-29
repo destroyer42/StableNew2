@@ -7,20 +7,25 @@ a rule would fire in time during a driver hang, or that any stop is enforceable 
 
 Semantics (all explicit so they can be reviewed):
 
+* Owner rule (2026-11-28): resource numbers are RECORDED, never a stop. RAM floor, commit headroom, VRAM ratio, shared-memory
+  growth and GPU temperature produce ``WARN``-level near-maximum observations (counted, timed, kept in the stream); none of them
+  requests a stop. Only real failure states halt: a GPU fault event, device loss, telemetry loss or harness fault
+  (``CANNOT_VERIFY_SAFE_STATE``/``HARNESS_FAULT``) and an explicitly configured stage-stall deadline (a hang,
+  ``REQUEST_OWNER_STOP``). The GPU driver throttles on temperature by itself.
 * Comparators: ``<`` strict for RAM floor and commit headroom floor; ``>=`` for the VRAM ratio and temperature; ``>`` strict for
-  the shared-memory delta and for the RAM hold duration ("over 10 seconds": exactly 10.0 s does not trip).
+  the shared-memory delta and for the RAM sustained duration ("over 10 seconds": exactly 10.0 s is not "sustained").
 * Units: bytes, degrees Celsius, seconds on the sample's monotonic clock.
 * Debounce: instantaneous rules need ``instant_debounce_samples`` consecutive violating samples; one clean sample resets.
 * Sampling gaps: a gap above ``max_sample_gap_s`` between accepted samples, or a sample older than ``max_sample_age_s`` on the
   injected clock, is telemetry loss and can never be read as clear.
-* Precedence: HARNESS_FAULT > CANNOT_VERIFY_SAFE_STATE (GPU fault event, device lost, telemetry loss) > REQUEST_OWNER_STOP >
-  WARN > NONE. The highest level reached is latched until ``reset()``.
+* Precedence: HARNESS_FAULT > CANNOT_VERIFY_SAFE_STATE (GPU fault event, device lost, telemetry loss) > REQUEST_OWNER_STOP
+  (stage stall only) > WARN (includes every resource observation) > NONE. The highest level reached is latched until ``reset()``.
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from typing import Any
@@ -71,53 +76,63 @@ WINDOWS_COUNTERS: Mapping[str, str] = {
     "available_ram": "GetPerformanceInfo (PhysicalAvailable)",
 }
 
-#: Honest classification of every simulated stop rule. ``enforceable`` is False everywhere in Phase A: no control path exists.
+#: Honest classification of every simulated rule. ``enforceable`` is False everywhere in Phase A: no control path exists.
+#: ``effect`` is ``recorded`` for a resource observation (never a stop, owner rule 2026-11-28) and ``halts`` for a failure state.
 RULE_CLASSIFICATION: Mapping[str, Mapping[str, Any]] = {
     "ram_available_below_floor": {
         "observable": "GetPerformanceInfo PhysicalAvailable (read-only, no privilege)",
         "status": "provisional_uncalibrated",
+        "effect": "recorded",
         "enforceable": False,
         "caveat": "The only clean baseline (PR-IMG-115) already reached 0.01 GB available RAM; the rule may fire on benign paging.",
     },
     "commit_headroom_below_floor": {
         "observable": "GetPerformanceInfo CommitTotal/CommitLimit (read-only, no privilege)",
         "status": "provisional",
+        "effect": "recorded",
         "enforceable": False,
-        "caveat": "Commit exhaustion is the principal documented host-failure mode; the 4 GiB floor is a judgment.",
+        "caveat": "Commit exhaustion shows up as a failed allocation (a real failure); the 4 GiB marker only records how close it ran.",
     },
     "vram_ratio": {
         "observable": "nvidia-smi memory.used / memory.total at a polling interval",
         "status": "provisional",
+        "effect": "recorded",
         "enforceable": False,
         "caveat": "Sampling is coarse; a spike between samples or a spill into shared memory can be missed.",
     },
     "shared_memory_delta": {
         "observable": "GPU Adapter Memory Shared Usage counter (requires a measured quiescent baseline)",
         "status": "provisional",
+        "effect": "recorded",
         "enforceable": False,
         "caveat": "Counter availability and per-adapter aggregation are not proven for this host in Phase A.",
     },
     "temperature": {
         "observable": "nvidia-smi temperature.gpu",
         "status": "provisional",
+        "effect": "recorded",
         "enforceable": False,
-        "caveat": "Operator risk signal; a thermal rise is not what caused the recorded black-screen incidents.",
+        "caveat": "Recorded only: the driver throttles by itself, and a thermal rise is not what caused the recorded black-screen "
+        "incidents.",
     },
     "gpu_fault_event": {
         "observable": "System/Application event logs (WHEA, Display, nvlddmkm) and WER/LiveKernel archives, read-only",
         "status": "provisional",
+        "effect": "halts",
         "enforceable": False,
         "caveat": "Events are delayed or inaccessible; absence is unknown, not clean. A driver hang cannot be recovered by software.",
     },
     "telemetry_loss": {
         "observable": "sample age and gaps on a monotonic clock",
         "status": "provisional",
+        "effect": "halts",
         "enforceable": False,
         "caveat": "Detects its own blindness only; it cannot stop a hung driver or restore a display.",
     },
     "stage_stall": {
         "observable": "stage dwell time (only when a stage is attributable)",
         "status": "unconfigured",
+        "effect": "halts",
         "enforceable": False,
         "caveat": "No deadline is evidenced for this model on this host; the rule is inactive until one is explicitly set.",
     },
@@ -148,12 +163,14 @@ class Sample:
 
 @dataclass(frozen=True)
 class MonitorConfig:
-    ram_floor_bytes: float = 1 * GIB
-    ram_floor_hold_s: float = 10.0
-    commit_headroom_floor_bytes: float = 4 * GIB
-    vram_ratio_stop: float = 0.95
-    shared_delta_stop_bytes: float = 1 * GIB
-    temperature_stop_c: float = 80.0
+    #: Near-maximum OBSERVATION MARKERS (the former stop values). Crossing one is recorded at WARN level and timed; it never
+    #: requests a stop (owner rule 2026-11-28).
+    ram_near_floor_bytes: float = 1 * GIB
+    ram_near_floor_sustained_s: float = 10.0
+    commit_near_floor_bytes: float = 4 * GIB
+    vram_near_max_ratio: float = 0.95
+    shared_near_max_delta_bytes: float = 1 * GIB
+    temperature_near_max_c: float = 80.0
     instant_debounce_samples: int = 2
     max_sample_gap_s: float = 3.0
     max_sample_age_s: float = 3.0
@@ -357,14 +374,14 @@ class SafetyMonitor:
 
         ratio = used / total if used is not None and total else None
         states = {
-            "ram_available_bytes": None if ram is None else ram < cfg.ram_floor_bytes,
+            "ram_available_bytes": None if ram is None else ram < cfg.ram_near_floor_bytes,
             "commit_headroom_bytes": None
             if commit is None
-            else commit < cfg.commit_headroom_floor_bytes,
-            "vram_used_bytes": None if ratio is None else ratio >= cfg.vram_ratio_stop,
+            else commit < cfg.commit_near_floor_bytes,
+            "vram_used_bytes": None if ratio is None else ratio >= cfg.vram_near_max_ratio,
             "gpu_temperature_c": None
             if temperature is None
-            else temperature >= cfg.temperature_stop_c,
+            else temperature >= cfg.temperature_near_max_c,
             "gpu_device_present": None
             if not isinstance(sample.gpu_device_present, bool)
             else not sample.gpu_device_present,
@@ -373,7 +390,7 @@ class SafetyMonitor:
             states["shared_vram_bytes"] = (
                 None
                 if shared is None
-                else shared - cfg.shared_baseline_bytes > cfg.shared_delta_stop_bytes
+                else shared - cfg.shared_baseline_bytes > cfg.shared_near_max_delta_bytes
             )
         for field, violation in states.items():
             if violation is True and not stale:
@@ -429,31 +446,30 @@ class SafetyMonitor:
         shared: float | None,
         temperature: float | None,
     ) -> None:
+        # Every rule here RECORDS a near-maximum observation at WARN level; none requests a stop (owner rule 2026-11-28).
         cfg = self.config
         if ram is None:
             self._ram_violation_start = None
-        elif ram < cfg.ram_floor_bytes:
+        elif ram < cfg.ram_near_floor_bytes:
             if self._ram_violation_start is None:
                 self._ram_violation_start = mono
-            if mono - self._ram_violation_start > cfg.ram_floor_hold_s:
-                codes.append((REQUEST_OWNER_STOP, "RAM_AVAILABLE_BELOW_FLOOR"))
+            if mono - self._ram_violation_start > cfg.ram_near_floor_sustained_s:
+                codes.append((WARN, "RAM_AVAILABLE_BELOW_FLOOR_SUSTAINED"))
             else:
-                codes.append((WARN, "RAM_AVAILABLE_BELOW_FLOOR_PENDING"))
+                codes.append((WARN, "RAM_AVAILABLE_BELOW_FLOOR"))
         else:
             self._ram_violation_start = None
             if ram < cfg.ram_warn_bytes:
                 codes.append((WARN, "RAM_AVAILABLE_LOW"))
 
-        if self._streak(
-            "commit", None if commit is None else commit < cfg.commit_headroom_floor_bytes
-        ):
-            codes.append((REQUEST_OWNER_STOP, "COMMIT_HEADROOM_BELOW_FLOOR"))
+        if self._streak("commit", None if commit is None else commit < cfg.commit_near_floor_bytes):
+            codes.append((WARN, "COMMIT_HEADROOM_BELOW_FLOOR"))
         elif commit is not None and commit < cfg.commit_warn_bytes:
             codes.append((WARN, "COMMIT_HEADROOM_LOW"))
 
         ratio = used / total if used is not None and total else None
-        if self._streak("vram", None if ratio is None else ratio >= cfg.vram_ratio_stop):
-            codes.append((REQUEST_OWNER_STOP, "VRAM_AT_OR_ABOVE_RATIO"))
+        if self._streak("vram", None if ratio is None else ratio >= cfg.vram_near_max_ratio):
+            codes.append((WARN, "VRAM_AT_OR_ABOVE_RATIO"))
         elif ratio is not None and ratio >= cfg.vram_warn_ratio:
             codes.append((WARN, "VRAM_HIGH"))
 
@@ -464,14 +480,15 @@ class SafetyMonitor:
         else:
             delta = None if shared is None else shared - cfg.shared_baseline_bytes
             if self._streak(
-                "shared", None if delta is None else delta > cfg.shared_delta_stop_bytes
+                "shared", None if delta is None else delta > cfg.shared_near_max_delta_bytes
             ):
-                codes.append((REQUEST_OWNER_STOP, "SHARED_MEMORY_GROWTH"))
+                codes.append((WARN, "SHARED_MEMORY_GROWTH"))
 
         if self._streak(
-            "temperature", None if temperature is None else temperature >= cfg.temperature_stop_c
+            "temperature",
+            None if temperature is None else temperature >= cfg.temperature_near_max_c,
         ):
-            codes.append((REQUEST_OWNER_STOP, "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT"))
+            codes.append((WARN, "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT"))
         elif temperature is not None and temperature >= cfg.temperature_warn_c:
             codes.append((WARN, "GPU_TEMPERATURE_HIGH"))
 
@@ -490,6 +507,7 @@ class SafetyMonitor:
         deadline = self.config.stall_deadlines_s.get(stage)
         if deadline is not None and stage != "unknown" and self._stage_since is not None:
             if mono - self._stage_since > deadline:
+                # A hang past an explicitly configured deadline: the only rule that requests a stop.
                 codes.append((REQUEST_OWNER_STOP, f"STAGE_STALL:{stage}"))
 
 
@@ -516,32 +534,36 @@ def policy_findings(config: MonitorConfig) -> list[Finding]:
         for v in (config.instant_debounce_samples, config.lost_samples_limit)
     ):
         return [Finding("DEBOUNCE_INVALID", "refuse", "sample counts must be integers")]
-    if config.commit_warn_bytes <= config.commit_headroom_floor_bytes:
+    if config.commit_warn_bytes <= config.commit_near_floor_bytes:
         findings.append(
             Finding(
-                "WARN_NOT_ABOVE_STOP_COMMIT",
+                "WARN_NOT_ABOVE_NEAR_FLOOR_COMMIT",
                 "refuse",
-                "commit warning must sit above the stop floor",
+                "commit warning must sit above the near-floor marker",
             )
         )
-    if config.ram_warn_bytes <= config.ram_floor_bytes:
+    if config.ram_warn_bytes <= config.ram_near_floor_bytes:
         findings.append(
             Finding(
-                "WARN_NOT_ABOVE_STOP_RAM", "refuse", "RAM warning must sit above the stop floor"
-            )
-        )
-    if config.vram_warn_ratio >= config.vram_ratio_stop:
-        findings.append(
-            Finding(
-                "WARN_NOT_BELOW_STOP_VRAM", "refuse", "VRAM warning must sit below the stop ratio"
-            )
-        )
-    if config.temperature_warn_c >= config.temperature_stop_c:
-        findings.append(
-            Finding(
-                "WARN_NOT_BELOW_STOP_TEMPERATURE",
+                "WARN_NOT_ABOVE_NEAR_FLOOR_RAM",
                 "refuse",
-                "temperature warning must sit below the stop",
+                "RAM warning must sit above the near-floor marker",
+            )
+        )
+    if config.vram_warn_ratio >= config.vram_near_max_ratio:
+        findings.append(
+            Finding(
+                "WARN_NOT_BELOW_NEAR_MAX_VRAM",
+                "refuse",
+                "VRAM warning must sit below the near-maximum marker",
+            )
+        )
+    if config.temperature_warn_c >= config.temperature_near_max_c:
+        findings.append(
+            Finding(
+                "WARN_NOT_BELOW_NEAR_MAX_TEMPERATURE",
+                "refuse",
+                "temperature warning must sit below the near-maximum marker",
             )
         )
     if config.instant_debounce_samples < 1 or config.lost_samples_limit < 1:
@@ -549,3 +571,84 @@ def policy_findings(config: MonitorConfig) -> list[Finding]:
             Finding("DEBOUNCE_INVALID", "refuse", "debounce counts must be at least one sample")
         )
     return findings
+
+
+_USAGE_KEYS = ("ram_available", "commit_headroom", "vram", "shared_vram", "gpu_temperature")
+
+
+def usage_summary(
+    samples: Sequence[Mapping[str, Any]], config: MonitorConfig | None = None
+) -> dict[str, Any]:
+    """Peaks, lows and near-maximum time over a durable sample stream (records with ``mono_s`` and ``values``).
+
+    Recording only. A sample's near-maximum state counts for the interval up to the next sample, so ``near_max_seconds`` is
+    the observed time spent at or past each marker; the last sample contributes a count but no duration.
+    """
+
+    cfg = config or MonitorConfig()
+    peaks: dict[str, float | None] = {
+        "vram_used_bytes_peak": None,
+        "vram_used_ratio_peak": None,
+        "shared_vram_bytes_peak": None,
+        "gpu_temperature_c_peak": None,
+        "ram_available_bytes_low": None,
+        "commit_headroom_bytes_low": None,
+    }
+    counts = dict.fromkeys(_USAGE_KEYS, 0)
+    seconds = dict.fromkeys(_USAGE_KEYS, 0.0)
+
+    def bump(key: str, value: float | None, *, low: bool = False) -> None:
+        if value is None:
+            return
+        current = peaks[key]
+        if current is None or (value < current if low else value > current):
+            peaks[key] = value
+
+    ordered = [s for s in samples if _number(s.get("mono_s")) is not None]
+    ordered.sort(key=lambda s: float(s["mono_s"]))
+    for index, record in enumerate(ordered):
+        raw = record.get("values")
+        values: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+        ram = _number(values.get("ram_available_bytes"))
+        commit = _number(values.get("commit_headroom_bytes"))
+        used = _number(values.get("vram_used_bytes"))
+        total = _number(values.get("vram_total_bytes"))
+        shared = _number(values.get("shared_vram_bytes"))
+        temperature = _number(values.get("gpu_temperature_c"))
+        ratio = used / total if used is not None and total else None
+        bump("vram_used_bytes_peak", used)
+        bump("vram_used_ratio_peak", ratio)
+        bump("shared_vram_bytes_peak", shared)
+        bump("gpu_temperature_c_peak", temperature)
+        bump("ram_available_bytes_low", ram, low=True)
+        bump("commit_headroom_bytes_low", commit, low=True)
+        near = {
+            "ram_available": ram is not None and ram < cfg.ram_near_floor_bytes,
+            "commit_headroom": commit is not None and commit < cfg.commit_near_floor_bytes,
+            "vram": ratio is not None and ratio >= cfg.vram_near_max_ratio,
+            "shared_vram": cfg.shared_baseline_bytes is not None
+            and shared is not None
+            and shared - cfg.shared_baseline_bytes > cfg.shared_near_max_delta_bytes,
+            "gpu_temperature": temperature is not None
+            and temperature >= cfg.temperature_near_max_c,
+        }
+        following = ordered[index + 1] if index + 1 < len(ordered) else None
+        span = float(following["mono_s"]) - float(record["mono_s"]) if following else 0.0
+        for key, hit in near.items():
+            if hit:
+                counts[key] += 1
+                seconds[key] += span
+    return {
+        "samples": len(ordered),
+        **peaks,
+        "near_max_samples": counts,
+        "near_max_seconds": {key: round(value, 3) for key, value in seconds.items()},
+        "markers": {
+            "ram_near_floor_bytes": cfg.ram_near_floor_bytes,
+            "commit_near_floor_bytes": cfg.commit_near_floor_bytes,
+            "vram_near_max_ratio": cfg.vram_near_max_ratio,
+            "shared_near_max_delta_bytes": cfg.shared_near_max_delta_bytes,
+            "temperature_near_max_c": cfg.temperature_near_max_c,
+        },
+        "recording_only": True,
+    }

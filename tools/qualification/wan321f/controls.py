@@ -32,20 +32,27 @@ class Sample:
     device_loss: bool = False
 
 
+#: Names of the near-maximum observation markers, in the order ``near_max_markers`` reports them.
+NEAR_MAX_NAMES = ("system commit", "commit headroom", "physical RAM")
+
+
 class SafetyGuard:
-    """Fail closed on telemetry loss; limits are proposals until accepted by Rob."""
+    """Fail closed on telemetry loss, device loss and the time limits; memory is recorded, never a stop.
+
+    Owner rule (2026-11-28): commit percent, commit headroom and available physical RAM past their markers are counted
+    and timed (``near_max``) and the attempt keeps running.  Only a real failure stops it.
+    """
 
     def __init__(self, policy: Mapping[str, Any]) -> None:
         self.policy = dict(policy)
         for key in (
             "sample_seconds",
-            "commit_percent_abort",
-            "commit_headroom_gib_abort",
-            "physical_available_gib_abort",
+            "commit_percent_near_max",
+            "commit_headroom_gib_near_max",
+            "physical_available_gib_near_max",
             "attempt_seconds",
             "session_seconds",
             "telemetry_gap_seconds",
-            "consecutive",
         ):
             value = self.policy.get(key)
             if (
@@ -55,11 +62,23 @@ class SafetyGuard:
                 or value <= 0
             ):
                 raise ValueError(f"Invalid safety limit: {key}")
-        if type(self.policy["consecutive"]) is not int or self.policy["commit_percent_abort"] > 100:
-            raise ValueError("Invalid safety count or percentage")
-        self.consecutive = [0, 0, 0]
+        if self.policy["commit_percent_near_max"] > 100:
+            raise ValueError("Invalid safety percentage")
+        self.near_max: dict[str, dict[str, float]] = {
+            name: {"samples": 0, "seconds": 0.0} for name in NEAR_MAX_NAMES
+        }
         self.last_elapsed: float | None = None
         self.reason = ""
+
+    def near_max_markers(self, sample: Sample) -> list[str]:
+        """The observation markers this sample is past (record only)."""
+
+        past = (
+            sample.commit_percent >= self.policy["commit_percent_near_max"],
+            sample.commit_headroom_gib < self.policy["commit_headroom_gib_near_max"],
+            sample.physical_available_gib < self.policy["physical_available_gib_near_max"],
+        )
+        return [name for name, hit in zip(NEAR_MAX_NAMES, past, strict=True) if hit]
 
     def observe(self, sample: Sample | None) -> str:
         if self.reason:
@@ -92,20 +111,10 @@ class SafetyGuard:
         elif sample.elapsed >= self.policy["attempt_seconds"]:
             self.reason = "attempt time limit"
         else:
-            conditions = (
-                sample.commit_percent >= self.policy["commit_percent_abort"],
-                sample.commit_headroom_gib < self.policy["commit_headroom_gib_abort"],
-                sample.physical_available_gib < self.policy["physical_available_gib_abort"],
-            )
-            self.consecutive = [
-                n + 1 if bad else 0 for n, bad in zip(self.consecutive, conditions, strict=True)
-            ]
-            for name, count in zip(
-                ("system commit", "commit headroom", "physical RAM"), self.consecutive, strict=True
-            ):
-                if count >= self.policy["consecutive"]:
-                    self.reason = f"safety stop: {name}"
-                    break
+            step = 0.0 if self.last_elapsed is None else sample.elapsed - self.last_elapsed
+            for name in self.near_max_markers(sample):
+                self.near_max[name]["samples"] += 1
+                self.near_max[name]["seconds"] += step
         self.last_elapsed = sample.elapsed
         return self.reason
 
@@ -181,9 +190,7 @@ def physical_refusals() -> list[str]:
         "Stage 1 only: separate authorization for assets, generation and runtime operations is required"
     ]
     if not plan["safety_proposal"]["owner_accepted"]:
-        reasons.append(
-            "Owner acceptance of memory abort thresholds and whole-session time limit is missing"
-        )
+        reasons.append("Owner acceptance of the whole-session time limit is missing")
     if plan["budget"]["automatic_retries"] is None:
         reasons.append("Total attempt/retry budget clarification is missing")
     return reasons

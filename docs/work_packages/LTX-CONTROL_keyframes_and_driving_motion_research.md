@@ -201,9 +201,10 @@ broader build. Pose and depth wait for a canny result the owner rates as worth h
 - 3 start-and-end pairs, SFW only. Use `subject_a`/`subject_b` or stock frames, never the output library, and **open
   every image before the first job** (the LTX lesson of 2026-11-27).
 - 768x1344 x 121 frames: one cold job and two warm ones. Then one 896x1152 job if the first three pass.
-- Record wall time, peak VRAM, host commit and whether the last frame matches the end image (the owner rates).
-- **Stop rules:**
-  - Stop a job only on a real failure: an out-of-memory error, a crash or an `nvlddmkm` event. VRAM and host commit are recorded, never stop rules (owner, 2026-11-28).
+- Record wall time, peak VRAM, host commit and RAM lows, time near maximum, and whether the last frame matches the end
+  image (the owner rates).
+- **Stop rules** (resource numbers are recorded, not stops: owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d):
+  - Stop at any out-of-memory or other error, a crash or device loss.
   - Stop if a job exceeds the 2400 s history timeout.
   - Stop if both of the first two clips miss the end image visibly; record it and propose the two-stage version.
   - Never retry a failed job with changed settings in the same run.
@@ -214,7 +215,7 @@ broader build. Pose and depth wait for a canny result the owner rates as worth h
 run once from a scratch harness, not through a catalog id. Start image plus a 121-frame SFW stock driving clip
 (walking), canny union at strength 1, 768x1344.
 
-- Stop on out of memory, a crash, or a hang past 2400 s. VRAM and host commit are recorded, never stop rules (owner, 2026-11-28).
+- Stop if out of memory or another error, a crash or device loss, or more than 2400 s. Host commit is recorded.
 - Stop if the output ignores the driver's motion. The owner looks at it next to Fun Control 5B Canny on the same image
   and driver.
 - Only if the owner rates it worth building does the CPU package start.

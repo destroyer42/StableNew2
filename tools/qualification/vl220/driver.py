@@ -103,11 +103,16 @@ MODEL_REGISTRY_PATH = REPO_ROOT / "config" / "ai_model_registry.json"
 EVIDENCE_SCHEMA = "stablenew.vl220.evidence/1"
 
 _GIB = 1024**3
-#: The same margins the production service uses before a launch and while a child runs.
+#: The same margins the production service uses before a launch and while a child runs. Owner rule (2026-11-28): host
+#: memory is RECORDED, never a stop or a refusal. The admission requirement and the in-run levels below are "near maximum"
+#: observation markers: a case still launches and keeps running, and each case's evidence reports how far below them the
+#: host went and for how long. A case stops only on a real failure (the child's own allocation failure or crash, a non-zero
+#: exit, the wall-clock timeout, containment/telemetry failure, a cancel).
 MEMORY_MARGIN_GIB = 4.0
-GUARD_AVAILABLE_GIB = 0.25
-GUARD_COMMIT_HEADROOM_GIB = 1.0
-GUARD_CONSECUTIVE = 2
+NEAR_MAXIMUM_AVAILABLE_GIB = 0.25
+NEAR_MAXIMUM_COMMIT_HEADROOM_GIB = 1.0
+#: Host memory telemetry that cannot be read for this many consecutive watch samples stops the case (telemetry failure).
+MEMORY_UNREADABLE_CONSECUTIVE = 2
 WATCH_INTERVAL_SECONDS = 1.0
 #: Host headroom the planned child needs beyond its own weights (AI-VL-241 envelope, ``docs/work_packages/AI-VL-241_gemma_readiness.md``).
 #: ``PLANNED_PRIVATE_GIB`` is the planned private (committed) peak of one child. Where a candidate has no entry the earlier rule
@@ -137,8 +142,12 @@ REFUSED_VISION_BUILD = "vision_build_refused"
 REFUSED_RUNTIME = "runtime_not_verified"
 REFUSED_ATTESTATION = "egress_not_attested"
 REFUSED_MEMORY_UNREADABLE = "memory_unreadable"
-REFUSED_MEMORY = "available_ram_below_requirement"
-REFUSED_COMMIT = "commit_headroom_below_requirement"
+
+# --- resource observations (recorded in ``CaseEvidence.resource_observations``; never a refusal or a stop) --------------
+OBSERVED_AVAILABLE_BELOW_REQUIREMENT = "available_ram_below_requirement"
+OBSERVED_COMMIT_BELOW_REQUIREMENT = "commit_headroom_below_requirement"
+OBSERVED_HOST_MEMORY_NEAR_MAXIMUM = "host_memory_near_maximum"
+OBSERVED_WORKING_SET_ABOVE_TRIPWIRE = "working_set_above_tripwire"
 REFUSED_IMAGE = "image_refused"
 REFUSED_CANDIDATE = "candidate_not_admitted"
 REFUSED_ARGV = "argv_refused"
@@ -191,6 +200,16 @@ class CaseEvidence:
     argv_shape_sha256: str = ""
     context_tokens: int = 0
     cpu_only: bool = True
+    #: Host memory at admission and its minimum while the child ran (GiB); ``None`` when not read.
+    admission_available_gib: float | None = None
+    admission_commit_headroom_gib: float | None = None
+    min_available_gib: float | None = None
+    min_commit_headroom_gib: float | None = None
+    #: Watch samples (and their seconds, samples x the watch interval) with the host below the near-maximum markers.
+    near_maximum_samples: int = 0
+    near_maximum_seconds: float = 0.0
+    #: ``OBSERVED_*`` codes: resource numbers that used to refuse or stop a case and are now only recorded.
+    resource_observations: tuple[str, ...] = ()
 
     def record(self) -> dict[str, Any]:
         return {name: getattr(self, name) for name in self.__dataclass_fields__}
@@ -261,10 +280,10 @@ def memory_requirements(candidate: VisualCandidate) -> tuple[float, float]:
     """``(available RAM GiB, commit headroom GiB)`` admission needs before one child of ``candidate``.
 
     The earlier rule (pinned download plus a 4 GiB margin, for both readings) stays for a candidate with no planned private
-    peak. With one, the host must hold that peak and still leave a margin: available RAM at least the peak plus
-    ``HEADROOM_MARGIN_GIB``, and commit headroom at least the peak plus the watch's own kill threshold
-    (``GUARD_COMMIT_HEADROOM_GIB``) plus the margin, so a child that reaches its planned peak is never the thing that trips the
-    guard. Gemma: 11.0 GiB available, 12.0 GiB commit (the job's own commit cap)."""
+    peak. With one, the host should hold that peak and still leave a margin: available RAM at least the peak plus
+    ``HEADROOM_MARGIN_GIB``, and commit headroom at least the peak plus the watch's near-maximum marker
+    (``NEAR_MAXIMUM_COMMIT_HEADROOM_GIB``) plus the margin. Gemma: 11.0 GiB available, 12.0 GiB commit (the job's own commit
+    cap). Owner rule (2026-11-28): a shortfall is recorded (``OBSERVED_*_BELOW_REQUIREMENT``); the case still runs."""
 
     baseline = candidate.download_bytes / _GIB + MEMORY_MARGIN_GIB
     planned = PLANNED_PRIVATE_GIB.get(candidate.candidate_id)
@@ -272,7 +291,7 @@ def memory_requirements(candidate: VisualCandidate) -> tuple[float, float]:
         return baseline, baseline
     return (
         max(baseline, planned + HEADROOM_MARGIN_GIB),
-        max(baseline, planned + GUARD_COMMIT_HEADROOM_GIB + HEADROOM_MARGIN_GIB),
+        max(baseline, planned + NEAR_MAXIMUM_COMMIT_HEADROOM_GIB + HEADROOM_MARGIN_GIB),
     )
 
 
@@ -300,13 +319,14 @@ def default_limits(
 def working_set_tripwire_bytes(
     candidate: VisualCandidate, resource: contract.ResourceLimits
 ) -> int:
-    """The working-set size at which a contained child is killed (the strict, Gemma-only watch).
+    """The working-set size above which a contained child's evidence carries ``OBSERVED_WORKING_SET_ABOVE_TRIPWIRE``.
 
+    Owner rule (2026-11-28): this is recorded, never a kill (the strict, Gemma-only watch used to cancel the child here).
     The hard memory bound is the job object's commit limit and the private-bytes cap, both at the resource ceiling. A working set
     is not a commit: it also counts pages of the pinned model and projector files that are mapped into the process while the
     weights are read (llama.cpp copies Q4_0 weights into its own repacked buffers and only unmaps the file afterwards), so a
     healthy load can read as nearly twice the weights. The tripwire is therefore the ceiling plus the two pinned files, the
-    most the files can add; anything above that is not explained by the pins and stops the child."""
+    most the files can add; anything above that is not explained by the pins and is reported."""
 
     return int(resource.max_peak_working_set_bytes + candidate.download_bytes)
 
@@ -357,8 +377,10 @@ def check_output(case: Case, stdout: bytes) -> tuple[str, contract.ResponseCheck
 
 
 class _Watch:
-    """The ``cancel`` callable handed to ``run_bounded``: the caller's token, the memory/process observer, and generation and
-    host-memory guards. The first reason that fires is kept and the child's tree is killed by the launcher."""
+    """The ``cancel`` callable handed to ``run_bounded``: the caller's token, the memory/process observer, the generation
+    guard and the host-memory observation. The first stop reason that fires is kept and the child's tree is killed by the
+    launcher. Low host memory is recorded (``near_maximum_samples``, minima), never a stop (owner rule 2026-11-28); only
+    memory telemetry that cannot be read ``MEMORY_UNREADABLE_CONSECUTIVE`` times in a row stops the case."""
 
     def __init__(
         self,
@@ -369,15 +391,29 @@ class _Watch:
         memory: MemoryReader,
         clock: Callable[[], float],
         interval: float,
-        working_set_limit_bytes: int | None = None,
     ) -> None:
         self._token, self._observer = token, observer
         self._activity, self._memory = activity, memory
         self._clock, self._interval = clock, interval
         self._last = clock()
-        self._working_set_limit_bytes = working_set_limit_bytes
-        self._strikes = 0
+        self._unreadable = 0
         self.reason = ""
+        self.near_maximum_samples = 0
+        self.min_available_gib: float | None = None
+        self.min_commit_headroom_gib: float | None = None
+
+    def _observe(self, memory: Any) -> None:
+        available, commit = float(memory.available_gib), float(memory.commit_headroom_gib)
+        self.min_available_gib = (
+            available if self.min_available_gib is None else min(self.min_available_gib, available)
+        )
+        self.min_commit_headroom_gib = (
+            commit
+            if self.min_commit_headroom_gib is None
+            else min(self.min_commit_headroom_gib, commit)
+        )
+        if available < NEAR_MAXIMUM_AVAILABLE_GIB or commit < NEAR_MAXIMUM_COMMIT_HEADROOM_GIB:
+            self.near_maximum_samples += 1
 
     def __call__(self) -> bool:
         if self.reason:
@@ -392,13 +428,6 @@ class _Watch:
         reason = self._observer.poll()
         if reason is not None:
             self.reason = reason
-            return True
-        if (
-            self._working_set_limit_bytes is not None
-            and self._observer.evidence.peak_tree_working_set_gib * _GIB
-            > self._working_set_limit_bytes
-        ):
-            self.reason = "working_set_limit"
             return True
         now = self._clock()
         if now - self._last < self._interval:
@@ -420,15 +449,14 @@ class _Watch:
             memory = checked_memory(self._memory())
         except Exception:  # noqa: BLE001
             memory = None
-        clear = (
-            memory is not None
-            and memory.available_gib >= GUARD_AVAILABLE_GIB
-            and memory.commit_headroom_gib >= GUARD_COMMIT_HEADROOM_GIB
-        )
-        self._strikes = 0 if clear else self._strikes + 1
-        if self._strikes >= GUARD_CONSECUTIVE:
-            self.reason = "memory_guard"
-            return True
+        if memory is None:
+            self._unreadable += 1
+            if self._unreadable >= MEMORY_UNREADABLE_CONSECUTIVE:
+                self.reason = REFUSED_MEMORY_UNREADABLE
+                return True
+            return False
+        self._unreadable = 0
+        self._observe(memory)
         return False
 
 
@@ -618,19 +646,27 @@ class VisualDriver:
             "reasons": reasons,
         }
 
-    def _memory_refusal(self) -> Refusal | None:
+    def _memory_admission(self) -> tuple[Refusal | None, dict[str, Any]]:
+        """Read host memory before a launch. Unreadable memory refuses (telemetry failure); a reading below the candidate's
+        requirement is only recorded in the returned evidence fields (owner rule 2026-11-28)."""
+
         needed_available, needed_commit = memory_requirements(self._candidate)
         try:
             memory = checked_memory(self._memory())
         except Exception:  # noqa: BLE001
             memory = None
         if memory is None:
-            return Refusal(REFUSED_MEMORY_UNREADABLE)
+            return Refusal(REFUSED_MEMORY_UNREADABLE), {}
+        observations: list[str] = []
         if not memory.available_gib >= needed_available:
-            return Refusal(REFUSED_MEMORY)
+            observations.append(OBSERVED_AVAILABLE_BELOW_REQUIREMENT)
         if not memory.commit_headroom_gib >= needed_commit:
-            return Refusal(REFUSED_COMMIT)
-        return None
+            observations.append(OBSERVED_COMMIT_BELOW_REQUIREMENT)
+        return None, {
+            "admission_available_gib": round(float(memory.available_gib), 3),
+            "admission_commit_headroom_gib": round(float(memory.commit_headroom_gib), 3),
+            "resource_observations": tuple(observations),
+        }
 
     def _stage_images(
         self, asset_ids: tuple[str, ...], assets: Mapping[str, Asset], scratch: Path
@@ -762,7 +798,7 @@ class VisualDriver:
         refusal, build, manifest = self._runtime_refusal()
         if refusal is not None or build is None or manifest is None:
             return _refused(name, refusal or Refusal(REFUSED_VISION_BUILD))
-        refusal = self._memory_refusal()
+        refusal, admission_memory = self._memory_admission()
         if refusal is not None:
             return _refused(name, refusal)
         staged = self._stage_images(
@@ -811,10 +847,16 @@ class VisualDriver:
             )
         except VisualArgvRefused as exc:
             return _refused(name, Refusal(REFUSED_ARGV, (exc.code,)))
-        return self._launch(job, build, argv, scratch, limits)
+        return self._launch(job, build, argv, scratch, limits, admission_memory)
 
     def _launch(
-        self, job: _Job, build: RuntimeBuild, argv: list[str], scratch: Path, limits: VisualLimits
+        self,
+        job: _Job,
+        build: RuntimeBuild,
+        argv: list[str],
+        scratch: Path,
+        limits: VisualLimits,
+        admission_memory: Mapping[str, Any] | None = None,
     ) -> CaseRun:
         assert self._activity is not None  # admission refused without a reading
         shape = argv_shape_digest(argv)
@@ -829,9 +871,6 @@ class VisualDriver:
             memory=self._memory,
             clock=self._clock,
             interval=self._interval,
-            working_set_limit_bytes=working_set_tripwire_bytes(self._candidate, resource)
-            if self._strict
-            else None,
         )
         runtime_root = runtime_dir(self._ai_root, build.build_id)
         executable = runtime_root / build.executable
@@ -865,6 +904,7 @@ class VisualDriver:
             "context_tokens": limits.context_tokens,
             "cpu_only": True,
         }
+        evidence.update(self._resource_evidence(admission_memory or {}, watch, observer, resource))
         run = self._judge(job, outcome, evidence, watch, observer)
         if self._capture is not None:
             self._capture.record(
@@ -880,6 +920,37 @@ class VisualDriver:
                 stderr=outcome.stderr or b"",
             )
         return run
+
+    def _resource_evidence(
+        self,
+        admission_memory: Mapping[str, Any],
+        watch: _Watch,
+        observer: ChildObserver,
+        resource: contract.ResourceLimits,
+    ) -> dict[str, Any]:
+        """The recorded host-memory and working-set observations of one launched case (never a stop)."""
+
+        observations = list(admission_memory.get("resource_observations", ()))
+        if watch.near_maximum_samples:
+            observations.append(OBSERVED_HOST_MEMORY_NEAR_MAXIMUM)
+        if self._strict and (
+            observer.evidence.peak_tree_working_set_gib * _GIB
+            > working_set_tripwire_bytes(self._candidate, resource)
+        ):
+            observations.append(OBSERVED_WORKING_SET_ABOVE_TRIPWIRE)
+        return {
+            "admission_available_gib": admission_memory.get("admission_available_gib"),
+            "admission_commit_headroom_gib": admission_memory.get("admission_commit_headroom_gib"),
+            "min_available_gib": None
+            if watch.min_available_gib is None
+            else round(watch.min_available_gib, 3),
+            "min_commit_headroom_gib": None
+            if watch.min_commit_headroom_gib is None
+            else round(watch.min_commit_headroom_gib, 3),
+            "near_maximum_samples": watch.near_maximum_samples,
+            "near_maximum_seconds": round(watch.near_maximum_samples * self._interval, 3),
+            "resource_observations": tuple(observations),
+        }
 
     def _judge(
         self,
@@ -1084,6 +1155,12 @@ __all__ = [
     "EVIDENCE_SCHEMA",
     "LOCK_NAME",
     "MODEL_REGISTRY_PATH",
+    "NEAR_MAXIMUM_AVAILABLE_GIB",
+    "NEAR_MAXIMUM_COMMIT_HEADROOM_GIB",
+    "OBSERVED_AVAILABLE_BELOW_REQUIREMENT",
+    "OBSERVED_COMMIT_BELOW_REQUIREMENT",
+    "OBSERVED_HOST_MEMORY_NEAR_MAXIMUM",
+    "OBSERVED_WORKING_SET_ABOVE_TRIPWIRE",
     "REFUSED_LAUNCH",
     "REFUSED_NOT_APPROVED",
     "REFUSED_PLAN_DIGEST",

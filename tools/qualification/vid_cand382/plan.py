@@ -83,9 +83,16 @@ FAIRNESS_RULES = (
 )
 
 THRESHOLDS: dict[str, Any] = {
+    #: Owner rule 2026-11-28: resource levels are recorded, never a NO-GO or a stop on their own.
+    "recorded_observations": {
+        "host_commit_fraction_near_max": 0.95,
+        "rule": (
+            "peak host commit, minimum available RAM and peak VRAM are reported per arm; a commit fraction at or past "
+            "the marker is noted, never a NO-GO; only an allocation failure, OOM or device loss is a resource NO-GO"
+        ),
+    },
     "no_go": {
         "any_allocation_failure_or_oom_at_the_frozen_envelope": True,
-        "host_commit_fraction_at_or_above": 0.95,
         "stage1_action_achieved_cases_below": 6,
         "action_achieved_definition": "requested_action in (achieved, partially_achieved), as in VID-CLIP-371",
         "critical_identity_breaks_above": 1,
@@ -124,8 +131,9 @@ THRESHOLDS: dict[str, Any] = {
 
 STOP_RULES = (
     "device loss, allocation failure or any automatic retry ends the run; keep evidence, do not retry",
-    "host commit fraction >= 0.97, available RAM < 0.25 GiB or commit headroom < 1 GiB ends the run "
-    "(WAN-BENCH-373 telemetry rules)",
+    "host commit fraction, available RAM, commit headroom and VRAM are recorded, never a stop: a run at maximum usage "
+    "keeps going, and the evidence notes how long it sat near maximum (commit >= 0.97, available RAM < 0.25 GiB, "
+    "headroom < 1 GiB are the near-maximum markers, formerly the WAN-BENCH-373 stop thresholds)",
     "an arm that cannot be admitted: stop and report, do not change a spec or the suite arms",
 )
 

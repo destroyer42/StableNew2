@@ -67,6 +67,8 @@ _CACHE = {
     "preview_1080": "private, max-age=604800, immutable",
 }
 _DECISION_FIELDS = {"library_id", "sha256", "verdict", "favorite", "tags", "idempotency_key"}
+#: REVIEW-LANES: optional members of a decision, passed on only when sent (the schema checks their shape).
+_REVIEW_FIELDS = ("reasons", "note", "lane", "lists_revision", "pair")
 _ACTION_FIELDS = {"library_id", "sha256", "action", "params", "idempotency_key"}
 _UPDATE_FIELDS = {"action", "expected_sha", "idempotency_key"}
 _CONTROL_FIELDS = {"control", "target", "params", "idempotency_key"}
@@ -242,7 +244,8 @@ def build_phone_app(
         body = await read_json(request)
         if body.get("kind") == "action_request" or {"action", "action_request"} & body.keys():
             raise GatewayError(403, "not_granted")  # D6: actions arrive with RG-140
-        if body.keys() - _DECISION_FIELDS or _DECISION_FIELDS - {"tags"} - body.keys():
+        unknown = body.keys() - _DECISION_FIELDS - set(_REVIEW_FIELDS)
+        if unknown or _DECISION_FIELDS - {"tags"} - body.keys():
             raise GatewayError(422, "invalid_record")
         record_id, state = await run_in_threadpool(
             store.decide,
@@ -252,6 +255,7 @@ def build_phone_app(
                 "verdict": body["verdict"],
                 "favorite": body["favorite"],
                 "tags": body.get("tags", []),
+                **{name: body[name] for name in _REVIEW_FIELDS if name in body},
             },
             body["idempotency_key"],
         )

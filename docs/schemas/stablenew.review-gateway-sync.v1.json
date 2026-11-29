@@ -405,6 +405,9 @@
               "maxLength": 120
             }
           }
+        },
+        "stage_group": {
+          "$ref": "#/$defs/stage_group"
         }
       }
     },
@@ -440,8 +443,33 @@
               "needs_fix"
             ]
           }
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/review_id"
+          },
+          "uniqueItems": true
+        },
+        "note": {
+          "description": "REVIEW-LANES: the owner's words. The PC strips control characters and paths from it.",
+          "type": "string",
+          "maxLength": 200
+        },
+        "lane": {
+          "description": "Only with keep.",
+          "$ref": "#/$defs/decision_lane"
+        },
+        "lists_revision": {
+          "description": "The revision of the review_lists body the phone rendered.",
+          "$ref": "#/$defs/sha256"
+        },
+        "pair": {
+          "$ref": "#/$defs/stage_pair"
         }
-      }
+      },
+      "description": "REVIEW-LANES adds reasons, note, lane, lists_revision and pair, all optional; sent only by a phone that holds the PC's review_lists section from a gateway whose health lists review_lanes. The gateway checks shape only; the PC drops an unknown or misplaced id and records it. tags stays for older phones."
     },
     "action_name": {
       "enum": [
@@ -1559,6 +1587,9 @@
                 },
                 "queue_op": {
                   "$ref": "#/$defs/control_result_queue_op"
+                },
+                "lane_op": {
+                  "$ref": "#/$defs/control_result_lane_op"
                 }
               }
             }
@@ -1634,6 +1665,11 @@
         },
         "at": {
           "$ref": "#/$defs/timestamp"
+        },
+        "lane_album": {
+          "description": "REVIEW-LANES: the Gallery album (the decision's lane.album) the asset was also added to, or with immich_album_refused the one that was refused. album stays the run album.",
+          "type": "string",
+          "maxLength": 80
         }
       }
     },
@@ -2761,7 +2797,8 @@
         "learning_experiment",
         "learning_proposal",
         "assist",
-        "queue_op"
+        "queue_op",
+        "lane_op"
       ]
     },
     "control_target": {
@@ -2846,6 +2883,28 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lane",
+            "items"
+          ],
+          "properties": {
+            "lane": {
+              "$ref": "#/$defs/review_id"
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/item_ref"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
         }
       ]
     },
@@ -3403,6 +3462,97 @@
         }
       ]
     },
+    "control_params_lane_op": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "op": {
+          "enum": [
+            "rate_sitting",
+            "fix_all_summary"
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/action_name"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "enum": [
+                  "prepare",
+                  "queue"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "op"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 4
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "control_result_run_pack": {
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
@@ -3448,6 +3598,21 @@
           "type": "boolean"
         }
       }
+    },
+    "control_result_lane_op": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "$ref": "#/$defs/rating_id"
+        },
+        "item_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        }
+      },
+      "description": "What the PC answers for lane_op beside the summary and job ids."
     },
     "control_request": {
       "description": "PHONE-CONTROL 5.3: an item-less phone request (a control), with the same steps, receipts and read-back as action_request. Each control has its own params definition; the PC checks everything again.",
@@ -3677,6 +3842,34 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_queue_op"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "lane_op"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "lane": {},
+                  "items": {}
+                },
+                "required": [
+                  "lane",
+                  "items"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_lane_op"
               }
             }
           }
@@ -4128,6 +4321,318 @@
         }
       }
     },
+    "section_body_review_lists": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "reasons",
+        "lanes",
+        "default_lane",
+        "albums",
+        "rate_criteria"
+      ],
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "verdict",
+              "media",
+              "order"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/review_id"
+              },
+              "label": {
+                "$ref": "#/$defs/review_label"
+              },
+              "verdict": {
+                "enum": [
+                  "delete",
+                  "keep"
+                ]
+              },
+              "media": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "enum": [
+                    "image",
+                    "clip"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "rescue": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "lane"
+                ],
+                "properties": {
+                  "lane": {
+                    "$ref": "#/$defs/review_id"
+                  },
+                  "action": {
+                    "$ref": "#/$defs/review_id"
+                  }
+                }
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "retired": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "media",
+              "actions",
+              "upload",
+              "order"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/review_id"
+              },
+              "label": {
+                "$ref": "#/$defs/review_label"
+              },
+              "media": {
+                "type": "array",
+                "maxItems": 2,
+                "items": {
+                  "enum": [
+                    "image",
+                    "clip"
+                  ]
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "actions": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "$ref": "#/$defs/review_id"
+                }
+              },
+              "upload": {
+                "enum": [
+                  "now",
+                  "on_leave"
+                ]
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "system": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "retired": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "default_lane": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "image",
+            "clip"
+          ],
+          "properties": {
+            "image": {
+              "$ref": "#/$defs/review_id"
+            },
+            "clip": {
+              "$ref": "#/$defs/review_id"
+            }
+          }
+        },
+        "albums": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/short_digest"
+              },
+              "label": {
+                "$ref": "#/$defs/album_name"
+              }
+            }
+          }
+        },
+        "rate_criteria": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/review_id"
+              },
+              "label": {
+                "$ref": "#/$defs/review_label"
+              }
+            }
+          }
+        }
+      },
+      "description": "REVIEW-LANES: the PC's reason, lane, album and rating lists. A hidden or retired entry is not offered; it stays listed so older rows keep their labels."
+    },
+    "section_body_lanes": {
+      "description": "REVIEW-LANES: what is in each lane. The 'lanes' document is the overview with each lane's first items; 'lanes/{id}/{page}' (page 2 up to the overview's pages) holds the rest. A later page than that is stale.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lanes",
+            "not_on_phone"
+          ],
+          "properties": {
+            "lanes": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "count",
+                  "waiting",
+                  "started",
+                  "done_7d",
+                  "pages",
+                  "items"
+                ],
+                "properties": {
+                  "id": {
+                    "$ref": "#/$defs/review_id"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "waiting": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "started": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "done_7d": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10000000
+                  },
+                  "pages": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999
+                  },
+                  "items": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "$ref": "#/$defs/lane_item"
+                    }
+                  }
+                }
+              }
+            },
+            "not_on_phone": {
+              "type": "object",
+              "maxProperties": 64,
+              "propertyNames": {
+                "$ref": "#/$defs/review_id"
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "lane",
+            "page",
+            "items"
+          ],
+          "properties": {
+            "lane": {
+              "$ref": "#/$defs/review_id"
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 999
+            },
+            "items": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "$ref": "#/$defs/lane_item"
+              },
+              "minItems": 1
+            }
+          }
+        }
+      ]
+    },
     "catalog_section": {
       "description": "PC to gateway (PHONE-CONTROL 5.1), and gateway to phone with received_at added: one part of what the phone may choose. revision is the SHA-256 of the canonical body; at most 60 KiB. The body is checked against section_body_<the name before any slash>. Sent only to a gateway that lists the catalog_sections feature.",
       "type": "object",
@@ -4150,7 +4655,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(/[0-9]{1,3})?)$"
+          "pattern": "^(settings|engines|packs|recipes|learning|queue|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
@@ -4163,6 +4668,186 @@
         },
         "body": {
           "type": "object"
+        }
+      }
+    },
+    "review_id": {
+      "description": "REVIEW-LANES: an opaque, stable reason, lane or criterion id from the PC's review_lists.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,31}$"
+    },
+    "short_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "album_name": {
+      "description": "An Immich album name. Never a path.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "review_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+    },
+    "decision_lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/review_id"
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/action_name"
+            },
+            {
+              "const": "desk"
+            }
+          ]
+        },
+        "album": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/short_digest"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "$ref": "#/$defs/album_name"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "stage_pair": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "role"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "role": {
+          "enum": [
+            "chosen",
+            "superseded",
+            "both",
+            "neither"
+          ]
+        }
+      },
+      "description": "REVIEW-LANES: the stage group a decision belongs to. superseded is only valid with delete."
+    },
+    "stage_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "order",
+        "of",
+        "role",
+        "stage_path"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 4
+        },
+        "role": {
+          "enum": [
+            "final",
+            "earlier"
+          ]
+        },
+        "stage_path": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_]+(\\+[a-z0-9_]+){0,7}$"
+        }
+      },
+      "description": "REVIEW-LANES: one of a job's stage versions. group is the first 16 hex of the SHA-256 of the job id. Sent only to a gateway whose health lists item_stage_group."
+    },
+    "lane_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "library_id",
+        "sha256",
+        "media",
+        "state",
+        "since"
+      ],
+      "properties": {
+        "library_id": {
+          "$ref": "#/$defs/library_id"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "media": {
+          "enum": [
+            "image",
+            "clip"
+          ]
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "started",
+            "done"
+          ]
+        },
+        "since": {
+          "$ref": "#/$defs/timestamp"
+        },
+        "action": {
+          "$ref": "#/$defs/review_id"
+        },
+        "reasons": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/review_id"
+          }
+        },
+        "album": {
+          "$ref": "#/$defs/album_name"
         }
       }
     }

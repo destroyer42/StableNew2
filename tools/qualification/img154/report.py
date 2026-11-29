@@ -178,29 +178,47 @@ def _drive(
 
 
 def dry_run_scenarios() -> list[dict[str, Any]]:
-    """Fake-sample proof of the simulated rules, precedence, debounce and gap handling. It exercises the state machine only."""
+    """Fake-sample proof of the simulated rules, precedence, debounce and gap handling. It exercises the state machine only.
+
+    Resource scenarios latch ``WARN`` (recorded near-maximum observations): none requests a stop (owner rule 2026-11-28).
+    Only a fault event, device loss, telemetry loss or a configured stage-stall deadline halts.
+    """
 
     ram_low = {"ram_available_bytes": 0.5 * GIB}
+    maxed = {
+        "ram_available_bytes": 0.2 * GIB,
+        "commit_headroom_bytes": 1 * GIB,
+        "vram_used_bytes": 12 * GIB,
+        "shared_vram_bytes": 3 * GIB,
+        "gpu_temperature_c": 88.0,
+    }
     scenarios: list[tuple[str, str, Sequence[dict[str, Any]], MonitorConfig | None]] = [
         ("nominal_30s", NONE, [{} for _ in range(30)], None),
-        ("ram_low_exactly_10s_does_not_stop", WARN, [ram_low for _ in range(11)], None),
-        ("ram_low_over_10s_requests_stop", REQUEST_OWNER_STOP, [ram_low for _ in range(12)], None),
+        ("ram_low_exactly_10s_is_recorded", WARN, [ram_low for _ in range(11)], None),
+        ("ram_low_over_10s_is_recorded_not_stopped", WARN, [ram_low for _ in range(12)], None),
         (
-            "commit_headroom_below_floor",
-            REQUEST_OWNER_STOP,
+            "commit_headroom_below_floor_is_recorded",
+            WARN,
             [{"commit_headroom_bytes": 3 * GIB}] * 2,
             None,
         ),
-        ("vram_at_95_percent", REQUEST_OWNER_STOP, [{"vram_used_bytes": 11.4 * GIB}] * 2, None),
+        ("vram_at_95_percent_is_recorded", WARN, [{"vram_used_bytes": 11.4 * GIB}] * 2, None),
         (
-            "shared_memory_growth_over_1gib",
-            REQUEST_OWNER_STOP,
+            "shared_memory_growth_over_1gib_is_recorded",
+            WARN,
             [{"shared_vram_bytes": 1.6 * GIB}] * 2,
             None,
         ),
-        ("temperature_at_80c", REQUEST_OWNER_STOP, [{"gpu_temperature_c": 80.0}] * 2, None),
+        ("temperature_at_80c_is_recorded", WARN, [{"gpu_temperature_c": 80.0}] * 2, None),
+        ("every_resource_at_maximum_for_60s_is_recorded", WARN, [maxed for _ in range(60)], None),
         (
-            "fault_event_precedes_resource_stop",
+            "stage_stall_past_configured_deadline_requests_stop",
+            REQUEST_OWNER_STOP,
+            [{"stage": "denoise", "stage_source": "forge_api"} for _ in range(25)],
+            MonitorConfig(shared_baseline_bytes=0.5 * GIB, stall_deadlines_s={"denoise": 20.0}),
+        ),
+        (
+            "fault_event_precedes_resource_observation",
             CANNOT_VERIFY_SAFE_STATE,
             [
                 {"commit_headroom_bytes": 3 * GIB},

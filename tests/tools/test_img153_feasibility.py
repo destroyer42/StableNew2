@@ -332,24 +332,32 @@ def test_an_unreadable_pinned_source_is_inconclusive_not_a_go(tree):
 # ------------------------------------------------------------------------------------------------ resources and telemetry
 
 
-def test_insufficient_physical_memory_is_a_resource_no_go(tree):
-    small = dataclasses.replace(GOOD_TELEMETRY, total_ram_bytes=16 * GIB)
-    report = verdict(real_sizes(candidate(tree)), telemetry=small)
-    assert (
-        report.verdict == f.NO_GO_RESOURCE_RISK
-        and "HOST_RESIDENT_WEIGHTS_EXCEED_PHYSICAL" in report.reason_codes
+def _advisory(report, code):
+    """The estimate is reported as a non-blocking advisory and the run is not ruled out (owner rule 2026-11-28)."""
+    found = [item for item in report.findings if item.code == code]
+    return (
+        bool(found)
+        and not any(item.blocking for item in found)
+        and "RESOURCE_ESTIMATE_ADVISORY" in report.reason_codes
     )
 
 
-def test_projection_beyond_commit_capacity_is_a_resource_no_go(tree):
+def test_insufficient_physical_memory_is_an_advisory_not_a_no_go(tree):
+    small = dataclasses.replace(GOOD_TELEMETRY, total_ram_bytes=16 * GIB)
+    report = verdict(real_sizes(candidate(tree)), telemetry=small)
+    assert report.verdict == f.ELIGIBLE and _advisory(
+        report, "HOST_RESIDENT_WEIGHTS_EXCEED_PHYSICAL"
+    )
+    assert "physical run is allowed" in report.next_recommendation
+
+
+def test_projection_beyond_commit_capacity_is_an_advisory_not_a_no_go(tree):
     tight = dataclasses.replace(
         GOOD_TELEMETRY, total_ram_bytes=20 * GIB, pagefile_allocated_bytes=8 * GIB
     )
     report = verdict(real_sizes(candidate(tree)), telemetry=tight)
-    assert (
-        report.verdict == f.NO_GO_RESOURCE_RISK
-        and "HOST_PEAK_PROJECTION_EXCEEDS_POLICY_COMMIT_LIMIT" in report.reason_codes
-    )
+    assert report.verdict == f.ELIGIBLE
+    assert _advisory(report, "HOST_PEAK_PROJECTION_EXCEEDS_POLICY_COMMIT_LIMIT")
 
 
 def test_a_transformer_that_cannot_be_vram_resident_is_a_resource_no_go(tree):
@@ -403,7 +411,7 @@ def test_a_listening_endpoint_is_a_precondition(tree):
 # ------------------------------------------------------------------------------------------------ verdict precedence
 
 
-def test_verdict_precedence_is_missing_then_pin_then_resource_then_inconclusive_then_identity(tree):
+def test_verdict_precedence_is_missing_then_pin_then_inconclusive_then_identity(tree):
     bad_pin = dataclasses.replace(GOOD_PIN, defines_zimage=False)
     small = dataclasses.replace(GOOD_TELEMETRY, total_ram_bytes=16 * GIB)
     gone = dataclasses.replace(GOOD_TELEMETRY, vram_total_bytes=None)
@@ -413,10 +421,12 @@ def test_verdict_precedence_is_missing_then_pin_then_resource_then_inconclusive_
     wrong_vae = real_sizes(candidate(tree))
     assert verdict(wrong_vae, bad_pin, small).verdict == f.MISSING_DEPENDENCY
     assert verdict(hashed, bad_pin, small).verdict == f.NO_GO_PINNED_FORGE
+    # A resource estimate never decides the verdict; missing telemetry does.
     assert (
         verdict(hashed, GOOD_PIN, dataclasses.replace(small, vram_total_bytes=None)).verdict
-        == f.NO_GO_RESOURCE_RISK
+        == f.INCONCLUSIVE
     )
+    assert verdict(hashed, GOOD_PIN, small).verdict == f.ELIGIBLE
     assert verdict(unhashed, GOOD_PIN, gone).verdict == f.INCONCLUSIVE
     assert verdict(unhashed, GOOD_PIN, GOOD_TELEMETRY).verdict == f.IDENTITY_PENDING
     assert verdict(hashed, GOOD_PIN, GOOD_TELEMETRY).verdict == f.ELIGIBLE

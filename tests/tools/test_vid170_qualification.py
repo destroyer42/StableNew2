@@ -257,20 +257,20 @@ def test_run_case_rejects_an_unknown_case(monkeypatch: pytest.MonkeyPatch, tmp_p
         harness.run_case(argparse.Namespace(reference_image="ref.png", case="D"))
 
 
-# --- commit-aware safety gate retained (reused unchanged from VID-160C) --------------------------
+# --- commit-aware near-max marks reused unchanged from VID-160C (recorded, never a stop) --------
 
 
-def test_commit_aware_safety_thresholds_are_reused_unchanged() -> None:
+def test_commit_aware_near_max_marks_are_reused_unchanged() -> None:
     from tools.qualification.vid160c.telemetry import (
-        COMMIT_HEADROOM_ABORT_GB,
-        COMMIT_PERCENT_ABORT,
+        COMMIT_HEADROOM_MARK_GB,
+        COMMIT_PERCENT_MARK,
         CONSECUTIVE_SAMPLES,
-        EMERGENCY_RAM_GB,
+        RAM_FLOOR_MARK_GB,
         WARN_RAM_GB,
     )
 
     assert WARN_RAM_GB == 1.0
-    assert EMERGENCY_RAM_GB == 0.25
-    assert COMMIT_PERCENT_ABORT == 97.0
-    assert COMMIT_HEADROOM_ABORT_GB == 1.0
+    assert RAM_FLOOR_MARK_GB == 0.25
+    assert COMMIT_PERCENT_MARK == 97.0
+    assert COMMIT_HEADROOM_MARK_GB == 1.0
     assert CONSECUTIVE_SAMPLES == 2

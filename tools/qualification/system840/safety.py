@@ -40,10 +40,11 @@ _STOP_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("timeout", re.compile(r"timed? ?out|timeout|wall.?clock limit", re.I)),
     ("ambiguous_dispatch", re.compile(r"dispatchoutcomeunknown|ambiguous|outcome unknown", re.I)),
 )
-#: Stops that, with intact telemetry and verified identity, are a definitive refusal of the tested envelope.
-RESOURCE_STOPS = frozenset(
-    {"device_loss", "allocation_failure", "host_commit_pressure", "low_available_ram"}
-)
+#: Real failures that, with intact telemetry and verified identity, are a definitive refusal of the tested envelope.  A
+#: resource number alone (commit, available RAM, VRAM) is never one of them (owner rule 2026-11-28): it is recorded.
+RESOURCE_STOPS = frozenset({"device_loss", "allocation_failure"})
+#: Observation marker only: a sample at or past this commit fraction is counted and timed, never a stop.
+COMMIT_NEAR_MAX_FRACTION = 0.95
 
 
 @dataclass(frozen=True)
@@ -76,16 +77,20 @@ def _worst(gates: Sequence[Gate]) -> str:
 def evaluate_telemetry(
     samples: Sequence[Mapping[str, Any]], limits: Mapping[str, Any], telemetry: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """Judge recorded samples against the frozen limits.  Returns the first violated stop condition or ``None``.
+    """Judge recorded samples.  Returns the first real stop condition (or ``None``) and the recorded resource observations.
 
     Each sample carries ``t`` (seconds), optional ``commit_fraction``, ``available_ram_mib``, ``vram_used_mib`` and
     ``device_loss``.  A gap longer than ``max_gap_seconds`` or availability below the frozen fraction is a telemetry gap.
+    Device loss stops.  Commit, available RAM and VRAM never stop (owner rule 2026-11-28): ``observations`` records their
+    peaks/lows and how many samples and seconds were past the frozen near-maximum markers (``max_commit_gb`` enables the
+    0.95 commit-fraction marker, ``min_available_ram_gb`` and ``max_vram_used_mib`` are markers themselves).
     """
 
     ordered = sorted(samples, key=lambda s: float(s.get("t", 0)))
     result: dict[str, Any] = {"stop": None, "detail": "", "samples": len(ordered)}
     if not ordered:
         return {**result, "stop": "telemetry_gap", "detail": "no telemetry samples were recorded"}
+    result["observations"] = resource_observations(ordered, limits)
     max_gap = float(telemetry.get("max_gap_seconds") or 5.0)
     cadence = float(telemetry.get("cadence_seconds") or 2.0)
     previous = float(ordered[0].get("t", 0))
@@ -107,7 +112,6 @@ def evaluate_telemetry(
             "stop": "telemetry_gap",
             "detail": f"availability {availability:.2f} below the frozen minimum",
         }
-    min_ram = float(limits.get("min_available_ram_gb") or 0) * 1024
     for sample in ordered:
         if sample.get("device_loss"):
             return {
@@ -115,36 +119,59 @@ def evaluate_telemetry(
                 "stop": "device_loss",
                 "detail": f"device loss at t={sample.get('t')}",
             }
-        if (
-            limits.get("max_commit_gb")
-            and sample.get("commit_fraction") is not None
-            and sample["commit_fraction"] >= 0.95
-        ):
-            return {
-                **result,
-                "stop": "host_commit_pressure",
-                "detail": f"commit fraction {sample['commit_fraction']}",
-            }
-        if (
-            min_ram
-            and sample.get("available_ram_mib") is not None
-            and sample["available_ram_mib"] < min_ram
-        ):
-            return {
-                **result,
-                "stop": "low_available_ram",
-                "detail": f"available RAM {sample['available_ram_mib']} MiB",
-            }
-        if (
-            limits.get("max_vram_used_mib")
-            and (sample.get("vram_used_mib") or 0) > limits["max_vram_used_mib"]
-        ):
-            return {
-                **result,
-                "stop": "allocation_failure",
-                "detail": f"VRAM {sample['vram_used_mib']} MiB over the limit",
-            }
     return result
+
+
+def resource_observations(
+    ordered: Sequence[Mapping[str, Any]], limits: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Peaks, lows and the samples/seconds past each near-maximum marker.  Record only; nothing here stops a run."""
+
+    min_ram = float(limits.get("min_available_ram_gb") or 0) * 1024
+    max_vram = float(limits.get("max_vram_used_mib") or 0)
+    markers: dict[str, Any] = {
+        "host_commit_near_max": (
+            COMMIT_NEAR_MAX_FRACTION if limits.get("max_commit_gb") else None,
+            lambda s, m: s.get("commit_fraction") is not None and s["commit_fraction"] >= m,
+        ),
+        "low_available_ram": (
+            min_ram or None,
+            lambda s, m: s.get("available_ram_mib") is not None and s["available_ram_mib"] < m,
+        ),
+        "vram_near_max": (
+            max_vram or None,
+            lambda s, m: s.get("vram_used_mib") is not None and s["vram_used_mib"] > m,
+        ),
+    }
+    near: dict[str, dict[str, Any]] = {
+        name: {"marker": marker, "samples": 0, "seconds": 0.0}
+        for name, (marker, _) in markers.items()
+    }
+    previous: float | None = None
+    for sample in ordered:
+        now = float(sample.get("t", 0))
+        step = 0.0 if previous is None else now - previous
+        for name, (marker, past) in markers.items():
+            if marker is not None and past(sample, marker):
+                near[name]["samples"] += 1
+                near[name]["seconds"] = round(near[name]["seconds"] + step, 3)
+        previous = now
+
+    def _values(key: str) -> list[float]:
+        return [float(s[key]) for s in ordered if s.get(key) is not None]
+
+    commit, ram, vram = (
+        _values("commit_fraction"),
+        _values("available_ram_mib"),
+        _values("vram_used_mib"),
+    )
+    return {
+        "policy": "recorded, never a stop: only device loss, allocation failure, timeout or a telemetry gap stops",
+        "host_commit_fraction_peak": max(commit) if commit else None,
+        "host_available_ram_min_mib": min(ram) if ram else None,
+        "gpu_vram_peak_mib": max(vram) if vram else None,
+        "near_max": near,
+    }
 
 
 def ai_gates(plan: Mapping[str, Any], probes: QualProbes) -> list[Gate]:
@@ -337,7 +364,8 @@ def readiness(
         )
     )
 
-    # 4. Host memory, system commit, GPU memory and disk budgets.
+    # 4. Host memory and system commit are recorded, never a refusal to start (owner rule 2026-11-28); an unreadable
+    #    probe is still a HOLD because telemetry is required.  GPU occupancy by another program and disk space still gate.
     memory = probes.memory()
     if memory is None:
         gates.append(Gate("host_memory", HOLD, "host memory is unreadable"))
@@ -345,32 +373,29 @@ def readiness(
         avail = float(memory.get("available_gb", 0) or 0)
         commit_used = memory.get("commit_used_gb")
         need_ram = float(limits.get("min_available_ram_gb") or 0)
+        notes = [f"{avail:.1f} GiB available"]
         if avail < need_ram:
-            gates.append(
-                Gate(
-                    "host_memory", FAIL, f"{avail:.1f} GiB available < required {need_ram:.1f} GiB"
-                )
+            notes.append(
+                f"below the {need_ram:.1f} GiB near-maximum marker (recorded; the run starts)"
             )
-        elif commit_used is not None and float(commit_used) >= float(
-            limits.get("max_commit_gb") or 0
-        ):
-            gates.append(
-                Gate(
-                    "host_commit",
-                    FAIL,
-                    f"commit {float(commit_used):.1f} GB is already at the {limits.get('max_commit_gb')} GB ceiling",
+        if commit_used is not None:
+            notes.append(f"commit {float(commit_used):.1f} GB")
+            if float(commit_used) >= float(limits.get("max_commit_gb") or 0):
+                notes.append(
+                    f"at or past the {limits.get('max_commit_gb')} GB near-maximum marker (recorded; the run starts)"
                 )
-            )
-        else:
-            gates.append(Gate("host_memory", PASS, f"{avail:.1f} GiB available"))
+        gates.append(Gate("host_memory", PASS, "; ".join(notes)))
     if arm.gpu:
         gpu = probes.gpu()
         if gpu is None:
             gates.append(Gate("gpu_memory", HOLD, "GPU telemetry is unavailable"))
         elif float(gpu.get("used_mib", 0)) > float(limits.get("max_vram_used_mib") or 0):
+            # Fairness, not a resource stop: before this arm dispatches, something else already holds the GPU.
             gates.append(
                 Gate(
-                    "gpu_memory", FAIL, f"{gpu.get('used_mib')} MiB already in use before dispatch"
+                    "gpu_memory",
+                    FAIL,
+                    f"{gpu.get('used_mib')} MiB already in use by another program before dispatch",
                 )
             )
         else:

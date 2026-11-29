@@ -43,7 +43,8 @@ def valid_utc(value: object) -> bool:
 
 @dataclass(frozen=True)
 class Finding:
-    """One coded reason. ``severity``: ``refuse`` (hard refusal), ``inconclusive`` (cannot be assessed), ``info``."""
+    """One coded reason. ``severity``: ``refuse`` (hard refusal), ``inconclusive`` (cannot be assessed), ``recorded`` (a
+    resource reading reported as an observation; never a refusal), ``info``."""
 
     code: str
     severity: str

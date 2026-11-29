@@ -61,6 +61,17 @@ REVIEW_TAGS = "review_tags"
 REVIEW_GATEWAY_RECEIPT = "review_gateway_receipt"
 #: LEARN-JOIN: the named batch the image's job was queued in, copied onto the decision row when it is written.
 REVIEW_BATCH = "review_batch"
+#: REVIEW-LANES, all additive and written only when there is something to say (``src/review/review_lists.py``):
+#: reason ids, the owner's note, a Keep's lane ``{id, action, album}`` (the current row's lane is the item's lane),
+#: the lists the phone rendered, what was dropped as unknown, retired or misplaced, and the stage pair.
+REVIEW_REASONS = "review_reasons"
+REVIEW_REASON_NOTE = "review_reason_note"
+REVIEW_LANE = "review_lane"
+REVIEW_LISTS_REVISION = "review_lists_revision"
+REVIEW_REASONS_DROPPED = "review_reasons_dropped"
+REVIEW_LANE_DROPPED = "review_lane_dropped"
+REVIEW_ALBUM_DROPPED = "review_album_dropped"
+REVIEW_PAIR = "review_pair"
 
 INSPECTION_KIND = "review_inspection"
 #: Distinct from ``RATING_SOURCE`` and ``DISPOSITION_SOURCE``: rating listing, disposition lookup and "Undo Last Save"

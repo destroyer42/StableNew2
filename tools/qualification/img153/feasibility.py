@@ -4,8 +4,11 @@ on the pinned managed Forge (Neo ``d70373eb``) and this workstation?
 Qualification-only, never production code. Like PR-IMG-MODELS-151 it answers from evidence, without loading a model,
 launching or restarting Forge, writing to any runtime, downloading, copying a weight or changing any setting:
 
-    NO_GO_RESOURCE_RISK | NO_GO_PINNED_FORGE | MISSING_DEPENDENCY | IDENTITY_PENDING | INCONCLUSIVE |
-    ELIGIBLE_FOR_OWNER_AUTHORIZATION
+    NO_GO_PINNED_FORGE | MISSING_DEPENDENCY | IDENTITY_PENDING | INCONCLUSIVE | ELIGIBLE_FOR_OWNER_AUTHORIZATION
+
+Resource projections are ADVISORY (owner rule 2026-11-28): reported as non-blocking findings plus
+``RESOURCE_ESTIMATE_ADVISORY`` ("not yet tried; physical run allowed"), never a no-go. ``NO_GO_RESOURCE_RISK`` (from
+PR-IMG-MODELS-151) is kept only to read reports written before that rule.
 
 Facts are kept apart as *measured* (headers, sizes, SHA-256, host telemetry, pinned source text), *documented* (upstream
 model card, PR-IMG-115 record), *estimated* (derived) and *assumed* (stated policy). It reuses the PR-IMG-MODELS-150/152
@@ -20,7 +23,7 @@ import json
 import re
 import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -30,6 +33,7 @@ from src.assets.checkpoint_structure import read_tensor_table  # noqa: E402
 from src.assets.component_evidence import ComponentEvidence, inspect_component_file  # noqa: E402
 from tools.qualification.img151 import feasibility as base  # noqa: E402
 from tools.qualification.img151.feasibility import (  # noqa: E402
+    ADVISORY_DETAIL,
     ASSUMED,
     DOCUMENTED,
     ELIGIBLE,
@@ -42,7 +46,6 @@ from tools.qualification.img151.feasibility import (  # noqa: E402
     MEASURED,
     MISSING_DEPENDENCY,
     NO_GO_PINNED_FORGE,
-    NO_GO_RESOURCE_RISK,
     VERDICTS,
     Finding,
     HostTelemetry,
@@ -82,9 +85,9 @@ CORE_TOPOLOGY_KEYS = ("cap_embedder.1.weight", "noise_refiner.0.attention.k_norm
 #: there are no executable abort thresholds, no process termination and no GPU telemetry harness here.
 FUTURE_PACKAGE_REQUIREMENTS = (
     "A separate explicit owner authorization and a separate physical-qualification package; nothing in PR-IMG-MODELS-153 authorizes dispatch.",
-    "Measurable preflight conditions, defined by that package and measured at launch (commit headroom, available RAM, VRAM in use, pagefile state, process list, no other endpoint).",
+    "Measurable preflight conditions, defined by that package and measured at launch (commit headroom, available RAM, VRAM in use, pagefile state, process list, no other endpoint); resource readings are recorded, not admission gates.",
     "Instrumentation and phase markers defined and tested by that package; this evaluator implements none.",
-    "Abort criteria split into operator stop conditions and automatic thresholds that are reliably enforceable; only the latter may be described as enforced, and only after the package implements and tests them.",
+    "Failure criteria limited to real failures (CUDA out-of-memory or allocation failure, process crash or exit, device loss, a hang past a wall-clock timeout) plus operator stop conditions; VRAM, host RAM, commit and temperature are recorded with peaks and time near maximum, never automatic abort thresholds (owner rule 2026-11-28).",
     "Fault-event checks (WHEA, Kernel-Power, LiveKernel; DIAG-GPU-130) defined for before and after.",
     "Safe lifecycle ownership through the managed process manager: a single case, no retry, replay or parameter tuning.",
     "A black-screen, driver-level hang or hard restart cannot be guaranteed recoverable by a software watchdog; that residual risk is the owner's decision.",
@@ -499,8 +502,9 @@ def evaluate(
     telemetry: HostTelemetry,
     assumptions: Assumptions | None = None,
 ) -> FeasibilityReport:
-    """Pure verdict. Precedence: MISSING_DEPENDENCY > NO_GO_PINNED_FORGE > NO_GO_RESOURCE_RISK > INCONCLUSIVE >
-    IDENTITY_PENDING > ELIGIBLE_FOR_OWNER_AUTHORIZATION. Non-blocking findings are always reported alongside."""
+    """Pure verdict. Precedence: MISSING_DEPENDENCY > NO_GO_PINNED_FORGE > INCONCLUSIVE > IDENTITY_PENDING >
+    ELIGIBLE_FOR_OWNER_AUTHORIZATION. Non-blocking findings are always reported alongside; resource projections are among
+    them (advisory, never a verdict input: owner rule 2026-11-28)."""
 
     policy = assumptions or Assumptions()
     findings: list[Finding] = []
@@ -1099,15 +1103,22 @@ def evaluate(
     )
 
     # -- 6. verdict ------------------------------------------------------------------------------------------------------
+    # Resource projections are advisory: a paper number never rules a physical run out (owner rule 2026-11-28).
+    advisories = [replace(item, blocking=False) for item in nogo_resource]
+    if advisories:
+        advisories.append(
+            Finding(
+                "RESOURCE_ESTIMATE_ADVISORY",
+                ESTIMATED,
+                ADVISORY_DETAIL.format(codes=", ".join(item.code for item in advisories)),
+            )
+        )
     if missing:
         verdict = MISSING_DEPENDENCY
         nxt = "Install/identify the missing or mismatched exact components; nothing is substituted. No further action here."
     elif nogo_pin:
         verdict = NO_GO_PINNED_FORGE
         nxt = "Close as no-go for the pinned Forge; a Forge pin change is a separate architecture decision."
-    elif nogo_resource:
-        verdict = NO_GO_RESOURCE_RISK
-        nxt = "Close PR-IMG-MODELS-153 as a documented no-go for this workstation; no model load, no generation."
     elif inconclusive:
         verdict = INCONCLUSIVE
         nxt = "Re-run with complete telemetry and a readable pinned Forge source, or resolve the unknown scale convention."
@@ -1119,7 +1130,7 @@ def evaluate(
         nxt = (
             "Conditional eligibility only: a separate explicit owner decision may consider one controlled physical qualification. "
             "This is not confirmation that the stack fits this hardware. A separate physical-qualification package must first "
-            "define measurable preflight conditions, instrumentation, abort criteria, fault-event checks and safe lifecycle "
+            "define measurable preflight conditions, instrumentation, failure criteria, fault-event checks and safe lifecycle "
             "ownership (see future_physical_package_requirements). No profile or production change follows from this verdict."
         )
         findings.append(
@@ -1131,7 +1142,13 @@ def evaluate(
             )
         )
 
-    findings = [*missing, *nogo_pin, *nogo_resource, *inconclusive, *identity, *findings]
+    if advisories and verdict in (IDENTITY_PENDING, ELIGIBLE):
+        nxt += (
+            " Resource projections are tight (RESOURCE_ESTIMATE_ADVISORY): not yet tried, so the physical run is allowed; "
+            "record VRAM, host-RAM and commit peaks rather than stopping on them."
+        )
+
+    findings = [*missing, *nogo_pin, *inconclusive, *identity, *advisories, *findings]
     measured = {
         "candidate_sizes_bytes": {i.role: i.size_bytes for i in (t, e, v)},
         "candidate_sha256": {i.role: i.sha256 for i in (t, e, v)},

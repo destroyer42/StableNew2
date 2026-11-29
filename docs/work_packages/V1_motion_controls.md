@@ -459,7 +459,9 @@ on the installed A14B experts. No new engine, model, download, custom node or ev
 Motion Library window; the library stays inline behind a button.
 
 **Physical run and owner acceptance (V1-3, slices A and B).** Eval harness (not the app's History), 2026-11-27, code
-`7a8b2d53`, RTX 4070 Ti 12 GB, stock subjects: **7 of 7 completed**, no stop rule, no `nvlddmkm` event.
+`7a8b2d53`, RTX 4070 Ti 12 GB, stock subjects: **7 of 7 completed**, no stop rule, no `nvlddmkm` event. The
+"stop line" column is the session-made VRAM line in use then; since 2026-11-28 such lines are recorded, not stops
+(`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 
 | Case | What ran | Peak VRAM (MiB), stop line |
 |---|---|---|
@@ -511,7 +513,7 @@ how long, on the desktop or the phone, and finds the result in the same Storyboa
 - No new queue, runner, builder or lineage store; sequence admission and the NJR schema are unchanged.
 
 **Deviations from 5.8, left for later:** browsing to a video made outside StableNew stays in the Storyboard tab (its
-import asks its own questions); the phone has no frame picker (it chooses a length since PHONE-CONTROL P4, `REVIEW_GATEWAY.md` section 17).
+import asks its own questions); the phone has no frame picker (it chooses a length since PHONE-CONTROL P4, `REVIEW_GATEWAY.md` section 18).
 
 **Evidence boundary.** Continuations have run on hardware once, in an eval harness (below). The clips are unrated, so
 V1-6 claims nothing about how a continued clip looks.
@@ -536,7 +538,8 @@ tripped (11,500 MiB, out of memory, device loss, `nvlddmkm`), minimum free host 
 | C6a | Wan-Animate-2 1.3.0 driving-video clip, 33 frames | 11,126 | 122.2 |
 | C6 | continue as prompt-only motion from C6a's last frame | 10,748 | 118.8 |
 
-- **Headroom is small.** C3's 11,451 MiB is 49 MiB under the 11,500 MiB stop line.
+- **Close to the card's maximum.** C3's 11,451 MiB is 49 MiB under the 11,500 MiB line used then. That line is retired
+  (record-only, 2026-11-28); a run near the card's maximum continues unless it actually runs out of memory.
 - C2's readiness record says `vram_check: skipped_owned_warm_reuse`, with 6,267 MiB in use when the job started. C3,
   C4 and C5 started after a sequence had released ComfyUI, so only C2 exercised the warm reuse.
 - C2 to C5: the handoff picture matches the recorded parent frame, the stitched cut keeps it and decodes. C6 was refused

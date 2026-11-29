@@ -38,6 +38,7 @@ from tools.qualification.owned_tree import (
     verify_teardown,
 )
 from tools.qualification.wan321f.controls import (
+    NEAR_MAX_NAMES,
     AttemptLedger,
     SafetyGuard,
     Sample,
@@ -56,7 +57,9 @@ from tools.qualification.wan321f.plan import (
     source_refusals,
 )
 
-PLAN_SHA = "7b47d278e1519574330a3d912009fb14dba54d3090b5788ee6164c481562b976"
+#: The frozen plan this adapter runs.  The 2026-10-23 physical-001 run used 7b47d278... (memory abort thresholds); the
+#: 2026-11-28 owner rule made those recorded observations, which is a new plan identity needing a new authorization.
+PLAN_SHA = "c2bc317315b2d85fb71606bdcbbaeb2399120f29de455dfc14f6f71532878931"
 DEVICE_LOSS = re.compile(
     r"GPU is lost|GPU has fallen off|CUDA error: (?:unknown|.*device)|device-side assert", re.I
 )
@@ -239,6 +242,8 @@ class Monitor:
             record = {
                 "utc": datetime.now(UTC).isoformat(),
                 "sample": asdict(sample),
+                # observation markers this sample is past; recorded, never a stop (owner rule 2026-11-28)
+                "near_max": self.guard.near_max_markers(sample),
                 "gpu": gpu,
                 "system": asdict(commit),
                 # per-process and summed working set / private commit, and the PID set of this sample
@@ -383,7 +388,24 @@ def summarize(root: Path, verdict: str) -> dict[str, Any]:
         "owned_private_peak_gib": max(s["owned_private_gib"] for s in samples),
         "vram_peak_mib": max(s["vram_used_mib"] for s in samples),
         "vram_free_min_mib": min(s["vram_total_mib"] - s["vram_used_mib"] for s in samples),
+        "near_max": near_max_summary(rows),
     }
+
+
+def near_max_summary(rows: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
+    """Samples and seconds each observation marker was passed (the step from the previous sample counts)."""
+
+    summary = {name: {"samples": 0, "seconds": 0.0} for name in NEAR_MAX_NAMES}
+    previous: float | None = None
+    for row in rows:
+        elapsed = float(row["sample"]["elapsed"])
+        step = 0.0 if previous is None or elapsed < previous else elapsed - previous
+        for name in row.get("near_max") or ():
+            if name in summary:
+                summary[name]["samples"] += 1
+                summary[name]["seconds"] = round(summary[name]["seconds"] + step, 3)
+        previous = elapsed
+    return summary
 
 
 def main() -> int:
@@ -514,7 +536,7 @@ def main() -> int:
         message = type(exc).__name__ + ": " + str(exc)
         if isinstance(exc, AllocationFailure) or any(
             s in (monitor.reason + message).lower()
-            for s in ("safety stop", "allocation failure", "out of memory", "device loss")
+            for s in ("allocation failure", "out of memory", "device loss")
         ):
             verdict = "NO-GO"
         write_new_json(root / "failure.json", {"message": message, "safety_reason": monitor.reason})

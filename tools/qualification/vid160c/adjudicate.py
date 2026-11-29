@@ -55,9 +55,7 @@ def verify_dependencies(base_url: str) -> list[str]:
     return problems
 
 
-def _run_adjudication(
-    stack: _Stack, args: argparse.Namespace, evidence: dict[str, Any]
-) -> int:
+def _run_adjudication(stack: _Stack, args: argparse.Namespace, evidence: dict[str, Any]) -> int:
     from src.video.comfy_process_manager import (
         ComfyProcessManager,
         build_default_comfy_process_config,
@@ -70,8 +68,7 @@ def _run_adjudication(
     evidence["comfy_command_memory_flags"] = [
         flag
         for flag in config.command
-        if flag.startswith("--")
-        and any(k in flag for k in ("vram", "memory", "gpu-only"))
+        if flag.startswith("--") and any(k in flag for k in ("vram", "memory", "gpu-only"))
     ]
     stack.manager = ComfyProcessManager(config)
     stack.manager.ensure_running()
@@ -141,9 +138,9 @@ def _run_adjudication(
             evidence["wall_seconds"] = round(time.monotonic() - started, 1)
             evidence["peaks"] = sampler.peaks.as_dict()
             evidence["error"] = str(exc)[:1500]
-            evidence["status"] = (
-                "commit_aware_safety_stop" if sampler.peaks.stop_reason else "comfy_run_error"
-            )
+            # Resource readings never stop a run (owner rule 2026-11-28); only a real Comfy
+            # failure (OOM / allocation failure, error, rejection) or the timeout lands here.
+            evidence["status"] = "comfy_run_error"
             return 1
     evidence["wall_seconds"] = round(time.monotonic() - started, 1)
     evidence["peaks"] = sampler.peaks.as_dict()

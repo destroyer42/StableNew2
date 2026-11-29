@@ -130,7 +130,10 @@ def test_the_plan_writes_thresholds_fairness_stop_rules_and_budget_and_digests_s
     )
 
     no_go = plan["thresholds"]["no_go"]
-    assert no_go["host_commit_fraction_at_or_above"] == 0.95
+    # Owner rule 2026-11-28: host commit is a recorded observation, never a NO-GO threshold.
+    assert "host_commit_fraction_at_or_above" not in no_go
+    observed = plan["thresholds"]["recorded_observations"]
+    assert observed["host_commit_fraction_near_max"] == 0.95 and "never a NO-GO" in observed["rule"]
     assert no_go["stage1_action_achieved_cases_below"] == 6
     assert no_go["critical_identity_breaks_above"] == 1
     assert (no_go["mean_source_fidelity_below"], no_go["mean_subject_stability_below"]) == (
@@ -146,7 +149,13 @@ def test_the_plan_writes_thresholds_fairness_stop_rules_and_budget_and_digests_s
         plan["thresholds"]["as_good_or_better"]["stage2_blind_pairwise_preference_at_least"] == 0.5
     )
     assert plan["thresholds"]["faster"]["warm_wall_time_median_ratio_at_most"] == 0.8
-    assert any("0.97" in rule and "1 GiB" in rule for rule in plan["stop_rules"])
+    memory_rules = [rule for rule in plan["stop_rules"] if "0.97" in rule and "1 GiB" in rule]
+    assert len(memory_rules) == 1
+    assert "recorded, never a stop" in memory_rules[0] and "ends the run" not in memory_rules[0]
+    assert any(
+        "device loss, allocation failure" in rule and "ends the run" in rule
+        for rule in plan["stop_rules"]
+    )
     assert any(
         "81 frames at 16 fps" in rule and "121 frames at 24 fps" in rule
         for rule in plan["fairness_rules"]
@@ -574,16 +583,30 @@ def test_an_allocation_failure_is_a_no_go_whatever_the_ratings(tmp_path: Path) -
     assert result["as_good_or_better"] is False
 
 
-def test_host_commit_at_the_frozen_limit_is_a_no_go_and_missing_telemetry_is_not_evidence(
+def test_host_commit_at_maximum_is_recorded_not_a_no_go_and_missing_telemetry_is_not_evidence(
     tmp_path: Path,
 ) -> None:
-    at_limit = _verdict(
-        tmp_path, {"a14b_base": GOOD, "hy15_8step": GOOD}, telemetry={"peak_commit_fraction": 0.95}
+    """Owner rule 2026-11-28: a run that completes at maximum commit is not failed for it."""
+    at_max = _verdict(
+        tmp_path, {"a14b_base": GOOD, "hy15_8step": GOOD}, telemetry={"peak_commit_fraction": 0.99}
     )
     none = _verdict(tmp_path, {"a14b_base": GOOD, "hy15_8step": GOOD})
 
-    assert at_limit["no_go"] and "host commit 0.95" in at_limit["no_go_reasons"][0]
+    assert not at_max["no_go"] and at_max["no_go_reasons"] == []
+    assert at_max["as_good_or_better"] is True
+    assert any("0.99" in o and "near-maximum" in o for o in at_max["resource_observations"])
     assert not none["no_go"] and "host commit (no telemetry supplied)" in none["not_evidenced"]
+
+
+def test_an_allocation_failure_at_maximum_commit_is_still_a_no_go(tmp_path: Path) -> None:
+    result = _verdict(
+        tmp_path,
+        {"a14b_base": GOOD, "hy15_8step": GOOD},
+        errors={"hy15_8step": ["torch.OutOfMemoryError: CUDA out of memory"]},
+        telemetry={"peak_commit_fraction": 0.99},
+    )
+    assert result["no_go"] and len(result["no_go_reasons"]) == 1
+    assert "allocation" in result["no_go_reasons"][0]
 
 
 @pytest.mark.parametrize(

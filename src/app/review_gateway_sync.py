@@ -6,7 +6,8 @@ stores Immich receipts once the gateway offers them (RG-130), publishes the PC's
 phones (LAUNCH-UPDATE-2, once a ``RemoteUpdate`` is attached), and publishes a few new Output Library items. While a
 job is running it publishes at most one item every ``BUSY_PUBLISH_SECONDS`` and never transcodes, so it does not
 compete with generation. Registered rating sets (RG-170, ``review_gateway_ratings.py``) are sent and submitted
-ratings applied once a ``RatingTaskSync`` is attached.
+ratings applied once a ``RatingTaskSync`` is attached. PHONE-CONTROL catalog sections go to a gateway that takes
+them; REVIEW-LANES's ``review_lists`` and ``lanes`` only to one that also lists ``review_lanes``.
 
 The worker is registered with ``src/utils/thread_registry.py`` and stops on application shutdown. The desktop dialog
 calls the public methods from the Tk thread; they only record intent and wake the worker, and ``status()`` returns an
@@ -87,6 +88,8 @@ SETTINGS_FEATURE = "rework_settings"
 #: PHONE-CONTROL: the gateway features that take control requests (and their answers) and catalog sections.
 CONTROL_FEATURE = "control_requests"
 SECTIONS_FEATURE = "catalog_sections"
+#: REVIEW-LANES: only such a gateway takes the review_lists and lanes sections, and so the phone's new members.
+LANES_FEATURE = "review_lanes"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -153,6 +156,7 @@ class ReviewGatewaySync:
         monotonic: Callable[[], float] = time.monotonic,
         catalog: Any = None,
         sections: Any = None,
+        lane_sections: Any = None,
     ) -> None:
         self._store = settings_store
         self._ledger = ledger
@@ -186,6 +190,7 @@ class ReviewGatewaySync:
         self._status_retry_at = 0.0
         self._catalog = catalog
         self._sections = sections
+        self._lane_sections = lane_sections
         self._forget_catalog()
 
     # -- Tk-thread API (records intent only) -----------------------------------------------------------------------
@@ -560,12 +565,17 @@ class ReviewGatewaySync:
         return kept
 
     def _send_sections(self, client: GatewayClient) -> None:
-        if self._sections is not None and SECTIONS_FEATURE in client.features:
+        if SECTIONS_FEATURE not in client.features:
+            return
+        if self._sections is not None:
             self._sections.step(client, self._monotonic())
+        if self._lane_sections is not None and LANES_FEATURE in client.features:
+            self._lane_sections.step(client, self._monotonic())
 
     def _forget_catalog(self) -> None:
-        if self._sections is not None:
-            self._sections.forget()
+        for sections in (self._sections, self._lane_sections):
+            if sections is not None:
+                sections.forget()
         self._catalog_sent = ""
         self._catalog_sent_at = self._catalog_built_at = float("-inf")
 
@@ -640,6 +650,7 @@ class ReviewGatewaySync:
                 receipt.favorite,
                 receipt.error_code,
                 utc_text(receipt.at),
+                lane_album=receipt.lane_album,
             )
         next_cursor = page.get("next_cursor")
         if next_cursor is not None and (

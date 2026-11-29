@@ -3,8 +3,11 @@
 Qualification-only, never production code. It answers one question from evidence, without loading a model, launching or
 restarting Forge, writing to any runtime, downloading, copying a weight or changing any setting:
 
-    NO_GO_RESOURCE_RISK | NO_GO_PINNED_FORGE | MISSING_DEPENDENCY | IDENTITY_PENDING | INCONCLUSIVE |
-    ELIGIBLE_FOR_OWNER_AUTHORIZATION
+    NO_GO_PINNED_FORGE | MISSING_DEPENDENCY | IDENTITY_PENDING | INCONCLUSIVE | ELIGIBLE_FOR_OWNER_AUTHORIZATION
+
+Resource estimates are ADVISORY (owner rule 2026-11-28): a paper estimate that the weights, host peak or VRAM may not fit is
+reported as non-blocking findings plus ``RESOURCE_ESTIMATE_ADVISORY`` ("not yet tried; physical run allowed") and never rules a
+run out. ``NO_GO_RESOURCE_RISK`` is kept only to read reports written before that rule; it is no longer produced.
 
 Everything is separated into *measured* (file sizes, structural headers, host telemetry), *documented* (the one prior
 qualification baseline, PR-IMG-115), *estimated* (derived from measured/documented values) and *assumed* (stated policy
@@ -28,7 +31,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +46,7 @@ from src.image_backends.forge_klein_readiness import (  # noqa: E402
 GIB = 1024**3
 GB = 1_000_000_000
 
+#: Historical verdict (reports before 2026-11-28). Resource estimates are advisory now, so this is never produced.
 NO_GO_RESOURCE_RISK = "NO_GO_RESOURCE_RISK"
 NO_GO_PINNED_FORGE = "NO_GO_PINNED_FORGE"
 MISSING_DEPENDENCY = "MISSING_DEPENDENCY"
@@ -50,6 +54,13 @@ IDENTITY_PENDING = "IDENTITY_PENDING"
 INCONCLUSIVE = "INCONCLUSIVE"
 ELIGIBLE = "ELIGIBLE_FOR_OWNER_AUTHORIZATION"
 VERDICTS = (NO_GO_RESOURCE_RISK, NO_GO_PINNED_FORGE, MISSING_DEPENDENCY, IDENTITY_PENDING, INCONCLUSIVE, ELIGIBLE)
+
+#: The advisory a paper resource estimate becomes (owner rule 2026-11-28); ``{codes}`` names the estimates.
+ADVISORY_DETAIL = (
+    "Paper resource estimates from one baseline say this may not fit ({codes}). Not yet tried: a physical run is allowed "
+    "(owner rule 2026-11-28). It must record peak VRAM, host-RAM low, commit low and time near maximum, and fail only on a "
+    "real failure (CUDA out-of-memory, crash, device loss, timeout)."
+)
 
 # Fact kinds: what a finding stands on.
 MEASURED, DOCUMENTED, ESTIMATED, ASSUMED = "measured", "documented", "estimated", "assumed"
@@ -231,8 +242,9 @@ def evaluate(
     *,
     expected_hidden_size: int = 4096,
 ) -> FeasibilityReport:
-    """Pure verdict. Precedence: MISSING_DEPENDENCY > NO_GO_PINNED_FORGE > NO_GO_RESOURCE_RISK > INCONCLUSIVE >
-    IDENTITY_PENDING > ELIGIBLE_FOR_OWNER_AUTHORIZATION. Non-blocking findings are always reported alongside."""
+    """Pure verdict. Precedence: MISSING_DEPENDENCY > NO_GO_PINNED_FORGE > INCONCLUSIVE > IDENTITY_PENDING >
+    ELIGIBLE_FOR_OWNER_AUTHORIZATION. Non-blocking findings are always reported alongside; resource estimates are among them
+    (advisory, never a verdict input: owner rule 2026-11-28)."""
 
     policy = assumptions or Assumptions()
     findings: list[Finding] = []
@@ -390,17 +402,18 @@ def evaluate(
     findings.append(Finding("KNOWN_GPU_RISK_CONTEXT", DOCUMENTED, KNOWN_GPU_RISK_CONTEXT["summary"]))
 
     # -- 5. verdict ---------------------------------------------------------------------------------------------------
+    # Resource estimates are advisory: a paper number never rules a physical run out (owner rule 2026-11-28).
+    advisories = [replace(item, blocking=False) for item in nogo_resource]
+    if advisories:
+        advisories.append(Finding(
+            "RESOURCE_ESTIMATE_ADVISORY", ESTIMATED,
+            ADVISORY_DETAIL.format(codes=", ".join(item.code for item in advisories))))
     if missing:
         verdict = MISSING_DEPENDENCY
         nxt = "Install/identify the missing or mismatched exact components; nothing is substituted. No further action here."
     elif nogo_pin:
         verdict = NO_GO_PINNED_FORGE
         nxt = "Close as no-go for the pinned Forge; a Forge pin change is a separate architecture decision."
-    elif nogo_resource:
-        verdict = NO_GO_RESOURCE_RISK
-        nxt = ("Close PR-IMG-MODELS-151 as a documented no-go for this workstation: no model load, no generation. Revisit only "
-               "with materially different hardware (larger VRAM/RAM) or an owner-approved smaller exact candidate "
-               "(for example a quantized-transformer 9B) that gets its own feasibility evaluation.")
     elif inconclusive:
         verdict = INCONCLUSIVE
         nxt = "Re-run with complete telemetry (total RAM, commit headroom, VRAM) and a readable pinned Forge source."
@@ -410,8 +423,11 @@ def evaluate(
     else:
         verdict = ELIGIBLE
         nxt = "Stop and obtain a separate owner authorization for a single controlled GPU qualification."
+    if advisories and verdict in (IDENTITY_PENDING, ELIGIBLE):
+        nxt += (" Resource estimates are tight (RESOURCE_ESTIMATE_ADVISORY): not yet tried, so the physical run is allowed; "
+                "record VRAM, host-RAM and commit peaks rather than stopping on them.")
 
-    findings = [*missing, *nogo_pin, *nogo_resource, *inconclusive, *identity, *findings]
+    findings = [*missing, *nogo_pin, *inconclusive, *identity, *advisories, *findings]
     measured = {
         "candidate_sizes_bytes": {i.role: i.size_bytes for i in (transformer, encoder, vae)},
         "telemetry": {k: v for k, v in asdict(telemetry).items() if k != "competing_processes"},

@@ -56,6 +56,11 @@ class CaseObservation:
     peak_vram_mib: int | None = None
     peak_gpu_temperature_c: float | None = None
     min_vram_headroom_mib: int | None = None
+    #: Recorded observations, never stops: time and samples at/past the plan's near-maximum markers.
+    host_commit_near_max_seconds: float | None = None
+    host_commit_near_max_samples: int | None = None
+    host_ram_near_max_seconds: float | None = None
+    host_ram_near_max_samples: int | None = None
     wall_seconds: float = 0.0
     note: str = ""
 

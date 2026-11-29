@@ -289,7 +289,7 @@ def test_t19_failure_classes_follow_the_154a_precedence_and_name_every_cause():
             pass_facts(
                 monitor_latched="REQUEST_OWNER_STOP", dispatched=False, response_received=False
             ),
-            ev.RESOURCE_ABORT_REQUESTED,
+            ev.STALL_STOP_REQUESTED,  # only a configured stage-stall deadline requests a stop
         ),
         "loader": (
             pass_facts(
@@ -322,7 +322,7 @@ def test_t19_the_result_vocabulary_is_the_eight_documented_classes():
     assert set(ev.RESULT_CLASSES) == {
         "PREFLIGHT_REFUSED",
         "LOADER_FAILED",
-        "RESOURCE_ABORT_REQUESTED",
+        "STALL_STOP_REQUESTED",
         "AMBIGUOUS_DISPATCH",
         "SYSTEM_OR_GPU_FAULT",
         "INSTRUMENTATION_GAP",
@@ -331,6 +331,20 @@ def test_t19_the_result_vocabulary_is_the_eight_documented_classes():
     }
     for facts in (adj.CaseFacts(), pass_facts(), pass_facts(output_valid=False)):
         assert adj.classify_case(facts).result_class in ev.RESULT_CLASSES
+
+
+def test_t19_a_case_that_ran_at_maximum_resource_usage_still_passes():
+    recorded = (
+        "RAM_AVAILABLE_BELOW_FLOOR_SUSTAINED",
+        "COMMIT_HEADROOM_BELOW_FLOOR",
+        "VRAM_AT_OR_ABOVE_RATIO",
+        "SHARED_MEMORY_GROWTH",
+        "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT",
+    )
+    result = adj.classify_case(pass_facts(monitor_codes=recorded, monitor_latched="WARN"))
+    assert result.result_class == ev.TECHNICAL_PASS_CONSTRAINED
+    assert ev.RESOURCE_ABORT_REQUESTED in ev.HISTORICAL_RESULT_CLASSES
+    assert ev.RESOURCE_ABORT_REQUESTED not in ev.RESULT_CLASSES
 
 
 def test_t18_not_applicable_samples_are_excluded_but_a_never_applicable_field_has_no_coverage():

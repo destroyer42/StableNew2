@@ -210,13 +210,17 @@ def test_s1_confirmed_recovery_resets_pending_unknown_but_not_latch():
         monitor.ingest(sample(seq, ram_available_bytes=ram))
     assert monitor.latched_action == mon.WARN
     assert monitor.observed_violations["ram_available_bytes"] == 2
+    decisions = []
     for seq in range(5, 18):
         clock.now = seq
-        monitor.ingest(sample(seq, ram_available_bytes=0.5 * GIB))
-    assert monitor.latched_action == mon.REQUEST_OWNER_STOP
+        decisions.append(monitor.ingest(sample(seq, ram_available_bytes=0.5 * GIB)))
+    # Sustained low RAM is recorded (owner rule 2026-11-28), never a stop request.
+    assert "RAM_AVAILABLE_BELOW_FLOOR_SUSTAINED" in decisions[-1].codes
+    assert monitor.latched_action == mon.WARN
     clock.now = 18
-    monitor.ingest(sample(18))
-    assert monitor.latched_action == mon.REQUEST_OWNER_STOP
+    recovered = monitor.ingest(sample(18))
+    assert not any(code.startswith("RAM_AVAILABLE") for code in recovered.codes)
+    assert monitor.latched_action == mon.WARN  # a clean sample never lowers the latch
 
 
 @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])

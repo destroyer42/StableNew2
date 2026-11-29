@@ -311,6 +311,12 @@ def _recorded_paths(result: Any) -> list[str]:
     return found
 
 
+def recorded_output_paths(result: Any) -> list[str]:
+    """The output files a completed job's result names (read only)."""
+
+    return _recorded_paths(result)
+
+
 def _path_tokens(source: Path) -> tuple[str, ...]:
     """The job ids, or parts of one, that the file name and its run folder carry."""
 

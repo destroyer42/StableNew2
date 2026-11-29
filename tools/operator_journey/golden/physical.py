@@ -4,7 +4,9 @@ Order of gates (each failure returns before anything starts): mode/CI/pytest ref
 owner authorization of *this* digest, live environment equal to the frozen one, read-only readiness PASS, and a
 deliberate launch action: the digest-naming phrase typed at a live console, or, only when the owner's authorization delegates
 the launch, the same phrase passed by the named delegate (once per digest; recorded as such in the evidence).  Only then are journeys driven through the visible
-Windows desktop, under a telemetry monitor that trips on the plan's own limits.
+Windows desktop, under a telemetry monitor that records VRAM, host RAM and commit (owner rule 2026-11-28: resource
+use is evidence, never a stop).  The monitor trips only on the plan's wall-clock timeout or lost telemetry; the plan's
+VRAM/RAM/commit limits are observation markers, and the time spent past each one is recorded beside the peaks.
 
 The harness never starts, stops, adopts or restarts a runtime: a Forge endpoint is external (API only); managed Comfy is
 launched, owned and released by the production backend and its process manager.  An ambiguous or failed dispatch is
@@ -127,8 +129,22 @@ def classify_job_failure(row: dict[str, Any]) -> str | None:
     return None
 
 
+#: Resource -> (plan limit key kept as an observation marker, True when "past" means above it).  None of them stops a run.
+_NEAR_MAX_MARKERS: dict[str, tuple[str, bool]] = {
+    "vram": ("max_vram_used_mib", True),
+    "available_ram": ("min_available_ram_gb", False),
+    "commit": ("max_commit_gb", True),
+}
+
+
 class ResourceMonitor:
-    """Samples GPU and host telemetry against the plan's limits; the first violation trips it (never recovers)."""
+    """Samples GPU and host telemetry; trips (never recovers) only on the plan timeout or lost telemetry.
+
+    VRAM used, available host RAM and system commit are recorded, never enforced: a run that completes at maximum usage
+    passes (owner rule 2026-11-28).  The plan's ``max_vram_used_mib``, ``min_available_ram_gb`` and ``max_commit_gb``
+    remain as observation markers: each sample past one is counted, and the seconds since the previous sample are added
+    to ``peaks`` as ``<resource>_past_marker_seconds`` / ``_samples`` ("how long usage was near maximum").
+    """
 
     def __init__(
         self,
@@ -155,6 +171,10 @@ class ResourceMonitor:
             "tree_private_gib": 0.0,
             "max_owned_processes": 0,
         }
+        for name in _NEAR_MAX_MARKERS:
+            self.peaks[f"{name}_past_marker_samples"] = 0
+            self.peaks[f"{name}_past_marker_seconds"] = 0.0
+        self._last_t: float | None = None
         # Every descendant of this process: the application runs here, so each one was started by StableNew.
         self.tree = OwnedTreeSampler(
             os.getpid,
@@ -190,12 +210,28 @@ class ResourceMonitor:
             self.peaks["min_available_ram_gb"] = min(
                 self.peaks["min_available_ram_gb"], memory["available_gb"]
             )
-            if gpu["used_mib"] > self.limits["max_vram_used_mib"]:
-                reason = f"VRAM {gpu['used_mib']:.0f} MiB exceeds the plan limit {self.limits['max_vram_used_mib']}"
-            elif memory["available_gb"] < self.limits["min_available_ram_gb"]:
-                reason = f"available RAM {memory['available_gb']:.1f} GB is below the plan floor"
-            elif memory["commit_used_gb"] > self.limits["max_commit_gb"]:
-                reason = f"system commit {memory['commit_used_gb']:.1f} GB exceeds the plan ceiling"
+            # Observation only (owner rule 2026-11-28): usage past a marker is recorded, the run continues.
+            readings = {
+                "vram": gpu["used_mib"],
+                "available_ram": memory["available_gb"],
+                "commit": memory["commit_used_gb"],
+            }
+            since_last = 0.0 if self._last_t is None else max(0.0, elapsed - self._last_t)
+            past: list[str] = []
+            for name, (limit_key, above) in _NEAR_MAX_MARKERS.items():
+                marker = self.limits.get(limit_key)
+                if not isinstance(marker, (int, float)):
+                    continue
+                value = readings[name]
+                if (value > marker) if above else (value < marker):
+                    past.append(name)
+                    self.peaks[f"{name}_past_marker_samples"] += 1
+                    self.peaks[f"{name}_past_marker_seconds"] = round(
+                        self.peaks[f"{name}_past_marker_seconds"] + since_last, 2
+                    )
+            if past:
+                record["past_marker"] = past
+        self._last_t = elapsed
         if reason is None and elapsed > self.limits["timeout_seconds"]:
             reason = f"execution exceeded the plan timeout of {self.limits['timeout_seconds']} s"
         if reason and self.tripped is None:

@@ -19,6 +19,7 @@ from tools.qualification.fun354.harness import (
     INCONCLUSIVE,
     NO_GO,
     Authorization,
+    judge,
     run_qualification,
 )
 from tools.qualification.fun354.inputs import InputsError, load_input_set, rebuild_plan
@@ -37,6 +38,8 @@ from tools.qualification.fun354.physical import (
 )
 from tools.qualification.fun354.plan import (
     CASE_Q2_A,
+    OBSERVE_COMMIT,
+    OBSERVE_LOW_RAM,
     PHASE_Q0,
     PHASE_Q1,
     PHASE_Q1C,
@@ -44,12 +47,11 @@ from tools.qualification.fun354.plan import (
     RESOURCE_STOPS,
     ROLE_Q2_DRIVING,
     STOP_ALLOCATION,
-    STOP_COMMIT,
     STOP_DEVICE_LOSS,
     STOP_IDENTITY,
-    STOP_LOW_RAM,
     STOP_TEARDOWN,
     STOP_TELEMETRY,
+    STOP_TIMEOUT,
     CoverageEntry,
     build_plan,
 )
@@ -161,18 +163,22 @@ def _sample(t: float, commit: float = 0.5, ram: float = 8000.0, vram: float = 40
     return Sample(t, commit, ram, vram, 12282.0)
 
 
-def test_the_guard_stops_on_sustained_commit_pressure_low_ram_or_a_telemetry_gap() -> None:
+def test_the_guard_records_commit_and_low_ram_and_stops_only_on_a_telemetry_gap() -> None:
     guard = StopGuard()
-    assert guard.observe(_sample(0, commit=0.96)) == ""  # one sample is not sustained
+    assert guard.observe(_sample(0, commit=0.96)) == ""
     assert guard.observe(_sample(1, commit=0.5)) == ""
-    assert guard.observe(_sample(2, commit=0.96)) == ""
-    assert guard.observe(_sample(3, commit=0.97)) == STOP_COMMIT
+    # sustained maximum commit no longer stops: it is counted and timed
+    assert all(guard.observe(_sample(t, commit=0.99)) == "" for t in range(2, 30))
+    assert guard.peak_commit == 0.99
+    assert guard.commit_near_max_samples == 29 and guard.commit_near_max_seconds == 28.0
 
     guard = StopGuard()
     assert all(guard.observe(_sample(t, ram=900)) == "" for t in range(0, 8))
-    assert guard.observe(_sample(8, ram=2000)) == ""  # recovered: the 10 s clock restarts
-    assert all(guard.observe(_sample(t, ram=900)) == "" for t in range(9, 19))
-    assert guard.observe(_sample(19, ram=900)) == STOP_LOW_RAM
+    assert guard.observe(_sample(8, ram=2000)) == ""
+    assert all(guard.observe(_sample(t, ram=100)) == "" for t in range(9, 60))
+    assert guard.min_available_mib == 100
+    assert guard.low_ram_samples == 59 and guard.low_ram_seconds == 58.0
+    assert physical.COMMIT_NEAR_MAX_FRACTION == 0.95 and physical.LOW_RAM_NEAR_MAX_MIB == 1024
 
     guard = StopGuard()
     guard.observe(_sample(0))
@@ -186,7 +192,7 @@ def test_log_lines_map_to_device_loss_and_allocation_stops() -> None:
     assert scan_log("torch.OutOfMemoryError: CUDA out of memory") == STOP_ALLOCATION
     assert scan_log("Allocation on device") == STOP_ALLOCATION
     assert scan_log("got prompt\nPrompt executed in 12.00 seconds") == ""
-    assert {STOP_DEVICE_LOSS, STOP_ALLOCATION} <= RESOURCE_STOPS
+    assert {STOP_DEVICE_LOSS, STOP_ALLOCATION} == RESOURCE_STOPS  # resource numbers are never stops
 
 
 def test_the_rendered_graph_is_the_catalog_template_for_this_case(tmp_path: Path) -> None:
@@ -343,6 +349,9 @@ class World:
         self.vram_after = 1350.0
         self.stopped = False
         self.dispatched: list[dict[str, Any]] = []
+        #: (commit fraction, available RAM MiB) every sample reads; ``pending_polls`` delays completion.
+        self.memory: tuple[float, float] = (0.5, 9000.0)
+        self.pending_polls = 0
         self.stats = {
             "system": {
                 "comfyui_version": "0.38.0",
@@ -427,6 +436,9 @@ class World:
                         ],
                     }
                     return {prompt_id: {"status": status, "outputs": {}}}
+                if world.pending_polls > 0:
+                    world.pending_polls -= 1
+                    return {}
                 if world.mode == "short":
                     return {prompt_id: _frames(world.out_dir, world.case.frames - 1)}
                 return {prompt_id: _frames(world.out_dir, world.case.frames)}
@@ -435,7 +447,7 @@ class World:
             manager_factory=Manager,
             client_factory=lambda url: Client(),
             gpu_memory=lambda: (world.vram_after if world.stopped else 1350.0, 12282.0),
-            system_memory=lambda: (0.5, 9000.0),
+            system_memory=lambda: world.memory,
             git_head=lambda source: world.plan.runtime_commit,
             event_log=lambda since: {"events": []},
             pid_exists=lambda pid: pid in world.alive_after_stop and world.stopped,
@@ -528,6 +540,45 @@ def test_a_runtime_that_reports_another_version_is_an_identity_stop(staged) -> N
     assert (
         world.started and world.stopped and not world.dispatched
     )  # launched, refused, torn down, never dispatched
+
+
+def test_a_case_at_maximum_host_memory_keeps_running_and_completes(staged) -> None:  # noqa: ANN001
+    """Owner rule 2026-11-28: commit and available RAM past the old stop thresholds are recorded, never a stop."""
+
+    plan, input_set, evidence = staged
+    phase = plan.phase(PHASE_Q1)
+    world = World(plan, phase.cases[0])
+    world.memory = (0.99, 200.0)  # far past the old 0.95 commit and 1024 MiB low-RAM stops
+    world.pending_polls = 40  # the generation runs for many samples at maximum usage
+    evidence.mkdir(exist_ok=True)
+    obs = PhysicalExecutor(
+        inputs=input_set.paths, evidence_root=evidence, seams=world.seams()
+    ).run_case(plan, phase, phase.cases[0])
+    assert obs.completed and not obs.stop_code and obs.frames_delivered == 17, obs.note
+    assert obs.telemetry_complete and obs.teardown_clean
+    assert obs.peak_host_commit_fraction == 0.99 and obs.min_available_ram_mib == 200
+    assert (obs.host_commit_near_max_samples or 0) >= 3  # the old rule stopped after 2
+    assert (obs.host_ram_near_max_samples or 0) >= 3
+    assert obs.host_commit_near_max_seconds is not None and obs.host_commit_near_max_seconds > 0
+    assert obs.host_ram_near_max_seconds is not None and obs.host_ram_near_max_seconds > 0
+    assert world.stops == [5.0]  # only the normal teardown stop, never a hard stop
+    rows = (evidence / phase.cases[0].case_id / "telemetry.jsonl").read_text(encoding="utf-8")
+    first = json.loads(rows.splitlines()[0])
+    assert first["stop"] == "" and set(first["near_max"]) == {OBSERVE_COMMIT, OBSERVE_LOW_RAM}
+    verdict, reason = judge(plan, [obs])
+    assert verdict == INCONCLUSIVE and "Not every planned case ran" in reason  # never NO-GO
+
+
+def test_a_case_past_its_wall_clock_limit_still_stops_on_timeout(staged) -> None:  # noqa: ANN001
+    plan, input_set, evidence = staged
+    phase = replace(plan.phase(PHASE_Q1), wall_limit_seconds=0)
+    world = World(plan, phase.cases[0], mode="cancel")  # never completes on its own
+    evidence.mkdir(exist_ok=True)
+    obs = PhysicalExecutor(
+        inputs=input_set.paths, evidence_root=evidence, seams=world.seams()
+    ).run_case(plan, phase, phase.cases[0])
+    assert obs.stop_code == STOP_TIMEOUT and not obs.completed
+    assert world.interrupted.is_set() and world.stops[0] == 0
 
 
 def test_a_comfy_allocation_failure_is_a_resource_stop_with_complete_telemetry(staged) -> None:  # noqa: ANN001

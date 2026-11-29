@@ -26,6 +26,8 @@ from tools.qualification.system840.arms import (
 from tools.qualification.system840.ledger import Ledger, load_ledger
 from tools.qualification.system840.probes import QualProbes
 
+#: ``min_available_ram_gb``, ``max_commit_gb`` and ``max_vram_used_mib`` are near-maximum observation markers (recorded,
+#: never a stop or a refusal to start); the time limits, free disk and GPU occupancy before dispatch still gate.
 LIMITS_GPU = {
     "min_available_ram_gb": 8,
     "max_commit_gb": 60,

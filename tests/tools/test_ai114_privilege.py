@@ -185,15 +185,112 @@ def test_the_9b_q5_requirement_is_model_size_plus_four_gib_in_both_measures() ->
     report, problems = physical.resource_check(_mem(11.0, 11.0), REGISTRY, [Q5])
     assert round(report["per_arm_requirement_gib"][Q5], 2) == 10.13 and problems == []
     assert report["warnings"], "11 GiB is under the preferred 12 GiB"
-    _, low_ram = physical.resource_check(_mem(10.0, 30.0), REGISTRY, [Q5])
-    _, low_commit = physical.resource_check(_mem(30.0, 10.0), REGISTRY, [Q5])
-    assert len(low_ram) == 1 and "available RAM" in low_ram[0]
-    assert len(low_commit) == 1 and "commit headroom" in low_commit[0]
+    # Owner rule 2026-11-28: a host below the requirement is recorded, never refused.
+    low_ram, refused_ram = physical.resource_check(_mem(10.0, 30.0), REGISTRY, [Q5])
+    low_commit, refused_commit = physical.resource_check(_mem(30.0, 10.0), REGISTRY, [Q5])
+    assert refused_ram == [] and refused_commit == []
+    assert (
+        len(low_ram["below_requirement"]) == 1
+        and "available RAM" in low_ram["below_requirement"][0]
+    )
+    assert (
+        len(low_commit["below_requirement"]) == 1
+        and "commit headroom" in low_commit["below_requirement"][0]
+    )
+    assert any("session still starts" in warning for warning in low_ram["warnings"])
+    at_maximum, refused = physical.resource_check(_mem(0.1, 0.2), REGISTRY, [Q5])
+    assert refused == [] and len(at_maximum["below_requirement"]) == 2
 
 
 def test_twelve_gib_available_meets_the_preferred_level_without_a_warning() -> None:
     report, problems = physical.resource_check(_mem(12.5, 20.0), REGISTRY, [Q5])
     assert problems == [] and report["warnings"] == []
+
+
+def _sampler(tmp_path: Path, readings: list) -> physical._Sampler:
+    safety = dict(plan_module.SAFETY, sample_seconds=0.0)
+    values = iter(readings)
+
+    def probe():
+        try:
+            return next(values)
+        except StopIteration:
+            return readings[-1]
+
+    return physical._Sampler(tmp_path, safety, memory_probe=probe)
+
+
+def test_the_sampler_records_host_memory_at_maximum_and_never_aborts_on_it(tmp_path: Path) -> None:
+    # Owner rule 2026-11-28: many consecutive samples far below both old abort levels are observations only.
+    low = HostMemory(available_gib=0.05, commit_headroom_gib=0.1)
+    sampler = _sampler(tmp_path, [HostMemory(8.0, 8.0), *([low] * 20)])
+    for _ in range(21):
+        memory = sampler.memory_probe()
+        assert memory is not None
+        sampler._observe(memory)
+    assert sampler.abort_reason == ""
+    seen = sampler.observations()
+    assert seen["samples"] == 21 and seen["near_maximum_samples"] == 20
+    assert seen["min_available_gib"] == 0.05 and seen["min_commit_headroom_gib"] == 0.1
+    assert (
+        seen["near_maximum_available_gib_marker"]
+        == plan_module.SAFETY["physical_available_gib_abort"]
+    )
+
+
+def test_the_sampler_loop_keeps_running_at_maximum_and_reports_how_long(tmp_path: Path) -> None:
+    import threading
+
+    low = HostMemory(available_gib=0.05, commit_headroom_gib=0.1)
+    count = 0
+    enough = threading.Event()
+
+    def probe():
+        nonlocal count
+        count += 1
+        if count >= 12:
+            enough.set()
+        return low
+
+    safety = dict(plan_module.SAFETY, sample_seconds=0.01)
+    sampler = physical._Sampler(tmp_path, safety, memory_probe=probe)
+    sampler.start()
+    assert enough.wait(10)
+    sampler.close()
+    assert sampler.abort_reason == ""
+    seen = sampler.observations()
+    assert seen["near_maximum_samples"] >= 12 and seen["longest_near_maximum_seconds"] >= 0.12
+    rows = (tmp_path / "telemetry.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) >= 12 and all('"near_maximum": true' in row for row in rows)
+
+
+def test_the_sampler_still_aborts_when_memory_telemetry_cannot_be_read(tmp_path: Path) -> None:
+    readings = iter([HostMemory(8.0, 8.0), None, HostMemory(8.0, 8.0), None, None])
+    safety = dict(plan_module.SAFETY, sample_seconds=0.001)
+    sampler = physical._Sampler(tmp_path, safety, memory_probe=lambda: next(readings))
+    sampler.start()
+    sampler._thread.join(10)
+    assert sampler.abort_reason == "host memory telemetry unreadable"
+    sampler.close()
+
+
+def test_gpu_memory_growth_is_recorded_and_only_an_unreadable_gpu_or_busy_gpu_refuses() -> None:
+    probe = physical.nvidia_smi_probe()
+    answers = iter([(0, "5, 1000\n"), (0, "5, 11000\n"), (0, "90, 11000\n"), (1, "5, 0\n")])
+    probe.query = lambda: next(answers)  # type: ignore[method-assign]
+    assert probe() == []
+    assert probe() == [], "VRAM growth far past the old 2048 MiB stop is an observation"
+    assert probe.last_reading is not None
+    assert probe.last_reading["memory_growth_mib"] == 10000.0
+    assert probe.last_reading["memory_growth_near_maximum"] is True
+    assert probe() == ["gpu: utilization 90% (another workload is running)"]
+    assert probe() == ["gpu: nvidia-smi failed"]
+
+    def broken():
+        raise OSError("no nvidia-smi")
+
+    probe.query = broken  # type: ignore[method-assign]
+    assert probe() == ["gpu: nvidia-smi could not be read"]
 
 
 def test_unreadable_memory_refuses_and_baseline_only_sessions_need_nothing() -> None:

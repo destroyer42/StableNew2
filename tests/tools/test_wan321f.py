@@ -131,7 +131,8 @@ def test_plan_keeps_physical_operations_disabled():
 
 def test_frozen_proposal_digest_and_exact_stock_launch_policy():
     plan = frozen_plan()
-    assert digest(plan) == "7b47d278e1519574330a3d912009fb14dba54d3090b5788ee6164c481562b976"
+    # Moved from 7b47d278... (the physical-001 identity) when memory thresholds became recorded observations (2026-11-28).
+    assert digest(plan) == "c2bc317315b2d85fb71606bdcbbaeb2399120f29de455dfc14f6f71532878931"
     command = plan["launch_command"]
     assert command[0].endswith("v0.38.0-py313/venv/Scripts/python.exe")
     assert command[command.index("--port") + 1] == "8197"
@@ -172,27 +173,30 @@ def test_real_hash_preflight_refuses_missing_changed_and_wrong_size(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "field,value,reason",
+    "field,value,name",
     [
-        ("commit_percent", 97, "system commit"),
-        ("commit_headroom_gib", 0.99, "commit headroom"),
-        ("physical_available_gib", 0.24, "physical RAM"),
+        ("commit_percent", 100, "system commit"),
+        ("commit_headroom_gib", 0.0, "commit headroom"),
+        ("physical_available_gib", 0.01, "physical RAM"),
     ],
 )
-def test_sustained_safety_stops_latch(field, value, reason):
+def test_sustained_maximum_memory_is_recorded_and_never_stops(field, value, name):
+    """Owner rule 2026-11-28: an attempt at maximum memory usage keeps running; the time near maximum is recorded."""
     safety = guard()
-    assert not safety.observe(sample(**{field: value}))
-    assert reason in safety.observe(sample(elapsed=0.5, **{field: value}))
-    assert reason in safety.observe(sample(elapsed=1))
+    for step in range(200):  # 100 s at maximum, far past the old two-sample abort
+        assert safety.observe(sample(elapsed=step * 0.5, **{field: value})) == ""
+    assert safety.near_max[name] == {"samples": 200, "seconds": 99.5}
+    assert safety.near_max_markers(sample(**{field: value})) == [name]
+    others = [n for n in safety.near_max if n != name]
+    assert all(safety.near_max[n]["samples"] == 0 for n in others)
 
 
-def test_recovery_resets_counters_and_boundary_is_not_below_floor():
+def test_marker_boundary_is_not_past_the_marker():
     safety = guard()
-    assert not safety.observe(sample(commit_headroom_gib=0.9))
-    assert not safety.observe(
-        sample(elapsed=0.5, commit_headroom_gib=1, physical_available_gib=0.25)
-    )
-    assert not safety.observe(sample(elapsed=1, commit_headroom_gib=0.9))
+    assert safety.near_max_markers(sample(commit_headroom_gib=1, physical_available_gib=0.25)) == []
+    assert safety.near_max_markers(sample(commit_percent=97)) == ["system commit"]
+    assert "commit_percent_abort" not in frozen_plan()["safety_proposal"]
+    assert "consecutive" not in frozen_plan()["safety_proposal"]
 
 
 @pytest.mark.parametrize(

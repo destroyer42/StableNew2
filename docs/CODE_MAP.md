@@ -68,6 +68,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_gateway_apply.py`: Validate and apply review gateway outbox records on the PC (RG-120)
 - `review_gateway_catalog.py`: RG-160: what the phone may choose while this PC is away, as names only
 - `review_gateway_client.py`: Outbound HTTPS client for the review gateway's LAN sync port (RG-120)
+- `review_gateway_lanes.py`: REVIEW-LANES: what the sync worker publishes about lanes: the ``review_lists`` and ``lanes`` catalog sections
 - `review_gateway_origin.py`: The image a job's output was made from, for the phone's compare view of desk reprocess work (PHONE-FAST)
 - `review_gateway_protocol.py`: Closed-list codec for the review gateway sync contract (RG-120, schema ``stablenew.review-gateway-sync.v1``)
 - `review_gateway_publish.py`: Publish Output Library items to the review gateway (RG-120)
@@ -111,6 +112,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
+- `lane_ops.py`: REVIEW-LANES (LANES-F), reserved: the ``lane_op`` control
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
@@ -957,7 +959,9 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `inspection.py`: Bounded inspection and explicit Smart Review imports for the guided finding workspace
 - `output_info.py`: NAME-INFO: what "More info" says about one output, for the phone and the desktop Review
 - `review_evidence.py`: Non-mutating, digest-bound Review evidence (PR-REVIEW-EVIDENCE-620)
+- `review_lanes.py`: REVIEW-LANES: the lane index (a projection of the review decisions), each lane's state and the ``lanes`` sect…
 - `review_lineage.py`: Read-only lookup of the jobs derived from reviewed images (PR-REVIEW-LIFECYCLE-621)
+- `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)

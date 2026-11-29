@@ -1,7 +1,11 @@
 """Mode B: read-only physical readiness.  Reports PASS, HOLD or NO-GO and never starts a model runtime.
 
 HOLD means a prerequisite is unfulfilled or the frozen plan no longer describes the world (renew and re-freeze).
-NO-GO means a safety or resource condition forbids execution.  Every threshold comes from the plan's own limits.
+NO-GO means a safety condition forbids execution.  Every threshold comes from the plan's own limits.
+
+Resource numbers never refuse a start (owner rule 2026-11-28): VRAM already in use, available host RAM and system commit
+are recorded against the plan's markers as advisory PASS gates.  Lost GPU or host telemetry, and no free evidence storage,
+still refuse.
 """
 
 from __future__ import annotations
@@ -24,6 +28,8 @@ HOLD = "HOLD"
 NO_GO = "NO-GO"
 _RANK = {PASS: 0, HOLD: 1, NO_GO: 2}
 SUPPORTED_PYTHON_PREFIX = "3.14."
+#: Appended to a resource gate whose reading is past the plan's marker: recorded, never a refusal to start.
+_ADVISORY = "; advisory: past the plan marker, recorded only, the run may start"
 
 
 @dataclass(frozen=True)
@@ -101,12 +107,14 @@ def _resource_gates(plan: dict[str, Any], probes: HostProbes) -> list[Gate]:
             )
         )
     else:
+        # Advisory only: VRAM another program already holds is recorded for the fairness of the comparison.
         used, cap = gpu["used_mib"], limits.get("max_vram_used_mib", 0)
         gates.append(
             Gate(
                 "gpu_idle_vram",
-                PASS if used <= cap else NO_GO,
-                f"{gpu['name']}: {used:.0f} MiB in use before the run (plan allows {cap} MiB)",
+                PASS,
+                f"{gpu['name']}: {used:.0f} MiB in use before the run (plan marker {cap} MiB)"
+                + (_ADVISORY if used > cap else ""),
             )
         )
     memory = probes.memory()
@@ -119,16 +127,18 @@ def _resource_gates(plan: dict[str, Any], probes: HostProbes) -> list[Gate]:
         gates.append(
             Gate(
                 "host_available_ram",
-                PASS if available >= floor else NO_GO,
-                f"{available:.1f} GB available (plan requires {floor} GB)",
+                PASS,
+                f"{available:.1f} GB available (plan marker {floor} GB)"
+                + (_ADVISORY if available < floor else ""),
             )
         )
         commit, ceiling = memory["commit_used_gb"], limits.get("max_commit_gb", 0)
         gates.append(
             Gate(
                 "system_commit",
-                PASS if commit <= ceiling else NO_GO,
-                f"{commit:.1f} GB committed of {memory['commit_limit_gb']:.1f} GB (plan ceiling {ceiling} GB)",
+                PASS,
+                f"{commit:.1f} GB committed of {memory['commit_limit_gb']:.1f} GB (plan marker {ceiling} GB)"
+                + (_ADVISORY if commit > ceiling else ""),
             )
         )
     free = probes.disk_free_gb(Path(plan.get("evidence_dir") or "."))

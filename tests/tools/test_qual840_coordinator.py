@@ -212,6 +212,25 @@ def test_resource_failures_stop_the_arm_dependents_and_later_gpu_work(
     )
 
 
+def test_a_run_at_maximum_resource_usage_keeps_running_and_passes(tmp_path) -> None:
+    """Owner rule 2026-11-28: commit, RAM and VRAM at maximum are recorded; the arm completes and nothing is blocked."""
+    session = coordinator.Session()
+    low_ram = dryrun.fake_probes(memory=lambda: {"available_gb": 0.5, "commit_used_gb": 79.0})
+    plan = dryrun.build_synthetic_plan(
+        "IMG-Q0", STAGE_CANARY, tmp_path / "e", dryrun.fake_probes(), LEDGER
+    )
+    report, adapter, session, _ = _stage(
+        tmp_path, scenario="max_usage", session=session, probes=low_ram, plan=plan
+    )
+    assert report["status"] == coordinator.RAN and adapter.calls == 1, report
+    assert report["stop"] is None
+    dims = report["verdict"]["dimensions"]
+    assert dims["resource_runtime_safety"]["verdict"] == "PASS"
+    assert dims["functional_correctness"]["verdict"] == "PASS"
+    assert not session.gpu_blocked and "IMG-Q0" not in session.stopped_arms
+    assert ("IMG-Q0", STAGE_CANARY) in session.accepted
+
+
 def test_timeout_is_a_failure_and_ambiguous_dispatch_is_never_replayed(tmp_path) -> None:
     report, adapter, session, _ = _stage(tmp_path / "t", scenario="timeout")
     assert (
@@ -267,7 +286,8 @@ def test_resource_preflight_failure_runtime_ownership_and_active_generation_bloc
     tmp_path,
 ) -> None:
     cases = {
-        "low RAM": dryrun.fake_probes(memory=lambda: {"available_gb": 1.0, "commit_used_gb": 5}),
+        # low RAM is recorded, never a refusal (owner rule 2026-11-28); unreadable memory telemetry still holds
+        "unreadable memory": dryrun.fake_probes(memory=lambda: None),
         "occupied port": dryrun.fake_probes(
             endpoint=lambda u, k: {"state": "occupied", "busy_jobs": 0}
         ),

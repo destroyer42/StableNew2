@@ -105,15 +105,21 @@ BIG_MACHINE = HostTelemetry(
 # ------------------------------------------------------------------------------------------- verdicts
 
 
-def test_this_workstation_is_a_resource_no_go_with_the_three_independent_reasons() -> None:
+RESOURCE_CODES = {"HOST_RESIDENT_WEIGHTS_EXCEED_PHYSICAL", "HOST_PEAK_EXCEEDS_COMMIT_HEADROOM", "VRAM_TRANSFORMER_EXCEEDS_DEDICATED"}
+
+
+def test_this_workstation_reports_three_resource_advisories_but_does_not_rule_the_run_out() -> None:
     report = evaluate(_candidate(), PIN_OK, THIS_MACHINE)
 
-    assert report.verdict == NO_GO_RESOURCE_RISK
+    # Owner rule 2026-11-28: a paper estimate is advisory ("not yet tried"), never a no-go.
+    assert report.verdict == IDENTITY_PENDING and report.verdict != NO_GO_RESOURCE_RISK
     codes = set(report.reason_codes)
-    assert {"HOST_RESIDENT_WEIGHTS_EXCEED_PHYSICAL", "HOST_PEAK_EXCEEDS_COMMIT_HEADROOM", "VRAM_TRANSFORMER_EXCEEDS_DEDICATED"} <= codes
+    assert RESOURCE_CODES | {"RESOURCE_ESTIMATE_ADVISORY"} <= codes
+    assert all(not f.blocking for f in report.findings if f.code in RESOURCE_CODES)
     assert "PIN_SUPPORTS_9B_SOFTWARE" in codes  # software support is reported, and is not the problem
     assert "OFFICIAL_BASE_SETTINGS_DIFFER_FROM_KLEIN4B_PROFILE" in codes and "KNOWN_GPU_RISK_CONTEXT" in codes
-    assert "no model load, no generation" in report.next_recommendation
+    assert "physical run is allowed" in report.next_recommendation
+    assert "no model load, no generation" not in report.next_recommendation
     est = report.estimated
     assert est["weights_bytes"] == 18_157_185_200 + 16_381_517_176 + 336_211_292
     assert est["host_peak_best_case_bytes"] > est["usable_physical_bytes"]  # fails even in the best case
@@ -181,22 +187,24 @@ def test_alternate_encoders_are_reported_but_never_substituted_for_a_missing_nam
     assert {a["name"] for a in report.candidate["alternates"]} == {"model.safetensors", quant.name, four_b.name}
 
 
-def test_precedence_is_missing_then_pin_then_resource_then_inconclusive_then_identity() -> None:
+def test_precedence_is_missing_then_pin_then_inconclusive_then_identity() -> None:
     broken_pin = PinEvidence(marker_revision="deadbeef", marker_status="verified", source_scanned=True,
                              supports_flux2_9b=False, supports_qwen3_8b=True)
     missing_vae = {"vae": _file("vae", feas.VAE_NAME, 0, None, present=False)}
     assert evaluate(_candidate(**missing_vae), broken_pin, THIS_MACHINE).verdict == MISSING_DEPENDENCY
     pinned = evaluate(_candidate(), broken_pin, THIS_MACHINE)
     assert pinned.verdict == NO_GO_PINNED_FORGE and {"PIN_NOT_VERIFIED", "PIN_LACKS_FLUX2_9B"} <= set(pinned.reason_codes)
-    assert evaluate(_candidate(), PIN_OK, THIS_MACHINE).verdict == NO_GO_RESOURCE_RISK
+    assert evaluate(_candidate(), PIN_OK, THIS_MACHINE).verdict == IDENTITY_PENDING  # resources are advisory
+    assert evaluate(_candidate(official_identity_verified=True), PIN_OK, THIS_MACHINE).verdict == ELIGIBLE
     assert evaluate(_candidate(), PIN_OK, HostTelemetry(total_ram_bytes=BIG_MACHINE.total_ram_bytes)).verdict == INCONCLUSIVE
     assert evaluate(_candidate(), PIN_OK, BIG_MACHINE).verdict == IDENTITY_PENDING
 
 
-def test_a_definite_resource_failure_is_not_hidden_by_other_missing_telemetry() -> None:
+def test_a_resource_advisory_is_still_reported_when_other_telemetry_is_missing() -> None:
     partial = HostTelemetry(total_ram_bytes=THIS_MACHINE.total_ram_bytes)  # no VRAM, no commit headroom
     report = evaluate(_candidate(), PIN_OK, partial)
-    assert report.verdict == NO_GO_RESOURCE_RISK  # total RAM alone already proves the best case cannot fit
+    assert report.verdict == INCONCLUSIVE  # missing telemetry decides; the estimate is reported, not a verdict
+    assert {"HOST_RESIDENT_WEIGHTS_EXCEED_PHYSICAL", "RESOURCE_ESTIMATE_ADVISORY"} <= set(report.reason_codes)
     assert {"TELEMETRY_VRAM_TOTAL_BYTES_MISSING", "TELEMETRY_COMMIT_HEADROOM_MISSING"} <= set(report.reason_codes)
 
 
@@ -412,7 +420,7 @@ def test_importing_and_evaluating_starts_no_process_and_opens_no_socket(monkeypa
     monkeypatch.setattr(subprocess, "run", refuse)
     monkeypatch.setattr(subprocess, "Popen", refuse)
     monkeypatch.setattr(socket, "create_connection", refuse)
-    assert evaluate(_candidate(), PIN_OK, THIS_MACHINE).verdict == NO_GO_RESOURCE_RISK
+    assert evaluate(_candidate(), PIN_OK, THIS_MACHINE).verdict == IDENTITY_PENDING
 
 
 def test_the_feasibility_phase_does_not_touch_the_pr150_gate_or_production_modules() -> None:

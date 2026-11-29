@@ -5,19 +5,24 @@ comparison, but matched physical performance comparison requires a separately ap
 
 Every numeric limit below is PROPOSED. It is part of the digest the owner binds an authorization to, so changing any
 value invalidates an existing authorization; the owner reviews them by authorizing (or not) a specific digest.
+
+Owner rule (2026-11-28): resource numbers are RECORDED, never a stop. A case ends early only on a real failure: a stderr
+failure marker (CUDA out-of-memory / allocation failure, device-side errors, device loss), the runtime process crashing or
+exiting, or a wall-clock limit. VRAM, temperature and available-RAM values are kept only as "near maximum" observation
+markers; samples past them are counted and timed in the case evidence. Revision 2 made that change.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from .comfy_graphs import build_graph, graph_digest, required_models
 from .spec import K1, K2, K3, PACKAGE_ID, S1, S2, S3, Workload, digest, spec_digest
 
-PROTOCOL_REVISION = "1"
+PROTOCOL_REVISION = "2"  # 2: resource thresholds became observation markers
 QUAL_COMFY_PORT = (
     8196  # outside 7860-7899 (WebUI family, prior qualifications) and the Comfy default 8188
 )
@@ -39,20 +44,31 @@ class Limits:
 
 @dataclass(frozen=True)
 class StopRules:
-    vram_stop_mib: int  # whole-GPU used
-    temp_stop_c: int
-    ram_floor_gb: float  # available host RAM
-    ram_floor_samples: int  # consecutive samples below the floor
+    """What ends a case (``stderr_markers``; with the wall-clock limits and process exit) and what is only recorded.
+
+    The ``*_near_max_*`` / ``*_near_floor_*`` fields are OBSERVATION MARKERS, not stops: a sample at or past one counts
+    toward the case's "near maximum" samples and seconds. The GPU driver throttles on temperature by itself.
+    """
+
     sample_interval_s: float
-    stderr_markers: tuple[str, ...]
+    stderr_markers: tuple[str, ...]  # the real-failure detector
+    vram_near_max_mib: (
+        int  # observation marker: whole-GPU used at/above this counts as near maximum
+    )
+    temp_near_max_c: int  # observation marker: GPU temperature at/above this counts as near maximum
+    ram_near_floor_gb: (
+        float  # observation marker: available host RAM below this counts as near the floor
+    )
 
 
 @dataclass(frozen=True)
 class Preconditions:
-    total_ram_gb_min: float
-    available_ram_gb_min: float
-    gpu_vram_used_mib_max: int
-    gpu_temp_c_max: int
+    total_ram_gb_min: float  # host identity: the qualified 32 GB-class host
+    #: Observation marker: available RAM below this at the start is recorded; it never refuses the start.
+    available_ram_gb_note_below: float
+    gpu_vram_used_mib_max: int  # fairness: another program must not already hold the GPU
+    #: Observation marker: a GPU warmer than this at the start is recorded; it never refuses the start.
+    gpu_temp_c_note_above: int
     require_clean_repository: bool = True
     require_free_qualification_port: bool = True
     require_exact_models: bool = True
@@ -80,10 +96,6 @@ class Stage:
 
 
 STOP_RULES = StopRules(
-    vram_stop_mib=GPU_TOTAL_MIB - 300,
-    temp_stop_c=84,
-    ram_floor_gb=0.5,
-    ram_floor_samples=5,
     sample_interval_s=0.5,
     stderr_markers=(
         "out of memory",
@@ -92,15 +104,26 @@ STOP_RULES = StopRules(
         "illegal memory access",
         "device lost",
     ),
+    # Former stop values (revision 1), kept only as near-maximum observation markers.
+    vram_near_max_mib=GPU_TOTAL_MIB - 300,
+    temp_near_max_c=84,
+    ram_near_floor_gb=0.5,
 )
 
 #: Stage 1/2 (SDXL): Comfy start ~1.9 GB + a 6.9 GB checkpoint. Stage 3 (Klein): 12.4 GB of weights; the Forge Klein run
-#: reached 26.3 GiB of private memory on this 34 GB host, so a larger headroom is required before anything is loaded.
+#: reached 26.3 GiB of private memory on this 34 GB host. The available-RAM and temperature values are the former
+#: admission minimums, now recorded markers only: the stage starts regardless and the evidence shows how close it ran.
 _SDXL_PRE = Preconditions(
-    total_ram_gb_min=32.0, available_ram_gb_min=18.0, gpu_vram_used_mib_max=3_000, gpu_temp_c_max=60
+    total_ram_gb_min=32.0,
+    available_ram_gb_note_below=18.0,
+    gpu_vram_used_mib_max=3_000,
+    gpu_temp_c_note_above=60,
 )
 _KLEIN_PRE = Preconditions(
-    total_ram_gb_min=32.0, available_ram_gb_min=24.0, gpu_vram_used_mib_max=3_000, gpu_temp_c_max=60
+    total_ram_gb_min=32.0,
+    available_ram_gb_note_below=24.0,
+    gpu_vram_used_mib_max=3_000,
+    gpu_temp_c_note_above=60,
 )
 
 
@@ -169,8 +192,9 @@ EVIDENCE_PER_CASE = (
     "/history/<prompt_id> record (status, outputs, durations)",
     "output file sha256, size, decoded dimensions and pixel statistics",
     "submit-to-completion wall time and process-start-to-ready time",
-    "telemetry CSV (VRAM, temperature, power, clocks, available RAM) at the stop-rule interval",
-    "stderr/stdout tail and any stop-rule marker hits",
+    "telemetry CSV (VRAM, temperature, power, clocks, available RAM) at the sample interval",
+    "usage record: peak VRAM, peak temperature, available-RAM low, samples and seconds past each near-maximum marker",
+    "stderr/stdout tail and any failure-marker hits",
     "model file identities (size + SHA-256) as served",
     "process tree before start, during, and after stop (survivor check)",
 )
@@ -219,6 +243,8 @@ class Finding:
     check: str
     ok: bool
     detail: str
+    #: ``False`` for a recorded observation: it is reported but never refuses the start.
+    blocking: bool = True
 
 
 def evaluate_preconditions(
@@ -229,7 +255,10 @@ def evaluate_preconditions(
     qualification_port_free: bool,
     models_exact: bool,
 ) -> list[Finding]:
-    """One finding per precondition; the stage may start only when every finding is ``ok``."""
+    """One finding per precondition; the stage may start only when every BLOCKING finding is ``ok``.
+
+    Available RAM and GPU temperature are recorded (``blocking=False``): a low or warm reading is reported, the stage starts.
+    """
 
     gpu = host.get("gpu") or {}
     findings = [
@@ -245,8 +274,10 @@ def evaluate_preconditions(
         ),
         Finding(
             "available_ram",
-            float(host.get("ram_available_gb", 0)) >= float(pre["available_ram_gb_min"]),
-            f"{host.get('ram_available_gb')} GB (needs {pre['available_ram_gb_min']})",
+            float(host.get("ram_available_gb", 0)) >= float(pre["available_ram_gb_note_below"]),
+            f"{host.get('ram_available_gb')} GB available (recorded; marker "
+            f"{pre['available_ram_gb_note_below']} GB; does not block the start)",
+            blocking=False,
         ),
         Finding(
             "gpu_present", bool(gpu), "nvidia-smi answered" if gpu else "no GPU telemetry; refuse"
@@ -261,8 +292,10 @@ def evaluate_preconditions(
             ),
             Finding(
                 "gpu_temp",
-                int(gpu.get("temp_c", 10**3)) <= int(pre["gpu_temp_c_max"]),
-                f"{gpu.get('temp_c')} C (max {pre['gpu_temp_c_max']})",
+                int(gpu.get("temp_c", 10**3)) <= int(pre["gpu_temp_c_note_above"]),
+                f"{gpu.get('temp_c')} C (recorded; marker {pre['gpu_temp_c_note_above']} C; "
+                "does not block the start)",
+                blocking=False,
             ),
         ]
     if pre.get("require_clean_repository", True):
@@ -281,27 +314,83 @@ def evaluate_preconditions(
 
 
 def preconditions_hold(findings: list[Finding]) -> bool:
-    return bool(findings) and all(item.ok for item in findings)
+    return bool(findings) and all(item.ok for item in findings if item.blocking)
 
 
-def evaluate_sample(
+@dataclass
+class UsageRecord:
+    """Peaks, lows and near-maximum time over one case's telemetry. Recording only: nothing here ends a case."""
+
+    sample_interval_s: float
+    samples: int = 0
+    peak_vram_mib: int | None = None
+    peak_temp_c: int | None = None
+    ram_available_low_gb: float | None = None
+    near_max_samples: dict[str, int] = field(
+        default_factory=lambda: {"vram": 0, "temperature": 0, "ram_available": 0}
+    )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "samples": self.samples,
+            "peak_vram_mib": self.peak_vram_mib,
+            "peak_temp_c": self.peak_temp_c,
+            "ram_available_low_gb": self.ram_available_low_gb,
+            "near_max_samples": dict(self.near_max_samples),
+            "near_max_seconds": {
+                key: round(count * self.sample_interval_s, 3)
+                for key, count in self.near_max_samples.items()
+            },
+        }
+
+
+def record_sample(
     rules: Mapping[str, Any],
+    usage: UsageRecord,
     *,
     vram_mib: int,
     temp_c: int,
     ram_available_gb: float,
-    low_ram_streak: int,
-) -> tuple[str | None, int]:
-    """(stop_reason or None, new low-RAM streak) for one telemetry sample."""
+) -> UsageRecord:
+    """Fold one telemetry sample into ``usage``: peaks, the RAM low, and samples past each near-maximum marker."""
 
-    streak = low_ram_streak + 1 if ram_available_gb < float(rules["ram_floor_gb"]) else 0
-    if vram_mib >= int(rules["vram_stop_mib"]):
-        return f"vram {vram_mib} MiB >= {rules['vram_stop_mib']}", streak
-    if temp_c >= int(rules["temp_stop_c"]):
-        return f"temperature {temp_c} C >= {rules['temp_stop_c']}", streak
-    if streak >= int(rules["ram_floor_samples"]):
-        return f"available RAM < {rules['ram_floor_gb']} GB for {streak} samples", streak
-    return None, streak
+    usage.samples += 1
+    usage.peak_vram_mib = (
+        vram_mib if usage.peak_vram_mib is None else max(usage.peak_vram_mib, vram_mib)
+    )
+    usage.peak_temp_c = temp_c if usage.peak_temp_c is None else max(usage.peak_temp_c, temp_c)
+    usage.ram_available_low_gb = (
+        ram_available_gb
+        if usage.ram_available_low_gb is None
+        else min(usage.ram_available_low_gb, ram_available_gb)
+    )
+    if vram_mib >= int(rules["vram_near_max_mib"]):
+        usage.near_max_samples["vram"] += 1
+    if temp_c >= int(rules["temp_near_max_c"]):
+        usage.near_max_samples["temperature"] += 1
+    if ram_available_gb < float(rules["ram_near_floor_gb"]):
+        usage.near_max_samples["ram_available"] += 1
+    return usage
+
+
+def case_failure(
+    rules: Mapping[str, Any],
+    *,
+    stderr_lines: list[str],
+    process_alive: bool,
+    elapsed_s: float,
+    case_wall_seconds: float,
+) -> str | None:
+    """The real-failure reason that ends a case, or ``None``. Resource usage is never one of them."""
+
+    marker = stderr_marker(rules, stderr_lines)
+    if marker is not None:
+        return f"stderr failure marker {marker!r}"
+    if not process_alive:
+        return "runtime process exited during the case"
+    if elapsed_s > case_wall_seconds:
+        return f"case wall-clock limit {case_wall_seconds} s exceeded"
+    return None
 
 
 def stderr_marker(rules: Mapping[str, Any], lines: list[str]) -> str | None:

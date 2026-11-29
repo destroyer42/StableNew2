@@ -504,19 +504,43 @@ def test_t44_a_new_fault_record_in_the_stream_latches_cannot_verify_and_halts(tm
 # --- T45: monitor integration --------------------------------------------------------------------------------------------
 
 
-def test_t45_a_resource_violation_becomes_a_halt_with_the_trigger_and_last_readings(tmp_path):
+def test_t45_resources_at_maximum_are_recorded_and_never_halt(tmp_path):
     low = FakeProvider(
         "windows_memory",
         sp.NativeMemoryProvider.fields,
-        {**GOOD_MEMORY, "commit_headroom_bytes": 3 * GIB},
+        {**GOOD_MEMORY, "commit_headroom_bytes": 3 * GIB, "ram_available_bytes": int(0.2 * GIB)},
     )
-    sampler, clock, _ = make_sampler(tmp_path, providers(memory=low))
+    hot = FakeProvider(
+        "nvml",
+        sp.NvmlProvider.fields,
+        {**GOOD_GPU, "vram_used_bytes": GOOD_GPU["vram_total_bytes"], "gpu_temperature_c": 90.0},
+    )
+    sampler, clock, _ = make_sampler(tmp_path, providers(memory=low, gpu=hot))
+    for _ in range(15):
+        sampler.sample_once()
+        clock.advance(1.0)
+    # Owner rule 2026-11-28: the readings are recorded (WARN), the sampler never halts on them.
+    assert sampler.halt is None and not sampler.halt_event.is_set()
+    assert sampler.clean_streak == 15
+    sampled = [r for r in records_of(tmp_path) if r["kind"] == "sample"]
+    codes = {code for r in sampled for code in r["monitor"]["codes"]}
+    assert {
+        "COMMIT_HEADROOM_BELOW_FLOOR",
+        "RAM_AVAILABLE_BELOW_FLOOR_SUSTAINED",
+        "VRAM_AT_OR_ABOVE_RATIO",
+        "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT",
+    } <= codes
+    assert {r["monitor"]["latched"] for r in sampled} == {"WARN"}
+    assert sampled[-1]["values"]["commit_headroom_bytes"] == 3 * GIB
+
+
+def test_t45_a_lost_device_becomes_a_halt_with_the_trigger_and_last_readings(tmp_path):
+    gone = FakeProvider("nvml", sp.NvmlProvider.fields, {**GOOD_GPU, "gpu_device_present": False})
+    sampler, clock, _ = make_sampler(tmp_path, providers(gpu=gone))
     sampler.sample_once()
-    clock.advance(1.0)
-    sampler.sample_once()
-    assert sampler.halt is not None and sampler.halt.action == "REQUEST_OWNER_STOP"
-    assert sampler.halt.first_trigger == "COMMIT_HEADROOM_BELOW_FLOOR"
-    assert sampler.halt.last_values["commit_headroom_bytes"] == 3 * GIB
+    assert sampler.halt is not None and sampler.halt.action == "CANNOT_VERIFY_SAFE_STATE"
+    assert sampler.halt.first_trigger == "GPU_DEVICE_LOST"
+    assert sampler.halt.last_values["gpu_device_present"] is False
     assert sampler.halt.as_dict()["utc"].startswith("2026-")
 
 
@@ -746,13 +770,9 @@ def test_t51_the_clean_streak_counts_complete_samples_and_resets_on_any_gap_or_l
     assert sampler.clean_streak == 1
 
 
-def test_t51_a_latched_stop_is_never_clean(tmp_path):
-    low = FakeProvider(
-        "windows_memory",
-        sp.NativeMemoryProvider.fields,
-        {**GOOD_MEMORY, "commit_headroom_bytes": 3 * GIB},
-    )
-    sampler, clock, _ = make_sampler(tmp_path, providers(memory=low))
+def test_t51_a_latched_halt_is_never_clean(tmp_path):
+    gone = FakeProvider("nvml", sp.NvmlProvider.fields, {**GOOD_GPU, "gpu_device_present": False})
+    sampler, clock, _ = make_sampler(tmp_path, providers(gpu=gone))
     for _ in range(4):
         sampler.sample_once()
         clock.advance(1.0)

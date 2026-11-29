@@ -4,10 +4,15 @@
     python -m tools.qualification.img110r.orchestrate matrix
 
 The orchestrator (standard library only) starts *one* run in a fresh child process inside the
-disposable environment, bounds it in wall time and host RAM, terminates only that child, and
-records Windows GPU/WHEA/WER events for the run window.  After a CUDA fault, a vanished
-process or an unresolved in-flight run it refuses to start another until the machine has
+disposable environment, bounds it in wall time, records host RAM over the run, terminates only
+that child, and records Windows GPU/WHEA/WER events for the run window.  After a CUDA fault, a
+vanished process or an unresolved in-flight run it refuses to start another until the machine has
 rebooted (or the crash is explicitly acknowledged).
+
+Owner rule (2026-11-28): host RAM is RECORDED, never a stop.  A low reading before the start is
+noted and the run starts; RAM near exhaustion during the run is counted and timed (``peaks``
+``orchestrator_ram``) and the run continues.  Only the wall-clock bound, the child exiting or
+crashing, and CUDA/fault evidence end or fail a run.
 """
 
 from __future__ import annotations
@@ -17,9 +22,11 @@ import json
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from tools.qualification.img110r.common import (
     LEVELS,
@@ -33,9 +40,11 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_EVIDENCE = REPO_ROOT / "reports" / "img110r"
 DEFAULT_ROOT = Path.home() / "img110r"
 STATE_FILE = "state.json"
-MIN_FREE_RAM_GB = 6.0
-LOW_RAM_GB = 0.4
-LOW_RAM_SECONDS = 30
+#: Observation markers only (the former start minimum and the former emergency-kill floor): a reading
+#: below one is recorded and timed; neither refuses a start nor terminates a run.
+START_RAM_NOTE_GB = 6.0
+LOW_RAM_NOTE_GB = 0.4
+SUPERVISION_INTERVAL_S = 2.0
 BOUNDS = {1: 900, 2: 1500, 3: 2400, 4: 5400}
 
 RUNTIMES: dict[str, dict[str, Any]] = {
@@ -146,16 +155,92 @@ def preflight(evidence: Path, *, acknowledge_crash: bool) -> dict[str, Any]:
     except (OSError, subprocess.SubprocessError, ValueError) as exc:
         raise SystemExit(f"nvidia-smi is not healthy ({exc}); reboot before more GPU runs") from exc
     free_ram = psutil.virtual_memory().available / 1e9
-    if free_ram < MIN_FREE_RAM_GB:
-        raise SystemExit(
-            f"only {free_ram:.1f} GB RAM available (< {MIN_FREE_RAM_GB}); free memory first"
-        )
+    # Recorded, not refused: the run starts and its RAM use is measured.
     return {
         "vram_used_mib": gpu.vram_used_mib,
         "vram_total_mib": gpu.vram_total_mib,
         "temp_c": gpu.temp_c,
         "ram_available_gb": round(free_ram, 1),
+        "ram_below_start_marker": free_ram < START_RAM_NOTE_GB,
     }
+
+
+@dataclass
+class RamWatch:
+    """Host available RAM over one run: the low, and how long it sat below the near-exhaustion marker.
+
+    Recording only.  A reading below the marker counts toward ``low_seconds`` until the next reading.
+    """
+
+    low_marker_gb: float = LOW_RAM_NOTE_GB
+    samples: int = 0
+    min_available_gb: float | None = None
+    low_samples: int = 0
+    low_seconds: float = 0.0
+    longest_low_s: float = 0.0
+    _last_mono: float | None = None
+    _last_low: bool = False
+    _low_since: float | None = None
+
+    def observe(self, available_gb: float, now: float) -> None:
+        if self._last_mono is not None and self._last_low:
+            self.low_seconds += now - self._last_mono
+        low = available_gb < self.low_marker_gb
+        self.samples += 1
+        self.min_available_gb = (
+            available_gb
+            if self.min_available_gb is None
+            else min(self.min_available_gb, available_gb)
+        )
+        if low:
+            self.low_samples += 1
+            self._low_since = self._low_since if self._low_since is not None else now
+            self.longest_low_s = max(self.longest_low_s, now - self._low_since)
+        else:
+            self._low_since = None
+        self._last_mono, self._last_low = now, low
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "low_marker_gb": self.low_marker_gb,
+            "samples": self.samples,
+            "ram_available_min_gb": None
+            if self.min_available_gb is None
+            else round(self.min_available_gb, 2),
+            "low_samples": self.low_samples,
+            "low_seconds": round(self.low_seconds, 1),
+            "longest_low_s": round(self.longest_low_s, 1),
+            "recording_only": True,
+        }
+
+
+class _Child(Protocol):
+    def poll(self) -> int | None: ...
+
+
+def supervise(
+    process: _Child,
+    *,
+    bound: float,
+    began: float,
+    read_available_gb: Callable[[], float],
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    interval: float = SUPERVISION_INTERVAL_S,
+) -> tuple[bool, RamWatch]:
+    """Wait for the child, ending early only at the wall-clock ``bound``; host RAM is recorded throughout.
+
+    Returns ``(timed_out, ram_watch)``.  A child that exits (success or crash) ends supervision.
+    """
+
+    watch = RamWatch()
+    while process.poll() is None:
+        sleep(interval)
+        now = clock()
+        if now - began > bound:
+            return True, watch
+        watch.observe(read_available_gb(), now)
+    return False, watch
 
 
 def _next_run_id(evidence: Path, runtime: str, level: int, tag: str) -> str:
@@ -196,26 +281,17 @@ def run_one(args: argparse.Namespace) -> int:
     window_start = datetime.now()
     log_path = evidence / f"{run_id}.log"
     began = time.monotonic()
-    timed_out = ram_killed = False
     print(f"[{run_id}] start bound={bound}s baseline={baseline}", flush=True)
     with log_path.open("w", encoding="utf-8") as log:
         process = subprocess.Popen(  # noqa: S603 - fixed argv, disposable qualification env
             command, cwd=REPO_ROOT, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
         )
-        low_since: float | None = None
-        while process.poll() is None:
-            time.sleep(2)
-            if time.monotonic() - began > bound:
-                timed_out = True
-                break
-            available = psutil.virtual_memory().available / 1e9
-            if available < LOW_RAM_GB:
-                low_since = low_since or time.monotonic()
-                if time.monotonic() - low_since > LOW_RAM_SECONDS:
-                    ram_killed = True
-                    break
-            else:
-                low_since = None
+        timed_out, ram_watch = supervise(
+            process,
+            bound=bound,
+            began=began,
+            read_available_gb=lambda: psutil.virtual_memory().available / 1e9,
+        )
         if process.poll() is None:  # only our own child is ever terminated
             process.terminate()
             try:
@@ -241,8 +317,12 @@ def run_one(args: argparse.Namespace) -> int:
             stage="created",
         )
     record.timed_out = timed_out
-    if ram_killed:
-        record.notes.append("terminated by the orchestrator: host RAM exhausted")
+    record.peaks["orchestrator_ram"] = ram_watch.as_dict()
+    if ram_watch.low_samples:
+        record.notes.append(
+            f"host RAM below {ram_watch.low_marker_gb} GB for {ram_watch.low_seconds:.0f}s "
+            f"(min {ram_watch.as_dict()['ram_available_min_gb']} GB); recorded, the run was not stopped"
+        )
     record.notes.append(f"wall {wall}s, exit {process.returncode}, baseline {baseline}")
     if not record.success and not record.exception_type:
         record.exception_type = "Timeout" if timed_out else "ProcessExit"

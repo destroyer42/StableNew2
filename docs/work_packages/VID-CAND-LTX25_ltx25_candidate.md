@@ -256,7 +256,8 @@ broken or explicit output.
 - All three make about 5 s of video, at different sizes and frame rates, so the times compare the specs as they ship,
   not equal output.
 - Hunyuan (11,963 MiB) and LTX-2.5 (11,925 MiB) peaked above 11,500 MiB, the stop line of the V1-3 and V1-6 A14B
-  test plans; this plan had no VRAM stop line. These are whole-card readings (951 MiB in use before the run).
+  test plans; this plan had no VRAM stop line. These are whole-card readings (951 MiB in use before the run). That
+  line is retired: since 2026-11-28 peaks like these are recorded, not stops (`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 - Free RAM before each clip was recorded: lowest 5.8 GiB (stop rule 0.25 GiB).
 - Another session's test run and an editor type check were using the CPU when the run started and were left alone, so
   times may be high. Hunyuan's wide range is unexplained.
@@ -349,6 +350,7 @@ three-way sheet can be built only after it does.
    **unmeasured**; expect 1-3 hours, and at most about 9 hours if every job used its whole budget.
    - **Stop rules:** device loss, allocation failure or any retry; commit >= 0.97, available RAM < 0.25 GiB or headroom
      < 1 GiB. The runner stops only a ComfyUI it launched. No settings change and no rerun within the frozen plan.
+     (As frozen for this completed run. A new plan records commit and RAM and stops only on a real failure: `docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d.)
    - If stage 0 fails in the video decode, stop and report: the convolutional VAE is a new version and a new download.
 4. **Offline.** Verify each run (identity, wall time, telemetry), build the blind sheets, report. The owner rates; an
    agent never fills a sheet.

@@ -556,7 +556,12 @@ class DispatchLedger:
 
 PREFLIGHT_REFUSED = "PREFLIGHT_REFUSED"
 LOADER_FAILED = "LOADER_FAILED"
+#: A stop requested because a stage hung past an explicitly configured deadline. Resource usage (RAM, commit, VRAM, shared
+#: memory, temperature) is recorded, never a stop (owner rule 2026-11-28), so no resource number reaches this class.
+STALL_STOP_REQUESTED = "STALL_STOP_REQUESTED"
+#: Historical label only: recorded by runs before 2026-11-28, when resource thresholds requested a stop. Never produced now.
 RESOURCE_ABORT_REQUESTED = "RESOURCE_ABORT_REQUESTED"
+HISTORICAL_RESULT_CLASSES = frozenset({RESOURCE_ABORT_REQUESTED})
 AMBIGUOUS_DISPATCH = "AMBIGUOUS_DISPATCH"
 SYSTEM_OR_GPU_FAULT = "SYSTEM_OR_GPU_FAULT"
 INSTRUMENTATION_GAP = "INSTRUMENTATION_GAP"
@@ -569,7 +574,7 @@ PHASE_A_UNREACHABLE_RESULT_CLASSES = frozenset({TECHNICAL_PASS_CONSTRAINED})
 RESULT_CLASSES = (
     PREFLIGHT_REFUSED,
     LOADER_FAILED,
-    RESOURCE_ABORT_REQUESTED,
+    STALL_STOP_REQUESTED,
     AMBIGUOUS_DISPATCH,
     SYSTEM_OR_GPU_FAULT,
     INSTRUMENTATION_GAP,
@@ -584,7 +589,7 @@ class ResultFacts:
     dispatched: bool
     outcome_recorded: bool = False
     loader_failed: bool = False
-    stop_requested: bool = False
+    stop_requested: bool = False  # a stage-stall (hang) stop only; never set by a resource reading
     fault_status: str = UNKNOWN_COVERAGE_GAP
     telemetry_complete: bool = False
     output_valid: bool | None = None
@@ -601,7 +606,7 @@ def classify_non_pass(facts: ResultFacts) -> tuple[str | None, tuple[str, ...]]:
     if facts.dispatched and not facts.outcome_recorded:
         found.append(AMBIGUOUS_DISPATCH)
     if facts.stop_requested:
-        found.append(RESOURCE_ABORT_REQUESTED)
+        found.append(STALL_STOP_REQUESTED)
     if facts.loader_failed:
         found.append(LOADER_FAILED)
     if facts.dispatched and (
