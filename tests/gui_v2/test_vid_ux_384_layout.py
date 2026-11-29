@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.views import video_workflow_layout_v2 as layout_module
 from src.gui.views.video_workflow_layout_v2 import (
     BREAKPOINT_PX,
@@ -18,7 +19,7 @@ from src.gui.views.video_workflow_layout_v2 import (
     media_allowed,
 )
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
-from tests.helpers.make_video_313 import make_app, make_window
+from tests.helpers.make_video_313 import make_app, make_image, make_window
 
 pytestmark = pytest.mark.gui
 
@@ -256,15 +257,19 @@ def test_the_chip_summarises_readiness_and_opens_the_details(env):
 
 def test_one_show_media_variable_drives_every_media_surface(env):
     tab = env.tab
+    # VUX-3: the source picture is the Source card's thumbnail (decoded inline here), not a right-pane viewer.
+    tab.source_preview._runner = BackgroundWorkRunner(
+        spawn=lambda _n, work: work(), dispatch=lambda fn: fn()
+    )
+    tab.set_source_image_path(make_image(env.tmp / "pic.png"))
     assert tab.show_media_var.get() is True
-    assert tab.source_preview.shown_var is tab.show_media_var
+    assert tab.source_preview.shown_var is tab.show_media_var and tab.source_preview.shown
     assert tab.recent_outputs_panel.preview.shown_var is tab.show_media_var
-    assert not tab.source_preview.show_button.winfo_manager()  # the tab's checkbox replaces it
     tab.show_media_var.set(False)
-    assert tab.source_preview.model.shown is False
+    assert tab.source_preview.shown is False
     assert tab.recent_outputs_panel.preview.model.shown is False
     tab.show_media_var.set(True)
-    assert tab.source_preview.model.shown is True
+    assert tab.source_preview.shown is True
 
 
 def test_show_media_off_hides_the_readiness_crop(env):

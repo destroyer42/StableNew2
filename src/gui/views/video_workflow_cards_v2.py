@@ -21,12 +21,9 @@ from typing import Any, Final
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
-from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.video_sequence_contract import SequenceSession
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
 from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
-from src.gui.views.video_workflow_batch_panel_v2 import WorkflowBatchPanel
-from src.gui.views.video_workflow_continue_v2 import ContinueClipPanel
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_media_pane_v2 import VideoWorkflowMediaPane
@@ -37,6 +34,11 @@ from src.gui.views.video_workflow_rate_review_v2 import (
     RateReviewSection,
 )
 from src.gui.views.video_workflow_sequence_panel_v2 import WorkflowSequencePanel
+from src.gui.views.video_workflow_source_card_v2 import (
+    build_continue_rows,
+    build_end_image_row,
+    build_source_card,
+)
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.video.make_modes import MakeCard
 
@@ -99,99 +101,8 @@ class CardContainer(ttk.Frame):
 
 
 # ---------------------------------------------------------------- Source
-
-
-def build_source_card(tab: Any, card: tk.Misc) -> None:
-    """The Source card as VUX-2 leaves it: today's source row, the image-list strip and its table, the Continue rows,
-    and the end image.  VUX-3 turns it into the one Source card with its "will run" badge."""
-
-    row = ttk.Frame(card, style="Panel.TFrame")
-    row.grid(row=0, column=0, columnspan=4, sticky="ew")
-    row.columnconfigure(1, weight=1)
-    build_source_row(tab, row)
-    # PR-VID-BATCH-200: the image list (interim "Several images" until VUX-3); the one Queue queues it.
-    tab.batch_panel = WorkflowBatchPanel(
-        card,
-        details_parent=card,
-        session=tab._batch_session,
-        read_form=tab._read_batch_form,
-        action_parent=tab._action_bar,
-        show_actions=False,
-        on_queued=tab._on_batch_queued,
-        on_mode_change=tab._on_batch_mode_change,
-        on_status=tab.status_var.set,
-        on_refresh=tab._refresh_queue_gate,
-    )
-    tab.batch_panel.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-    tab.batch_panel.grid_remove()
-    tab.batch_panel.place_details(row=2, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-    build_continue_rows(tab, card, row=3)
-    build_end_image_row(tab, card, row=4)
-
-
-def build_source_row(tab: Any, parent: tk.Misc) -> None:
-    """The source picture: entry, Browse... and Use Latest Output, with the Continue hint (VUX-3 owns this card)."""
-
-    ttk.Label(parent, text="Source Image", style="Dark.TLabel").grid(
-        row=0, column=0, sticky="w", padx=(0, 6)
-    )
-    tab.source_image_entry = ttk.Entry(
-        parent, textvariable=tab.source_image_var, style="Dark.TEntry"
-    )
-    tab.source_image_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-    ttk.Button(parent, text="Browse...", style="Dark.TButton", command=tab._on_browse_source).grid(
-        row=0, column=2, sticky="ew", padx=(0, 6)
-    )
-    tab.use_latest_output_button = ttk.Button(
-        parent,
-        text="Use Latest Output",
-        style="Dark.TButton",
-        command=tab._on_use_latest_output,
-    )
-    tab.use_latest_output_button.grid(row=0, column=3, sticky="ew")
-    tab.use_latest_output_tooltip = attach_tooltip(
-        tab.use_latest_output_button,
-        "Load the newest compatible image output into this workflow tab. This prepares the source input only; it does not queue the workflow yet.",
-    )
-    # VIDEO-TRAPS: while Continue is active the clip's chosen frame is the source; say so beside the entry.
-    tab.source_hint_label = ttk.Label(
-        parent,
-        text="Continue a clip uses the clip's chosen frame. Browse... or Use Latest Output leaves Continue.",
-        style="Dark.TLabel",
-    )
-    tab.source_hint_label.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
-    tab.source_hint_label.grid_remove()
-
-
-def build_continue_rows(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """V1-6: the clip, the frame to continue from and the fallbacks, for the "Continue a clip" task only."""
-
-    panel = ContinueClipPanel(
-        parent,
-        on_frame=tab._on_continue_frame,
-        on_prompt_only=tab._continue_as_prompt_only,
-        on_end_picture=tab._continue_to_picture,
-    )
-    panel.grid(row=row, column=0, columnspan=4, sticky="ew")
-    panel.grid_remove()
-    tab.continue_panel = panel
-
-
-def build_end_image_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """V1 end frame: the end image, for the "Start and end image" task only (the start image is the Source's)."""
-
-    frame = ttk.Frame(parent, style="Panel.TFrame")
-    frame.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-    frame.grid_remove()
-    tab.end_image_frame = frame
-    label = ttk.Label(frame, text="End image", style="Dark.TLabel")
-    label.pack(side="left", padx=(0, 6))
-    entry = ttk.Entry(frame, textvariable=tab.end_anchor_var, style="Dark.TEntry", width=34)
-    entry.pack(side="left", fill="x", expand=True)
-    ttk.Button(
-        frame, text="Browse...", style="Dark.TButton", command=tab._on_browse_end_anchor
-    ).pack(side="left", padx=(6, 0))
-    tab._attach_setting_help("end_anchor", VIDEO_WORKFLOW_SETTING_HELP["end_anchor"], label, entry)
+# VUX-3: the Source card (badge, picture, Show crop, the switch, the image list, Continue and the end image) is built
+# by ``video_workflow_source_card_v2``; its builders are re-exported here under their VUX-2 names.
 
 
 # ---------------------------------------------------------------- What happens
@@ -350,7 +261,8 @@ def build_shots_card(tab: Any, body: tk.Misc) -> None:
 
 
 def build_media_column(tab: Any, right: ttk.Frame) -> None:
-    """The right pane: Show media, the source preview, readiness details (when relevant) and Recent outputs."""
+    """The right pane: Show media, readiness details (when relevant) and Recent outputs (the source picture is
+    the Source card's)."""
 
     tab._media_pane = VideoWorkflowMediaPane(
         right,
@@ -373,7 +285,6 @@ def build_media_column(tab: Any, right: ttk.Frame) -> None:
         },
     )
     tab.show_media_check = tab._media_pane.check
-    tab.source_preview = tab._media_pane.source_preview
     tab.motion_readiness_panel = tab._media_pane.readiness_panel
     tab.recent_outputs_panel = tab._media_pane.recent_panel
 
@@ -435,5 +346,4 @@ __all__ = [
     "build_prompt_card",
     "build_shots_card",
     "build_source_card",
-    "build_source_row",
 ]

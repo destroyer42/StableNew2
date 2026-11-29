@@ -10,9 +10,12 @@ Tk-free.  The GUI (VUX-9f) and the phone call it with a ``TwoShotPlan`` from ``s
 3. builds the ONE NJR through ``build_sequence_njr`` (:func:`build_two_shot_njr`), which freezes each segment's
    driver and the typed plan.  Nothing is queued here; the caller submits the NJR on the canonical path.
 
+VUX-9c: a plan that joins shots made at different rates (a 16 fps A14B prompt shot with 24 fps Animate-2) states the
+clip's rate and declares the frame-rate join in its intent; the movie is then always assembled.  ``seam_blend_frames``
+dissolves the first kept frames of each shot whose seam is not pinned (prompt, then driven) from the hand-off frame.
+
 Bounds of this package (each refused with a reason, never approximated):
 
-* a plan that needs the frame-rate join (a 16 fps prompt engine) waits for VUX-9c;
 * a split driven part (more than one driven shot) is cut from the driver's own frames, so it needs the
   ``fit_driver`` length mode, no frame-rate conversion and a window given in frames.  A single driven shot takes any
   length mode, exactly as a single driven clip does;
@@ -27,7 +30,8 @@ from typing import Any
 from src.video.motion_source_plan import FPS_CONVERSION_NONE, LENGTH_FIT_DRIVER
 from src.video.motion_source_preparation import prepare_for_form
 from src.video.sequence_job_build import build_sequence_njr
-from src.video.two_shot_plan import SHOT_DRIVEN, SHOT_PROMPT, TwoShotPlan
+from src.video.sequence_plan import FPS_CONVERSION_RIFE_X4_NEAREST
+from src.video.two_shot_plan import SEAM_REFERENCE_ONLY, SHOT_DRIVEN, SHOT_PROMPT, TwoShotPlan
 from src.video.video_workflow_njr_builder import VideoWorkflowBuild, VideoWorkflowNjrBuilder
 from src.video.workflow_picker import TIER_RETIRED, picker_tier
 
@@ -45,13 +49,8 @@ def _driven_shots(plan: TwoShotPlan) -> list[Any]:
 
 
 def check_plan(plan: TwoShotPlan) -> None:
-    """Refuse a plan this package cannot run yet (see the module docstring)."""
+    """Refuse a plan this package cannot run (see the module docstring)."""
 
-    if plan.requires_frame_rate_join:
-        raise TwoShotClipError(
-            "This clip joins shots made at different frame rates, which needs the frame-rate join (VUX-9c). "
-            "Choose a prompt engine that plays at the driven shot's rate. Nothing was queued."
-        )
     for shot in plan.shots:
         tier = picker_tier({"workflow_id": shot.workflow_id})
         if tier.tier == TIER_RETIRED:
@@ -151,12 +150,21 @@ def two_shot_sequence_intent(
     seeds: Mapping[int, Any] | None = None,
     clip_name: str = "two_shot",
     assemble: bool = True,
+    seam_blend_frames: int = 0,
 ) -> dict[str, Any]:
     """The sequence intent of ``plan``: one segment per shot, each driven shot with its own driver block.
 
-    ``prompt`` is the driven shots' words; ``prompt_shot_prompt`` the prompt shot's (``None`` uses ``prompt``)."""
+    ``prompt`` is the driven shots' words; ``prompt_shot_prompt`` the prompt shot's (``None`` uses ``prompt``).
+    ``seam_blend_frames`` (VUX-9c) is set on each shot after a seam that is not pinned; 0 keeps hard cuts.  A plan that
+    joins frame rates states the clip's rate and the declared conversion, and needs ``assemble``."""
 
     check_plan(plan)
+    if plan.requires_frame_rate_join and not assemble:
+        raise TwoShotClipError(
+            "This clip joins shots made at different frame rates, which happens when the movie is assembled, "
+            "so it must be assembled. Nothing was queued."
+        )
+    unpinned = {seam.after_shot + 1 for seam in plan.seams if seam.kind == SEAM_REFERENCE_ONLY}
     segments: list[dict[str, Any]] = []
     for shot in plan.shots:
         words = (
@@ -173,6 +181,8 @@ def two_shot_sequence_intent(
         }
         if seeds and seeds.get(shot.index) not in (None, ""):
             segment["seed"] = seeds[shot.index]
+        if seam_blend_frames and shot.index in unpinned:
+            segment["seam_blend_frames"] = int(seam_blend_frames)
         if shot.kind == SHOT_DRIVEN:
             segment["driver"] = {
                 "pose_video_path": driver_path,
@@ -184,7 +194,15 @@ def two_shot_sequence_intent(
                 "operator_controls": dict(operator_controls or {}),
             }
         segments.append(segment)
-    return {"segments": segments, "assembly": {"enabled": assemble, "clip_name": clip_name}}
+    intent: dict[str, Any] = {
+        "segments": segments,
+        "assembly": {"enabled": assemble, "clip_name": clip_name},
+    }
+    if plan.requires_frame_rate_join:
+        # VUX-9c: the clip plays at the driven shots' rate, and the slower shots are raised to it at assembly.
+        intent["fps"] = plan.output_fps
+        intent["assembly"]["fps_conversion"] = FPS_CONVERSION_RIFE_X4_NEAREST
+    return intent
 
 
 def build_two_shot_njr(
@@ -201,6 +219,7 @@ def build_two_shot_njr(
     clip_name: str = "two_shot",
     assemble: bool = True,
     plan_origin: Mapping[str, Any] | None = None,
+    seam_blend_frames: int = 0,
 ) -> VideoWorkflowBuild:
     """The ONE NJR of the two-shot clip ``plan``; nothing is queued.
 
@@ -229,6 +248,7 @@ def build_two_shot_njr(
         seeds=seeds,
         clip_name=clip_name,
         assemble=assemble,
+        seam_blend_frames=seam_blend_frames,
     )
     return build_sequence_njr(
         njr_builder=njr_builder,

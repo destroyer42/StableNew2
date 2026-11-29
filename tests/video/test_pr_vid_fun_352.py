@@ -484,3 +484,71 @@ def test_disposable_real_preparation_proves_exact_order_before_binding(tmp_path)
     assert outcome.record is not None
     record = verify_exact_motion(_spec(), outcome.record, frame_count=17, original_path=str(clip))
     assert _digests(Path(record["derived"]["path"])) == original[3:20]
+
+
+# --- drivers over the 832 px safety edge (VUX-9e Stage A finding, 2026-11-29) ------------------------
+
+
+def _resized(record, original=(3840, 2160), derived=(832, 468)):
+    record["original"].update(width=original[0], height=original[1])
+    record["derived"].update(width=derived[0], height=derived[1])
+    record["processing"]["lossless"] = False
+    record["processing"]["resize"] = {
+        "width": derived[0],
+        "height": derived[1],
+        "filter": "bilinear",
+        "policy": "fun-control-canny-max-832",
+    }
+    return record
+
+
+def test_a_driver_over_832_px_is_accepted_as_its_recorded_safety_resize(tmp_path):
+    """Prepare Motion Source scales a Fun Control driver over 832 px to an 832 px long edge and records that derivative
+    (lossless False, resize policy, hash); admission used to refuse that very record as "not lossless"."""
+
+    _source, clip, record = _prepared(tmp_path)
+    _resized(record)
+
+    accepted = verify_exact_motion(_spec(), record, frame_count=17, original_path=str(clip))
+
+    assert accepted["processing"]["resize"]["policy"] == "fun-control-canny-max-832"
+    assert accepted["derived"]["sha256"] == record["derived"]["sha256"]
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["resize_not_required", "wrong_policy", "wrong_size", "no_resize_detail"],
+)
+def test_a_lossy_record_other_than_the_required_safety_resize_is_still_refused(tmp_path, mutation):
+    _source, clip, record = _prepared(tmp_path)
+    if mutation == "resize_not_required":
+        _resized(record, original=(640, 360), derived=(640, 360))
+    elif mutation == "wrong_policy":
+        _resized(record)["processing"]["resize"]["policy"] = "something-else"
+    elif mutation == "wrong_size":
+        _resized(record, derived=(640, 360))
+    else:
+        _resized(record)["processing"]["resize"] = None
+    with pytest.raises(ValueError, match="lossless|safe resize"):
+        verify_exact_motion(_spec(), record, frame_count=17, original_path=str(clip))
+
+
+@needs_ffmpeg
+def test_a_real_oversized_driver_prepares_and_is_admitted(tmp_path, monkeypatch):
+    from src.video import motion_source_preparation as prep
+
+    # the 832 px rule at a small, fast size
+    monkeypatch.setattr(prep, "FUN_CONTROL_MAX_SOURCE_EDGE", 128)
+    clip = _clip(tmp_path, rate="24", frames=25, size="192x108")
+    contract = motion_source_contract(_spec(), 17)
+    outcome = prepare_motion_source(
+        MotionSourceRequest(str(clip), contract, start=0, end=17, unit="frames"),
+        output_root=tmp_path / "out",
+    )
+    assert outcome.prepared, outcome.message
+    assert outcome.record["processing"]["lossless"] is False
+
+    record = verify_exact_motion(_spec(), outcome.record, frame_count=17, original_path=str(clip))
+
+    assert (record["derived"]["width"], record["derived"]["height"]) == (128, 72)
+    assert Path(record["derived"]["path"]).name == f"{record['derived']['sha256']}.mp4"
