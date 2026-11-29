@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from tkinter import TclError
 from typing import Any
@@ -215,10 +215,13 @@ def route_bundle_to_movie_clips(
     setter(dict(bundle), status_message=status_message)
 
 
-def route_video_to_motion_harvest(*, main_window: Any, source: Any) -> None:
+def route_video_to_motion_harvest(
+    *, main_window: Any, source: Any, on_saved: Callable[[Any], None] | None = None
+) -> None:
     """Open the Harvest Motion workspace on one exact video (intent only; nothing is queued, copied or selected).
 
-    The workspace is a non-modal window owned by the Video Workflow tab, so the current tab is not switched."""
+    The workspace is a non-modal window owned by the Video Workflow tab, so the current tab is not switched.
+    ``on_saved`` is told of each window saved from this video (REVIEW-LANES: a Harvest lane item is then done)."""
 
     workflow_tab = getattr(main_window, "video_workflow_tab", None)
     if workflow_tab is None:
@@ -226,7 +229,10 @@ def route_video_to_motion_harvest(*, main_window: Any, source: Any) -> None:
     opener = getattr(workflow_tab, "open_motion_harvest", None)
     if not callable(opener):
         raise RuntimeError("Video Workflow tab does not support Harvest Motion")
-    opener(source)
+    if on_saved is None:
+        opener(source)
+    else:
+        opener(source, on_saved=on_saved)
 
 
 def route_job_to_storyboard(
@@ -245,6 +251,17 @@ def route_job_to_storyboard(
         raise RuntimeError("Storyboard tab does not support job handoff")
     _select_tab(main_window, storyboard_tab)
     starter(str(job_id), status_message=status_message)
+
+
+def route_storyboard_to_tab(*, main_window: Any, storyboard_id: str) -> None:
+    """Show an existing storyboard in the Storyboard tab (REVIEW-LANES 6.2: one made from a Storyboard lane clip)."""
+
+    storyboard_tab = getattr(main_window, "storyboard_tab", None)
+    opener = getattr(storyboard_tab, "open_storyboard", None)
+    if not callable(opener):
+        raise RuntimeError("Storyboard tab is not available")
+    _select_tab(main_window, storyboard_tab)
+    opener(str(storyboard_id))
 
 
 def route_job_to_video_continue(*, main_window: Any, job_id: str) -> None:
@@ -285,6 +302,7 @@ __all__ = [
     "route_job_to_storyboard",
     "route_job_to_video_continue",
     "route_job_to_video_rerun",
+    "route_storyboard_to_tab",
     "route_video_to_motion_harvest",
     "show_queue_view",
 ]

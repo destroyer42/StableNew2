@@ -52,6 +52,7 @@ from src.gui.view_contracts.review_workspace_contract import (
     selection_label_text,
     undo_rating_text,
 )
+from src.gui.views.review_lanes_v2 import LaneChoice, LanePorts, ReviewLaneTools, storyboards_of
 from src.gui.views.review_set_picker import ReviewSetPicker
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -87,7 +88,9 @@ from src.review.effective_prompt import (
     redact_view,
 )
 from src.review.improvement_evidence import ImprovementPair
+from src.review.review_desk_lanes import delete_metadata, keep_metadata
 from src.review.review_evidence import (
+    REVIEW_LANE,
     InspectionDraft,
     clear_inspection,
     save_disposition,
@@ -385,6 +388,25 @@ class ReviewTabFrame(ttk.Frame):
         )
         self.action_help_panel.grid(row=2, column=0, columnspan=7, sticky="ew", pady=(8, 0))
         self.action_help_panel.grid_remove()
+        # REVIEW-LANES: the lane filter and the lane view (rows 3 and 4 of the set bar).
+        self._lanes = ReviewLaneTools(
+            self,
+            header=header,
+            row=3,
+            runner=self._work,
+            ports=LanePorts(
+                records_path=self._evidence_records_path,
+                writer=self._bind_writer,
+                batch_of_job=lambda: self._batch_of_job,
+                load_images=lambda paths, said: self.load_selected_images(
+                    paths, status_message=said
+                ),
+                say=self._feedback_status_var.set,
+                main_window=lambda: getattr(self.app_controller, "main_window", None),
+                repository=self._review_repository,
+                storyboards=lambda: storyboards_of(self.app_controller),
+            ),
+        )
 
     def _toggle_help(self) -> None:
         if self.action_help_panel.winfo_manager():
@@ -667,8 +689,11 @@ class ReviewTabFrame(ttk.Frame):
     def _build_decision_bar(self, parent: tk.Misc, *, row: int) -> None:
         """Retain / Discard / Re-work with the rating, right above the preview so triage never scrolls."""
 
-        bar = FlowRow(parent, style="Panel.TFrame", gap=6)
-        bar.grid(row=row, column=0, sticky="ew", pady=(0, 6))
+        holder = ttk.Frame(parent, style="Panel.TFrame")
+        holder.grid(row=row, column=0, sticky="ew", pady=(0, 6))
+        holder.columnconfigure(0, weight=1)
+        bar = FlowRow(holder, style="Panel.TFrame", gap=6)
+        bar.grid(row=0, column=0, sticky="ew")
         self.retain_button = ttk.Button(
             bar,
             text="Retain (R)",
@@ -690,8 +715,19 @@ class ReviewTabFrame(ttk.Frame):
         self.restore_button = ttk.Button(
             bar, text="Restore", style="Dark.TButton", command=self._restore_current
         )
-        for button in (self.retain_button, self.discard_button, self.mark_rework_button):
+        self.lane_button = self._lanes.build_lane_button(
+            bar, lambda choice: self._decide_current("retain", lane=choice)
+        )
+        for button in (
+            self.retain_button,
+            self.lane_button,
+            self.discard_button,
+            self.mark_rework_button,
+        ):
             bar.add(button)
+        self.reason_row = self._lanes.build_reason_row(holder, self._save_reasons)
+        self.reason_row.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        self.reason_row.grid_remove()
         bar.add(self.restore_button, shown=False)
         self._decision_tooltips = {
             "retain": attach_tooltip(self.retain_button, ""),
@@ -2284,6 +2320,7 @@ class ReviewTabFrame(ttk.Frame):
 
     def destroy(self) -> None:
         self._session.close()
+        self._lanes.cancel()
         for sequence, funcid in self._workspace_keys:
             try:
                 self.winfo_toplevel().unbind(sequence, funcid)
@@ -2571,10 +2608,20 @@ class ReviewTabFrame(ttk.Frame):
             path, output_root=root, digest=digest or None, use_alternative=use_alternative
         )
 
-    def _write_disposition(self, path: Path, digest: str, job_id: str, disposition: str) -> Any:
+    def _write_disposition(
+        self,
+        path: Path,
+        digest: str,
+        job_id: str,
+        disposition: str,
+        metadata: dict[str, Any] | None = None,
+    ) -> Any:
         writer = self._writer
         if writer is None:
             raise OSError("Learning evidence is not connected, so the decision cannot be recorded.")
+        extra = dict(metadata or {})
+        if disposition == "retain" and REVIEW_LANE not in extra:
+            extra.update(keep_metadata(self._lanes.lists, path))  # REVIEW-LANES: the default lane
         return save_disposition(
             writer,
             image_path=path,
@@ -2582,6 +2629,7 @@ class ReviewTabFrame(ttk.Frame):
             artifact_sha256=digest or None,
             source_job_id=job_id,
             batch_of_job=self._batch_of_job,
+            metadata=extra or None,
         )
 
     def _write_inspection(self, draft: InspectionDraft) -> Any:
@@ -2892,7 +2940,7 @@ class ReviewTabFrame(ttk.Frame):
 
     # -- decisions -------------------------------------------------------------------------------------------
 
-    def _decide_current(self, disposition: str) -> bool:
+    def _decide_current(self, disposition: str, *, lane: LaneChoice | None = None) -> bool:
         key = self._current_key()
         if key is None:
             return False
@@ -2902,17 +2950,49 @@ class ReviewTabFrame(ttk.Frame):
             return False
         if self._rating_touched and self._selected_image_path is not None:
             self._save_feedback()  # a rating set before the decision is saved with it
+        item = self._session.item(key)
+        metadata = None
+        if lane is not None and item is not None:
+            metadata = keep_metadata(
+                self._lanes.lists,
+                item.path,
+                lane_id=lane.lane,
+                action=lane.action,
+                album_id=lane.album,
+            )
+        self.reason_row.dismiss()  # the reasons row belongs to the decision just before this one
         if len(targets) > 1:
-            began = self._session.decide_many(targets, disposition)
+            began = self._session.decide_many(targets, disposition, metadata=metadata)
             if not began:
                 return False
             self._undo_order.extend(["decision"] * began)
         else:
-            if not self._session.decide(key, disposition):
+            if not self._session.decide(key, disposition, metadata=metadata):
                 return False
             self._undo_order.append("decision")
+        if disposition == "discard" and item is not None:
+            title = item.name if len(targets) == 1 else f"{len(targets)} images"
+            self.reason_row.show(targets, title, self._lanes.lists, "image")
+        self._lanes.refresh_soon()
         self._advance_after_decision(key)
         return True
+
+    def _save_reasons(self, keys: list[str], reasons: list[str], note: str) -> None:
+        """REVIEW-LANES 6.1: the reasons chosen after a Discard go on one more Discard row per image."""
+
+        item = next((found for key in keys if (found := self._session.item(key))), None)
+        if item is None:
+            return
+        self._bind_writer()
+        began = self._session.add_reasons(
+            keys, delete_metadata(self._lanes.lists, item.path, reasons=reasons, note=note)
+        )
+        self._feedback_status_var.set(
+            f"Reasons saved for {began} discarded image(s)."
+            if began
+            else "No reasons were saved: the image is no longer discarded."
+        )
+        self._lanes.refresh_soon()
 
     def _discard_targets(self, key: str) -> list[str]:
         """The shown image, or every highlighted image when the shown one is among several highlighted."""
@@ -3371,6 +3451,7 @@ class ReviewTabFrame(ttk.Frame):
     def _on_map(self, _event=None) -> None:
         if self._session.items:
             self._session.refresh()
+        self._lanes.refresh()
         if not self._pending_visibility_refresh:
             return
         self.after_idle(
