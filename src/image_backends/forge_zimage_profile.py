@@ -476,7 +476,8 @@ def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, An
         if is_zimage_transformer_name(str(payload.get("sd_model") or "")):
             raise ZImageProfileError("Z-Image cannot dispatch without its exact frozen profile")
         return payload
-    validate_zimage_config(config, prompt=prompt)
+    # v2 admits ADetailer after txt2img; the executor's config still carries that stage's switch here.
+    validate_zimage_config(config, prompt=prompt, adetailer="adetailer" in profile.modes)
     validate_zimage_config(payload, prompt=str(payload.get("prompt") or ""), negative=str(payload.get("negative_prompt") or ""))
     if payload.get("prompt") != prompt:
         raise ZImageProfileError("Z-Image prompt changed after admission")
