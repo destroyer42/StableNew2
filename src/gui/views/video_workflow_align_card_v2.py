@@ -147,19 +147,33 @@ class AlignCard(ttk.Frame):
             look, from_=0.0, to=1.0, variable=self.opacity_var, command=self._on_opacity
         )
         self.opacity_scale.grid(row=0, column=1, sticky="ew", padx=6)
-        self.play_button = ttk.Button(look, text="Play", command=self.toggle_play)
+        self.play_button = ttk.Button(
+            look, style="Dark.TButton", text="Play", command=self.toggle_play
+        )
         self.play_button.grid(row=0, column=2, sticky="e")
 
         actions = ttk.Frame(self, style="Panel.TFrame")
         actions.grid(row=3, column=0, sticky="ew", pady=(4, 0))
-        self.centre_button = ttk.Button(actions, text="Centre", command=self.centre)
-        self.mirror_button = ttk.Button(actions, text="Mirror", command=self.toggle_mirror)
-        self.crop_button = ttk.Button(
-            actions, text="Crop driver...", command=lambda: self.set_mode(MODE_CROP)
+        self.centre_button = ttk.Button(
+            actions, style="Dark.TButton", text="Centre", command=self.centre
         )
-        self.reset_button = ttk.Button(actions, text="Reset", command=self.reset)
+        self.mirror_button = ttk.Button(
+            actions, style="Dark.TButton", text="Mirror", command=self.toggle_mirror
+        )
+        self.crop_button = ttk.Button(
+            actions,
+            style="Dark.TButton",
+            text="Crop driver...",
+            command=lambda: self.set_mode(MODE_CROP),
+        )
+        self.reset_button = ttk.Button(
+            actions, style="Dark.TButton", text="Reset", command=self.reset
+        )
         self.outline_button = ttk.Button(
-            actions, text="Outline my person", command=lambda: self.set_mode(MODE_OUTLINE)
+            actions,
+            style="Dark.TButton",
+            text="Outline my person",
+            command=lambda: self.set_mode(MODE_OUTLINE),
         )
         for column, button in enumerate(
             (
@@ -204,7 +218,7 @@ class AlignCard(ttk.Frame):
             )
         ):
             ttk.Label(body, text=label, style="Dark.TLabel").grid(row=row, column=0, sticky="w")
-            entry = ttk.Entry(body, textvariable=var, width=8)
+            entry = ttk.Entry(body, textvariable=var, width=8, style="Dark.TEntry")
             entry.grid(row=row, column=1, sticky="w", padx=4, pady=1)
             entry.bind("<Return>", lambda _e: self.commit_numbers())
             entry.bind("<FocusOut>", lambda _e: self.commit_numbers())
@@ -215,10 +229,13 @@ class AlignCard(ttk.Frame):
             text="Mirror (flip left to right; reverses the direction of travel)",
             variable=self.mirror_var,
             command=self.commit_numbers,
+            style="Dark.TCheckbutton",
         )
         self.mirror_check.grid(row=3, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
-        self.prepare_again_button = ttk.Button(self, text="Prepare again", command=self.prepare_now)
+        self.prepare_again_button = ttk.Button(
+            self, style="Dark.TButton", text="Prepare again", command=self.prepare_now
+        )
         self.prepare_again_button.grid(row=7, column=0, sticky="w", pady=(4, 0))
         self.alignment_row = AlignmentRow(
             self, host=self._host, button_text="More alignment tools..."
