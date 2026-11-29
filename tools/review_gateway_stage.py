@@ -7,7 +7,8 @@
 It talks to staging only: ``--target production`` is refused, and so are staging settings that share production's
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
-placeholder that does not play, a rating set, a choice catalog and a PC status. Nothing comes from the PC's library.
+placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES) and a PC status. Nothing
+comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
 which does nothing unless that container's gateway is labelled as an environment other than production.
@@ -18,6 +19,7 @@ Exit codes: 0 done; 1 refused or failed; 2 usage or no staging settings; 4 the g
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import struct
 import sys
@@ -37,6 +39,7 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.review import review_lists
 from tools import review_gateway_targets as targets
 
 EXIT_OK = 0
@@ -55,6 +58,8 @@ _COLOURS = (
 )
 _PACK_RUN = "20260101_100000_stage_pack"
 _BATCH = {"batch_id": "5a9e0000-0000-4000-8000-000000000001", "name": "Staging batch"}
+#: REVIEW-LANES: one PC album for the Gallery picker (LANES-G checks 2 and 3).
+_ALBUM = "Staging album"
 
 
 def png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
@@ -257,6 +262,15 @@ def choice_catalog(features: frozenset[str] = frozenset()) -> dict[str, Any]:
     return catalog
 
 
+def review_lists_section() -> dict[str, Any]:
+    """REVIEW-LANES: the PC's default reason and lane lists with one fixture album, as the PC publishes them."""
+
+    album = review_lists.Album(review_lists.album_id(_ALBUM), _ALBUM)
+    lists = dataclasses.replace(review_lists.default_lists(), albums=(album,))
+    body, truncated = lists.body()
+    return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
+
+
 def queue_fixture(now: datetime) -> Section:
     """PHONE-CONTROL P8: a sample queue (one running, three waiting, two finished), so the Queue tab has rows."""
 
@@ -306,6 +320,10 @@ def seed(client: GatewayClient) -> int:
         print("published 1 rating set")
     if "deferred_actions" in features and client.send_choice_catalog(choice_catalog(features)):
         print("published the choice catalog")
+    # A real PC publishes these too, every ten minutes; the seed's copy is the same defaults.
+    lanes = {"catalog_sections", "review_lanes"} <= features
+    if lanes and client.send_catalog_section("review_lists", review_lists_section()):
+        print("published the review lists")
     status = protocol.pc_status(
         head_sha="1" * 40,
         origin_main_sha="1" * 40,

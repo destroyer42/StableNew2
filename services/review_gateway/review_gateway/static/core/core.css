@@ -269,3 +269,11 @@ body:has(.triage) #undo {
   font-weight: 600;
 }
 #undo[hidden] { display: none; }
+
+/* REVIEW-LANES: reason and lane chips, on the chip row and on a selection's sheet: shared */
+.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0.3rem 0; }
+.chips button { padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.rescue { margin-top: 0.3rem; padding: 0.3rem 0.8rem; border-radius: 1rem; border-color: var(--keep); font-weight: 600; }
+.note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
+.note-line input { flex: 1; min-width: 0; }

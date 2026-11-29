@@ -8,9 +8,17 @@ from __future__ import annotations
 from tests.review_gateway_service.test_feature_styles import selectors, styled
 
 OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close"}
+#: REVIEW-LANES LANES-C: the chip row is the triage's own; the chips in it are shared (core.css).
+CHIP_ROW = {"chiprow", "chiprow-title", "chiprow-close", "chipline", "chipslot"}
+#: Named only as the row's context: where it sits, and what it holds or gives way to.
+CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"}
 
 
 def test_the_triage_stylesheet_has_the_rules_for_what_only_the_triage_draws() -> None:
     moved = set().union(*(styled(one) for one in selectors("features/triage/triage.css")))
-    assert moved == OWN | {"keep", "delete", "favorite"}  # the hint's three colours
-    assert not [one for one in selectors("core/core.css") if styled(one) & OWN]
+    assert moved == OWN | CHIP_ROW | CONTEXT | {
+        "keep",
+        "delete",
+        "favorite",
+    }  # the hint's three colours
+    assert not [one for one in selectors("core/core.css") if styled(one) & (OWN | CHIP_ROW)]

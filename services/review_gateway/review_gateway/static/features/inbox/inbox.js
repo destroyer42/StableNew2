@@ -1,7 +1,8 @@
-// The home screen, a section's runs, a run's grid, "Keep the rest" and "Delete this run".
+// The home screen, a section's runs, a run's grid, "Keep the rest", "Delete this run" and batch select.
 
 import { api } from "../../core/api.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
+import { refreshLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { queueDecision, releaseHeld } from "../../core/outbox.js";
 import { route, setSection } from "../../core/router.js";
@@ -10,6 +11,7 @@ import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, itemsOf, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
+import { isSelected, selectBar, selectHeader, selectable, selecting, stopSelecting } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
@@ -134,6 +136,7 @@ export async function showHome(view) {
   const query = new URLSearchParams(seen).toString();
   const { sections } = await api(`/api/sections${query ? `?${query}` : ""}`);
   await loadScopes();
+  refreshLists(); // REVIEW-LANES: kept for the chips; nothing waits for it
   const status = await api("/api/status").catch(() => null); // extra: the home screen shows without it
   await Promise.all(slots.ask("home.prepare"));
   if (!view.alive()) return;
@@ -157,8 +160,9 @@ export async function showHome(view) {
     : [el("p", { class: "muted", text: "Nothing to review yet. Items appear after the PC syncs." })];
   // Above the folders: the PC's state, what waits for it, and To rate. Eval clips are rated there, never a folder here.
   const above = slots.render("home.top", { status });
+  const lanes = slots.render("review.home", { status }); // REVIEW-LANES: the Lanes row, after the folders
   const below = slots.render("home.bottom");
-  show("Review", false, ...[...above, reviewAllButton(waiting, "all"), ...content, ...below].filter(Boolean));
+  show("Review", false, ...[...above, reviewAllButton(waiting, "all"), ...content, ...lanes, ...below].filter(Boolean));
 }
 
 export async function showSection(name, view) {
@@ -178,18 +182,21 @@ function tile(runId, item) {
   const decision = item.decision;
   const classes = ["tile"];
   if (decision) classes.push(decision.favorite ? "favorite" : decision.verdict);
+  const chosen = isSelected(item);
+  if (chosen) classes.push("selected");
   const label =
     item.state === "rework" ? "sent for rework" : decision ? `${decision.verdict}, ${item.state}` : "not decided";
-  return el(
+  const node = el(
     "button",
     {
       type: "button",
       class: classes.join(" "),
       "data-anchor": item.library_id,
-      "aria-label": `${item.kind}, ${label}`,
-      onclick: () => (location.hash = `#/triage/${encodeURIComponent(runId)}/${item.library_id}`),
+      "aria-label": `${item.kind}, ${label}${chosen ? ", selected" : ""}`,
+      ...(selecting(runId) ? { "aria-pressed": String(chosen) } : {}),
     },
     [
+      chosen ? el("span", { class: "badge chosen", text: "✓" }) : null,
       el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
       item.kind === "video" ? el("span", { class: "badge play", text: "▶" }) : null,
       STATE_BADGES[item.state]
@@ -198,10 +205,27 @@ function tile(runId, item) {
       ...slots.render("tile.marks", { item }),
     ],
   );
+  const open = () => (location.hash = `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
+  selectable(node, runId, item, open, () => renderGrid(runId));
+  return node;
+}
+
+let gridRun = null; // the run whose grid is on screen
+
+// Undo took decisions back: a grid on screen shows them as they were.
+export function gridUndone() {
+  if (gridRun !== null && document.querySelector("#view .grid")) renderGrid(gridRun);
+}
+
+export function leaveGrid() {
+  gridRun = null;
+  stopSelecting();
 }
 
 export function renderGrid(runId) {
+  gridRun = runId;
   const items = itemsOf(runId) || [];
+  const choosing = selecting(runId);
   const todo = items.filter(needsReview);
   const shown = currentFilter() === "todo" && todo.length ? todo : items;
   const toggle = (value, text) =>
@@ -214,10 +238,12 @@ export function renderGrid(runId) {
         renderGrid(runId);
       },
     });
+  const y = window.scrollY; // drawn again for each tap in select mode: the grid stays where it was
   show(
     runName(runId),
     true,
-    el("div", { class: "tools" }, [
+    choosing ? selectHeader(runId, items, () => renderGrid(runId)) : null,
+    choosing ? null : el("div", { class: "tools" }, [
       toggle("todo", `To review (${todo.length})`),
       toggle("all", `All (${items.length})`),
       el("span", { class: "grow" }),
@@ -230,7 +256,7 @@ export function renderGrid(runId) {
           })
         : null,
     ]),
-    items.some(needsReview) || items.some(deletable)
+    !choosing && (items.some(needsReview) || items.some(deletable))
       ? el("div", { class: "tools bulk" }, [
           todo.length
             ? el("button", { type: "button", text: `Keep the rest (${todo.length})`, onclick: () => decideAll(runId, todo, "keep") })
@@ -244,7 +270,10 @@ export function renderGrid(runId) {
     items.length
       ? el("div", { class: "grid" }, shown.map((item) => tile(runId, item)))
       : el("p", { class: "muted", text: "Nothing here any more." }),
+    items.length && !choosing ? el("p", { class: "muted select-hint", text: "Press and hold a picture to select several." }) : null,
+    choosing ? selectBar(items, () => renderGrid(runId)) : null,
   );
+  if (choosing) window.scrollTo(0, y);
 }
 
 export async function showRun(runId, view) {

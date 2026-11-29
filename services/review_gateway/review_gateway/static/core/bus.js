@@ -16,6 +16,10 @@ const TOPICS = Object.freeze([
   "catalog:changed", // (name) a catalog section the PC publishes changed on this phone
   "form:apply", // ({target, values, note}) fill a settings form, from a recipe or a suggestion
   "queue:changed", // the PC's queue as this phone knows it changed
+  // REVIEW-LANES.
+  "decision:held", // (keys, by) new decisions are held for Undo; ``by`` is whoever made them
+  "decision:undone", // (keys) Undo took those decisions back
+  "item:suggest", // ({item, action}) the action an item's lane suggests, for its action row to highlight
 ]);
 
 export function createBus() {
