@@ -5,7 +5,7 @@ starts others, and it applies [AI_MODEL_SELECTION.md](../../AI_MODEL_SELECTION.m
 
 ## Every child gets its own model and effort
 
-An orchestrator (one session that starts others) applies this file to every child session and subagent it starts. A
+An orchestrator applies the model matrix to every child session and subagent it starts. A
 child never inherits the orchestrator's model or effort by default; the brief sets both and names them, and the
 child's report states what it ran on.
 
