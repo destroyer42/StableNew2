@@ -41,8 +41,11 @@ class WorkflowRuntimeReadinessStrip(ttk.LabelFrame):
         on_change: Callable[[], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
         on_fix_setup: Callable[[], None] | None = None,
+        start_open: bool = True,
     ) -> None:
         super().__init__(master, text="Runtime readiness", padding=8)
+        # VUX-2: the Video tab shows the gates only when its ComfyUI chip opens them; the checks run either way.
+        self._open = start_open
         self._session = session
         self._read_selection = read_selection
         self._on_change = on_change
@@ -151,13 +154,26 @@ class WorkflowRuntimeReadinessStrip(ttk.LabelFrame):
 
     # ------------------------------------------------------------------ rendering (Tk thread)
 
+    @property
+    def is_open(self) -> bool:
+        return self._open
+
+    def set_open(self, shown: bool) -> None:
+        """Show or hide the gate list; what is checked, and what blocks Queue, does not change."""
+
+        self._open = bool(shown)
+        self.render()
+
     def render(self) -> None:
         view = self._session.view()
         self._last_view = view
         if view.state == "idle":
             self.grid_remove()
             return
-        self.grid()
+        if self._open:
+            self.grid()
+        else:
+            self.grid_remove()
         self.summary_var.set(view.summary)
         for label in self._row_labels:
             label.destroy()
