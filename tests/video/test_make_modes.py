@@ -386,7 +386,8 @@ def test_engine_flags_come_from_the_catalog(records: list[dict]) -> None:
     assert default.workflow_version == "1.1.0"
     assert default.label == _record(records, default.workflow_id)["display_name"]
     ltx = animate["ltx25_distilled_i2v_v1"]
-    assert ltx.experimental and ltx.needs_show_experimental and not ltx.approved
+    # Owner decision 2026-11-28: LTX-2.5 silent is a standard choice (no Show experimental), never approved.
+    assert ltx.experimental and not ltx.needs_show_experimental and not ltx.approved
     driver = {e.workflow_id: e for e in mm.engines_for("follow_clip", records)}
     # The only engines of their kind are offered without Show experimental (N13).
     assert driver[DRIVE_ENGINE].experimental and not driver[DRIVE_ENGINE].needs_show_experimental
