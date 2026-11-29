@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -24,6 +26,7 @@ from src.pipeline.adetailer_checkpoint import (
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.image_admission import require_image_admission
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_turbo_adetailer_payload import assert_locked_passes, forge_payload
@@ -128,6 +131,42 @@ def test_the_backend_accepts_the_adetailer_stage_of_a_v2_job_and_only_that():
         ForgeWebUIImageBackend._validate_zimage_adetailer_request(
             ZIMAGE_PROFILE_V2, _request(record, input_image_path=None)
         )
+
+
+def _dispatched(record, stage_name):
+    """The request the real runner builds for one stage of ``record``."""
+
+    seen = []
+    backend = SimpleNamespace(execute=lambda _pipeline, request: seen.append(request))
+    stage_config = PipelineRunner._stage_config_for_njr(record, stage_name)
+    PipelineRunner._execute_image_backend(
+        SimpleNamespace(_image_backends={"forge_webui": backend}, _pipeline=None),
+        backend_id="forge_webui",
+        stage_name=stage_name,
+        njr=record,
+        stage_config=stage_config,
+        run_dir=Path("."),
+        input_image_path=Path("txt2img.png"),
+        image_name="x",
+        prompt=record.positive_prompt,
+        negative_prompt=record.negative_prompt,
+        cancel_token=None,
+        selected_model=PipelineRunner._selected_stage_model(stage_name, stage_config, njr=record),
+        selected_vae=None,
+    )
+    return seen[0]
+
+
+@pytest.mark.parametrize(
+    "chain", [("adetailer",), ("txt2img",), ()], ids=["alone", "not-in-chain", "unknown"]
+)
+def test_the_adetailer_stage_is_judged_with_the_jobs_chain_and_never_alone(chain):
+    request = _dispatched(_record(), "adetailer")
+    assert request.stage_chain == ("txt2img", "adetailer")
+    backend = ForgeWebUIImageBackend()
+    backend._validate_request(request)
+    with pytest.raises(ZImageProfileError, match="with ADetailer after it in v2"):
+        backend._validate_request(replace(request, stage_chain=chain))
 
 
 def test_the_options_are_read_back_before_an_adetailer_pass_is_sent():

@@ -7,13 +7,20 @@ from pathlib import Path
 
 import pytest
 import requests
+from PIL import Image, ImageDraw
 
 from src.image_backends.forge_klein_readiness import HostMemorySnapshot
-from src.image_backends.forge_zimage_profile import SAMPLING_OPTIONS
+from src.image_backends.forge_zimage_profile import SAMPLING_OPTIONS, ZIMAGE_PROFILE_V2
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as P
+from src.pipeline.adetailer_localized import encode_png
+from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.executor import Pipeline
 from src.queue.job_model import JobStatus
-from tests.helpers.fake_webui_transport import FakeWebUITransport
+from tests.helpers.fake_webui_transport import (
+    GENERATION_PATHS,
+    FakeResponse,
+    FakeWebUITransport,
+)
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
 from tests.helpers.njr_queue_harness import run_njr_via_queue
 from tests.integration.test_pr_img_116_klein_canonical_path import _client
@@ -220,3 +227,102 @@ def test_wrong_asset_or_pin_refuses_before_module_write_or_generation(monkeypatc
     entry = run_njr_via_queue(njr(), _client(t))
     assert entry.status is JobStatus.FAILED and not t.generation_calls
     assert not [b for m, p, b in t.calls if m == "POST" and p == "/sdapi/v1/options"]
+
+
+# --- profile v2: txt2img then ADetailer in one job -------------------------------------------------------------------
+
+LOCALIZED_PATH = "/stablenew/v1/adetailer/localized"
+
+
+class _FaceTransport(FakeWebUITransport):
+    """The Forge fake plus a txt2img picture big enough to refine and the companion's localized ADetailer endpoint."""
+
+    @property
+    def generation_calls(self):
+        return [c for c in self.calls if c[0] == "POST" and c[1] in (*GENERATION_PATHS, LOCALIZED_PATH)]
+
+    def _post(self, path, body):
+        if path == "/sdapi/v1/txt2img":
+            super()._post(path, body)  # record the request and the module state
+            picture = encode_png(Image.new("RGB", (96, 72), "#445566"))
+            return FakeResponse({"images": [picture], "info": json.dumps({"seed": self.seed, "all_seeds": [self.seed]})})
+        if path != LOCALIZED_PATH:
+            return super()._post(path, body)
+        self.payloads[path].append(dict(body))
+        face = Image.new("L", (96, 72), 0)
+        ImageDraw.Draw(face).rectangle((30, 20, 60, 50), fill=255)
+        return FakeResponse({
+            "schema": body["schema"], "companion_version": "1.0.0", "adetailer_version": "26.2.0",
+            "source": body["source"], "sampled": True, "image": encode_png(Image.new("RGB", (96, 72), "#998877")),
+            "passes": [{"label": p["label"], "model": p["args"]["ad_model"], "mask_count": 1,
+                        "masks": [encode_png(face)]} for p in body["passes"]],
+        })
+
+
+def face_transport():
+    t = _FaceTransport(flavor="forge", checkpoint=P.transformer.filename, seed=424254,
+                       modules=[{"model_name": a.filename, "filename": "/data/" + a.filename} for a in P.modules])
+    t.options.update(SAMPLING_OPTIONS)
+    return t
+
+
+#: The owner's own ADetailer choices on top of arm C: a hands pass, weighted wording and a recipe the lock replaces.
+OWNERS = {
+    "enable_face_pass": True, "enable_hands_pass": True, "adetailer_prompt": "(detailed eyes:1.2)",
+    "adetailer_steps": 28, "adetailer_cfg": 7.0, "adetailer_sampler": "DPM++ 2M Karras", "adetailer_denoise": 0.27,
+}
+
+
+def face_njr(profile=ZIMAGE_PROFILE_V2, **adetailer):
+    """The GPU harness's arm C (``zimage_run_c.py``), through the real NJR builder."""
+
+    record = build_cli_njr(
+        prompt=EXACT_PROMPT, batch_size=1, run_name="zimage-face",
+        config={
+            "txt2img": {"model": P.transformer.filename, "seed": 424254},
+            "backend_options": {"image": {"backend_id": P.backend_id, "model_profile": profile.reference()}},
+            "pipeline": {"adetailer_enabled": True},
+            "adetailer": {"enabled": True, "adetailer_model": "face_yolov8n.pt", **adetailer},
+        },
+    )
+    return record
+
+
+@pytest.mark.usefixtures("canonical_context")
+@pytest.mark.parametrize("adetailer,labels", [({}, ["face"]), (OWNERS, ["face", "hands"])], ids=["arm-c", "owners"])
+def test_a_v2_job_runs_txt2img_then_adetailer_under_the_locked_recipe(tmp_path, adetailer, labels):
+    t = face_transport()
+    record = face_njr(**adetailer)
+    assert record.stage_chain_labels == ["txt2img", "adetailer"]
+    entry = run_njr_via_queue(record, _client(t), artifact_root=tmp_path)
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert [path for _, path, _ in t.generation_calls] == ["/sdapi/v1/txt2img", LOCALIZED_PATH]
+    first, second = (body for _, _, body in t.generation_calls)
+    for payload in (first, second):
+        assert (payload["steps"], payload["cfg_scale"], payload["sampler_name"], payload["scheduler"]) == (
+            9, 1.0, "Euler", "Beta")
+        assert payload["negative_prompt"] == "" and payload["seed"] == 424254
+    # txt2img carries the profile's shift; the localized companion does not take one yet (recorded #602 follow-up).
+    assert first["distilled_cfg_scale"] == 9.0
+    assert [p["label"] for p in second["passes"]] == labels
+    assert second["passes"][0]["args"]["ad_model"] == "face_yolov8n.pt"
+    for args in (p["args"] for p in second["passes"]):
+        assert (args["ad_steps"], args["ad_cfg_scale"], args["ad_sampler"], args["ad_scheduler"]) == (
+            9, 1.0, "Euler", "Beta")
+        assert args["ad_negative_prompt"] == ""
+    modules = sorted(a.filename for a in P.modules)
+    assert sorted(str(x).rsplit("/", 1)[-1] for x in t.options["forge_additional_modules"]) == modules
+    assert t.options["sd_model_checkpoint"].startswith(P.transformer.filename.rsplit(".", 1)[0])
+    assert [v["stage"] for v in entry.result["variants"]] == ["txt2img", "adetailer"]
+    detailed = entry.result["variants"][1]
+    assert detailed["image_backend_metadata"]["zimage_profile"]["model_profile"] == ZIMAGE_PROFILE_V2.reference()
+    manifest = json.loads(Path(detailed["artifact"]["manifest_path"]).read_text(encoding="utf-8"))
+    assert manifest["stage"] == "adetailer"
+
+
+@pytest.mark.usefixtures("canonical_context")
+def test_a_v1_job_with_adetailer_is_refused_before_any_generation(tmp_path):
+    t = face_transport()
+    entry = run_njr_via_queue(face_njr(P), _client(t), artifact_root=tmp_path)
+    assert entry.status is JobStatus.FAILED
+    assert t.generation_calls == []
