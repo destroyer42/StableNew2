@@ -159,7 +159,18 @@ No local source/test blocker remains. Hosted required Python 3.14 CI has not run
 publication review, not merge-ready. Publication and the first normal StableNew Z-Image physical acceptance require
 separate current authorization. No physical qualification case was rerun, promoted, edited or cleared by this package.
 
-## Anatomy comparison, arms A and B (2026-11-29, not yet rated)
+## Anatomy comparison, arms A and B (2026-11-29, rated: no difference)
+
+**Owner rating (phone sitting `zimage-anatomy`, blind):** A and B both kept 9 of 10; hands right 9 of 10 each (A one
+partly, B one no); arms, body and face right 10 of 10 each. The anatomy wording made no measurable difference. With
+the locked recipe the plain prompt already scored this well, so the lower keep rate seen in live use (where many jobs
+ran CFG 7 / 30 steps / DPM++ 2M Karras with a negative prompt) is more likely a settings effect than a prompt one.
+
+**ADetailer arm C (profile v2, 2026-11-29, after PRs #608 and #610):** 7 of 10 completed with a face pass at the locked
+recipe (`face_yolov8n.pt`, denoise 0.4); 3 failed on a harness-only Forge options read. The face pass changed at most
+0.53% of pixels and skipped 3 of the 7 (no usable face mask), so the pairs were visually identical; the sitting was
+withdrawn unrated. A useful ADetailer test needs the hand detector, a higher denoise (about 0.5) and pictures whose
+hands actually failed.
 
 Owner-approved test of anatomy wording. Ten SFW prompts written for the test (people with both hands visible), one fixed
 seed each (770100-770109), 1024x1024, the exact v1 profile (Euler / Beta / 9 steps / CFG 1, no negative prompt):

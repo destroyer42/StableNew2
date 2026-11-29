@@ -1004,7 +1004,10 @@ live app's `82ce43c9`), StableNew and Forge closed, own queue and output folder.
   harness read the owned ComfyUI's command line from the process table: `--use-ck-attention` was present only while the
   Animate-2 segment ran. The record is in the job's variant metadata for the second segment.
 - No error, out-of-memory, device loss, `nvlddmkm` event or retry.
-- **Join quality is unknown until rated.** The phone sitting `stage-a-two-shot-join` (4 items, shuffled, no order or
+- **Join quality, rated 2026-11-29:** the order matters. Driven-then-prompt joins (t2, t3) had no visible join and
+  were kept; prompt-then-driven joins had a slight join (t1, kept partly) and a jump (t4, not kept). Same person in
+  all four. Four clips only, so a direction, not a rule.
+- **Before the rating:** The phone sitting `stage-a-two-shot-join` (4 items, shuffled, no order or
   engine named; join none / slight / jump, same person, motion, keep) is registered. The decision rule below is not
   applied yet, and no order is offered in the card.
 - Not run: the Animate-2 prompt-mode arm of the outline (retired; admission refuses it), so Stage A is 4 jobs, not 8.
@@ -1163,7 +1166,7 @@ All eight were answered by the owner on 2026-11-28 and relayed by the orchestrat
 | D5 | Prompt before or after the driver | "Plan VUX-9 now too" | VUX-9 is planned now (7.1). 9a and the 9d spike start at once, and the card option waits for Stage A. |
 | D6 | Automatic "Fit to my subject" | "Auto-fit too" | VUX-10 (7.2) after VUX-5. DWPose files are placed by the owner if missing; faces fallback otherwise. |
 | D7 | Unused controls | "Remove from the form (Recommended)" | VUX-2 removes them from the form; code, specs and tests stay. |
-| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. Ran 2026-11-29 (6 clips, all completed; sitting `overnight-driver-modes`, not yet rated; `VUX-6_driver_length_modes.md` section 5). |
+| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. Ran 2026-11-29 (6 clips, all completed; sitting `overnight-driver-modes`, rated 6 of 6 kept; `VUX-6_driver_length_modes.md` section 5). |
 
 Also decided: "Yes, fix now" for the three traps (Multi-shot Queue, Continue's typed source, the multi-image hand-off
 dropping the driver). They are fixed in a separate bug-fix PR (section 7).
