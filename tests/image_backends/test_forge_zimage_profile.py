@@ -256,3 +256,21 @@ def test_external_and_wrong_endpoint_forge_are_not_adopted(tmp_path, monkeypatch
     manager.owns_process = True
     with pytest.raises(KleinProfileError, match="not the client endpoint"):
         resolve_owned_forge_data_dir("http://127.0.0.1:2", manager=manager)
+
+
+def test_wire_projection_admits_the_v2_adetailer_stage_and_v1_still_refuses_it():
+    """Arm C GPU run, 2026-11-29: every v2 txt2img+ADetailer job failed here with 'adetailer_enabled is unsupported'."""
+    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V2
+
+    def wire(profile):
+        data = apply_zimage_compile_policy(config(
+            backend_options={"image": {"backend_id": "forge_webui", "model_profile": profile.reference()}}))
+        data = {**data, "pipeline": {**(data.get("pipeline") or {}), "adetailer_enabled": True}}
+        payload = {k: data[k] for k in ("prompt", "negative_prompt", "seed", "steps", "sampler_name", "scheduler",
+                                         "cfg_scale", "width", "height")}
+        payload.update(batch_size=1, n_iter=1, clip_skip=1, sd_model=P.transformer.filename)
+        return project_zimage_wire_payload(data, payload, prompt=data["prompt"])
+
+    assert wire(ZIMAGE_PROFILE_V2)["cfg_scale"] == 1.0
+    with pytest.raises(ZImageProfileError, match="adetailer"):
+        wire(P)
