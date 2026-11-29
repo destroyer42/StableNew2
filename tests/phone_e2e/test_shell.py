@@ -54,7 +54,7 @@ def test_screens_below_a_tab_keep_it_marked(phone, gateway) -> None:
     current(phone, "Queue")
 
 
-def test_create_and_queue_say_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -> None:
+def test_create_says_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
 
     tab(phone, "Create").click()
@@ -62,7 +62,7 @@ def test_create_and_queue_say_coming_soon_and_queue_leads_to_what_waits(phone, g
     expect(phone.get_by_role("button", name="Back")).to_be_hidden()
 
     tab(phone, "Queue").click()
-    expect(phone.locator("#view")).to_contain_text("coming soon")
+    expect(phone.locator("#view")).to_contain_text("has not sent its queue")
     phone.get_by_role("button", name="Waiting for the PC ›").click()
     expect(phone.locator("#title")).to_have_text("Waiting for the PC")
     current(phone, "Queue")
@@ -95,7 +95,7 @@ def test_a_phone_that_may_not_queue_sees_no_waiting_list_on_the_queue_tab(phone,
     pair(phone, gateway)
 
     tab(phone, "Queue").click()
-    expect(phone.locator("#view")).to_contain_text("coming soon")
+    expect(phone.locator("#view")).to_contain_text("not allowed to queue")
     expect(phone.get_by_role("button", name="Waiting for the PC ›")).to_have_count(0)
 
 

@@ -511,7 +511,7 @@ how long, on the desktop or the phone, and finds the result in the same Storyboa
 - No new queue, runner, builder or lineage store; sequence admission and the NJR schema are unchanged.
 
 **Deviations from 5.8, left for later:** browsing to a video made outside StableNew stays in the Storyboard tab (its
-import asks its own questions); the phone has no frame picker (it chooses a length since PHONE-CONTROL P4, `REVIEW_GATEWAY.md` section 15).
+import asks its own questions); the phone has no frame picker (it chooses a length since PHONE-CONTROL P4, `REVIEW_GATEWAY.md` section 17).
 
 **Evidence boundary.** Continuations have run on hardware once, in an eval harness (below). The clips are unrated, so
 V1-6 claims nothing about how a continued clip looks.

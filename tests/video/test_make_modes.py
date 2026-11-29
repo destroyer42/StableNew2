@@ -391,9 +391,10 @@ def test_engine_flags_come_from_the_catalog(records: list[dict]) -> None:
     driver = {e.workflow_id: e for e in mm.engines_for("follow_clip", records)}
     # The only engines of their kind are offered without Show experimental (N13).
     assert driver[DRIVE_ENGINE].experimental and not driver[DRIVE_ENGINE].needs_show_experimental
-    assert [e.workflow_id for e in mm.engines_for("between_images", records)] == [
-        "wan22_i2v_a14b_flf_v1"
-    ]
+    # LTX-CONTROL-1: the LTX-2.5 start-and-end-image engine joins A14B's; both are experimental engines of their kind.
+    between = {e.workflow_id: e for e in mm.engines_for("between_images", records)}
+    assert sorted(between) == ["ltx25_distilled_flf_v1", "wan22_i2v_a14b_flf_v1"]
+    assert not between["ltx25_distilled_flf_v1"].needs_show_experimental
 
 
 @pytest.mark.parametrize("task_id", ("continue_clip", "sequence"))
@@ -481,6 +482,7 @@ def test_phone_supports_tokens(records: list[dict]) -> None:
     assert supports("wan22_i2v_a14b_4step_full_picture_v1") == ("prompt", "continue", "variants")
     assert supports(DRIVE_ENGINE) == ("driver", "variants")
     assert supports("wan22_i2v_a14b_flf_v1") == ("end_image", "variants")
+    assert supports("ltx25_distilled_flf_v1") == ("end_image", "variants")
     assert [supports(workflow_id) for workflow_id in sorted(RETIRED)] == [(), (), ()]
 
 

@@ -21,7 +21,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
 )
-from src.video.workflow_catalog_ltx25 import LTX25_IDS
+from src.video.workflow_catalog_ltx25_flf import LTX25_ATTESTED_IDS, LTX25_FLF_ID
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CROP_WARNED_IDS,
     WAN_A14B_MAX_CROP_FRACTION,
@@ -30,7 +30,9 @@ from src.video.workflow_source_preparation import discarded_fraction, resolve_de
 
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
 # The workflows whose centred crop is warned about above ``WAN_A14B_MAX_CROP_FRACTION``.
-_CROP_WARNED_IDS = WAN_A14B_CROP_WARNED_IDS | frozenset(LTX25_IDS)
+_CROP_WARNED_IDS = WAN_A14B_CROP_WARNED_IDS | frozenset(LTX25_ATTESTED_IDS)
+# The workflows that take an end image (V1 end frame): the A14B one, and LTX-2.5's start and end image.
+_END_FRAME_WARNED_IDS = WAN_A14B_CROP_WARNED_IDS | {LTX25_FLF_ID}
 
 
 def workflow_subject(spec: Any) -> str:
@@ -135,7 +137,7 @@ def end_frame_crop_warning(
     """V1 end frame: the warning when cutting the end image to the start image's ``target`` size loses too much."""
 
     workflow_id = subject.partition("@")[0]
-    if not target or workflow_id not in WAN_A14B_CROP_WARNED_IDS or min(end_width, end_height) <= 0:
+    if not target or workflow_id not in _END_FRAME_WARNED_IDS or min(end_width, end_height) <= 0:
         return None
     width, height = int(target["width"]), int(target["height"])
     cut = discarded_fraction((end_width, end_height), (width, height))

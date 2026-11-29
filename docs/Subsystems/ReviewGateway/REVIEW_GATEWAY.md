@@ -882,8 +882,9 @@ recipe) is applied instead of admitted: `job_count` 0, `queue_position` `none`, 
 `variants {key, values[2..4]}` and `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the
 clip package. `recipe` and `assist` are recorded as sent; the recipe and AI packages will resolve them.
 
-**Reserved.** `prompt_edit` (an image) and `rerun_clip` (a video) are accepted by the gateway and answered
-`action_unavailable` / `control_unavailable`, as is every control, until its package lands. Each has its own module in
+**Reserved.** `rerun_clip` (a video) is accepted by the gateway and answered
+`action_unavailable` / `control_unavailable`, as is every control, until its package lands (`prompt_edit` has: section
+15). Each has its own module in
 `src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its
 section body definition.
 
@@ -924,7 +925,7 @@ browser, not on a phone. The control routes and catalog sections it reads are P0
 
 **Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
 and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
-soon"; Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
+soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
 phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
 opened from a tab's screen returns to that tab.
 
@@ -934,7 +935,7 @@ screen here and then renders that screen's slot itself.
 
 **Slots** added: `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read,
 item, action}`) and `item.result` (`{item}`, under a compare). **Topics** added: `catalog:changed` (name),
-`form:apply` (`{target, values, note}`) and `queue:changed` (declared, not yet sent).
+`form:apply` (`{target, values, note}`) and `queue:changed` (sent by the Queue tab, section 15).
 
 **Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`,
 `seed`, `text` (several lines above 400 characters), `toggle` (with "As the image has it" when the PC gives no value)
@@ -952,7 +953,80 @@ settings from the `settings` section when it has them, else from the choice cata
 `{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
 send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).
 
-## 15. Clip lab (PHONE-CONTROL P4)
+## 15. The Queue tab and `queue_op` (PHONE-CONTROL P8)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 5.3; owner decision Q8). Hermetic and
+headless-browser tests only; not tried on a phone.
+
+**The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
+(`closing`, `gpu`, `backend`, `update` or empty), `running` (with `stopping`, `started_at` and, for a multi-stage job,
+`stage`), the first 50 waiting jobs in claim order with `queued_total`, and the last 20 finished or failed. A job is its
+id, a label (pack and row, or kind), a detail (stages and checkpoint file name), whether the phone queued it and, while
+waiting, its priority. No path and no prompt text. It is looked at every sync cycle while a phone has asked the gateway
+for something in the last ten minutes, else once a minute, and sent when it changed. A cancelled job the runner has not
+let go of is `stopping`, as the desktop shows it.
+
+**`queue_op`** (`src/app/phone_control/queue_ops.py`; prepare and confirm only):
+
+| `op` | `target` | What the PC calls |
+|---|---|---|
+| `cancel` (running) | `{job}` | `AppController.on_cancel_current_job` (the top-bar Stop); the prepare answers `result.queue_op.ask` |
+| `cancel` (waiting) | `{job}` | `job_service_queue_batch.remove_queued_jobs`, which never touches a started job |
+| `run_next` | `{job}` | `AppController.move_queue_job_to_front`: the front of the job's own priority |
+| `retry` (failed only) | `{job}` | a Replay, admitted through `admit_phone_records` into `JobService.submit_njrs` |
+| `pause`, `resume` | `{}` | `AppController.on_pause_queue_v2`, `on_resume_queue_v2` |
+
+Controller calls run on the GUI thread; one it does not take within 8 s is withdrawn (`app_busy`). The summary's
+identity holds the state the operation depends on, so a waiting job that started before the confirm gets a new summary
+(`summary_changed`) instead of being stopped unasked. Refusals use existing codes: `choice_unavailable` (the job is not
+there), `no_change`, `operation_unsupported`, `provenance_unverified`, `app_busy`, `app_shutting_down`.
+
+**`run_next` is not a priority change.** The design says "raise to HIGH"; the queue has no operation that changes a
+queued job's priority, so this moves the job to the front of its priority, behind any higher-priority work.
+
+**The phone** (`static/features/queue/`) takes over `#/queue`, reads the section every five seconds while the tab is
+open, shows waiting jobs 20 at a time, and then renders `queue.rows` (the waiting list). Cancelling the running job, and
+any operation with a warning, shows the PC's summary first; the others confirm themselves. Buttons are off while one
+operation is being asked and while the PC is away. Queue operations are not saved in the outbox.
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until the PC is
+updated the tab says the queue has not been sent. A PC updated first has its `queue` section refused by the older
+gateway and tries again; nothing else changes.
+
+## 16. Prompt editing from the phone (PHONE-CONTROL P2)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, owner decision Q1). Tested hermetically and in a
+headless phone browser; not deployed, not tried on a phone, nothing generated.
+
+**Modes.** `params.settings.mode` is `regenerate` or `rework`; without it the PC takes the first the picture allows.
+**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the
+recorded final seed when the recipe's was random), and is offered only for what that compiler can vary and what History
+proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace. Asking for
+Regenerate where it is not offered refuses `recipe_not_variable`. A rework made this way is not put into compare.
+
+**Settings.** `positive` (at most 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150),
+`cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt that says
+what was recorded (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses
+`prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this
+model". File tags are held to section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
+
+**What the editor starts from.** The recorded prompts are longer than a descriptor's `default` may be, so a prepare's
+`receipt.settings` carries them as extra descriptor members (no schema change): `mode.default` (the mode answered),
+`mode.choices` (the modes the picture allows), `mode.help` (why Regenerate is not one), `positive.value` and
+`negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are reduced to
+their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values:
+`prompt_edit` (Regenerate) and `prompt_edit_rework`.
+
+**Summary and provenance.** `changes` shows the prompt diff by comma-separated terms ("Prompt: + in the snow",
+"Prompt golden hour → removed") and each changed setting. The job records `phone_settings` and `phone_control` with the
+mode and the new prompts, replacing what an earlier phone job left on the source.
+
+**Phone** (`features/prompt/`). **Edit prompt** under a picture, for a phone that may queue. "Check the changes" shows
+the PC's summary; only **Queue** admits. With the PC away the editor opens from the `settings` section and the prompts
+last read for that picture (kept for 30 pictures, dropped when the phone is revoked), or with empty boxes that keep the
+picture's own, and saves a `queue` step in the same outbox.
+
+## 17. Clip lab (PHONE-CONTROL P4)
 
 Built and tested hermetically and in a headless browser; not deployed, not tried on a phone, no clip made on the GPU.
 Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W5, owner decisions Q5 and Q6.

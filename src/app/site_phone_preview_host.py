@@ -293,25 +293,32 @@ class PhonePreviewHost:
         *,
         model: str | None = None,
         prompt_add: str = "",
+        prompt: str | None = None,
+        negative: str | None = None,
         adjust: ReworkAdjustment | None = None,
     ) -> PhonePreviewInput:
         """RG-140 slice 2: the Review img2img re-work of exactly the image at ``path``.
 
         ``model`` swaps the checkpoint ("another model"); ``prompt_add`` is appended to the recorded prompt ("prompt
-        tweak"). The desktop's current img2img settings (denoise included) are read on the Tk thread, and ``adjust``
+        tweak"). PHONE-CONTROL P2: ``prompt`` and ``negative`` replace the recorded ones (an empty ``negative`` leaves
+        none). The desktop's current img2img settings (denoise included) are read on the Tk thread, and ``adjust``
         lays what the phone changed over them. The job writes under ``<output>/Reprocess`` with its parent artifact
         recorded.
         """
 
         app = self._app
         fallback = self._capture(lambda: deepcopy(app._build_reprocess_config(["img2img"])))
+        added = prompt_add or (adjust.prompt_extra if adjust else "")
         preview = prepare_review_batch(
             app,
             image_paths=[str(path)],
             stages=["img2img"],
             fallback_config=fallback,
-            prompt_delta=prompt_add or (adjust.prompt_extra if adjust else ""),
-            prompt_mode="append",
+            prompt_delta=prompt if prompt is not None else added,
+            prompt_mode="replace" if prompt is not None else "append",
+            negative_prompt_delta=negative or "",
+            negative_prompt_mode="replace" if negative else "append",
+            clear_negative_prompt=negative == "",
             model_override=model,
             config_overrides=adjust.overrides if adjust else None,
             extra_metadata=adjust.metadata if adjust else None,
