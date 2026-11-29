@@ -99,6 +99,29 @@ def test_the_run_list_counts_a_group_once_and_shows_its_final(world) -> None:
     assert world.txt2img["library_id"] not in covers and world.final["library_id"] in covers
 
 
+def test_the_review_home_counts_a_group_once_for_a_phone_that_asks(world) -> None:
+    """LANES-I: "Review all (N)" counts what the stream lists, so a two-stage job is one; an old phone counts items."""
+
+    def counted(query: str) -> dict:
+        sections = world.phone.get(f"/api/sections{query}").json()["sections"]
+        return next(entry for entry in sections if entry["id"] == "other")
+
+    assert counted("?groups=1") == {
+        "id": "other",
+        "total": 2,
+        "unreviewed": 2,
+        "new": 2,
+    }
+    assert counted("")["total"] == 3 and counted("")["unreviewed"] == 3
+
+    decide(
+        world, world.txt2img, "delete", "neither"
+    )  # one member decided: the group is still to review
+    assert counted("?groups=1")["unreviewed"] == 2
+    decide(world, world.final, "keep", "chosen")
+    assert counted("?groups=1")["unreviewed"] == 1
+
+
 def test_keep_final_sends_one_record_per_member_and_the_group_counts_as_kept(world) -> None:
     assert decide(world, world.final, "keep", "chosen").status_code == 200
     assert decide(world, world.txt2img, "delete", "superseded").status_code == 200

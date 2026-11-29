@@ -7,8 +7,10 @@
 It talks to staging only: ``--target production`` is refused, and so are staging settings that share production's
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
-placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES), a PC status, and the
-sample queue, video engines and sample pack with its run settings (PHONE-CONTROL). Nothing comes from the PC's library.
+placeholder that does not play, two stage groups (REVIEW-LANES), a rating set, a choice catalog, the review lists
+(REVIEW-LANES), a PC status, and the sample queue, video engines, sample pack with its run settings, learning tests
+and recipes (PHONE-CONTROL). Nothing
+comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
 which does nothing unless that container's gateway is labelled as an environment other than production.
@@ -32,6 +34,7 @@ from typing import Any
 from src.app import review_gateway_protocol as protocol
 from src.app import review_gateway_settings as rework_settings
 from src.app.phone_control import run_pack
+from src.app.phone_control import sections_recipes as recipe_sections
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
@@ -48,6 +51,7 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.learning import study_catalog
 from src.pipeline.prompt_pack_parser import PackRow
 from src.review import review_lists
 from src.utils.prompt_packs import PromptPackInfo
@@ -71,6 +75,12 @@ _PACK_RUN = "20260101_100000_stage_pack"
 _BATCH = {"batch_id": "5a9e0000-0000-4000-8000-000000000001", "name": "Staging batch"}
 #: REVIEW-LANES: one PC album for the Gallery picker (LANES-G checks 2 and 3).
 _ALBUM = "Staging album"
+#: REVIEW-LANES LANES-I: one job's stage versions of one picture, as a two-stage and a three-stage group.
+_STAGE_RUN = "20260101_140000_stage_pairs"
+_STAGE_GROUPS = (
+    ("0000000000000a01", ("txt2img", "adetailer")),
+    ("0000000000000a02", ("txt2img", "adetailer", "upscale")),
+)
 
 
 def png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
@@ -207,8 +217,36 @@ def fixture_items(features: frozenset[str]) -> list[tuple[dict[str, Any], dict[s
                     **extra,
                 )
             )
+    if "item_stage_group" in features:
+        items.extend(stage_group_items())
     items.append(video_item("stage-video-0001"))
     return items
+
+
+def stage_group_items() -> list[tuple[dict[str, Any], dict[str, bytes]]]:
+    """LANES-I: each stage version of a picture as its own item, labelled with its place in the job's group."""
+
+    found = []
+    for number, (group, stages) in enumerate(_STAGE_GROUPS, 1):
+        for order, stage in enumerate(stages, 1):
+            stage_group = {
+                "group": group,
+                "order": order,
+                "of": len(stages),
+                "role": "final" if order == len(stages) else "earlier",
+                "stage_path": "+".join(stages),
+            }
+            library_id = f"stage-pair{number}-{stage}"
+            found.append(
+                image_item(
+                    library_id,
+                    run_id=_STAGE_RUN,
+                    source="pipeline",
+                    colour=order,
+                    stage_group=stage_group,
+                )
+            )
+    return found
 
 
 def publish(client: GatewayClient, manifest: Mapping[str, Any], blobs: Mapping[str, bytes]) -> str:
@@ -317,6 +355,94 @@ def queue_fixture(now: datetime) -> Section:
     return Section("queue", body)
 
 
+def learning_fixture() -> Section:
+    """PHONE-CONTROL P6: a sample Learning section (what a test may vary, one proposed test, two recent tests), so
+    Create > Learning tests has rows. Staging has no PC: a test asked for there waits unanswered."""
+
+    body = {
+        "model": "staging-model.safetensors",
+        "variables": [
+            {
+                "key": "cfg_scale",
+                "label": "CFG Scale",
+                "stage": "txt2img",
+                "kind": "number",
+                "min": 1.0,
+                "max": 30.0,
+                "step": 0.5,
+            },
+            {
+                "key": "steps",
+                "label": "Steps",
+                "stage": "txt2img",
+                "kind": "integer",
+                "min": 1,
+                "max": 150,
+                "step": 1,
+            },
+            {
+                "key": "sampler",
+                "label": "Sampler",
+                "stage": "txt2img",
+                "kind": "choice",
+                "choices": [
+                    {"id": name, "label": name} for name in ("Euler", "Euler a", "DPM++ 2M")
+                ],
+            },
+            {
+                "key": "scheduler",
+                "label": "Scheduler",
+                "stage": "txt2img",
+                "kind": "choice",
+                "choices": [{"id": name, "label": name} for name in ("Automatic", "Karras")],
+            },
+        ],
+        "limits": {"values": [2, 8], "images": [1, 4]},
+        "proposals": [
+            {
+                "id": "evidence800-" + "5" * 32,
+                "title": "Steps: 30, 50",
+                "why": "unknown: no reviewed claim for this checkpoint yet.",
+                "variable": "steps",
+                "values": ["30", "50"],
+                "job_count": 2,
+                "images": 12,
+            }
+        ],
+        "experiments": [
+            {
+                "id": "phone-" + "6" * 32,
+                "title": "Phone test: CFG Scale 5 vs 6.5 vs 8 on staging-model.safetensors",
+                "variable": "CFG Scale",
+                "values": ["5", "6.5", "8"],
+                "state": "review",
+                "outcome": "Awaiting ratings",
+                "images": 6,
+                "rated": 0,
+                "phone": True,
+                "rate": "stage-pairs",  # the seeded sitting, so Rate opens something
+            },
+            {
+                "id": "staging-desk-test",
+                "title": "Sampler sweep from the desk",
+                "variable": "Sampler",
+                "values": ["Euler", "DPM++ 2M"],
+                "state": "complete",
+                "outcome": "Inconclusive",
+                "images": 4,
+                "rated": 4,
+                "phone": False,
+                "rate": "",
+            },
+        ],
+        "objectives": [
+            {"id": objective.key, "label": objective.label}
+            for objective in study_catalog.OBJECTIVES
+        ],
+    }
+    return Section("learning", body)
+
+
 #: PHONE-CONTROL P3: the sample pack's rows (words, negative words, LoRAs kept as authored).
 _PACK_ROWS = (
     ("misty forest path, golden light, morning haze", "blurry, low quality", 0),
@@ -370,6 +496,59 @@ def pack_fixture() -> list[Section]:
     return [settings, packs_section([(pack, len(pages))]), *page_sections(pack, pages)]
 
 
+def recipes_fixture() -> Section:
+    """PHONE-CONTROL P5: sample recipes (pictures for the fixtures' model, one from the desktop, and two clips), so
+    More > Recipes, a rework form's Recipes and the clip lab's Recipes have something to show and fill."""
+
+    def image(
+        n: int, name: str, target: str, values: dict[str, Any], **extra: Any
+    ) -> dict[str, Any]:
+        return {
+            "id": f"custom-stage0000000{n}",
+            "revision": 1,
+            "name": name,
+            "kind": "image",
+            "target": target,
+            "applies": recipe_sections.applies(target),
+            "values": values,
+            "settings_version": 1,
+            "updated_at": f"2026-11-29T10:0{n}:00+00:00",
+            "source": "phone",
+            "model_label": "staging-fixture",
+            **extra,
+        }
+
+    def clip(n: int, name: str, target: str, values: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": f"clip-stage0000000{n}",
+            "revision": 1,
+            "name": name,
+            "kind": "clip",
+            "target": target,
+            "applies": recipe_sections.applies(target),
+            "values": values,
+            "settings_version": 1,
+            "updated_at": f"2026-11-29T09:0{n}:00+00:00",
+            "source": "phone",
+        }
+
+    body = {
+        "recipes": [
+            image(1, "Soft face", "fix_face", {"ad_denoise": 0.45, "ad_cfg": 5.0}),
+            image(2, "Gentle rework", "another_model", {"denoise": 0.3, "cfg": 6.0, "steps": 30}),
+            image(3, "Staging portrait", "txt2img", {"steps": 28, "cfg": 5.5}, source="desktop"),
+            clip(
+                1,
+                "Little wave",
+                "make_video",
+                {"preset": "gesture", "motion": "she waves at the camera"},
+            ),
+            clip(2, "More motion", "rerun_clip", {"more_motion": True, "duration_seconds": 3}),
+        ]
+    }
+    return Section("recipes", body)
+
+
 def seed(client: GatewayClient) -> int:
     """Publish the fixtures. Running it again is harmless: purged items stay purged until a ``reset``."""
 
@@ -407,6 +586,11 @@ def seed(client: GatewayClient) -> int:
         "engines", envelope(engines_section(), datetime.now(UTC))
     ):
         print("published the video engines")
+    # PHONE-CONTROL P6: Create > Learning tests shows once the PC has published its learning section.
+    if "catalog_sections" in features and client.send_catalog_section(
+        "learning", envelope(learning_fixture(), datetime.now(UTC))
+    ):
+        print("published the learning tests")
     # PHONE-CONTROL P3: Create lists the sample pack once the PC has published its packs and the run's settings.
     if "catalog_sections" in features:
         sent = [
@@ -415,6 +599,11 @@ def seed(client: GatewayClient) -> int:
         ]
         if all(sent):
             print("published a sample pack and the run's settings")
+    # PHONE-CONTROL P5: staging has no PC to save one, so a few sample recipes.
+    if "catalog_sections" in features and client.send_catalog_section(
+        "recipes", envelope(recipes_fixture(), datetime.now(UTC))
+    ):
+        print("published sample recipes")
     return EXIT_OK
 
 

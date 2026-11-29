@@ -202,6 +202,7 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
                 ),
                 claim=admission_claim(compiled),
                 provenance=compiled.provenance,
+                submit=compiled.submit,
             )
 
         if compiled.build is None:

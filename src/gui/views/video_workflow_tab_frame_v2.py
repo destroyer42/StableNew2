@@ -52,6 +52,7 @@ from src.gui.views.motion_conversion_dialog import (
     MotionConversionDialog,
 )
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
+from src.gui.views.video_workflow_align_card_v2 import AlignCard
 from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
 from src.gui.views.video_workflow_batch_panel_v2 import WorkflowBatchPanel
 from src.gui.views.video_workflow_cards_v2 import (
@@ -324,6 +325,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     motion_prep_panel: WorkflowMotionPreparationPanel
     alignment_host: AlignmentHost
     alignment_row: AlignmentRow
+    align_card: AlignCard
     #: The Motion Library tab's panel (VUX-4), registered by that tab; ``None`` while it does not exist.
     motion_library_panel: WorkflowMotionLibraryPanel | None = None
     sequence_panel: WorkflowSequencePanel

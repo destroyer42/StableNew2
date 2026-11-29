@@ -2,6 +2,7 @@
 // Keep ▾ open the same chips as one decision has, and "Apply to N" makes N ordinary decisions that one Undo takes back.
 
 import { el, toast } from "../../core/dom.js";
+import { groupChoices, isStageGroup, membersOf } from "../../core/groups.js";
 import { decisionSheet, mediaOf } from "../../core/lists.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { slots } from "../../core/slots.js";
@@ -76,7 +77,7 @@ export function selectBar(items, redraw) {
   const open = (verdict) => {
     const chosen = items.filter((item) => isSelected(item) && item.state !== "rework");
     if (!chosen.length) return toast("Nothing selected");
-    const warnings = verdict === "delete" ? slots.ask("delete.warn", { items: chosen }).filter(Boolean) : [];
+    const warnings = verdict === "delete" ? slots.ask("delete.warn", { items: chosen.flatMap(membersOf) }).filter(Boolean) : [];
     decisionSheet({
       verdict,
       media: [...new Set(chosen.map(mediaOf))],
@@ -84,9 +85,15 @@ export function selectBar(items, redraw) {
       max: MAX_APPLY,
       warnings: warnings.map((warning) => warning.text),
       apply: ({ tags, members }) => {
-        const choices = chosen.map((item) => {
+        // LANES-I: a stage group's Keep keeps its final (in the chosen lane) and sets the others aside; its Delete
+        // deletes every member with the chosen reasons.
+        const choices = chosen.flatMap((item) => {
           const favorite = verdict === "keep" && Boolean(item.decision?.favorite);
-          return [item, verdict, favorite, tags, members];
+          if (!isStageGroup(item)) return [[item, verdict, favorite, tags, members]];
+          const how = verdict === "keep" ? "final" : "neither";
+          return groupChoices(item, how, { favorite, keep: members, drop: verdict === "delete" ? members : {} }).map(
+            (choice) => [...choice.slice(0, 3), choice[1] === verdict ? tags : [], choice[4]], // set aside: no tags
+          );
         });
         decideUndoably(choices, "batch");
         toast(`${chosen.length} ${verdict === "keep" ? "kept" : "deleted"}`);

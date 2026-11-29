@@ -44,7 +44,13 @@ export function chipRow(label, changed) {
     node.replaceChildren(...buttons.map(([, button]) => button));
     mark();
   };
-  return { node, fill, value: () => chosen };
+  // P5: a recipe chooses one of the options drawn (a value not among them is left alone).
+  const set = (value) => {
+    if (!buttons.some(([option]) => option === value)) return;
+    chosen = value;
+    mark();
+  };
+  return { node, fill, value: () => chosen, set };
 }
 
 export function tickBox(text) {
@@ -67,7 +73,16 @@ export function seedControl(label, same, changed) {
     const value = Number(number.value);
     return mode.value === "number" && number.value.trim() !== "" && Number.isInteger(value) && value >= 0 ? value : undefined;
   };
-  return { nodes: [mode, number], read };
+  // P5: a recipe's seed: "keep" where the sheet offers it, else a number.
+  const set = (value) => {
+    if (value === "keep" && same) mode.value = "same";
+    else if (Number.isInteger(value) && value >= 0) {
+      mode.value = "number";
+      number.value = String(value);
+    } else return;
+    number.hidden = mode.value !== "number";
+  };
+  return { nodes: [mode, number], read, set };
 }
 
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0] % 2147483648;

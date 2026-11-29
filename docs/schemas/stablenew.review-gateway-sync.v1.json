@@ -3062,6 +3062,9 @@
         },
         "settings_version": {
           "$ref": "#/$defs/settings_version"
+        },
+        "item": {
+          "$ref": "#/$defs/item_ref"
         }
       },
       "allOf": [
@@ -3116,7 +3119,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "PHONE-CONTROL P5: save the named settings as a recipe for the form 'for' (a descriptor set's target). values are that form's keys; item names a picture or clip whose own settings are saved, with values laid over them. A target {recipe: id} saves the next revision (rename or update). Image recipes are Custom generation profiles bound to the picture's model; clip recipes are kept beside them."
     },
     "control_params_recipe_delete": {
       "type": "object",
@@ -3568,28 +3572,55 @@
       "properties": {}
     },
     "control_result_recipe_save": {
-      "description": "What the PC answers for recipe_save beside the summary and job ids. Empty until its package lands.",
+      "description": "P5: the recipe written: its id and the revision this save made.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+        }
+      }
     },
     "control_result_recipe_delete": {
-      "description": "What the PC answers for recipe_delete beside the summary and job ids. Empty until its package lands.",
+      "description": "P5: the recipe removed and its last revision.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "deleted": {
+          "type": "boolean"
+        }
+      }
     },
     "control_result_learning_experiment": {
-      "description": "What the PC answers for learning_experiment beside the summary and job ids. Empty until its package lands.",
+      "description": "P6: what the PC answers for learning_experiment beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      }
     },
     "control_result_learning_proposal": {
-      "description": "What the PC answers for learning_proposal beside the summary and job ids. Empty until its package lands.",
+      "description": "P6: what the PC answers for learning_proposal beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      }
     },
     "control_result_assist": {
       "description": "P7: the AI's suggestions for one form, each as that form's own setting keys and values, already checked by the PC like a phone request. Nothing is queued: the phone fills the form and the owner asks for it. On a refusal (assist_unavailable) only ask, for and unavailable, the closed reason.",
@@ -4382,12 +4413,374 @@
       "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
     },
     "section_body_recipes": {
-      "description": "Reserved for P5: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "PHONE-CONTROL P5 (design 5.1 and 6): the PC's saved recipes, newest first. kind image is a Custom generation profile (bound to one model, model_label being the last part of its checkpoint name); kind clip a clip recipe kept beside them. values are the keys of target's form; applies lists the forms the recipe can fill. source desktop: saved in the desktop's model picker (target txt2img). No path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipes"
+      ],
+      "properties": {
+        "recipes": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision",
+              "name",
+              "kind",
+              "target",
+              "applies",
+              "values",
+              "settings_version",
+              "updated_at",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+              },
+              "kind": {
+                "enum": [
+                  "image",
+                  "clip"
+                ]
+              },
+              "target": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "applies": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,40}$"
+                }
+              },
+              "model_label": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+              },
+              "values": {
+                "$ref": "#/$defs/settings_values"
+              },
+              "settings_version": {
+                "$ref": "#/$defs/settings_version"
+              },
+              "updated_at": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "source": {
+                "enum": [
+                  "phone",
+                  "desktop"
+                ]
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_learning": {
-      "description": "Reserved for P6: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "variables",
+        "limits",
+        "proposals",
+        "experiments",
+        "objectives"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "variables": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "stage",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "stage": {
+                "enum": [
+                  "txt2img"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "number",
+                  "integer",
+                  "choice"
+                ]
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "values",
+            "images"
+          ],
+          "properties": {
+            "values": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              }
+            },
+            "images": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              }
+            }
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "why",
+              "variable",
+              "values",
+              "job_count",
+              "images"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{0,40}$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "job_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            }
+          }
+        },
+        "experiments": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "variable",
+              "values",
+              "state",
+              "outcome",
+              "images",
+              "rated",
+              "phone",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "state": {
+                "enum": [
+                  "draft",
+                  "attention",
+                  "running",
+                  "queued",
+                  "failed",
+                  "complete",
+                  "review"
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "rated": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "rate": {
+                "type": "string",
+                "pattern": "^(|[a-z0-9][a-z0-9-]{2,63})$"
+              }
+            }
+          }
+        },
+        "objectives": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_queue": {
       "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused. phone marks a job the phone queued. No path and no prompt text.",

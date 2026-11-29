@@ -229,7 +229,8 @@ def build_phone_app(
             for name, value in request.query_params.items()
             if name in SOURCES and _STAMP.fullmatch(value)
         }
-        return JSONResponse(await run_in_threadpool(store.sections, seen))
+        grouped = _groups_asked(request)
+        return JSONResponse(await run_in_threadpool(store.sections, seen, groups=grouped))
 
     async def run(request: Request) -> Response:
         await session(request)

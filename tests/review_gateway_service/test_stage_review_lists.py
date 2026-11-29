@@ -50,3 +50,27 @@ def test_the_seed_sends_the_lists_only_to_a_gateway_that_lists_review_lanes() ->
     newer = _Client({"catalog_sections", "review_lanes"})
     seed(newer)  # type: ignore[arg-type]
     assert [name for name, _payload in newer.sections].count("review_lists") == 1
+
+
+def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
+    """LANES-I: the owner's staging check needs a two-stage and a three-stage group, each labelled as LANES-H does."""
+
+    from tools.review_gateway_stage import fixture_items
+
+    def grouped(features: set[str]) -> list[dict[str, Any]]:
+        manifests = [manifest for manifest, _blobs in fixture_items(frozenset(features))]
+        return [manifest for manifest in manifests if "stage_group" in manifest]
+
+    assert grouped({"item_batch"}) == []
+    members = grouped({"item_stage_group"})
+    contract = Contract(SCHEMA_PATH)
+    for manifest in members:
+        contract.validate("item_manifest", manifest)
+    by_group: dict[str, list[dict[str, Any]]] = {}
+    for manifest in members:
+        by_group.setdefault(manifest["stage_group"]["group"], []).append(manifest["stage_group"])
+    assert [len(found) for found in by_group.values()] == [2, 3]
+    for found in by_group.values():
+        assert [one["order"] for one in found] == list(range(1, len(found) + 1))
+        assert [one["role"] for one in found][-1] == "final"
+        assert {one["of"] for one in found} == {len(found)}
