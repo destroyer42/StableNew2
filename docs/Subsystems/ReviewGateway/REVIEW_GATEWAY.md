@@ -366,7 +366,10 @@ record was answered: 48 hours after an applied discard, 14 days after anything e
 item is purged only after Immich has it: nothing is purged while an upload is owed or failing. An item nobody has decided is purged 30 days after
 it arrived (`undecided_days`, 0 for never), counted again from any later action request, and never while a request
 waits for the PC; the PC's file is not touched. A kept item waits for Immich to be configured and reachable. An
-unanswered action request also keeps the item's media. A cache over `cache_warn_gib` (20 by default, 0 for never) is
+unanswered action request also keeps the item's media. **Retention pin (REVIEW-LANES LANES-B):** an item the PC's
+current `lanes` section lists in a lane that is not done (read from the overview and its pages 2 up to `pages`; the
+system lane `done` pins nothing) is not purged, decided or not. Each pass notes when it last saw the item there, and
+once it leaves the lane its 48-hour, 14-day or 30-day clock counts from that time. A cache over `cache_warn_gib` (20 by default, 0 for never) is
 reported to the phone and the log; nothing is refused or removed for it. Purging removes cached media only (shared files stay
 while another item needs them); the item row and records remain, so republishing does not bring it back. Abandoned
 partial uploads and unreferenced files older than a day are swept.
@@ -420,6 +423,23 @@ crosses the LAN unencrypted; https needs a certificate the container trusts.
 
 **Going forward only.** Keeps recorded before this version was installed are not uploaded, and their cached originals
 are not purged.
+
+**Lanes (REVIEW-LANES LANES-B, `lane_policy.py`).** The gateway applies the PC's published `review_lists` section and
+decides nothing of its own. A decision's `lane` is resolved as the PC resolves it: a lane the lists offer for the item's
+media (a video original is a clip), else the default lane.
+
+- **Upload hold (D2).** A Keep whose lane has `upload: "on_leave"` (Rework, by default) is not uploaded while it is the
+  decision in force: an owed upload is cancelled and nothing is sent. A later Keep into a lane with `upload: "now"`
+  (or Mark done, the `done` lane) queues it with the usual 60-second settle; Immich's copy check still prevents a
+  second asset. An asset already in Immich stays. New lists (a new revision) re-check every owed or held upload, so
+  changing a lane's upload rule on the desktop takes effect without a new decision. Without any lists nothing is held.
+- **Gallery album.** After the run album (and the favorite), the asset is added to the decision's `lane.album` when
+  its lane offers the `album` action: `{id}` is resolved through the lists' album list (an id not listed means the
+  run album only) and `{name}` is used as written. The album is found by name, else created, and made again if it was
+  deleted in Immich, as run albums are. The receipt names it in `lane_album`; `album` stays the run album. A refusal is
+  `failed` with `immich_album_refused` (or the call's own code) and `lane_album`, retried with the usual backoff; the
+  retry finds the asset already uploaded, so it is never sent twice. A later move out of Gallery removes nothing from
+  Immich.
 
 ## 6. Tests
 
@@ -1036,8 +1056,8 @@ picture's own, and saves a `queue` step in the same outbox.
 
 ## 17. Reasons, lanes and their sections (REVIEW-LANES LANES-A)
 
-Contract and PC authority only: **no phone screen sends or shows any of it yet, the gateway does nothing with a lane,
-and `lane_op` is refused.** Tested hermetically; not deployed. Design:
+Contract and PC authority only: **no phone screen sends or shows any of it yet, and `lane_op` is refused.** What the
+gateway does with a lane (the upload hold, Gallery albums and the retention pin, LANES-B) is in sections 4 and 5. Tested hermetically; not deployed. Design:
 [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md).
 
 **Decision members** (`$defs/decision`, all optional): `reasons` (up to 8 ids), `note` (up to 200 characters), `lane`
@@ -1066,8 +1086,7 @@ rest are in `lanes/{id}/{page}` for pages 2 up to `pages` (a higher page the gat
 `{library_id, sha256, media, state, since, action?, reasons?, album?}`. A phone needs the `queue` grant to read any
 section, so a review-only phone sees no lists.
 
-**Also in the contract, unused until their packages:** manifest `stage_group` (LANES-H) and the Immich receipt's
-`lane_album` (LANES-B; `album` stays the run album).
+**Also in the contract, unused until its package:** manifest `stage_group` (LANES-H).
 
 **Rate these N (LANES-F).** `control: "lane_op"` with target `{lane, items: 1..50}` and `op: "rate_sitting"`
 (`src/app/phone_control/lane_ops.py`). It takes prepare and confirm, or a `queue` step that waits for the PC. The PC
