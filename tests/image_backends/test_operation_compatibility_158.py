@@ -53,11 +53,14 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
     wrong = assess_operation(policy, request("txt2img", width=576, height=1024))
     assert wrong.codes() == (GEOMETRY_UNSUPPORTED,) and "1024x1024" in wrong.explain()
     assert assess_operation(policy, request("txt2img", backend_id="a1111_webui")).codes() == (BACKEND_MISMATCH,)
-    for stage in ("img2img", "adetailer", "upscale"):
+    for stage in ("img2img", "upscale"):
         assessment = assess_operation(policy, request(stage, input_image_count=1))
         assert assessment.codes() == (STAGE_UNSUPPORTED,)
         assert "Z-Image" in assessment.explain()
     assert assess_operation(policy, request("txt2img", "img2img")).codes() == (STAGE_UNSUPPORTED,)
+    # v2: ADetailer only after txt2img in the same job, never on its own.
+    assert assess_operation(policy, request("txt2img", "adetailer")).ready
+    assert not assess_operation(policy, request("adetailer", input_image_count=1)).ready
 
 
 def test_zimage_never_treats_img2img_as_an_edit_even_when_requested():

@@ -43,7 +43,7 @@
      "policy_id": "z_image_turbo_fp8_scaled",
      "profile_ref": {
       "id": "z_image_turbo_fp8_scaled",
-      "version": 1
+      "version": 2
      },
      "prompt_dialect": "natural_language",
      "reason": "",
@@ -190,7 +190,7 @@
      "backend_id": "forge_webui",
      "model_profile": {
       "id": "z_image_turbo_fp8_scaled",
-      "version": 1
+      "version": 2
      }
     }
    },
@@ -203,7 +203,7 @@
       "backend_id": "forge_webui",
       "model_profile": {
        "id": "z_image_turbo_fp8_scaled",
-       "version": 1
+       "version": 2
       }
      }
     },

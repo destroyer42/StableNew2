@@ -192,10 +192,10 @@ def test_clear_with_managed_pipeline_tab_subscriber_does_not_recompile_retained_
 
 @pytest.mark.gui
 def test_unsupported_stage_explains_failure_and_can_be_cleared(preview):
-    add_entries(preview, stage="adetailer")
+    add_entries(preview, stage="upscale")
     refresh(preview)
     assert not preview.state.preview_jobs
-    assert "only the txt2img stage is supported" in preview.panel.preview_error_label.cget("text")
+    assert "only txt2img, optionally followed by ADetailer, is supported" in preview.panel.preview_error_label.cget("text")
     assert preview.panel.clear_draft_button.instate(["!disabled"])
     preview.panel._on_clear_draft()
     assert not preview.state.job_draft.packs

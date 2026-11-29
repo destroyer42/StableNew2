@@ -74,8 +74,10 @@ def test_optional_controls_lock_without_deleting_stored_conflicts_and_restore():
 
     stage_var = Var(True)
     check = Widget(state="normal", variable=str(stage_var))
-    sidebar = Widget(children=[check])
-    sidebar.stage_states = {"adetailer": stage_var}
+    detail_var = Var(True)
+    detail = Widget(state="normal", variable=str(detail_var))
+    sidebar = Widget(children=[check, detail])
+    sidebar.stage_states = {"upscale": stage_var, "adetailer": detail_var}
     clip = Var(2)
     hires = Widget(state="normal")
     card = SimpleNamespace(clip_skip_var=clip, _hires_frame=hires, _setting_controls={})
@@ -87,6 +89,7 @@ def test_optional_controls_lock_without_deleting_stored_conflicts_and_restore():
     optional.apply(z)
     assert clip.get() == 1 and stage_var.get() is True
     assert check["state"] == hires["state"] == negative["state"] == "disabled"
+    assert detail["state"] == "normal"  # v2 runs ADetailer after txt2img
     optional.apply(project_model_selection("sdxl", "forge_webui"))
     assert clip.get() == 2 and stage_var.get() is True
     assert check["state"] == hires["state"] == negative["state"] == "normal"

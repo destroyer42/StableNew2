@@ -21,6 +21,7 @@ from src.gui.learning_state import LearningState
 from src.image_backends.forge_klein_lora import KleinLoraDecision, KleinLoraStatus
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
+from src.image_backends.forge_zimage_profile import latest_zimage_profile
 from src.learning.execution_controller import LearningExecutionController
 from src.learning.experiment_execution import thaw_snapshot
 from src.learning.model_comparison import build_comparison_snapshot
@@ -71,7 +72,7 @@ def test_exact_zimage_is_the_identity_authority_without_sdxl_gating_or_hashing(w
     evidence, registry = world.prepare(files)
     assert evidence.model_identities[ZIMAGE] == {
         "authority": "exact_profile",
-        "profile_ref": ZP.reference(),
+        "profile_ref": latest_zimage_profile().reference(),
     }
     assert evidence.model_identities["ordinary"]["authority"] == "asset_registry"
     assert registry.last_refresh.hashes_computed == 1  # only the ordinary checkpoint paid for a byte identity
@@ -323,7 +324,7 @@ def test_frozen_run_makes_no_registry_scan_hash_or_policy_lookup_and_admits_once
     assert exp.execution_snapshot_json == frozen
     standard, zimage = (r.workload.metadata["model_comparison"]["checkpoint_evidence"] for r in records)
     assert standard["authority"] == "asset_registry" and len(standard["sha256"]) == 64
-    assert zimage == {"authority": "exact_profile", "profile_ref": ZP.reference()}
+    assert zimage == {"authority": "exact_profile", "profile_ref": latest_zimage_profile().reference()}
 
 
 def test_a_refused_arm_admits_nothing_and_leaves_no_partial_plan(world: World) -> None:

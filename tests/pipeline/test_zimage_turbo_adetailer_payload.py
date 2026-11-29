@@ -96,7 +96,7 @@ def forge_payload(tmp_path: Path, record) -> dict:
     source = tmp_path / "in.png"
     Image.new("RGB", (64, 64), "#445566").save(source)
     client = Mock()
-    client.get_current_model.return_value = "model"
+    client.get_current_model.return_value = record.base_model
     client.get_current_vae.return_value = "Automatic"
     pipeline = Pipeline(client, Mock())
     config = {**executor_config(record, "adetailer"), EXECUTION_MODE_KEY: LEGACY_WHOLE_IMAGE}
