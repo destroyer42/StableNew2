@@ -41,7 +41,13 @@ def after_a_look(phone, gateway, before: int) -> None:
 
 
 def save(
-    phone, gateway, name: str, listed: list[dict[str, Any]], saved: dict[str, Any], *, line: str = ""
+    phone,
+    gateway,
+    name: str,
+    listed: list[dict[str, Any]],
+    saved: dict[str, Any],
+    *,
+    line: str = "",
 ) -> dict[str, Any]:
     """One tap on Save as recipe, a name, then the PC's two steps. The PC answers first and publishes ``listed``
     afterwards, as it does (its recipes section goes out on a later sync cycle). Returns the prepare request."""
@@ -50,7 +56,9 @@ def save(
     tool = phone.locator(".recipe-save")
     tool.get_by_label("Recipe name").fill(name)
     tool.get_by_role("button", name="Check on the PC").click()
-    [prepared] = wait_for(lambda: controls(gateway, "prepare"), what=f"the prepare for {name}", page=phone)
+    [prepared] = wait_for(
+        lambda: controls(gateway, "prepare"), what=f"the prepare for {name}", page=phone
+    )
     line = line or f"Saves “{name}”."
     gateway.acknowledge(
         prepared["record_id"],
@@ -58,7 +66,9 @@ def save(
     )
     expect(tool.get_by_text(line)).to_be_visible()
     tool.get_by_role("button", name="Save", exact=True).click()
-    [confirmed] = wait_for(lambda: controls(gateway, "confirm"), what=f"the confirm for {name}", page=phone)
+    [confirmed] = wait_for(
+        lambda: controls(gateway, "confirm"), what=f"the confirm for {name}", page=phone
+    )
     ref = {"id": saved["id"], "revision": saved["revision"]}
     before = looks(gateway)
     gateway.acknowledge(
@@ -78,7 +88,9 @@ def listed_in_sheet(phone, *names: str) -> None:
     """The sheet's Recipes list, opened, shows exactly ``names``."""
 
     opener = phone.get_by_role("button", name=f"Recipes ({len(names)}) ▾")
-    expect(opener).to_be_visible(timeout=20000)  # the phone looks again until the PC lists the new one
+    expect(opener).to_be_visible(
+        timeout=20000
+    )  # the phone looks again until the PC lists the new one
     if opener.get_attribute("aria-expanded") != "true":
         opener.click()
     expect(phone.locator(".recipe-pick .recipe-name")).to_have_text(list(names))
@@ -124,7 +136,10 @@ def test_the_continue_sheet_saves_one_recipe_after_another(phone, gateway) -> No
     phone.get_by_role("button", name="5 s", exact=True).click()
     sent = save(phone, gateway, "Long step", [second, first], second)
     assert sent["target"] == {"recipe": None}
-    assert (sent["params"]["name"], sent["params"]["values"]) == ("Long step", {"duration_seconds": 5})
+    assert (sent["params"]["name"], sent["params"]["values"]) == (
+        "Long step",
+        {"duration_seconds": 5},
+    )
     listed_in_sheet(phone, "Long step", "Short step")
 
 
@@ -133,7 +148,9 @@ def test_an_applied_recipe_changed_is_saved_as_a_new_one(phone, gateway) -> None
     open_sheet(phone, gateway, "Continue clip", [head])
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Short step").click()
-    expect(phone.get_by_role("button", name="3 s", exact=True)).to_have_attribute("aria-pressed", "true")
+    expect(phone.get_by_role("button", name="3 s", exact=True)).to_have_attribute(
+        "aria-pressed", "true"
+    )
 
     phone.get_by_role("button", name="5 s", exact=True).click()
     second = clip_recipe(2, "Long step", "continue_clip", {"duration_seconds": 5})
@@ -162,11 +179,16 @@ def test_the_make_a_clip_sheet_saves_one_recipe_after_another(phone, gateway) ->
     phone.get_by_label("Motion preset").select_option("gesture")
     first = clip_recipe(1, "Wave", "make_video", {"preset": "gesture"})
     sent = save(phone, gateway, "Wave", [first], first)
-    assert (sent["params"]["for"], sent["params"]["values"]) == ("make_video", {"preset": "gesture"})
+    assert (sent["params"]["for"], sent["params"]["values"]) == (
+        "make_video",
+        {"preset": "gesture"},
+    )
     listed_in_sheet(phone, "Wave")
 
     phone.get_by_label("Motion words").fill("she turns around")
-    second = clip_recipe(2, "Turn", "make_video", {"preset": "gesture", "motion": "she turns around"})
+    second = clip_recipe(
+        2, "Turn", "make_video", {"preset": "gesture", "motion": "she turns around"}
+    )
     sent = save(phone, gateway, "Turn", [second, first], second)
     assert sent["params"]["values"] == {"preset": "gesture", "motion": "she turns around"}
     listed_in_sheet(phone, "Turn", "Wave")
@@ -179,11 +201,16 @@ def test_the_again_sheet_saves_one_recipe_after_another(phone, gateway) -> None:
     phone.get_by_label("Motion preset").select_option("gesture")
     first = clip_recipe(1, "Again wave", "rerun_clip", {"preset": "gesture"})
     sent = save(phone, gateway, "Again wave", [first], first)
-    assert (sent["params"]["for"], sent["params"]["values"]) == ("rerun_clip", {"preset": "gesture"})
+    assert (sent["params"]["for"], sent["params"]["values"]) == (
+        "rerun_clip",
+        {"preset": "gesture"},
+    )
     listed_in_sheet(phone, "Again wave")
 
     phone.get_by_role("button", name="2 s", exact=True).click()
-    second = clip_recipe(2, "Again short", "rerun_clip", {"preset": "gesture", "duration_seconds": 2})
+    second = clip_recipe(
+        2, "Again short", "rerun_clip", {"preset": "gesture", "duration_seconds": 2}
+    )
     sent = save(phone, gateway, "Again short", [second, first], second)
     assert sent["params"]["values"] == {"preset": "gesture", "duration_seconds": 2}
     listed_in_sheet(phone, "Again short", "Again wave")
@@ -238,7 +265,9 @@ def test_more_shows_a_rename_once_the_pc_lists_it(phone, gateway) -> None:
     gateway.acknowledge(
         confirmed["record_id"],
         receipt={
-            "result": {"recipe_save": {"recipe": {"id": head["id"], "revision": 2}, "name": "First step"}},
+            "result": {
+                "recipe_save": {"recipe": {"id": head["id"], "revision": 2}, "name": "First step"}
+            },
             "action_summary": recipe_summary(gateway, "recipe_save", "Update recipe", line),
         },
     )
