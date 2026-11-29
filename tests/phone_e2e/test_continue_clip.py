@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, png, sha, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, png, sha, wait_for
 
 REVISION = "cd" * 32
 
@@ -68,8 +68,10 @@ def test_a_video_is_continued_with_words_after_the_pcs_summary(phone, gateway) -
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
 
-    expect(phone.get_by_role("button", name="Fix face", exact=True)).to_have_count(0)
-    phone.get_by_role("button", name="Continue clip", exact=True).click()
+    expect(phone.get_by_role("button", name="Rework ▸", exact=True)).to_have_count(
+        0
+    )  # no fixes for a clip
+    open_action(phone, "Continue clip")
     phone.get_by_role("textbox", name="Continue clip").fill("she sits down")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
 
@@ -96,5 +98,7 @@ def test_an_image_is_not_offered_continue_clip(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
 
+    expect(phone.get_by_role("button", name="Continue ▸", exact=True)).to_have_count(0)
+    phone.get_by_role("button", name="Rework ▸", exact=True).click()
     expect(phone.get_by_role("button", name="Fix face", exact=True)).to_be_visible()
     expect(phone.get_by_role("button", name="Continue clip", exact=True)).to_have_count(0)

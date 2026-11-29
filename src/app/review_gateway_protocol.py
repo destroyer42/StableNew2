@@ -176,7 +176,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "recipe_delete": frozenset(),
     "learning_experiment": frozenset({"variable", "values", "images_per_value"}),
     "learning_proposal": frozenset(),
-    "assist": frozenset({"ask", "text", "row", "settings"}),
+    "assist": frozenset({"ask", "for", "text", "row", "settings"}),
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
 }

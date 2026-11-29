@@ -149,7 +149,10 @@ def test_video_workflow_tab_exposes_workflow_help_and_queue_tooltip(tk_root) -> 
         assert isinstance(tab.workflow_help_panel, ActionExplainerPanel)
         assert "secondary motion" in tab.workflow_help_panel.summary_label.cget("text").lower()
         assert "does not queue the workflow yet" in tab.use_latest_output_tooltip.text.lower()
-        assert "queue a workflow-driven video job" in tab.queue_workflow_tooltip.text.lower()
+        assert (
+            "queue what the line beside this button describes"
+            in tab.queue_workflow_tooltip.text.lower()
+        )  # VUX-2
     finally:
         tab.destroy()
 

@@ -1,5 +1,6 @@
 // The triage stream: one item at a time, swipes, reason tags (or, with the PC's lists, the chip row) and the three
-// choices.
+// choices. Owner, 2026-11-29: the picture has at least three quarters of the screen under the header; the band under
+// it is two thin lines, the item's actions are in their workflow's sheet (tools.js), and the choices are at the bottom.
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
@@ -12,6 +13,7 @@ import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, key, loadRun, needsReview, setTriage } from "../../core/store.js";
 import { REASONS, isStream, runName } from "../../core/text.js";
 import { chipRow, showChips } from "./chips.js";
+import { toolLine } from "./tools.js";
 import { doubleTaps, openViewer } from "./viewer.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------
@@ -127,9 +129,10 @@ export function renderItem() {
   const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 
-  // With the PC's lists the reasons come after the decision, on the chip row, which keeps its line in the place of these
-  // tags even while it is empty, so the picture never changes size. Without them, these tags come first.
-  const tags = reviewLists() ? el("div", { class: "chipslot" }, [chipRow()]) : el(
+  // The band under the picture keeps its two lines whatever it holds, so the picture never changes size. With the PC's
+  // lists the reasons come after the decision, on the chip row. Without them, these tags come first, on one line, and
+  // the second line opens the item's workflows.
+  const tags = reviewLists() ? null : el(
     "div",
     { class: "tags", role: "group", "aria-label": "Reason tags" },
     TAGS.map(([value, text]) => {
@@ -190,8 +193,7 @@ export function renderItem() {
         el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
       stage,
-      tags,
-      ...slots.render("item.tools", { item }),
+      el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [chipRow()]),
       el("div", { class: "actions" }, [
         previous,
         ...choices,

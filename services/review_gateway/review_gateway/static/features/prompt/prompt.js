@@ -4,6 +4,7 @@
 
 import { api, idempotencyKey } from "../../core/api.js";
 import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, settingsFor } from "../../core/catalog.js";
 import { settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
@@ -91,8 +92,25 @@ function changes(state) {
   return settings;
 }
 
+// The prompts as edited, for the AI's "Suggest" and "What next?" (PHONE-CONTROL P7).
+const editedPrompts = (state) =>
+  Object.fromEntries(Object.keys(NAMES).filter((name) => state.words[name] !== state.base[name]).map((name) => [name, state.words[name]]));
+
+// A suggestion for the prompts fills the boxes this editor draws itself; the settings form fills its own fields.
+let shown = null; // the editor's state on screen
+bus.on("form:apply", ({ target, values = {}, suggestion }) => {
+  if (target !== ACTION || !shown) return;
+  for (const name of Object.keys(NAMES)) {
+    const box = document.querySelector(`#sheet textarea[data-prompt="${name}"]`);
+    if (!Object.hasOwn(values, name) || !box || box.disabled) continue;
+    box.value = values[name];
+    box.dispatchEvent(new Event("input"));
+  }
+  if (typeof suggestion === "string") shown.suggestion = suggestion;
+});
+
 function field(state, name) {
-  const input = el("textarea", { maxlength: String(LIMITS[name]), rows: name === "positive" ? "6" : "3" });
+  const input = el("textarea", { maxlength: String(LIMITS[name]), rows: name === "positive" ? "6" : "3", "data-prompt": name });
   input.value = state.words[name];
   if (name === "negative" && !state.editable) input.disabled = true;
   input.addEventListener("input", () => (state.words[name] = input.value));
@@ -122,8 +140,14 @@ function editor(state) {
   const adjust = settingFields(state.form, state.values, {
     changed: () => adjust && (state.values = adjust.read()),
     resolved: state.resolved,
-    context: { item: state.item, action: ACTION },
+    context: {
+      item: state.item,
+      action: ACTION,
+      for: state.mode === "rework" ? `${ACTION}_rework` : ACTION,
+      prompts: () => editedPrompts(state),
+    },
   });
+  shown = state;
   const error = el("p", { class: "error", role: "alert" });
   const read = () => {
     if (adjust) state.values = adjust.read();
@@ -178,8 +202,12 @@ async function ask(state, settings, waiting, done) {
     if (changed) queueLater(state.item, settings);
     else offline(state.item, { words: state.words });
   };
-  const params = { step: "prepare", ...(Object.keys(settings).length ? { settings } : {}) };
-  if (state.recipe) params.recipe = state.recipe;
+  const params = {
+    step: "prepare",
+    ...(Object.keys(settings).length ? { settings } : {}),
+    ...(state.suggestion ? { assist: { suggestion_id: state.suggestion } } : {}), // filled from an AI suggestion
+    ...(state.recipe ? { recipe: state.recipe } : {}), // PHONE-CONTROL P5: the recipe the form was filled from
+  };
   try {
     const { record_id: recordId } = await sendRequest({
       library_id: state.item.library_id,

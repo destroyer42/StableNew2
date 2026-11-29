@@ -127,7 +127,7 @@ reproducibly.
 
 Started 2026-11-29 by PHONE-CONTROL P5 from the phone side: clip recipes (engine, length, motion preset, motion words,
 prompt, seed policy) are saved beside the Custom generation profiles and fill the phone's clip sheets
-(`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20). Not yet: a Video Workflow recipe picker on the desktop,
+(`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 21). Not yet: a Video Workflow recipe picker on the desktop,
 asset and evidence binding, compatibility constraints. The exit criterion is not met.
 
 ### Phase 6 - PR-VID-MOTION-450: Motion-specific Learning

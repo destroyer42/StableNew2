@@ -339,5 +339,7 @@ def test_leaving_the_task_forgets_the_driver(env):
     assert tab._driver_host.engaged
     assert tab.select_task("animate")
     assert not tab._driver_host.engaged and tab.pose_video_var.get() == ""
-    assert tab.frame_count_frame.winfo_manager()
+    assert (
+        not tab.frame_count_frame.winfo_manager()
+    )  # VUX-2: one Length, in seconds, for every mode
     assert str(tab.queue_workflow_button.cget("state")) == "normal"

@@ -14,6 +14,7 @@ from tests.phone_e2e.harness import (
     RUN,
     SCHEMA_VERSION,
     decisions,
+    open_action,
     pair,
     release_held,
     sha,
@@ -177,7 +178,7 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    phone.get_by_role("button", name="Make video", exact=True).click()
+    open_action(phone, "Make video")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
 
     assert latest(gateway, "prepare")["action_request"] == {
@@ -266,7 +267,7 @@ def test_continue_adds_a_chosen_length(phone, gateway) -> None:
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    phone.get_by_role("button", name="Continue clip", exact=True).click()
+    open_action(phone, "Continue clip")
     phone.get_by_role("textbox", name="Continue clip").fill("she sits down")
     phone.get_by_role("button", name="3 s", exact=True).click()
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
@@ -288,7 +289,7 @@ def test_again_with_changes_shows_the_pcs_confirmation_when_it_asks(phone, gatew
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    phone.get_by_role("button", name="Again with changes").click()
+    open_action(phone, "Again with changes")
     phone.get_by_label("Motion preset").select_option("gesture")
     phone.get_by_label("Seed", exact=True).select_option("same")
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
@@ -337,7 +338,7 @@ def test_again_with_changes_takes_a_preset_or_a_motion_step_not_both(phone, gate
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
 
-    phone.get_by_role("button", name="Again with changes").click()
+    open_action(phone, "Again with changes")
     phone.get_by_label("Motion preset").select_option("gesture")
     phone.get_by_role("button", name="More motion", exact=True).click()
     phone.get_by_role("button", name="Ask the PC", exact=True).click()

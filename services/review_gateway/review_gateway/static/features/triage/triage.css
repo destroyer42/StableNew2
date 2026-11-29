@@ -12,8 +12,12 @@
 .hint.keep { background: var(--keep); }
 .hint.delete { background: var(--delete); }
 .hint.favorite { background: var(--favorite); }
-.tags { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; padding: 0.4rem 0.5rem; }
-.tags button { padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
+/* Without the PC's lists: the six tags on the band's first line (centred while they fit, else scrolling sideways) and
+   the item's workflows on its second. */
+.tags { display: flex; align-items: center; gap: 0.35rem; height: 2rem; padding: 0 0.5rem; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.tags > :first-child { margin-left: auto; }
+.tags > :last-child { margin-right: auto; }
+.tags button { flex: none; padding: 0.2rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; white-space: nowrap; }
 .tags button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 
 /* PHONE-FAST: the full-resolution original; its zoom and pan are the page's own. */
@@ -38,17 +42,18 @@
   opacity: 0.85;
 }
 
-/* REVIEW-LANES: the chip row of the item just decided. One line across the full width that scrolls sideways (owner,
-   2026-11-28: the picture must not get smaller). On the item screen it has its own line where the six tags were, kept
-   while empty so the picture never changes size; a compare holds it over the bottom of its pictures; a review screen
-   that is not an item (a run's grid after its last item) shows it fixed above the tab bar. Chips are in core.css. */
-.chipslot { height: 2.75rem; flex: none; }
+/* REVIEW-LANES: the band under the picture and the chip row of the item just decided. Owner, 2026-11-29: "Two thin rows
+   can be devoted to the new chips", and the picture keeps three quarters of the screen. The band keeps its two lines
+   while empty, so the picture never changes size. The row's first line is the item, where it went, the workflow's ▸
+   and ×; the second is the chips, scrolling sideways. A compare holds the row over the bottom of its pictures; a
+   review screen that is not an item (a run's grid after its last item) shows it fixed above the tab bar. Chips are in
+   core.css. */
+.chipslot { display: flex; flex-direction: column; height: 4rem; flex: none; }
 .chiprow {
   display: flex;
-  align-items: center;
-  gap: 0.4rem;
+  flex-direction: column;
   width: 100%;
-  height: 2.75rem;
+  height: 4rem;
   padding: 0 0.4rem;
   background: var(--bg);
   border-top: 1px solid var(--line);
@@ -57,13 +62,16 @@
 .stage > .chiprow { position: absolute; inset: auto 0 0 0; z-index: 4; background: rgb(16 18 22 / 0.92); }
 body > .chiprow { position: fixed; inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; z-index: 4; }
 body:has(.selectbar) > .chiprow { display: none; }
-.chiprow > img { width: 2rem; height: 2rem; flex: none; object-fit: cover; border-radius: 0.3rem; }
-.chiprow-title { flex: none; max-width: 34%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chiprow-head { display: flex; align-items: center; gap: 0.4rem; height: 1.85rem; flex: none; }
+.chiprow-head > img { width: 1.5rem; height: 1.5rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
+.chiprow-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .chiprow.delete .chiprow-title { color: #ff8a84; }
+.chiprow-open { flex: none; padding: 0.1rem 0.7rem; border-color: var(--accent); font-weight: 600; }
+.chiprow-close { flex: none; padding: 0.1rem 0.7rem; }
 .chipline {
   display: flex;
   flex: 1;
-  min-width: 0;
+  min-height: 0;
   align-items: center;
   gap: 0.35rem;
   overflow-x: auto;
@@ -71,7 +79,15 @@ body:has(.selectbar) > .chiprow { display: none; }
   touch-action: pan-x;
 }
 .chipline .chips { display: contents; }
-.chipline button { flex: none; white-space: nowrap; }
+.chipline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; }
 .chipline .note-line { flex: 1; padding: 0; }
-.chipline .rescue { margin: 0; padding: 0.3rem 0.65rem; font-size: 0.85rem; }
-.chiprow-close { flex: none; padding: 0.1rem 0.7rem; }
+.chipline .rescue { margin: 0; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+.toolline { display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2rem; padding: 0 0.5rem; }
+.toolline button { padding: 0.15rem 0.9rem; font-size: 0.85rem; border-color: var(--accent); }
+
+/* The workflow's sheet: the item's thumbnail, then its actions one under the other. */
+.tool-sheet-head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.5rem; }
+.tool-sheet-head img { width: 2.5rem; height: 2.5rem; object-fit: cover; border-radius: 0.3rem; }
+.tool-sheet-head h2 { margin: 0; }
+.tool-sheet > div { display: flex; flex-direction: column; gap: 0.35rem; margin: 0 0 0.35rem; padding: 0; }
+.tool-sheet > div > button { width: 100%; min-height: 2.75rem; font-size: 1rem; text-align: left; }

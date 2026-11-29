@@ -25,8 +25,9 @@ function takeAction({ why, item, action }) {
   return true;
 }
 
-function again(item) {
-  if (item.kind !== "video" || !canQueue() || !offered()) return null;
+// On the triage it is on a clip's Continue sheet with Continue clip (owner, 2026-11-29).
+function again(item, place) {
+  if (item.kind !== "video" || !canQueue() || !offered() || (place && place !== "continue")) return null;
   return el("div", { class: "clip-again", role: "group", "aria-label": "Clip" }, [
     el("button", {
       type: "button",
@@ -49,7 +50,7 @@ export default {
   start({ bus, slots: hooks }) {
     hooks.contribute("create.cards", card);
     hooks.contribute("action.open", takeAction);
-    hooks.contribute("item.tools", ({ item }) => again(item));
+    hooks.contribute("item.tools", ({ item, place }) => again(item, place));
     hooks.contribute("item.view", claimVariants);
     // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.
     hooks.contribute("home.prepare", () => void sync());

@@ -11,7 +11,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import LOAD, RUN, pair, ready, wait_for
+from tests.phone_e2e.harness import LOAD, RUN, open_action, pair, ready, wait_for
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog
 
 SECTION = "/api/catalog/settings"
@@ -115,7 +115,7 @@ def test_the_offline_sheet_takes_the_settings_section_over_the_choice_catalog(
     phone.get_by_role("button", name="Review all (1)").click()
     ready(phone)
 
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     sheet = phone.locator(".sheet")
     expect(sheet.get_by_text("Queue when the PC is back")).to_be_visible()
     sheet.locator("details.adjust > summary").click()

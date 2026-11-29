@@ -10,7 +10,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, ready, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
 from tests.phone_e2e.test_rework_settings import FIX_FACE, publish_catalog, summary, unanswered
 
@@ -107,7 +107,7 @@ def recipe_summary(gateway, control_name: str, title: str, *lines: str) -> dict[
 
 
 def open_fix_face(phone, gateway) -> None:
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     first = unanswered(gateway, "prepare")
     gateway.acknowledge(
         first["record_id"],
@@ -380,7 +380,7 @@ def test_a_recipe_fills_the_waiting_sheet_while_the_pc_is_away(phone, gateway) -
     )
     gateway.stop()
 
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     phone.locator(".sheet details.adjust summary").click()
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Soft face").click()
