@@ -76,7 +76,7 @@ class Env:
         self.jobs.submit_njrs = spy  # type: ignore[method-assign]
         self.app = SimpleNamespace(
             job_service=self.jobs,
-            _extract_reprocess_baseline_from_image=lambda _path: {"prompt": "a lighthouse"},
+            extract_reprocess_baseline=lambda _path: {"prompt": "a lighthouse"},
         )
         self.ledger = SyncLedger(tmp_path / "state" / "ledger.sqlite3")
         self.actions = _gateway_actions(

@@ -879,12 +879,14 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `replay_input_verification.py`: Verify that the files a persisted NJR froze are still present and unchanged before it is replayed
 - `replay_njr_compiler.py`: Pure history-replay compiler for canonical NJRs
 - `reprocess_builder.py`: ReprocessJobBuilder: Create jobs to reprocess existing images through specific stages
+- `reprocess_config.py`: The settings a reprocess job starts from (CODE-HEALTH slice 4)
 - `resolution_layer.py`: Deterministic prompt and pipeline config resolution helpers
 - `result_contract_v26.py`: Project execution results into canonical artifacts and replay and diagnostics descriptors
 - `retired_execution.py`: One admission check for every retired execution (AnimateDiff, secondary motion)
 - `run_config.py`: Run configuration model with prompt source tracking
 - `run_plan.py`: Derive the ordered stage execution plan from a normalized job record
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
+- `runtime_admission.py`: Whether a WebUI-family stage may start now, and what is done first (CODE-HEALTH slice 5)
 - `sampling_lock.py`: Applies a model family's sampling lock to the parts of one fresh job (owner rule, 2026-11-29)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts

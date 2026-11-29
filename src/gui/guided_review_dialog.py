@@ -332,7 +332,7 @@ class GuidedReviewDialog(tk.Toplevel):
         self._refresh_advice()
         try:
             fallbacks = {
-                stage: self._controller._build_reprocess_config([stage])
+                stage: self._controller.build_reprocess_config([stage])
                 for stage in ("img2img", "adetailer")
             }
         except (AttributeError, ValueError, OSError):
@@ -349,7 +349,7 @@ class GuidedReviewDialog(tk.Toplevel):
 
         def prepare() -> tuple[str, dict[str, CorrectionTarget], bool]:
             backend = configured_image_backend_id()
-            baseline = self._controller._extract_reprocess_baseline_from_image(self._path)
+            baseline = self._controller.extract_reprocess_baseline(self._path)
             targets = {
                 stage: resolve_target(baseline, config, stage)
                 for stage, config in fallbacks.items()

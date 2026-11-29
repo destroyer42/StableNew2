@@ -2,8 +2,8 @@
 
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
-(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slice 2 (section 15) and
-slice 3 (section 16); slices 4-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
+(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slices 2 (section 15),
+3 (section 16), 4 (section 17) and 5 (section 18); slices 6-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -497,6 +497,91 @@ write count), that the owner leaves the view to the `AppController`, and that a 
    panel tries both names, so both stay.
 4. `PipelineController._refresh_app_state_queue` is a second queue projection, used only when no `AppController`
    manages the view (tests).
+
+## 17. Slice 4: the reprocess config is a pure builder (2026-11-29)
+
+Same branch as slice 3. Execution class: Standard. Model: Claude Code, Opus 5.5. Behaviour-preserving. Not verified on
+the live app or a GPU.
+
+`src/pipeline/reprocess_config.py` (new, beside `reprocess_builder.py`) holds `fill_reprocess_stage_config` (the one
+copy of what were two textually identical branches), `build_reprocess_config` (the override / pack / defaults choice,
+with the fallback to the pack when the stage cards cannot be read) and `extract_reprocess_baseline` (the parent-job
+model lookup is injected). It imports no controller or GUI code and builds no NJR: `ReprocessJobBuilder` stays the
+only reprocess compiler. `AppController.build_reprocess_config(stages)` and `extract_reprocess_baseline(path)` replace
+the private `_build_reprocess_config` and `_extract_reprocess_baseline_from_image`; they hand the builders the
+controller's own state (the override setting, `_collect_current_stage_configs`, `_get_selected_pack`, the operator
+log, `parent_job_model`). No shim keeps the private names: the callers moved (the phone preview host, the review batch
+service, Learning's fallback lookup, Guided Review, the mask and outpaint editors, the Klein acceptance driver and the
+test fakes).
+
+| File | Before | After |
+|---|---|---|
+| `src/controller/app_controller.py` (ceiling) | 4,293 | 4,115 |
+| `src/pipeline/reprocess_config.py` | - | 179 |
+
+Section 7 estimated -300 for the controller; the two public methods that stay cost about 25 lines. Ruff BLE001
+(65 -> 63) and mypy (79 -> 76) were lowered for `app_controller.py`.
+
+**Characterization, taken before the move:** `tests/controller/test_reprocess_config_characterization_ch4.py` with
+`tests/data/reprocess_config_ch4.json`: 78 config cases (override on, off, failing and failing part-way; a pack, a
+pack without `config`, no pack; empty, full and falsy settings; every combination of img2img, ADetailer and upscale)
+and 7 baseline cases, each pinning the config (key order included) and the operator-log lines. After the move only
+the two method names it calls changed. `tests/controller/test_code_health_slice4_reprocess.py` checks that no `src`
+file uses the old private names and that the builders import no controller or GUI code.
+
+**Found, not fixed:**
+
+1. With "Override pack configs" off, reprocess always uses the defaults: `_get_selected_pack()` returns a
+   `PromptPackInfo`, which has no `config`, so the "Using config from selected pack" branch cannot run in production
+   and the log says "No pack selected" even when one is.
+2. `LearningController._extract_reprocess_baseline_from_image` is a second copy of the baseline reader.
+3. When reading the stage cards fails part-way, the pack fallback writes over a config that already holds some
+   stage-card values (kept; the characterization test pins it).
+
+## 18. Slice 5: runtime admission is one collaborator (2026-11-29)
+
+Same branch. Execution class: Standard. Model: Claude Code, Opus 5.5. Behaviour-preserving. Not verified on the live
+app or a GPU.
+
+`src/pipeline/runtime_admission.py` (new) holds E7 moved unchanged: the stage pressure model and its mitigation, the
+workload launch policy, the runtime cause model, the health probe with its soft recovery and guarded restart, the
+unsafe-upscale resize downgrade, the model-drift check, `attach_runtime_warning` and `PipelineStageError` (still
+importable from `src.pipeline.executor`). `RuntimeAdmission` keeps no per-run state: the client, the image
+performance trace, the job id, the stages still to run, the executor's WebUI recovery, the process manager and the
+GPU and process snapshots are ports read at call time. The executor binds the last three to its own module names, so
+every existing patch of `src.pipeline.executor.get_global_webui_process_manager` / `collect_*` still applies.
+
+`Pipeline` keeps six one-line seams, which the stage bodies call and about 24 test files (and the
+`healthy_runtime_admission` fixture) patch: `_assess_stage_pressure`, `_mitigate_stage_pressure`,
+`_maybe_apply_workload_launch_policy`, `_maybe_autodowngrade_upscale_for_pressure`, `_ensure_runtime_admissible`,
+`_check_model_drift`. The five copied preambles (txt2img, img2img, ADetailer, upscale img2img mode and single mode)
+are each one `_admit_stage` call: assess, (upscale) downgrade, mitigate, (not img2img) launch policy, admit. img2img
+still skips the launch policy, and upscale single mode with an unreadable input is still admitted without a pressure
+assessment and keeps its direct extras call (section 13).
+
+| File | Before | After |
+|---|---|---|
+| `src/pipeline/executor.py` (ceiling) | 5,584 | 4,862 |
+| `src/pipeline/runtime_admission.py` | - | 806 |
+
+Executor -722 (section 7: -750) and +806 new (estimate +600: the ports and the moved docstrings). Ruff BLE001
+(45 -> 36) and mypy (23 -> 21) were lowered for the executor. The nine moved broad handlers gained a stated `noqa`
+reason and one moved dict an annotation; their behaviour is unchanged. Log records from the moved code carry the
+logger name `src.pipeline.runtime_admission`.
+
+**Characterization, taken before the move:** `tests/pipeline/test_stage_admission_sequence_characterization_ch5.py`
+runs six stage paths on the slice 2 harness with a recording fake on each step and pins the call sequence and
+arguments. It passes unchanged. `tests/pipeline/test_stage_admission_control_v2.py` now reaches the probe and the
+soft recovery on the collaborator (`pipeline._runtime_admission`), where they live; its assertions are unchanged.
+
+**Found, not fixed:**
+
+1. The `sdxl_guarded` restart and the "SDXL-class" pressure reason are still family knowledge inside generic
+   admission (decision 14 / P4-5).
+2. Three load formulas still exist (`RuntimeAdmission.assess_stage_pressure`, `app_config`'s launch-profile
+   recommendation and `outpaint_canvas`), the last kept equal by a parity test.
+3. The model-drift check moved with E7 as section 7 grouped it, though it is not admission; it could later join
+   model sync.
 
 ## Model and effort for the slices
 

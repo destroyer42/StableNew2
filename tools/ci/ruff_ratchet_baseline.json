@@ -399,7 +399,7 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 65,
+        "BLE001": 63,
         "S110": 27,
         "S112": 3
       },
@@ -778,7 +778,7 @@
         "BLE001": 1
       },
       "src/pipeline/executor.py": {
-        "BLE001": 45
+        "BLE001": 36
       },
       "src/pipeline/last_run_store_v2_5.py": {
         "BLE001": 2

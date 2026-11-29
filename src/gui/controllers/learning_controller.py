@@ -3264,7 +3264,7 @@ class LearningController:
             if target_stage:
                 stage_flags = ReviewWorkflowAdapter._TARGET_TO_STAGE_FLAGS(target_stage)
                 if stage_flags:
-                    fallback_builder = getattr(self.app_controller, "_build_reprocess_config", None)
+                    fallback_builder = getattr(self.app_controller, "build_reprocess_config", None)
                     if callable(fallback_builder):
                         fallback_config = fallback_builder(stage_flags)
                     else:

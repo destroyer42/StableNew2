@@ -30,8 +30,8 @@ def _controller(baselines: dict[str, dict]):
     controller._append_log = Mock()
     controller._api_client = Mock()
     controller.cancel_token = None
-    controller._build_reprocess_config = Mock(return_value=dict(FALLBACK))
-    controller._extract_reprocess_baseline_from_image = Mock(
+    controller.build_reprocess_config = Mock(return_value=dict(FALLBACK))
+    controller.extract_reprocess_baseline = Mock(
         side_effect=lambda path: baselines[Path(path).name]
     )
     return controller, service, queue
@@ -141,7 +141,7 @@ def test_review_preview_projects_the_same_readiness_without_changing_settings(tm
     ok = adapter.assess_readiness(ready, backend_id="forge_webui")
     assert ok.ready and "Readiness:" in adapter.format_effective_settings_summary(ready, readiness=ok)
 
-    assert controller._build_reprocess_config.return_value == original
+    assert controller.build_reprocess_config.return_value == original
     assert queue.list_jobs() == []
 
 

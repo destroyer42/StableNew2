@@ -89,8 +89,8 @@ def make_dialog(tk_root, tmp_path, monkeypatch):
 
     def build(model="sdxl", runner=None, controller=None):
         controller = controller or SimpleNamespace(
-            _extract_reprocess_baseline_from_image=lambda _: {"model": model, "job_id": "parent"},
-            _build_reprocess_config=lambda _: {
+            extract_reprocess_baseline=lambda _: {"model": model, "job_id": "parent"},
+            build_reprocess_config=lambda _: {
                 "model": model,
                 "backend_options": {"image": {"backend_id": "forge_webui"}},
                 "img2img": {"steps": 20, "sampler_name": "Euler", "scheduler": "Karras", "seed": 7},
@@ -348,8 +348,8 @@ def test_default_worker_keeps_load_prepare_and_admission_off_tk(make_dialog, tk_
     monkeypatch.setattr(module, "read_source", read)
     monkeypatch.setattr(module, "prepare_outpaint_edit", prepare)
     controller = SimpleNamespace(
-        _extract_reprocess_baseline_from_image=lambda _: {"model": "sdxl"},
-        _build_reprocess_config=lambda _: {
+        extract_reprocess_baseline=lambda _: {"model": "sdxl"},
+        build_reprocess_config=lambda _: {
             "model": "sdxl",
             "backend_options": {"image": {"backend_id": "forge_webui"}},
             "img2img": {"steps": 20, "sampler_name": "Euler", "scheduler": "Karras", "seed": 7},

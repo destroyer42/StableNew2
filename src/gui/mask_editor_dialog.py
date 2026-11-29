@@ -186,7 +186,7 @@ class MaskEditorDialog(tk.Toplevel):
             raise ValueError("The inspected source changed. Inspect it again before editing.")
         with Image.open(io.BytesIO(source.data)) as image:
             pixels = image.convert("RGB")
-        baseline = self._controller._extract_reprocess_baseline_from_image(self.source_path)
+        baseline = self._controller.extract_reprocess_baseline(self.source_path)
         baseline = bind_history_lineage(
             baseline,
             source_path=self.source_path,
@@ -348,7 +348,7 @@ class MaskEditorDialog(tk.Toplevel):
                 self.only_masked.get(),
             )
             settings.validate()
-            fallback = deepcopy(self._controller._build_reprocess_config(["img2img"]))
+            fallback = deepcopy(self._controller.build_reprocess_config(["img2img"]))
         except (ValueError, tk.TclError) as exc:
             self.status.set(str(exc))
             return
