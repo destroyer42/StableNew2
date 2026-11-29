@@ -260,7 +260,9 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
 
     assert stage.main(["seed"], client=local.sync) == stage.EXIT_OK
 
-    assert items == local.store.status()["items"] == len(stage.fixture_items(local.sync.health()))
+    features = local.sync.health()
+    lane_items = len(stage.lane_fixture_items()) if "review_lanes" in features else 0
+    assert items == local.store.status()["items"] == len(stage.fixture_items(features)) + lane_items
     sections = local.store.sections({})
     shown = json.dumps(sections)
     for source in ("pipeline", "testing", "reprocess", "video"):
@@ -281,6 +283,11 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
     recipes = local.store.catalog_section("recipes")
     assert recipes is not None
     assert {entry["kind"] for entry in recipes["body"]["recipes"]} == {"image", "clip"}
+    # REVIEW-LANES LANES-D: the gateway took the lanes against its schema, so the Lanes view has items on staging.
+    assert "review_lanes" in features and "published 9 lane items and the lanes" in out
+    lanes = local.store.catalog_section("lanes")
+    assert lanes is not None
+    assert {lane["id"]: lane["count"] for lane in lanes["body"]["lanes"]}["rework"] == 5
 
 
 def test_pair_prints_a_code_that_pairs_a_phone(local, capsys) -> None:

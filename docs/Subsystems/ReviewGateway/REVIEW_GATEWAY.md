@@ -130,7 +130,7 @@ section 9). Errors are `{"error": "<code>"}`.
 | `POST /sync/v1/items` | `item_manifest` | `{"status":"ready"\|"incomplete"\|"purged","missing":[sha256,...]}` |
 | `HEAD /sync/v1/media/{sha256}` | - | 200 stored, 404 not |
 | `PUT /sync/v1/media/{sha256}` | raw bytes | 201 stored, 200 already stored |
-| `GET /sync/v1/outbox?cursor=&limit=&wait=` | - | `outbox_page` (limit default 200, max 500); `wait` holds the first page (section 25) |
+| `GET /sync/v1/outbox?cursor=&limit=&wait=` | - | `outbox_page` (limit default 200, max 500); `wait` holds the first page (section 26) |
 | `POST /sync/v1/acknowledgements` | `acknowledgement` | `{"status":"recorded"\|"already_acknowledged"}`; 404 `unknown_record` |
 | `POST /sync/v1/pairing-offers` | `pairing_offer` | `{"status":"accepted"}`; 409 `offer_conflict`; 422 `offer_expired` |
 | `POST /sync/v1/device-revocations` | `device_revocation` | `{"status":"revoked"\|"unknown_device"}` |
@@ -185,7 +185,7 @@ Rules:
     sections route (section 13);
     `clip_refusals`, the three Continue clip `detail` codes (section 7); `item_stage_group`, the manifest's
     `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below); `outbox_wait`, the
-    outbox read's `wait` (section 25).
+    outbox read's `wait` (section 26).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -454,7 +454,7 @@ sources; no real Immich has been used.
 the manifest and its icons, and the Trusted Types directive.
 `test_open_timing.py` covers the open-times routes, their caps and refusals; `tests/phone_e2e/test_open_timing.py`
 what the page sends and drops; `tests/tools/test_gate_report.py` the PC report.
-`test_outbox_wait.py` covers the held outbox and answer reads (section 25); `tests/app/test_review_gateway_outbox_reader.py`
+`test_outbox_wait.py` covers the held outbox and answer reads (section 26); `tests/app/test_review_gateway_outbox_reader.py`
 the PC's reader beside a slow publish, its timeouts, reconnects, older-gateway polling, order and exactly-once;
 `tests/phone_e2e/test_answer_latency.py` the phone's held read and its pace against an older gateway.
 `test_static_rules.py` reads the page's files: no markup sinks or inline handlers, every import resolves inside
@@ -1510,7 +1510,61 @@ and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep 
 **Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
 that lists `item_stage_group`.
 
-## 25. Fast answers (PHONE-LATENCY)
+## 25. The Lanes view on the phone (REVIEW-LANES LANES-D)
+
+Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7 and 3.8. The code
+is `static/features/lanes/`, plus a listener for `item:suggest` in `static/features/actions/`.
+
+**When it shows.** Only on a phone with the `queue` grant that holds both the PC's `review_lists` and `lanes` sections.
+Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
+for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
+
+**Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
+started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
+
+**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
+week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
+
+**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
+thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
+suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
+the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
+`features/actions` listens to. **Select**
+turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
+
+- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
+  the settings last used for that fix. Then **one** combined summary ("9 jobs · Fix hands 5, Fix face 4 · runs after
+  queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
+  prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
+  and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
+  model, Aspect ratio) are left to each item's own sheet.
+- **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
+  the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
+
+**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
+2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
+(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
+this screen; they live in their sheets. Undo stays in its strip under the choices.
+
+**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
+with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a
+move never loses why it was rescued. Each is one `decideUndoably` call, so Undo takes back a whole selection.
+
+**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over
+the cached section: the item is shown in its new lane and the counts follow, with "N moves not yet sent" while they are
+in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass).
+Undo forgets a move; a refused one is dropped.
+
+**Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run
+`20260101_150000_stage_lanes`) and a `lanes` section built by the PC's own `lane_documents`: Rework with three waiting
+(Fix hands, Fix face, on the desk), one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1.
+They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
+for an answer there.
+
+## 26. Fast answers (PHONE-LATENCY)
 
 **Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. Measured on
 2026-11-29 (a 10-minute read-only sample of the live PC ledger while the owner queued clips): the PC read the outbox

@@ -93,7 +93,7 @@ def test_pack_config_buttons_say_which_side_is_written() -> None:
 
 
 def test_stable_tab_identities_and_legacy_order_are_unchanged() -> None:
-    # The historic ten keep their indices; N6 appended the Generate workspace after them.
+    # The historic ten keep their indices; N6 appended the Generate workspace after them and VUX-4 the Motion Library.
     assert LEGACY_TAB_ORDER == (
         "prompt",
         "pipeline",
@@ -106,5 +106,6 @@ def test_stable_tab_identities_and_legacy_order_are_unchanged() -> None:
         "video_workflow",
         "storyboard",
         "generate",
+        "motion_library",
     )
     assert sorted(all_tab_ids()) == sorted(LEGACY_TAB_ORDER)

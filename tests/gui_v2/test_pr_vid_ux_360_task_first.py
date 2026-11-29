@@ -148,7 +148,7 @@ def test_default_task_hides_everything_it_does_not_need(env):
     assert tab.visible_card_ids() == ("source", "what_happens", "length_size")
     # VUX-3 (D2): the One image | Several images switch replaces the always-shown strip; the list waits behind it.
     assert tab.source_mode_switch.winfo_manager() and not tab.batch_panel.winfo_manager()
-    assert tab.motion_library_panel.master is tab.follow_clip_tools
+    assert tab.motion_library_panel is None  # VUX-4: the library has its own tab
     for section in (tab.advanced_section, tab.keyframes_section, tab.details_section):
         assert not section.is_expanded()
     # V1-1: the task's own settings are in the open; the engine and raw settings sit under Advanced, and the

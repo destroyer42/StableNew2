@@ -52,6 +52,7 @@ from src.gui.views.motion_conversion_dialog import (
     MotionConversionDialog,
 )
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
+from src.gui.views.video_workflow_align_card_v2 import AlignCard
 from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
 from src.gui.views.video_workflow_batch_panel_v2 import WorkflowBatchPanel
 from src.gui.views.video_workflow_cards_v2 import (
@@ -324,8 +325,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     motion_prep_panel: WorkflowMotionPreparationPanel
     alignment_host: AlignmentHost
     alignment_row: AlignmentRow
-    motion_library_button: ttk.Button
-    motion_library_panel: WorkflowMotionLibraryPanel
+    align_card: AlignCard
+    #: The Motion Library tab's panel (VUX-4), registered by that tab; ``None`` while it does not exist.
+    motion_library_panel: WorkflowMotionLibraryPanel | None = None
     sequence_panel: WorkflowSequencePanel
     _media_pane: VideoWorkflowMediaPane
     show_media_check: ttk.Checkbutton
@@ -2550,14 +2552,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
         self.frame_count_frame.grid_remove()
 
-    def _toggle_motion_library(self) -> None:
-        if self.motion_library_panel.winfo_manager():
-            self.motion_library_panel.grid_remove()
-            self.motion_library_button.configure(text="Show Motion Library")
-        else:
-            self.motion_library_panel.grid()
-            self.motion_library_button.configure(text="Hide Motion Library")
-
     def _on_driver_typed(self, _event: Any = None) -> None:
         self._driver_typed = True
 
@@ -2942,7 +2936,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             ports=self._library_controller().motion_conversion_ports(
                 self._selected_workflow_identity
             ),
-            on_accepted=lambda asset_id: self.motion_library_panel.focus_asset(asset_id),
+            on_accepted=self._focus_library_asset,
         )
 
     def _open_motion_batch(self) -> None:
@@ -3051,10 +3045,36 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
         return (str(meta.get("workflow_id") or ""), str(meta.get("workflow_version") or ""))
 
+    def driving_workflow_identity(self) -> tuple[str, str]:
+        """The engine Follow a driving video would use: the Motion Library tab checks a clip against it (VUX-4).
+
+        In that mode it is the selected engine; otherwise it is the one ``select_task`` would pick for it, which is
+        the engine ``_apply_library_handoff`` then switches to.  ``("", "")`` when no installed engine serves it."""
+
+        if self._task == TASK_FOLLOW_CLIP:
+            return self._selected_workflow_identity()
+        current = self.workflow_var.get().strip()
+        pinned = self._engine_by_task.get(TASK_FOLLOW_CLIP, "")
+        if not pinned and FIELD_ENGINE in self._pins.pinned:
+            pinned = current
+        choice = choose_workflow(TASK_FOLLOW_CLIP, self._offered_records(pinned), pinned)
+        if choice is None:
+            return ("", "")
+        meta = self._workflow_map.get(choice.workflow_id, {})
+        return (
+            str(meta.get("workflow_id") or choice.workflow_id),
+            str(meta.get("workflow_version") or ""),
+        )
+
     def _refresh_motion_library(self) -> None:
         panel = getattr(self, "motion_library_panel", None)
         if panel is not None:
             panel.request_refresh()
+
+    def _focus_library_asset(self, asset_id: str) -> None:
+        panel = self.motion_library_panel
+        if panel is not None:
+            panel.focus_asset(asset_id)
 
     def _add_output_to_library(self, output: RecentVideoOutput, details: Mapping[str, Any]) -> Any:
         """Worker-side: keep a finished clip as a motion reference (explicit operator action)."""
@@ -3327,9 +3347,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def on_content_visibility_mode_changed(self, mode: str | None = None) -> None:
         self._pending_visibility_refresh = False
         self.visibility_banner.configure(text="")
-        library = getattr(self, "motion_library_panel", None)
-        if library is not None:
-            library.on_content_visibility_mode_changed(mode)
         readiness = getattr(self, "motion_readiness_panel", None)
         if readiness is not None:
             readiness.render()  # an application "hidden" mode wins over the Show media checkbox

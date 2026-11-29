@@ -159,7 +159,7 @@ def run_scenario(driver: Driver, *, count: int = 500) -> list[StepRecord]:
     ok = (
         o.tab_id == "pipeline"
         and o.nav_labels == nav
-        and len(o.nav_labels) == len(nav) == 11  # the Advanced navigation (N6 added Generate)
+        and len(o.nav_labels) == len(nav) == 12  # N6: Generate; VUX-4: Library
         and o.queue_rows == count
         and o.history_rows == count
         and o.history_first[:1] == (rev0[0].job_id,)
