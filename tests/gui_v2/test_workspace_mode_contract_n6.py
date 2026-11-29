@@ -13,6 +13,7 @@ TODAY_TABS = (
     "review",
     "photo_optimize",
     "video_workflow",
+    "motion_library",  # VUX-4: the library's own tab, next to Video Workflow
     "storyboard",
     "svd",
     "movie_clips",
@@ -42,6 +43,7 @@ def test_simple_navigation_is_generate_review_video_storyboard_and_learning() ->
         "generate",
         "review",
         "video_workflow",
+        "motion_library",
         "storyboard",
         "learning",
     )
@@ -57,7 +59,8 @@ def test_advanced_shows_every_tab_that_exists_today_in_today_order_plus_generate
     assert nav.all_tab_ids() == advanced
     # Labels and HOLD marking are today's.
     assert nav.get_destination("character_training").display_label == "Character Training (HOLD)"
-    assert nav.get_destination("svd").label == "SVD Img2Vid"
+    # VUX-4: the bar label is short so five Motion destinations fit 1280 px at 150%; the tab title stays "SVD Img2Vid".
+    assert nav.get_destination("svd").label == "SVD"
 
 
 def test_hidden_tabs_are_still_destinations_and_stay_selectable() -> None:
@@ -88,8 +91,10 @@ def test_the_historic_notebook_order_is_unchanged_and_generate_is_appended() -> 
         "video_workflow",
         "storyboard",
         "generate",
+        "motion_library",
     )
     assert nav.legacy_tab_id_for_index(10) == "generate"
+    assert nav.legacy_tab_id_for_index(11) == "motion_library"
 
 
 @pytest.mark.parametrize(

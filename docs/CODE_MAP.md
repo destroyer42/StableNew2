@@ -508,6 +508,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_batch_dialog.py`: Tk dialog for Batch Convert Motion (PR-VID-MOTION-356)
 - `motion_conversion_dialog.py`: Tk dialog for Convert Motion (PR-VID-MOTION-354)
 - `motion_harvest_dialog.py`: Tk workspace for Harvest Motion (PR-VID-MOTION-400)
+- `motion_library_tab_v2.py`: The Motion Library tab (VUX-4, decision D3): a Motion-group tab beside Video Workflow, SVD Img2Vid and Movie…
 - `movie_clips_tab_frame_v2.py`: Movie Clips tab frame for StableNew v2.6
 - `next_test_dialog.py`: Compact "What Should I Test Next?" dialog
 - `photo_optimize_editors.py`: Scoped Photo Optimize editing and review widgets; no store writes or queue authority
@@ -538,6 +539,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_eval_motion_review_window.py`: Tk window for reviewing a controlled-motion eval run (PR-VID-MOTION-410)
 - `video_eval_panel_v2.py`: Video Workflow tab: queue an eval suite and build its contact sheet (PR-VID-EVAL-320)
 - `video_experiment_review_window.py`: Tk window for comparing and rating the clips of one Video Workflow experiment (PR-VID-QUALITY-211)
+- `video_workflow_align_card_v2.py`: The inline "Line up the movement" card of the Video Workflow tab (VUX-5; design 4.6)
 - `video_workflow_alignment_host.py`: Owns the one Align Motion session, workspace window and status row of the Video Workflow tab (PR-VID-MOTION-4…
 - `video_workflow_batch_panel_v2.py`: Tk rendering of the Video Workflow multi-source batch section (PR-VID-BATCH-200)
 - `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
@@ -552,7 +554,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
 - `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
-- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Video Workflow "Motion Library" browser (PR-VID-MOTION-LIB-353)
+- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
 - `video_workflow_motion_prep_panel_v2.py`: Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210)
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
@@ -585,6 +587,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `media_inspector.py`: Shared local media controls, bounded inspection and safely recreated dock/detach renderers
 - `media_viewer_controls.py`: Detached media viewer controls (DETACH-VIEWER): Previous/Next, hover arrows and the host's own rating row
 - `mirrored_text_v2.py`: A word-wrapped, multi-line text field that mirrors a ``StringVar`` (Storyboard Continue prompts)
+- `motion_clip_grid_v2.py`: A scrolling grid of clip tiles for the Motion Library tab (VUX-4)
 - `openpose_picker_panel.py`: PromptPack OpenPose reference picker (PR-IMG-CNET-210)
 - `reference_map_browser.py`: Searchable reference-map list with a bounded thumbnail (PR-GUI-UX-550)
 - `reference_map_dialog.py`: The "Create map from image" dialog: thin Tk over ``ReferenceMapFlow`` (PR-IMG-CNET-230)
@@ -1088,6 +1091,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/video/
 
 - `__init__.py`: Video utilities package for StableNew v2.6
+- `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
 - `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client

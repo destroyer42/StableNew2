@@ -99,9 +99,8 @@ def library_env(tk_root, tmp_path, monkeypatch):
 def _select(env: SimpleNamespace, asset_id: str) -> None:
     panel, root = env.panel, env.root
     panel.request_refresh()
-    assert _pump_until(root, lambda: panel.tree.exists(asset_id))
-    panel.tree.selection_set(asset_id)
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    assert _pump_until(root, lambda: panel.clip_grid.tile(asset_id) is not None)
+    panel.clip_grid.select(asset_id)
     assert _pump_until(root, lambda: str(panel.use_button.cget("state")) == "normal")
 
 
@@ -166,23 +165,23 @@ def test_new_filters_narrow_the_list_without_reading_files(library_env) -> None:
     env = library_env
     panel = env.panel
     panel.request_refresh()
-    assert _pump_until(env.root, lambda: len(panel.tree.get_children()) == 3)
+    assert _pump_until(env.root, lambda: len(panel.clip_grid.ids()) == 3)
 
     panel.harvested_only_var.set(True)
-    assert _pump_until(env.root, lambda: panel.tree.get_children() == (env.ids["cut"],))
+    assert _pump_until(env.root, lambda: panel.clip_grid.ids() == (env.ids["cut"],))
     panel.harvested_only_var.set(False)
-    assert _pump_until(env.root, lambda: len(panel.tree.get_children()) == 3)
+    assert _pump_until(env.root, lambda: len(panel.clip_grid.ids()) == 3)
 
     env.store.annotate(env.ids["wave"], {"motion_achieved": True, "visual_quality": "excellent"})
     panel.request_refresh()
     panel.achieved_only_var.set(True)
-    assert _pump_until(env.root, lambda: panel.tree.get_children() == (env.ids["wave"],))
+    assert _pump_until(env.root, lambda: panel.clip_grid.ids() == (env.ids["wave"],))
     panel.achieved_only_var.set(False)
     panel.filter_vars["visual_quality"].set("Excellent")
-    assert _pump_until(env.root, lambda: panel.tree.get_children() == (env.ids["wave"],))
+    assert _pump_until(env.root, lambda: panel.clip_grid.ids() == (env.ids["wave"],))
     panel.filter_vars["visual_quality"].set("Any")
     panel.filter_vars["cadence"].set("Native")
-    assert _pump_until(env.root, lambda: panel.tree.get_children() == (env.ids["cut"],))
+    assert _pump_until(env.root, lambda: panel.clip_grid.ids() == (env.ids["cut"],))
 
 
 # ------------------------------------------------------------------------------ Recent outputs

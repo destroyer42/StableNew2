@@ -122,7 +122,8 @@ def test_the_driver_cards_hold_the_driver_and_alignment_and_leave_with_the_mode(
     tab = env.tab
     assert tab.select_task("follow_clip")
     assert tab.follow_clip_frame.master is tab._cards.cards["driver_video"]
-    assert tab.alignment_row.master is tab._cards.cards["line_up"]
+    assert tab.align_card.master is tab._cards.cards["line_up"]  # VUX-5: the inline card
+    assert tab.alignment_row.master is tab.align_card
     assert tab.sequence_panel.master is tab._cards.cards["shots"]
     assert tab.select_task("animate")
     assert not tab._cards.cards["driver_video"].winfo_manager()

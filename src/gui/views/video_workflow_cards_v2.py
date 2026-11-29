@@ -23,11 +23,11 @@ from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
 from src.gui.view_contracts.video_sequence_contract import SequenceSession
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
-from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
+from src.gui.views.video_workflow_align_card_v2 import AlignCard
+from src.gui.views.video_workflow_alignment_host import AlignmentHost
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_media_pane_v2 import VideoWorkflowMediaPane
-from src.gui.views.video_workflow_motion_library_panel_v2 import WorkflowMotionLibraryPanel
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
 from src.gui.views.video_workflow_rate_review_v2 import (
     OPEN_OPERATOR_SITE_EVENT,
@@ -186,11 +186,15 @@ def build_driver_tools(tab: Any, parent: tk.Misc, *, row: int) -> None:
     )
     tab.motion_prep_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
     tab.motion_prep_panel.grid_remove()
-    build_motion_library(tab, tools)
+    # VUX-4: the Motion Library moved to its own tab (motion_library_tab_v2.py); the controller its calls use, and
+    # Recent outputs', is still resolved here, when the driver card is built.
+    tab._recent_controller = tab._experiment_controller()
 
 
 def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """PR-VID-MOTION-420: optional explicit spatial alignment of the driving motion (VUX-5 owns this card)."""
+    """The Line up the movement card (VUX-5): the inline alignment canvas over the PR-VID-MOTION-420 session.
+
+    The card's status line is ``tab.alignment_row``; its "More alignment tools..." opens today's window."""
 
     tab.alignment_host = AlignmentHost(
         tab,
@@ -199,36 +203,9 @@ def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
         media_allowed=tab._alignment_media_allowed,
         on_change=tab._invalidate_experiment_preview,
     )
-    tab.alignment_row = AlignmentRow(parent, host=tab.alignment_host)
-    tab.alignment_row.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-
-
-def build_motion_library(tab: Any, parent: tk.Misc) -> None:
-    """PR-VID-MOTION-LIB-353: the inline library; Use as Driving Video fills the driving-video field only (VUX-4)."""
-
-    tab._recent_controller = tab._experiment_controller()
-    tab.motion_library_button = ttk.Button(
-        parent,
-        text="Show Motion Library",
-        style="Dark.TButton",
-        command=tab._toggle_motion_library,
-    )
-    tab.motion_library_button.grid(row=1, column=0, sticky="w", pady=(0, 6))
-    tab.motion_library_panel = WorkflowMotionLibraryPanel(
-        parent,
-        ports=tab._motion_library_ports(),
-        mode_provider=lambda: str(
-            getattr(tab.app_state, "content_visibility_mode", "nsfw") or "nsfw"
-        ),
-        selected_workflow=tab._selected_workflow_identity,
-        on_handoff=tab._apply_library_handoff,
-        on_convert=tab._open_motion_conversion,
-        on_batch_convert=tab._open_motion_batch,
-        on_preview_conditioning=tab._open_conditioning_preview,
-        on_harvest=tab.open_motion_harvest,
-    )
-    tab.motion_library_panel.grid(row=2, column=0, sticky="ew", pady=(0, 6))
-    tab.motion_library_panel.grid_remove()
+    tab.align_card = AlignCard(parent, host=tab.alignment_host)
+    tab.align_card.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.alignment_row = tab.align_card.alignment_row
 
 
 # ---------------------------------------------------------------- Shots
@@ -342,7 +319,6 @@ __all__ = [
     "build_evaluate_view",
     "build_line_up_row",
     "build_media_column",
-    "build_motion_library",
     "build_prompt_card",
     "build_shots_card",
     "build_source_card",
