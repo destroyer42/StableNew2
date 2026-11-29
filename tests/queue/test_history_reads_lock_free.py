@@ -13,7 +13,6 @@ import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import replace
-from pathlib import Path
 
 import pytest
 
@@ -35,7 +34,15 @@ def _job(job_id: str) -> Job:
         prompt=f"prompt {job_id}",
         batch_size=1,
         run_name=job_id,
-        config={"txt2img": {"model": "m.safetensors", "steps": 4, "cfg_scale": 5.0, "width": 64, "height": 64}},
+        config={
+            "txt2img": {
+                "model": "m.safetensors",
+                "steps": 4,
+                "cfg_scale": 5.0,
+                "width": 64,
+                "height": 64,
+            }
+        },
     )
     record = replace(record, job_id=job_id)
     job = Job(job_id=job_id, snapshot={"normalized_job": record.to_dict()})
@@ -43,7 +50,9 @@ def _job(job_id: str) -> Job:
     return job
 
 
-def _clone(repository: JobRepository, source_id: str, prefix: str, count: int, status: str, day: int) -> None:
+def _clone(
+    repository: JobRepository, source_id: str, prefix: str, count: int, status: str, day: int
+) -> None:
     """``count`` copies of ``source_id`` with padded snapshots, written straight to the table (fast to seed)."""
 
     with repository.transaction() as connection:
@@ -76,21 +85,38 @@ def large_repository(tmp_path_factory: pytest.TempPathFactory):
 
 UI_READS: list[tuple[str, Callable[[JobRepository], object]]] = [
     ("history_refresh", lambda r: r.list_recent_jobs(statuses=TERMINAL, limit=20)),
-    ("history_refresh_with_stop", lambda r: r.list_recent_jobs(statuses=TERMINAL, limit=20, stop=threading.Event())),
+    (
+        "history_refresh_with_stop",
+        lambda r: r.list_recent_jobs(statuses=TERMINAL, limit=20, stop=threading.Event()),
+    ),
     ("duration_stats", lambda r: r.list_jobs(limit=50)),
-    ("history_search", lambda r: r.query_history(HistoryQuery(text="prompt", limit=10, max_examined=400))),
+    (
+        "history_search",
+        lambda r: r.query_history(HistoryQuery(text="prompt", limit=10, max_examined=400)),
+    ),
     ("model_evidence", lambda r: r.read_run_evidence_page(window=100)),
     ("batch_candidates", lambda r: r.read_batch_candidate_page(window=100)),
     ("phone_page", lambda r: r.read_phone_job_page("owner")),
     ("job_entries", lambda r: r.get_job_entries(["done-00001", "done-00002"])),
     ("replay_children", lambda r: r.list_replay_child_rows(["done-00001"])),
     ("review_children", lambda r: r.read_review_child_rows(parent_job_ids=["done-00001"])),
-    ("experiment_siblings", lambda r: r.list_experiment_sibling_entries("done-00001", "experiment")),
+    (
+        "experiment_siblings",
+        lambda r: r.list_experiment_sibling_entries("done-00001", "experiment"),
+    ),
+    # Point lookups the Tk thread makes (the Learning tab reconciles one job per variant).
+    ("job_model", lambda r: r.get_job_model("done-00001")),
+    ("job_entry", lambda r: r.get_job("done-00001")),
+    ("experiment_snapshot", lambda r: r.get_experiment_snapshot("0" * 64)),
 ]
 
 
-@pytest.mark.parametrize("read", [read for _name, read in UI_READS], ids=[name for name, _read in UI_READS])
-def test_a_ui_read_finishes_while_a_writer_holds_the_repository_lock(large_repository: JobRepository, read):
+@pytest.mark.parametrize(
+    "read", [read for _name, read in UI_READS], ids=[name for name, _read in UI_READS]
+)
+def test_a_ui_read_finishes_while_a_writer_holds_the_repository_lock(
+    large_repository: JobRepository, read
+):
     """Pre-fix: every one of these waited for the lock, so a write and a UI read stalled each other."""
 
     finished = threading.Event()
@@ -114,7 +140,9 @@ def test_a_ui_read_finishes_while_a_writer_holds_the_repository_lock(large_repos
     assert failures == []
 
 
-def test_the_queue_worker_never_waits_behind_a_running_history_refresh(large_repository: JobRepository):
+def test_the_queue_worker_never_waits_behind_a_running_history_refresh(
+    large_repository: JobRepository,
+):
     """The worker keeps writing while the refresh loops: the refresh never takes the lock, so no write queues for it."""
 
     repository = large_repository
@@ -159,13 +187,19 @@ def test_the_queue_worker_never_waits_behind_a_running_history_refresh(large_rep
 
     assert failures == []
     assert "HistoryProjectionRefresh" not in lock_users
-    assert refreshes[0] == [f"done-{index:05d}" for index in range(TERMINAL_ROWS, TERMINAL_ROWS - 20, -1)]
+    assert refreshes[0] == [
+        f"done-{index:05d}" for index in range(TERMINAL_ROWS, TERMINAL_ROWS - 20, -1)
+    ]
     # A generous bound for a loaded CI disk; the logged waits this fixes were up to 13.9 s.
     assert max(waits) < 3.0, f"slowest queue write {max(waits):.2f}s"
 
 
-@pytest.mark.parametrize("statuses", [TERMINAL, {JobStatus.COMPLETED}, {JobStatus.FAILED}, {JobStatus.CANCELLED}])
-def test_finished_job_lists_pick_their_rows_from_indexes_alone(large_repository: JobRepository, statuses):
+@pytest.mark.parametrize(
+    "statuses", [TERMINAL, {JobStatus.COMPLETED}, {JobStatus.FAILED}, {JobStatus.CANCELLED}]
+)
+def test_finished_job_lists_pick_their_rows_from_indexes_alone(
+    large_repository: JobRepository, statuses
+):
     """``status`` is stored after the NJR snapshot, so testing it on the row reads that snapshot's overflow pages.
 
     Newer non-matching jobs (the queued ones) must be skipped inside the indexes, never by reading their rows.
@@ -189,6 +223,10 @@ def test_finished_job_lists_pick_their_rows_from_indexes_alone(large_repository:
     (sql,) = [text for text in statements if text.lstrip().upper().startswith("SELECT * FROM JOBS")]
     with large_repository.transaction() as connection:
         plan = [str(row["detail"]) for row in connection.execute("EXPLAIN QUERY PLAN " + sql)]
-    scans = [line for line in plan if line.startswith(("SCAN jobs", "SEARCH jobs")) and "(rowid=?)" not in line]
+    scans = [
+        line
+        for line in plan
+        if line.startswith(("SCAN jobs", "SEARCH jobs")) and "(rowid=?)" not in line
+    ]
     assert scans, plan
     assert all("USING COVERING INDEX" in line for line in scans), plan

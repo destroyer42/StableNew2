@@ -99,7 +99,9 @@ def test_recent_terminal_history_walks_the_created_at_index(tmp_path: Path):
     plan = _plan(repository, selects[0])
     assert "SCAN jobs USING COVERING INDEX idx_jobs_created_at" in plan, plan
     # PERF-LOCKS: the status indexes only name the excluded rows, from the index alone.
-    assert "USING INDEX idx_jobs_terminal" not in plan and "USING INDEX idx_jobs_runnable" not in plan, plan
+    assert (
+        "USING INDEX idx_jobs_terminal" not in plan and "USING INDEX idx_jobs_runnable" not in plan
+    ), plan
     repository.close()
 
 

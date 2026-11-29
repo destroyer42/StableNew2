@@ -302,6 +302,8 @@ class JobRepository(JobHistoryStore):
         self.path = Path(path) if str(path) != ":memory:" else None
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Fixed once: no per-read filesystem calls, and ``resolve`` could turn a mapped drive into a UNC path.
+        self._read_uri = "" if self.path is None else f"{self.path.absolute().as_uri()}?mode=ro"
         self._lock = ContentionLock("job_repository")
         self._callbacks: list[Any] = []
         self._deferral = threading.local()
@@ -467,7 +469,7 @@ class JobRepository(JobHistoryStore):
             with self._lock:
                 yield self._connection
             return
-        connection = sqlite3.connect(f"{self.path.resolve().as_uri()}?mode=ro", uri=True, timeout=10.0)
+        connection = sqlite3.connect(self._read_uri, uri=True, timeout=10.0)
         connection.row_factory = sqlite3.Row
         try:
             yield connection
@@ -674,10 +676,11 @@ class JobRepository(JobHistoryStore):
         """The stored canonical JSON of one frozen experiment, or ``None``.
 
         Returned as stored; ``experiment_snapshot_ref.resolve_experiment_snapshot`` verifies the hash on every read.
+        Rows are only ever inserted, so it is read without the shared lock (``_reader``).
         """
 
-        with self._lock:
-            row = self._connection.execute(
+        with self._reader() as connection:
+            row = connection.execute(
                 "SELECT snapshot_json FROM experiment_snapshots WHERE sha256 = ?", (str(sha256),)
             ).fetchone()
         return None if row is None else str(row["snapshot_json"])
@@ -979,11 +982,10 @@ class JobRepository(JobHistoryStore):
         return [self._row_to_job(row) for row in rows]
 
     def get_job_model(self, job_id: str) -> Job | None:
-        with self._lock:
-            row = self._connection.execute(
-                "SELECT * FROM jobs WHERE job_id = ?", (job_id,)
-            ).fetchone()
-        return self._row_to_job(row) if row is not None else None
+        # Point lookups are read by Tk-thread callers too, so they never wait for the shared lock (``_reader``).
+        with self._reader() as connection:
+            row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return self._row_to_job(row, connection) if row is not None else None
 
     def list_job_models(self, statuses: Iterable[JobStatus] | None = None) -> list[Job]:
         values = tuple(status.value for status in statuses or ())
@@ -1051,11 +1053,9 @@ class JobRepository(JobHistoryStore):
         return entries
 
     def get_job(self, job_id: str) -> JobHistoryEntry | None:
-        with self._lock:
-            row = self._connection.execute(
-                "SELECT * FROM jobs WHERE job_id = ?", (job_id,)
-            ).fetchone()
-        return self._row_to_history(row) if row is not None else None
+        with self._reader() as connection:
+            row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return self._row_to_history(row, connection) if row is not None else None
 
     def get_job_entries(self, job_ids: Sequence[str]) -> dict[str, JobHistoryEntry]:
         """Read exact History identities in bounded SQLite batches."""
@@ -1574,7 +1574,7 @@ class JobRepository(JobHistoryStore):
             ),
         )
 
-    def _row_to_job(self, row: sqlite3.Row) -> Job:
+    def _row_to_job(self, row: sqlite3.Row, connection: sqlite3.Connection | None = None) -> Job:
         from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 
         snapshot = _json_loads(row["njr_snapshot"], {}, column="njr_snapshot", row=row)
@@ -1591,7 +1591,7 @@ class JobRepository(JobHistoryStore):
             completed_at=_parse_datetime(row["completed_at"]),
             randomizer_metadata=_json_loads(row["randomizer_metadata"], {}, column="randomizer_metadata", row=row),
             error_message=row["error_message"],
-            result=self._read_result(row),
+            result=self._read_result(row, connection),
             worker_id=row["worker_id"],
             run_mode=str(row["run_mode"]),
             source=str(row["source"]),
