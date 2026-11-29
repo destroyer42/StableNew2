@@ -8,7 +8,8 @@ It talks to staging only: ``--target production`` is refused, and so are staging
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
 placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES), a PC status, and the
-sample queue, video engines and sample pack with its run settings (PHONE-CONTROL). Nothing comes from the PC's library.
+sample queue, video engines, sample pack with its run settings, learning tests and recipes (PHONE-CONTROL). Nothing
+comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
 which does nothing unless that container's gateway is labelled as an environment other than production.
@@ -32,6 +33,7 @@ from typing import Any
 from src.app import review_gateway_protocol as protocol
 from src.app import review_gateway_settings as rework_settings
 from src.app.phone_control import run_pack
+from src.app.phone_control import sections_recipes as recipe_sections
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
@@ -459,6 +461,59 @@ def pack_fixture() -> list[Section]:
     return [settings, packs_section([(pack, len(pages))]), *page_sections(pack, pages)]
 
 
+def recipes_fixture() -> Section:
+    """PHONE-CONTROL P5: sample recipes (pictures for the fixtures' model, one from the desktop, and two clips), so
+    More > Recipes, a rework form's Recipes and the clip lab's Recipes have something to show and fill."""
+
+    def image(
+        n: int, name: str, target: str, values: dict[str, Any], **extra: Any
+    ) -> dict[str, Any]:
+        return {
+            "id": f"custom-stage0000000{n}",
+            "revision": 1,
+            "name": name,
+            "kind": "image",
+            "target": target,
+            "applies": recipe_sections.applies(target),
+            "values": values,
+            "settings_version": 1,
+            "updated_at": f"2026-11-29T10:0{n}:00+00:00",
+            "source": "phone",
+            "model_label": "staging-fixture",
+            **extra,
+        }
+
+    def clip(n: int, name: str, target: str, values: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": f"clip-stage0000000{n}",
+            "revision": 1,
+            "name": name,
+            "kind": "clip",
+            "target": target,
+            "applies": recipe_sections.applies(target),
+            "values": values,
+            "settings_version": 1,
+            "updated_at": f"2026-11-29T09:0{n}:00+00:00",
+            "source": "phone",
+        }
+
+    body = {
+        "recipes": [
+            image(1, "Soft face", "fix_face", {"ad_denoise": 0.45, "ad_cfg": 5.0}),
+            image(2, "Gentle rework", "another_model", {"denoise": 0.3, "cfg": 6.0, "steps": 30}),
+            image(3, "Staging portrait", "txt2img", {"steps": 28, "cfg": 5.5}, source="desktop"),
+            clip(
+                1,
+                "Little wave",
+                "make_video",
+                {"preset": "gesture", "motion": "she waves at the camera"},
+            ),
+            clip(2, "More motion", "rerun_clip", {"more_motion": True, "duration_seconds": 3}),
+        ]
+    }
+    return Section("recipes", body)
+
+
 def seed(client: GatewayClient) -> int:
     """Publish the fixtures. Running it again is harmless: purged items stay purged until a ``reset``."""
 
@@ -509,6 +564,11 @@ def seed(client: GatewayClient) -> int:
         ]
         if all(sent):
             print("published a sample pack and the run's settings")
+    # PHONE-CONTROL P5: staging has no PC to save one, so a few sample recipes.
+    if "catalog_sections" in features and client.send_catalog_section(
+        "recipes", envelope(recipes_fixture(), datetime.now(UTC))
+    ):
+        print("published sample recipes")
     return EXIT_OK
 
 

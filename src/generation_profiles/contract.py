@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -71,6 +72,13 @@ SETTING_KEYS = (
 
 _MAX_TEXT = 400
 
+#: PHONE-CONTROL P5: a phone recipe's values that are not profile settings (denoise, ADetailer passes, clip
+#: settings). Additive to schema 1: a reader that does not know the key ignores it, and a profile without it is
+#: written exactly as before.
+PHONE_VALUES_MAX = 40
+PHONE_TEXT_MAX = 4000
+_PHONE_KEY = re.compile(r"[a-z][a-z0-9_]{0,39}")
+
 
 class ProfileError(ValueError):
     """A profile, revision or stored record is malformed or breaks an invariant."""
@@ -89,6 +97,29 @@ def _text(value: Any, label: str, *, allow_empty: bool = False) -> str:
 
 def _optional_text(value: Any, label: str) -> str | None:
     return None if value is None else _text(value, label, allow_empty=True) or None
+
+
+def validate_phone_values(values: Any) -> dict[str, Any]:
+    """A clean copy of a phone recipe's own values: plain keys and plain scalars only, or raise."""
+
+    if not isinstance(values, Mapping) or len(values) > PHONE_VALUES_MAX:
+        raise ProfileError("phone values must be an object of at most 40 settings")
+    clean: dict[str, Any] = {}
+    for key, value in values.items():
+        if not isinstance(key, str) or not _PHONE_KEY.fullmatch(key):
+            raise ProfileError("a phone value needs a plain key")
+        if isinstance(value, str):
+            if len(value) > PHONE_TEXT_MAX or any(
+                ord(char) < 32 or ord(char) == 127 for char in value
+            ):
+                raise ProfileError(f"{key} must be one line of at most {PHONE_TEXT_MAX} characters")
+        elif isinstance(value, float):
+            if not math.isfinite(value):
+                raise ProfileError(f"{key} must be a finite number")
+        elif not isinstance(value, (bool, int)):
+            raise ProfileError(f"{key} must be text, a number or on/off")
+        clean[key] = value
+    return clean
 
 
 def validate_settings(settings: Mapping[str, Any]) -> dict[str, Any]:
@@ -254,10 +285,16 @@ class GenerationProfile:
     provenance: Mapping[str, Any] = field(default_factory=dict)
     created_at: str = ""
     schema_version: int = SCHEMA_VERSION
+    #: PHONE-CONTROL P5 (Custom only): the recipe's values a profile setting cannot hold.
+    phone_values: Mapping[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if self.schema_version != SCHEMA_VERSION:
             raise ProfileError(f"unsupported profile schema {self.schema_version}")
+        phone = validate_phone_values(self.phone_values)
+        if phone and self.kind != KIND_CUSTOM:
+            raise ProfileError("only a Custom profile carries phone values")
+        object.__setattr__(self, "phone_values", phone)
         if self.kind not in PROFILE_KINDS:
             raise ProfileError(f"unknown profile kind '{self.kind}'")
         if not self.profile_id.strip() or any(sep in self.profile_id for sep in "/\\:"):
@@ -304,7 +341,7 @@ class GenerationProfile:
         return next((note for note in self.evidence if setting in note.fields), None)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        found = {
             "schema_version": self.schema_version,
             "profile_id": self.profile_id,
             "revision": self.revision,
@@ -321,6 +358,11 @@ class GenerationProfile:
             "provenance": copy.deepcopy(dict(self.provenance)),
             "created_at": self.created_at,
         }
+        if (
+            self.phone_values
+        ):  # absent otherwise, so a desktop profile is written byte for byte as before
+            found["phone_values"] = dict(self.phone_values)
+        return found
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> GenerationProfile:
@@ -362,6 +404,7 @@ class GenerationProfile:
             provenance=copy.deepcopy(dict(provenance)),
             created_at=_text(data.get("created_at", ""), "created_at", allow_empty=True),
             schema_version=schema,
+            phone_values=data.get("phone_values") or {},
         )
 
 
@@ -398,6 +441,7 @@ __all__ = [
     "KIND_CUSTOM",
     "KIND_LEARNING",
     "KIND_RESEARCH",
+    "PHONE_VALUES_MAX",
     "SCHEMA_VERSION",
     "SETTING_KEYS",
     "SOURCE_CLASSES",
@@ -412,5 +456,6 @@ __all__ = [
     "ModelIdentity",
     "ProfileError",
     "ProfileRef",
+    "validate_phone_values",
     "validate_settings",
 ]
