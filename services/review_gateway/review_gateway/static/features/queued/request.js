@@ -2,7 +2,7 @@
 
 import { api, idempotencyKey } from "../../core/api.js";
 import { bus } from "../../core/bus.js";
-import { PICKERS, REWORK, WORDS, actionLabel, warningBlock } from "../../core/catalog.js";
+import { PICKERS, REWORK, WORDS, actionLabel, settingsFor, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
@@ -99,10 +99,10 @@ function sheetFor(item, action, extra = {}, note = "") {
   if (input) input.value = extra.text || "";
   const error = el("p", { class: "error", role: "alert" });
   const warnings = el("div", {});
-  // PHONE-REWORK-KNOBS: the catalog lists what a rework may adjust (nothing from an older PC).
-  const adjustable = (known.actions || []).find((entry) => entry.action === action);
-  const adjust = settingFields(adjustable, extra.settings || remembered(action), {
+  // PHONE-REWORK-KNOBS: what a rework may adjust, from the settings section or the catalog (nothing from an older PC).
+  const adjust = settingFields(settingsFor(action, known.actions), extra.settings || remembered(action), {
     reset: () => remember(action, {}),
+    context: { item, action },
   });
   const choices = !picker ? [] : action === "another_model" ? known.models : known.ratios;
   if (!choices.some((entry) => entry.id === choice)) choice = "";

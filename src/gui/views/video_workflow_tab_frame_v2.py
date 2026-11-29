@@ -559,9 +559,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         ttk.Label(header, text="Source Image", style="Dark.TLabel").grid(
             row=0, column=0, sticky="w", padx=(0, 6)
         )
-        ttk.Entry(header, textvariable=self.source_image_var, style="Dark.TEntry").grid(
-            row=0, column=1, sticky="ew", padx=(0, 6)
+        self.source_image_entry = ttk.Entry(
+            header, textvariable=self.source_image_var, style="Dark.TEntry"
         )
+        self.source_image_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
         ttk.Button(
             header, text="Browse...", style="Dark.TButton", command=self._on_browse_source
         ).grid(row=0, column=2, sticky="ew", padx=(0, 6))
@@ -576,6 +577,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.use_latest_output_button,
             "Load the newest compatible image output into this workflow tab. This prepares the source input only; it does not queue the workflow yet.",
         )
+        # VIDEO-TRAPS: while Continue is active the clip's chosen frame is the source; say so beside the entry.
+        self.source_hint_label = ttk.Label(
+            header,
+            text="Continue a clip uses the clip's chosen frame. Browse... or Use Latest Output leaves Continue.",
+            style="Dark.TLabel",
+        )
+        self.source_hint_label.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.source_hint_label.grid_remove()
         # PR-VID-UX-360: the first choice is what to make, not which workflow to run.  Choosing a task picks
         # its engine, fills the settings and shows only the inputs that task needs.
         self.task_selector = WorkflowTaskSelector(header, on_select=self._on_task_selected)
@@ -1113,7 +1122,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         keeps_choice = current.get("governance_state") == "approved" and not current.get(
             "experimental"
         )
-        if self._task in (TASK_FOLLOW_CLIP, TASK_SEQUENCE, TASK_BETWEEN, TASK_CONTINUE):
+        keeps_driven_batch = self._task == TASK_FOLLOW_CLIP and self._batch_session.active
+        if keeps_driven_batch:
+            # VIDEO-TRAPS: several images handed over for a driving video keep the engine and driver.
+            keeps_choice = True
+        elif self._task in (TASK_FOLLOW_CLIP, TASK_SEQUENCE, TASK_BETWEEN, TASK_CONTINUE):
             self.select_task(TASK_ANIMATE)  # one image handed over: the plain image-to-video task
             current = self._workflow_map.get(self.workflow_var.get().strip(), {})
             keeps_choice = current.get("governance_state") == "approved" and not current.get(
@@ -1810,8 +1823,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.sequence_panel.grid_remove()
         if task_id == TASK_CONTINUE:
             self.continue_panel.grid()
+            # What you see is what runs: Queue continues the clip frame, so a typed picture is not accepted here.
+            self.source_image_entry.configure(state="readonly")
+            self.source_hint_label.grid()
         else:
             self.continue_panel.grid_remove()
+            self.source_image_entry.configure(state="normal")
+            self.source_hint_label.grid_remove()
         self.motion_intent_panel.show_mode(
             phrase=task_id in (TASK_ANIMATE, TASK_CONTINUE),
             preset=task_id in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE),
@@ -2364,6 +2382,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 start=float(start) if isinstance(start, int | float) else 0.0,
                 end=float(end) if isinstance(end, int | float) else None,
                 convert=settings.get("fps_conversion") == "workflow_rate",
+                length=binding.length_fields,
             )
             if driver.action == DRIVER_REPREPARE:
                 self.motion_prep_panel.prepare()
@@ -3130,6 +3149,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self.get_video_workflow_state(for_submission=True),
                 self.continue_panel.chosen_index(),
             )
+            return
+        if self._task == TASK_SEQUENCE:
+            # VIDEO-TRAPS: Multi-shot's Queue is the sequence's own (one canonical submission path).
+            self.sequence_panel.queue()
             return
         controller = getattr(self, "app_controller", None)
         handler = getattr(controller, "submit_video_workflow_job", None)

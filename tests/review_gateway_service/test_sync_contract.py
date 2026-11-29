@@ -115,6 +115,13 @@ def sample(kind: str) -> dict:
             "image_backend_ready": False,
             "truncated": False,
         },
+        "catalog_section": {
+            "name": "settings",
+            "revision": DIGEST,
+            "published_at": NOW,
+            "truncated": False,
+            "body": {"sets": []},
+        },
     }
     return {"schema_version": SCHEMA_VERSION, "type": kind, **payloads[kind]}
 
@@ -132,6 +139,7 @@ KINDS = (
     "item_withdrawal",
     "item_sources",
     "choice_catalog",
+    "catalog_section",
 )
 
 

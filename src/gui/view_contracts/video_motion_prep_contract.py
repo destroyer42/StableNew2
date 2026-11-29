@@ -45,6 +45,8 @@ _KEY_LABELS = (
     "end",
     "frame-rate conversion",
     "working frame",
+    "driver length mode",
+    "driver lead-in",
 )
 
 
@@ -64,6 +66,17 @@ class PrepInputs:
     convert: bool = False
     #: The frame (width, height) a large driver is scaled down to cover (V1-3); ``None`` keeps its own size.
     cover: tuple[int, int] | None = None
+    #: VUX-6: what a short driver does (and the lead-in); the default sends nothing.
+    length_mode: str = "fit_driver"
+    driver_lead_in_s: float | None = None
+
+    def length_request(self) -> dict[str, Any]:
+        request: dict[str, Any] = {}
+        if self.length_mode != "fit_driver":
+            request["driver_length_mode"] = self.length_mode
+        if self.driver_lead_in_s is not None:
+            request["driver_lead_in_s"] = self.driver_lead_in_s
+        return request
 
     def key(self) -> tuple[Any, ...]:
         return (
@@ -75,6 +88,8 @@ class PrepInputs:
             self.end_text.strip(),
             bool(self.convert),
             self.cover,
+            self.length_mode,
+            self.driver_lead_in_s,
         )
 
 
@@ -216,6 +231,7 @@ class MotionPreparationSession:
                 "unit": "seconds",
                 "fps_conversion": "workflow_rate" if inputs.convert else "none",
                 **({"cover": list(inputs.cover)} if inputs.cover else {}),
+                **inputs.length_request(),
             },
         )
         self._inflight, self._state, self._message = work, STATE_RUNNING, ""

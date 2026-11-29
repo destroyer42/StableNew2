@@ -62,33 +62,57 @@ export function leaving(runId, fromTriage = true) {
 }
 
 // --- the route table ----------------------------------------------------------------------------------------------
-// A feature's route is {pattern: "#/page/:name/:optional?", render(params, view), accepts?(params), list?: true (the
-// scroll place is kept), refresh?(params, view) (false: leave the scroll alone), back?(params)}. "#/" is home, and
-// whatever matches nothing shows it.
+// A feature's route is {pattern: "#/page/word/:name/:optional?", render(params, view), accepts?(params), list?: true
+// (the scroll place is kept), refresh?(params, view) (false: leave the scroll alone), back?(params), tab?: the tab it
+// belongs to ("review" if not said)}. A word in a pattern must be in the address, so a feature can own a page under
+// another's. The most particular pattern wins; the same pattern registered again replaces the earlier one. "#/" is
+// home, and whatever matches nothing shows it.
 
-const routes = new Map(); // page ("" is home) -> entry
+const routes = new Map(); // pattern -> entry
+// A tab's own screen: "back" from a screen that names no other way returns to the one it was opened from.
+const TAB_ROOTS = new Set(["#/create", "#/queue", "#/rate", "#/more"]);
+let current = ""; // the address on screen
+let previous = ""; // and the one before it
 
 export function register(entry) {
-  const [, page, ...names] = entry.pattern.split("/");
-  routes.set(page, { ...entry, names: names.filter(Boolean) });
+  const [, page, ...parts] = entry.pattern.split("/");
+  routes.set(entry.pattern, { ...entry, page, parts: parts.filter(Boolean) });
+}
+
+function read(entry, values) {
+  const params = {};
+  let score = 0;
+  for (const [position, part] of entry.parts.entries()) {
+    const value = values[position];
+    if (!part.startsWith(":")) {
+      if (value !== part) return null;
+      score += 100;
+      continue;
+    }
+    const optional = part.endsWith("?");
+    if (value) {
+      params[part.slice(1, optional ? -1 : undefined)] = value;
+      score += 1;
+    } else if (!optional) return null;
+  }
+  return entry.accepts && !entry.accepts(params) ? null : { entry, params, score };
 }
 
 function match(hash) {
   const [, page = "", ...values] = hash.split("/");
-  const entry = routes.get(page);
-  if (!entry) return null;
-  const params = {};
-  for (const [position, name] of entry.names.entries()) {
-    const optional = name.endsWith("?");
-    if (values[position]) params[name.slice(1, optional ? -1 : undefined)] = values[position];
-    else if (!optional) return null;
+  let best = null;
+  for (const entry of routes.values()) {
+    const found = entry.page === page ? read(entry, values) : null;
+    if (found && (!best || found.score >= best.score)) best = found;
   }
-  return entry.accepts && !entry.accepts(params) ? null : { entry, params };
+  return best;
 }
+
+export const tabOf = (hash) => match(hash)?.entry.tab || "review";
 
 export const backTarget = () => {
   const found = match(location.hash);
-  return found?.entry.back?.(found.params) || "#/";
+  return found?.entry.back?.(found.params) || (TAB_ROOTS.has(previous) ? previous : "#/");
 };
 
 register({ pattern: "#/rejected", render: () => showRejected() });
@@ -97,15 +121,16 @@ export async function route() {
   const serial = ++renderSerial;
   const [, page] = location.hash.split("/");
   const name = listName(location.hash);
+  if (location.hash !== current) [previous, current] = [current, location.hash];
   savePlace();
   listed = null;
   setTriage(null);
   bus.emit("route:start");
   closeSheet();
   try {
-    const { entry, params } = match(location.hash) || { entry: routes.get(""), params: {} };
+    const { entry, params } = match(location.hash) || match("#/");
     await entry.render(params, viewOf(serial));
-    const isList = !page || routes.get(page)?.list;
+    const isList = !page || entry.list;
     if (isList && serial === renderSerial) restorePlace(name);
   } catch (error) {
     if (serial !== renderSerial) return;

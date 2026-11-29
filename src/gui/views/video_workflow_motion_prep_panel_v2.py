@@ -62,6 +62,8 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         self._last_view: MotionPrepView | None = None
         #: V1-3: the frame a large driver is scaled down to cover, set by the driver panel.
         self.cover: tuple[int, int] | None = None
+        #: VUX-6: the driver length mode a re-run restored, for that clip only (no control here: VUX-7).
+        self._length: tuple[str, Mapping[str, Any]] | None = None
         #: V1-3: told when the operator (not the driver panel) edits the window, prepares or drops it.
         self.on_operator_edit: Callable[[], None] | None = None
         self._automatic_writes = 0
@@ -134,6 +136,9 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
 
     def _inputs(self) -> PrepInputs:
         form = dict(self._read_form())
+        length: Mapping[str, Any] = {}
+        if self._length is not None and self._length[0] == str(form.get("clip_path") or ""):
+            length = self._length[1]
         return PrepInputs(
             available=bool(form.get("available")),
             unavailable_reason=str(form.get("unavailable_reason") or ""),
@@ -146,6 +151,8 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
             end_text=self.end_var.get(),
             convert=bool(self.convert_var.get()),
             cover=self.cover,
+            length_mode=str(length.get("driver_length_mode") or "fit_driver"),
+            driver_lead_in_s=length.get("driver_lead_in_s"),
         )
 
     def _adopt_form(self) -> bool:
@@ -190,6 +197,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
 
         if self._closed:
             return
+        self._length = None  # a driver chosen afresh is fitted to the clip
         with self._automatic():
             if start is not None:
                 self.start_var.set(start)
@@ -214,9 +222,21 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         self._adopt_form()
         return self._session.submission_fields()
 
-    def set_window(self, *, start: float, end: float | None, convert: bool) -> None:
-        """Fill in the window a re-run reproduces (V1-2); the operator can still change it."""
+    def set_window(
+        self,
+        *,
+        start: float,
+        end: float | None,
+        convert: bool,
+        length: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Fill in the window a re-run reproduces (V1-2); the operator can still change it.
 
+        ``length`` holds the driver length fields the job ran with (empty for the default)."""
+
+        self._length = None
+        if length:
+            self._length = (str(dict(self._read_form()).get("clip_path") or ""), dict(length))
         with self._automatic():
             self.start_var.set(f"{start:g}")
             self.end_var.set("" if end is None else f"{end:g}")
@@ -254,6 +274,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
 
     def _on_clear(self) -> None:
         self._operator_edited()
+        self._length = None  # "Use original video" drops the length mode with the prepared clip
         self._session.clear()
         self.render()
         if self._on_change is not None:

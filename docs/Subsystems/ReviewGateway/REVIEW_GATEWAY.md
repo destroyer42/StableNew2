@@ -181,6 +181,8 @@ Rules:
     `item_input`, the manifest's `input` and `input_missing` (section 3.6); `deferred_actions`, the choice catalog
     (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
     the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12);
+    `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
+    sections route (section 13);
     `clip_refusals`, the three Continue clip `detail` codes (section 7).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
@@ -820,9 +822,9 @@ the picture's own embedded metadata says it was made with (the latest txt2img or
 the latest ADetailer stage); otherwise it is what the PC will use, from the `desktop` settings or the backend's
 `default`. The sheet shows "This picture N" for recorded values only. The revision fingerprints them.
 
-**Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue` of those actions only; at most 16
-keys, each value text (at most 1000 characters) or a number. A `confirm` takes none: it reuses its prepare's, from the
-PC's ledger.
+**Intent.** `params.settings`: `{key: value}`, optional, on `prepare` and `queue`; at most 40 keys, each value text (at
+most 4,000 characters), a number or a boolean (PHONE-CONTROL, section 13). Only the reworks have settings today: any
+other action answers `setting_unknown`. A `confirm` takes none: it reuses its prepare's, from the PC's ledger.
 
 **On the PC.** An unknown key refuses `setting_unknown`; a wrong type, a seed that is not `keep`, `random` or an
 integer, or a sampler outside the live list refuses `setting_invalid`. A value outside its bounds is moved to the bound
@@ -832,11 +834,12 @@ Reprocess, ADetailer or outpaint compile, and checks that the job runs with each
 one it always was. A waiting request that names a sampler is left unanswered until the sampler list is loaded.
 
 **File tags in phone words.** Added words, and the tweak, motion and continuation words, may not hold a
-`<lora:…>`, `<lyco:…>`, `<embedding:…>` or `<hypernet:…>` tag containing `/`, `\`, `..`, a drive letter or a control
+`<lora:…>`, `<lyco:…>`, `<embedding:…>` or `<hypernet:…>` tag, a bare `embedding:name` or a `__wildcard__` containing
+`/`, `\`, `..`, a drive letter or a control
 character: `setting_invalid`. Every LoRA and embedding in the PC's inventory is a plain file name (checked
 2026-11-28), so no separator is needed.
 
-**Summary and provenance.** `action_summary.changes` lists up to 24 `{key, label, from, to, note}`, shown as
+**Summary and provenance.** `action_summary.changes` lists up to 40 `{key, label, from, to, note}`, shown as
 "Denoise 0.35 → 0.55" ("Add to prompt: + words" when `from` is empty; `note` `clamped`), and the revision fingerprints
 the values. The job's provenance records `phone_settings`, `phone_settings_version` and `phone_settings_changes`; Replay
 keeps them, each stage manifest repeats them, and More info and the compare view show the change line
@@ -845,9 +848,106 @@ keeps them, each stage manifest repeats them, and More info and the compare view
 **Phone.** A collapsed **Adjust settings** section on the summary sheet and on the offline sheet. Edited fields replace
 **Queue** with **Check the changes**, so nothing is queued that a summary did not show. The phone keeps the values last
 used per action and asks with them next time; **Reset to defaults** clears them. A refused setting offers to ask again
-without them. The controls are `core/controls.js`, used by the `actions` and `queued` features.
+without them. The controls are `core/controls.js` (section 14), used by the `actions` and `queued` features.
 
 **Rollout.** All fields are additive and `schema_version` is unchanged. The gateway lists `rework_settings`; the PC
 sends descriptors, `changes`, `settings_resolved`, catalog `actions` and `info.phone_settings` only to a gateway that
 does. Either order
 works: with an older gateway or an older PC the phone shows no settings.
+
+## 13. Control layer contract (PHONE-CONTROL P0a)
+
+Contract and PC and gateway plumbing only: **no phone screen uses it yet, and every new control is refused**. Built and
+tested hermetically; not deployed. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md).
+
+**Two request kinds.** `action_request` is about one library item, as before. `control_request` is about opaque ids:
+`{control, target, params}` with a closed `control` (`run_pack`, `recipe_save`, `recipe_delete`,
+`learning_experiment`, `learning_proposal`, `assist`, `queue_op`), a closed target (`{pack, digest}`, `{recipe}`,
+`{item}`, `{job}`, `{proposal}` or `{}`) and one params definition per control (`$defs/control_params_<control>`).
+Both use the same outbox, `queue` grant, idempotency key, 1,000-unanswered bound, acknowledgement and read-back.
+
+| Phone route | Use |
+|---|---|
+| `POST /api/controls` | Body `{control, target, params, idempotency_key}`; answers `{record_id, state}`; 404 `unknown_item` for an item target the gateway does not hold. |
+| `GET /api/actions/{record_id}` | Also reads a control: `kind`, `control`, `action` (the control's name), `target`, `params`; `library_id` and `sha256` are null unless the target is an item. Cancel is the same route as for actions. |
+| `GET /api/catalog/{name}` | One catalog section with `received_at`; 404 when none was published. `/api/catalog` (RG-160) is unchanged. |
+
+**Steps.** `prepare`, `confirm` and `queue` mean what they mean for actions (sections 7 and 10), through the same code:
+one admission per prepare, deterministic job ids, `admit_phone_records` into `JobService.submit_njrs`. `assist` takes
+`prepare` only; `queue_op` takes `prepare` and `confirm` (its confirm may repeat `op`, which must match). A confirm
+must name the same control and target as its prepare, else `prepare_required`. A control that queues no job (saving a
+recipe) is applied instead of admitted: `job_count` 0, `queue_position` `none`, `receipt.result.<control>`.
+
+**New action members** on `prepare` and `queue`: `settings`, `settings_version`, `recipe {id, revision}`,
+`variants {key, values[2..4]}` and `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the
+clip package. `recipe` and `assist` are recorded as sent; the recipe and AI packages will resolve them.
+
+**Reserved.** `prompt_edit` (an image) and `rerun_clip` (a video) are accepted by the gateway and answered
+`action_unavailable` / `control_unavailable`, as is every control, until its package lands. Each has its own module in
+`src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its
+section body definition.
+
+**Validation.** `phone_control/validate.py` is the one check of a descriptor set (`descriptors.py`): unknown key
+`setting_unknown`; wrong value or a choice not listed `setting_invalid`; a number outside its bounds moved to the bound
+and noted `clamped`; text made one line and cut at its field's length; an unticked attestation `attest_required`; for a
+phone that drew an older set, removed keys are not applied and a key whose meaning changed is `settings_stale`. The
+rework settings (section 12) use it. Their `settings_version` is still 1, so the older-set cases do not occur for them
+yet.
+
+**Summary and receipt.** `action_summary` serves both kinds (`action` may be a control name). `changes` lists up to
+40, as many as a request can change. A receipt's `settings` names its set by `action` (a control's name for a control).
+An answer whose receipt the gateway refuses is sent again with its outcome and reason alone. `job_count` may reach
+10,000 (a transport bound); above 200 the first line says "This queues N jobs." and nothing refuses. `receipt.job_ids`
+lists at most 64, with `job_ids_truncated`. The revision also covers the control's target and params, and `recipe`,
+`assist` and `variants`.
+
+**Provenance.** Jobs of a control, and of an action that changed a setting or named a recipe, suggestion or variants,
+record `phone_control`: `{surface, kind, name, settings, settings_version, clamped, recipe?, assist?,
+variants? {key, index, of}, deferred}`. Replay keeps it. An untouched action records none, so its job is unchanged.
+The `phone_settings` keys of section 12 stay beside it.
+
+**Catalog sections.** `PUT /sync/v1/catalog-sections/{name}` (`$defs/catalog_section`; names `settings`, `engines`,
+`packs`, `pack/<16 hex>[/<page>]`, `recipes`, `learning`, `queue`), at most 60 KiB, body checked against
+`section_body_<name>`. `revision` is the SHA-256 of the canonical body. The gateway keeps the latest per name (a
+`pc_note` row, so no migration; at most 500) and decides nothing from it. Only `settings` is published (the rework sets
+without values, when they change and every ten minutes); the other bodies are refused until their package defines
+them.
+
+**Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update the PC: a gateway
+without `catalog_sections` gets no section, and one without `control_requests` gets no `result`, `job_ids_truncated`
+or new detail code. An older phone page is unaffected.
+
+## 14. Tabs, the settings form and what the control packages plug into (PHONE-CONTROL P0b)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
+browser, not on a phone. The control routes and catalog sections it reads are P0a's.
+
+**Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
+and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
+soon"; Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
+phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
+opened from a tab's screen returns to that tab.
+
+**Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular pattern wins, and a
+route names its `tab` (default `review`). A feature that registers `#/create`, `#/queue` or `#/more` replaces the
+screen here and then renders that screen's slot itself.
+
+**Slots** added: `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read,
+item, action}`) and `item.result` (`{item}`, under a compare). **Topics** added: `catalog:changed` (name),
+`form:apply` (`{target, values, note}`) and `queue:changed` (declared, not yet sent).
+
+**Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`,
+`seed`, `text` (several lines above 400 characters), `toggle` (with "As the image has it" when the PC gives no value)
+and `attest`. An `attest` tick is never filled in from what was used last, a recipe or a suggestion, and its set opens
+expanded. `group: "advanced"` goes under **More**; `unit` is shown with the label; a kind the phone does not know is
+left out. `form:apply` fills the matching form and marks what it filled. The form returns `read()`, `unticked()` and
+`version`; the phone does not yet send `settings_version`.
+
+**Catalog sections** (`core/catalog.js`): `refreshSection(name)` reads `GET /api/catalog/{name}` at most once a minute,
+keeps the document in `localStorage` (`rg.section.<name>`) and sends `catalog:changed` when its revision changes; 404
+drops it; a 401 from any call drops all of them. `section(name)` reads the copy. The offline sheet takes a rework's
+settings from the `settings` section when it has them, else from the choice catalog.
+
+**Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` is posted to `/api/controls` with
+`{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
+send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).

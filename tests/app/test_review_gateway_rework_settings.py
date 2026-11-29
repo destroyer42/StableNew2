@@ -28,7 +28,6 @@ from src.app.review_gateway_actions import (
     model_choice_id,
 )
 from src.app.review_gateway_protocol import (
-    ADJUSTABLE_ACTIONS,
     ProtocolError,
     acknowledgement,
     parse_record,
@@ -219,7 +218,7 @@ def _snapshot(record) -> bytes:
 
 
 def test_the_adjustable_actions_are_exactly_the_rework_actions():
-    assert set(SETTINGS) == set(ADJUSTABLE_ACTIONS) == set(REWORK_ACTIONS)
+    assert set(SETTINGS) == set(REWORK_ACTIONS)
 
 
 @pytest.mark.parametrize("name", BASELINES)
@@ -613,8 +612,6 @@ def test_the_codec_takes_settings_only_where_they_mean_something():
 @pytest.mark.parametrize(
     "params, action",
     [
-        ({"step": "prepare", "settings": {"denoise": 0.5}}, "more_like_this"),
-        ({"step": "prepare", "settings": {"denoise": 0.5}}, "make_video"),
         (
             {
                 "step": "confirm",
@@ -626,12 +623,11 @@ def test_the_codec_takes_settings_only_where_they_mean_something():
         ),
         ({"step": "prepare", "settings": [1]}, "another_model"),
         ({"step": "prepare", "settings": {"denoise": None}}, "another_model"),
-        ({"step": "prepare", "settings": {"denoise": True}}, "another_model"),
         ({"step": "prepare", "settings": {"denoise": {"a": 1}}}, "another_model"),
         ({"step": "prepare", "settings": {"Bad Key": 1}}, "another_model"),
         ({"step": "prepare", "settings": {"x" * 41: 1}}, "another_model"),
-        ({"step": "prepare", "settings": {f"k{i}": 1 for i in range(17)}}, "another_model"),
-        ({"step": "prepare", "settings": {"prompt_extra": "x" * 1001}}, "another_model"),
+        ({"step": "prepare", "settings": {f"k{i}": 1 for i in range(41)}}, "another_model"),
+        ({"step": "prepare", "settings": {"prompt_extra": "x" * 4001}}, "another_model"),
         ({"step": "prepare", "settings": {"seed": 2**70}}, "another_model"),
     ],
 )

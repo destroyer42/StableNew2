@@ -1,6 +1,10 @@
-// The wording of phone actions and of the PC's answers, shared by the actions, queued and outbox screens.
+// The wording of phone actions and of the PC's answers, shared by the actions, queued and outbox screens, and the
+// catalog sections the PC publishes (PHONE-CONTROL 5.1).
 
+import { api } from "./api.js";
+import { bus } from "./bus.js";
 import { el } from "./dom.js";
+import { readSetting, writeSetting } from "./settings.js";
 import { REASONS } from "./text.js";
 
 // RG-140 phone actions. The PC compiles and decides; the phone shows its summary, warnings and receipts as text.
@@ -50,6 +54,23 @@ const DETAILS = {
   app_busy: "StableNew was busy; try again",
   app_shutting_down: "StableNew is shutting down",
   compile_failed: "the PC could not prepare it",
+  control_unavailable: "StableNew on the PC does not offer this yet",
+  attest_required: "a confirmation tick is required",
+  settings_stale: "the settings changed on the PC; ask again",
+  assist_unavailable: "the AI on the PC is not available",
+};
+
+// PHONE-CONTROL: names a request may carry besides those on an item's action row (the lists above).
+const OTHER_LABELS = {
+  prompt_edit: "Edit prompt",
+  rerun_clip: "Again with changes",
+  run_pack: "Run pack",
+  recipe_save: "Save recipe",
+  recipe_delete: "Delete recipe",
+  learning_experiment: "Test a setting",
+  learning_proposal: "Suggested test",
+  assist: "Ask the AI",
+  queue_op: "Queue change",
 };
 
 // What these details mean for Continue clip, which is about a video and the job that made it.
@@ -62,7 +83,7 @@ const CLIP_DETAILS = {
   operation_unsupported: "This video cannot be continued: it is not from a video workflow that can be, or its job's saved clip is missing on the PC.",
 };
 
-export const actionLabel = (action) => Object.fromEntries([...ACTIONS, ...CLIP_ACTIONS])[action];
+export const actionLabel = (action) => ({ ...Object.fromEntries([...ACTIONS, ...CLIP_ACTIONS]), ...OTHER_LABELS })[action];
 
 export function refusalText(answer) {
   // A PC from before RG-140 slice 2 knows only the first four actions: it refuses the others as invalid.
@@ -73,7 +94,44 @@ export function refusalText(answer) {
   if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
   const reason = REASONS[answer.reason_code] || "no reason given";
   const detail = DETAILS[code];
+  // A control has no image for the reason to be about: its detail says it all.
+  if (answer.control && detail) return `${detail}.`;
   return detail ? `${reason}: ${detail}.` : `${reason}.`;
+}
+
+// --- catalog sections ---------------------------------------------------------------------------------------------
+// Each is the PC's own document, kept on the phone so that a form can be drawn while the PC is away:
+// {name, revision, published_at, received_at, truncated, body}. "catalog:changed" says a name's copy changed.
+
+const SECTION = "rg.section.";
+// The gateway's own names; anything else is not put into an address.
+const SECTION_NAME = /^(settings|engines|packs|recipes|learning|queue|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?)$/;
+const asked = new Map(); // name -> when the gateway was last asked for it
+
+// The copy kept on this phone, or null.
+export const section = (name) => readSetting(SECTION + name, null);
+
+// Reads the section again, at most once in ``maxAgeMs``. No answer, or any refusal but "there is none", keeps the copy.
+export async function refreshSection(name, maxAgeMs = 60000) {
+  if (!SECTION_NAME.test(name) || Date.now() - (asked.get(name) ?? -Infinity) < maxAgeMs) return;
+  asked.set(name, Date.now());
+  let found = null;
+  try {
+    found = await api(`/api/catalog/${name}`);
+  } catch (error) {
+    if (error.status !== 404) return; // 404: an older PC or gateway has none, so the screens are as before
+  }
+  const kept = section(name);
+  if ((kept?.revision ?? null) === (found?.revision ?? null)) return;
+  writeSetting(SECTION + name, found);
+  bus.emit("catalog:changed", name);
+}
+
+// The descriptors for one target: the "settings" section's, else the choice catalog's list (PHONE-CONTROL 5.9).
+export function settingsFor(target, choices) {
+  const sets = section("settings")?.body?.sets;
+  const found = Array.isArray(sets) && sets.find((set) => set.target === target);
+  return found || (choices || []).find((entry) => entry.action === target);
 }
 
 export function warningBlock(warning) {

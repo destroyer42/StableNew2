@@ -3,6 +3,8 @@
 Everything the gateway sends is untrusted. Each payload is checked field by field against the closed lists in
 ``docs/schemas/stablenew.review-gateway-sync.v1.json``: unknown keys, unknown kinds, unknown actions, wrong types and
 anything path-shaped are refused. Items are named only by library id plus SHA-256 (RG-100 invariant 3).
+PHONE-CONTROL adds ``control_request``: an item-less request about opaque ids, each control with a closed set of
+members; what they mean is checked by the control's own handler.
 
 Pure functions and frozen records; no I/O, no logging of payload text.
 """
@@ -11,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import secrets
 import uuid
@@ -35,7 +36,7 @@ CODE_SALT = re.compile(r"[0-9a-f]{32}")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 GIT_SHA = re.compile(r"[0-9a-f]{40}")
 
-RECORD_KINDS = frozenset({"decision", "action_request", "admin_request"})
+RECORD_KINDS = frozenset({"decision", "action_request", "admin_request", "control_request"})
 VERDICTS = frozenset({"keep", "delete"})
 TAGS = frozenset({"face", "hands", "anatomy", "artifact", "prompt_miss", "needs_fix"})
 ACTIONS = frozenset(
@@ -50,6 +51,7 @@ ACTIONS = frozenset(
         "make_video",
         "rerun_clip",
         "continue_clip",
+        "prompt_edit",
     }
 )
 #: ``admin`` (LAUNCH-UPDATE-2, D2) is only ever put in an offer the desktop creates for remote update.
@@ -127,30 +129,73 @@ REASON_CODES = frozenset(
     | UPDATE_REASONS
 )
 
-#: RG-140 slice 1; the other actions stay reserved and are refused as ``invalid_record``.
+#: RG-140 slice 1.
 SLICE_ONE_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both", "more_like_this"})
-#: RG-140 slice 2. ``rerun_clip`` (N8) stays reserved: it will call V1's shared functions.
+#: RG-140 slice 2.
 SLICE_TWO_ACTIONS = frozenset({"another_model", "aspect_ratio", "prompt_tweak", "make_video"})
 #: V1-6: actions on a video item (all the others take an image). Never offline: no ``queue`` step (RG-160).
 CLIP_ACTIONS = frozenset({"continue_clip"})
-PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS
+#: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
+EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip"})
+PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS
 #: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
 CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
 #: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
 TEXT_ACTIONS = frozenset({"prompt_tweak", "make_video", "continue_clip"})
 CHOICE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
-#: PHONE-REWORK-KNOBS: the actions whose prepare or queue may name changed settings (``params.settings``). The codec
-#: checks shape and size only; which keys and values mean something is the PC's settings table's.
-ADJUSTABLE_ACTIONS = frozenset(
-    {"fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio"}
-)
+#: Changed settings (``params.settings``): the codec checks shape and size only; which keys and values mean something
+#: is decided by the PC's descriptor sets.
 SETTING_KEY = re.compile(r"[a-z0-9_]{1,40}")
-MAX_SETTINGS = 16
-MAX_SETTING_TEXT = 1000
+MAX_SETTINGS = 40
+MAX_SETTING_TEXT = 4000
 _SETTING_NUMBER_LIMIT = 10**18  # the schema's bound; far beyond any setting
 _PLAIN_LINE = re.compile(r"[^\x00-\x1f\x7f]+")
 MAX_TEXT = 200
 MAX_CHOICES = 100
+MAX_SETTINGS_VERSION = 1_000_000
+RECIPE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+SUGGESTION_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+
+# -- PHONE-CONTROL (design 5.3) -------------------------------------------------------------------------------------
+#: The members of each control's ``params`` beside the step and its prepare reference. One line a control: the owning
+#: package changes only its own.
+CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
+    "run_pack": frozenset(
+        {"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}
+    ),
+    "recipe_save": frozenset({"name", "for", "values", "settings_version"}),
+    "recipe_delete": frozenset(),
+    "learning_experiment": frozenset({"variable", "values", "images_per_value"}),
+    "learning_proposal": frozenset(),
+    "assist": frozenset({"ask", "text", "row", "settings"}),
+    "queue_op": frozenset({"op"}),
+}
+CONTROLS = frozenset(CONTROL_PARAMS)
+#: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
+CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
+    "run_pack": frozenset({"pack"}),
+    "recipe_save": frozenset({"recipe"}),
+    "recipe_delete": frozenset({"recipe"}),
+    "learning_experiment": frozenset({"item"}),
+    "learning_proposal": frozenset({"proposal"}),
+    "assist": frozenset({"item", "pack"}),
+    "queue_op": frozenset({"job", ""}),
+}
+#: The steps a control takes, where not all of them.
+CONTROL_STEPS: Mapping[str, frozenset[str]] = {
+    "assist": frozenset({"prepare"}),
+    "queue_op": frozenset({"prepare", "confirm"}),
+}
+#: Members a confirm may repeat beside its prepare reference.
+CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {"queue_op": frozenset({"op"})}
+#: The catalog sections (design 5.1), each its own document.
+SECTION_NAME = re.compile(
+    r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+)
+_PACK_ID = re.compile(r"[0-9a-f]{16}")
+_JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_MAX_ITEMS = 200
+_MAX_DEPTH = 3
 #: ``queue`` (RG-160) is the one step of a request made while the PC was away: compiled and admitted on arrival.
 STEPS = frozenset({"prepare", "confirm", "queue"})
 #: An answer that is not final yet: the record is neither recorded nor acknowledged and is asked again later.
@@ -176,6 +221,10 @@ DETAILS = CLIP_REFUSALS | frozenset(
         "prompt_required",
         "setting_unknown",
         "setting_invalid",
+        "attest_required",
+        "settings_stale",
+        "control_unavailable",
+        "assist_unavailable",
         "size_unsupported",
         "video_unavailable",
         "app_busy",
@@ -183,13 +232,17 @@ DETAILS = CLIP_REFUSALS | frozenset(
         "compile_failed",
     }
 )
-QUEUE_POSITIONS = frozenset({"next", "last"})
+#: ``none``: a control that queues nothing (saving a recipe, a queue operation).
+QUEUE_POSITIONS = frozenset({"next", "last", "none"})
 MAX_SUMMARY_LINES = 8
 MAX_SUMMARY_WARNINGS = 8
-MAX_SUMMARY_CHANGES = 24
+#: As many as a request can change (``MAX_SETTINGS``), so the summary shows all that its revision fingerprints.
+MAX_SUMMARY_CHANGES = 40
 #: Why a change is not simply what was asked (PHONE-CONTROL 5.5).
 CHANGE_NOTES = frozenset({"clamped", "policy_owned", "not_applied", "from_recipe", "from_ai"})
-MAX_SUMMARY_JOBS = 64
+#: Technical transport bounds, not quotas: a summary counts what would be queued, a receipt lists the first ids.
+MAX_SUMMARY_JOBS = 10_000
+MAX_RECEIPT_JOBS = 64
 
 MAX_PAGE_RECORDS = 500
 MAX_ENROLLED_DEVICES = 50
@@ -330,8 +383,14 @@ class ActionRequest:
     #: (``TEXT_ACTIONS``). Untrusted: the text is one bounded line of plain text, used only as prompt text.
     choice: str = ""
     text: str = ""
-    #: PHONE-REWORK-KNOBS, on prepare or queue only: ``(key, value)`` the owner changed (``ADJUSTABLE_ACTIONS``).
+    #: PHONE-REWORK-KNOBS, on prepare or queue only: ``(key, value)`` the owner changed.
     settings: tuple[tuple[str, Any], ...] = ()
+    #: PHONE-CONTROL, likewise: the set version the phone drew, the recipe ``(id, revision)`` it applied, the one
+    #: setting to vary with its values, and the AI suggestion the values came from.
+    settings_version: int | None = None
+    recipe: tuple[str, int] | None = None
+    variants: tuple[str, tuple[Any, ...]] | None = None
+    suggestion: str = ""
 
 
 @dataclass(frozen=True)
@@ -341,6 +400,39 @@ class ActionInput:
     choice: str = ""
     text: str = ""
     settings: tuple[tuple[str, Any], ...] = ()
+    settings_version: int | None = None
+    recipe: tuple[str, int] | None = None
+    variants: tuple[str, tuple[Any, ...]] | None = None
+    suggestion: str = ""
+
+    @classmethod
+    def of(cls, request: Any) -> ActionInput:
+        return cls(
+            getattr(request, "choice", ""),
+            getattr(request, "text", "").strip(),
+            request.settings,
+            request.settings_version,
+            request.recipe,
+            getattr(request, "variants", None),
+            request.suggestion,
+        )
+
+
+@dataclass(frozen=True)
+class ControlRequest:
+    """A PHONE-CONTROL request about opaque ids (design 5.3). ``params`` are the control's own members, bounded but
+    not interpreted: its handler checks them."""
+
+    control: str
+    step: str
+    target: Mapping[str, Any]
+    params: Mapping[str, Any]
+    prepared_record: str = ""
+    summary_revision: str = ""
+    settings: tuple[tuple[str, Any], ...] = ()
+    settings_version: int | None = None
+    recipe: tuple[str, int] | None = None
+    suggestion: str = ""
 
 
 @dataclass(frozen=True)
@@ -353,6 +445,19 @@ class OutboxRecord:
     kind: str
     decision: Decision | None
     action_request: ActionRequest | None
+
+
+@dataclass(frozen=True)
+class ControlRecord:
+    """A ``control_request`` outbox record; ``target`` is set only when the control is about a library item."""
+
+    record_id: str
+    idempotency_key: str
+    device_id: str
+    created_at: datetime
+    request: ControlRequest
+    target: ItemRef | None = None
+    kind: str = "control_request"
 
 
 @dataclass(frozen=True)
@@ -401,35 +506,131 @@ def _decision(value: Any) -> Decision:
     return Decision(_choice(body["verdict"], VERDICTS), _bool(body["favorite"]), tags)
 
 
+def _scalar(value: Any, text_limit: int = MAX_SETTING_TEXT) -> Any:
+    """Text, a boolean or a finite number."""
+
+    if (
+        (isinstance(value, str) and len(value) <= text_limit)
+        or type(value) is bool
+        # Compared, never converted: an integer no float can hold is just over the bound, and NaN is under nothing.
+        or (type(value) in (int, float) and abs(value) <= _SETTING_NUMBER_LIMIT)
+    ):
+        return value
+    raise _fail()
+
+
 def _settings(value: Any) -> tuple[tuple[str, Any], ...]:
-    """A flat object of plain values: text, or a finite number. Anything nested, null or boolean is refused."""
+    """A flat object of plain values. Anything nested or null is refused."""
 
     if not isinstance(value, dict) or len(value) > MAX_SETTINGS:
         raise _fail()
-    found = []
-    for key in sorted(value):
-        item = value[key]
-        _text(key, SETTING_KEY)
-        if not (
-            (isinstance(item, str) and len(item) <= MAX_SETTING_TEXT)
-            or (
-                type(item) in (int, float)
-                and math.isfinite(item)
-                and abs(item) <= _SETTING_NUMBER_LIMIT
-            )
-        ):
+    return tuple((_text(key, SETTING_KEY), _scalar(value[key])) for key in sorted(value))
+
+
+def _whole(value: Any, highest: int) -> int:
+    if type(value) is not int or not 1 <= value <= highest:
+        raise _fail()
+    return value
+
+
+def _references(params: Mapping[str, Any]) -> dict[str, Any]:
+    """The members a request of either kind may carry about where its settings came from."""
+
+    found: dict[str, Any] = {}
+    if "settings" in params:
+        found["settings"] = _settings(params["settings"])
+    if "settings_version" in params:
+        found["settings_version"] = _whole(params["settings_version"], MAX_SETTINGS_VERSION)
+    if "recipe" in params:
+        recipe = _object(params["recipe"], {"id", "revision"})
+        found["recipe"] = (
+            _text(recipe["id"], RECIPE_ID),
+            _whole(recipe["revision"], MAX_SETTINGS_VERSION),
+        )
+    if "assist" in params:
+        assist = _object(params["assist"], {"suggestion_id"})
+        found["suggestion"] = _text(assist["suggestion_id"], SUGGESTION_ID)
+    return found
+
+
+def _variants(value: Any) -> tuple[str, tuple[Any, ...]]:
+    body = _object(value, {"key", "values"})
+    values = body["values"]
+    if not isinstance(values, list) or not 2 <= len(values) <= 4:
+        raise _fail()
+    return _text(body["key"], SETTING_KEY), tuple(_scalar(item, 400) for item in values)
+
+
+def _plain(value: Any, depth: int = 0) -> Any:
+    """A bounded JSON value of a control's own member."""
+
+    if value is None:
+        raise _fail()
+    if isinstance(value, dict | list):
+        if depth >= _MAX_DEPTH or len(value) > _MAX_ITEMS:
             raise _fail()
-        found.append((key, item))
-    return tuple(found)
+        if isinstance(value, list):
+            return [_plain(item, depth + 1) for item in value]
+        return {_text(key, SETTING_KEY): _plain(item, depth + 1) for key, item in value.items()}
+    return _scalar(value)
+
+
+def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef | None]:
+    if not isinstance(value, dict):
+        raise _fail()
+    kind = "pack" if "pack" in value else next(iter(value), "")
+    if kind not in CONTROL_TARGETS[control]:
+        raise _fail()
+    if not kind:
+        return {}, None
+    if kind == "pack":
+        body = _object(value, {"pack", "digest"})
+        _text(body["pack"], _PACK_ID)
+        _text(body["digest"], SHA256)
+        return body, None
+    body = _object(value, {kind})
+    if kind == "item":
+        return body, _item_ref(body["item"])
+    named = body[kind]
+    if kind == "job":
+        _text(named, _JOB_ID)
+    elif kind == "proposal" or named is not None or control == "recipe_delete":
+        _text(named, RECIPE_ID)  # a recipe being saved for the first time has no id yet
+    return body, None
+
+
+def _control_request(value: Any) -> tuple[ControlRequest, ItemRef | None]:
+    body = _object(value, {"control", "target", "params"})
+    control = _choice(body["control"], CONTROLS)
+    target, item = _control_target(control, body["target"])
+    raw = body["params"]
+    if not isinstance(raw, dict):
+        raise _fail()
+    step = _choice(raw.get("step"), CONTROL_STEPS.get(control, STEPS))
+    named = {"prepared_record", "summary_revision"}
+    if step == "confirm":
+        params = _object(raw, {"step", *named}, CONTROL_CONFIRM_PARAMS.get(control, frozenset()))
+    else:
+        params = _object(raw, {"step"}, CONTROL_PARAMS[control])
+    references = _references(params)
+    typed = {"step", "settings", "settings_version", "recipe", "assist", *named}
+    own = {key: _plain(item_value) for key, item_value in params.items() if key not in typed}
+    if step == "confirm":
+        references.update(
+            prepared_record=parse_uuid(params["prepared_record"]),
+            summary_revision=_text(params["summary_revision"], SHA256),
+        )
+    return ControlRequest(control, step, target, own, **references), item
 
 
 def _action_request(value: Any) -> ActionRequest:
     body = _object(value, {"action", "params"})
     action = _choice(body["action"], ACTIONS)
+    added = {"settings", "settings_version", "recipe", "variants", "assist"}
     params = _object(
         body["params"],
         {"step"},
-        {"count", "prepared_record", "summary_revision", "choice", "text", "settings"},
+        {"count", "prepared_record", "summary_revision", "choice", "text"} | added,
     )
     step = _choice(params["step"], STEPS)
     asks = step != "confirm"  # a confirm only names its prepare
@@ -449,9 +650,11 @@ def _action_request(value: Any) -> ActionRequest:
         isinstance(text, str) and len(text) <= MAX_TEXT and _PLAIN_LINE.fullmatch(text)
     ):
         raise _fail()
-    settings = params.get("settings")
-    if settings is not None and (action not in ADJUSTABLE_ACTIONS or not asks):
+    if added & params.keys() and not asks:
         raise _fail()
+    references = _references(params)
+    if "variants" in params:
+        references["variants"] = _variants(params["variants"])
     count = params.get("count")
     if count is not None and (
         action != "more_like_this"
@@ -478,7 +681,7 @@ def _action_request(value: Any) -> ActionRequest:
         count,
         choice=_text(choice, CHOICE_ID) if choice is not None else "",
         text=text or "",
-        settings=_settings(settings) if settings is not None else (),
+        **references,
     )
 
 
@@ -508,15 +711,33 @@ def _admin_record(value: Any) -> AdminRecord:
     )
 
 
-def parse_record(value: Any) -> OutboxRecord | AdminRecord:
+def _control_record(value: Any) -> ControlRecord:
+    body = _object(
+        value,
+        {"record_id", "idempotency_key", "device_id", "created_at", "kind", "control_request"},
+    )
+    request, item = _control_request(body["control_request"])
+    return ControlRecord(
+        record_id=parse_uuid(body["record_id"]),
+        idempotency_key=_text(body["idempotency_key"], IDEMPOTENCY_KEY),
+        device_id=_text(body["device_id"], DEVICE_ID),
+        created_at=parse_timestamp(body["created_at"]),
+        request=request,
+        target=item,
+    )
+
+
+def parse_record(value: Any) -> OutboxRecord | AdminRecord | ControlRecord:
     if isinstance(value, dict) and value.get("kind") == "admin_request":
         return _admin_record(value)
+    if isinstance(value, dict) and value.get("kind") == "control_request":
+        return _control_record(value)
     body = _object(
         value,
         {"record_id", "idempotency_key", "device_id", "created_at", "target", "kind"},
         {"decision", "action_request"},
     )
-    kind = _choice(body["kind"], RECORD_KINDS - {"admin_request"})
+    kind = _choice(body["kind"], RECORD_KINDS - {"admin_request", "control_request"})
     other = "action_request" if kind == "decision" else "decision"
     if kind not in body or other in body:
         raise _fail()
@@ -806,6 +1027,8 @@ def acknowledgement(
             "detail",
             "update",
             "settings",  # PHONE-REWORK-KNOBS
+            "job_ids_truncated",  # PHONE-CONTROL
+            "result",
         }
         if not receipt.keys() <= allowed or receipt.get("detail", "") not in DETAILS | {""}:
             raise ProtocolError("invalid_acknowledgement")
@@ -894,9 +1117,9 @@ class ActionSummary:
 
     def payload(self) -> dict[str, Any]:
         if (
-            self.action not in ACTIONS
+            self.action not in ACTIONS | CONTROLS
             or not SHA256.fullmatch(self.revision)
-            or not 1 <= self.job_count <= MAX_SUMMARY_JOBS
+            or not 0 <= self.job_count <= MAX_SUMMARY_JOBS
             or self.queue_position not in QUEUE_POSITIONS
         ):
             raise ProtocolError("invalid_summary")

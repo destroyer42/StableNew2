@@ -183,3 +183,19 @@ def test_another_engine_is_refused_rather_than_ignored(env):
     assert tab.current_task() == "continue_clip"
     tab._on_submit()
     assert env.jobs.njrs == [] and "keeps the clip's engine" in tab.status_var.get()
+
+
+def test_the_source_entry_is_read_only_while_continuing_so_the_picture_shown_is_the_one_that_runs(
+    env,
+):
+    tab = env.tab
+    tab.open_continue(env.job_id)
+    assert str(tab.source_image_entry.cget("state")) == "readonly"
+    assert tab.source_hint_label.winfo_manager() and "Continue" in tab.source_hint_label.cget(
+        "text"
+    )
+
+    tab.set_source_image_path(str(env.frames[0]))  # Browse / Use Latest leave Continue explicitly
+    assert tab.current_task() == "animate"
+    assert str(tab.source_image_entry.cget("state")) == "normal"
+    assert not tab.source_hint_label.winfo_manager()

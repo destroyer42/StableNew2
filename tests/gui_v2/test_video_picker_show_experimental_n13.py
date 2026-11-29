@@ -37,11 +37,11 @@ def test_show_experimental_is_off_and_the_arms_and_prompt_mode_are_not_offered(t
     assert CK_ARM not in offered and HUNYUAN_8 not in offered and PROMPT_MODE not in offered
 
 
-def test_turning_it_on_offers_the_unrated_arms_but_never_prompt_mode(tab) -> None:
+def test_turning_it_on_offers_the_unrated_arms_but_never_a_retired_engine(tab) -> None:
     tab.show_experimental_var.set(True)
     offered = _offered(tab)
-    assert CK_ARM in offered and HUNYUAN_8 in offered
-    assert PROMPT_MODE not in offered
+    assert CK_ARM in offered
+    assert PROMPT_MODE not in offered and HUNYUAN_8 not in offered
     tab.show_experimental_var.set(False)
     assert CK_ARM not in _offered(tab)
 

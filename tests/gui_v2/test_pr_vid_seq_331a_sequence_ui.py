@@ -356,3 +356,19 @@ def _with_sequence_id(submit: Any, sequence_id: str) -> Any:
             del controller.submit_sequence_job
 
     return wrapped
+
+
+# ----------------------------------------------------------------------------- the main Queue (VIDEO-TRAPS)
+
+
+def test_the_main_queue_in_multi_shot_queues_the_sequence_not_one_clip(env) -> None:
+    panel = _ready(env, shots=3)
+    panel._rows[0].prompt_var.set("waves")
+    panel._rows[1].prompt_var.set("turns away")
+    panel._rows[2].prompt_var.set("sits down")
+    assert env.tab.select_task("sequence")
+    env.tab._on_submit()  # the header Queue button's command
+
+    assert len(env.service.submitted) == 1
+    plan = dict(env.service.submitted[0].stage_chain[0].extra)["sequence_metadata"]
+    assert [s["prompt"] for s in plan["segments"]] == ["waves", "turns away", "sits down"]

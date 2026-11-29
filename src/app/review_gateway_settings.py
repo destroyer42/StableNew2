@@ -2,9 +2,8 @@
 
 One table is the whole authority: it names, per rework action, what the phone may change, its technical bounds, and
 where the value goes in the stage config the existing builders compile. The phone renders these descriptors without
-knowing any key, so a new control is a table entry. A request is untrusted input and is checked here: an unknown key or
-a wrong value is refused with a closed code, a value outside its bounds is moved to the bound and marked clamped (warn,
-do not block), and prompt words are only ever prompt text. Nothing here builds or edits a job: it describes the
+knowing any key, so a new control is a table entry. A request is untrusted input, checked by the shared validator
+(``phone_control.validate``) against this table's own bounds. Nothing here builds or edits a job: it describes the
 overrides the compilers are given and reads back what a compiled job will run with.
 
 Pure functions; no I/O.
@@ -13,12 +12,18 @@ Pure functions; no I/O.
 from __future__ import annotations
 
 import math
-import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from src.app.phone_control.descriptors import choice_entry, entry, setting_set
+from src.app.phone_control.validate import (
+    SEED_MAX,
+    TEXT_MAX,
+    SettingError,
+    unsafe_file_tag,
+    validate_settings,
+)
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_CHANGES_KEY,
@@ -29,24 +34,9 @@ from src.pipeline.phone_settings_provenance import (
 #: The version of the descriptor set. It is recorded on every adjusted job, so History and Learning can tell which
 #: bounds and bindings a value was chosen under.
 SETTINGS_VERSION = 1
-SEED_MAX = 4_294_967_295
-PROMPT_EXTRA_MAX = 400
+PROMPT_EXTRA_MAX = TEXT_MAX
 MAX_CHOICE_ITEMS = 100
 MAX_CHOICE_LENGTH = 80
-#: The prompt syntax that names a file on the PC. An unterminated tag counts: its body runs to the end.
-_FILE_TAG = re.compile(
-    r"<\s*(?:lora|lyco|embedding|hypernet(?:work)?)\s*:(?P<body>[^>]*)", re.IGNORECASE
-)
-#: A drive-relative name ("C:name"); a one-letter name before its weight ("a:0.8") is not one.
-_DRIVE = re.compile(r"\s*[A-Za-z]:(?!\s*-?(?:\d+\.?\d*|\.\d+)\s*(?::|$))")
-
-
-class SettingError(ValueError):
-    """A request the table does not allow. ``code`` is one of the schema's closed detail codes."""
-
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
 
 
 @dataclass(frozen=True)
@@ -263,35 +253,36 @@ def descriptors(
     for setting in table:
         if setting.kind == "choice" and not listed:
             continue  # nothing to pick from while the backend lists none
-        entry: dict[str, Any] = {"key": setting.key, "label": setting.label, "kind": setting.kind}
-        for name, value in (
-            ("min", setting.minimum),
-            ("max", setting.maximum),
-            ("step", setting.step),
-        ):
-            if value is not None:
-                entry[name] = value
+        options: dict[str, Any] = {}
         if setting.kind == "choice":
-            # The shape every choice list takes (PHONE-CONTROL 5.2); the id is the sampler's own name.
-            entry["choices"] = [{"id": name, "label": name, "warnings": []} for name in listed]
+            # The id is the sampler's own name.
+            options["choices"] = [choice_entry(name) for name in listed]
         if setting.kind == "text":
-            entry["max_length"] = PROMPT_EXTRA_MAX
-            entry["default"] = ""
-        if setting.kind == "seed":
-            entry["default"] = "keep"
-            if defaults is not None:
-                entry["default_label"] = _shown_seed(defaults.get(setting.key))
-        elif defaults is not None and setting.kind != "text":
+            options.update(max_length=PROMPT_EXTRA_MAX, default="")
+        elif setting.kind == "seed":
+            options["default"] = "keep"
+        elif defaults is not None:
             value = defaults.get(setting.key)
             if setting.kind == "choice":
                 if isinstance(value, str) and value:
-                    entry["default"] = value[:MAX_CHOICE_LENGTH]
+                    options["default"] = value[:MAX_CHOICE_LENGTH]
             elif (
                 isinstance(value, int | float) and not isinstance(value, bool) and _sendable(value)
             ):
-                entry["default"] = round(value, 4) if isinstance(value, float) else value
-        entry["help"] = setting.help
-        entries.append(entry)
+                options["default"] = round(value, 4) if isinstance(value, float) else value
+        built = entry(
+            setting.key,
+            setting.label,
+            setting.kind,
+            minimum=setting.minimum,
+            maximum=setting.maximum,
+            step=setting.step,
+            help=setting.help,
+            **options,
+        )
+        if setting.kind == "seed" and defaults is not None:
+            built["default_label"] = _shown_seed(defaults.get(setting.key))
+        entries.append(built)
     return {
         "action": action,
         "settings_version": SETTINGS_VERSION,
@@ -303,103 +294,26 @@ def descriptors(
 # -- validation -------------------------------------------------------------------------------------------------------
 
 
-def _number(setting: Setting, value: Any) -> tuple[float | int, bool]:
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise SettingError("setting_invalid")
-    if isinstance(value, float) and not math.isfinite(value):
-        raise SettingError("setting_invalid")
-    assert setting.minimum is not None and setting.maximum is not None
-    # Compared before any conversion, so a number too large for a float is simply clamped.
-    bounded = setting.minimum if value < setting.minimum else value
-    bounded = setting.maximum if bounded > setting.maximum else bounded
-    clamped = bounded != value
-    if setting.kind == "integer":
-        if not clamped and isinstance(value, float) and not value.is_integer():
-            raise SettingError("setting_invalid")
-        return int(bounded), clamped
-    return round(float(bounded), 4), clamped
-
-
-def _seed(value: Any) -> tuple[Any, bool]:
-    if value in ("keep", "random"):
-        return value, False
-    if type(value) is not int:
-        raise SettingError("setting_invalid")
-    if value == -1:
-        return "random", False
-    bounded = min(max(value, 0), SEED_MAX)
-    return bounded, bounded != value
-
-
-def unsafe_file_tag(text: str) -> bool:
-    """Whether phone words hold a LoRA, embedding or hypernetwork tag that could name anything but one inventory item.
-
-    Every LoRA and embedding in the PC's inventory is a plain file name (no subfolder), so a separator, ``..``, a drive
-    letter or a control character inside such a tag has no honest use. The words themselves are unrestricted.
-    """
-
-    for found in _FILE_TAG.finditer(text):
-        body = found.group("body")
-        if (
-            "/" in body
-            or "\\" in body
-            or ".." in body
-            or _DRIVE.match(body)
-            or any(unicodedata.category(char) == "Cc" for char in body)
-        ):
-            return True
-    return False
-
-
-def _words(value: Any) -> tuple[str, bool]:
-    if not isinstance(value, str) or unsafe_file_tag(value):
-        raise SettingError("setting_invalid")
-    plain = "".join(
-        " " if unicodedata.category(char) in ("Cc", "Zl", "Zp", "Cs") else char for char in value
-    )
-    words = " ".join(plain.split())
-    if unsafe_file_tag(words):  # the cleaned words too: they are what reaches the prompt
-        raise SettingError("setting_invalid")
-    return words[:PROMPT_EXTRA_MAX].rstrip(), len(words) > PROMPT_EXTRA_MAX
-
-
 def clean(
     action: str, requested: Mapping[str, Any], *, samplers: Sequence[str] = ()
 ) -> tuple[dict[str, Any], frozenset[str]]:
     """``(values, keys moved to a bound)`` of one request. A value that asks for today's behaviour is left out."""
 
-    table = {setting.key: setting for setting in SETTINGS.get(action, ())}
-    if not requested.keys() <= table.keys():
-        raise SettingError("setting_unknown")
-    values: dict[str, Any] = {}
-    clamped: set[str] = set()
-    for (
-        key,
-        setting,
-    ) in table.items():  # the table's order, so the same request always reads the same
-        if key not in requested:
-            continue
-        raw = requested[key]
-        value: Any
-        moved = False
-        if setting.kind in ("number", "integer"):
-            value, moved = _number(setting, raw)
-        elif setting.kind == "seed":
-            value, moved = _seed(raw)
-            if value == "keep":
-                continue
-        elif setting.kind == "text":
-            value, moved = _words(raw)
-            if not value:
-                continue
-        else:
-            if not isinstance(raw, str) or raw not in listed_samplers(samplers):
-                raise SettingError("setting_invalid")
-            value = raw
-        values[key] = value
-        if moved:
-            clamped.add(key)
-    return values, frozenset(clamped)
+    listed = list(listed_samplers(samplers))
+    entries = [
+        entry(
+            setting.key,
+            setting.label,
+            setting.kind,
+            minimum=setting.minimum,
+            maximum=setting.maximum,
+            choices=listed if setting.kind == "choice" else None,
+            max_length=PROMPT_EXTRA_MAX if setting.kind == "text" else None,
+        )
+        for setting in SETTINGS.get(action, ())
+    ]
+    outcome = validate_settings(setting_set(action, entries, version=SETTINGS_VERSION), requested)
+    return outcome.values, outcome.clamped
 
 
 # -- what a compiled job runs with -------------------------------------------------------------------------------------

@@ -103,6 +103,22 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `site_rating_sync.py`: Idempotent edits carried by the existing Site rating transports
 - `site_video_playback.py`: Bounded video snapshots for range playback over the existing Site relay
 
+## src/app/phone_control/
+
+- `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
+- `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST), reserved: the ``assist`` control
+- `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS), reserved: the ``rerun_clip`` action, and settings and variants on ``make_video`…
+- `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
+- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
+- `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
+- `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT), reserved: the ``prompt_edit`` action, and settings on ``prompt_tweak`` and ``m…
+- `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE), reserved: the ``queue_op`` control
+- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
+- `registry.py`: Which module handles each control and extended action (design 5.3)
+- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
+- `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
+- `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
+
 ## src/assets/
 
 - `__init__.py`: StableNew-owned local asset identity and discovery
@@ -1068,6 +1084,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)
+- `make_modes.py`: The shared table of Make modes: what the desktop Video Workflow and the phone show for each (VIDEO-UX, VUX-1)
 - `managed_comfy_runtime.py`: Read-only production view of the StableNew-managed ComfyUI runtime contract
 - `motion_alignment.py`: Typed spatial alignment of a driving clip to a source image (PR-VID-MOTION-420)
 - `motion_alignment_compatibility.py`: Source / driving-motion compatibility advisories (PR-VID-MOTION-420)

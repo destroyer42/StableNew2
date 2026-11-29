@@ -1,0 +1,241 @@
+"""PHONE-CONTROL at the gateway: it checks shapes and scopes, holds control requests and decides nothing."""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from tests.review_gateway_service.test_actions import REVISION, RUN, prepare, summary
+
+PACK = {"pack": "0123456789abcdef", "digest": "c" * 64}
+RUN_PACK = {"step": "prepare", "rows": [1, 2], "settings": {"steps": 30}}
+
+
+@pytest.fixture
+def queue_rig(rig):
+    rig.item = rig.publish()
+    rig.device = rig.pair(scopes=("review", "queue"))
+    return rig
+
+
+def control(rig, name="run_pack", target=None, params=None, *, key=None, phone=None):
+    return (phone or rig.phone).post(
+        "/api/controls",
+        json={
+            "control": name,
+            "target": PACK if target is None else target,
+            "params": RUN_PACK if params is None else params,
+            "idempotency_key": key or uuid.uuid4().hex,
+        },
+    )
+
+
+def read(rig, record_id):
+    return rig.phone.get(f"/api/actions/{record_id}").json()
+
+
+def test_health_lists_the_features(rig) -> None:
+    features = rig.sync.get("/sync/v1/health").json()["features"]
+
+    assert {"control_requests", "catalog_sections"} <= set(features)
+
+
+def test_a_control_becomes_an_outbox_record_and_is_read_back(queue_rig) -> None:
+    response = control(queue_rig)
+
+    assert response.status_code == 200, response.text
+    record_id = response.json()["record_id"]
+    assert response.json()["state"] == "pending"
+    [record] = queue_rig.outbox()["records"]
+    assert record["kind"] == "control_request" and "target" not in record
+    assert record["control_request"] == {
+        "control": "run_pack",
+        "target": PACK,
+        "params": RUN_PACK,
+    }
+    found = read(queue_rig, record_id)
+    assert (found["kind"], found["control"], found["action"], found["step"]) == (
+        "control_request",
+        "run_pack",
+        "run_pack",
+        "prepare",
+    )
+    assert found["target"] == PACK and found["params"] == RUN_PACK
+    assert found["library_id"] is None and found["settings"] == {"steps": 30}
+
+
+def test_the_pcs_answer_reaches_the_phone(queue_rig) -> None:
+    record_id = control(queue_rig).json()["record_id"]
+    queue_rig.outbox()
+    receipt = {
+        "action_summary": summary(
+            "run_pack", job_count=2000, queue_position="last", title="Run a pack"
+        ),
+        "settings": {"action": "run_pack", "settings_version": 2, "settings": []},
+    }
+
+    acknowledged = queue_rig.acknowledge(record_id, receipt=receipt)
+
+    assert acknowledged.status_code == 200, acknowledged.text
+    assert read(queue_rig, record_id)["receipt"] == receipt
+
+
+def test_the_same_key_is_one_request_and_another_body_conflicts(queue_rig) -> None:
+    first = control(queue_rig, key="k" * 20).json()["record_id"]
+
+    assert control(queue_rig, key="k" * 20).json()["record_id"] == first
+    other = control(queue_rig, params={"step": "prepare", "rows": [3]}, key="k" * 20)
+    assert other.status_code == 409
+    assert prepare(queue_rig, queue_rig.item, key="k" * 20).status_code == 409
+    assert len(queue_rig.outbox()["records"]) == 1
+
+
+def test_a_review_only_phone_cannot_request_a_control(rig) -> None:
+    rig.publish()
+    rig.pair()
+
+    response = control(rig)
+
+    assert response.status_code == 403 and response.json() == {"error": "not_granted"}
+
+
+@pytest.mark.parametrize(
+    "name, target, params",
+    [
+        ("format_disk", PACK, RUN_PACK),
+        ("run_pack", {"path": "C:\\x"}, RUN_PACK),
+        ("run_pack", {"pack": "../x", "digest": "c" * 64}, RUN_PACK),
+        ("run_pack", PACK, {"step": "prepare", "rows": [1], "path": "x"}),
+        ("assist", {"item": {"library_id": "a" * 32, "sha256": "b" * 64}}, {"step": "queue"}),
+        ("queue_op", {}, {"step": "queue", "op": "pause"}),
+        ("queue_op", {}, {"step": "prepare", "op": "reorder"}),
+    ],
+)
+def test_a_malformed_control_never_reaches_the_pc(queue_rig, name, target, params) -> None:
+    response = control(queue_rig, name, target, params)
+
+    assert response.status_code == 422, response.text
+    assert queue_rig.outbox()["records"] == []
+
+
+def test_an_extra_member_or_the_other_route_is_refused(queue_rig) -> None:
+    body = {"control": "run_pack", "target": PACK, "params": RUN_PACK, "idempotency_key": "k" * 20}
+
+    assert queue_rig.phone.post("/api/controls", json={**body, "path": "x"}).status_code == 422
+    assert queue_rig.phone.post("/api/actions", json=body).status_code == 422
+    assert queue_rig.phone.post("/api/decisions", json=body).status_code == 422
+
+
+def test_an_item_target_must_be_a_published_item(queue_rig) -> None:
+    values = {"step": "prepare", "variable": "cfg_scale", "values": [5, 7], "images_per_value": 1}
+    unknown = {"library_id": "lib-unknown1", "sha256": "b" * 64}
+
+    assert control(queue_rig, "learning_experiment", {"item": unknown}, values).status_code == 404
+    response = control(queue_rig, "learning_experiment", {"item": queue_rig.item}, values)
+    assert response.status_code == 200, response.text
+    found = read(queue_rig, response.json()["record_id"])
+    assert (found["library_id"], found["sha256"]) == (
+        queue_rig.item["library_id"],
+        queue_rig.item["sha256"],
+    )
+    [item] = queue_rig.phone.get(f"/api/runs/{RUN}").json()["items"]
+    assert item["state"] == "undecided"  # a control never decides an item
+
+
+def test_a_deferred_control_waits_is_listed_and_can_be_cancelled(queue_rig) -> None:
+    queued = {"step": "queue", "rows": [1]}
+    record_id = control(queue_rig, params=queued).json()["record_id"]
+
+    [row] = queue_rig.phone.get("/api/requests").json()["requests"]
+    assert (row["record_id"], row["control"], row["library_id"]) == (record_id, "run_pack", None)
+    assert queue_rig.phone.get("/api/status").json()["waiting"] == 1
+
+    cancelled = queue_rig.phone.post(f"/api/actions/{record_id}/cancel", json={})
+    assert cancelled.json()["state"] == "cancelled"
+    assert queue_rig.outbox()["records"] == []
+
+
+def test_deleting_an_item_cancels_what_waits_for_it(queue_rig) -> None:
+    queued = {"step": "queue", "variable": "steps", "values": [10, 20], "images_per_value": 1}
+    record_id = control(queue_rig, "learning_experiment", {"item": queue_rig.item}, queued).json()[
+        "record_id"
+    ]
+    [item] = queue_rig.phone.get(f"/api/runs/{RUN}").json()["items"]
+    assert item["waiting"] == ["learning_experiment"]
+
+    assert queue_rig.decide(queue_rig.item, "delete").is_success
+
+    assert read(queue_rig, record_id)["state"] == "cancelled"
+
+
+def test_a_confirm_the_pc_already_has_is_not_cancelled(queue_rig) -> None:
+    params = {"step": "confirm", "prepared_record": str(uuid.uuid4()), "summary_revision": REVISION}
+    record_id = control(queue_rig, params=params).json()["record_id"]
+    queue_rig.outbox()
+
+    cancelled = queue_rig.phone.post(f"/api/actions/{record_id}/cancel", json={})
+
+    assert cancelled.json()["state"] == "delivered"
+
+
+def test_a_control_with_no_item_survives_retention_and_the_pc_pages(queue_rig) -> None:
+    record_id = control(queue_rig, "queue_op", {}, {"step": "prepare", "op": "pause"}).json()[
+        "record_id"
+    ]
+    queue_rig.outbox()
+    assert queue_rig.acknowledge(record_id).status_code == 200
+    queue_rig.clock.advance(days=30)
+
+    queue_rig.gateway.store.retention()
+
+    assert queue_rig.outbox()["records"] == []
+    assert read(queue_rig, record_id)["state"] == "applied"
+
+
+def test_waiting_controls_count_toward_the_one_technical_bound(queue_rig, monkeypatch) -> None:
+    from review_gateway import store
+
+    monkeypatch.setattr(store, "MAX_PENDING_ACTIONS", 2)
+    assert prepare(queue_rig, queue_rig.item).status_code == 200
+    assert control(queue_rig).status_code == 200
+
+    response = control(queue_rig, params={"step": "prepare", "rows": [9]})
+
+    assert response.status_code == 429 and response.json() == {"error": "too_many_pending"}
+
+
+def test_the_new_item_actions_go_to_the_kind_of_item_they_work_on(queue_rig) -> None:
+    video = queue_rig.publish("clip", kind="video")
+
+    assert prepare(queue_rig, queue_rig.item, "prompt_edit").status_code == 200
+    assert prepare(queue_rig, video, "rerun_clip").status_code == 200
+    assert prepare(queue_rig, queue_rig.item, "rerun_clip").status_code == 422
+    assert prepare(queue_rig, video, "prompt_edit").status_code == 422
+
+
+def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
+    params = {
+        "settings": {"upscale": True},
+        "settings_version": 2,
+        "recipe": {"id": "custom-soft", "revision": 3},
+        "variants": {"key": "engine", "values": ["a", "b"]},
+        "assist": {"suggestion_id": "suggestion-0001"},
+    }
+
+    response = prepare(queue_rig, queue_rig.item, **params)
+
+    assert response.status_code == 200, response.text
+    [record] = queue_rig.outbox()["records"]
+    assert record["action_request"]["params"] == {"step": "prepare", **params}
+    found = read(queue_rig, response.json()["record_id"])
+    for name in ("settings_version", "recipe", "variants", "assist"):
+        assert found[name] == params[name], name
+
+
+def test_a_decision_that_reuses_a_controls_key_conflicts(queue_rig) -> None:
+    control(queue_rig, key="k" * 20)
+
+    response = queue_rig.decide(queue_rig.item, "keep", key="k" * 20)
+
+    assert response.status_code == 409

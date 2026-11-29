@@ -49,7 +49,7 @@ from src.video.motion_alignment_support import alignment_support
 from src.video.motion_intent import MOTION_INTENT_FIELD, normalize_motion_intent_record
 from src.video.motion_rerun import RERUN_LINEAGE_FIELD, normalize_rerun_lineage, variation_marker
 from src.video.motion_source_plan import motion_source_contract
-from src.video.motion_source_preparation import validate_prepared_record
+from src.video.motion_source_preparation import validate_prepared_record, verify_driver_length
 from src.video.rife_runtime import default_rife_multiplier, find_rife_executable
 from src.video.seedvr2_upscale import (
     configured_upscale_issues,
@@ -461,7 +461,9 @@ class VideoWorkflowNjrBuilder:
             derived, original = preparation["derived"], preparation["original"]
             driving = {"path": str(derived["path"]), "sha256": str(derived["sha256"])}
             files.append(("original driving video", str(original["path"]), str(original["sha256"])))
-        elif "pose_video" in declared_inputs and driving_text:
+        # VUX-6: what a short driver does is part of the prepared frames; never queued as another mode.
+        verify_driver_length(spec, form_data, preparation)
+        if driving is None and "pose_video" in declared_inputs and driving_text:
             # Frozen by path and content hash: the source file is only ever read (staged by the
             # backend as a copy), and provenance records exactly which clip drove the motion.
             driving_path = Path(driving_text).expanduser().resolve()

@@ -12,6 +12,10 @@ const TOPICS = Object.freeze([
   "tags:wanted", // (item, tags) an action says what is wrong with the item
   "rework:closed", // (item) the sheet of a rework was closed: review moves on
   "action:asked", // ({node, item, action, recordId, step}) the PC was asked and has not answered
+  // PHONE-CONTROL 4.2.
+  "catalog:changed", // (name) a catalog section the PC publishes changed on this phone
+  "form:apply", // ({target, values, note}) fill a settings form, from a recipe or a suggestion
+  "queue:changed", // the PC's queue as this phone knows it changed
 ]);
 
 export function createBus() {

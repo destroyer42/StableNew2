@@ -472,3 +472,20 @@ def test_a_restore_without_a_workflow_keeps_task_and_engine_consistent(env):
     tab.restore_video_workflow_state({})
     assert tab.current_task() == "follow_clip"
     assert tab.workflow_var.get() == engine
+
+
+def test_a_multi_image_handoff_keeps_the_driving_video(env, tmp_path):
+    from tests.helpers.make_video_313 import make_image
+
+    tab = env.tab
+    assert tab.select_task("follow_clip")
+    driver = str(tmp_path / "walk.mp4")
+    tab.pose_video_var.set(driver)
+    engine = tab.workflow_var.get()
+    first = make_image(tmp_path / "a.png")
+    second = make_image(tmp_path / "b.png", color="maroon")
+    assert tab.set_source_batch([first, second])
+    tab.apply_make_video_defaults()  # the Review handoff calls both, in this order
+    assert tab.current_task() == "follow_clip"
+    assert tab.workflow_var.get() == engine
+    assert tab.pose_video_var.get() == driver

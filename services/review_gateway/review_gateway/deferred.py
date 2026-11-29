@@ -27,8 +27,17 @@ _UPSERT = (
     "INSERT INTO pc_note VALUES (?, ?, ?) ON CONFLICT (name) DO UPDATE SET"
     " payload = excluded.payload, received_at = excluded.received_at"
 )
-_STEP = "json_extract(record, '$.action_request.params.step')"
-_WAITING = f"kind = 'action_request' AND status = 'pending' AND {_STEP} = '{QUEUE_STEP}'"
+#: The outbox kinds that are requests of the PC: item actions and PHONE-CONTROL controls.
+REQUEST_KINDS = "('action_request', 'control_request')"
+_STEP = (
+    "COALESCE(json_extract(record, '$.action_request.params.step'),"
+    " json_extract(record, '$.control_request.params.step'))"
+)
+_NAME = (
+    "COALESCE(json_extract(record, '$.action_request.action'),"
+    " json_extract(record, '$.control_request.control'))"
+)
+_WAITING = f"kind IN {REQUEST_KINDS} AND status = 'pending' AND {_STEP} = '{QUEUE_STEP}'"
 
 
 def initialize(db: sqlite3.Connection) -> None:
@@ -93,8 +102,8 @@ def waiting_actions(db: sqlite3.Connection) -> dict[tuple[str, str], list[str]]:
 
     found: dict[tuple[str, str], list[str]] = {}
     for row in db.execute(
-        "SELECT library_id, sha256, json_extract(record, '$.action_request.action') AS action"
-        f" FROM outbox WHERE {_WAITING} ORDER BY seq"
+        f"SELECT library_id, sha256, {_NAME} AS action"
+        f" FROM outbox WHERE {_WAITING} AND library_id <> '' ORDER BY seq"
     ):
         found.setdefault((row["library_id"], row["sha256"]), []).append(row["action"])
     return found
@@ -106,7 +115,7 @@ def listed(db: sqlite3.Connection, device_id: str, now: str) -> list[sqlite3.Row
     before = (_stamped(now) - ANSWERED_SHOWN).isoformat(timespec="microseconds")
     return db.execute(
         "SELECT record, status, acknowledgement, delivered_at, cancelled_at FROM outbox"
-        f" WHERE device_id = ? AND kind = 'action_request' AND {_STEP} = '{QUEUE_STEP}'"
+        f" WHERE device_id = ? AND kind IN {REQUEST_KINDS} AND {_STEP} = '{QUEUE_STEP}'"
         " AND (status = 'pending' OR COALESCE(answered_at, cancelled_at) >= ?)"
         " ORDER BY seq DESC LIMIT ?",
         (device_id, before.replace("+00:00", "Z"), _LIST_LIMIT),
@@ -122,7 +131,7 @@ def cancel(db: sqlite3.Connection, device_id: str, record_id: str, now: str) -> 
 
     row = db.execute(
         f"SELECT status, delivered_at, cancelled_at, {_STEP} AS step FROM outbox"
-        " WHERE record_id = ? AND device_id = ? AND kind = 'action_request'",
+        f" WHERE record_id = ? AND device_id = ? AND kind IN {REQUEST_KINDS}",
         (record_id, device_id),
     ).fetchone()
     if row is None:

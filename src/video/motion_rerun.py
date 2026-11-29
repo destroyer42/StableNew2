@@ -49,6 +49,11 @@ from src.video.motion_presets import (
     preset_by_id,
     preset_is_modified,
 )
+from src.video.motion_source_plan import (
+    DRIVER_LEAD_IN_FIELD,
+    DRIVER_LENGTH_MODE_FIELD,
+    LENGTH_FIT_DRIVER,
+)
 
 STAGE_VIDEO_WORKFLOW: Final = "video_workflow"
 TASK_ANIMATE: Final = "animate"
@@ -86,7 +91,11 @@ _COMPARED_FIELDS: Final[tuple[str, ...]] = (
     "interpolation",
     "finishing",
     "pose_video_path",
+    DRIVER_LENGTH_MODE_FIELD,
+    DRIVER_LEAD_IN_FIELD,
 )
+#: Values the prepared record carries: a form that does not state them has not changed them.
+_RECORD_FIELDS: Final = (DRIVER_LENGTH_MODE_FIELD, DRIVER_LEAD_IN_FIELD)
 
 
 class RerunRefused(ValueError):
@@ -116,6 +125,19 @@ class DriverBinding:
     def settings(self) -> Mapping[str, Any]:
         settings = (self.prepared or {}).get("settings")
         return settings if isinstance(settings, Mapping) else {}
+
+    @property
+    def length_fields(self) -> dict[str, Any]:
+        """VUX-6: the driver length mode (and lead-in time) the job ran, as form fields; empty for the default."""
+
+        mode = str(self.settings.get("length_mode") or LENGTH_FIT_DRIVER)
+        if mode == LENGTH_FIT_DRIVER:
+            return {}
+        start = self.settings.get("driver_lead_in_s")
+        return {
+            DRIVER_LENGTH_MODE_FIELD: mode,
+            **({} if start is None else {DRIVER_LEAD_IN_FIELD: start}),
+        }
 
 
 @dataclass(frozen=True)
@@ -199,10 +221,14 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
     driver = None
     if stage.get("pose_video_path"):
         prepared = stage.get("motion_source_preparation")
+        record_of = dict(prepared) if isinstance(prepared, Mapping) else None
+        # A prepared job runs the prepared copy; the operator's clip, which a re-run starts from, is the
+        # record's original.
+        original = _mapping((record_of or {}).get("original"))
         driver = DriverBinding(
-            path=str(stage["pose_video_path"]),
-            sha256=str(stage.get("pose_video_sha256") or ""),
-            prepared=dict(prepared) if isinstance(prepared, Mapping) else None,
+            path=str(original.get("path") or stage["pose_video_path"]),
+            sha256=str(original.get("sha256") or stage.get("pose_video_sha256") or ""),
+            prepared=record_of,
         )
     recorded_phrase = str(record.get("motion_phrase") or "")
     prompt, phrase = split_composed_prompt(stage.get("prompt") or "", recorded_phrase)
@@ -456,6 +482,7 @@ def _prepare_request(binding: DriverBinding) -> dict[str, Any]:
         "end": requested.get("end") if isinstance(requested.get("end"), int | float) else None,
         "unit": "seconds",
         "fps_conversion": str(settings.get("fps_conversion") or "none"),
+        **binding.length_fields,
     }
 
 
@@ -533,6 +560,7 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form[FINISHING_KEY] = dict(snapshot.finishing)
     if snapshot.driver is not None:
         form["pose_video_path"] = snapshot.driver.path
+        form.update(snapshot.driver.length_fields)
     if snapshot.end_image_path:
         form["end_anchor_path"] = snapshot.end_image_path
     return form
@@ -565,6 +593,10 @@ def _comparable(form: Mapping[str, Any], name: str) -> Any:
         return {key: _control_value(item) for key, item in _mapping(value).items()}
     if name == "motion_preset":
         return str(value or NO_PRESET_ID)
+    if name == DRIVER_LENGTH_MODE_FIELD:
+        return str(value or LENGTH_FIT_DRIVER)
+    if name == DRIVER_LEAD_IN_FIELD:
+        return _control_value(value)
     return str(value if value is not None else "").strip()
 
 
@@ -574,7 +606,10 @@ def rerun_edits(parent: IntentSnapshot, form: Mapping[str, Any]) -> tuple[str, .
     base = rerun_form_state(parent)
     base["seed"] = "" if parent.seed is None else str(parent.seed)
     return tuple(
-        name for name in _COMPARED_FIELDS if _comparable(base, name) != _comparable(form, name)
+        name
+        for name in _COMPARED_FIELDS
+        if not (name in _RECORD_FIELDS and name not in form)
+        and _comparable(base, name) != _comparable(form, name)
     )
 
 

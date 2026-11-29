@@ -30,6 +30,7 @@ SYNC_ROUTES = (
     ("POST", "/sync/v1/withdrawals"),
     ("POST", "/sync/v1/item-sources"),
     ("PUT", "/sync/v1/choice-catalog"),
+    ("PUT", "/sync/v1/catalog-sections/settings"),
     ("GET", "/sync/v1/open-timings"),
 )
 
@@ -59,7 +60,7 @@ def test_the_phone_app_refuses_every_sync_route(rig, method, path) -> None:
 
 def test_the_test_covers_every_route_the_sync_app_serves(rig) -> None:
     served = {
-        (method, route.path.replace("{digest}", "a" * 64))
+        (method, route.path.replace("{digest}", "a" * 64).replace("{name:path}", "settings"))
         for route in rig.gateway.sync_app().routes
         for method in route.methods
         if not (method == "HEAD" and "GET" in route.methods)
@@ -233,6 +234,8 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "item_info",
             "item_file_name",
             "rework_settings",
+            "control_requests",
+            "catalog_sections",
             "clip_refusals",
         ],
     }
