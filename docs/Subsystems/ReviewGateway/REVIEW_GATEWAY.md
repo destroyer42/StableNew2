@@ -1288,7 +1288,7 @@ sent ("AI help needs the PC to be there").
 **Rollout.** Gateway first (the page and the schema: `control_params_assist.for` and `control_result_assist`), then
 restart the app on the PC. An older PC answers `control_unavailable`, which the sheet shows as "not offered yet".
 
-## 21. Recipes (PHONE-CONTROL P5)
+## 23. Recipes (PHONE-CONTROL P5)
 
 Built and tested hermetically and in a headless phone browser; not deployed, not tried on a phone. Design:
 [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6 and section 6, owner decision Q4.
