@@ -217,9 +217,12 @@ def test_warm_hold_does_not_exempt_a_replacement_process_from_the_vram_check(
     second._process_manager = manager
     assert manager.pid != held_pid
 
-    with pytest.raises(RuntimeError, match="only 8135 MiB"):
-        _run(second, tmp_path, "job-2")
-    assert len(client.queued) == 1
+    # The replacement is measured, not exempted; below the threshold it is warned about and runs (2026-11-28).
+    result = _run(second, tmp_path, "job-2")
+    assert len(client.queued) == 2
+    readiness = result.diagnostic_payload["resource_readiness"]
+    assert "vram_check" not in readiness["observations"]
+    assert "only 8135 MiB" in readiness["vram_advisories"][0]
 
 
 def _segment(backend: Any, tmp_path: Path, job: str, **identity: Any) -> Any:
@@ -256,7 +259,7 @@ def test_a_sequence_segment_on_the_same_warm_process_skips_the_vram_check(
 
 
 @pytest.mark.parametrize("change", ["nothing ran before", "another process", "another workflow"])
-def test_the_vram_check_still_refuses_a_segment_that_is_not_a_verified_reuse(
+def test_the_vram_check_still_measures_a_segment_that_is_not_a_verified_reuse(
     tmp_path: Path, _no_encode, change: str
 ) -> None:
     slot, _, _ = _slot()
@@ -274,10 +277,13 @@ def test_the_vram_check_still_refuses_a_segment_that_is_not_a_verified_reuse(
     queued = len(client.queued)
     _held_model(client)
 
-    with pytest.raises(RuntimeError, match="only 8135 MiB"):
-        _segment(backend, tmp_path, "job-2", **identity)
+    result = _segment(backend, tmp_path, "job-2", **identity)
 
-    assert len(client.queued) == queued
+    # Measured and warned about, then dispatched (warn, don't block, owner decision 2026-11-28).
+    assert len(client.queued) == queued + 1
+    readiness = result.diagnostic_payload["resource_readiness"]
+    assert "vram_check" not in readiness["observations"]
+    assert "only 8135 MiB" in readiness["vram_advisories"][0]
 
 
 def test_a_warm_claim_whose_launch_check_fails_releases_the_claimed_process(

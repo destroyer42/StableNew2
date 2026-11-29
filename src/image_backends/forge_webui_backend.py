@@ -135,6 +135,7 @@ from src.services.runtime_transition_service import (
     RUNTIME_FORGE_WEBUI,
     RuntimeTransitionCoordinator,
 )
+from src.utils.memory_warnings import append_memory_warning
 from src.utils.webui_resource_names import normalize_vae_config_value
 
 logger = logging.getLogger(__name__)
@@ -819,6 +820,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         self._readiness[request.job_id] = check_klein_host_memory(
             profile, probe=self._memory_probe or read_host_memory
         )
+        self._emit_memory_warning(pipeline, request, self._readiness[request.job_id].warnings)
         # What Forge will load, by bytes: the API names below are only supplementary evidence of selection.
         endpoint = str(getattr(getattr(pipeline, "client", None), "base_url", "") or "")
         if isinstance(profile, Flux1Profile):
@@ -993,7 +995,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
         try:
             result = super().execute(pipeline, request)
-        except BaseException:
+        except BaseException as exc:
+            readiness = self._readiness.get(request.job_id)
+            checker = getattr(request.cancel_token, "is_cancelled", None)
+            if readiness is not None and not (callable(checker) and checker()):
+                append_memory_warning(exc, readiness.warnings)  # warn, don't block: the failure names it
             for scratch in (
                 self._readiness,
                 self._identity,
@@ -1091,6 +1097,26 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             "served": ((identity or {}).get("lora_served") or {}).get(tag.name),
             "observation": self._lora_log_observation(tag),
         }
+
+    @staticmethod
+    def _emit_memory_warning(
+        pipeline: Any, request: ImageExecutionRequest, warnings: tuple[str, ...]
+    ) -> None:
+        """Show a low-memory warning on the job's status line once, before dispatch (best effort)."""
+
+        emit = getattr(pipeline, "_emit_status_update", None)
+        if not warnings or not callable(emit) or not request.job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": request.job_id,
+                    "current_stage": request.stage_name,
+                    "stage_detail": "Warning, running anyway: " + " ".join(warnings),
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug("Could not show the low-memory warning on the status line", exc_info=True)
 
     @staticmethod
     def _observe(pipeline: Any) -> dict[str, Any]:

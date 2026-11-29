@@ -43,7 +43,6 @@ from tests.video.test_wan22_experimental_workflow import (
     _driver_probe,
     _FakeComfy,
     _object_info,
-    _stats,
 )
 
 V1, V11 = "1.0.0", "1.1.0"
@@ -359,8 +358,12 @@ def _missing_node_client(tmp):
     return _FakeComfy(tmp, info=_object_info(missing_node="Wan22ImageToVideoLatent"))
 
 
-def _low_vram_client(tmp):
-    return _FakeComfy(tmp, stats=_stats(free_mib=4000))
+def _no_cuda_client(tmp):
+    # Low VRAM alone now runs (warn, don't block, 2026-11-28); no CUDA device is not a number and still refuses.
+    return _FakeComfy(
+        tmp,
+        stats={"devices": [{"type": "cpu", "index": 0, "vram_total": 0, "_driver_free_mib": 0}]},
+    )
 
 
 class _NoOutputComfy(_FakeComfy):
@@ -372,7 +375,7 @@ class _NoOutputComfy(_FakeComfy):
     "make_client, error",
     [
         (_missing_node_client, "missing required Comfy dependencies"),
-        (_low_vram_client, "not resource-ready"),
+        (_no_cuda_client, "not resource-ready"),
         (lambda tmp: _NoOutputComfy(tmp), "without discoverable output artifacts"),
     ],
     ids=["dependency_after_start", "readiness_after_start", "output_failure"],

@@ -102,11 +102,11 @@ def test_no_backend_switch_or_foreign_profile(backend):
         apply_zimage_compile_policy(config(backend_options={"image": {"backend_id": backend}}))
 
 
-def test_resource_policy_has_only_the_owner_accepted_total_ram_floor():
+def test_resource_policy_has_only_the_total_ram_host_class_and_it_warns():
     readings = HostMemorySnapshot(32_000_000_000, 1, 0)
     assert check_klein_host_memory(P, probe=lambda: readings).snapshot is readings
-    with pytest.raises(KleinProfileError, match="32-GB-class"):
-        check_klein_host_memory(P, probe=lambda: replace(readings, total_bytes=31_999_999_999))
+    below = check_klein_host_memory(P, probe=lambda: replace(readings, total_bytes=31_999_999_999))
+    assert "below the 32 GB host class" in below.warnings[0]  # warn, don't block (owner, 2026-11-28)
 
 
 def test_wire_contract_uses_only_the_pinned_api_shift_key_and_leaves_other_models_alone():

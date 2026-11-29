@@ -20,7 +20,11 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from src.learning.evidence_revision import evidence_revision
-from src.learning.learning_record import DISPOSITION_SOFT_SCORES, current_rating_revisions
+from src.learning.learning_record import (
+    DISPOSITION_SOFT_SCORES,
+    current_rating_revisions,
+    is_set_aside,
+)
 from src.learning.value_identity import VariantValueError, canonical_value_key, plain_value
 from src.utils.checkpoint_identity import checkpoint_key
 from src.utils.experiment_snapshot_ref import (
@@ -435,10 +439,13 @@ class RecommendationEngine:
 
     @staticmethod
     def _disposition_is_evidence(record: dict[str, Any]) -> bool:
-        """A Retain or Discard whose settings were readable; Re-work, a clearing row and a bare record are not."""
+        """A Retain or Discard whose settings were readable; Re-work, a clearing row and a bare record are not, and
+        neither is a stage version set aside for another version of the same picture (REVIEW-LANES)."""
 
         metadata = record.get("metadata") or {}
         if str(metadata.get("review_disposition") or "") not in REVIEW_DISPOSITION_SCORED:
+            return False
+        if is_set_aside(metadata):
             return False
         return bool(
             str(record.get("primary_sampler") or "").strip()

@@ -94,3 +94,32 @@ def test_working_files_published_earlier_are_withdrawn_after_an_earlier_sweep_fi
     record(env, "owner-copy", "Best Examples/Motion Candidates/copy.mp4", "video")
     withdraw(env)
     assert sorted(env.gateway.withdrawn) == ["prepared-driver", "prepared-still"]
+
+
+def test_smoothing_frames_and_segment_clips_published_earlier_are_withdrawn(env):
+    """BUG-CONTINUE-PUBLISH: a PC whose v3 sweep finished looks again for what a sequence left on the phone."""
+
+    env.gateway.features = ["item_withdraw"]
+    env.ledger.set_meta({"sources_withdrawn_v3": "done", "sources_withdraw_cursor_v3": "999"})
+    run = "Reprocess/20261128_232946_A14B_1bbae16b"
+    (env.root / run / "manifests").mkdir(parents=True)
+    (env.root / run / "sequence_state.json").write_text(
+        json.dumps(
+            {
+                "schema": "stablenew.video_sequence_ledger.v1",
+                "segments": [{"clip": {"path": str(env.root / run / "movie_seg00.mp4")}}],
+                "assembly": {
+                    "output_path": str(env.root / run / "movie_smooth.mp4"),
+                    "native": {"output_path": str(env.root / run / "movie.mp4")},
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    # The smoothing pass removed its frames long ago: the path alone says what it was.
+    record(env, "smoothing-frame", f"{run}/movie_smooth_work/frames/frame_000239.png")
+    record(env, "segment-clip", f"{run}/movie_seg00.mp4", "video")
+    record(env, "movie", f"{run}/movie_smooth.mp4", "video")
+    record(env, "still", f"{RUN}/portrait.png")
+    withdraw(env)
+    assert sorted(env.gateway.withdrawn) == ["segment-clip", "smoothing-frame"]

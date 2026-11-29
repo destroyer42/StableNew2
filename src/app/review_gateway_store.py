@@ -26,12 +26,20 @@ from typing import Any
 
 from src.app.review_gateway_protocol import ActionInput
 from src.app.site_phone_credentials import protect_for_current_user, unprotect_for_current_user
+from src.review.stage_groups import PAIR_THEM, STAGE_VERSION_MODES, StageMember
 from src.utils.atomic_io import atomic_write_bytes
 
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 SYNC_SECRET = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _HOST_LABEL = re.compile(r"(?!-)[A-Za-z0-9-]{1,63}(?<!-)")
 DEFAULT_PORT = 9443
+#: REVIEW-LANES LANES-H: the ledger state of an earlier stage version held back by "Final only".
+EARLIER_HELD_BACK = "earlier_version"
+STAGE_VERSIONS_KEY = "stage_versions"
+#: Meta keys of the one withdrawal of earlier versions after Final only is turned on.
+EARLIER_WITHDRAWN = "earlier_versions_withdrawn"
+EARLIER_WITHDRAW_CURSOR = "earlier_versions_withdraw_cursor"
+_EARLIER_WITHDRAWAL_KEYS = (EARLIER_WITHDRAWN, EARLIER_WITHDRAW_CURSOR)
 _SETTINGS_LIMIT = 16384
 
 
@@ -273,6 +281,13 @@ CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 -- REVIEW-LANES: the Gallery album a receipt names (its own table, so an older app's inserts still work). The lane
 -- index tables (review_lane*) live in this file too; src/review/review_lanes.py owns them.
 CREATE TABLE IF NOT EXISTS immich_lane_album (record_id TEXT PRIMARY KEY, album TEXT NOT NULL);
+-- REVIEW-LANES LANES-H: an image's place in its job's stage group (src/review/stage_groups.py), recorded when it is
+-- published or labelled, so a set-aside Delete can name the member that was kept.
+CREATE TABLE IF NOT EXISTS stage_member (
+    library_id TEXT PRIMARY KEY, grp TEXT NOT NULL, ord INTEGER NOT NULL, of_n INTEGER NOT NULL,
+    stage TEXT NOT NULL, stage_path TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS stage_member_group ON stage_member (grp, ord);
 CREATE TABLE IF NOT EXISTS action_prepares (
     record_id TEXT PRIMARY KEY, device_id TEXT NOT NULL, library_id TEXT NOT NULL, sha256 TEXT NOT NULL,
     action TEXT NOT NULL, seeds INTEGER, revision TEXT NOT NULL, at TEXT NOT NULL,
@@ -287,6 +302,16 @@ def _add_prepare_options(db: sqlite3.Connection) -> None:
     columns = {row[1] for row in db.execute("PRAGMA table_info(action_prepares)")}
     if "options" not in columns:
         db.execute("ALTER TABLE action_prepares ADD COLUMN options TEXT")
+
+
+def _member(row: sqlite3.Row) -> StageMember:
+    return StageMember(
+        group=str(row["grp"]),
+        order=int(row["ord"]),
+        of=int(row["of_n"]),
+        stage_path=str(row["stage_path"]),
+        stage=str(row["stage"]),
+    )
 
 
 @dataclass(frozen=True)
@@ -488,6 +513,71 @@ class SyncLedger:
         return self._read(
             "SELECT rowid, library_id, rel_path, kind FROM published"
             " WHERE rowid > ? AND state = 'published' ORDER BY rowid LIMIT ?",
+            (rowid, limit),
+        )
+
+    # -- stage groups (REVIEW-LANES LANES-H) ------------------------------------------------------------------------
+
+    def stage_versions(self) -> str:
+        """The owner's "earlier stage versions" setting: ``pair`` (the default, D4) or ``final_only``."""
+
+        mode = self.get_meta(STAGE_VERSIONS_KEY)
+        return mode if mode in STAGE_VERSION_MODES else PAIR_THEM
+
+    def set_stage_versions(self, mode: str) -> None:
+        """Save the setting. Turning Final only on starts one withdrawal of the undecided earlier versions sent so
+        far; turning it off lets the earlier versions held back since be published."""
+
+        if mode not in STAGE_VERSION_MODES:
+            raise ValueError("unknown_stage_versions")
+        with self._transaction() as db:
+            db.execute(
+                "INSERT INTO meta VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (STAGE_VERSIONS_KEY, mode),
+            )
+            db.execute("DELETE FROM meta WHERE key IN (?, ?)", _EARLIER_WITHDRAWAL_KEYS)
+            if mode == PAIR_THEM:
+                db.execute("DELETE FROM published WHERE state = ?", (EARLIER_HELD_BACK,))
+
+    def set_stage_member(self, library_id: str, member: StageMember | None) -> None:
+        with self._transaction() as db:
+            if member is None:
+                db.execute("DELETE FROM stage_member WHERE library_id = ?", (library_id,))
+                return
+            db.execute(
+                "INSERT OR REPLACE INTO stage_member VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    library_id,
+                    member.group,
+                    member.order,
+                    member.of,
+                    member.stage,
+                    member.stage_path,
+                ),
+            )
+
+    def stage_member(self, library_id: str) -> StageMember | None:
+        rows = self._read("SELECT * FROM stage_member WHERE library_id = ?", (library_id,))
+        return _member(rows[0]) if rows else None
+
+    def stage_group_members(self, group: str) -> list[tuple[str, StageMember]]:
+        """``(library_id, member)`` of a group's published images, in stage order."""
+
+        rows = self._read(
+            "SELECT stage_member.* FROM stage_member JOIN published USING (library_id)"
+            " WHERE grp = ? AND published.state = 'published' ORDER BY ord, library_id",
+            (group,),
+        )
+        return [(str(row["library_id"]), _member(row)) for row in rows]
+
+    def published_earlier_versions(self, rowid: int, limit: int) -> list[sqlite3.Row]:
+        """``(rowid, library_id)`` of published earlier stage versions, oldest ledger row first."""
+
+        return self._read(
+            "SELECT published.rowid AS rowid, published.library_id AS library_id FROM published"
+            " JOIN stage_member USING (library_id) WHERE published.rowid > ?"
+            " AND published.state = 'published' AND stage_member.ord < stage_member.of_n"
+            " ORDER BY published.rowid LIMIT ?",
             (rowid, limit),
         )
 

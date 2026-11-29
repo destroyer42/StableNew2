@@ -601,7 +601,7 @@ def _status_text(projection: Mapping[str, Any]) -> str:
 def _resource_text(projection: Mapping[str, Any], readiness: Mapping[str, Any]) -> str:
     parts = [f"qualification {projection.get('qualification_status')}"]
     if readiness.get("min_available_to_comfy_vram_mib"):
-        parts.append(f"{readiness['min_available_to_comfy_vram_mib']} MiB available VRAM floor")
+        parts.append(f"{readiness['min_available_to_comfy_vram_mib']} MiB available VRAM advisory")
     if readiness.get("min_available_ram_gb"):
         parts.append(f"{readiness['min_available_ram_gb']:g} GB host RAM advisory")
     return ", ".join(parts)

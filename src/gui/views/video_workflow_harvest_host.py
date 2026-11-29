@@ -37,6 +37,8 @@ class HarvestHost:
         self._mode = mode_provider
         self._source_image = source_image
         self._on_saved = on_saved
+        #: Told of saves from the source opened last (REVIEW-LANES: a Harvest lane item); replaced on each open.
+        self._source_saved: Callable[[Any], None] | None = None
         self._dialog: MotionHarvestDialog | None = None
 
     def ports(self) -> HarvestPorts:
@@ -79,14 +81,20 @@ class HarvestHost:
             return True
         return bool(ContentVisibilityResolver(self._mode()).is_visible(subject))
 
-    def open(self, ref: HarvestSourceRef) -> None:
+    def _saved(self, record: Any) -> None:
+        for listener in (self._on_saved, self._source_saved):
+            if listener is not None:
+                listener(record)
+
+    def open(self, ref: HarvestSourceRef, *, on_saved: Callable[[Any], None] | None = None) -> None:
+        self._source_saved = on_saved
         dialog = self._dialog
         try:
             if dialog is None or not dialog.winfo_exists():
                 dialog = MotionHarvestDialog(
                     self._owner,
                     ports=self.ports(),
-                    on_saved=self._on_saved,
+                    on_saved=self._saved,
                     source_image=self._source_image,
                 )
                 self._dialog = dialog

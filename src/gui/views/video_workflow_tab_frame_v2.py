@@ -7,7 +7,7 @@ summary bar that routes by mode to the submission each old Queue button called.
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, ttk
@@ -2637,7 +2637,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             detail.media_path, asset.sha256, size, f"{asset.display_name} - {size[0]}x{size[1]}"
         )
 
-    def open_motion_harvest(self, ref: HarvestSourceRef) -> None:
+    def open_motion_harvest(
+        self, ref: HarvestSourceRef, *, on_saved: Callable[[Any], None] | None = None
+    ) -> None:
         """PR-VID-MOTION-400: the one non-modal Harvest Motion workspace (offline; queues nothing, edits no field)."""
 
         host = getattr(self, "_harvest_host", None)
@@ -2652,7 +2654,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 source_image=lambda: self.source_image_var.get().strip(),
                 on_saved=lambda record: self._refresh_motion_library(),
             )
-        host.open(ref)
+        host.open(ref, on_saved=on_saved)
 
     def _harvest_recent_output(self, output: RecentVideoOutput) -> None:
         self.open_motion_harvest(

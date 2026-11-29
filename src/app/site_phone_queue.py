@@ -87,12 +87,12 @@ class PhoneQueueView:
         self._repository = repository
         self._jobs = job_service
 
-    def _queued_cause(self) -> str | None:
+    def _queued_cause(self, job_id: str) -> str | None:
         queue = self._jobs.queue
         if queue.is_gpu_quarantined():
             return "gpu_quarantine"
-        if queue.is_webui_held():
-            return "backend_hold"
+        if queue.is_webui_held() and queue.is_job_held_by_webui(job_id):
+            return "backend_hold"  # BUG-FORGE-WAIT: a video or Comfy job is not waiting for Forge
         if queue.is_paused():
             return "queue_paused"
         if queue.is_dispatch_fenced():
@@ -102,7 +102,7 @@ class PhoneQueueView:
     def _project(self, job: JobHistoryEntry, claim: dict[str, Any]) -> dict[str, Any]:
         cause = None
         if job.status is JobStatus.QUEUED:
-            cause = self._queued_cause()
+            cause = self._queued_cause(job.job_id)
         elif job.error_envelope is not None:
             cause = _PUBLIC_CAUSES.get(job.error_envelope.error_type)
         if cause is None and job.status is JobStatus.FAILED:
