@@ -1,0 +1,155 @@
+"""PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1).
+
+Which engines they are comes from the Make-mode table the desktop shares (``src/video/make_modes.py``, VUX-1): the
+Prompt-only motion mode's engines, kept to those the phone can fill (an image, words, a seed, a size and a length).
+Engines that need a driving video or an end image are not offered, nor are retired ones. No path crosses.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Any
+
+from src.app.phone_control.plan import Section
+from src.app.site_phone_video import phone_specs
+from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.video_workflow_controller import VideoWorkflowController
+from src.video.licence_attestation import declared_attestation
+from src.video.make_modes import build_mode_catalog, phone_supports
+from src.video.motion_intent import LengthPolicy, duration_options, length_policy
+from src.video.motion_presets import PRESETS
+from src.video.workflow_contracts import WorkflowSpec
+from src.video.workflow_picker import recommended_workflow_id
+from src.video.workflow_tasks import TASK_ANIMATE
+
+#: The section's transport bounds, not quotas.
+MAX_ENGINES = 16
+_MAX_WARNINGS = 6
+
+
+@dataclass(frozen=True)
+class Engine:
+    """One engine a phone clip may run: its catalog record, spec, length policy and the section's entry."""
+
+    workflow_id: str
+    record: Mapping[str, Any]
+    spec: WorkflowSpec
+    policy: LengthPolicy
+    entry: Mapping[str, Any]
+
+    @property
+    def label(self) -> str:
+        return str(self.entry["label"])
+
+
+@dataclass(frozen=True)
+class EngineCatalog:
+    #: Every installed record, as the desktop picker reads them (the automatic engine choice is made from all).
+    records: tuple[Mapping[str, Any], ...]
+    #: The engines a phone may choose, the recommended one first.
+    engines: tuple[Engine, ...]
+
+    def get(self, workflow_id: str) -> Engine | None:
+        return next((item for item in self.engines if item.workflow_id == workflow_id), None)
+
+    @property
+    def default(self) -> Engine | None:
+        return next((item for item in self.engines if item.entry["recommended"]), None)
+
+
+def _label(text: Any) -> str:
+    return " ".join(str(text).replace("\\", " ").replace("/", " ").split())[:80]
+
+
+def _length(policy: LengthPolicy) -> dict[str, Any]:
+    presets = duration_options(policy)
+    return {
+        "min_s": policy.seconds(policy.minimum),
+        "max_s": policy.seconds(policy.maximum),
+        "default_s": policy.seconds(policy.default),
+        "default_frames": policy.default,
+        "fps": policy.fps,
+        "presets_s": [policy.seconds(item.frames) for item in presets],
+        "presets_frames": [item.frames for item in presets],
+    }
+
+
+def _entry(
+    offered: Mapping[str, Any], record: Mapping[str, Any], policy: LengthPolicy, recommended: str
+) -> dict[str, Any]:
+    workflow_id = str(offered["workflow_id"])
+    attestation = declared_attestation(workflow_id)
+    warnings = [
+        " ".join(str(item.get("title") or "").split())[:200]
+        for item in record.get("policy_warnings") or ()
+    ]
+    return {
+        "id": workflow_id,
+        "label": _label(offered["label"]),
+        "approved": bool(offered["approved"]),
+        "experimental": bool(offered["experimental"]),
+        # Offered only once "Show experimental" is on (N13); never decided by the phone.
+        "needs_show_experimental": bool(offered["needs_show_experimental"]),
+        "recommended": workflow_id == recommended,
+        "attest": None
+        if attestation is None
+        else {"version": attestation.version, "text": attestation.text},
+        "warnings": [item for item in warnings if item][:_MAX_WARNINGS],
+        "length": _length(policy),
+        "supports": list(phone_supports(record)),
+        "motion_presets": [
+            {"id": preset.preset_id, "version": preset.version, "label": preset.label}
+            for preset in PRESETS
+        ],
+    }
+
+
+def _build(registry: Any) -> EngineCatalog:
+    records = tuple(
+        VideoWorkflowController(
+            app_controller=None, workflow_registry=registry
+        ).list_workflow_specs()
+    )
+    by_id = {str(record["workflow_id"]): record for record in records}
+    fillable = phone_specs(registry)
+    modes = build_mode_catalog(records).to_dict()["modes"]
+    offered = next(mode for mode in modes if mode["task_id"] == TASK_ANIMATE)["engines"]
+    recommended = recommended_workflow_id(records)
+    engines: list[Engine] = []
+    for item in offered:
+        spec = fillable.get((item["workflow_id"], item["workflow_version"]))
+        record = by_id.get(item["workflow_id"])
+        policy = None if record is None else length_policy(record.get("frame_count"))
+        if spec is None or record is None or policy is None:
+            continue
+        entry = _entry(item, record, policy, recommended)
+        engines.append(Engine(item["workflow_id"], record, spec, policy, entry))
+    engines.sort(
+        key=lambda found: (
+            not found.entry["recommended"],
+            not found.entry["approved"],
+            found.entry["needs_show_experimental"],
+        )
+    )
+    return EngineCatalog(records, tuple(engines[:MAX_ENGINES]))
+
+
+@lru_cache(maxsize=1)
+def _default_catalog() -> EngineCatalog:
+    return _build(DefaultWorkflowRegistryPort())
+
+
+def engine_catalog(registry: Any = None) -> EngineCatalog:
+    """The engines of ``registry``; the installed catalog (which does not change while the app runs) is read once."""
+
+    return _default_catalog() if registry is None else _build(registry)
+
+
+def engines_section(registry: Any = None) -> Section:
+    catalog = engine_catalog(registry)
+    return Section("engines", {"engines": [dict(item.entry) for item in catalog.engines]})
+
+
+__all__ = ["MAX_ENGINES", "Engine", "EngineCatalog", "engine_catalog", "engines_section"]

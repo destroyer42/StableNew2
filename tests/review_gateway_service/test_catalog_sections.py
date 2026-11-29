@@ -78,7 +78,7 @@ def test_only_a_queueing_phone_reads_sections(rig) -> None:
         ({"revision": "x"}, None),
         ({"body": {"sets": [{"target": "x"}]}}, None),
         ({"body": {"sets": [], "path": "C:\\x"}}, None),
-        ({"name": "engines"}, None),  # reserved: nothing accepted until its package
+        ({"name": "engines"}, None),  # a settings body is not an engines body
         ({"name": "pack/0123456789abcdef", "body": {}}, None),
         ({"extra": 1}, None),
     ],
@@ -130,3 +130,50 @@ def test_the_number_of_stored_pack_sections_is_bounded(queue_rig, monkeypatch) -
     assert store.catalog_section("settings") is not None
     kept = [store.catalog_section(f"pack/{index:016x}") is not None for index in range(4)]
     assert kept == [False, False, True, True]
+
+
+ENGINE = {
+    "id": "wan22_i2v_a14b_4step_full_picture_v1",
+    "label": "Wan2.2 I2V-A14B 4-step full picture",
+    "approved": True,
+    "experimental": False,
+    "needs_show_experimental": False,
+    "recommended": True,
+    "attest": None,
+    "warnings": [],
+    "length": {
+        "min_s": 1.1,
+        "max_s": 7.6,
+        "default_s": 5.1,
+        "default_frames": 81,
+        "fps": 16,
+        "presets_s": [2.1, 7.6],
+        "presets_frames": [33, 121],
+    },
+    "supports": ["prompt", "continue", "variants"],
+    "motion_presets": [{"id": "walk", "version": 1, "label": "Walk"}],
+}
+
+
+def test_the_engines_section_is_shown_to_a_queueing_phone(queue_rig) -> None:
+    attested = {**ENGINE, "attest": {"version": "v1", "text": "I confirm it."}}
+    sent = section(queue_rig, name="engines", body={"engines": [ENGINE, attested]})
+
+    assert put(queue_rig, sent).status_code == 200
+
+    assert queue_rig.phone.get("/api/catalog/engines").json()["body"] == sent["body"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"label": "C:/models/x"},
+        {"id": "../x"},
+        {"path": "x"},
+        {"attest": {"text": "no version"}},
+    ],
+)
+def test_an_engine_outside_the_contract_is_refused(queue_rig, change) -> None:
+    sent = section(queue_rig, name="engines", body={"engines": [{**ENGINE, **change}]})
+
+    assert put(queue_rig, sent).status_code == 422

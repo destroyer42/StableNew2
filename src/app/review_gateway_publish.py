@@ -89,6 +89,7 @@ _RUN_SAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _SEED = re.compile(r"-?[0-9]{1,19}")
 _PROMPT_EXCERPT = 240
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_CLIP_SUFFIXES = frozenset({".mp4", ".webm"})
 
 Transcode = Callable[[BinaryIO, Path, Callable[[], bool]], bool]
 
@@ -334,22 +335,26 @@ def job_batch_reader(
     *,
     job_id_of: Callable[[Path], str] | None = None,
 ) -> BatchOf:
-    """The N5 batch of the job that wrote an image (``provenance.metadata.batch``), for inbox grouping.
+    """The named batch of the job that wrote a picture or clip (``provenance.metadata.batch``), for inbox grouping.
 
-    The job is named by the image's own embedded job id and read from the job repository's immutable snapshot (read
-    only); ``identity`` is N5's ``batch_identity``, injected so this module stays free of controller imports. A batch
-    without a name (a Video Workflow or retry batch shares the key) is no batch here. Only images are looked up: N5
-    batches are image batches. Any failure is ``None``: the item is then grouped by its run folder.
+    The job is named by the image's own embedded job id, or a clip's run manifest, and read from the job repository's
+    immutable snapshot (read only); ``identity`` is N5's ``batch_identity``, injected so this module stays free of
+    controller imports. A batch without a name (a desktop Video Workflow or retry batch shares the key) is no batch
+    here; N5 image batches and the phone's clip variants (PHONE-CONTROL P4) are named. Any failure is ``None``: the
+    item is then grouped by its run folder.
     """
 
     def read(path: Path) -> Mapping[str, Any] | None:
+        from src.review.output_info import recorded_clip_job
         from src.review.review_evidence import image_source_job
         from src.review.review_lineage import batch_of_job_reader
 
-        if path.suffix.lower() not in _IMAGE_SUFFIXES:
+        suffix = path.suffix.lower()
+        if suffix not in _IMAGE_SUFFIXES | _CLIP_SUFFIXES:
             return None
         try:
-            job_id = (job_id_of or image_source_job)(path)
+            clip = suffix in _CLIP_SUFFIXES
+            job_id = (job_id_of or (recorded_clip_job if clip else image_source_job))(path)
             batch = batch_of_job_reader(repository, identity)(job_id) if job_id else None
         except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
             log.debug("Review gateway publish could not read an item's batch")
@@ -358,10 +363,11 @@ def job_batch_reader(
             return None
         listed = batch.get("cell")
         cell: Mapping[str, Any] = listed if isinstance(listed, Mapping) else {}
+        named = {"pack": cell.get("pack_name"), "model": cell.get("model")}
         return {
             "batch_id": batch.get("batch_id"),
             "name": batch["name"],
-            "cell": {"pack": cell.get("pack_name"), "model": cell.get("model")},
+            "cell": {key: value for key, value in named.items() if value is not None},
         }
 
     return read
