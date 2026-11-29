@@ -185,7 +185,7 @@ Rules:
     sections route (section 13);
     `clip_refusals`, the three Continue clip `detail` codes (section 7); `item_stage_group`, the manifest's
     `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below); `outbox_wait`, the
-    outbox read's `wait` (section 26).
+    outbox read's `wait` (section 27).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -457,7 +457,7 @@ sources; no real Immich has been used.
 the manifest and its icons, and the Trusted Types directive.
 `test_open_timing.py` covers the open-times routes, their caps and refusals; `tests/phone_e2e/test_open_timing.py`
 what the page sends and drops; `tests/tools/test_gate_report.py` the PC report.
-`test_outbox_wait.py` covers the held outbox and answer reads (section 26); `tests/app/test_review_gateway_outbox_reader.py`
+`test_outbox_wait.py` covers the held outbox and answer reads (section 27); `tests/app/test_review_gateway_outbox_reader.py`
 the PC's reader beside a slow publish, its timeouts, reconnects, older-gateway polling, order and exactly-once;
 `tests/phone_e2e/test_answer_latency.py` the phone's held read and its pace against an older gateway.
 `test_static_rules.py` reads the page's files: no markup sinks or inline handlers, every import resolves inside
