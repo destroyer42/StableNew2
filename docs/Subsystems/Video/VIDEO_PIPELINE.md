@@ -489,9 +489,6 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   `src/controller/two_shot_clip.py` turns a VUX-9a `TwoShotPlan` into the one NJR: one preparation per driven window (a split driver needs
   `fit_driver`, no frame-rate conversion and a start in frames), plans needing the frame-rate join wait for VUX-9c. Evidence: fake-backend
   runs of prompt then driven and driven then prompt (decoded carry) through `run_njr`; no GPU run (that is VUX-9e Stage A).
-- **Licence attestation**: a sequence job's `licence_attestation` record (section 1.1.1) is copied into its ledger, its `sequence_artifact`
-  and the assembled movie's manifest (`run_movie_assembly(manifest_extra=...)`, whose own keys always win); a job without one keeps exactly
-  its historical shape.
 - **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades between segments, new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and
   artifacts.

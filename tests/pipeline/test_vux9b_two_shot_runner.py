@@ -243,28 +243,6 @@ def test_ledger_hashes_match_the_files_on_disk(
         assert hashlib.sha256(frame.read_bytes()).hexdigest() == segment.final_frame.file.sha256
 
 
-def test_the_jobs_licence_attestation_reaches_the_sequence_ledger_and_run_metadata(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from src.pipeline.policy_warnings import with_provenance_metadata
-    from src.video.licence_attestation import ATTESTATION_KEY
-
-    _decoder(monkeypatch)
-    built, _driver, _plan_ = _build(tmp_path, ORDER_DRIVEN_THEN_PROMPT)
-    record = {
-        "attested": True,
-        "text_version": "ltx25-non-explicit-1",
-        "attested_at": "2026-11-28T12:00:00+00:00",
-    }
-    njr = with_provenance_metadata(built.njr, {**built.njr.extra_metadata, ATTESTATION_KEY: record})
-
-    result = _runner(tmp_path, TwoEngineComfy()).run_njr(njr, cancel_token=None)
-
-    artifact = result.metadata["sequence_artifact"]
-    assert artifact[ATTESTATION_KEY] == record
-    assert read_ledger(Path(artifact["ledger_path"])).licence_attestation == record
-
-
 @pytest.mark.parametrize("order", [ORDER_PROMPT_THEN_DRIVEN, ORDER_DRIVEN_THEN_PROMPT])
 def test_each_segments_overridden_stage_config_compiles_against_its_own_graph(
     tmp_path: Path, order: str

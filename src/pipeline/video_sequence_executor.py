@@ -31,7 +31,6 @@ from typing import Any, Final
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
-from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.sequence_admission import (
     verify_plan_source,
     verify_provided_anchors,
@@ -284,7 +283,6 @@ class VideoSequenceExecutor:
         smoothing: Mapping[str, Any] | None = None,
         interpolate: Callable[..., Any] | None = None,
         assembly_stem: str = "",
-        attestation: Mapping[str, Any] | None = None,
     ) -> None:
         self._plan = plan
         #: NAME-INFO: the assembled movie's file stem when the plan keeps the default name.
@@ -310,8 +308,6 @@ class VideoSequenceExecutor:
             plan_sha256=plan.plan_sha256(),
             total_segments=len(plan.segments),
             policy_version=plan.policy_version,
-            # The job's licence attestation, recorded in its ledger and its movie's manifest like a clip's.
-            licence_attestation=None if attestation is None else dict(attestation),
         )
         self._ledger_sha = ""
         self._outputs: dict[int, list[str]] = {}
@@ -709,8 +705,6 @@ class VideoSequenceExecutor:
                 }
             )
         named: dict[str, Any] = {"file_stem": self._assembly_stem} if self._assembly_stem else {}
-        if self._ledger.licence_attestation is not None:
-            named["manifest_extra"] = {ATTESTATION_KEY: dict(self._ledger.licence_attestation)}
         outcome = self._assemble(
             frames,
             self._plan,
@@ -861,8 +855,6 @@ def sequence_artifact_payload(outcome: SequenceOutcome, plan: SequencePlan) -> d
         "runtime_release": dict(outcome.ledger.runtime_release or {}) or None,
         "replay": dict(outcome.ledger.replay or {}) or None,
     }
-    if outcome.ledger.licence_attestation is not None:
-        payload[ATTESTATION_KEY] = dict(outcome.ledger.licence_attestation)
     # Only a storyboard take records its cut manifest; v1 records keep exactly their historical keys.
     if plan.policy_version == SEQUENCE_POLICY_VERSION_V2:
         cut = outcome.ledger.cut_manifest
@@ -1019,7 +1011,6 @@ def run_sequence_stage(
         hash_file=hash_file,
         replay_reference=replay,
         smoothing=config_dict.get("cut_interpolation"),
-        attestation=recorded_attestation(getattr(njr, "extra_metadata", None)),
         on_persist=lambda path, sha, ledger: metadata.__setitem__(
             "sequence_artifact",
             {
