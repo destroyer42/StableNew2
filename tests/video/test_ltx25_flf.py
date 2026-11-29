@@ -45,7 +45,6 @@ from src.video.workflow_catalog_ltx25_flf import (
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_contracts import WORKFLOW_CAP_END_FRAME_VIDEO
 from src.video.workflow_registry import build_default_workflow_registry
-from src.video.workflow_warnings import accepted_workflow_warnings
 from src.video.workflow_tasks import (
     TASK_ANIMATE,
     TASK_BATCH,
@@ -55,6 +54,7 @@ from src.video.workflow_tasks import (
     choose_workflow,
     eligible_workflows,
 )
+from src.video.workflow_warnings import accepted_workflow_warnings
 
 
 def _image(path: Path, size: tuple[int, int], color: str = "navy") -> str:
