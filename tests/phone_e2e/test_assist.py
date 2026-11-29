@@ -7,7 +7,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, ready, wait_for
+from tests.phone_e2e.harness import open_action, pair, ready, wait_for
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_prompt_edit import POSITIVE, prepared, publish_sections
 from tests.phone_e2e.test_rework_settings import FIX_FACE, actions, summary, unanswered
@@ -71,7 +71,7 @@ def rework_sheet(phone, gateway) -> dict[str, str]:
     expect(phone.locator(".assist")).to_have_count(
         0
     )  # nothing on the review screen: the picture keeps its room
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     first = unanswered(gateway, "prepare")
     gateway.acknowledge(
         first["record_id"],
@@ -179,7 +179,7 @@ def test_suggest_rewrites_the_prompt_in_the_editor(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
     ready(phone)
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     prepared(gateway, unanswered(gateway, "prepare"))
     phone.get_by_label("Prompt", exact=True).fill("a lighthouse")
     phone.locator(".sheet details.adjust summary").click()
@@ -222,7 +222,7 @@ def test_what_next_fills_a_clip_sheet(phone, gateway) -> None:
     publish_engines(gateway)
     paired(phone, gateway)
     phone.get_by_role("button", name="Review all (1)").click()
-    phone.get_by_role("button", name="Make video", exact=True).click()
+    open_action(phone, "Make video")
     phone.get_by_label("Motion words").fill("she waves")
     phone.get_by_role("button", name="What next? ✦").click()
     phone.get_by_role("button", name="Ask the AI").click()
