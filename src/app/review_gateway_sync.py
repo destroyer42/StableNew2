@@ -9,7 +9,13 @@ compete with generation. Registered rating sets (RG-170, ``review_gateway_rating
 ratings applied once a ``RatingTaskSync`` is attached. PHONE-CONTROL catalog sections go to a gateway that takes
 them; REVIEW-LANES's ``review_lists`` and ``lanes`` only to one that also lists ``review_lanes``.
 
-The worker is registered with ``src/utils/thread_registry.py`` and stops on application shutdown. The desktop dialog
+PHONE-LATENCY: once started, phone records are read and applied by a second worker of their own, the outbox reader,
+so a slow publish, a catalog section or a rating upload never delays a phone's request. It asks an ``outbox_wait``
+gateway to hold its read until a record arrives, and polls an older gateway as before. Only one worker applies records
+at a time (``_apply_lock``): in order, once, with the same ledger and acknowledgements. Without the reader (the hermetic
+tests call ``run_cycle`` alone) the full cycle reads the outbox itself, as before.
+
+The workers are registered with ``src/utils/thread_registry.py`` and stop on application shutdown. The desktop dialog
 calls the public methods from the Tk thread; they only record intent and wake the worker, and ``status()`` returns an
 immutable snapshot the dialog renders.
 """
@@ -106,6 +112,12 @@ CATALOG_RESEND_SECONDS = 600.0
 #: so for a short window only the outbox is read, every second, instead of every ``SYNC_INTERVAL``.
 ACTION_FOLLOW_INTERVAL = 1.0
 ACTION_FOLLOW_WINDOW = 60.0
+#: PHONE-LATENCY: the gateway feature that holds the outbox read, and how long the reader asks it to.
+WAIT_FEATURE = "outbox_wait"
+OUTBOX_WAIT = 25.0
+#: A held read that comes back empty sooner than this did not wait (a gateway that ignores ``wait``, or one with too
+#: many readers): the next read is then ``ACTION_FOLLOW_INTERVAL`` later, never at once.
+_HELD_AT_LEAST = 1.0
 
 #: PHONE-CORE PP-1: the ledger's note of where phones open the phone app.
 _PHONE_ADDRESS_KEY = "phone_address"
@@ -123,6 +135,36 @@ _MESSAGES = {
     "error": "A sync step failed unexpectedly; it is retried. See the log.",
     "stopped": "Stopped.",
 }
+
+
+_REQUEST_KINDS = ("action_request", "control_request")
+_STEPS = ("prepare", "confirm", "queue")
+
+
+def _log_request_timing(raw: Any, outcome: str, answered_s: float) -> None:
+    """PHONE-LATENCY: how long a phone request waited at the gateway and how long the PC took to answer it.
+
+    Only the kind, the step, the outcome and two durations: never an id, a name, a path or a prompt. The wait is the
+    gateway's ``created_at`` to now, so it includes any difference between the two clocks.
+    """
+
+    if not isinstance(raw, dict) or raw.get("kind") not in _REQUEST_KINDS:
+        return
+    request = raw.get(raw["kind"])
+    params = request.get("params") if isinstance(request, dict) else None
+    step = params.get("step") if isinstance(params, dict) else None
+    try:
+        waited = (utc_now() - parse_timestamp(raw.get("created_at"))).total_seconds() - answered_s
+    except ProtocolError:
+        return
+    log.info(
+        "Review gateway answered a phone %s (%s, %s): read %.1f s after it reached the gateway, answered in %.2f s",
+        raw["kind"].replace("_", " "),
+        step if step in _STEPS else "other",
+        outcome if outcome in ("applied", "refused", "duplicate") else "other",
+        max(0.0, waited),
+        answered_s,
+    )
 
 
 @dataclass(frozen=True)
@@ -196,6 +238,14 @@ class ReviewGatewaySync:
         self._sections = sections
         self._lane_sections = lane_sections
         self._forget_catalog()
+        #: PHONE-LATENCY: the outbox reader's own thread, wake-up, backoff and the transport of its read in flight.
+        self._apply_lock = Lock()
+        self._reader: Thread | None = None
+        self._reader_wake = Event()
+        self._reader_backoff = 0.0
+        self._reader_transport: Transport | None = None
+        #: The last page held a request that waits (RG-160) or an update under way: it is asked again soon.
+        self._waiting_records = False
 
     # -- Tk-thread API (records intent only) -----------------------------------------------------------------------
 
@@ -208,18 +258,32 @@ class ReviewGatewaySync:
             self._thread = registry.spawn(
                 target=self._run, name="Review gateway sync", purpose="Sync phone review gateway"
             )
+            self._reader = registry.spawn(
+                target=self._read_run,
+                name="Review gateway outbox",
+                purpose="Read and answer phone requests",
+            )
 
     def _signal_stop(self) -> None:
         self._stop.set()
         self._wake.set()
+        self._reader_wake.set()
+        transport = self._reader_transport
+        abort = getattr(transport, "abort", None)
+        if callable(abort):
+            abort()  # a held outbox read ends now, not when the gateway answers it
 
     def stop(self, timeout: float = 2.0) -> None:
         self._signal_stop()
-        thread = self._thread
-        if thread is not None and timeout > 0:
-            thread.join(timeout=timeout)
+        for thread in (self._thread, self._reader):
+            if thread is not None and timeout > 0:
+                thread.join(timeout=timeout)
         if self._unsubscribe is not None:
             self._unsubscribe()
+
+    def _reader_running(self) -> bool:
+        reader = self._reader
+        return reader is not None and reader.is_alive()
 
     @property
     def stopping(self) -> bool:
@@ -255,7 +319,9 @@ class ReviewGatewaySync:
 
     def sync_now(self) -> None:
         self._backoff = 0.0
+        self._reader_backoff = 0.0
         self._wake.set()
+        self._reader_wake.set()
 
     def configure(self, address: str, fingerprint: str, secret: str) -> None:
         """Validate and save (raises ``ValueError`` with display text, ``OSError`` when Windows cannot save)."""
@@ -412,16 +478,22 @@ class ReviewGatewaySync:
         client = GatewayClient(self._transport_factory(settings), settings.secret)
         self._hand_over_outputs()  # first, so the index probes while this cycle talks to the gateway
         now = self._monotonic()
-        quick = now < self._follow_until and now - self._last_full_cycle < self._interval
+        # PHONE-LATENCY: with the outbox reader running, records are its alone; this cycle never reads them.
+        reads = not self._reader_running()
+        quick = reads and now < self._follow_until and now - self._last_full_cycle < self._interval
         try:
             if quick:
                 self._flush_owed(client)
-                self._pull(client)
+                self._read_records(client)
                 self._backoff = 0.0
                 return self._next_delay()
-            self._gateway_features = client.health()
+            learned = client.health()
+            if WAIT_FEATURE in learned and WAIT_FEATURE not in self._gateway_features:
+                self._reader_wake.set()  # the reader's next read is held, from now on
+            self._gateway_features = learned
             self._flush_owed(client)
-            self._pull(client)
+            if reads:
+                self._read_records(client)
             self._pull_immich(client)
             self._send_status(client)
             self._send_catalog(client)
@@ -443,7 +515,81 @@ class ReviewGatewaySync:
         self._backoff = 0.0
         self._set_state("idle", address=settings.address)
         self._refresh_status()
-        return self._next_delay()
+        return self._next_delay() if reads else self._interval
+
+    # -- the outbox reader (PHONE-LATENCY) -------------------------------------------------------------------------
+
+    def _read_run(self) -> None:
+        while not self._stop.is_set():
+            self._reader_wake.clear()
+            try:
+                delay = self.read_outbox()
+            except Exception as error:  # noqa: BLE001 - the reader must outlive one bad read
+                log.error("Review gateway outbox read failed (%s)", type(error).__name__)
+                delay = self._reader_fail("error")
+            if delay > 0:
+                self._reader_wake.wait(delay)
+
+    def read_outbox(self) -> float:
+        """One outbox read; returns the seconds to wait before the next. Public for hermetic tests.
+
+        Against an ``outbox_wait`` gateway the read is held until a record arrives (``OUTBOX_WAIT``, or
+        ``SYNC_INTERVAL`` while a request waits for the PC) and the next one follows at once. Otherwise it polls every
+        ``SYNC_INTERVAL``, every ``ACTION_FOLLOW_INTERVAL`` after an answered phone action, as the full cycle did.
+        """
+
+        settings = self._load_settings()
+        if settings is None:
+            return self._interval
+        transport = self._transport_factory(settings)
+        self._reader_transport = transport
+        if self._stop.is_set():  # a stop that came before ``abort`` could see this transport
+            self._reader_transport = None
+            return 0.0
+        client = GatewayClient(transport, settings.secret)
+        wait: float | None = None
+        if WAIT_FEATURE in self._gateway_features:
+            wait = self._interval if self._waiting_records else OUTBOX_WAIT
+        started = self._monotonic()
+        try:
+            records = self._read_records(client, wait=wait)
+        except GatewayPinMismatch:
+            return self._reader_fail("certificate_mismatch")
+        except GatewayUnauthorized:
+            return self._reader_fail("refused_secret")
+        except GatewayUnavailable:
+            return self._reader_fail("offline")
+        except (GatewayError, ProtocolError):
+            return self._reader_fail("invalid_response")
+        except ApplyDeferred:
+            self._set_state("evidence_unavailable")
+            return self._reader_fail("evidence_unavailable")
+        finally:
+            self._reader_transport = None
+        self._reader_backoff = 0.0
+        if wait is None:
+            return self._next_delay()
+        if records or self._monotonic() - started >= _HELD_AT_LEAST:
+            return 0.0
+        return ACTION_FOLLOW_INTERVAL
+
+    def _reader_fail(self, state: str) -> float:
+        """The reader waits and tries again; the full cycle reports the state on the dialog."""
+
+        self._reader_backoff = min(
+            MAX_BACKOFF, max(self._interval, self._reader_backoff * 2 or self._interval)
+        )
+        log.info("Review gateway outbox read paused: %s", state)
+        return self._reader_backoff
+
+    def _read_records(self, client: GatewayClient, *, wait: float | None = None) -> int:
+        """Settle owed answers, then read, apply and answer the outbox; one worker at a time. Returns how many
+        records the pages held."""
+
+        with self._apply_lock:
+            for owed in self._ledger.unsent_acknowledgements():
+                self._acknowledge(client, owed.record_id, owed.outcome, owed.reason, owed.receipt)
+            return self._pull(client, wait=wait)
 
     def _next_delay(self) -> float:
         if self._monotonic() < self._follow_until:
@@ -470,8 +616,6 @@ class ReviewGatewaySync:
         for device_id, revoked_at in self._ledger.unsent_revocations():
             client.send_revocation(device_revocation(device_id, at=parse_timestamp(revoked_at)))
             self._ledger.mark_revocation_sent(device_id)
-        for owed in self._ledger.unsent_acknowledgements():
-            self._acknowledge(client, owed.record_id, owed.outcome, owed.reason, owed.receipt)
 
     def _acknowledge(
         self,
@@ -497,12 +641,15 @@ class ReviewGatewaySync:
             client.acknowledge(acknowledgement(record_id, outcome, reason_code=reason))
         self._ledger.mark_ack_sent(record_id)
 
-    def _pull(self, client: GatewayClient) -> None:
+    def _pull(self, client: GatewayClient, *, wait: float | None = None) -> int:
         cursor: str | None = None
+        seen = 0
+        waiting = False
         for _ in range(MAX_OUTBOX_PAGES):
             if self._stop.is_set():
-                return
-            page = parse_outbox_page(client.outbox(cursor, PAGE_SIZE))
+                break
+            page = parse_outbox_page(client.outbox(cursor, PAGE_SIZE, wait=wait))
+            seen += len(page.records)
             if cursor is None:
                 listed = {device.device_id for device in page.enrolled_devices}
                 if self._ledger.retain_active_devices(listed, utc_text(utc_now())):
@@ -520,11 +667,13 @@ class ReviewGatewaySync:
                     self._ledger.note_device_seen(device.device_id, utc_text(device.last_seen_at))
             unacknowledgeable = 0
             for raw in page.records:
+                began = time.monotonic()
                 result = self._applier.handle(raw)
                 if result is None:
                     unacknowledgeable += 1
                     continue
                 if result.outcome == IN_PROGRESS:
+                    waiting = True
                     continue  # a remote update under way, or a deferred action: asked again next cycle
                 if (
                     isinstance(raw, dict)
@@ -535,6 +684,7 @@ class ReviewGatewaySync:
                 self._acknowledge(
                     client, result.record_id, result.outcome, result.reason, result.receipt
                 )
+                _log_request_timing(raw, result.outcome, time.monotonic() - began)
             if unacknowledgeable:
                 log.warning(
                     "Review gateway sent %d record(s) without a valid record id", unacknowledgeable
@@ -542,7 +692,9 @@ class ReviewGatewaySync:
             self._ledger.set_meta({"last_pull_at": utc_text(utc_now())})
             cursor = page.next_cursor
             if not cursor:
-                return
+                break
+        self._waiting_records = waiting
+        return seen
 
     def _send_status(self, client: GatewayClient) -> None:
         """Send ``pc_status`` when it changed or the heartbeat is due; an older gateway is asked again later."""

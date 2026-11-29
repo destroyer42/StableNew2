@@ -130,7 +130,7 @@ section 9). Errors are `{"error": "<code>"}`.
 | `POST /sync/v1/items` | `item_manifest` | `{"status":"ready"\|"incomplete"\|"purged","missing":[sha256,...]}` |
 | `HEAD /sync/v1/media/{sha256}` | - | 200 stored, 404 not |
 | `PUT /sync/v1/media/{sha256}` | raw bytes | 201 stored, 200 already stored |
-| `GET /sync/v1/outbox?cursor=&limit=` | - | `outbox_page` (limit default 200, max 500) |
+| `GET /sync/v1/outbox?cursor=&limit=&wait=` | - | `outbox_page` (limit default 200, max 500); `wait` holds the first page (section 25) |
 | `POST /sync/v1/acknowledgements` | `acknowledgement` | `{"status":"recorded"\|"already_acknowledged"}`; 404 `unknown_record` |
 | `POST /sync/v1/pairing-offers` | `pairing_offer` | `{"status":"accepted"}`; 409 `offer_conflict`; 422 `offer_expired` |
 | `POST /sync/v1/device-revocations` | `device_revocation` | `{"status":"revoked"\|"unknown_device"}` |
@@ -184,7 +184,8 @@ Rules:
     `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
     sections route (section 13);
     `clip_refusals`, the three Continue clip `detail` codes (section 7); `item_stage_group`, the manifest's
-    `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below).
+    `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below); `outbox_wait`, the
+    outbox read's `wait` (section 25).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -453,6 +454,9 @@ sources; no real Immich has been used.
 the manifest and its icons, and the Trusted Types directive.
 `test_open_timing.py` covers the open-times routes, their caps and refusals; `tests/phone_e2e/test_open_timing.py`
 what the page sends and drops; `tests/tools/test_gate_report.py` the PC report.
+`test_outbox_wait.py` covers the held outbox and answer reads (section 25); `tests/app/test_review_gateway_outbox_reader.py`
+the PC's reader beside a slow publish, its timeouts, reconnects, older-gateway polling, order and exactly-once;
+`tests/phone_e2e/test_answer_latency.py` the phone's held read and its pace against an older gateway.
 `test_static_rules.py` reads the page's files: no markup sinks or inline handlers, every import resolves inside
 `static/` to a name its target exports, no module exports a binding that changes, the import boundary, a `feature.js`
 per feature and the size caps.
@@ -1505,3 +1509,43 @@ and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep 
 
 **Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
 that lists `item_stage_group`.
+
+## 25. Fast answers (PHONE-LATENCY)
+
+**Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. Measured on
+2026-11-29 (a 10-minute read-only sample of the live PC ledger while the owner queued clips): the PC read the outbox
+every 1.2 s at the median but 8.4 s at p90 and 39.5 s at worst, because the read happened inside the sync cycle, after
+publishing, catalog sections and status. A request arriving at a random moment waited 8.2 s on average. The PC's own
+compile is not the problem: a prepare's compile and summary took a median 0.14 s (Make video) and 0.16 s (Continue clip)
+that day. The phone then read its answer once a second.
+
+**Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (at most 25; a gateway listing `outbox_wait`) holds the
+first page until a pending record the PC has not read yet is there, then answers with the ordinary page. A record the
+PC has read but not answered (an RG-160 request waiting for the image backend, an update under way) does not end the
+wait, so it never becomes a busy loop; it is on every page. Pages after the first never wait. At most four reads are
+held at once; one more is answered at once. Same route, same secret, same TLS: the gateway still never connects to the
+PC. Code: `wakeups.py` (a generation-numbered signal the store notifies after a commit; a reader takes the number before
+it looks, so a record committed in between is never missed), `store.outbox_undelivered`, `sync_app.outbox`.
+
+**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (at most 20) holds a pending request's read until
+the PC answers it or the phone cancels it, then answers as before. Another request's answer only makes it look again.
+At most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then sees a quick reply and asks again
+a second later, as before. A held read that comes back after its wait is followed at once.
+
+**A reader of its own on the PC.** `ReviewGatewaySync.start` runs a second worker, "Review gateway outbox"
+(`read_outbox`), that settles owed acknowledgements, reads, applies and answers the outbox and nothing else; the
+"Review gateway sync" worker keeps health, offers, revocations, Immich receipts, status, catalog, sections,
+publishing and ratings, and no longer reads records while the reader runs. One lock (`_apply_lock`) keeps a single
+worker applying: records apply in page order, once, through the same `RecordApplier`, ledger and acknowledgement rules.
+Against an `outbox_wait` gateway the read asks for 25 s (5 s while a record waits for the PC) and the next follows at
+once; an empty reply that came back within a second did not wait, so the next read is a second later. Against an older
+gateway it polls every 5 s, every second for a minute after an answered phone action, as the cycle did. A stop cuts a
+held read short (`PinnedHttpsTransport.abort`). The full cycle reads the outbox itself only when no reader runs (the
+hermetic tests' `run_cycle`).
+
+**Measured each time.** The PC logs one line per answered phone request: kind, step, outcome, how long after reaching
+the gateway it was read (the gateway's `created_at` to then, so it includes any clock difference) and how long the
+answer took. No id, name, path or prompt.
+
+**Order of deployment.** Either side may go first. A new gateway answers an older PC and an older phone at once, as
+before; a new PC polls an older gateway; a new phone paces itself against an older gateway.

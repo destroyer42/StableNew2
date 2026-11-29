@@ -25,6 +25,7 @@ from . import catalog_sections, deferred, lane_policy, stage_groups, upload_queu
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
+from .wakeups import ANSWER_WAITERS, OUTBOX_WAITERS, Wakeup
 
 Clock = Callable[[], datetime]
 _LOG = logging.getLogger("review_gateway")
@@ -198,6 +199,10 @@ class Store:
         self.media = media
         self.contract = contract
         self.clock = clock
+        #: PHONE-LATENCY: a phone record was added to the outbox; the PC's waiting outbox read answers at once.
+        self.outbox_added = Wakeup(OUTBOX_WAITERS)
+        #: PHONE-LATENCY: the PC answered a request (or the phone cancelled one); a phone's waiting read looks again.
+        self.answered = Wakeup(ANSWER_WAITERS)
         with self.connection() as db:
             db.executescript(_TABLES)
             _migrate(db)
@@ -806,6 +811,7 @@ class Store:
             if decision["verdict"] == "delete":
                 deferred.cancel_for_delete(db, key, record["created_at"])
             self._reconcile_upload(db, key)
+        self.outbox_added.notify()
         return record["record_id"], "pending"
 
     # --- action requests (RG-140) --------------------------------------------------------------------------------
@@ -935,6 +941,7 @@ class Store:
                     record["created_at"],
                 ),
             )
+        self.outbox_added.notify()
         return record["record_id"], "pending"
 
     def action_record(self, device_id: str, record_id: str) -> dict[str, Any] | None:
@@ -966,7 +973,9 @@ class Store:
         """Cancel one of this device's requests (``deferred.cancel``); ``None`` for anyone else's."""
 
         with self.write() as db:
-            return deferred.cancel(db, device_id, record_id, stamp(self.clock()))
+            cancelled = deferred.cancel(db, device_id, record_id, stamp(self.clock()))
+        self.answered.notify()
+        return cancelled
 
     def deferred_requests(self, device_id: str) -> dict[str, Any]:
         """This device's waiting list, with whether the PC is there."""
@@ -1111,7 +1120,31 @@ class Store:
                     record["created_at"],
                 ),
             )
+        self.outbox_added.notify()
         return record["record_id"], "pending"
+
+    def outbox_undelivered(self) -> bool:
+        """PHONE-LATENCY: whether a pending record has never been read by the PC (its waiting read answers now).
+
+        A record the PC has read and not answered yet (a request waiting for its image backend, RG-160) does not
+        count, so such a record never turns the wait into a busy loop; it is on every page the PC reads.
+        """
+
+        with self.connection() as db:
+            found = db.execute(
+                "SELECT 1 FROM outbox WHERE status = 'pending' AND delivered_at IS NULL LIMIT 1"
+            ).fetchone()
+        return found is not None
+
+    def close_waiters(self) -> None:
+        """PHONE-LATENCY: the service is stopping; held reads answer now (``open_waiters`` undoes it)."""
+
+        self.outbox_added.close()
+        self.answered.close()
+
+    def open_waiters(self) -> None:
+        self.outbox_added.reopen()
+        self.answered.reopen()
 
     def outbox_page(self, after: int, limit: int, *, last_seen: bool = False) -> dict[str, Any]:
         """``last_seen`` adds ``last_seen_at`` to each device (PHONE-CORE PP-1). Only a PC that asks gets it: an
@@ -1181,6 +1214,7 @@ class Store:
             )
             if row["kind"] != "admin_request":  # an admin request names no item
                 self._reconcile_upload(db, (row["library_id"], row["sha256"]))
+        self.answered.notify()
         return "recorded"
 
     # --- Immich (D3) --------------------------------------------------------------------------------------------

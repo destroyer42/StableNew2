@@ -154,6 +154,7 @@ class TestGateway:
 
         import uvicorn
 
+        self.store.open_waiters()  # PHONE-LATENCY: held reads again after a stop
         config = uvicorn.Config(
             _observed(self._app, self.requests, self.answers),
             host="127.0.0.1",
@@ -176,6 +177,7 @@ class TestGateway:
     def stop(self) -> None:
         """Nothing listens any more, as when the phone cannot reach the gateway."""
 
+        self.store.close_waiters()  # a held answer read ends now, as the service's own stop does
         self._server.should_exit = True
         self._thread.join(timeout=10)
 
