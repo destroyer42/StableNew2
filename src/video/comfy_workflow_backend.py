@@ -28,6 +28,7 @@ from src.services.runtime_transition_service import (
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
 from src.utils.atomic_io import atomic_write_json
+from src.utils.memory_warnings import append_memory_warning
 from src.utils.settings_storage import SETTINGS_FILENAME, resolve_settings_dir
 from src.utils.thread_registry import get_thread_registry
 from src.video.clip_finishing import FINISHING_KEY, finish_video_file, normalize_finishing
@@ -73,6 +74,7 @@ from src.video.seedvr2_upscale import (
     upscale_readiness_spec,
     upscale_refusal,
     upscale_size_issue,
+    upscale_size_warning_text,
 )
 from src.video.video_artifact_helpers import build_video_artifact_bundle
 from src.video.video_backend_types import (
@@ -475,6 +477,31 @@ def _raise_if_cancelled(cancel_token: Any, where: str) -> None:
         raise CancellationError(f"Comfy workflow cancelled {where}")
 
 
+def _add_memory_warning(exc: BaseException, warnings: Sequence[str], cancel_token: Any) -> None:
+    """Warn, don't block: a job that ran after a low-memory warning and then failed names the warning.
+
+    The exception keeps its type and traceback; only its message gains the warning, so a real
+    out-of-memory error says what was low before the run. A cancellation is left as it is."""
+
+    if isinstance(exc, CancellationError) or _is_cancelled(cancel_token):
+        return
+    append_memory_warning(exc, warnings)
+
+
+def _upscale_size_warning(stage_config: Mapping[str, Any]) -> str | None:
+    """VID-FINISH: a clip outside what the upscale's memory estimate covers is warned about, then upscaled."""
+
+    target = _mapping_dict(
+        _mapping_dict(stage_config.get("source_preparation")).get("target_dimensions")
+    )
+    issue = upscale_size_issue(
+        int(target.get("width") or 0),
+        int(target.get("height") or 0),
+        _expected_frame_count(stage_config) or 0,
+    )
+    return upscale_size_warning_text(issue) if issue else None
+
+
 def _history_entry_from_payload(
     payload: Mapping[str, Any], prompt_id: str
 ) -> dict[str, Any] | None:
@@ -712,12 +739,19 @@ class ComfyWorkflowVideoBackend:
                 self._release_owned_runtime()  # the claimed process is neither held nor used: release it
             raise
 
+        # Low-memory warnings this job ran with; a later failure names them (warn, don't block).
+        memory_notes: list[str] = []
         if request.hold_runtime or not _release_owned_runtime_after_job(spec):
             # A sequence segment (hold_runtime) leaves the owned runtime warm for the next segment;
             # the sequence's own end-of-job release (release_for_sequence) is the only one.
-            result = self._execute_on_runtime(
-                pipeline, request, spec, stage_config, workflow_id, warm_claim=claim
-            )
+            try:
+                result = self._execute_on_runtime(
+                    pipeline, request, spec, stage_config, workflow_id,
+                    warm_claim=claim, memory_notes=memory_notes,
+                )
+            except Exception as exc:
+                _add_memory_warning(exc, memory_notes, request.cancel_token)
+                raise
             if request.hold_runtime:
                 # Remember which owned process now holds the model, so the next segment is judged warm only if
                 # it is still that very process.
@@ -729,12 +763,14 @@ class ComfyWorkflowVideoBackend:
         # process StableNew owns on every exit path (success, failure, or interruption) so the
         # next queued job starts from a fresh runtime.  An external or unowned Comfy is never
         # stopped.  BaseException, so an interrupt cannot leave a resident runtime behind; the
-        # original exception always propagates unchanged.
+        # original exception always propagates (its message names any low-memory warning).
         try:
             result = self._execute_on_runtime(
-                pipeline, request, spec, stage_config, workflow_id, warm_claim=claim
+                pipeline, request, spec, stage_config, workflow_id,
+                warm_claim=claim, memory_notes=memory_notes,
             )
-        except BaseException:
+        except BaseException as exc:
+            _add_memory_warning(exc, memory_notes, request.cancel_token)
             self._release_owned_runtime()
             raise
         # VID-WARM-373: a workflow that declares an idle grace keeps the owned process warm after a successful
@@ -766,16 +802,9 @@ class ComfyWorkflowVideoBackend:
         upscale = require_frozen_upscale(stage_config[FINISHING_KEY]["upscale"])
         if frames_output_fps(spec) is None:
             raise ValueError("The SeedVR2 upscale needs a workflow that saves its frames.")
-        target = _mapping_dict(
-            _mapping_dict(stage_config.get("source_preparation")).get("target_dimensions")
-        )
-        size_issue = upscale_size_issue(
-            int(target.get("width") or 0),
-            int(target.get("height") or 0),
-            _expected_frame_count(stage_config) or 0,
-        )
-        if size_issue:
-            raise ValueError(f"The SeedVR2 upscale cannot run: {size_issue}.")
+        size_warning = _upscale_size_warning(stage_config)
+        if size_warning:
+            logger.warning(size_warning)  # warn, don't block: the upscale runs (owner, 2026-11-28)
         manager = self._resolve_process_manager()
         config = (
             getattr(manager, "config", None) if manager else build_default_comfy_process_config()
@@ -893,20 +922,52 @@ class ComfyWorkflowVideoBackend:
         token = request.cancel_token
         _raise_if_cancelled(token, "before the upscale")
         # The video workflow's models are still loaded, and Comfy counts almost none of them as PyTorch's
-        # (VID-WARM-373), so they are unloaded first; the stop rule then judges other programs' memory only.
+        # (VID-WARM-373), so they are unloaded first; the readiness warning then judges other programs' memory only.
         unloaded = self._unload_owned_models(client)
         deadline = time.monotonic() + (UPSCALE_UNLOAD_WAIT_SECONDS if unloaded else 0.0)
         while True:
             readiness = self._readiness.evaluate(
                 upscale_readiness_spec(), system_stats=client.get_system_stats()
             )
-            if readiness.ready or time.monotonic() >= deadline:
+            # Waiting for ComfyUI to free its models helps the upscale fit; below the threshold it then runs anyway.
+            fits = readiness.ready and not readiness.vram_advisories
+            if fits or time.monotonic() >= deadline:
                 break
             _raise_if_cancelled(token, "while ComfyUI was unloading models")
             time.sleep(UPSCALE_UNLOAD_POLL_SECONDS)
         logger.info("SeedVR2 upscale resource readiness: %s", readiness.to_dict())
         if not readiness.ready:
             raise RuntimeError(f"The SeedVR2 upscale is not resource-ready: {readiness.message}")
+        size_warning = _upscale_size_warning(request.stage_config or {})
+        warnings = tuple(
+            f"SeedVR2 upscale: {text}" for text in (*readiness.memory_warnings, size_warning) if text
+        )
+        for text in warnings:
+            logger.warning(text)
+        self._emit_memory_warning(pipeline, request, warnings)
+        try:
+            upscaled, record = self._run_upscale(pipeline, client, request, upscale, frames, fps, work_dir)
+        except Exception as exc:
+            _add_memory_warning(exc, warnings, token)
+            raise
+        return upscaled, {
+            **record,
+            "unloaded_models_first": unloaded,
+            "resource_readiness": readiness.to_dict(),
+            "memory_warnings": list(warnings),
+        }
+
+    def _run_upscale(
+        self,
+        pipeline: Any,
+        client: ComfyApiClient,
+        request: VideoExecutionRequest,
+        upscale: Mapping[str, Any],
+        frames: Sequence[str],
+        fps: int,
+        work_dir: Path,
+    ) -> tuple[list[str], dict[str, Any]]:
+        token = request.cancel_token
         source = encode_lossless_input(
             frames,
             work_dir,
@@ -949,8 +1010,6 @@ class ComfyWorkflowVideoBackend:
             **dict(upscale),
             "prompt_id": prompt_id,
             "frame_count": len(upscaled),
-            "unloaded_models_first": unloaded,
-            "resource_readiness": readiness.to_dict(),
         }
 
     def _unload_owned_models(self, client: ComfyApiClient) -> bool:
@@ -1009,6 +1068,7 @@ class ComfyWorkflowVideoBackend:
         workflow_id: str,
         *,
         warm_claim: WarmHoldClaim | None = None,
+        memory_notes: list[str] | None = None,
     ) -> VideoExecutionResult | None:
         # Release conflicting StableNew-owned runtime residency (owned A1111, cached SVD state)
         # before Comfy starts/serves; never touches an external runtime.  See PR-RUNTIME-100.
@@ -1050,6 +1110,7 @@ class ComfyWorkflowVideoBackend:
         # Bounded, observe-only resource readiness (workflows that declare a policy): a failing
         # check fails the job before anything is queued; nothing is stopped or restarted.
         readiness = None
+        memory_warnings: tuple[str, ...] = ()  # warn, don't block: what this job runs anyway with
         actual_runtime: dict[str, str] = {}
         version_warning: str | None = None
         attention_evidence: dict[str, Any] | None = None
@@ -1092,14 +1153,21 @@ class ComfyWorkflowVideoBackend:
                     == (str(spec.workflow_id), str(spec.workflow_version))
                 ),
             )
-            # Record the measurements and RAM advisories even if allocation or dispatch later fails.
+            # Record the measurements and memory warnings even if allocation or dispatch later fails.
             logger.info(
                 "Workflow '%s' resource readiness: %s", spec.workflow_id, readiness.to_dict()
             )
-            if not readiness.ready:
+            if not readiness.ready:  # no CUDA device or unreadable driver figures: not a number
                 raise RuntimeError(
                     f"Workflow '{spec.workflow_id}' is not resource-ready: {readiness.message}"
                 )
+            # Warn, don't block (owner, 2026-11-28): low GPU memory or RAM is reported and the job runs.
+            memory_warnings = readiness.memory_warnings
+            for text in memory_warnings:
+                logger.warning("Workflow '%s': %s", spec.workflow_id, text)
+            if memory_notes is not None:
+                memory_notes.extend(memory_warnings)  # execute() adds them to a later failure
+            self._emit_memory_warning(pipeline, request, memory_warnings)
 
         _raise_if_cancelled(token, "after resource readiness")
         conditioning = self._resolve_conditioning_inputs(
@@ -1216,6 +1284,8 @@ class ComfyWorkflowVideoBackend:
             provenance_extra["actual_runtime"] = actual_runtime
         if version_warning:
             provenance_extra["runtime_version_warning"] = version_warning
+        if memory_warnings:
+            provenance_extra["memory_warnings"] = list(memory_warnings)
         # The operator's licence confirmation travels from the job's provenance into each clip's manifest.
         attestation = recorded_attestation(request.context_metadata.get("provenance"))
         if attestation:
@@ -1799,6 +1869,27 @@ class ComfyWorkflowVideoBackend:
         relative_name = f"{subfolder}/{name}" if subfolder else name
         uploaded_cache[cache_key] = relative_name
         return relative_name
+
+    @staticmethod
+    def _emit_memory_warning(
+        pipeline: Any, request: VideoExecutionRequest, warnings: Sequence[str]
+    ) -> None:
+        """Show a low-memory warning on the job's status line once, before dispatch (best effort)."""
+
+        emit = getattr(pipeline, "_emit_status_update", None)
+        job_id = str(getattr(request, "job_id", "") or "").strip()
+        if not warnings or not callable(emit) or not job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": job_id,
+                    "current_stage": request.stage_name,
+                    "stage_detail": "Warning, running anyway: " + " ".join(warnings),
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug("Could not show the low-memory warning on the status line", exc_info=True)
 
     @staticmethod
     def _liveness_reporter(

@@ -463,18 +463,21 @@ def test_an_opted_in_audio_job_takes_the_saved_video_as_its_output(
 
 
 @pytest.mark.parametrize("workflow_id", LTX25_IDS)
-def test_a_job_without_the_opt_in_or_without_gpu_headroom_never_reaches_comfy(
-    tmp_path: Path, workflow_id: str
-) -> None:
+def test_a_job_without_the_opt_in_never_reaches_comfy(tmp_path: Path, workflow_id: str) -> None:
     client = _FramesFake(tmp_path, save_node=SAVE_FRAMES_NODE, info=_info(workflow_id))
     with pytest.raises(KeyError, match="explicit experimental opt-in"):
         _a14b_backend(client, tmp_path).execute(None, _request(tmp_path, workflow_id, opt_in=False))
+    assert client.queued == []
+
+
+def test_a_job_without_gpu_headroom_is_warned_about_and_runs(tmp_path: Path, _no_encode) -> None:
     low = _FramesFake(
         tmp_path,
         save_node=SAVE_FRAMES_NODE,
-        info=_info(workflow_id),
+        info=_info(),
         stats=_stats(free_mib=5000),
+        frames=FRAMES,
     )
-    with pytest.raises(RuntimeError, match="not resource-ready"):
-        _a14b_backend(low, tmp_path).execute(None, _request(tmp_path, workflow_id))
-    assert client.queued == [] and low.queued == []
+    result = _a14b_backend(low, tmp_path).execute(None, _request(tmp_path, LTX25_ID))
+    assert result is not None and len(low.queued) == 1  # warn, don't block (owner, 2026-11-28)
+    assert "old 9500 MiB" in result.diagnostic_payload["resource_readiness"]["vram_advisories"][0]

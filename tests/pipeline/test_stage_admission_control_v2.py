@@ -164,10 +164,10 @@ def test_runtime_admission_recovers_unsafe_txt2img_by_switching_to_guarded_profi
                 {
                     "code": "unsafe_pressure",
                     "severity": "degraded",
-                    "message": "stage pressure classified unsafe",
+                    "message": "stage pressure classified unsafe; running anyway",
                 },
             ],
-            "reasons": ["webui connection check failed", "stage pressure classified unsafe"],
+            "reasons": ["webui connection check failed", "stage pressure classified unsafe; running anyway"],
         },
         {
             "status": "degraded",
@@ -176,10 +176,10 @@ def test_runtime_admission_recovers_unsafe_txt2img_by_switching_to_guarded_profi
                 {
                     "code": "unsafe_pressure",
                     "severity": "degraded",
-                    "message": "stage pressure classified unsafe",
+                    "message": "stage pressure classified unsafe; running anyway",
                 },
             ],
-            "reasons": ["stage pressure classified unsafe"],
+            "reasons": ["stage pressure classified unsafe; running anyway"],
         },
     ]
 
@@ -200,10 +200,10 @@ def test_runtime_admission_recovers_unsafe_txt2img_by_switching_to_guarded_profi
                     {
                         "code": "unsafe_pressure",
                         "severity": "degraded",
-                        "message": "stage pressure classified unsafe",
+                        "message": "stage pressure classified unsafe; running anyway",
                     },
                 ],
-                "reasons": ["webui connection check failed", "stage pressure classified unsafe"],
+                "reasons": ["webui connection check failed", "stage pressure classified unsafe; running anyway"],
             },
             [{"step": "reprobe", "status": "poisoned"}],
         ),
@@ -278,7 +278,10 @@ def test_runtime_admission_does_not_restart_guarded_high_pressure_runtime_when_o
     assert result["status"] == "degraded"
 
 
-def test_assess_runtime_state_marks_unsafe_txt2img_pressure_as_degraded(monkeypatch) -> None:
+@pytest.mark.parametrize("stage_name", ["txt2img", "adetailer", "upscale"])
+def test_assess_runtime_state_marks_unsafe_pressure_as_degraded_for_every_stage(
+    monkeypatch, stage_name: str
+) -> None:
     client = Mock()
     client.check_connection.return_value = True
     client.get_runtime_failure_state.return_value = {}
@@ -298,16 +301,17 @@ def test_assess_runtime_state_marks_unsafe_txt2img_pressure_as_degraded(monkeypa
     )
 
     runtime_state = pipeline._assess_runtime_state(
-        stage_name="txt2img",
+        stage_name=stage_name,
         pressure_assessment={"status": "unsafe"},
     )
 
+    # Warn, don't block (owner decision 2026-11-28): the estimate or live VRAM reading is a warning for every stage.
     assert runtime_state["status"] == "degraded"
     assert runtime_state["runtime_causes"] == [
         {
             "code": "unsafe_pressure",
             "severity": "degraded",
-            "message": "stage pressure classified unsafe",
+            "message": "stage pressure classified unsafe; running anyway",
             "details": {"pressure_assessment": {"status": "unsafe"}},
         }
     ]

@@ -18,6 +18,7 @@ from src.ai_assist.preview import PREVIEW_LABEL, PreviewState
 from src.ai_assist.remote_preview import REMOTE_PREVIEW_LABEL
 from src.ai_assist.validators import validate_output
 from src.gui_v2.prompt_adaptation_preview import AdaptationPreviewModel
+from src.utils.memory_warnings import memory_failure_note
 
 KIND_LABELS = {
     SuggestionKind.PROMPT_REWRITE: "Rewrite Prompt",
@@ -35,7 +36,7 @@ OUTCOME_TEXT = {
     OutcomeCode.EGRESS_NOT_ATTESTED: "Operator-managed outbound restriction must be attested before AI can run.",
     OutcomeCode.GENERATION_ACTIVE: "Generation is running, GPU dispatch is quarantined, or queue activity is unreadable. Retry after it clears.",
     OutcomeCode.YIELDED_TO_GENERATION: "AI stopped to prioritize generation or because queue activity became unreadable.",
-    OutcomeCode.RESOURCE_INSUFFICIENT: "Available RAM, commit headroom or owned-worker memory does not meet AI limits. Retry when resources permit.",
+    OutcomeCode.RESOURCE_INSUFFICIENT: "Host memory could not be read, or the AI worker exceeded its memory cap or could not be observed. Retry when resources permit.",
     OutcomeCode.BUSY: "Another AI request is already running. Retry when it finishes.",
     OutcomeCode.TIMEOUT: "The request exceeded its time limit and was stopped.",
     OutcomeCode.CANCELLED: "AI request cancelled. Authored work is unchanged.",
@@ -130,6 +131,18 @@ def result_provider_label(outcome: AssistOutcome) -> str:
 
 
 def provider_outcome_text(outcome: AssistOutcome) -> str:
+    """The outcome's operator text, plus any low-memory warning the request ran with (warn, don't block)."""
+
+    text = _provider_outcome_text(outcome)
+    warnings = [str(item) for item in outcome.details.get("memory_warnings") or () if str(item)]
+    if not warnings or outcome.code is OutcomeCode.CANCELLED:
+        return text
+    if outcome.code is OutcomeCode.SUGGESTION:
+        return f"{text} {' '.join(warnings)}"
+    return f"{text} {memory_failure_note(warnings)}"
+
+
+def _provider_outcome_text(outcome: AssistOutcome) -> str:
     if outcome.reason == "retry_source_changed":
         return "The prompt, matrix or goal changed since the refusal, so nothing was sent. Request it again."
     if outcome.reason == "remote_approval_required":

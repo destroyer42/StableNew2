@@ -7,6 +7,7 @@ cause is gone. The dispatch copies stay for work admitted before the Queue check
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -98,11 +99,11 @@ def _host(monkeypatch: pytest.MonkeyPatch, total_bytes: int) -> None:
     )
 
 
-# 1. Klein profile: the 32-GB-class host-RAM minimum (a fixed host fact; owner Q3 keeps it a block).
+# 1. Klein profile: the 32-GB-class host RAM is a warning, not a block (owner decision 2026-11-28 superseded Q3).
 
 
-def test_a_klein_job_on_a_host_below_32_gb_is_refused_at_queue(
-    monkeypatch: pytest.MonkeyPatch,
+def test_a_klein_job_on_a_host_below_32_gb_is_queued_with_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     record = _image_njr(
         job_id="n1c-klein",
@@ -111,12 +112,16 @@ def test_a_klein_job_on_a_host_below_32_gb_is_refused_at_queue(
         profile={"id": KLEIN_PROFILE_ID, "version": 1},
     )
     _host(monkeypatch, 17_000_000_000)
-    _refused(
-        record,
-        r"32-GB-class host.*Nothing was queued\. Run this model on a host with at least 32 GB of RAM",
+    with caplog.at_level(logging.WARNING, logger="src.pipeline.image_admission"):
+        _admitted(record)
+    assert (
+        "Queued anyway: Low host RAM: this PC has 17.0 GB of physical RAM, below the 32 GB"
+        in caplog.text
     )
+    caplog.clear()
     _host(monkeypatch, 34_107_092_992)
     _admitted(record)
+    assert "Queued anyway" not in caplog.text
 
 
 # 2. Hypernetworks on Forge Neo (the pinned runtime removed them).

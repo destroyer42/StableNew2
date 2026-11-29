@@ -1047,6 +1047,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `lora_scanner.py`: Compatibility projection from AssetRegistry; it owns no scan or cache
 - `managed_forge_runtime.py`: The single StableNew-owned authority for the managed Forge Neo launch profile (PR-IMG-FORGE-RUNTIME-100 / -12…
 - `managed_process.py`: Contained, bounded child processes (audit P3-3, findings B7/B8/E6; fail-closed containment)
+- `memory_warnings.py`: Warn, don't block, for VRAM and RAM numbers (owner decision 2026-11-28)
 - `negative_helpers_v2.py`: Helper utilities for global prompt merging
 - `njr_identity.py`: The one identity of a stored NJR snapshot
 - `os_shell.py`: Open a file in the system viewer or reveal it in the file manager (PR-VID-UX-314)

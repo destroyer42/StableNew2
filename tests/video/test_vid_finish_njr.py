@@ -170,14 +170,33 @@ def test_missing_weights_refuse_at_queue_and_say_a_download_needs_the_owner(
     assert "owner's OK" in str(refused.value) and "Nothing was queued" in str(refused.value)
 
 
-def test_a_clip_larger_than_the_estimate_covers_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(Exception, match="480p"):
-        _queue(
-            tmp_path,
-            workflow_id="wan22_ti2v_5b_i2v_720p_v1",
-            workflow_version="1.0.0",
-            finishing={"upscale": True},
-        )
+def test_a_clip_larger_than_the_estimate_covers_is_queued_with_the_limit_in_its_warning(
+    tmp_path: Path,
+) -> None:
+    # Warn, don't block (owner decision 2026-11-28): the estimate is on paper, so the job is queued.
+    njr = _queue(
+        tmp_path,
+        workflow_id="wan22_ti2v_5b_i2v_720p_v1",
+        workflow_version="1.0.0",
+        finishing={"upscale": True},
+    )
+    assert "upscale" in _stage(njr)["finishing"]
+    [warning] = [
+        item
+        for item in dict(njr.provenance.metadata)["accepted_warnings"]
+        if item["code"] == "video_upscale_experimental"
+    ]
+    assert "above the 480p class" in warning["why"] and "It runs anyway" in warning["why"]
+
+
+def test_a_clip_the_estimate_covers_has_no_size_warning(tmp_path: Path) -> None:
+    njr = _queue(tmp_path, finishing={"upscale": True})
+    [warning] = [
+        item
+        for item in dict(njr.provenance.metadata)["accepted_warnings"]
+        if item["code"] == "video_upscale_experimental"
+    ]
+    assert "may run out of GPU memory" not in warning["why"]
 
 
 def test_a_workflow_without_saved_frames_cannot_be_upscaled(tmp_path: Path) -> None:

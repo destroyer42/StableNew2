@@ -131,7 +131,9 @@ def _wan_backend(tmp_path: Path, client: _FakeComfy, registry: WorkflowRegistry 
     )
 
 
-def _real_submit(tmp_path: Path, service, form, *, source_dimensions: tuple[int, int] = (16, 16)) -> str:
+def _real_submit(
+    tmp_path: Path, service, form, *, source_dimensions: tuple[int, int] = (16, 16)
+) -> str:
     source, _ = _images(tmp_path)
     Image.new("RGB", source_dimensions, "navy").save(source)
     app = SimpleNamespace(job_service=service, output_dir=str(tmp_path / "output"))
@@ -318,16 +320,18 @@ def test_stored_job_naming_a_retired_workflow_still_loads_and_fails_clearly(tmp_
     repository.close()
 
 
-def test_resource_and_dependency_failures_fail_the_job_before_queue_prompt(tmp_path) -> None:
+def test_low_memory_only_warns_and_a_missing_dependency_fails_before_queue_prompt(tmp_path) -> None:
+    # MEMORY-WARN (owner, 2026-11-28): low GPU memory is a warning, never a refusal. This forged job then stops on its
+    # own missing input, and that failure carries the low-memory warning; nothing says "not resource-ready".
     for kwargs, fragment in (
         (
             {"stats": _stats(free_mib=1000)},
-            "resource",
+            "Low GPU memory",
         ),
         ({"info": {}}, "missing required Comfy dependencies"),
     ):
         client = _FakeComfy(tmp_path, **kwargs)
-        stack_dir = tmp_path / fragment[:4]
+        stack_dir = tmp_path / fragment.split()[0]
         stack_dir.mkdir()
         repository, queue, service, _controller = _build_stack(
             stack_dir, [_wan_backend(stack_dir, client)]
@@ -337,6 +341,7 @@ def test_resource_and_dependency_failures_fail_the_job_before_queue_prompt(tmp_p
         failed = repository.get_job(job_id)
         assert failed is not None and failed.status is JobStatus.FAILED
         assert fragment in str(failed.error_message or failed.result)
+        assert "not resource-ready" not in str(failed.error_message or failed.result)
         assert client.queued == []
         service.runner.stop()
         repository.close()

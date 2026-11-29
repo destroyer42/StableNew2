@@ -2,7 +2,9 @@
 
 Local AI yields to generation (owner decision D10). Admission refuses while a queue job is RUNNING, a GPU dispatch quarantine is
 active, or generation activity cannot be read. An already-running request is terminated within one poll interval (the
-watch interval plus the 50 ms ``run_bounded`` poll) when any of that appears, or when host memory falls below the guard.
+watch interval plus the 50 ms ``run_bounded`` poll) when any of that appears, or when host memory cannot be read. Low host
+RAM or commit headroom never refuses or stops a request (owner decision 2026-11-28): it is a warning in the outcome's
+``details["memory_warnings"]`` and the request runs.
 The service only *reads* generation activity through an injected provider: it adds no queue flag, claim path, lifecycle
 state, history or job-cancellation authority. A job that claims in the instant between two polls can overlap the request
 by at most one interval; that bounded residual is documented in ``docs/Subsystems/AiAssist/AI_ASSIST.md``.
@@ -61,12 +63,29 @@ from src.utils.thread_registry import get_thread_registry
 logger = logging.getLogger(__name__)
 
 _GIB = 1024**3
-#: Memory the request needs beyond the model file: KV cache, compute buffers and the OS (GiB).
+#: Memory the request needs beyond the model file: KV cache, compute buffers and the OS (GiB). Below it is a warning.
 MEMORY_MARGIN_GIB = 4.0
-#: Guard while the child runs, mirroring the WAN-321F session limits (GiB).
+#: Guard while the child runs, mirroring the WAN-321F session limits (GiB). Record-only: crossing it warns, never stops.
 GUARD_AVAILABLE_GIB = 0.25
 GUARD_COMMIT_HEADROOM_GIB = 1.0
 GUARD_CONSECUTIVE = 2
+
+
+def admission_memory_warnings(memory: HostMemory, needed_gib: float) -> tuple[str, ...]:
+    """What is below the old admission requirement (model size + ``MEMORY_MARGIN_GIB``); the request runs anyway."""
+
+    warnings: list[str] = []
+    if not memory.available_gib >= needed_gib:
+        warnings.append(
+            f"Low host RAM: {memory.available_gib:.1f} GiB is available, below the old {needed_gib:.1f} GiB "
+            "requirement (model size plus margin). The request runs anyway."
+        )
+    if not memory.commit_headroom_gib >= needed_gib:
+        warnings.append(
+            f"Low commit headroom: {memory.commit_headroom_gib:.1f} GiB is left, below the old "
+            f"{needed_gib:.1f} GiB requirement (model size plus margin). The request runs anyway."
+        )
+    return tuple(warnings)
 
 
 def _failure_detail(
@@ -109,6 +128,55 @@ class Submission:
     token: AiCancelToken | None = None
 
 
+@dataclass(slots=True)
+class MemoryGuardRecord:
+    """The running request's host-memory guard, record-only (owner decision 2026-11-28: warn and run anyway).
+
+    Available RAM below ``GUARD_AVAILABLE_GIB`` or commit headroom below ``GUARD_COMMIT_HEADROOM_GIB`` for
+    ``GUARD_CONSECUTIVE`` polls used to stop the request; now it is logged once and recorded, and the request runs."""
+
+    low_samples: int = 0
+    min_available_gib: float | None = None
+    min_commit_headroom_gib: float | None = None
+    _streak: int = 0
+    warning: str = ""
+
+    def observe(self, memory: HostMemory) -> None:
+        self.min_available_gib = (
+            memory.available_gib
+            if self.min_available_gib is None
+            else min(self.min_available_gib, memory.available_gib)
+        )
+        self.min_commit_headroom_gib = (
+            memory.commit_headroom_gib
+            if self.min_commit_headroom_gib is None
+            else min(self.min_commit_headroom_gib, memory.commit_headroom_gib)
+        )
+        low = (
+            memory.available_gib < GUARD_AVAILABLE_GIB
+            or memory.commit_headroom_gib < GUARD_COMMIT_HEADROOM_GIB
+        )
+        self._streak = self._streak + 1 if low else 0
+        self.low_samples += int(low)
+        if self._streak >= GUARD_CONSECUTIVE and not self.warning:
+            self.warning = (
+                f"Host memory nearly ran out while the request ran ({memory.available_gib:.2f} GiB available, "
+                f"{memory.commit_headroom_gib:.2f} GiB commit headroom; the old stop was below "
+                f"{GUARD_AVAILABLE_GIB} GiB / {GUARD_COMMIT_HEADROOM_GIB} GiB). The request kept running."
+            )
+            logger.warning("AI Assist: %s", self.warning)
+
+    def as_details(self) -> dict[str, Any]:
+        return {
+            "memory_guard": {
+                "policy": "record_only",
+                "low_samples": self.low_samples,
+                "min_available_gib": self.min_available_gib,
+                "min_commit_headroom_gib": self.min_commit_headroom_gib,
+            }
+        }
+
+
 class _Watch:
     """Polled by ``run_bounded`` about every 50 ms; decides whether the running child must stop, and why."""
 
@@ -129,7 +197,8 @@ class _Watch:
         self._clock = clock
         self._interval = interval
         self._last = clock()
-        self._strikes = 0
+        self._unreadable = 0
+        self.guard = MemoryGuardRecord()
         self.outcome: tuple[OutcomeCode, str] | None = None
 
     def __call__(self) -> bool:
@@ -170,16 +239,13 @@ class _Watch:
             self.outcome = (OutcomeCode.YIELDED_TO_GENERATION, "gpu_quarantine")
             return True
         memory = self._read_memory()
-        # Written so that anything that is not a clear pass counts as a breach.
-        clear = (
-            memory is not None
-            and memory.available_gib >= GUARD_AVAILABLE_GIB
-            and memory.commit_headroom_gib >= GUARD_COMMIT_HEADROOM_GIB
-        )
-        self._strikes = 0 if clear else self._strikes + 1
-        if self._strikes >= GUARD_CONSECUTIVE:
-            self.outcome = (OutcomeCode.RESOURCE_INSUFFICIENT, "memory_guard")
+        # Unreadable memory is not a number: it still stops the request after GUARD_CONSECUTIVE polls.
+        self._unreadable = 0 if memory is not None else self._unreadable + 1
+        if self._unreadable >= GUARD_CONSECUTIVE:
+            self.outcome = (OutcomeCode.RESOURCE_INSUFFICIENT, "memory_unreadable")
             return True
+        if memory is not None:
+            self.guard.observe(memory)
         if self._observer is not None:
             reason = self._observer.poll()
             if reason is not None:
@@ -457,10 +523,15 @@ class AiAssistService:
         memory = self._read_memory()
         if memory is None:
             return refuse(OutcomeCode.RESOURCE_INSUFFICIENT, "memory_unreadable")
-        if not memory.available_gib >= needed:
-            return refuse(OutcomeCode.RESOURCE_INSUFFICIENT, "available_ram_below_requirement")
-        if not memory.commit_headroom_gib >= needed:
-            return refuse(OutcomeCode.RESOURCE_INSUFFICIENT, "commit_headroom_below_requirement")
+        # Warn, don't block (owner, 2026-11-28): low RAM or commit headroom is recorded and the request runs.
+        warnings = admission_memory_warnings(memory, needed)
+        for text in warnings:
+            logger.warning("AI Assist: %s", text)
+        if warnings:
+            verification = replace(
+                verification,
+                details={**verification.details, "memory_warnings": list(warnings)},
+            )
         return verification
 
     # -- execution ----------------------------------------------------------------------------------------------------
@@ -648,8 +719,14 @@ class AiAssistService:
                 watch.cancelled_outcome,
                 observe=observer.bind,
             )
+            warnings = [
+                *verification.details.get("memory_warnings", ()),
+                *([watch.guard.warning] if watch.guard.warning else []),
+            ]
             details: dict[str, Any] = {
                 **observer.evidence.as_details(),
+                **watch.guard.as_details(),
+                **({"memory_warnings": warnings} if warnings else {}),
                 "trust_tier": verification.trust_tier,
                 "provider": "local",
                 "model_sha256": verification.entry.sha256,
@@ -691,7 +768,14 @@ class AiAssistService:
                 request_id=request.request_id,
                 reason="unexpected_error",
                 elapsed_ms=int((self._clock() - started) * 1000),
-                details=fallback or {},
+                details={
+                    **(fallback or {}),
+                    **(
+                        {"memory_warnings": list(verification.details["memory_warnings"])}
+                        if verification.details.get("memory_warnings")
+                        else {}
+                    ),
+                },
             )
         return self._record(request, outcome, verification, output_chars)
 
@@ -751,6 +835,8 @@ __all__ = [
     "GUARD_COMMIT_HEADROOM_GIB",
     "MEMORY_MARGIN_GIB",
     "AiAssistService",
+    "MemoryGuardRecord",
     "ServicePolicy",
     "Submission",
+    "admission_memory_warnings",
 ]
