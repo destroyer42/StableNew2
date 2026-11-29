@@ -36,17 +36,23 @@ def tab(phone, name: str):
 
 
 def current(phone, name: str) -> None:
-    expect(phone.locator("#tabs a[aria-current='page']")).to_have_attribute("data-tab", name.lower())
+    expect(phone.locator("#tabs a[aria-current='page']")).to_have_attribute(
+        "data-tab", name.lower()
+    )
 
 
 # --- 2. the Lanes tab, and Rate under More ---------------------------------------------------------------------------
 
 
 def test_lanes_has_its_own_tab_next_to_review_with_the_lanes_total(phone, gateway) -> None:
-    start_lanes(phone, gateway)  # Rework 6, Rate 1, Later 0, Gallery 0, Inbox 0 (and Finished, not counted)
+    start_lanes(
+        phone, gateway
+    )  # Rework 6, Rate 1, Later 0, Gallery 0, Inbox 0 (and Finished, not counted)
 
     expect(phone.locator("#tabs a")).to_have_count(5)
-    assert phone.locator("#tabs a").evaluate_all("links => links.map((link) => link.dataset.tab)") == [
+    assert phone.locator("#tabs a").evaluate_all(
+        "links => links.map((link) => link.dataset.tab)"
+    ) == [
         "review",
         "lanes",
         "create",
@@ -54,7 +60,9 @@ def test_lanes_has_its_own_tab_next_to_review_with_the_lanes_total(phone, gatewa
         "more",
     ]
     expect(tab(phone, "Lanes").locator(".tab-count")).to_have_text("7")
-    expect(phone.locator(".lanes-home")).to_be_visible()  # Review home keeps its shortcut to each lane
+    expect(
+        phone.locator(".lanes-home")
+    ).to_be_visible()  # Review home keeps its shortcut to each lane
 
     tab(phone, "Lanes").click()
     expect(phone.locator("#title")).to_have_text("Lanes")
@@ -113,9 +121,13 @@ def test_create_shows_a_prompt_packs_card_that_opens_the_whole_list(phone, gatew
 
     tab(phone, "Create").click()
     cards = phone.locator("#view > button")
-    expect(cards).to_have_text(["Clip lab", "Prompt packs1"])  # Clip lab is not buried under the packs
+    expect(cards).to_have_text(
+        ["Clip lab", "Prompt packs1"]
+    )  # Clip lab is not buried under the packs
     expect(phone.locator("#view .pack-open")).to_have_count(0)  # no pack is listed on Create itself
-    for box in cards.evaluate_all("nodes => nodes.map((node) => node.getBoundingClientRect().height)"):
+    for box in cards.evaluate_all(
+        "nodes => nodes.map((node) => node.getBoundingClientRect().height)"
+    ):
         assert box <= 56, "a compact card"
 
     phone.get_by_role("button", name=PACKS).click()
@@ -167,8 +179,12 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
         found = phone.evaluate(HEADER)
         assert found["inBar"] and not found["bodySays"], (screen, found)
         assert found["bar"]["height"] <= 48 + 1, f"{screen}: the header is no taller: {found}"
-        assert found["line"]["top"] >= found["title"]["bottom"] - 1, f"{screen}: under the title: {found}"
-        assert found["line"]["bottom"] <= found["bar"]["bottom"], f"{screen}: inside the header: {found}"
+        assert found["line"]["top"] >= found["title"]["bottom"] - 1, (
+            f"{screen}: under the title: {found}"
+        )
+        assert found["line"]["bottom"] <= found["bar"]["bottom"], (
+            f"{screen}: inside the header: {found}"
+        )
         assert found["line"]["height"] <= 16, f"{screen}: one line: {found}"
         assert found["lineFont"] < found["titleFont"] and found["lineFont"] <= 12, found
         assert found["wraps"] == "nowrap" and not found["scrolls"], found
@@ -181,14 +197,22 @@ def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
     line = phone.locator("#pc-line")
     expect(line).to_be_visible()
-    line.evaluate("node => (node.textContent = 'PC last seen 5 min ago · Queue: running a job, 1234 queued '.repeat(3))")
+    line.evaluate(
+        "node => (node.textContent = 'PC last seen 5 min ago · Queue: running a job, 1234 queued '.repeat(3))"
+    )
     found = phone.evaluate(HEADER)
-    assert found["line"]["height"] <= 16 and found["bar"]["height"] <= 49 and not found["scrolls"], found
-    assert line.evaluate("node => node.scrollWidth > node.clientWidth"), "the end is cut off with an ellipsis"
+    assert (
+        found["line"]["height"] <= 16 and found["bar"]["height"] <= 49 and not found["scrolls"]
+    ), found
+    assert line.evaluate("node => node.scrollWidth > node.clientWidth"), (
+        "the end is cut off with an ellipsis"
+    )
 
 
 @pytest.mark.parametrize("size", SIZES, ids=lambda size: f"{size[0]}x{size[1]}")
-def test_with_the_pc_line_in_the_header_the_picture_keeps_three_quarters(phone, gateway, size) -> None:
+def test_with_the_pc_line_in_the_header_the_picture_keeps_three_quarters(
+    phone, gateway, size
+) -> None:
     gateway.pc_status(HEAD, MAIN)
     open_review(phone, gateway, size, lists=True)
     expect(phone.locator("#bar #pc-line")).to_contain_text("Queue: idle")

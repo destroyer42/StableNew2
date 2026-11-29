@@ -139,7 +139,9 @@ def open_pack(phone, gateway) -> None:
         page=phone,
     )
     phone.locator("#tabs a", has_text="Create").click()
-    phone.get_by_role("button", name=re.compile(r"^Prompt packs")).click()  # PHONE-NAV: the list is a screen of its own
+    phone.get_by_role(
+        "button", name=re.compile(r"^Prompt packs")
+    ).click()  # PHONE-NAV: the list is a screen of its own
     expect(phone.locator("#title")).to_have_text("Prompt packs")
     phone.get_by_role("button", name="Forest walk 3 rows").click()
     expect(phone.locator("#title")).to_have_text("Forest walk")
