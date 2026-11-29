@@ -64,6 +64,11 @@ class ApplicationRuntimeCoordinator:
             self._logger.debug("Deferred autostart skipped: the app is shutting down")
 
     def on_webui_ready(self) -> None:
+        # BUG-FORGE-WAIT: READY is the trigger to release the startup WebUI hold. Otherwise only the queue worker asks,
+        # and an idle PC has none: it said "Waiting for Forge" until a job came. The proof does network I/O.
+        check = getattr(self._job_controller, "check_webui_hold", None)
+        if callable(check):
+            self._spawn(check)
         self._maybe_trigger_deferred_autostart(reason="webui_ready")
 
     def _maybe_trigger_deferred_autostart(self, *, reason: str) -> None:
