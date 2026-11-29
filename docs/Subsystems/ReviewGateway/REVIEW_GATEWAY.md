@@ -1426,7 +1426,8 @@ newest first, each `{id, revision, name, kind: image|clip, target, applies, valu
 source: phone|desktop, model_label?}`. `values` use the keys of the `target` form; `applies` lists the forms that share
 them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
 clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
-is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes.
+is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes, and on the next sync cycle after
+a `recipe_save` or `recipe_delete` wrote the store (`SectionSource.due`), so the phone that asked lists it at once.
 
 **`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
 queue): `name` (1 to 60 characters of plain text, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
@@ -1436,7 +1437,9 @@ its checkpoint binds the recipe. A clip's own engine, length, preset and motion 
 is checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
 confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`
 (it needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed.
-Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
+A new save under the name of a recipe already saved for that form (and, for a picture, that model), whatever its case
+and spacing, is that recipe's next revision ("Updates “…”", title "Update recipe"), never a second recipe of the same
+name; the same name for another form is another recipe. Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
 revision}, name}`.
 
 **`recipe_delete`** (`{recipe: id}`) removes one Custom profile or clip recipe and answers `result.recipe_delete`
@@ -1452,8 +1455,11 @@ provenance records the reference.
 **Rename** and **Delete** (both shown as the PC's summary first). Under every settings form (`form.tools`), and in
 the clip lab's three sheets, **Recipes (N) ▾** lists the recipes for that form and, for a picture, its model; a tap
 fills the form, marks what it filled ("from recipe") and names the recipe in the request. **Save as recipe** opens in
-place, so the sheet stays as it is, and sends the form's changed values with the picture or clip. With no answer it
-can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
+place, so the sheet stays as it is, and sends the values the form holds when it is sent, with the picture or clip.
+After a save (or a refusal) the same button opens a new form, so one sheet saves one recipe after another; it closes
+the form only while that form is unsent. After a save the phone looks at the `recipes` section again every 2.5 s, up
+to 40 s, until it lists the saved revision, and every Recipes list on screen is drawn again when the section changes
+(owner report, 2026-11-29). With no answer it can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
 `core/controls.js` passes `recipe` on `form:apply` and returns it from the form (`recipe()`); the rework and prompt
 sheets send it.
 

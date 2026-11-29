@@ -11,7 +11,7 @@ A phone recipe is a generation profile, never a second store (design section 6, 
 ``recipe_save`` takes the settings of the current form (``values``), of a picture or clip (``item``), or both (the form
 over the picture's own). Every value is checked against the PC's current descriptor set for the form it is saved for,
 so a recipe only ever holds what that form could send. A target ``{recipe: id}`` saves the next revision (a rename or
-an update); ``recipe_delete`` removes one of the operator's recipes, never a Research or Learning profile. Neither
+an update), and so does a new save under the name of a recipe already saved for that form (and model); ``recipe_delete`` removes one of the operator's recipes, never a Research or Learning profile. Neither
 queues a job: a confirmed request is applied, idempotently by its receipt id. A recipe named on an action
 (``params.recipe``) is resolved again on arrival and said in the summary.
 """
@@ -110,6 +110,30 @@ def _target_of(recipe: Any) -> str:
     provenance = recipe.provenance
     phone = provenance.get("surface") == "phone"
     return str(provenance.get("for") or DESKTOP_TARGET) if phone else DESKTOP_TARGET
+
+
+def _named(service: Any, name: str, target: str, model: str) -> Any:
+    """The operator's recipe already saved as ``name`` (whatever its case and spacing) for this form and, for a
+    picture, this model: saving under its name again saves its next revision, never a second recipe of that name."""
+
+    wanted = name.casefold()
+    if target in CLIP_TARGETS:
+        found: list[Any] = list(service.video_recipes.list_latest())
+    else:
+        label = model_label(model)
+        found = [
+            profile
+            for profile in service.store.list_latest(KIND_CUSTOM)
+            if model_label(profile.model.display_name) == label
+        ]
+    return next(
+        (
+            recipe
+            for recipe in found
+            if " ".join(recipe.name.split()).casefold() == wanted and _target_of(recipe) == target
+        ),
+        None,
+    )
 
 
 def _values_of(recipe: Any) -> dict[str, Any]:
@@ -239,16 +263,20 @@ class RecipeHandler(ControlHandler):
 
     def __init__(self, service: Callable[[ControlContext], Any] = _service) -> None:
         self._service = service
+        # Set when a save or delete wrote the store: the section is built on the next sync cycle, so the phone that
+        # asked lists the change at once instead of up to 30 s later (owner report, 2026-11-29).
+        self._written = False
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         def build() -> tuple[Any, ...]:
+            self._written = False
             try:
                 service = self._service(context)
             except ActionRefused:
                 return ()  # no app (a test, or the gateway's own tools): nothing to publish
             return (recipes_section(service),)
 
-        return (SectionSource(build, build_every=30.0),)
+        return (SectionSource(build, build_every=30.0, due=lambda: self._written),)
 
     def compile(
         self,
@@ -286,6 +314,7 @@ class RecipeHandler(ControlHandler):
                     service.video_recipes.delete(recipe_id)
             except ProfileStoreError as error:
                 raise ActionRefused("compile_failed") from error
+            self._written = True
             return {"recipe": {"id": recipe_id, "revision": recipe.revision}, "deleted": True}
 
         lines = [
@@ -353,7 +382,15 @@ class RecipeHandler(ControlHandler):
                 if path.suffix.lower() in _VIDEO_SUFFIXES:
                     raise ActionRefused("not_an_image")
                 base, model = _picture(context, path, target)
-        elif existing is not None:
+        by_name = False
+        if existing is None and target != DESKTOP_TARGET:
+            existing = _named(service, name, target, model)
+            if existing is not None:
+                by_name = True
+                recipe_id = (
+                    existing.recipe_id if isinstance(existing, VideoRecipe) else existing.profile_id
+                )
+        if "item" not in params and existing is not None:
             base = _values_of(existing)
         merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
         unknown = set(sent) - keys
@@ -379,7 +416,7 @@ class RecipeHandler(ControlHandler):
         lines = [
             (
                 f"Renames “{existing.name}” to “{name}”."
-                if existing is not None and existing.name != name
+                if existing is not None and existing.name != name and not by_name
                 else f"{'Updates' if existing is not None else 'Saves'} “{name}” for {label}."
             ),
             _saves_line(spec, values),
@@ -415,8 +452,8 @@ class RecipeHandler(ControlHandler):
             settings_version=version,
         )
 
-    @staticmethod
     def _applier(
+        self,
         service: Any,
         name: str,
         target: str,
@@ -465,6 +502,7 @@ class RecipeHandler(ControlHandler):
                 raise ActionRefused("setting_invalid") from error
             except ProfileStoreError as error:
                 raise ActionRefused("compile_failed") from error
+            self._written = True
             return _result(saved)
 
         return apply

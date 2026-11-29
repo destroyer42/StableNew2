@@ -105,10 +105,12 @@ class Section:
 
 @dataclass(frozen=True)
 class SectionSource:
-    """Builds sections for the sync worker, at most every ``build_every`` seconds."""
+    """Builds sections for the sync worker, at most every ``build_every`` seconds, or at once when ``due()`` says
+    what it shows has changed (a control just wrote it)."""
 
     build: Callable[[], Iterable[Section]]
     build_every: float = 15.0
+    due: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)

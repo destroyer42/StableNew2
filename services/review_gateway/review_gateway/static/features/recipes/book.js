@@ -35,6 +35,24 @@ export const allRecipes = () => {
 export const recipeById = (id) => allRecipes().find((recipe) => recipe.id === id) || null;
 export const sync = (now = false) => refreshSection("recipes", now ? 0 : 60000);
 
+// The PC sends its recipes on a sync cycle after it applied a save or delete, so the first look may still find the
+// list from before. Look again a few times until it shows ``result``; each change is "catalog:changed", which the
+// forms' Recipes lists are drawn again on. Nothing waits for it.
+const FOLLOW_MS = 2500;
+const FOLLOW_TRIES = 16; // 40 s: an older PC sends its recipes at most every 30 s
+const showsResult = (control, result) => {
+  const id = result?.recipe?.id;
+  if (!id) return true;
+  const found = recipeById(id);
+  return control === "recipe_delete" ? !found : Boolean(found && found.revision >= result.recipe.revision);
+};
+async function follow(control, result) {
+  for (let tried = 0; tried < FOLLOW_TRIES && !showsResult(control, result); tried += 1) {
+    await new Promise((resolve) => setTimeout(resolve, FOLLOW_MS));
+    await sync(true);
+  }
+}
+
 // A checkpoint as the PC compares it: before any "[hash]", its last part, without the weights extension.
 export const modelKey = (name) =>
   String(name || "")
@@ -114,6 +132,7 @@ export async function askPc(place, { control, target, params, confirmText, done,
       }
       await sync(true);
       done(result);
+      void follow(control, result);
     }, true);
     place.replaceChildren(...summaryView(summary).filter(Boolean), el("div", { class: "sheet-actions" }, [go]));
   } catch (error) {
