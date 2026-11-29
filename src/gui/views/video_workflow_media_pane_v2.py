@@ -1,7 +1,8 @@
 """Right-pane media and status column of the Video Workflow tab (VID-UX-384).
 
-Presentation only.  ``VideoWorkflowMediaPane`` builds the Show media switch, the source preview, the
-motion-readiness details and Recent outputs, all driven by one tab-level ``show_media_var``.  The pure
+Presentation only.  ``VideoWorkflowMediaPane`` builds the Show media switch, the motion-readiness details and Recent
+outputs, all driven by one tab-level ``show_media_var``.  The source picture's preview moved into the Source card
+(VUX-3), which is the one place that shows what will run.  The pure
 helpers decide when the readiness details earn a place on screen and what the header chip says.  The
 pane reads no workflow record and talks to no controller: the tab hands it callables.
 """
@@ -10,13 +11,11 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
 from src.gui.views.video_workflow_motion_readiness_panel_v2 import WorkflowMotionReadinessPanel
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
-from src.gui.widgets.media_inspector import MediaInspector
 
 
 def readiness_has_warning(view: Any) -> bool:
@@ -64,17 +63,6 @@ class VideoWorkflowMediaPane:
             host, text="Show media", variable=show_media_var, style="Dark.TCheckbutton"
         )
         self.check.grid(row=0, column=0, sticky="w", pady=(0, 6))
-        # The exact source image the operator chose.  It decodes through the shared media inspector, so the
-        # application content-visibility policy applies; its own checkbox is replaced by the tab's.
-        self.source_preview = MediaInspector(
-            host,
-            placeholder_text="Choose a source image to preview it here",
-            show_control=False,
-            allow_original=False,
-            shown_var=show_media_var,
-            edge=256,
-        )
-        self.source_preview.grid(row=1, column=0, sticky="ew", pady=(0, 8))
         # PR-VID-196: exact prepared-source preview, bounded driving-video facts, geometry/timing
         # advisories and workflow-aware motion guidance.  Read-only; shown only when it is relevant.
         self.readiness_panel = WorkflowMotionReadinessPanel(host, **readiness_kwargs)
@@ -88,15 +76,8 @@ class VideoWorkflowMediaPane:
 
     def apply_show_media(self) -> None:
         shown = bool(self.show_media_var.get())
-        for inspector in (self.source_preview, self.recent_panel.preview):
-            inspector.set_visibility(shown)
+        self.recent_panel.preview.set_visibility(shown)
         self.readiness_panel.render()
-
-    def sync_source(self, path: str) -> None:
-        if path and Path(path).is_file():
-            self.source_preview.set_media(path, "image")
-        else:
-            self.source_preview.set_media(None)
 
 
 MediaPaneBuilder = Callable[..., VideoWorkflowMediaPane]
