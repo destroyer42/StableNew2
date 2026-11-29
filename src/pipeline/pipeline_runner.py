@@ -65,6 +65,7 @@ from src.training.lora_manager import LoRAManager
 from src.utils import LogContext, StructuredLogger, get_logger, log_with_ctx
 from src.utils.config import ConfigManager
 from src.utils.gpu_survivor_telemetry import GpuSurvivorTelemetry
+from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.video_backend_registry import (
     VideoBackendRegistry,
     build_default_video_backend_registry,
@@ -483,6 +484,11 @@ class PipelineRunner:
                     source_descriptor = source_to_dict()
                     if isinstance(source_descriptor, Mapping):
                         request_context_metadata["source_descriptor"] = dict(source_descriptor)
+            attestation = recorded_attestation(getattr(njr, "extra_metadata", None))
+            if attestation:
+                # The operator's licence confirmation reaches the backend, which copies it into each clip manifest
+                # (``src/video/licence_attestation.py``); only that record, not the whole provenance, is handed on.
+                request_context_metadata["provenance"] = {ATTESTATION_KEY: attestation}
             if context_extra:
                 request_context_metadata.update(context_extra)
             output_stem = self._video_output_stem(

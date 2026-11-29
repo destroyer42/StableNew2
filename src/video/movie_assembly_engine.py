@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -267,8 +268,9 @@ def _manifest_payload(
     output_path: Path,
     output_sha256: str,
     job_id: str,
+    extra: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "schema": MANIFEST_SCHEMA,
         "stage": "movie_assembly",
         "engine": ENGINE_ID,
@@ -287,6 +289,9 @@ def _manifest_payload(
         },
         "spec": spec.to_dict(),
     }
+    # Caller records (a sequence's licence attestation) never replace the engine's own keys.
+    payload.update({key: value for key, value in dict(extra or {}).items() if key not in payload})
+    return payload
 
 
 def require_ffmpeg(*, outcome: str = "") -> Path:
@@ -330,6 +335,7 @@ def run_movie_assembly(
     ffmpeg: Path | str | None = None,
     hash_file: Any = sha256_of,
     job_id: str = "",
+    manifest_extra: Mapping[str, Any] | None = None,
 ) -> MovieAssemblyOutcome:
     """Produce the movie a frozen spec describes under ``run_dir``.
 
@@ -397,7 +403,12 @@ def run_movie_assembly(
         atomic_write_json(
             manifest_path,
             _manifest_payload(
-                spec, timeline, output_path=output_path, output_sha256=output_sha256, job_id=job_id
+                spec,
+                timeline,
+                output_path=output_path,
+                output_sha256=output_sha256,
+                job_id=job_id,
+                extra=manifest_extra,
             ),
             indent=2,
         )
