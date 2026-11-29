@@ -99,6 +99,8 @@ def test_suggestion_has_no_executable_field_and_diagnostics_hold_no_text() -> No
         "motion_phrase",
         # PHONE-CONTROL P7: settings to try next, each a closed-list key, a value as text and display text.
         "setting_advice",
+        # MOTION-PROMPTS: motion phrases offered as options; one fills the Motion field only when picked.
+        "motion_ideas",
     }
     from src.ai_assist.contracts import SettingAdvice
 

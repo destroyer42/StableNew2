@@ -63,6 +63,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
 - `live_update_service.py`: The running app's side of a live update (LAUNCH-UPDATE-1): switch, rate limit, drain, hand-off and receipt
+- `motion_prompts.py`: The one motion-prompt source of a running app, shared by the desktop Video Workflow tab and the phone (MOTION…
 - `optional_dependency_probes.py`: Report optional Comfy workflow and SVD postprocessing capabilities from dependency evidence
 - `review_gateway_actions.py`: Phone actions from the review gateway (RG-140 slices 1 and 2): prepare a summary, then admit what it showed
 - `review_gateway_apply.py`: Validate and apply review gateway outbox records on the PC (RG-120)
@@ -114,6 +115,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
+- `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
@@ -553,6 +555,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_layout_v2.py`: Layout scaffolding for the Video Workflow tab (VID-UX-384)
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
+- `video_workflow_motion_ideas_v2.py`: Motion ideas beside the Video Workflow tab's Motion field (MOTION-PROMPTS)
 - `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
 - `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
 - `video_workflow_motion_prep_panel_v2.py`: Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210)
@@ -1121,6 +1124,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_alignment_support.py`: Which registered workflows can honestly be offered spatial alignment (PR-VID-MOTION-420)
 - `motion_intent.py`: The task-first motion intent layer (V1, ``docs/work_packages/V1_motion_controls.md`` sections 5.3, 5.4, 5.9 a…
 - `motion_presets.py`: Versioned motion presets for the task-first Video Workflow (V1, ``docs/work_packages/V1_motion_controls.md``…
+- `motion_prompt_ideas.py`: Motion prompts to pick from: one shared list for the desktop Video Workflow tab and the phone (MOTION-PROMPTS)
 - `motion_rerun.py`: Re-run with tweaks: the intent snapshot of a finished clip and the typed tweak vocabulary (V1-2, section 5.9…
 - `motion_source_plan.py`: Which driving-video frames a workflow consumes, as a pure plan (PR-VID-MOTION-210)
 - `motion_source_preparation.py`: Produce the exact driving-video frames a workflow will consume (PR-VID-MOTION-210)

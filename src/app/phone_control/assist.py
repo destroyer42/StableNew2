@@ -15,6 +15,9 @@ no change and no confirm step, and the owner still sees the summary of what they
   unanswered and is asked again every sync cycle). When the AI cannot answer (not set up, cannot load, generation
   running, busy too long, no usable answer) the request is refused ``assist_unavailable`` with a closed reason in
   ``result.assist.unavailable``, so the phone can say why.
+* ``motion_ideas`` (MOTION-PROMPTS) asks for 1 to 3 motion phrases for a picture or a clip's last frame, answered in
+  the same suggestion shape (``{values: {motion}}``); the asking and checking are ``phone_control.motion_prompts``'.
+  This handler also publishes that package's ``motion_prompts`` section.
 * ``slot_proposal`` is for a pack row (design 8); pack ids are P3's, so until that package lands it is
   ``control_unavailable``.
 """
@@ -45,11 +48,13 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
+from src.app.phone_control import motion_prompts
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
     ControlContext,
     ControlHandler,
+    SectionSource,
     StillWorking,
 )
 from src.app.phone_control.validate import (
@@ -62,7 +67,7 @@ from src.app.review_gateway_settings import SETTINGS, descriptors, listed_sample
 
 log = logging.getLogger(__name__)
 
-ASKS = frozenset({"prompt_rewrite", "slot_proposal", "rework_advice"})
+ASKS = frozenset({"prompt_rewrite", "slot_proposal", "rework_advice", motion_prompts.ASK})
 #: The owner's words (design 9: 300 characters).
 MAX_WORDS = 300
 MAX_WHY = 300
@@ -371,6 +376,23 @@ class AssistHandler(ControlHandler):
         self._lock = threading.Lock()
         self._asked: dict[str, _Asked] = {}
 
+    # -- the section ----------------------------------------------------------------------------------------------
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        """MOTION-PROMPTS: the shared motion-prompt list, when there is an app to read it from."""
+
+        if context.app is None:
+            return ()
+        from src.app.motion_prompts import source_for
+
+        app = context.app
+        return (
+            SectionSource(
+                lambda: (motion_prompts.motion_prompts_section(source_for(app)),),
+                build_every=60.0,
+            ),
+        )
+
     # -- the request --------------------------------------------------------------------------------------------
 
     def compile(
@@ -393,10 +415,15 @@ class AssistHandler(ControlHandler):
             said, _cut = plain_words(params.get("text", ""), MAX_WORDS)
         except SettingError as error:
             raise ActionRefused(error.code) from error
-        found = self._descriptor_set(context, target)
-        if found is None:
-            raise ActionRefused("choice_unavailable")
-        current = {spec["key"]: spec for spec in found.get("settings", ()) if "key" in spec}
+        if ask == motion_prompts.ASK:
+            if target not in motion_prompts.TARGETS:
+                raise ActionRefused("choice_unavailable")
+            current: Mapping[str, Any] = {"motion": motion_prompts.MOTION_SPEC}
+        else:
+            found = self._descriptor_set(context, target)
+            if found is None:
+                raise ActionRefused("choice_unavailable")
+            current = {spec["key"]: spec for spec in found.get("settings", ()) if "key" in spec}
         key = _key(request, item)
         now = self._clock()
         with self._lock:
@@ -442,6 +469,8 @@ class AssistHandler(ControlHandler):
         said: str,
         current: Mapping[str, Any],
     ) -> tuple[AssistRequest, Vocabulary | None]:
+        if ask == motion_prompts.ASK:
+            return motion_prompts.question(context, item, "phone-" + _key(request, item)[:32]), None
         tried = dict(request.settings)
         picture, prompts = self._picture(context, item[0], target)
         positive = (
@@ -601,7 +630,9 @@ class AssistHandler(ControlHandler):
             or suggestion.kind is not asked.request.kind
         ):
             return _refuse(ask, target, "no_answer")
-        if ask == "prompt_rewrite":
+        if ask == motion_prompts.ASK:
+            found = motion_prompts.suggestions(outcome, asked.request.request_id, target)
+        elif ask == "prompt_rewrite":
             found = rewrite_suggestions(
                 outcome,
                 current,
@@ -639,7 +670,9 @@ class AssistHandler(ControlHandler):
     def _compiled(
         ask: str, target: str, key: str, said: str, answer: Mapping[str, Any]
     ) -> CompiledAction:
-        title = "Prompt suggestions" if ask == "prompt_rewrite" else "What next?"
+        title = {"prompt_rewrite": "Prompt suggestions", motion_prompts.ASK: "Motion ideas"}.get(
+            ask, "What next?"
+        )
         result = {
             "ask": ask,
             "for": target,
