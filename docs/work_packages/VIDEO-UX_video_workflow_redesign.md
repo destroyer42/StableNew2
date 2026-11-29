@@ -953,6 +953,35 @@ above, for 9e and 9f:
 - **Decision rule:** an order and pairing is offered in the card when at least 3 of its 4 cases are rated "none" or
   "slight" at the join and "same person". Otherwise it stays "coming later", with the evidence recorded.
 
+**VUX-9e Stage A, first attempt (2026-11-29, overnight): 0 of 4 completed; the engine switch inside the job fails.**
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." An operator harness (not committed) called `plan_two_shot`,
+`prepare_driver_windows` and `build_two_shot_njr`, then `JobService.submit_njrs` and `PipelineRunner.run_once`: one
+sequence job each, code `3efd02c5`, with StableNew, Forge and the live ComfyUI closed. TI2V-5B 1.3.0 with Animate-2
+Driving Video 1.3.0 at 480x832, `fit_driver`, the SFW Pexels wave clip (frames 0-81), `subject_a` and `subject_b`, both
+orders. Record-only rules.
+
+| Order | Subject | First segment | Second segment | Error |
+|---|---|---|---|---|
+| prompt then driven | a | TI2V-5B, 49 frames, completed (132 s) | Animate-2: refused at launch | `ComfyUI launch flags do not match attention profile 'ck'.` |
+| prompt then driven | b | TI2V-5B, 49 frames, completed (117 s) | Animate-2: refused at launch | the same |
+| driven then prompt | a | Animate-2, 81 frames, completed (382 s) | TI2V-5B: refused at launch | `Release the job-specific CK ComfyUI before running this workflow.` |
+| driven then prompt | b | Animate-2, 81 frames, completed (401 s) | TI2V-5B: refused at launch | the same |
+
+- **Cause (read from the code, not fixed):** a sequence holds the owned ComfyUI warm between segments. Animate-2 1.3.0
+  runs with Comfy Kitchen (CK) attention and TI2V-5B without it. At the switch, the process manager finds the runtime
+  launched with the other attention profile and refuses (`_check_a14b_running_args` in
+  `src/video/comfy_process_manager.py`; `verify_a14b_launch_args` in `src/video/managed_comfy_runtime.py`) instead of
+  releasing and relaunching. VUX-9b's fake-backend runner tests do not model attention profiles, so they passed. Every
+  pairing of Animate-2 1.3.0 with a non-CK engine in one sequence fails this way until the switch relaunches.
+- Peak VRAM 11,244-11,288 MiB, free RAM low 6.5-18.1 GiB (48 GB host). No out-of-memory error, device loss,
+  `nvlddmkm` event or retry. No join exists to rate, so no sitting was registered.
+- **Not tried:** a different arm (for example Animate-2 1.2.0, the no-CK baseline), because a failed job is never
+  re-run with changed settings in the same run. Stage A needs a fix (relaunch on an attention-profile switch), then a
+  re-run.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T101321Z_f_vux9e_stage_a\`.
+
 **Effort.** 9a is 1 session. 9b is 1-2 sessions. 9c is 1 session. 9d is 1 session, with an unknown in the spike. 9f
 is part of a session. That makes about 4-5 sessions, plus about 3.5 hours of GPU over two stages and the owner's
 ratings. Risks: Animate-2's opening seam (prompt then driven), identity drift over several driven segments,
@@ -1105,7 +1134,7 @@ All eight were answered by the owner on 2026-11-28 and relayed by the orchestrat
 | D5 | Prompt before or after the driver | "Plan VUX-9 now too" | VUX-9 is planned now (7.1). 9a and the 9d spike start at once, and the card option waits for Stage A. |
 | D6 | Automatic "Fit to my subject" | "Auto-fit too" | VUX-10 (7.2) after VUX-5. DWPose files are placed by the owner if missing; faces fallback otherwise. |
 | D7 | Unused controls | "Remove from the form (Recommended)" | VUX-2 removes them from the form; code, specs and tests stay. |
-| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. |
+| D8 | GPU spot check for the driver modes | "Yes, when ready (Recommended)" | After VUX-6, a 3-4 clip run on Animate-2, rated on the phone, under the owner's OK at the time. Ran 2026-11-29 (6 clips, all completed; sitting `overnight-driver-modes`, not yet rated; `VUX-6_driver_length_modes.md` section 5). |
 
 Also decided: "Yes, fix now" for the three traps (Multi-shot Queue, Continue's typed source, the multi-image hand-off
 dropping the driver). They are fixed in a separate bug-fix PR (section 7).
