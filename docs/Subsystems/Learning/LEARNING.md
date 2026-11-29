@@ -775,7 +775,7 @@ jobs recording the same file, or no evidence, leaves the field out; nothing is g
 joined once with `python tools/backfill_review_video_jobs.py` (report only) and `--apply`, run from the app's
 checkout: it appends one `review_job_link` row per provable clip, rewrites nothing, skips a file whose bytes
 changed, and a later run adds nothing. The keep-rates join uses a link only when no decision row names a job;
-no other Learning reader counts it.
+no other Learning reader counts it. Run `--apply` with the app closed (the evidence file lock is per process).
 
 **Re-work results (DATA-HOLES).** A re-work (desktop Review or a phone fix) is a Review reprocess job naming its
 source picture's bytes. When it finishes (completed, failed or cancelled), `src/review/rework_results.py`, attached

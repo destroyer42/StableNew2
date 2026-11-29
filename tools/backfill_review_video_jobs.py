@@ -3,7 +3,8 @@
 Reads the evidence file and the job repository (read-only). Without ``--apply`` it only prints what it would record.
 With ``--apply`` it appends one ``review_job_link`` row per proven clip and one ``review_rework_result`` row per
 finished re-work of a decided picture; it never rewrites a row or touches a media file, and running it again adds
-nothing. Run it from the checkout the app runs from (recorded output paths are relative to it)::
+nothing. Run it from the checkout the app runs from (recorded output paths are relative to it), and ``--apply`` with
+the app closed: another process rewriting the evidence file at the same moment could drop a row::
 
     python tools/backfill_review_video_jobs.py            # report only
     python tools/backfill_review_video_jobs.py --apply
