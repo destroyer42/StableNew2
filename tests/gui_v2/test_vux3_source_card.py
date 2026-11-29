@@ -66,13 +66,14 @@ class _Notebook:
         self.text = text
         self.selected: list[Any] = []
 
-    def select(self, tab: Any = None) -> Any:
-        if tab is None:
-            return "" if self.selected else "origin-tab"
+    def select(self, tab: Any) -> None:
         self.selected.append(tab)
-        return None
 
-    def tab(self, _tab_id: Any, option: str) -> str:
+    def index(self, tab_id: Any) -> int:
+        return 0 if tab_id == "current" and not self.selected else 1
+
+    def tab(self, tab_id: Any, option: str) -> str:
+        assert tab_id == "current"
         return self.text if option == "text" else ""
 
 

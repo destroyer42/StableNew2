@@ -26,12 +26,13 @@ def _origin_of(main_window: Any, workflow_tab: Any) -> str:
     if notebook is None:
         return ""
     try:
-        current = notebook.select()
-        if not current or str(current) == str(workflow_tab):
+        # Read-only: "current" names the showing tab without selecting anything (select() is left to _select_tab).
+        if notebook.index("current") == notebook.index(workflow_tab):
             return ""
-        text = str(notebook.tab(current, "text") or "").strip()
-    except (TclError, AttributeError, TypeError):
+        text = notebook.tab("current", "text")
+    except (TclError, AttributeError, TypeError, ValueError):
         return ""
+    text = text.strip() if isinstance(text, str) else ""
     return f"from {text}" if text else ""
 
 
