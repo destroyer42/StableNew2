@@ -408,11 +408,9 @@ def test_every_control_is_unavailable_until_its_package_lands(control):
 @pytest.mark.parametrize(
     "action, options, detail",
     [
+        # The clip actions are PHONE-CONTROL P4's (tests/app/test_phone_control_clips.py).
         ("prompt_edit", ActionInput(), "control_unavailable"),
-        ("rerun_clip", ActionInput(), "control_unavailable"),
-        ("make_video", ActionInput(variants=("engine", ("a", "b"))), "control_unavailable"),
         ("fix_face", ActionInput(variants=("denoise", (0.1, 0.2))), "control_unavailable"),
-        ("make_video", ActionInput(settings=(("length", 3),)), "setting_unknown"),
         ("more_like_this", ActionInput(settings=(("steps", 3),)), "setting_unknown"),
     ],
 )
