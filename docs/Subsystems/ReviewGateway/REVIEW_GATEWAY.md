@@ -468,7 +468,7 @@ per feature and the size caps.
   - swipes and tags, Undo, Keep the rest and Delete this run;
   - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
     (`test_review_lanes_triage.py`, section 19);
-  - rework compare;
+  - rework compare, and stage pairs (`test_stage_pairs.py`, section 24);
   - the two-step Fix face with its summary shown as text;
   - Not saved;
   - a decision made while unreachable, and a lost reply resent with the same key;
@@ -1098,8 +1098,8 @@ changed. The lane index notes the sitting, so its items show as started, and as 
 `fix_all_summary` stays reserved (`operation_unsupported`).
 
 **Stage groups (LANES-H).** A job that runs txt2img → ADetailer (→ upscale) writes one image per stage for each picture;
-those images are one group, the last stage the final (`src/review/stage_groups.py`). No phone screen shows them yet
-(LANES-I).
+those images are one group, the last stage the final (`src/review/stage_groups.py`). The phone reviews them together
+(LANES-I, section 24).
 
 - **PC.** The manifest carries `stage_group` `{group, order, of, role, stage_path}` to a gateway listing
   `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the name of the chain's first image,
@@ -1111,7 +1111,8 @@ those images are one group, the last stage the final (`src/review/stage_groups.p
   Final only, earlier versions are not published (ledger state `earlier_version`) and the undecided ones already sent
   are withdrawn once through the withdrawals route (not a decision; decided ones stay). Turning it back publishes the
   held-back ones; withdrawn ones stay purged on the gateway.
-- **Gateway.** Only `?groups=1` on `GET /api/runs` and `GET /api/runs/{run_id}` groups. An entry is then the latest-stage
+- **Gateway.** Only `?groups=1` on `GET /api/runs`, `GET /api/runs/{run_id}` and (LANES-I) `GET /api/sections` groups;
+  the sections' counts then count a group once, to review while any member is. An entry is then the latest-stage
   member's item plus `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each
   with its own `state`, `decision` and `stage_group`); a group with one member present is a plain item. An ungrouped
   result shown beside its original (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The
@@ -1462,7 +1463,104 @@ Save as recipe only, and its requests wait for the PC.
 **Staging.** `python -m tools.review_gateway_stage seed` also publishes five sample recipes (three for the fixtures'
 model, one of them from the desktop, and two clip recipes).
 
-## 24. Motion ideas in the clip sheets (MOTION-PROMPTS)
+## 24. Stage pairs on the phone (REVIEW-LANES LANES-I)
+
+Design section 3.9. The phone asks every run, the review stream and the home counts with `?groups=1`, so a job's stage
+versions of one picture (txt2img → ADetailer → upscale, img2img → ADetailer) are **one** stream item, one grid tile
+(with a small badge: the number of versions) and one count. A gateway with no `stage_group` on its items (an older
+PC, or "Final only") gives plain items, as before.
+
+**The view.** A group opens straight in the compare view (side by side, flip or slider, as a rework does), the final on
+the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
+`+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
+keeps its room. Owner, 2026-11-29: the pictures get at least 75% of the height under the header (checked at 375 × 812
+and 412 × 915), so the status line is thin and the per-item actions (Fix face, Tweak prompt, …) open in a sheet from
+**⋯** on it, in both compare views. The choices sit in the one action row at the bottom: **Neither**, **Keep this** (the left
+version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
+is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
+tap flips.
+
+**The records.** One ordinary decision per member, with `pair` `{group, role}`, Keeps first (so the PC can name the kept
+member on each set-aside Delete):
+
+| Choice | Kept | Set aside / deleted |
+|---|---|---|
+| Keep final (swipe right), ★ | the final, `chosen` (★: favourite) | the others: Delete `superseded` |
+| Keep this | the left version, `chosen` | the others: Delete `superseded` |
+| Keep both / Keep all | every member, `both` | — |
+| Neither (swipe left) | — | every member: Delete `neither` |
+
+One Undo takes the whole group back. `core/groups.js` builds these records for the compare, the chip row, "Keep the
+rest" (Keep final on each group; only members still to review are decided), "Delete this run" and batch select (Keep:
+the final in the chosen lane, the others set aside without it; Delete: every member with the chosen reasons). Neither
+warns as a Delete does; setting an earlier version aside does not.
+
+**Chips.** The row after a group decision edits every member's held record: Delete reasons after Neither go on every
+member; a lane and Keep reasons go on every kept member; **Why not the other? +** puts Delete reasons on the versions
+set aside. Rescue after Neither (**✚ Fix hands instead?**) keeps the final in its lane and sets the others aside with
+the same reasons, moving the Keep before them in the queue.
+
+**A rework or desk reprocess pair** (PHONE-FAST d, k) gains **Neither** (both deleted) beside Keep original, Keep rework
+and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep and Delete, as before.
+
+**Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
+that lists `item_stage_group`.
+
+## 25. The Lanes view on the phone (REVIEW-LANES LANES-D)
+
+Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7 and 3.8. The code
+is `static/features/lanes/`, plus a listener for `item:suggest` in `static/features/actions/`.
+
+**When it shows.** Only on a phone with the `queue` grant that holds both the PC's `review_lists` and `lanes` sections.
+Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
+for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
+
+**Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
+started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
+
+**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
+week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
+
+**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
+thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
+suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
+the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
+`features/actions` listens to. **Select**
+turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
+
+- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
+  the settings last used for that fix. Then **one** combined summary ("9 jobs · Fix hands 5, Fix face 4 · runs after
+  queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
+  prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
+  and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
+  model, Aspect ratio) are left to each item's own sheet.
+- **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
+  the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
+
+**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
+2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
+(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
+this screen; they live in their sheets. Undo stays in its strip under the choices.
+
+**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
+with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a
+move never loses why it was rescued. Each is one `decideUndoably` call, so Undo takes back a whole selection.
+
+**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over
+the cached section: the item is shown in its new lane and the counts follow, with "N moves not yet sent" while they are
+in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass).
+Undo forgets a move; a refused one is dropped.
+
+**Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run
+`20260101_150000_stage_lanes`) and a `lanes` section built by the PC's own `lane_documents`: Rework with three waiting
+(Fix hands, Fix face, on the desk), one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1.
+They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
+for an answer there.
+
+## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
 
 Built and tested hermetically (a fake AI Assist service, a fake recipe shelf) and in a headless browser; not deployed,
 not tried on a phone, no model loaded. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md)

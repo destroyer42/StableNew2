@@ -540,6 +540,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_eval_motion_review_window.py`: Tk window for reviewing a controlled-motion eval run (PR-VID-MOTION-410)
 - `video_eval_panel_v2.py`: Video Workflow tab: queue an eval suite and build its contact sheet (PR-VID-EVAL-320)
 - `video_experiment_review_window.py`: Tk window for comparing and rating the clips of one Video Workflow experiment (PR-VID-QUALITY-211)
+- `video_workflow_align_card_v2.py`: The inline "Line up the movement" card of the Video Workflow tab (VUX-5; design 4.6)
 - `video_workflow_alignment_host.py`: Owns the one Align Motion session, workspace window and status row of the Video Workflow tab (PR-VID-MOTION-4…
 - `video_workflow_batch_panel_v2.py`: Tk rendering of the Video Workflow multi-source batch section (PR-VID-BATCH-200)
 - `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
@@ -1091,6 +1092,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/video/
 
 - `__init__.py`: Video utilities package for StableNew v2.6
+- `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
 - `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client

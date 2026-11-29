@@ -3,6 +3,7 @@
 import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
+import { isStageGroup, memberNeedsReview, membersOf } from "./groups.js";
 import { mediaPath } from "./media.js";
 import { markDecided } from "./media-cache.js";
 import { QUEUE_KEY, REJECTED_KEY, decisionOf, isRequest, readList } from "./outbox.js";
@@ -31,10 +32,12 @@ const groupNames = new Map();
 export const groupName = (id) => groupNames.get(id);
 export const setGroupName = (id, name) => groupNames.set(id, name);
 
+// Every copy of an item on the page, a stage group's members included.
 export function findItem(wanted) {
   const found = [];
-  for (const items of runItems.values()) found.push(...items.filter((i) => key(i) === wanted));
-  if (triage) found.push(...triage.list.filter((i) => key(i) === wanted));
+  const every = (items) => items.flatMap((i) => (isStageGroup(i) ? [i, ...i.group.members] : [i]));
+  for (const items of runItems.values()) found.push(...every(items).filter((i) => key(i) === wanted));
+  if (triage) found.push(...every(triage.list).filter((i) => key(i) === wanted));
   return found;
 }
 
@@ -57,16 +60,19 @@ function overlayUnsent(items) {
   return items;
 }
 
+// REVIEW-LANES 3.9: a job's stage versions of one picture are one entry (core/groups.js); its members are overlaid too.
 export async function loadRun(runId) {
-  const data = await api(`/api/runs/${encodeURIComponent(runId)}`);
+  const data = await api(`/api/runs/${encodeURIComponent(runId)}?groups=1`);
   if (data.name) groupNames.set(runId, data.name);
   const items = overlayUnsent(data.items);
+  overlayUnsent(items.filter(isStageGroup).flatMap(membersOf));
   runItems.set(runId, items);
   noteDecided(items);
   return items;
 }
 
-export const needsReview = (item) => ["undecided", "refused", "rejected"].includes(item.state);
+// A stage group is to review while any of its members is.
+export const needsReview = (item) => membersOf(item).some(memberNeedsReview);
 
 // Which saved pictures may go first when the phone's cache is full.
 export const noteDecided = (items) => markDecided(items.map((item) => [mediaPath(item), !needsReview(item)]));
