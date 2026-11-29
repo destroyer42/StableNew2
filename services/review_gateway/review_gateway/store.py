@@ -450,23 +450,23 @@ class Store:
             )
         return named
 
-    def sections(self, seen: dict[str, str]) -> dict[str, Any]:
+    def sections(self, seen: dict[str, str], *, groups: bool = False) -> dict[str, Any]:
         """Each review section that holds anything: how many items are left to review, and how many arrived since
-        the phone last opened it (``seen``, by section; a section never opened counts what is left to review)."""
+        the phone last opened it (``seen``, by section; a section never opened counts what is left to review).
+        ``groups`` (REVIEW-LANES LANES-I) counts a job's stage versions of one picture once, as ``runs`` does."""
 
         with self.connection() as db:
             rows = db.execute(_ITEMS_WITH_STATE).fetchall()
             reworked = _reworked(db)
         counts: dict[str, dict[str, int]] = {}
-        for row in rows:
-            source = row["source"] or "other"
+        for unit in stage_groups.units(rows) if groups else [[row] for row in rows]:
+            source = unit[-1]["source"] or "other"
             count = counts.setdefault(source, {"total": 0, "unreviewed": 0, "new": 0})
-            state, _decision, _reason = _item_state(row, reworked)
-            todo = state in ("undecided", "refused")
+            todo = any(_item_state(row, reworked)[0] in ("undecided", "refused") for row in unit)
             count["total"] += 1
             count["unreviewed"] += todo
             since = seen.get(source)
-            count["new"] += row["ready_at"] > since if since else todo
+            count["new"] += any(row["ready_at"] > since for row in unit) if since else todo
         return {
             "now": stamp(self.clock()),
             "sections": [{"id": name, **counts[name]} for name in SOURCES if name in counts],

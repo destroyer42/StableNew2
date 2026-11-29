@@ -7,8 +7,9 @@
 It talks to staging only: ``--target production`` is refused, and so are staging settings that share production's
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
-placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES), a PC status, and the
-sample queue, video engines, sample pack with its run settings, learning tests and recipes (PHONE-CONTROL). Nothing
+placeholder that does not play, two stage groups (REVIEW-LANES), a rating set, a choice catalog, the review lists
+(REVIEW-LANES), a PC status, and the sample queue, video engines, sample pack with its run settings, learning tests
+and recipes (PHONE-CONTROL). Nothing
 comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
@@ -74,6 +75,12 @@ _PACK_RUN = "20260101_100000_stage_pack"
 _BATCH = {"batch_id": "5a9e0000-0000-4000-8000-000000000001", "name": "Staging batch"}
 #: REVIEW-LANES: one PC album for the Gallery picker (LANES-G checks 2 and 3).
 _ALBUM = "Staging album"
+#: REVIEW-LANES LANES-I: one job's stage versions of one picture, as a two-stage and a three-stage group.
+_STAGE_RUN = "20260101_140000_stage_pairs"
+_STAGE_GROUPS = (
+    ("0000000000000a01", ("txt2img", "adetailer")),
+    ("0000000000000a02", ("txt2img", "adetailer", "upscale")),
+)
 
 
 def png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
@@ -210,8 +217,36 @@ def fixture_items(features: frozenset[str]) -> list[tuple[dict[str, Any], dict[s
                     **extra,
                 )
             )
+    if "item_stage_group" in features:
+        items.extend(stage_group_items())
     items.append(video_item("stage-video-0001"))
     return items
+
+
+def stage_group_items() -> list[tuple[dict[str, Any], dict[str, bytes]]]:
+    """LANES-I: each stage version of a picture as its own item, labelled with its place in the job's group."""
+
+    found = []
+    for number, (group, stages) in enumerate(_STAGE_GROUPS, 1):
+        for order, stage in enumerate(stages, 1):
+            stage_group = {
+                "group": group,
+                "order": order,
+                "of": len(stages),
+                "role": "final" if order == len(stages) else "earlier",
+                "stage_path": "+".join(stages),
+            }
+            library_id = f"stage-pair{number}-{stage}"
+            found.append(
+                image_item(
+                    library_id,
+                    run_id=_STAGE_RUN,
+                    source="pipeline",
+                    colour=order,
+                    stage_group=stage_group,
+                )
+            )
+    return found
 
 
 def publish(client: GatewayClient, manifest: Mapping[str, Any], blobs: Mapping[str, bytes]) -> str:
