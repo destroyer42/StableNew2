@@ -127,6 +127,7 @@ function editor(state) {
   const error = el("p", { class: "error", role: "alert" });
   const read = () => {
     if (adjust) state.values = adjust.read();
+    state.recipe = adjust ? adjust.recipe() : null; // PHONE-CONTROL P5: named for provenance
     if (state.words.positive.trim() === "" && state.base.positive !== "") {
       error.textContent = "The prompt cannot be empty.";
       return null;
@@ -178,6 +179,7 @@ async function ask(state, settings, waiting, done) {
     else offline(state.item, { words: state.words });
   };
   const params = { step: "prepare", ...(Object.keys(settings).length ? { settings } : {}) };
+  if (state.recipe) params.recipe = state.recipe;
   try {
     const { record_id: recordId } = await sendRequest({
       library_id: state.item.library_id,

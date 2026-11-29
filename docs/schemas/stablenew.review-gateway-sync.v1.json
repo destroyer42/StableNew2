@@ -3059,6 +3059,9 @@
         },
         "settings_version": {
           "$ref": "#/$defs/settings_version"
+        },
+        "item": {
+          "$ref": "#/$defs/item_ref"
         }
       },
       "allOf": [
@@ -3113,7 +3116,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "PHONE-CONTROL P5: save the named settings as a recipe for the form 'for' (a descriptor set's target). values are that form's keys; item names a picture or clip whose own settings are saved, with values laid over them. A target {recipe: id} saves the next revision (rename or update). Image recipes are Custom generation profiles bound to the picture's model; clip recipes are kept beside them."
     },
     "control_params_recipe_delete": {
       "type": "object",
@@ -3560,16 +3564,33 @@
       "properties": {}
     },
     "control_result_recipe_save": {
-      "description": "What the PC answers for recipe_save beside the summary and job ids. Empty until its package lands.",
+      "description": "P5: the recipe written: its id and the revision this save made.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+        }
+      }
     },
     "control_result_recipe_delete": {
-      "description": "What the PC answers for recipe_delete beside the summary and job ids. Empty until its package lands.",
+      "description": "P5: the recipe removed and its last revision.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        },
+        "deleted": {
+          "type": "boolean"
+        }
+      }
     },
     "control_result_learning_experiment": {
       "description": "What the PC answers for learning_experiment beside the summary and job ids. Empty until its package lands.",
@@ -4146,8 +4167,91 @@
       "not": {}
     },
     "section_body_recipes": {
-      "description": "Reserved for P5: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "PHONE-CONTROL P5 (design 5.1 and 6): the PC's saved recipes, newest first. kind image is a Custom generation profile (bound to one model, model_label being the last part of its checkpoint name); kind clip a clip recipe kept beside them. values are the keys of target's form; applies lists the forms the recipe can fill. source desktop: saved in the desktop's model picker (target txt2img). No path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "recipes"
+      ],
+      "properties": {
+        "recipes": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision",
+              "name",
+              "kind",
+              "target",
+              "applies",
+              "values",
+              "settings_version",
+              "updated_at",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+              },
+              "kind": {
+                "enum": [
+                  "image",
+                  "clip"
+                ]
+              },
+              "target": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "applies": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]{1,40}$"
+                }
+              },
+              "model_label": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]*$"
+              },
+              "values": {
+                "$ref": "#/$defs/settings_values"
+              },
+              "settings_version": {
+                "$ref": "#/$defs/settings_version"
+              },
+              "updated_at": {
+                "type": "string",
+                "maxLength": 40
+              },
+              "source": {
+                "enum": [
+                  "phone",
+                  "desktop"
+                ]
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_learning": {
       "description": "Reserved for P6: nothing is accepted until that package defines it.",

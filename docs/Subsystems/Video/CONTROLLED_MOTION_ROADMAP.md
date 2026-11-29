@@ -125,6 +125,11 @@ bypasses normal admission or silently overrides explicitly pinned settings.
 Exit criterion: a previously successful motion configuration can be applied to another compatible source image
 reproducibly.
 
+Started 2026-11-29 by PHONE-CONTROL P5 from the phone side: clip recipes (engine, length, motion preset, motion words,
+prompt, seed policy) are saved beside the Custom generation profiles and fill the phone's clip sheets
+(`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20). Not yet: a Video Workflow recipe picker on the desktop,
+asset and evidence binding, compatibility constraints. The exit criterion is not met.
+
 ### Phase 6 - PR-VID-MOTION-450: Motion-specific Learning
 
 Aggregate applicable transfer outcomes and derive evidence-informed recommendations for motion assets, workflows and

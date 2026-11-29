@@ -1,8 +1,10 @@
 // The three clip sheets (PHONE-CONTROL W5): Make a clip, Continue a clip and Again with changes. The engines, their
 // lengths, presets and confirmations are the PC's "engines" section; the PC checks every value again.
 
-import { section } from "../../core/catalog.js";
+import { bus } from "../../core/bus.js";
+import { section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
 import { chipRow, cleanLine, field, seedControl, selectBox, tickBox, variantPicker, wordsInput } from "./form.js";
 
@@ -16,9 +18,26 @@ const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(
 const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
 const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : ""} · runs after queued work`;
 
+// PHONE-CONTROL P5: the "form.tools" buttons (Recipes, Save as recipe) for a sheet. ``values()`` is what the sheet
+// holds, ``apply(values)`` fills it from a recipe; the recipe applied last is named in the request.
+function recipeTools(item, action, values, apply) {
+  let recipe = null;
+  const tools = slots.render("form.tools", { item, action, target: action, descriptors: settingsFor(action), read: values });
+  const node = tools.length ? el("div", { class: "form-tools" }, tools) : null;
+  const filled = (wanted) => {
+    if (!document.body.contains(node)) return bus.off("form:apply", filled); // the sheet has gone
+    if (wanted.target !== action) return;
+    apply(wanted.values || {});
+    if (wanted.recipe) recipe = { id: wanted.recipe.id, revision: wanted.recipe.revision };
+  };
+  if (node) bus.on("form:apply", filled);
+  return { node, recipe: () => recipe };
+}
+
 // The sheet around a form: shown again after "Back" or a refusal, with what the owner had chosen.
-function frame(item, action, title, fields, read, attest) {
+function frame(item, action, title, fields, read, attest, { values = () => ({}), apply = () => {} } = {}) {
   const error = el("p", { class: "error", role: "alert" });
+  const tools = recipeTools(item, action, values, apply);
   const send = () => {
     error.textContent = "";
     const found = read();
@@ -26,7 +45,8 @@ function frame(item, action, title, fields, read, attest) {
       error.textContent = found.problem;
       return;
     }
-    askClip(item, action, found.params, show);
+    const recipe = tools.recipe();
+    askClip(item, action, recipe ? { ...found.params, recipe } : found.params, show);
   };
   const show = (refusal) => {
     attest.reset(refusal && refusal.tick);
@@ -34,6 +54,7 @@ function frame(item, action, title, fields, read, attest) {
     sheet(
       el("h2", { text: title }),
       ...fields,
+      tools.node,
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
@@ -168,7 +189,7 @@ function makeSheet(item) {
   fillEngines();
   refresh();
 
-  const read = () => {
+  const values = () => {
     const engine = chosen();
     const settings = {};
     put(settings, "workflow_id", engine.id === standard.id ? undefined : engine.id);
@@ -179,7 +200,30 @@ function makeSheet(item) {
     put(settings, "prompt", cleanLine(prompt.value));
     put(settings, "seed", seed.read());
     put(settings, "smooth", smooth.input.checked);
-    return ready(settings, tries, attest);
+    return settings;
+  };
+  const read = () => ready(values(), tries, attest);
+  const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
+  // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
+  const apply = (wanted) => {
+    const engine = all.find((candidate) => candidate.id === wanted.workflow_id);
+    if (engine) {
+      if (engine.needs_show_experimental) showAll.input.checked = true;
+      fillEngines();
+      picker.value = engine.id;
+    }
+    refresh();
+    if (typeof wanted.duration_seconds === "number") {
+      const near = (_, i) => Math.abs(seconds(chosen(), i) - wanted.duration_seconds) < 0.07;
+      const at = chosen().length.presets_frames.findIndex(near);
+      if (at >= 0) length.set(String(at));
+    }
+    if (offers(preset, wanted.preset)) preset.value = wanted.preset;
+    if (typeof wanted.motion === "string") motion.value = wanted.motion;
+    if (typeof wanted.prompt === "string") prompt.value = wanted.prompt;
+    if (typeof wanted.smooth === "boolean") smooth.input.checked = wanted.smooth;
+    seed.set(wanted.seed);
+    refresh();
   };
   const fields = [
     field("Engine", picker),
@@ -195,7 +239,7 @@ function makeSheet(item) {
     attest.node,
     total,
   ];
-  frame(item, "make_video", "Make a clip", fields, read, attest);
+  frame(item, "make_video", "Make a clip", fields, read, attest, { values, apply });
 }
 
 function againSheet(item) {
@@ -222,11 +266,7 @@ function againSheet(item) {
     choices,
     () => (total.textContent = count(tries?.key() ? Math.max(tries.values().length, 1) : 1)),
   );
-  const read = () => {
-    // The PC refuses the two together; say which is in the way before asking.
-    if (step.value() && (preset.value || tries.key() === "preset")) {
-      return { problem: "Choose a motion preset or a motion step, not both." };
-    }
+  const values = () => {
     const settings = {};
     put(settings, "preset", preset.value);
     put(settings, "duration_seconds", length.value() ? Number(length.value()) : undefined);
@@ -234,7 +274,23 @@ function againSheet(item) {
     put(settings, "prompt", cleanLine(prompt.value));
     put(settings, "seed", seed.read());
     if (step.value()) settings[step.value()] = true;
-    return ready(settings, tries, attest);
+    return settings;
+  };
+  const read = () => {
+    // The PC refuses the two together; say which is in the way before asking.
+    if (step.value() && (preset.value || tries.key() === "preset")) {
+      return { problem: "Choose a motion preset or a motion step, not both." };
+    }
+    return ready(values(), tries, attest);
+  };
+  const apply = (wanted) => {
+    if (typeof wanted.preset === "string" && [...preset.options].some((o) => o.value === wanted.preset)) preset.value = wanted.preset;
+    if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
+    if (wanted.more_motion === true) step.set("more_motion");
+    if (wanted.less_motion === true) step.set("less_motion");
+    if (typeof wanted.motion === "string") motion.value = wanted.motion;
+    if (typeof wanted.prompt === "string") prompt.value = wanted.prompt;
+    seed.set(wanted.seed);
   };
   const fields = [
     el("p", { class: "muted", text: "Starts from this clip's own picture and settings." }),
@@ -248,7 +304,7 @@ function againSheet(item) {
     attest.node,
     total,
   ];
-  frame(item, "rerun_clip", "Again with changes", fields, read, attest);
+  frame(item, "rerun_clip", "Again with changes", fields, read, attest, { values, apply });
 }
 
 function continueSheet(item) {
@@ -270,7 +326,11 @@ function continueSheet(item) {
     next,
     field("Length to add", length.node),
   ];
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} });
+  const values = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
+  const apply = (wanted) => {
+    if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
+  };
+  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, { values, apply });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: continueSheet };

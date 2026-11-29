@@ -201,7 +201,9 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     onclick: () => {
       const settings = adjust.read();
       remember(action, settings);
-      openAction(item, action, { ...extra, ...(choices ? { choice: choices.selected } : {}), settings });
+      const recipe = adjust.recipe(); // PHONE-CONTROL P5: the recipe the form was filled from, for provenance
+      const from = recipe ? { recipe } : {};
+      openAction(item, action, { ...extra, ...(choices ? { choice: choices.selected } : {}), settings, ...from });
     },
   });
   // After a reset the fields can match what the PC would do without this summary's settings: ask again then too.

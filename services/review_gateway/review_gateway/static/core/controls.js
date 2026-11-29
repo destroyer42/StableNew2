@@ -67,7 +67,8 @@ const NOTES = {
   from_ai: "suggested",
 };
 
-// The forms on screen, so that "form:apply" can fill them: {target, values: {key: value}, note?: a NOTES name}.
+// The forms on screen, so that "form:apply" can fill them: {target, values: {key: value}, note?: a NOTES name,
+// recipe?: {id, revision} of the recipe the values are from, which the form then names (PHONE-CONTROL 6)}.
 const forms = new WeakMap(); // a form's node -> how to fill it
 bus.on("form:apply", (wanted) => {
   for (const node of document.querySelectorAll(".adjust")) forms.get(node)?.(wanted);
@@ -77,7 +78,7 @@ bus.on("form:apply", (wanted) => {
 // ``read()`` is what differs from the PC's own: {key: value}. ``unticked()`` names the ticks still needed to queue,
 // ``version`` is the set's settings_version. ``changed`` is called after every edit, reset or apply, ``resolved`` is
 // the summary's settings_resolved (what the picture was made with), and ``context`` ({item, action}) is handed to the
-// "form.tools" buttons with {target, descriptors, read}.
+// "form.tools" buttons with {target, descriptors, read}. ``recipe()`` is the recipe last applied, until a reset.
 export function settingFields(descriptors, values = {}, { changed = () => {}, reset = () => {}, resolved, context = {} } = {}) {
   const fields = [];
   const rows = { basic: [], advanced: [] };
@@ -105,7 +106,9 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
     changed();
   };
   const unmark = (node) => node.querySelector(".setting-from")?.remove();
+  let recipe = null;
   const clear = () => {
+    recipe = null;
     for (const { field, node } of fields) {
       field.reset();
       unmark(node);
@@ -114,8 +117,9 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
     reset();
     changed();
   };
-  const apply = ({ target, values: wanted = {}, note }) => {
+  const apply = ({ target, values: wanted = {}, note, recipe: named }) => {
     if (target && target !== (descriptors.target || descriptors.action)) return;
+    if (named) recipe = { id: named.id, revision: named.revision };
     for (const { spec, field, node } of fields) {
       if (!field.set || !Object.hasOwn(wanted, spec.key)) continue;
       field.set(wanted[spec.key]);
@@ -141,7 +145,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
   node.addEventListener("change", edited);
   forms.set(node, apply);
   count();
-  return { node, read, unticked, version: descriptors.settings_version };
+  return { node, read, unticked, version: descriptors.settings_version, recipe: () => recipe };
 }
 
 // A summary's change {key, label, from, to, note} as one line; added words have no "from".

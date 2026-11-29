@@ -172,7 +172,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
         {"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}
     ),
-    "recipe_save": frozenset({"name", "for", "values", "settings_version"}),
+    "recipe_save": frozenset({"name", "for", "values", "settings_version", "item"}),
     "recipe_delete": frozenset(),
     "learning_experiment": frozenset({"variable", "values", "images_per_value"}),
     "learning_proposal": frozenset(),

@@ -1,0 +1,157 @@
+"""The ``recipes`` catalog section (PHONE-CONTROL P5, design 5.1 and 6): the PC's saved recipes, for the phone.
+
+A recipe is a Custom generation profile (an image recipe, bound to one model, the desktop model picker's own) or a clip
+recipe kept beside them (``generation_profiles.video_recipes``). Each entry is in the phone's terms: ``values`` are
+the setting keys of the form it was saved for (``target``), and ``applies`` names every form it can fill. A profile
+saved on the desktop is offered for the forms that share its Base Generation settings. No path crosses: a model is
+named by the last part of its checkpoint name.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import PureWindowsPath
+from typing import Any
+
+from src.app.phone_control.plan import Section
+from src.app.review_gateway_protocol import encode_json
+from src.generation_profiles.contract import KIND_CUSTOM, GenerationProfile
+from src.generation_profiles.video_recipes import VideoRecipe
+
+MAX_RECIPES = 200
+MAX_SECTION_BYTES = 60 * 1024 - 512
+#: The forms that take the same settings, so a recipe saved on one fills the others. ``txt2img`` is the desktop's
+#: Base Generation (profiles saved in the model picker).
+GROUPS: tuple[tuple[str, ...], ...] = (
+    ("another_model", "aspect_ratio", "prompt_edit_rework"),
+    ("fix_face",),
+    ("fix_hands",),
+    ("fix_both",),
+    ("txt2img", "prompt_edit", "run_pack"),
+    ("make_video", "rerun_clip"),
+    ("continue_clip",),
+)
+CLIP_TARGETS = frozenset({"make_video", "rerun_clip", "continue_clip"})
+#: A phone setting key and the profile setting that holds it (the rest go in the profile's ``phone_values``).
+PROFILE_KEYS: Mapping[str, str] = {
+    "sampler": "sampler_name",
+    "scheduler": "scheduler",
+    "steps": "steps",
+    "cfg": "cfg_scale",
+    "width": "width",
+    "height": "height",
+    "vae": "vae",
+}
+#: The forms whose keys mean the Base Generation settings above (an ADetailer pass's do not).
+PROFILE_TARGETS = frozenset(
+    {"another_model", "aspect_ratio", "prompt_edit_rework", "txt2img", "prompt_edit", "run_pack"}
+)
+DESKTOP_TARGET = "txt2img"
+#: What a phone screen calls each form.
+LABELS: Mapping[str, str] = {
+    "another_model": "Rework",
+    "aspect_ratio": "Aspect ratio",
+    "prompt_edit_rework": "Edit prompt (rework)",
+    "fix_face": "Fix face",
+    "fix_hands": "Fix hands",
+    "fix_both": "Fix face and hands",
+    "txt2img": "New pictures",
+    "prompt_edit": "Edit prompt",
+    "run_pack": "Run a pack",
+    "make_video": "Make a clip",
+    "rerun_clip": "Again with changes",
+    "continue_clip": "Continue clip",
+}
+
+
+def applies(target: str) -> list[str]:
+    return list(next((group for group in GROUPS if target in group), (target,)))
+
+
+def model_label(name: str) -> str:
+    """A checkpoint as the phone compares it: before any ``[hash]``, the last part of the name only."""
+
+    return PureWindowsPath(str(name or "").split(" [", 1)[0].strip()).name
+
+
+def _plain(text: str) -> str:
+    return " ".join(str(text).replace("/", " ").replace("\\", " ").split())[:60]
+
+
+def profile_values(profile: GenerationProfile) -> dict[str, Any]:
+    """A profile's values in the phone's keys: its settings, then what only the phone keeps."""
+
+    by_setting = {setting: key for key, setting in PROFILE_KEYS.items()}
+    found = {by_setting[key]: value for key, value in profile.settings.items() if key in by_setting}
+    found.update(profile.phone_values)
+    return found
+
+
+def image_entry(profile: GenerationProfile) -> dict[str, Any]:
+    provenance = profile.provenance
+    phone = provenance.get("surface") == "phone"
+    target = str(provenance.get("for") or DESKTOP_TARGET) if phone else DESKTOP_TARGET
+    version = provenance.get("settings_version")
+    found: dict[str, Any] = {
+        "id": profile.profile_id,
+        "revision": profile.revision,
+        "name": _plain(profile.name) or "Recipe",
+        "kind": "image",
+        "target": target,
+        "applies": applies(target),
+        "values": profile_values(profile),
+        "settings_version": version if type(version) is int and version >= 1 else 1,
+        "updated_at": profile.created_at,
+        "source": "phone" if phone else "desktop",
+    }
+    label = model_label(profile.model.display_name or profile.model.model_key)
+    if label:
+        found["model_label"] = label
+    return found
+
+
+def clip_entry(recipe: VideoRecipe) -> dict[str, Any]:
+    return {
+        "id": recipe.recipe_id,
+        "revision": recipe.revision,
+        "name": _plain(recipe.name) or "Recipe",
+        "kind": "clip",
+        "target": recipe.target,
+        "applies": applies(recipe.target),
+        "values": dict(recipe.values),
+        "settings_version": recipe.settings_version,
+        "updated_at": recipe.created_at,
+        "source": "phone" if recipe.provenance.get("surface") == "phone" else "desktop",
+    }
+
+
+def recipes_section(service: Any) -> Section:
+    """Every Custom profile and clip recipe, newest first, within the section's bounds (the oldest go first)."""
+
+    entries = [image_entry(profile) for profile in service.store.list_latest(KIND_CUSTOM)]
+    entries += [clip_entry(recipe) for recipe in service.video_recipes.list_latest()]
+    entries = [entry for entry in entries if entry["target"] in LABELS]
+    entries.sort(key=lambda entry: (entry["updated_at"], entry["id"]), reverse=True)
+    truncated = len(entries) > MAX_RECIPES
+    del entries[MAX_RECIPES:]
+    while entries and len(encode_json({"recipes": entries})) > MAX_SECTION_BYTES:
+        truncated = True
+        entries.pop()
+    return Section("recipes", {"recipes": entries}, truncated)
+
+
+__all__ = [
+    "CLIP_TARGETS",
+    "DESKTOP_TARGET",
+    "GROUPS",
+    "LABELS",
+    "MAX_RECIPES",
+    "PROFILE_KEYS",
+    "PROFILE_TARGETS",
+    "applies",
+    "clip_entry",
+    "image_entry",
+    "model_label",
+    "profile_values",
+    "recipes_section",
+]

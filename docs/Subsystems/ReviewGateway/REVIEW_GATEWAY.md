@@ -1192,3 +1192,59 @@ such a decision comes back refused and is decided again.
 
 **Staging.** `python -m tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
 album", to a gateway that lists `catalog_sections` and `review_lanes`.
+
+## 20. Recipes (PHONE-CONTROL P5)
+
+Built and tested hermetically and in a headless phone browser; not deployed, not tried on a phone. Design:
+[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6 and section 6, owner decision Q4.
+
+**One store.** A phone recipe is a generation profile. An **image recipe** is a Custom profile
+(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`), bound to the model of the picture it was
+saved from, so the desktop's model picker lists it too. Its Base Generation values (sampler, scheduler, steps, CFG,
+size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) are the same revision's
+`phone_values`, an additive key of profile schema 1 that older readers ignore and a desktop profile never writes. A
+**clip recipe** (engine, length, motion preset, motion words, prompt, seed, smoothing) is a record beside them in the
+same store and layout, `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`), immutable per
+revision. Saving from the phone never changes what the desktop has selected. Clip recipes have no desktop picker yet.
+
+**`recipes` section** (`src/app/phone_control/sections_recipes.py`, `$defs/section_body_recipes`): up to 200,
+newest first, each `{id, revision, name, kind: image|clip, target, applies, values, settings_version, updated_at,
+source: phone|desktop, model_label?}`. `values` use the keys of the `target` form; `applies` lists the forms that share
+them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
+clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
+is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes.
+
+**`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
+queue): `name` (1 to 60 characters of plain text, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
+new and optional, `item`: the picture or clip whose own settings are saved, with `values` laid over them. The picture
+is re-hashed (`source_changed`); its recorded values for that form are read from its metadata (never its seed), and
+its checkpoint binds the recipe. A clip's own engine, length, preset and motion words come from its job. Every value
+is checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
+confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`
+(it needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed.
+Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
+revision}, name}`.
+
+**`recipe_delete`** (`{recipe: id}`) removes one Custom profile or clip recipe and answers `result.recipe_delete`
+`{recipe, deleted}`. A Learning or Research profile is `operation_unsupported`; one that is gone is
+`choice_unavailable`. What was made with a recipe keeps its own settings.
+
+**Used on an action.** A form filled from a recipe sends `recipe {id, revision}` (section 13). The PC resolves it
+again: the summary says "From recipe “…”.", or that it changed since (the values sent, from the revision applied, are
+used), or that it is gone; the changed settings it holds are marked `from_recipe`. The job's `phone_control`
+provenance records the reference.
+
+**Phone** (`static/features/recipes/`): More › **Recipes** lists pictures and clips, and each recipe's screen has
+**Rename** and **Delete** (both shown as the PC's summary first). Under every settings form (`form.tools`), and in
+the clip lab's three sheets, **Recipes (N) ▾** lists the recipes for that form and, for a picture, its model; a tap
+fills the form, marks what it filled ("from recipe") and names the recipe in the request. **Save as recipe** opens in
+place, so the sheet stays as it is, and sends the form's changed values with the picture or clip. With no answer it
+can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
+`core/controls.js` passes `recipe` on `form:apply` and returns it from the form (`recipe()`); the rework and prompt
+sheets send it.
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the PC app. Until then the phone shows
+Save as recipe only, and its requests wait for the PC.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes five sample recipes (three for the fixtures'
+model, one of them from the desktop, and two clip recipes).
