@@ -5,6 +5,8 @@ No GPU, Comfy, FFmpeg or network.
 
 from __future__ import annotations
 
+import json
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +17,7 @@ import pytest
 
 from src.app.review_gateway_protocol import parse_record
 from src.app.review_gateway_store import SyncLedger
+from src.app.review_gateway_sync import ReviewGatewaySync
 from src.app.runtime_stack import _gateway_actions
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import compile_continuation
@@ -23,10 +26,16 @@ from src.controller.storyboard_submission_service import StoryboardSubmissionSer
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
+from src.video.frame_retention import MARKER_NAME
 from src.video.sequence_ledger import sha256_of
+from src.video.storyboard_root import prepare_clip_root
 from src.video.storyboard_tree_store import StoryboardTreeStore
+from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID
 from tests.helpers.storyboard_380 import (
+    A14B_SIZE,
     REG,
+    FakeDecoder,
+    FakeJob,
     FakeRepository,
     builder,
     frames_out_job,
@@ -44,8 +53,8 @@ class _Repository(FakeRepository):
         ][:limit]
 
 
-def _setup(tmp_path: Path) -> SimpleNamespace:
-    source, job_id, frames = frames_out_job(tmp_path, count=17)
+def _setup(tmp_path: Path, *, smoothed_fps: int | None = None) -> SimpleNamespace:
+    source, job_id, frames = frames_out_job(tmp_path, count=17, smoothed_fps=smoothed_fps)
     repository = _Repository(jobs=dict(source.jobs), files=dict(source.files))
     submitted: list[Any] = []
     service = StoryboardSubmissionService(
@@ -126,8 +135,10 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
     env = _setup(tmp_path)
     driven, driven_id = refused_job(tmp_path, "driving_video")
     env.repository.jobs.update(driven.jobs)
+    driven_clip = env.clip.with_name(f"{WAN_A14B_ID}_{driven_id}.mp4")
+    env.clip.rename(driven_clip)
     result = env.repository.jobs.pop(env.job_id).result
-    env.repository.jobs[driven_id].result = result
+    env.repository.jobs[driven_id].result = _swap(result, str(env.clip), str(driven_clip))
     env.repository.jobs[driven_id].status = JobStatus.COMPLETED
     calls: list[tuple[Any, ...]] = []
     preview = object()
@@ -138,7 +149,7 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
         return spec, preview
 
     compiled = compile_continuation(
-        env.service, tmp_path, env.clip, env.digest, "on she goes", 9, video=video
+        env.service, tmp_path, driven_clip, env.digest, "on she goes", 9, video=video
     )
 
     assert compiled.video is preview and compiled.build is None
@@ -151,15 +162,142 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
     assert digest == sha256_of(env.frames[-1])
 
 
-def test_a_file_no_job_recorded_is_refused(tmp_path: Path) -> None:
+# ----------------------------------------------------------- BUG-CONTINUE-CLIP: older clips, new names and copies
+
+
+def _newer_jobs(env: SimpleNamespace, count: int = 1001) -> None:
+    """More completed jobs than the phone once searched, all newer than the clip's own (an image batch)."""
+
+    for number in range(count):
+        job_id = f"newer-{number:05d}"
+        env.repository.jobs[job_id] = FakeJob(job_id, JobStatus.COMPLETED, {"metadata": {}}, None)
+
+
+def _swap(value: Any, old: str, new: str) -> Any:
+    if isinstance(value, dict):
+        return {key: _swap(item, old, new) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_swap(item, old, new) for item in value]
+    return new if value == old else value
+
+
+def _rename_output(env: SimpleNamespace, current: Path, name: str) -> Path:
+    """Rename one recorded output, in the job's result and its backend manifest."""
+
+    renamed = current.with_name(name)
+    current.rename(renamed)
+    job = env.repository.jobs[env.job_id]
+    job.result = _swap(job.result, str(current), str(renamed))
+    ((manifest),) = job.result["metadata"]["video_workflow_artifact"]["manifest_paths"]
+    data = json.loads(Path(manifest).read_text(encoding="utf-8"))
+    Path(manifest).write_text(json.dumps(_swap(data, str(current), str(renamed))), "utf-8")
+    return renamed
+
+
+def _no_history_read(**_kwargs: Any) -> list[Any]:
+    raise AssertionError("the phone's lookup is by job id, not through the job history")
+
+
+def _compile(env: SimpleNamespace, root: Path, path: Path) -> Any:
+    return compile_continuation(
+        env.service, root, path, sha256_of(path), "go on", 1, video=_no_video
+    )
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "{workflow}_{job_id}_smooth.mp4",  # as clips were named before NAME-INFO
+        "20261128-1613_clip-A14B_from-x_{short}_smooth.mp4",  # NAME-INFO
+        "20261128-1613_clip-A14B_from-x_{short}_smooth_finished.mp4",  # VID-FINISH
+    ],
+)
+def test_an_old_smoothed_clip_without_its_frames_is_still_continued(
+    tmp_path: Path, monkeypatch, name: str
+) -> None:
+    env = _setup(tmp_path, smoothed_fps=32)
+    smooth = env.clip.with_name(f"{env.clip.stem}_smooth.mp4")
+    name = name.format(workflow=WAN_A14B_ID, job_id=env.job_id, short=env.job_id[:8])
+    if name != smooth.name:
+        smooth = _rename_output(env, smooth, name)
+    # Retention recycled the frames between the first and the last (VID-FRAME / KEEP-SPACE).
+    for frame in env.frames[1:-1]:
+        frame.unlink()
+    (smooth.parent / MARKER_NAME).write_text("{}", encoding="utf-8")
+    _newer_jobs(env)
+    monkeypatch.setattr(env.repository, "list_recent_jobs", _no_history_read)
+    decoder = FakeDecoder(17, A14B_SIZE)
+    monkeypatch.setattr(
+        "src.controller.storyboard_submission_service.prepare_clip_root",
+        partial(prepare_clip_root, decode_clip=decoder),
+    )
+
+    compiled = _compile(env, tmp_path, smooth)
+    assert compiled.build is not None
+    assert compiled.build(lambda njrs: ["phone-1"]) == ["phone-1"]
+
+    # The clip's own generated frames, not the smoothed ones.
+    assert decoder.decoded_path == env.clip
+    ((storyboard_id, _title, _updated),) = env.service.store.list_trees()
+    assert env.service.store.load(storyboard_id).root.job_id == env.job_id
+
+
+def test_a_copy_in_a_curation_folder_is_continued_while_its_bytes_match(tmp_path: Path) -> None:
     env = _setup(tmp_path)
-    stray = tmp_path / "stray.mp4"
+    folder = tmp_path / "Best Examples"
+    folder.mkdir()
+    copy = folder / env.clip.name
+    original = env.clip.read_bytes()
+    copy.write_bytes(original)
+    _newer_jobs(env)
+
+    assert _compile(env, tmp_path, copy).identity[1] == env.job_id
+
+    # Same name and size, one byte different: the content decides, not the name.
+    copy.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+    with pytest.raises(SiteOutputError, match="provenance_unverified"):
+        _compile(env, tmp_path, copy)
+
+
+@pytest.mark.parametrize("status", [JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.RUNNING])
+def test_a_clip_whose_job_did_not_finish_says_so(tmp_path: Path, status: JobStatus) -> None:
+    env = _setup(tmp_path)
+    env.repository.jobs[env.job_id].status = status
+
+    with pytest.raises(SiteOutputError, match="clip_job_unfinished"):
+        _compile(env, tmp_path, env.clip)
+
+
+@pytest.mark.parametrize(
+    ("relative", "code"),
+    [
+        # An evaluation run: named after a job the history never had.
+        (f"Reprocess/20261127_081659_{'9f' * 6}-none/hunyuan_{'9f' * 16}.mp4", "clip_job_unknown"),
+        # An input or evaluation file, or one added by hand: named after no job.
+        (f"prepared_driving_videos/{'1d' * 32}.mp4", "clip_not_generated"),
+        ("eval_plans/motion/head_turn.mp4", "clip_not_generated"),
+        ("movie_clips/holiday_20261128.mp4", "clip_not_generated"),  # a date is not a job id
+    ],
+)
+def test_each_unrecoverable_video_says_why(tmp_path: Path, relative: str, code: str) -> None:
+    env = _setup(tmp_path)
+    stray = tmp_path / relative
+    stray.parent.mkdir(parents=True, exist_ok=True)
     stray.write_bytes(b"not recorded")
 
-    with pytest.raises(SiteOutputError, match="provenance_unverified"):
-        compile_continuation(
-            env.service, tmp_path, stray, sha256_of(stray), "go", 1, video=_no_video
-        )
+    with pytest.raises(SiteOutputError, match=code):
+        _compile(env, tmp_path, stray)
+
+
+def test_a_gateway_without_the_new_codes_gets_the_old_one() -> None:
+    older = SimpleNamespace(_gateway_features=frozenset({"rework_settings"}))
+    newer = SimpleNamespace(_gateway_features=frozenset({"rework_settings", "clip_refusals"}))
+
+    for code in ("clip_job_unfinished", "clip_job_unknown", "clip_not_generated"):
+        assert ReviewGatewaySync._for_gateway(older, {"detail": code}) == {
+            "detail": "provenance_unverified"
+        }
+        assert ReviewGatewaySync._for_gateway(newer, {"detail": code}) == {"detail": code}
 
 
 def test_a_confirmed_phone_request_queues_one_take_once(tmp_path: Path, monkeypatch) -> None:

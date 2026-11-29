@@ -39,6 +39,7 @@ PAGE_LIMIT = 500
 #: ``item_file_name``: ``info.file_name``, the descriptive name Immich uploads under.
 #: ``rework_settings`` (PHONE-REWORK-KNOBS): ``params.settings`` on rework requests, the receipt's ``settings`` and
 #: summary ``changes``, the catalog's ``actions`` and ``info.phone_settings``.
+#: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -50,6 +51,7 @@ FEATURES = (
     "item_info",
     "item_file_name",
     "rework_settings",
+    "clip_refusals",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

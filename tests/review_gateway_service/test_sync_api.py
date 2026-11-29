@@ -233,6 +233,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "item_info",
             "item_file_name",
             "rework_settings",
+            "clip_refusals",
         ],
     }
 
