@@ -349,7 +349,9 @@ function continueSheet(item) {
   const apply = (wanted) => {
     if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
   };
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, {}, { values, apply });
+  // MOTION-PROMPTS: a picked motion idea fills what happens next.
+  const fill = { motion: (value) => (next.value = String(value).slice(0, 200)) };
+  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values, apply });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: continueSheet };

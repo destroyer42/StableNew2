@@ -21,6 +21,7 @@ from src.ai_assist.contracts import (
     MAX_ADVICE,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
     MAX_PHRASE_VALUES,
@@ -68,6 +69,7 @@ _ALLOWED_KEYS = frozenset(
         "phrase_slots",
         "phrase",
         "advice",
+        "phrases",
     }
 )
 _ADVICE_ENTRY_KEYS = frozenset({"key", "value", "why"})
@@ -113,6 +115,7 @@ def _refusal_in_content(suggestion: AssistSuggestion, request: AssistRequest) ->
     called a refusal."""
 
     texts: list[str] = [suggestion.motion_phrase] if suggestion.motion_phrase else []
+    texts.extend(suggestion.motion_ideas)
     if suggestion.positive_text and not looks_like_refusal(request.positive_text):
         texts.append(suggestion.positive_text)
     for entry in suggestion.slot_values:
@@ -342,6 +345,31 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     return tuple(entries), ""
 
 
+def _validate_motion_ideas(value: Any) -> tuple[tuple[str, ...], str]:
+    """1 to ``MAX_MOTION_IDEAS`` plain single-line phrases (MOTION-PROMPTS). A repeat is dropped, never repaired."""
+
+    if not isinstance(value, list) or not value:
+        return (), "phrases_missing"
+    if len(value) > MAX_MOTION_IDEAS:
+        return (), "too_many_values"
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        text, problem = _text_field(item, "phrase", limit=MAX_MOTION_PHRASE_CHARS)
+        if problem:
+            return (), problem
+        text = (text or "").strip()
+        if not text:
+            return (), "phrase_missing"
+        if any(char in text for char in "\n\r\t<>[]"):
+            return (), "phrase_not_plain"
+        key = " ".join(text.casefold().split())
+        if key not in seen:
+            seen.add(key)
+            found.append(text)
+    return tuple(found), ""
+
+
 def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResult:
     """Classify the model's complete stdout for ``request``."""
 
@@ -411,8 +439,22 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         return _malformed("unexpected_phrase_field")
     if "advice" in document and request.kind is not SuggestionKind.REWORK_ADVICE:
         return _malformed("unexpected_advice_field")
+    if "phrases" in document and request.kind is not SuggestionKind.MOTION_IDEAS:
+        return _malformed("unexpected_phrases_field")
     setting_advice: tuple[SettingAdvice, ...] = ()
-    if request.kind is SuggestionKind.REWORK_ADVICE:
+    motion_ideas: tuple[str, ...] = ()
+    if request.kind is SuggestionKind.MOTION_IDEAS:
+        if (
+            positive is not None
+            or negative is not None
+            or target is not None
+            or workflow is not None
+        ):
+            return _malformed("unexpected_text_field")
+        motion_ideas, problem = _validate_motion_ideas(document.get("phrases"))
+        if problem:
+            return _malformed(problem)
+    elif request.kind is SuggestionKind.REWORK_ADVICE:
         if (
             positive is not None
             or negative is not None
@@ -526,6 +568,7 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
         phrase_slots=phrase_slots,
         motion_phrase=motion_phrase,
         setting_advice=setting_advice,
+        motion_ideas=motion_ideas,
     )
     if _refusal_in_content(suggestion, request):
         return ValidationResult(OutcomeCode.REFUSED_BY_MODEL, "refusal_in_content")

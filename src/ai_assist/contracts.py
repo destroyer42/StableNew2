@@ -80,6 +80,8 @@ MAX_PHRASE_VALUES = 5
 #: is the only binary a request can carry; it is a reduced JPEG made by ``src.ai_assist.image``.
 MAX_MOTION_PHRASE_CHARS = 160
 MAX_IMAGE_BYTES = 256 * 1024
+#: Motion ideas (MOTION-PROMPTS): a few different motion phrases for one picture, offered as options to pick from.
+MAX_MOTION_IDEAS = 3
 
 #: Rework advice (PHONE-CONTROL P7): what to try next after a rework that did not give the wanted effect. The request
 #: lists the settings the operator's form offers (the closed vocabulary) with what was used; the answer names 1 to 3 of
@@ -120,6 +122,15 @@ class SuggestionKind(str, Enum):
     #: What to change next after a rework that missed (PHONE-CONTROL P7): 1 to 3 settings from the request's closed list,
     #: each a value as text and a why. Advice for a person: the phone fills a form with it and the owner still queues.
     REWORK_ADVICE = "rework_advice"
+    #: 1 to 3 different motion phrases for one picture (MOTION-PROMPTS), offered as options; same inputs and the same
+    #: vision-model need as ``MOTION_PHRASE``. Nothing applies one until the operator picks it.
+    MOTION_IDEAS = "motion_ideas"
+
+
+#: The kinds that carry one reduced picture (and need a vision model on the remote worker).
+PICTURE_KINDS: frozenset[SuggestionKind] = frozenset(
+    {SuggestionKind.MOTION_PHRASE, SuggestionKind.MOTION_IDEAS}
+)
 
 
 class OutcomeCode(str, Enum):
@@ -260,14 +271,14 @@ class AssistRequest:
             self._check_proposal()
         elif self.kind is SuggestionKind.PHRASE_SLOT:
             self._check_phrase()
-        elif self.kind is SuggestionKind.MOTION_PHRASE:
+        elif self.kind in PICTURE_KINDS:
             self._check_motion()
         elif self.kind is SuggestionKind.REWORK_ADVICE:
             self._check_advice()
         elif self.goal_text or self.allowed_stages:
             raise ValueError("goal_text and allowed_stages belong to plan requests only")
         self._check_current_target()
-        if self.image_jpeg and self.kind is not SuggestionKind.MOTION_PHRASE:
+        if self.image_jpeg and self.kind not in PICTURE_KINDS:
             raise ValueError("an image belongs to motion-phrase requests only")
         if self.kind is not SuggestionKind.SLOT_VARIETY and (
             self.variety_per_slot != DEFAULT_VARIETY_PER_SLOT
@@ -567,7 +578,7 @@ class AssistRequest:
             # Appended only for this kind, so every other kind keeps its digest (AI-230g).
             payload += "phrase:" + self.phrase_text
             payload += "" + "".join(self.existing_slot_names)
-        if self.kind is SuggestionKind.MOTION_PHRASE:
+        if self.kind in PICTURE_KINDS:
             payload += "\x1fimage:" + hashlib.sha256(self.image_jpeg).hexdigest()
         if self.kind is SuggestionKind.REWORK_ADVICE:
             # Appended only for this kind, so every other kind keeps its digest.
@@ -664,6 +675,8 @@ class AssistSuggestion:
     motion_phrase: str | None = None
     #: ``REWORK_ADVICE`` only.
     setting_advice: tuple[SettingAdvice, ...] = ()
+    #: ``MOTION_IDEAS`` only: different single-line motion phrases, each at most ``MAX_MOTION_PHRASE_CHARS``.
+    motion_ideas: tuple[str, ...] = ()
 
     def to_diagnostics(self) -> dict[str, Any]:
         """Content-free view (kind, counts, codes) safe for logs and the event record."""
@@ -682,6 +695,7 @@ class AssistSuggestion:
             "proposal_count": len(self.slot_proposals),
             "phrase_slot_count": len(self.phrase_slots),
             "advice_count": len(self.setting_advice),
+            "idea_count": len(self.motion_ideas),
         }
 
 
@@ -750,6 +764,7 @@ __all__ = [
     "MAX_GOAL_CHARS",
     "MAX_LABEL_CHARS",
     "MAX_IMAGE_BYTES",
+    "MAX_MOTION_IDEAS",
     "MAX_LIST_ITEMS",
     "MAX_MOTION_PHRASE_CHARS",
     "MAX_NAME_CHARS",
@@ -788,6 +803,7 @@ __all__ = [
     "AssistRequest",
     "AssistSuggestion",
     "OutcomeCode",
+    "PICTURE_KINDS",
     "PlanStep",
     "RuntimeDetail",
     "SettingAdvice",
