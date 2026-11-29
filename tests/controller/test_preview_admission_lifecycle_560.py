@@ -116,7 +116,6 @@ def _async_run(harness: Harness) -> Callable[[], Any]:
         controller = make_test_app_controller()
         controller.app_state = harness.app_state
         controller._append_log = lambda *_a, **_k: None  # noqa: SLF001
-        controller._capture_stage_plan_for_tests = lambda _c: None  # noqa: SLF001
         controller._ui_dispatch = lambda callback: callback()  # noqa: SLF001
         controller._run_submission_in_progress = True  # noqa: SLF001
         prepared = SimpleNamespace(

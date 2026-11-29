@@ -262,6 +262,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_handoff_service.py`: Hydrate History snapshots as normalized job records and coordinate replay handoff
 - `preview_admission.py`: Which NJRs a queue submission admits: the accepted Preview, never a silent recompile (PR-GUI-UX-560)
 - `preview_build_timing.py`: Preview build timing evidence (extracted from ``PipelineController``; behavior unchanged)
+- `queue_commands.py`: The operator's queue commands, with one owner (CODE-HEALTH slice 3)
 - `queue_submission_service.py`: Prepare normalized Preview and History records for admission through the job service
 
 ## src/controller/ports/

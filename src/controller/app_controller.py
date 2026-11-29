@@ -1292,93 +1292,6 @@ class AppController:
         stage_flags.setdefault("hires", bool(self.state.current_config.hires_enabled))
         return stage_flags
 
-    def _build_stage_plan_config_for_tests(self) -> dict[str, Any]:
-        """Construct a minimal config dict for StageSequencer.build_stage_execution_plan."""
-
-        def _val(obj: object, name: str, default: Any) -> Any:
-            try:
-                value = getattr(obj, name)
-            except Exception:
-                value = default
-            return default if value in (None, "") else value
-
-        cfg = getattr(self.state, "current_config", None)
-        stage_flags = self._build_stage_flags()
-
-        model_name = _val(cfg, "model_name", "model")
-        sampler_name = _val(cfg, "sampler_name", "Euler")
-        scheduler_name = _val(cfg, "scheduler_name", None)
-        steps = int(_val(cfg, "steps", 20) or 20)
-        cfg_scale = float(_val(cfg, "cfg_scale", 7.0) or 7.0)
-        width = int(_val(cfg, "width", 512) or 512)
-        height = int(_val(cfg, "height", 512) or 512)
-
-        hires_enabled = bool(_val(cfg, "hires_enabled", False))
-        hires_upscale = float(_val(cfg, "hires_upscale_factor", 2.0) or 2.0)
-        hires_upscaler = _val(cfg, "hires_upscaler_name", "Latent")
-        hires_denoise = float(_val(cfg, "hires_denoise", 0.3) or 0.3)
-        hires_steps = _val(cfg, "hires_steps", None)
-
-        refiner_enabled = bool(_val(cfg, "refiner_enabled", False))
-        refiner_model = _val(cfg, "refiner_model_name", None)
-        refiner_switch = _val(cfg, "refiner_switch_at", None)
-
-        config: dict[str, Any] = {
-            "pipeline": {
-                "txt2img_enabled": stage_flags.get("txt2img", True),
-                "img2img_enabled": stage_flags.get("img2img", False),
-                "adetailer_enabled": stage_flags.get("adetailer", False),
-                "upscale_enabled": stage_flags.get("upscale", False),
-            },
-            "txt2img": {
-                "enabled": stage_flags.get("txt2img", True),
-                "model": model_name,
-                "sampler_name": sampler_name,
-                "scheduler": scheduler_name,
-                "steps": steps,
-                "cfg_scale": cfg_scale,
-                "width": width,
-                "height": height,
-                "refiner_enabled": refiner_enabled,
-                "refiner_model_name": refiner_model,
-                "refiner_switch_at": refiner_switch,
-            },
-            "img2img": {
-                "enabled": stage_flags.get("img2img", False),
-                "model": model_name,
-                "sampler_name": sampler_name,
-                "steps": steps,
-                "cfg_scale": cfg_scale,
-            },
-            "upscale": {
-                "enabled": stage_flags.get("upscale", False),
-                "upscaler": hires_upscaler,
-            },
-            "adetailer": {
-                "enabled": stage_flags.get("adetailer", False),
-            },
-            "hires_fix": {
-                "enabled": hires_enabled,
-                "upscale_factor": hires_upscale,
-                "upscaler_name": hires_upscaler,
-                "denoise": hires_denoise,
-                "steps": hires_steps,
-            },
-        }
-
-        return config
-
-    def _capture_stage_plan_for_tests(self, controller: Any) -> None:
-        validator = getattr(controller, "validate_stage_plan", None)
-        if not callable(validator):
-            return
-        try:
-            plan_config = self._build_stage_plan_config_for_tests()
-            validator(plan_config)
-        except Exception:
-            # Test helper only; failures must not block user runs
-            pass
-
     def _build_randomizer_metadata(self) -> dict[str, Any]:
         return {
             "enabled": bool(self.state.current_config.randomization_enabled),
@@ -1400,7 +1313,6 @@ class AppController:
                 if prepared is None:
                     return False
                 self._last_run_config = dict(prepared.run_config or {})
-                self._capture_stage_plan_for_tests(pipeline_controller)
                 self.current_operation_label = "Submitting run to queue"
                 self.last_ui_action = "_start_run_v2(async)"
                 self._run_submission_in_progress = True
@@ -1507,10 +1419,7 @@ class AppController:
         self._ui_dispatch(_finish)
 
     def _get_run_submission_service(self) -> QueueRunSubmissionService:
-        return QueueRunSubmissionService(
-            append_log=self._append_log,
-            capture_stage_plan_for_tests=self._capture_stage_plan_for_tests,
-        )
+        return QueueRunSubmissionService(append_log=self._append_log)
 
     def _get_gui_config_service(self) -> GuiConfigService:
         return GuiConfigService()
@@ -2610,8 +2519,14 @@ class AppController:
             self._runtime_projection_coordinator.publish_runtime_status(None)
 
     # ------------------------------------------------------------------
-    # PR-203: Queue Manipulation APIs
+    # PR-203 queue commands. PipelineController owns each edit and saves the queue flags
+    # (pipeline_controller_services.queue_commands); the controller adds only its queue view refresh.
     # ------------------------------------------------------------------
+
+    def _refreshed_after_queue_edit[T](self, changed: T) -> T:
+        if changed:
+            self._refresh_app_state_queue()
+        return changed
 
     def on_queue_move_up_v2(self, job_id: str) -> bool:
         """Move a job up in the queue."""
@@ -2623,83 +2538,23 @@ class AppController:
 
     def move_queue_job_up(self, job_id: str) -> bool:
         """Move a job up in the queue and persist the new ordering."""
-        if not self.job_service:
-            return False
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "move_up"):
-            try:
-                result = bool(queue.move_up(job_id))
-                if result:
-                    self._refresh_app_state_queue()
-                    self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] on_queue_move_up_v2 error: {exc!r}")
-        return False
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_up_v2(job_id))
 
     def move_queue_job_down(self, job_id: str) -> bool:
         """Move a job down in the queue and persist the new ordering."""
-        if not self.job_service:
-            return False
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "move_down"):
-            try:
-                result = bool(queue.move_down(job_id))
-                if result:
-                    self._refresh_app_state_queue()
-                    self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] on_queue_move_down_v2 error: {exc!r}")
-        return False
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_down_v2(job_id))
 
     def move_queue_job_to_front(self, job_id: str) -> bool:
         """Move a job to the front of the queue."""
-        if not self.job_service:
-            return False
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "move_to_front"):
-            try:
-                result = bool(queue.move_to_front(job_id))
-                if result:
-                    self._refresh_app_state_queue()
-                    self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] move_queue_job_to_front error: {exc!r}")
-        return False
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_to_front_v2(job_id))
 
     def move_queue_job_to_back(self, job_id: str) -> bool:
         """Move a job to the back of the queue."""
-        if not self.job_service:
-            return False
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "move_to_back"):
-            try:
-                result = bool(queue.move_to_back(job_id))
-                if result:
-                    self._refresh_app_state_queue()
-                    self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] move_queue_job_to_back error: {exc!r}")
-        return False
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_move_to_back_v2(job_id))
 
     def on_queue_remove_job_v2(self, job_id: str) -> bool:
         """Remove a job from the queue."""
-        if not self.job_service:
-            return False
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "remove"):
-            try:
-                result = queue.remove(job_id) is not None
-                if result:
-                    self._refresh_app_state_queue()
-                    self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] on_queue_remove_job_v2 error: {exc!r}")
-        return False
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_remove_job_v2(job_id))
 
     def on_queue_remove_jobs_v2(
         self, job_ids: Iterable[str] | None, *, reason: str | None = None, on_done: Any = None
@@ -2709,19 +2564,7 @@ class AppController:
 
     def on_queue_clear_v2(self) -> int:
         """Clear all jobs from the queue."""
-        if not self.job_service:
-            return 0
-        queue = getattr(self.job_service, "job_queue", None)
-        if queue and hasattr(queue, "clear"):
-            try:
-                result = int(queue.clear())
-                if result > 0:
-                    self._refresh_app_state_queue()
-                self._save_queue_state()
-                return result
-            except Exception as exc:
-                self._append_log(f"[controller] on_queue_clear_v2 error: {exc!r}")
-        return 0
+        return self._refreshed_after_queue_edit(self.pipeline_controller.on_queue_clear_v2())
 
     def on_pause_queue_v2(self) -> None:
         """Pause queue processing through the canonical JobService lifecycle."""
@@ -2733,60 +2576,34 @@ class AppController:
 
     def on_set_auto_run_v2(self, enabled: bool) -> None:
         """Set auto-run queue enabled/disabled."""
-        enabled = bool(enabled)
-        if self.app_state:
-            self.app_state.set_auto_run_queue(enabled)
-        if self.job_service:
-            set_auto_run_enabled = getattr(self.job_service, "set_auto_run_enabled", None)
-            if callable(set_auto_run_enabled):
-                set_auto_run_enabled(enabled, start_if_ready=True)
-            else:
-                self.job_service.auto_run_enabled = enabled
-                if enabled:
-                    self.job_service.run_next_now()
-        job_exec = getattr(getattr(self, "pipeline_controller", None), "_job_controller", None)
-        if job_exec and hasattr(job_exec, "set_auto_run_enabled"):
-            job_exec.set_auto_run_enabled(enabled)
-        self._save_queue_state()
+        self.pipeline_controller.on_set_auto_run_v2(enabled)
 
     def on_pause_job_v2(self) -> None:
-        """Pause the currently running job."""
-        if self.job_service:
-            queue = getattr(self.job_service, "queue", None)
-            if queue and hasattr(queue, "pause_running_job"):
-                queue.pause_running_job()
+        """The running-job panel's Pause, by its fallback name."""
+        self.pipeline_controller.on_pause_job_v2()
 
     def on_resume_job_v2(self) -> None:
-        """Resume the paused running job."""
-        if self.job_service:
-            queue = getattr(self.job_service, "queue", None)
-            if queue and hasattr(queue, "resume_running_job"):
-                queue.resume_running_job()
+        """The running-job panel's Resume, by its fallback name."""
+        self.pipeline_controller.on_resume_job_v2()
 
     def on_cancel_job_v2(self) -> None:
-        """Cancel the currently running job."""
-        if self.job_service:
-            self._begin_stopping_row()
-            self.job_service.cancel_current()
-            # Also trigger the cancel token if available
-            cancel_token = getattr(self, "_cancel_token", None)
-            if cancel_token and hasattr(cancel_token, "cancel"):
-                cancel_token.cancel()
-        self._save_queue_state()
+        """Cancel the currently running job (the running-job panel's fallback name)."""
+        self._begin_stopping_row()
+        self.pipeline_controller.on_cancel_job_v2()
+        cancel_token = getattr(self, "_cancel_token", None)
+        if cancel_token and hasattr(cancel_token, "cancel"):
+            cancel_token.cancel()
 
     def on_cancel_job_and_return_v2(self) -> None:
         """Cancel the running job and return it to the bottom of the queue.
 
         PR-GUI-F3: Allows user to cancel a job but keep it for retry later.
         """
-        if self.job_service:
-            self._begin_stopping_row()
-            self.job_service.cancel_current(return_to_queue=True)
-            # Also trigger the cancel token if available
-            cancel_token = getattr(self, "_cancel_token", None)
-            if cancel_token and hasattr(cancel_token, "cancel"):
-                cancel_token.cancel()
-        self._save_queue_state()
+        self._begin_stopping_row()
+        self.pipeline_controller.on_cancel_job_and_return_v2()
+        cancel_token = getattr(self, "_cancel_token", None)
+        if cancel_token and hasattr(cancel_token, "cancel"):
+            cancel_token.cancel()
 
     def on_queue_send_job_v2(self) -> bool:
         """Manually dispatch the top queued job through JobService; False when nothing was dispatched.
@@ -4109,25 +3926,19 @@ class AppController:
         self._append_log("[controller] Job draft cleared")
 
     def on_cancel_current_job(self) -> None:
-        """Cancel the currently running job."""
-        if not self.job_service:
-            return
+        """Cancel the currently running job (running-job panel Cancel, top-bar Stop, phone)."""
         self._begin_stopping_row()
-        self.job_service.cancel_current()
+        self.pipeline_controller.on_cancel_job_v2()
         self._append_log("[controller] Cancelled current job")
 
     def on_pause_current_job(self) -> None:
-        """Pause the currently running job."""
-        if not self.job_service:
-            return
-        self.job_service.pause()
+        """Pause the queue from the running-job panel (``JobService.pause``: the queue, not only this job)."""
+        self.pipeline_controller.on_pause_job_v2()
         self._append_log("[controller] Paused current job")
 
     def on_resume_current_job(self) -> None:
-        """Resume the paused job."""
-        if not self.job_service:
-            return
-        self.job_service.resume()
+        """Resume the queue from the running-job panel."""
+        self.pipeline_controller.on_resume_job_v2()
         self._append_log("[controller] Resumed current job")
 
     # ------------------------------------------------------------------

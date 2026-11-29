@@ -99,10 +99,8 @@ def test_respects_existing_run_mode():
 def test_run_submission_service_hands_off_to_pipeline_controller_under_pytest():
     """Under pytest the service performs only the queue-first hand-off, nothing else."""
     pipeline = DummyPipelineController()
-    captured: list[object] = []
     service = QueueRunSubmissionService(
         append_log=lambda message: None,
-        capture_stage_plan_for_tests=captured.append,
     )
     app_state = SimpleNamespace(pipeline_state=SimpleNamespace(run_mode="direct"))
     recorded: list[dict] = []
@@ -118,7 +116,6 @@ def test_run_submission_service_hands_off_to_pipeline_controller_under_pytest():
     assert result is True
     assert app_state.pipeline_state.run_mode == "queue"
     assert pipeline.start_pipeline_called == 1
-    assert captured == [pipeline]
     assert recorded and recorded[0]["run_mode"] == "queue"
 
 

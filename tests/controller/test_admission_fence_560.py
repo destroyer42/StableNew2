@@ -76,7 +76,6 @@ def _app_controller(harness: Harness, logs: list[str]) -> AppController:
     controller = make_test_app_controller()
     controller.app_state = harness.app_state
     controller._append_log = lambda message, *_a, **_k: logs.append(str(message))  # noqa: SLF001
-    controller._capture_stage_plan_for_tests = lambda _c: None  # noqa: SLF001
     controller._ui_dispatch = lambda callback: callback()  # noqa: SLF001
     controller._run_submission_in_progress = True  # noqa: SLF001
     controller._queue_submit_in_progress = True  # noqa: SLF001

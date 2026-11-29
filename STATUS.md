@@ -135,7 +135,7 @@ Assessment practice: the framework (v1.2) is in `docs/assessments/README.md`. It
 
 ## Known debt
 
-- The ratchet baselines above; the audit findings not yet scheduled (god objects `AppController` and the executor (ceilings in `tools/ci/controller_surface_baseline.json`; staged plan in `docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md`, slices 1-2 of 8 done),
+- The ratchet baselines above; the audit findings not yet scheduled (god objects `AppController` and the executor (ceilings in `tools/ci/controller_surface_baseline.json`; staged plan in `docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md`, slices 1-3 of 8 done),
   model-family branches in generic code, untyped stage configuration).
 - 11 modules under `src/` have no production path after the 2026-11-25 cleanup (kept for operator tools, test doubles,
   stored-record readers and documented seams); the retained qualification harnesses (inventory in `tools/qualification/README.md`) remain the bulk of `tools/`.

@@ -78,24 +78,83 @@ _EDITS: list[tuple[str, Callable[[Any], Any], Any, list[str], int, int]] = [
     # name, command, returned, order after, flag writes, view refreshes (the explicit one, plus those the
     # queue's own status callbacks publish when a removal cancels a job)
     ("move_queue_job_up", lambda c: c.move_queue_job_up("j2"), True, ["j2", "j1", "j3"], 1, 1),
-    ("move_queue_job_up at top", lambda c: c.move_queue_job_up("j1"), False, ["j1", "j2", "j3"], 0, 0),
+    (
+        "move_queue_job_up at top",
+        lambda c: c.move_queue_job_up("j1"),
+        False,
+        ["j1", "j2", "j3"],
+        0,
+        0,
+    ),
     ("on_queue_move_up_v2", lambda c: c.on_queue_move_up_v2("j3"), True, ["j1", "j3", "j2"], 1, 1),
     ("move_queue_job_down", lambda c: c.move_queue_job_down("j1"), True, ["j2", "j1", "j3"], 1, 1),
-    ("move_queue_job_down at bottom", lambda c: c.move_queue_job_down("j3"), False, ["j1", "j2", "j3"], 0, 0),
-    ("on_queue_move_down_v2", lambda c: c.on_queue_move_down_v2("j2"), True, ["j1", "j3", "j2"], 1, 1),
-    ("move_queue_job_to_front", lambda c: c.move_queue_job_to_front("j3"), True, ["j3", "j1", "j2"], 1, 1),
-    ("move_queue_job_to_front at front", lambda c: c.move_queue_job_to_front("j1"), False, ["j1", "j2", "j3"], 0, 0),
-    ("move_queue_job_to_back", lambda c: c.move_queue_job_to_back("j1"), True, ["j2", "j3", "j1"], 1, 1),
-    ("move_queue_job_to_back unknown", lambda c: c.move_queue_job_to_back("nope"), False, ["j1", "j2", "j3"], 0, 0),
+    (
+        "move_queue_job_down at bottom",
+        lambda c: c.move_queue_job_down("j3"),
+        False,
+        ["j1", "j2", "j3"],
+        0,
+        0,
+    ),
+    (
+        "on_queue_move_down_v2",
+        lambda c: c.on_queue_move_down_v2("j2"),
+        True,
+        ["j1", "j3", "j2"],
+        1,
+        1,
+    ),
+    (
+        "move_queue_job_to_front",
+        lambda c: c.move_queue_job_to_front("j3"),
+        True,
+        ["j3", "j1", "j2"],
+        1,
+        1,
+    ),
+    (
+        "move_queue_job_to_front at front",
+        lambda c: c.move_queue_job_to_front("j1"),
+        False,
+        ["j1", "j2", "j3"],
+        0,
+        0,
+    ),
+    (
+        "move_queue_job_to_back",
+        lambda c: c.move_queue_job_to_back("j1"),
+        True,
+        ["j2", "j3", "j1"],
+        1,
+        1,
+    ),
+    (
+        "move_queue_job_to_back unknown",
+        lambda c: c.move_queue_job_to_back("nope"),
+        False,
+        ["j1", "j2", "j3"],
+        0,
+        0,
+    ),
     ("on_queue_remove_job_v2", lambda c: c.on_queue_remove_job_v2("j2"), True, ["j1", "j3"], 1, 4),
-    ("on_queue_remove_job_v2 unknown", lambda c: c.on_queue_remove_job_v2("nope"), False, ["j1", "j2", "j3"], 0, 0),
+    (
+        "on_queue_remove_job_v2 unknown",
+        lambda c: c.on_queue_remove_job_v2("nope"),
+        False,
+        ["j1", "j2", "j3"],
+        0,
+        0,
+    ),
     ("on_queue_clear_v2", lambda c: c.on_queue_clear_v2(), 3, [], 1, 8),
 ]
 
 
 @pytest.mark.parametrize(
     ("command", "returned", "order_after", "flag_writes", "refreshes"),
-    [pytest.param(cmd, ret, order, writes, refresh, id=name) for name, cmd, ret, order, writes, refresh in _EDITS],
+    [
+        pytest.param(cmd, ret, order, writes, refresh, id=name)
+        for name, cmd, ret, order, writes, refresh in _EDITS
+    ],
 )
 def test_queue_edit_commands(
     rig: _Rig,
@@ -155,7 +214,9 @@ def test_cancel_and_return_saves_the_flags(rig: _Rig) -> None:
         ("on_resume_current_job", "resume", "[controller] Resumed current job"),
     ],
 )
-def test_running_job_panel_commands(rig: _Rig, method: str, service_call: str, log_line: str) -> None:
+def test_running_job_panel_commands(
+    rig: _Rig, method: str, service_call: str, log_line: str
+) -> None:
     service = Mock()
     rig.controller.job_service = service
     rig.controller.pipeline_controller._job_service = service
@@ -202,7 +263,9 @@ def test_send_job_reports_whether_anything_was_dispatched(rig: _Rig) -> None:
     service.run_next_now.assert_called_once_with()
 
 
-def test_a_failing_queue_edit_returns_false_and_saves_nothing(rig: _Rig) -> None:
+def test_a_failing_queue_edit_returns_false_and_saves_nothing(
+    rig: _Rig, caplog: pytest.LogCaptureFixture
+) -> None:
     def _boom(_job_id: str) -> bool:
         raise RuntimeError("queue broke")
 
@@ -210,4 +273,7 @@ def test_a_failing_queue_edit_returns_false_and_saves_nothing(rig: _Rig) -> None
 
     assert rig.controller.move_queue_job_up("j2") is False
     assert (rig.flag_writes, rig.refreshes) == (0, 0)
-    assert rig.log == ["[controller] on_queue_move_up_v2 error: RuntimeError('queue broke')"]
+    # Slice 3: the owner logs the failure with its traceback in the application log; before, the AppController
+    # wrote "[controller] on_queue_move_up_v2 error: RuntimeError('queue broke')" to the operator log instead.
+    assert rig.log == []
+    assert "Queue move_up of job j2 failed" in caplog.text
