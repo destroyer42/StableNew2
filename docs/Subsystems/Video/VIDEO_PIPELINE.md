@@ -375,8 +375,9 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   what its postprocess record gives (the generated count, times the multiplier when RIFE ran; interpolation that does not say its multiplier is refused) (the standalone frames-out policy is unchanged: there it is
   still recorded, not fatal). A missing, corrupt, non-PNG or hash-mismatched anchor is never handed to a segment.
 - **Per-segment overrides** go through one allow-listed seam (`ALLOWED_OVERRIDES` in `src/pipeline/video_sequence_executor.py`;
-  `_execute_video_stage(stage_config_overrides=...)`): a copy of the frozen stage config gets the segment's seed, frame count, workflow identity and
-  prompts (SVD: `inference.seed`, `inference.num_frames`, `output.save_frames`). The NJR is never mutated; each segment's request carries
+  `_execute_video_stage(stage_config_overrides=...)`): a copy of the frozen stage config gets the segment's seed, frame count, workflow identity,
+  prompts and the plan's recorded `experimental_opt_in` (so an approved segment 0 never hands a later experimental segment
+  its `False`) (SVD: `inference.seed`, `inference.num_frames`, `output.save_frames`). The NJR is never mutated; each segment's request carries
   `<job_id>_segNN`, so its files and manifest never collide with another segment's.
 - **Warm runtime**: every segment is dispatched with `hold_runtime=True` (`VideoExecutionRequest`, default false), so a StableNew-owned ComfyUI is neither
   released after a segment nor on its failure. The executor makes **one** release attempt in `finally`, on success, failure, cancellation and any
