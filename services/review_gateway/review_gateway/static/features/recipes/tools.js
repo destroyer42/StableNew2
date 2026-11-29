@@ -21,10 +21,12 @@ function useRecipe(target, recipe, note) {
   toast(`Filled from “${recipe.name}”`);
 }
 
-function picker(target, item, descriptors, note) {
+// ``shown``: the list starts open (it was open when it was drawn again).
+function picker(target, item, descriptors, note, shown = false) {
   const found = recipesFor(target, item);
   if (!found.length) return null;
-  const list = el("div", { class: "recipe-picks", role: "group", "aria-label": "Recipes", hidden: "" });
+  const list = el("div", { class: "recipe-picks", role: "group", "aria-label": "Recipes" });
+  list.hidden = !shown;
   list.append(
     ...found.map((recipe) =>
       el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(target, recipe, note) }, [
@@ -35,7 +37,7 @@ function picker(target, item, descriptors, note) {
   );
   const open = el("button", {
     type: "button",
-    "aria-expanded": "false",
+    "aria-expanded": String(shown),
     text: `Recipes (${found.length}) ▾`,
     onclick: () => {
       list.hidden = !list.hidden;
@@ -53,13 +55,22 @@ function sourceOf(target, item) {
   return { library_id: item.library_id, sha256: item.sha256 };
 }
 
+// "Save as recipe" opens a new form unless a form is open and nothing was sent from it yet: after a save or a refusal
+// the same tap starts the next recipe, never a tap that only closes what is shown (owner report, 2026-11-29).
 function saver(target, item, descriptors, read) {
   const place = el("div", { class: "recipe-save", hidden: "" });
+  let editing = false;
+  const close = () => {
+    place.hidden = true;
+    editing = false;
+  };
+  const saves = (what) => (what ? `Saves: ${what}` : "Saves this picture's own settings.");
   const draw = () => {
+    editing = true;
     const name = el("input", { type: "text", "aria-label": "Recipe name", maxlength: String(MAX_NAME), placeholder: "Name, such as Soft skin", autocomplete: "off" });
-    const values = saveable(read());
     const source = sourceOf(target, item);
-    const what = valuesLine(target, values, descriptors);
+    const what = valuesLine(target, saveable(read()), descriptors);
+    const line = el("p", { class: "muted", text: saves(what) });
     const error = el("p", { class: "error", role: "alert" });
     const ask = el("div", {});
     const send = () => {
@@ -69,6 +80,10 @@ function saver(target, item, descriptors, read) {
         return;
       }
       error.textContent = "";
+      // What the sheet holds now: a setting changed after the form was opened is saved too.
+      const values = saveable(read());
+      line.textContent = saves(valuesLine(target, values, descriptors));
+      editing = false;
       const params = {
         name: named,
         for: target,
@@ -89,11 +104,11 @@ function saver(target, item, descriptors, read) {
     place.replaceChildren(
       el("p", { class: "recipe-for", text: `For ${FORMS[target] || target}${item?.display?.model && !isClipForm(target) ? ` · ${item.display.model}` : ""}` }),
       name,
-      el("p", { class: "muted", text: what ? `Saves: ${what}` : "Saves this picture's own settings." }),
+      line,
       source && what ? el("p", { class: "muted", text: "The rest comes from this picture's own settings." }) : null,
       error,
       el("div", { class: "sheet-actions" }, [
-        el("button", { type: "button", text: "Cancel", onclick: () => (place.hidden = true) }),
+        el("button", { type: "button", text: "Cancel", onclick: close }),
         el("button", { type: "button", class: "primary", text: "Check on the PC", onclick: send }),
       ]),
       ask,
@@ -103,19 +118,41 @@ function saver(target, item, descriptors, read) {
     type: "button",
     text: "Save as recipe",
     onclick: () => {
-      place.hidden = !place.hidden;
-      if (!place.hidden) draw();
+      if (!place.hidden && editing) return close();
+      place.hidden = false;
+      draw();
     },
   });
   return { open, place };
 }
 
-// The slot's contribution: {target, descriptors, read, item?, action?}. Nothing for a phone that may not queue.
+// The slot's contribution: {target, descriptors, read, item?, action?}. Nothing for a phone that may not queue. The
+// Recipes list is drawn again whenever the PC's recipes change on this phone, so a recipe just saved is listed without
+// leaving the sheet; a list that was open stays open.
 export function formTools({ target, descriptors, read, item }) {
   if (!target || !FORMS[target] || !canQueue()) return null;
   const note = el("p", { class: "muted recipe-note" });
-  const pick = picker(target, item, descriptors, note);
+  let pick = picker(target, item, descriptors, note);
   const save = target === "txt2img" ? null : saver(target, item, descriptors, read);
   const row = el("div", { class: "recipe-tools" }, [pick?.open, save?.open]);
-  return el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note]);
+  const node = el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note]);
+  let seen = false;
+  const changed = (name) => {
+    if (name !== "recipes") return;
+    if (!node.isConnected) {
+      if (seen) bus.off("catalog:changed", changed); // its sheet or form is gone
+      return;
+    }
+    seen = true;
+    const shown = Boolean(pick && !pick.list.hidden);
+    pick?.open.remove();
+    pick?.list.remove();
+    pick = picker(target, item, descriptors, note, shown);
+    if (pick) {
+      row.prepend(pick.open);
+      row.after(pick.list);
+    }
+  };
+  bus.on("catalog:changed", changed);
+  return node;
 }

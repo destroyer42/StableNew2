@@ -3120,7 +3120,7 @@
           }
         }
       ],
-      "description": "PHONE-CONTROL P5: save the named settings as a recipe for the form 'for' (a descriptor set's target). values are that form's keys; item names a picture or clip whose own settings are saved, with values laid over them. A target {recipe: id} saves the next revision (rename or update). Image recipes are Custom generation profiles bound to the picture's model; clip recipes are kept beside them."
+      "description": "PHONE-CONTROL P5: save the named settings as a recipe for the form 'for' (a descriptor set's target). values are that form's keys; item names a picture or clip whose own settings are saved, with values laid over them. A target {recipe: id} saves the next revision (rename or update); so does a new save under the name of a recipe already saved for that form (and, for a picture, that model). Image recipes are Custom generation profiles bound to the picture's model; clip recipes are kept beside them."
     },
     "control_params_recipe_delete": {
       "type": "object",
