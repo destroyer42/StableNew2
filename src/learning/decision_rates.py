@@ -37,7 +37,7 @@ from pathlib import Path
 from statistics import NormalDist
 from typing import Any
 
-from src.learning.learning_record import REVIEW_PAIR_KEY, is_set_aside
+from src.learning.learning_record import JOB_LINK_KIND, REVIEW_PAIR_KEY, is_set_aside
 from src.review.review_lists import NEEDS_FIX_TAG, REWORK_LANE, TAG_REASONS
 from src.utils.checkpoint_identity import checkpoint_key, checkpoint_stem
 
@@ -169,16 +169,23 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
     """The current Keep / Delete per image from evidence rows in append order.
 
     The last row for the bytes wins (Undo and Re-work remove the image from the count). A job id or batch stamp
-    recorded by an earlier row for the same bytes is kept when the latest row lacks it.
+    recorded by an earlier row for the same bytes is kept when the latest row lacks it. A ``review_job_link`` row
+    (DATA-HOLES backfill) names the job only when no decision row does.
     """
 
     latest: dict[str, Mapping[str, Any]] = {}
     job_ids: dict[str, str] = {}
     batches: dict[str, Mapping[str, Any]] = {}
     models: dict[str, str] = {}
+    linked: dict[str, str] = {}
     for row in rows:
         metadata = row.get("metadata") if isinstance(row, Mapping) else None
         if not isinstance(metadata, Mapping):
+            continue
+        if metadata.get("record_kind") == JOB_LINK_KIND:
+            digest = str(metadata.get("artifact_sha256") or "").strip().lower()
+            if digest and (job_id := str(metadata.get("source_job_id") or "").strip()):
+                linked[digest] = job_id
             continue
         if metadata.get("record_kind") != DISPOSITION_RECORD_KIND:
             continue
@@ -213,7 +220,7 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
             disposition=disposition,
             favorite=disposition == "retain" and metadata.get("review_favorite") is True,
             tags=tuple(str(tag) for tag in tags) if isinstance(tags, list) else (),
-            job_id=job_ids.get(digest, ""),
+            job_id=job_ids.get(digest) or linked.get(digest, ""),
             model=models.get(digest, ""),
             video=image_path.endswith(_VIDEO_SUFFIXES),
             batch=batches.get(digest),
@@ -284,7 +291,7 @@ def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decisio
             return
         with open(path, encoding="utf-8", errors="replace") as stream:
             for line in stream:
-                if DISPOSITION_RECORD_KIND not in line:
+                if DISPOSITION_RECORD_KIND not in line and JOB_LINK_KIND not in line:
                     continue
                 try:
                     row = json.loads(line)

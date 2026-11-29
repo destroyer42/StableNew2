@@ -26,6 +26,7 @@ from src.learning.learning_record import (
     LearningRecord,
     LearningRecordWriter,
 )
+from src.review.clip_job import clip_source_job, is_clip
 from src.review.findings import Category, Certainty, Confirmation, Finding, Severity
 from src.review.review_metadata_service import (
     INTERNAL_REVIEW_SUMMARY_SCHEMA,
@@ -436,8 +437,17 @@ def _recorded_settings(records_path: Path, digest: str) -> dict[str, Any]:
     return found
 
 
-def build_disposition_with_prior_settings(records_path: Path, **kwargs: Any) -> LearningRecord:
-    """Carry settings forward for the same digest when the image cannot supply them."""
+def build_disposition_with_prior_settings(
+    records_path: Path, *, job_of_clip: Callable[[Path], str] | None = None, **kwargs: Any
+) -> LearningRecord:
+    """Carry settings forward for the same digest when the image cannot supply them.
+
+    DATA-HOLES: a decision about a clip that names no job records the job that made it, from ``job_of_clip`` (its
+    answer is final, ``""`` included), else from the clip's run manifest.
+    """
+    path = str(kwargs.get("image_path") or "")
+    if not str(kwargs.get("source_job_id") or "").strip() and is_clip(path):
+        kwargs["source_job_id"] = (job_of_clip or clip_source_job)(Path(path))
     record = build_disposition_record(**kwargs)
     if record.metadata.get("review_disposition") in DISPOSITION_SOFT_SCORES and not _has_settings(
         record

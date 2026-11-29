@@ -971,6 +971,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
+- `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts
 - `effective_prompt.py`: Per-stage prompt provenance of a Review image (PR-REVIEW-LIFECYCLE-621)
 - `findings.py`: Bounded, source-bound observations and advisory choices for guided Review

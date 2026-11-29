@@ -156,6 +156,7 @@ class RecordApplier:
         batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None,
         lists: Callable[[], ReviewLists] = load_review_lists,
         lanes: LaneIndex | None = None,
+        job_of_clip: Callable[[Path], str] | None = None,
     ) -> None:
         self._ledger = ledger
         self._root = output_root
@@ -166,6 +167,8 @@ class RecordApplier:
         self._batch_of_job = batch_of_job
         self._lists = lists
         self.lanes = lanes if lanes is not None else LaneIndex(ledger.path)
+        #: DATA-HOLES: the job that made a clip (``None``: only its run manifest is asked).
+        self._job_of_clip = job_of_clip
 
     def handle(self, raw: Any) -> Applied | None:
         """The outcome for one raw outbox record; ``None`` when it has no acknowledgeable record id.
@@ -456,6 +459,7 @@ class RecordApplier:
             disposition=disposition,
             artifact_sha256=record.target.sha256,
             source_job_id=source_job_id,
+            job_of_clip=self._job_of_clip,
         )
         if isinstance(batch, Mapping):
             evidence.metadata[REVIEW_BATCH] = dict(batch)

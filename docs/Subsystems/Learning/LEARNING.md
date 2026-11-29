@@ -768,6 +768,15 @@ the engine and workflow of the clip's NJR, with no significance rule. Phone scor
 review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
 window.
 
+**A clip decision names its job (DATA-HOLES).** Every Keep, Delete, favorite or lane row about a video, phone or
+desktop, records `source_job_id` from `src/review/clip_job.py`: the completed job whose result recorded the file
+(`resolve_published_clip`), else the job the run manifest beside the clip names when the repository has it. Two
+jobs recording the same file, or no evidence, leaves the field out; nothing is guessed. Rows saved before are
+joined once with `python tools/backfill_review_video_jobs.py` (report only) and `--apply`, run from the app's
+checkout: it appends one `review_job_link` row per provable clip, rewrites nothing, skips a file whose bytes
+changed, and a later run adds nothing. The keep-rates join uses a link only when no decision row names a job;
+no other Learning reader counts it.
+
 ### 3.21 Learning tests from the phone (PHONE-CONTROL P6)
 
 The phone starts ordinary Learning experiments; it adds no experiment store, compiler, runner, admission or rating

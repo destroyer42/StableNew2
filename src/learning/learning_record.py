@@ -64,6 +64,9 @@ def _safe_int(value: Any, default: int = 0) -> int:
 DISPOSITION_SOFT_SCORES: dict[str, float] = {"retain": 4.0, "discard": 2.0}
 #: REVIEW-LANES: the disposition-row member naming a stage pair (``{group, role, ...}``).
 REVIEW_PAIR_KEY = "review_pair"
+#: DATA-HOLES: an appended row that names the job of already-decided bytes (``src/review/clip_job.py``). It is not a
+#: decision or a rating; only the keep-rates join reads it.
+JOB_LINK_KIND = "review_job_link"
 
 
 def is_set_aside(metadata: Any) -> bool:
