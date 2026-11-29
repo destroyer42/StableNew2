@@ -45,6 +45,7 @@ from src.video.workflow_catalog_ltx25 import (
     LTX25_VERSION,
     LTX25_VERSIONS,
 )
+from src.video.workflow_catalog_ltx25_flf import LTX25_ATTESTED_IDS, LTX25_FLF_ID
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID, WAN_A14B_VERSION
 from tests.video.test_vid_cand_ltx25 import FRAMES, SAVE_FRAMES_NODE, _info, _request
 from tests.video.test_vid_clip_370_candidate_specs import _a14b_backend, _FramesFake
@@ -108,7 +109,7 @@ def _build(tmp_path: Path, workflow_id: str = LTX25_ID) -> Any:
 # --- what is declared and what the picker offers -------------------------------------------------
 
 
-def test_both_ltx_ids_declare_the_owners_wording_and_nothing_else_does() -> None:
+def test_the_ltx_ids_declare_the_owners_wording_and_nothing_else_does() -> None:
     assert LTX25_ATTESTATION_TEXT == OWNER_TEXT
     for workflow_id in LTX25_IDS:
         declared = declared_attestation(workflow_id)
@@ -116,8 +117,10 @@ def test_both_ltx_ids_declare_the_owners_wording_and_nothing_else_does() -> None
         assert (declared.version, declared.text) == (LTX25_ATTESTATION_VERSION, OWNER_TEXT)
     others = {
         spec.workflow_id for spec in DefaultWorkflowRegistryPort().list_specs_for_backend("comfy")
-    } - set(LTX25_IDS)
+    } - set(LTX25_ATTESTED_IDS)
     assert WAN_A14B_ID in others
+    # LTX-CONTROL-1: the start-and-end-image workflow needs the same sentence.
+    assert declared_attestation(LTX25_FLF_ID) == declared_attestation(LTX25_ID)
     assert all(declared_attestation(workflow_id) is None for workflow_id in others)
 
 

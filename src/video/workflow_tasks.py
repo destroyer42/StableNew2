@@ -111,6 +111,13 @@ def _is_trial(record: Mapping[str, Any]) -> bool:
     return isinstance(projection, Mapping) and bool(projection.get("trial_unqualified"))
 
 
+def _is_not_task_default(record: Mapping[str, Any]) -> bool:
+    """Declared by an experimental engine that is offered but never chosen for the operator."""
+
+    projection = record.get("operator_projection")
+    return isinstance(projection, Mapping) and bool(projection.get("not_task_default"))
+
+
 def _is_eligible(task_id: str, record: Mapping[str, Any]) -> bool:
     if not record.get("workflow_id"):
         return False
@@ -161,7 +168,8 @@ def choose_workflow(
         return _choice(approved[0], "Recommended: approved for production.")
     # A declared trial (queueable only for owner testing) is never the default while another engine can run.
     unblocked = [record for record in eligible if not _block_reason(record)]
-    for record in sorted(unblocked, key=_is_trial):
+    # Neither a trial nor an engine that declares it is never the task's choice goes first while another can run.
+    for record in sorted(unblocked, key=lambda r: (_is_trial(r), _is_not_task_default(r))):
         return _choice(
             record,
             "The only kind of engine for this task is experimental; it needs this job's opt-in.",

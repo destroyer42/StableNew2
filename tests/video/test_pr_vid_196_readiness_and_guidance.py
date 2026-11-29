@@ -598,6 +598,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "hunyuan_video15_i2v_480p_12step_v1@1.0.0": "e5bce29663a3b165010d7e9bb1c36f46230012262b697001f1b6d289df8e0bc7",
         "hunyuan_video15_i2v_480p_8step_v1@1.0.0": "bdab3e71debe7ee6692a8497aaaab260ea6ba35261d0f8a6f99f8be7a58e11d2",
         # VID-CAND-LTX25 experimental eval candidates, pinned from their first registration.
+        # LTX-CONTROL-1: the LTX-2.5 start-and-end-image workflow, pinned from its first registration.
+        "ltx25_distilled_flf_v1@1.0.0": "6f81aa81e261676fc323c84a9ffa881a7e894dcc049a49c9635db8a422e10748",
         "ltx25_distilled_i2v_audio_v1@1.0.0": "9d78204082febd1a9e2278f99a5ad8e4ef1d35683ede3c1d27c9eb6fe26ed75b",
         # 1.0.1: the same graph, reworded licence warning (owner, 2026-11-28).
         "ltx25_distilled_i2v_audio_v1@1.0.1": "fc22f2308eb4fd5548c361a822397311733c3bc6271b4bd5a514d82080a4af49",
