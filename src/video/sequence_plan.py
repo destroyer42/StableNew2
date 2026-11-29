@@ -92,7 +92,12 @@ SEGMENT_KEYS: Final = frozenset(
         "anchor_path",
         "anchor_sha256",
         "overlap_frames",
+        "driver",
     }
+)
+#: VUX-9b: a driven segment's frozen driver (absent from a segment without one, so older digests are unchanged).
+DRIVER_KEYS: Final = frozenset(
+    {"pose_path", "pose_sha256", "window_start", "window_end", "prepared_motion_source", "controls"}
 )
 ASSEMBLY_KEYS: Final = frozenset({"enabled", "clip_name", "quality", "codec"})
 COLOR_KEYS: Final = frozenset({"enabled", "algorithm", "reference"})
@@ -168,6 +173,114 @@ def _optional_mapping(value: Any, *, kind: str) -> dict[str, Any] | None:
 
 
 @dataclass(frozen=True, slots=True)
+class SegmentDriver:
+    """The driving video one driven segment follows, frozen at admission (VUX-9b).
+
+    ``pose_path``/``pose_sha256`` are the clip the graph reads: the prepared clip when there is a preparation record,
+    else the driver itself.  ``window_start``/``window_end`` (end exclusive) place the segment on the driven timeline
+    of the two-shot plan (``src/video/two_shot_plan.py``); the clip holds exactly those frames, so a window that does
+    not start at 0 needs a prepared clip.  ``controls`` are the segment's frozen operator controls."""
+
+    pose_path: str
+    pose_sha256: str
+    window_start: int
+    window_end: int
+    prepared_motion_source: Mapping[str, Any] | None = None
+    controls: Mapping[str, Any] | None = None
+
+    @property
+    def frames(self) -> int:
+        return self.window_end - self.window_start
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "pose_path": self.pose_path,
+            "pose_sha256": self.pose_sha256,
+            "window_start": self.window_start,
+            "window_end": self.window_end,
+            "prepared_motion_source": None
+            if self.prepared_motion_source is None
+            else _frozen_json(self.prepared_motion_source),
+            "controls": None if self.controls is None else _frozen_json(self.controls),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Any) -> SegmentDriver:
+        if not isinstance(data, Mapping):
+            raise SequencePlanError("a segment driver must be a mapping")
+        _unknown("segment driver", data, DRIVER_KEYS)
+        prepared, controls = data.get("prepared_motion_source"), data.get("controls")
+        for name, value in (("prepared_motion_source", prepared), ("controls", controls)):
+            if value is not None and not isinstance(value, Mapping):
+                raise SequencePlanError(f"the segment driver {name} must be a mapping")
+        try:
+            return cls(
+                pose_path=str(data["pose_path"] or ""),
+                pose_sha256=str(data["pose_sha256"] or ""),
+                window_start=_strict_int(data["window_start"]),
+                window_end=_strict_int(data["window_end"]),
+                prepared_motion_source=None if prepared is None else _frozen_json(prepared),
+                controls=None if controls is None else _frozen_json(controls),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SequencePlanError(f"a segment driver is malformed: {exc}") from exc
+
+    def problems(self, label: str, frame_count: int) -> list[str]:
+        """Every structural reason this driver cannot drive a ``frame_count``-frame segment (no file access)."""
+
+        errors: list[str] = []
+        if not self.pose_path.strip():
+            errors.append(f"{label} driver names no driving video")
+        if not _SHA256.match(self.pose_sha256):
+            errors.append(f"{label} driver has no recorded SHA-256")
+        if self.window_start < 0 or self.window_end <= self.window_start:
+            errors.append(
+                f"{label} driver window {self.window_start}-{self.window_end} is empty or starts before 0"
+            )
+        elif self.frames != frame_count:
+            errors.append(
+                f"{label} driver window holds {self.frames} frames but the segment generates {frame_count}"
+            )
+        prepared = self.prepared_motion_source
+        if prepared is None:
+            if self.window_start:
+                errors.append(
+                    f"{label} driver window starts at frame {self.window_start}, which needs a prepared clip "
+                    "(a driving video is followed from its first frame)"
+                )
+        else:
+            derived = prepared.get("derived")
+            derived = derived if isinstance(derived, Mapping) else {}
+            if (str(derived.get("path") or ""), str(derived.get("sha256") or "")) != (
+                self.pose_path,
+                self.pose_sha256,
+            ):
+                errors.append(f"{label} driver is not the prepared clip its record describes")
+        return errors
+
+
+def _strict_int(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"expected a whole number, got {value!r}")
+    return value
+
+
+def _plain(value: Any) -> Any:
+    """``value`` with every nested mapping a dict and every sequence a list (an NJR's frozen maps included)."""
+
+    if isinstance(value, Mapping):
+        return {str(key): _plain(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(item) for item in value]
+    return value
+
+
+def _frozen_json(value: Mapping[str, Any]) -> dict[str, Any]:
+    frozen: dict[str, Any] = json.loads(json.dumps(_plain(value), sort_keys=True, default=str))
+    return frozen
+
+
+@dataclass(frozen=True, slots=True)
 class SegmentSpec:
     """Everything one segment needs, concrete."""
 
@@ -183,9 +296,11 @@ class SegmentSpec:
     anchor_sha256: str | None = None
     #: Leading frames dropped from this segment in the assembled movie (they re-render the anchor frame).
     overlap_frames: int = 0
+    #: VUX-9b: the driving video this segment follows; ``None`` (and no key at all) for a prompt-only segment.
+    driver: SegmentDriver | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "index": self.index,
             "seed": self.seed,
             "frame_count": self.frame_count,
@@ -198,6 +313,10 @@ class SegmentSpec:
             "anchor_sha256": self.anchor_sha256,
             "overlap_frames": self.overlap_frames,
         }
+        # Only a driven segment has the key, so every older plan's digest stays byte-identical.
+        if self.driver is not None:
+            data["driver"] = self.driver.to_dict()
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SegmentSpec:
@@ -217,8 +336,13 @@ class SegmentSpec:
                 anchor_path=_optional_text(data.get("anchor_path")),
                 anchor_sha256=_optional_text(data.get("anchor_sha256")),
                 overlap_frames=int(data["overlap_frames"]),
+                driver=None
+                if data.get("driver") is None
+                else SegmentDriver.from_dict(data["driver"]),
             )
         except (KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, SequencePlanError):
+                raise
             raise SequencePlanError(f"a sequence segment is malformed: {exc}") from exc
 
 
@@ -580,7 +704,17 @@ class SequencePlan:
             segment.workflow_id and segment.workflow_version
         ):
             errors.append(f"{label} must name its workflow id and exact version")
+        if segment.driver is not None:
+            if self.stage != STAGE_VIDEO_WORKFLOW:
+                errors.append(f"{label}: only a Comfy workflow segment follows a driving video")
+            errors.extend(segment.driver.problems(label, segment.frame_count))
         return errors
+
+    @property
+    def has_drivers(self) -> bool:
+        """VUX-9b: any segment follows a driving video (each segment then states its own driver, or none)."""
+
+        return any(segment.driver is not None for segment in self.segments)
 
     def _content(self) -> dict[str, Any]:
         content: dict[str, Any] = {
@@ -686,6 +820,8 @@ __all__ = [
     "SEQUENCE_STAGES",
     "STAGE_SVD_NATIVE",
     "STAGE_VIDEO_WORKFLOW",
+    "DRIVER_KEYS",
+    "SegmentDriver",
     "SegmentSpec",
     "SequenceAssembly",
     "SequenceColorMatch",

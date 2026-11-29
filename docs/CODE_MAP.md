@@ -216,6 +216,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `submission_policy_v26.py`: Typed policy for submitting an already compiled NJR to the queue
 - `svd_controller.py`: Controller surface for native SVD selected-image jobs
 - `svd_submission_service.py`: Thin form-data bridge for SVD submissions owned by AppController
+- `two_shot_clip.py`: Build one two-shot driven clip job from a VUX-9a plan (VIDEO-UX section 7.1, VUX-9b)
 - `video_eval_controller.py`: Video eval suites on the Video Workflow controller (PR-VID-EVAL-320)
 - `video_motion_alignment_controller.py`: Spatial-alignment support on the Video Workflow controller (PR-VID-MOTION-420)
 - `video_motion_conversion_controller.py`: Motion asset conversion on the Video Workflow controller (PR-VID-MOTION-354)

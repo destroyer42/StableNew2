@@ -8,9 +8,10 @@ frame before it encodes, honours the job's cancel token and removes any partial 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from src.controller.runtime_state import CancelToken
 from src.video.movie_assembly_compiler import (
@@ -70,6 +71,7 @@ def assemble_sequence_frames(
     job_id: str,
     cancel_token: CancelToken | None = None,
     file_stem: str = "",
+    manifest_extra: Mapping[str, Any] | None = None,
 ) -> MovieAssemblyOutcome:
     """Encode ``frames`` as one movie under ``run_dir`` (raises ``CancellationError`` on cancel). ``file_stem``
     (NAME-INFO) names the movie when the plan keeps the default name."""
@@ -77,7 +79,13 @@ def assemble_sequence_frames(
     spec = freeze_sequence_assembly(frames, plan)
     if file_stem and plan.assembly.clip_name == SequenceAssembly().clip_name:
         spec = replace(spec, clip_name=file_stem)
-    outcome = run_movie_assembly(spec, run_dir=run_dir, cancel_token=cancel_token, job_id=job_id)
+    outcome = run_movie_assembly(
+        spec,
+        run_dir=run_dir,
+        cancel_token=cancel_token,
+        job_id=job_id,
+        manifest_extra=manifest_extra,
+    )
     if outcome.timeline.total_frames != len(frames) or outcome.timeline.fps != plan.fps:
         Path(outcome.output_path).unlink(missing_ok=True)
         raise SequenceAssemblyError(

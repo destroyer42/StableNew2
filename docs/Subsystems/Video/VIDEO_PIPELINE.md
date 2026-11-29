@@ -358,8 +358,8 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   experimental opt-in, segment 0's source image and hash, continuity and plan-origin provenance, the assembly settings and the colour-match setting.
   Refused before an NJR exists, never clipped or defaulted: an illegal frame count (Wan 4n+1, the SVD model's maximum), an unknown field anywhere, a
   missing, unreadable or non-image (a video file) anchor, an authored anchor that is not exactly the sequence's frame size, an unapproved workflow
-  (an `experimental` one only with this job's recorded opt-in), a workflow needing inputs a sequence cannot supply (end anchor, driving video, operator
-  controls), mixed frame rates or source preparation, native SVD segments may smooth (the plan then plays at the multiplied rate), a loop or ping-pong export, a transition, too many segments or frames.
+  (an `experimental` one only with this job's recorded opt-in), a workflow needing inputs a sequence cannot supply (end anchor; a driving video or
+  operator controls, except on a driven segment, below), mixed frame rates, a later workflow that cannot make the plan's frozen frame size, native SVD segments may smooth (the plan then plays at the multiplied rate), a loop or ping-pong export, a transition, too many segments or frames.
 - **Smoothing the cut (VID-FRAME):** a sequence or Storyboard take can smooth its *assembled* movie with RIFE. The
   choice is frozen as `cut_interpolation` (never `interpolation`, so no segment smooths its own clip); segments,
   hand-offs and cut manifests stay at native frames. Long cuts are interpolated in 200-frame chunks with a one-frame
@@ -471,6 +471,27 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
     a failed submit keeps takes whose job id reached the repository and removes the rest (and their descendants). Opening a storyboard
     reconciles take states from job records (`src/video/storyboard_reconcile.py`), skipping unreadable records.
   - *Evidence*: unit and integration tests with fakes, and one V1-6 harness run (2026-11-28) in which four A14B 1.0.0 continuation takes completed with stitched cuts, unrated (`docs/work_packages/V1_motion_controls.md` section 15); the Storyboard tab itself was not exercised. Native SVD takes are not supported.
+- **Driven segments (VUX-9b; `docs/work_packages/VIDEO-UX_video_workflow_redesign.md` section 7.1)**: a segment may carry an optional
+  `driver` block (`SegmentDriver`: `pose_path`, `pose_sha256`, `window_start`, `window_end` (end exclusive, on the VUX-9a plan's driven
+  timeline), `prepared_motion_source`, `controls`). It is absent from a segment without one, so every older plan and its digest are
+  byte-identical and stored jobs replay unchanged. Admission (`freeze_sequence_plan(freeze_driver=...)`) lifts the driving-video and
+  operator-control refusals **only for a segment with a driver block** (Animate-2 prompt mode 1.1.0/1.2.0, which needs
+  `reference_image_strength`, is still refused); the workflow must read a verified driver frame by frame and not take it exactly as
+  prepared; a window that does not start at 0 needs a prepared clip; an aligned driver is allowed on segment 0 only; and a plan with a
+  driven segment runs no workflow the picker has retired (Animate-2 prompt mode). `build_sequence_njr` freezes each driven segment's
+  driver with the builder's own `freeze_shared_inputs` (one prepared driver per segment, every byte re-verified), and a driven segment 0
+  also fills the job's own stage config, as a single driven clip does. The Storyboard editor and the Multi-shot section still refuse a
+  driver in the form (`storyboard_readiness.unsupported_controls`). At run time, in a plan with a driven segment, **every** segment's
+  overrides state `pose_video_path`, `pose_video_sha256`, `motion_source_preparation` and `operator_controls` (the segment's own, or
+  `None`), replaced whole, and its `video_execution.controls` request the driving video only when it follows one; a plan without drivers
+  dispatches exactly the old overrides. Each suffix segment's driver (and the driver it was prepared from) is re-hashed before anything is
+  dispatched and again when a resume is built (`verify_segment_drivers`). Fps equality stays (VUX-9c relaxes it). The Tk-free facade
+  `src/controller/two_shot_clip.py` turns a VUX-9a `TwoShotPlan` into the one NJR: one preparation per driven window (a split driver needs
+  `fit_driver`, no frame-rate conversion and a start in frames), plans needing the frame-rate join wait for VUX-9c. Evidence: fake-backend
+  runs of prompt then driven and driven then prompt (decoded carry) through `run_njr`; no GPU run (that is VUX-9e Stage A).
+- **Licence attestation**: a sequence job's `licence_attestation` record (section 1.1.1) is copied into its ledger, its `sequence_artifact`
+  and the assembled movie's manifest (`run_movie_assembly(manifest_extra=...)`, whose own keys always win); a job without one keeps exactly
+  its historical shape.
 - **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades between segments, new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and
   artifacts.

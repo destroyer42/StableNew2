@@ -286,8 +286,9 @@ def test_the_override_seam_is_allow_listed_and_never_mutates_the_frozen_config()
         "workflow_id": WORKFLOW,
         "video_execution": {"workflow_id": WORKFLOW},
     }
-    with pytest.raises(SequencePlanError, match="pose_video_path"):
-        apply_stage_overrides(frozen, {"pose_video_path": "x"}, stage=STAGE_VIDEO_WORKFLOW)
+    # VUX-9b allows a segment's own driver keys; anything else outside the list is still refused.
+    with pytest.raises(SequencePlanError, match="end_anchor_path"):
+        apply_stage_overrides(frozen, {"end_anchor_path": "x"}, stage=STAGE_VIDEO_WORKFLOW)
     with pytest.raises(SequencePlanError, match="not allowed"):
         apply_stage_overrides({}, {"inference": {"model_id": "other"}}, stage=STAGE_SVD_NATIVE)
     assert "inference.seed" in ALLOWED_OVERRIDES[STAGE_SVD_NATIVE]

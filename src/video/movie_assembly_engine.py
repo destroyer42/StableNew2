@@ -19,6 +19,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -330,8 +331,12 @@ def run_movie_assembly(
     ffmpeg: Path | str | None = None,
     hash_file: Any = sha256_of,
     job_id: str = "",
+    manifest_extra: Mapping[str, Any] | None = None,
 ) -> MovieAssemblyOutcome:
     """Produce the movie a frozen spec describes under ``run_dir``.
+
+    ``manifest_extra`` adds provenance keys to the manifest (a sequence's licence attestation); the engine's own keys
+    always win.
 
     Raises ``MovieAssemblyInputError`` for a changed input, ``CancellationError`` on cancel and ``MovieAssemblyError``
     for anything else; no partial output is left behind in any of these cases.
@@ -396,9 +401,16 @@ def run_movie_assembly(
         output_sha256 = sha256_of(output_path)
         atomic_write_json(
             manifest_path,
-            _manifest_payload(
-                spec, timeline, output_path=output_path, output_sha256=output_sha256, job_id=job_id
-            ),
+            {
+                **dict(manifest_extra or {}),
+                **_manifest_payload(
+                    spec,
+                    timeline,
+                    output_path=output_path,
+                    output_sha256=output_sha256,
+                    job_id=job_id,
+                ),
+            },
             indent=2,
         )
         published = True
