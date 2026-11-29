@@ -10,6 +10,7 @@ import pytest
 from PIL import Image
 
 from src.controller.app_controller import AppController
+from src.controller.app_controller_services.video_actions import VideoActions
 from src.controller.movie_clips_submission_service import (
     MovieClipsSubmissionService,
     build_movie_assembly_intent,
@@ -141,6 +142,7 @@ def test_app_controller_only_delegates_to_the_submission_service(tmp_path: Path)
         _spawn_tracked_thread=spawn,
         _run_in_gui_thread=lambda callback: callback(),
     )
+    fake_controller._video_actions = VideoActions(fake_controller)  # the forward's target (slice 6)
     results: list[str] = []
     AppController.on_build_movie_clip(
         fake_controller,  # type: ignore[arg-type]

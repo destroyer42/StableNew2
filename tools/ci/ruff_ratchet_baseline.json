@@ -399,9 +399,9 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 63,
-        "S110": 27,
-        "S112": 3
+        "BLE001": 59,
+        "S110": 26,
+        "S112": 2
       },
       "src/controller/app_controller_services/application_runtime_coordinator.py": {
         "BLE001": 3,
