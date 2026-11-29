@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.learning.variable_selection_contract import normalize_resource_entries
 
 
@@ -33,5 +34,7 @@ def get_resource_choices(
     resource_key: str,
 ) -> tuple[list[str], dict[str, str]]:
     """Return display choices and display-to-runtime mapping from one source."""
-    entries = get_projected_resources(learning_controller).get(resource_key, [])
-    return normalize_resource_entries(list(entries or []))
+    entries = list(get_projected_resources(learning_controller).get(resource_key, []) or [])
+    if resource_key == "models":
+        entries = visible_checkpoints(entries)  # DATA-HOLES: not offered for a new experiment
+    return normalize_resource_entries(entries)

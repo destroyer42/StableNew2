@@ -144,6 +144,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `evidence_census.py`: Bounded operator census over the existing registry; no independent scanner/cache
 - `flux_variant.py`: FLUX family taxonomy from header-only structural evidence (PR-IMG-FLUX-130)
 - `gguf.py`: Bounded GGUF container inspection for the observational inventory (PR-IMG-MODELS-152)
+- `hidden_checkpoints.py`: DATA-HOLES: checkpoints that never worked are hidden from pickers, by a recorded list and one folder rule
 - `inventory_report.py`: Deterministic, bounded, redacted operator report over the observational inventory (PR-IMG-MODELS-152)
 - `lora_preview.py`: Bounded, read-only local adapter preview access
 - `observation.py`: Tier-1 observational inventory (PR-IMG-MODELS-152): bounded, cancellable, header-only, no hashing

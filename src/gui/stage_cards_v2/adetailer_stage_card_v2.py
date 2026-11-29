@@ -10,6 +10,7 @@ from functools import partial
 from tkinter import messagebox, ttk
 from typing import Any
 
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.gui.help_text.stage_setting_help_v2 import ADETAILER_STAGE_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.stage_cards_v2.base_stage_card_v2 import BaseStageCardV2
@@ -1375,7 +1376,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             str(v) for v in (resources.get("adetailer_models") or []) if str(v).strip()
         ]
         checkpoint_models = []
-        for item in resources.get("models") or []:
+        for item in visible_checkpoints(resources.get("models") or []):
             name = getattr(item, "display_name", None) or getattr(item, "name", None) or str(item)
             if str(name).strip():
                 checkpoint_models.append(str(name))
