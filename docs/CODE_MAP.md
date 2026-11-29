@@ -560,6 +560,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_runtime_strip_v2.py`: Tk rendering of the Video Workflow "Runtime readiness" strip (PR-VID-UX-311)
 - `video_workflow_sections_v2.py`: Section builders for the Video Workflow tab's left pane (VID-UX-384)
 - `video_workflow_sequence_panel_v2.py`: Tk rendering of the Video Workflow "Multi-shot sequence" section (PR-VID-SEQ-331A)
+- `video_workflow_source_card_v2.py`: The Source card of the Video Workflow tab (VIDEO-UX, VUX-3)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
 - `video_workflow_task_panel_v2.py`: The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2)
 
