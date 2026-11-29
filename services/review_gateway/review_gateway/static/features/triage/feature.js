@@ -1,6 +1,7 @@
 // The triage stream, its item view and the full-resolution viewer.
 
 import { leaving } from "../../core/router.js";
+import { startChips } from "./chips.js";
 import {
   addTags,
   moveOnAfterRework,
@@ -28,5 +29,6 @@ export default {
     bus.on("item:restored", renderItem);
     bus.on("tags:wanted", addTags);
     bus.on("rework:closed", moveOnAfterRework);
+    startChips();
   },
 };

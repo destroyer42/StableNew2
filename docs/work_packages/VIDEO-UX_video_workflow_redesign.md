@@ -898,6 +898,24 @@ plan above, for VUX-9b, 9c and 9f:
 - A driven part over 81 frames is split. It is refused only when the caller turns splitting off (for 9f, while *driven,
   then driven* has not passed Stage A).
 
+**VUX-9b built (2026-11-28): driven segments in sequences**, CPU only (no GPU run). Where it settles the plan above, for
+9c, 9e and 9f:
+
+- The `driver` block is `SegmentDriver` in `src/video/sequence_plan.py`, as planned; absent, older plans and digests are
+  byte-identical (a golden digest test pins this). The `operator_controls` refusal is lifted only for a segment with a driver
+  block, so a prompt-only Animate-2 prompt-mode segment stays refused, and a plan with a driven segment also refuses any
+  workflow the picker has retired.
+- "Same target dimensions" means the later segment's workflow can make the plan's frozen size (its portrait, landscape and
+  aspect targets), because only segment 0's source is prepared.
+- The facade is `src/controller/two_shot_clip.py`. It prepares each driven window with `prepare_for_form`, one call per
+  driven shot. A split driver is cut from the driver's own frames, so it needs `fit_driver`, no frame-rate conversion and a
+  start given in frames; laying out the other length modes over a split timeline is left for later (a single driven shot
+  takes any mode). Plans that need the frame-rate join are refused until 9c.
+- **Stage A (9e) needs:** the GUI or a harness to call `prepare_driver_windows` and `build_two_shot_njr`, then submit the
+  one NJR; the pairings are TI2V-5B 1.3.0 with Animate-2 1.3.0 at 480x832, both orders, `fit_driver`. The Animate-2
+  prompt-mode arm of the outline cannot run (retired; admission refuses it). Each Animate-2 segment carries a decoded
+  carry basis.
+
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 
 - **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and

@@ -272,6 +272,10 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
     queue = local.store.catalog_section("queue")
     assert queue is not None and queue["body"]["running"]["label"] == "Staging portrait"
     assert queue["body"]["queued_total"] == len(queue["body"]["queued"]) == 3
+    # PHONE-CONTROL P4: the clip lab needs the engines section; the gateway took the installed catalog.
+    assert "published the video engines" in out
+    engines = local.store.catalog_section("engines")
+    assert engines is not None and engines["body"]["engines"]
 
 
 def test_pair_prints_a_code_that_pairs_a_phone(local, capsys) -> None:

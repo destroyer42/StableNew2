@@ -11,9 +11,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from src.video.sequence_admission import freeze_sequence_plan
+from src.video.sequence_admission import DRIVER_INTENT_KEYS, freeze_sequence_plan
 from src.video.sequence_plan import (
     STAGE_VIDEO_WORKFLOW,
+    SegmentDriver,
     SequencePlan,
     SequencePlanError,
     StoryboardPlanLink,
@@ -22,11 +23,69 @@ from src.video.storyboard_cut import CutManifestError
 from src.video.storyboard_readiness import unsupported_controls
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
 from src.video.video_workflow_njr_builder import (
+    MOTION_LIBRARY_ASSET_FIELD,
+    MOTION_SOURCE_BLOCKED_FIELD,
+    PREPARED_MOTION_SOURCE_FIELD,
     FrozenVideoInputs,
     VideoWorkflowBuild,
     VideoWorkflowNjrBuilder,
 )
+from src.video.workflow_controls import OPERATOR_CONTROLS_KEY, resolve_operator_controls
 from src.video.workflow_frame_count import frame_count_policy
+
+#: The form keys a segment's driver intent fills (VUX-9b); a sequence form itself never carries them.
+_DRIVER_FORM_KEYS = {
+    "pose_video_path": "pose_video_path",
+    "prepared_motion_source": PREPARED_MOTION_SOURCE_FIELD,
+    "operator_controls": OPERATOR_CONTROLS_KEY,
+}
+
+
+def _driver_form(form: Mapping[str, Any], driver: Mapping[str, Any]) -> dict[str, Any]:
+    """``form`` with one segment's driver in the keys a single driven clip uses."""
+
+    merged = {
+        key: value
+        for key, value in form.items()
+        if key not in (MOTION_LIBRARY_ASSET_FIELD, MOTION_SOURCE_BLOCKED_FIELD)
+    }
+    for intent_key, form_key in _DRIVER_FORM_KEYS.items():
+        merged[form_key] = driver.get(intent_key)
+    return merged
+
+
+def _driver_freezer(
+    njr_builder: VideoWorkflowNjrBuilder, form: Mapping[str, Any]
+) -> Callable[..., SegmentDriver]:
+    """Freezes one driven segment's driver with the builder's own ``freeze_shared_inputs`` (VUX-9b)."""
+
+    def freeze(
+        spec: Any, raw: Mapping[str, Any], *, frame_count: int, prompt: str
+    ) -> SegmentDriver:
+        segment_form = {
+            **_driver_form(form, raw),
+            "workflow_id": spec.workflow_id,
+            "workflow_version": spec.workflow_version,
+            "frame_count": frame_count,
+            "prompt": prompt,
+        }
+        valid, reason = njr_builder.validate_form_data(segment_form, prompt_per_segment=True)
+        if not valid:
+            raise ValueError(reason or "the segment's driving video cannot be used")
+        shared = njr_builder.freeze_shared_inputs(segment_form)
+        if shared.driving_video is None:
+            raise ValueError("the segment names no driving video")
+        start, end = raw.get("window_start", 0), raw.get("window_end", frame_count)
+        return SegmentDriver(
+            pose_path=shared.driving_video["path"],
+            pose_sha256=shared.driving_video["sha256"],
+            window_start=start if isinstance(start, int) else -1,
+            window_end=end if isinstance(end, int) else -1,
+            prepared_motion_source=shared.motion_source_preparation,
+            controls=resolve_operator_controls(spec, segment_form),
+        )
+
+    return freeze
 
 
 def build_sequence_njr(
@@ -50,9 +109,11 @@ def build_sequence_njr(
     """
 
     form = dict(form_data)
+    # The form itself never carries a driver; a driven segment's is in its own intent (VUX-9b).
     controls = unsupported_controls(form)
     if controls:
         raise SequencePlanError(" ".join(controls))
+    driver_form = dict(form)
     # VID-FRAME: smoothing applies to the assembled cut only, so it is frozen apart from a segment's own setting.
     form["cut_interpolation"] = form.pop("interpolation", None)
     segments = sequence_intent.get("segments")
@@ -62,6 +123,10 @@ def build_sequence_njr(
             form["seed"] = first["seed"]
         if first.get("frame_count") not in (None, ""):
             form["frame_count"] = first["frame_count"]
+        first_driver = first.get("driver")
+        if isinstance(first_driver, Mapping) and not set(first_driver) - DRIVER_INTENT_KEYS:
+            # A driven first segment: the job's own stage config carries its driver, as a single driven clip does.
+            form = _driver_form(form, first_driver)
     frozen = njr_builder.freeze_inputs(
         source_image_path, form, prompt_per_segment=True, exact_source=exact_source
     )
@@ -101,6 +166,7 @@ def build_sequence_njr(
         continuity=continuity,
         plan_origin=plan_origin,
         storyboard=storyboard,
+        freeze_driver=_driver_freezer(njr_builder, driver_form),
     )
     if check_plan is not None:
         check_plan(plan)

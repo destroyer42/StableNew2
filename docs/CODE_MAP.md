@@ -112,7 +112,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
-- `lane_ops.py`: REVIEW-LANES (LANES-F), reserved: the ``lane_op`` control
+- `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
@@ -219,6 +219,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `submission_policy_v26.py`: Typed policy for submitting an already compiled NJR to the queue
 - `svd_controller.py`: Controller surface for native SVD selected-image jobs
 - `svd_submission_service.py`: Thin form-data bridge for SVD submissions owned by AppController
+- `two_shot_clip.py`: Build one two-shot driven clip job from a VUX-9a plan (VIDEO-UX section 7.1, VUX-9b)
 - `video_eval_controller.py`: Video eval suites on the Video Workflow controller (PR-VID-EVAL-320)
 - `video_motion_alignment_controller.py`: Spatial-alignment support on the Video Workflow controller (PR-VID-MOTION-420)
 - `video_motion_conversion_controller.py`: Motion asset conversion on the Video Workflow controller (PR-VID-MOTION-354)
@@ -965,6 +966,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lineage.py`: Read-only lookup of the jobs derived from reviewed images (PR-REVIEW-LIFECYCLE-621)
 - `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
+- `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)
 

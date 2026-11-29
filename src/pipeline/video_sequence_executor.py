@@ -32,7 +32,11 @@ from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
-from src.video.sequence_admission import verify_plan_source, verify_provided_anchors
+from src.video.sequence_admission import (
+    verify_plan_source,
+    verify_provided_anchors,
+    verify_segment_drivers,
+)
 from src.video.sequence_assembly import assemble_sequence_frames
 from src.video.sequence_frames import (
     ClipDecoder,
@@ -109,10 +113,21 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "workflow_version",
             "video_execution.workflow_id",
             "video_execution.workflow_version",
+            # VUX-9b: only a plan with a driven segment sets these, for every one of its segments.
+            "video_execution.controls",
+            "video_execution.experimental_opt_in",
+            "pose_video_path",
+            "pose_video_sha256",
+            "motion_source_preparation",
+            "operator_controls",
         }
     ),
     STAGE_SVD_NATIVE: frozenset({"inference.seed", "inference.num_frames", "output.save_frames"}),
 }
+#: Overrides replaced whole, never merged key by key: a segment's controls and preparation record are its own.
+WHOLE_VALUE_OVERRIDES: Final = frozenset({"motion_source_preparation", "operator_controls"})
+#: The control a driven segment requests and a prompt-only one does not (``video_backend_types.CONTROL_POSE_VIDEO``).
+_POSE_VIDEO_CONTROL: Final = "pose_video"
 
 #: A storyboard take's cut manifest, beside the ledger in the run directory (policy v2 only).
 CUT_MANIFEST_FILE_NAME: Final = "storyboard_cut.json"
@@ -150,8 +165,15 @@ class SequenceOutcome:
         return [*head, *self.segment_outputs]
 
 
-def segment_overrides(plan: SequencePlan, segment: SegmentSpec) -> dict[str, Any]:
-    """The nested stage-config overrides for ``segment`` (every path is in ``ALLOWED_OVERRIDES``)."""
+def segment_overrides(
+    plan: SequencePlan, segment: SegmentSpec, *, base_controls: Sequence[str] | None = None
+) -> dict[str, Any]:
+    """The nested stage-config overrides for ``segment`` (every path is in ``ALLOWED_OVERRIDES``).
+
+    VUX-9b: in a plan with a driven segment every segment states its driver, or ``None`` for a prompt-only one, so a
+    segment never inherits the job's (segment 0's) driver.  ``base_controls`` are the job's requested controls; each
+    segment then requests the driving video only when it follows one, under the plan's recorded experimental opt-in.
+    A plan without drivers is unchanged."""
 
     if plan.stage == STAGE_SVD_NATIVE:
         return {
@@ -159,7 +181,7 @@ def segment_overrides(plan: SequencePlan, segment: SegmentSpec) -> dict[str, Any
             # The sequence assembles from frames, so a segment must save them.
             "output": {"save_frames": True},
         }
-    return {
+    overrides: dict[str, Any] = {
         "seed": segment.seed,
         "frame_count": segment.frame_count,
         "prompt": segment.prompt,
@@ -171,13 +193,35 @@ def segment_overrides(plan: SequencePlan, segment: SegmentSpec) -> dict[str, Any
             "workflow_version": segment.workflow_version,
         },
     }
+    if not plan.has_drivers:
+        return overrides
+    driver = segment.driver
+    overrides.update(
+        pose_video_path=None if driver is None else driver.pose_path,
+        pose_video_sha256=None if driver is None else driver.pose_sha256,
+        motion_source_preparation=None
+        if driver is None or driver.prepared_motion_source is None
+        else _deep_copy(driver.prepared_motion_source),
+        operator_controls=None
+        if driver is None or driver.controls is None
+        else _deep_copy(driver.controls),
+    )
+    # The job's one recorded opt-in, admitted for every segment: a driven Animate-2 segment after an approved prompt
+    # shot must not inherit the approved base's ``False``.
+    overrides["video_execution"]["experimental_opt_in"] = plan.experimental_opt_in
+    if base_controls is not None:
+        controls = {str(item) for item in base_controls} - {_POSE_VIDEO_CONTROL}
+        if driver is not None:
+            controls.add(_POSE_VIDEO_CONTROL)
+        overrides["video_execution"]["controls"] = sorted(controls)
+    return overrides
 
 
 def _flatten(value: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
     flat: dict[str, Any] = {}
     for key, item in value.items():
         path = f"{prefix}{key}"
-        if isinstance(item, Mapping):
+        if isinstance(item, Mapping) and path not in WHOLE_VALUE_OVERRIDES:
             flat.update(_flatten(item, f"{path}."))
         else:
             flat[path] = item
@@ -210,7 +254,7 @@ def apply_stage_overrides(
                 nxt = {}
                 cursor[part] = nxt
             cursor = nxt
-        cursor[leaf] = value
+        cursor[leaf] = _deep_copy(value)
     return merged
 
 
@@ -311,6 +355,7 @@ class VideoSequenceExecutor:
         if start == 0:
             verify_plan_source(self._plan, source_image_path, hash_file=self._hash_file)
         verify_provided_anchors(self._plan, hash_file=self._hash_file, from_segment=start)
+        verify_segment_drivers(self._plan, hash_file=self._hash_file, from_segment=start)
         # A take's lead-in is referenced, never copied, so it is checked at every start: fresh, resume or replay.
         self._verify_lead_in()
         self._load_replay_reference()
@@ -931,7 +976,11 @@ def run_sequence_stage(
             variants=variants,
             metadata=metadata,
             survivor_telemetry=survivor_telemetry,
-            stage_config_overrides=segment_overrides(plan, segment),
+            stage_config_overrides=segment_overrides(
+                plan,
+                segment,
+                base_controls=(config_dict.get("video_execution") or {}).get("controls"),
+            ),
             request_job_id=f"{njr.job_id}_seg{segment.index:02d}",
             hold_runtime=hold,
             context_extra=capture,
@@ -1035,6 +1084,7 @@ __all__ = [
     "SegmentRun",
     "SequenceOutcome",
     "VideoSequenceExecutor",
+    "WHOLE_VALUE_OVERRIDES",
     "apply_stage_overrides",
     "parse_replay_block",
     "parse_sequence_plan",

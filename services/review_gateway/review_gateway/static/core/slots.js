@@ -22,6 +22,8 @@ const NAMES = Object.freeze([
   "more.rows", // render: the More tab's rows, after Settings
   "form.tools", // render ({target, descriptors, read, item?, action?}): buttons under a settings form
   "item.result", // render ({item}): lines under a result, beside its original
+  // REVIEW-LANES.
+  "review.home", // render ({status}): the Review home's rows after the folders (the Lanes row)
 ]);
 
 export function createSlots() {

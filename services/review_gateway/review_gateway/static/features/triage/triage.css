@@ -37,3 +37,41 @@
   right: 0.75rem;
   opacity: 0.85;
 }
+
+/* REVIEW-LANES: the chip row of the item just decided. One line across the full width that scrolls sideways (owner,
+   2026-11-28: the picture must not get smaller). On the item screen it has its own line where the six tags were, kept
+   while empty so the picture never changes size; a compare holds it over the bottom of its pictures; a review screen
+   that is not an item (a run's grid after its last item) shows it fixed above the tab bar. Chips are in core.css. */
+.chipslot { height: 2.75rem; flex: none; }
+.chiprow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0 0.4rem;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+}
+.stage > .chiprow { position: absolute; inset: auto 0 0 0; z-index: 4; background: rgb(16 18 22 / 0.92); }
+body > .chiprow { position: fixed; inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0; z-index: 4; }
+body:has(.selectbar) > .chiprow { display: none; }
+.chiprow > img { width: 2rem; height: 2rem; flex: none; object-fit: cover; border-radius: 0.3rem; }
+.chiprow-title { flex: none; max-width: 34%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chiprow.delete .chiprow-title { color: #ff8a84; }
+.chipline {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 0.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+.chipline .chips { display: contents; }
+.chipline button { flex: none; white-space: nowrap; }
+.chipline .note-line { flex: 1; padding: 0; }
+.chipline .rescue { margin: 0; padding: 0.3rem 0.65rem; font-size: 0.85rem; }
+.chiprow-close { flex: none; padding: 0.1rem 0.7rem; }
