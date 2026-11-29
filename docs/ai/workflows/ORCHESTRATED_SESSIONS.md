@@ -36,3 +36,21 @@ orchestrator at 80% of a 1M context re-read about 800k tokens per turn, even for
 orchestrator asks the owner to `/compact`, or hands off to a fresh orchestrator with a short brief (open PRs, sessions in
 flight, pending owner items), at about 40-50% context instead of waiting for the automatic compact near 97%. Everything
 needed to continue lives in the repository, PR bodies and handoff notes.
+
+## Keep child sessions small too
+
+In the week to 2026-11-29, child sessions used about three-quarters of all tokens, and the busiest re-read 280k-540k
+tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
+
+- one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
+- when a child reports, check its context (`get_usage` with its session id). Under about 40%, send CI failures and
+  review comments back to it. Past about 50% with real work left, have it commit its work in progress, then start a
+  fresh session with a short brief (branch, PR, the failing test or remaining step);
+- fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
+
+## Merge order: re-run CI after a related merge
+
+A clean trial merge shows the text combines, not that the code still works. On 2026-11-29 two PRs each passed CI and
+merged minutes apart, and together broke main: one added an object built without `__init__`, the other added a field
+set only in `__init__`. When a PR touches a file or module that another PR has changed on `main` since its CI ran,
+merge `main` into it and let CI pass again before merging.
