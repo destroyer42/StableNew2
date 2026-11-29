@@ -2,8 +2,8 @@
 
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
-(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slice 2 (section 15) and
-slice 3 (section 16); slices 4-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
+(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slices 2 (section 15),
+3 (section 16) and 4 (section 17); slices 5-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -497,6 +497,46 @@ write count), that the owner leaves the view to the `AppController`, and that a 
    panel tries both names, so both stay.
 4. `PipelineController._refresh_app_state_queue` is a second queue projection, used only when no `AppController`
    manages the view (tests).
+
+## 17. Slice 4: the reprocess config is a pure builder (2026-11-29)
+
+Same branch as slice 3. Execution class: Standard. Model: Claude Code, Opus 5.5. Behaviour-preserving. Not verified on
+the live app or a GPU.
+
+`src/pipeline/reprocess_config.py` (new, beside `reprocess_builder.py`) holds `fill_reprocess_stage_config` (the one
+copy of what were two textually identical branches), `build_reprocess_config` (the override / pack / defaults choice,
+with the fallback to the pack when the stage cards cannot be read) and `extract_reprocess_baseline` (the parent-job
+model lookup is injected). It imports no controller or GUI code and builds no NJR: `ReprocessJobBuilder` stays the
+only reprocess compiler. `AppController.build_reprocess_config(stages)` and `extract_reprocess_baseline(path)` replace
+the private `_build_reprocess_config` and `_extract_reprocess_baseline_from_image`; they hand the builders the
+controller's own state (the override setting, `_collect_current_stage_configs`, `_get_selected_pack`, the operator
+log, `parent_job_model`). No shim keeps the private names: the callers moved (the phone preview host, the review batch
+service, Learning's fallback lookup, Guided Review, the mask and outpaint editors, the Klein acceptance driver and the
+test fakes).
+
+| File | Before | After |
+|---|---|---|
+| `src/controller/app_controller.py` (ceiling) | 4,293 | 4,115 |
+| `src/pipeline/reprocess_config.py` | - | 179 |
+
+Section 7 estimated -300 for the controller; the two public methods that stay cost about 25 lines. Ruff BLE001
+(65 -> 63) and mypy (79 -> 76) were lowered for `app_controller.py`.
+
+**Characterization, taken before the move:** `tests/controller/test_reprocess_config_characterization_ch4.py` with
+`tests/data/reprocess_config_ch4.json`: 78 config cases (override on, off, failing and failing part-way; a pack, a
+pack without `config`, no pack; empty, full and falsy settings; every combination of img2img, ADetailer and upscale)
+and 7 baseline cases, each pinning the config (key order included) and the operator-log lines. After the move only
+the two method names it calls changed. `tests/controller/test_code_health_slice4_reprocess.py` checks that no `src`
+file uses the old private names and that the builders import no controller or GUI code.
+
+**Found, not fixed:**
+
+1. With "Override pack configs" off, reprocess always uses the defaults: `_get_selected_pack()` returns a
+   `PromptPackInfo`, which has no `config`, so the "Using config from selected pack" branch cannot run in production
+   and the log says "No pack selected" even when one is.
+2. `LearningController._extract_reprocess_baseline_from_image` is a second copy of the baseline reader.
+3. When reading the stage cards fails part-way, the pack fallback writes over a config that already holds some
+   stage-card values (kept; the characterization test pins it).
 
 ## Model and effort for the slices
 

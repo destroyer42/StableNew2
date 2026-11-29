@@ -155,7 +155,7 @@ def run_review_handler(source: Path, service: Any, output_dir: Path) -> list[Any
     controller._append_log = Mock()
     controller._api_client = Mock()
     controller.cancel_token = None
-    controller._build_reprocess_config = lambda stages: {}  # ignored by the frozen Klein edit config
+    controller.build_reprocess_config = lambda stages: {}  # ignored by the frozen Klein edit config
     marked = ReviewWorkflowAdapter.with_klein_edit_request(None, [source])
     controller.on_reprocess_images_with_prompt_delta(
         image_paths=[str(source)],

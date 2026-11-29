@@ -879,6 +879,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `replay_input_verification.py`: Verify that the files a persisted NJR froze are still present and unchanged before it is replayed
 - `replay_njr_compiler.py`: Pure history-replay compiler for canonical NJRs
 - `reprocess_builder.py`: ReprocessJobBuilder: Create jobs to reprocess existing images through specific stages
+- `reprocess_config.py`: The settings a reprocess job starts from (CODE-HEALTH slice 4)
 - `resolution_layer.py`: Deterministic prompt and pipeline config resolution helpers
 - `result_contract_v26.py`: Project execution results into canonical artifacts and replay and diagnostics descriptors
 - `retired_execution.py`: One admission check for every retired execution (AnimateDiff, secondary motion)

@@ -79,7 +79,7 @@ class OutpaintDialog(tk.Toplevel):
         self.support = tk.StringVar(value="Checking the selected model and backend…")
         self.status = tk.StringVar(value=f"Loading source… {_NOT_QUALIFIED}")
         try:
-            self._fallback = deepcopy(self._controller._build_reprocess_config(["img2img"]))
+            self._fallback = deepcopy(self._controller.build_reprocess_config(["img2img"]))
         except (
             ValueError,
             TypeError,
@@ -178,7 +178,7 @@ class OutpaintDialog(tk.Toplevel):
         pixels = normalize_original(source.data)
         proxy = pixels.copy()
         proxy.thumbnail((_PROXY_EDGE, _PROXY_EDGE))
-        baseline = self._controller._extract_reprocess_baseline_from_image(self.source_path)
+        baseline = self._controller.extract_reprocess_baseline(self.source_path)
         baseline = bind_history_lineage(
             baseline,
             source_path=self.source_path,

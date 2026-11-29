@@ -48,8 +48,8 @@ def review(tk_root, tmp_path, monkeypatch):
         webui_connection_controller=SimpleNamespace(
             ready_epoch=1, get_base_url=lambda: endpoint, get_state=Mock(return_value="ready")
         ),
-        _extract_reprocess_baseline_from_image=lambda _: {"model": MODEL},
-        _build_reprocess_config=lambda _: CONFIG,
+        extract_reprocess_baseline=lambda _: {"model": MODEL},
+        build_reprocess_config=lambda _: CONFIG,
         submit_review_reprocess_batch_async=Mock(),
     )
 

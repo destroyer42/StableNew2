@@ -199,7 +199,7 @@ def prepared(tmp_path, action=Action.HANDS):
         detector,
         ReviewResources(frozenset({MODEL}), (detector,), BACKEND, adetailer_available=True),
     )
-    controller = SimpleNamespace(_extract_reprocess_baseline_from_image=lambda _: {})
+    controller = SimpleNamespace(extract_reprocess_baseline=lambda _: {})
     request = {
         "image_paths": [str(path)],
         "stages": ["adetailer"],
@@ -323,7 +323,7 @@ def test_guided_unmasked_reprocess_refuses_inherited_mask_at_advice_and_preview(
     draft = GuidedReprocess(
         source, Action.REPROCESS, Category.ARTIFACT, None, MODEL, BACKEND, resources=resources
     )
-    controller = SimpleNamespace(_extract_reprocess_baseline_from_image=lambda _: baseline)
+    controller = SimpleNamespace(extract_reprocess_baseline=lambda _: baseline)
     preview = prepare_review_batch(
         controller,
         image_paths=[str(path)],

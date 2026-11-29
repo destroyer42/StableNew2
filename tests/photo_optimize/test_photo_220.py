@@ -87,11 +87,11 @@ def controller():
 def test_copy_reads_live_pipeline_even_with_pack_override_off():
     app = controller()
     app.override_pack_config_enabled = False
-    app._build_reprocess_config = Mock(return_value={"model": "wrongPack"})
+    app.build_reprocess_config = Mock(return_value={"model": "wrongPack"})
     defaults = app.build_photo_optimize_defaults()
     assert defaults["model"] == "photoModel"
     assert defaults["config"]["img2img"]["cfg_scale"] == 0.0
-    app._build_reprocess_config.assert_not_called()
+    app.build_reprocess_config.assert_not_called()
 
 
 def test_mixed_plans_and_dimensions_freeze_per_photo_and_admit_once(tmp_path):

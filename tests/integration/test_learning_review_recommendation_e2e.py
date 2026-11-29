@@ -32,7 +32,7 @@ def _build_reprocess_controller() -> AppController:
     controller._append_log = Mock()
     controller._api_client = Mock()
     controller.cancel_token = None
-    controller._build_reprocess_config = Mock(
+    controller.build_reprocess_config = Mock(
         return_value={
             "steps": 20,
             "cfg_scale": 7.0,
@@ -46,7 +46,7 @@ def test_review_reprocess_feedback_to_recommendation_apply(tmp_path: Path) -> No
     app_controller = _build_reprocess_controller()
     image = tmp_path / "img_a.png"
     Image.new("RGB", (32, 32)).save(image)
-    app_controller._extract_reprocess_baseline_from_image = Mock(
+    app_controller.extract_reprocess_baseline = Mock(
         return_value={
             "prompt": "portrait photo",
             "negative_prompt": "blurry",

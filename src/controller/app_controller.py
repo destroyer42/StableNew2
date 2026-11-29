@@ -137,6 +137,7 @@ from src.controller.webui_connection_controller import (
 from src.gui.app_state_projection_sink import AppStateProjectionSink
 from src.gui.app_state_v2 import AppStateV2
 from src.photo_optimize import get_photo_optimize_store
+from src.pipeline import reprocess_config
 from src.pipeline.config_contract_v26 import (
     validate_svd_native_execution_config,
     validate_train_lora_execution_config,
@@ -1593,7 +1594,7 @@ class AppController:
 
         try:
             # Get current GUI configs for stages
-            config = self._build_reprocess_config(stages)
+            config = self.build_reprocess_config(stages)
 
             # Debug logging
             self._append_log(f"[reprocess] Stages enabled: {', '.join(stages)}")
@@ -1641,13 +1642,13 @@ class AppController:
             negative_prompt_delta=negative_prompt_delta, prompt_mode=prompt_mode,
             negative_prompt_mode=negative_prompt_mode, batch_size=batch_size,
             source_metadata_by_image=source_metadata_by_image,
-            fallback_config=self._build_reprocess_config(stages),
+            fallback_config=self.build_reprocess_config(stages),
         )
         return self.submit_review_reprocess_batch(preview)
 
     def preview_review_reprocess_batch(self, *, on_preview: Any, on_error: Any, **request: Any) -> None:
         """Capture GUI settings once; compile source files off the GUI thread."""
-        fallback = deepcopy(self._build_reprocess_config(request["stages"]))
+        fallback = deepcopy(self.build_reprocess_config(request["stages"]))
         captured = deepcopy(request)
         self._background_tasks.submit(
             "review:batch", lambda: prepare_review_batch(self, fallback_config=fallback, **captured),
@@ -1689,7 +1690,7 @@ class AppController:
             raise ValueError("At least one target stage is required for Review settings preview")
 
         image_file = Path(image_path)
-        baseline = self._extract_reprocess_baseline_from_image(image_file)
+        baseline = self.extract_reprocess_baseline(image_file)
         base_prompt = str(baseline.get("prompt") or "")
         base_negative_prompt = str(baseline.get("negative_prompt") or "")
         effective_prompt = self._apply_prompt_delta(base_prompt, prompt_delta, prompt_mode)
@@ -1702,7 +1703,7 @@ class AppController:
         metadata_config = baseline.get("config")
         if isinstance(metadata_config, dict):
             metadata_config_dict = dict(metadata_config)
-        fallback_config = self._build_reprocess_config(stages)
+        fallback_config = self.build_reprocess_config(stages)
         builder = ReprocessJobBuilder()
         return builder.build_effective_settings_preview(
             source_stage=str(baseline.get("stage") or "unknown"),
@@ -1743,7 +1744,7 @@ class AppController:
         if negative_prompt_mode not in {"append", "replace", "modify"}:
             raise ValueError("negative_prompt_mode must be 'append', 'replace', or 'modify'")
 
-        fallback_config = self._build_reprocess_config(["img2img"])
+        fallback_config = self.build_reprocess_config(["img2img"])
         builder = ReprocessJobBuilder()
         items: list[ReprocessSourceItem] = []
         metadata_hits = 0
@@ -1756,7 +1757,7 @@ class AppController:
             if not mask_file.exists():
                 raise FileNotFoundError(f"Mask not found: {mask_file}")
 
-            metadata_baseline = self._extract_reprocess_baseline_from_image(image_file)
+            metadata_baseline = self.extract_reprocess_baseline(image_file)
             if metadata_baseline:
                 metadata_hits += 1
             base_prompt = str(metadata_baseline.get("prompt") or "")
@@ -1875,48 +1876,13 @@ class AppController:
         from src.controller.photo_optimize_submission import submit
         return submit(self, plan)
 
-    def _extract_reprocess_baseline_from_image(self, image_path: Path) -> dict[str, Any]:
+    def extract_reprocess_baseline(self, image_path: Path) -> dict[str, Any]:
+        """The recipe an image recorded about itself (``reprocess_config.extract_reprocess_baseline``)."""
         from src.controller.review_batch_service import parent_job_model
-        from src.utils.image_metadata import (
-            extract_embedded_metadata,
-            resolve_model_vae_fields,
-            resolve_rework_baseline,
+
+        return reprocess_config.extract_reprocess_baseline(
+            image_path, parent_model=lambda job_id: parent_job_model(self, job_id)
         )
-
-        try:
-            metadata_result = extract_embedded_metadata(image_path)
-        except Exception:
-            return {}
-
-        if metadata_result.status != "ok" or not isinstance(metadata_result.payload, dict):
-            return {}
-
-        payload = metadata_result.payload
-        generation = payload.get("generation")
-        if not isinstance(generation, dict):
-            generation = {}
-        stage_manifest = payload.get("stage_manifest")
-        if not isinstance(stage_manifest, dict):
-            stage_manifest = {}
-
-        config = stage_manifest.get("config")
-        if not isinstance(config, dict):
-            config = {}
-
-        model_value, vae_value = resolve_model_vae_fields(payload)
-        if isinstance(model_value, str) and model_value.strip().lower() in {"unknown", "n/a"}:
-            model_value = None
-        if isinstance(vae_value, str) and vae_value.strip().lower() in {"unknown", "n/a"}:
-            vae_value = None
-        prompt_value, negative_prompt_value = resolve_rework_baseline(payload)[:2]
-        return {
-            "stage": str(stage_manifest.get("stage") or payload.get("stage") or "unknown"),
-            "prompt": prompt_value,
-            "negative_prompt": negative_prompt_value,
-            "model": model_value or parent_job_model(self, payload.get("job_id")) or None,
-            "vae": vae_value,
-            "config": config,
-        }
 
     @staticmethod
     def _apply_prompt_delta(base: str, delta: str, mode: str) -> str:
@@ -1980,162 +1946,18 @@ class AppController:
     def _submit_reprocess_njrs(self, njrs: list[Any], *, source: str) -> int:
         return submit_reprocess_njrs(self.job_service, njrs)
 
-    def _build_reprocess_config(self, stages: list[str]) -> dict[str, Any]:
-        """Build configuration dict for reprocess jobs.
+    def build_reprocess_config(self, stages: list[str]) -> dict[str, Any]:
+        """The fallback stage config for a reprocess job (``reprocess_config.build_reprocess_config``).
 
-        Respects the "Override pack configs with current stages" checkbox:
-        - When checked: Uses current stage card GUI values
-        - When unchecked: Uses pack config values
-
-        Args:
-            stages: List of stage names that will be used
-
-        Returns:
-            Config dict with both nested stage-specific settings and flat global settings
+        The stage cards' values when "Override pack configs with current stages" is on, else the selected pack's.
         """
-        config: dict[str, Any] = {}
-
-        # Check if override is enabled
-        override_enabled = getattr(self, 'override_pack_config_enabled', False)
-
-        if override_enabled:
-            # Override enabled: Extract configs from current stage card GUI values
-            try:
-                current_stage_configs = self._collect_current_stage_configs()
-
-                # Extract global settings from current configs
-                config["cfg_scale"] = current_stage_configs.get("cfg_scale", 7.0)
-                config["sampler_name"] = current_stage_configs.get("sampler_name", "DPM++ 2M Karras")
-                config["steps"] = current_stage_configs.get("steps", 28)
-
-                # Extract stage-specific configs from current GUI
-                if "img2img" in stages:
-                    img2img_cfg = current_stage_configs.get("img2img", {})
-                    config["img2img"] = {
-                        "steps": img2img_cfg.get("steps", current_stage_configs.get("steps", 28)),
-                        "cfg_scale": img2img_cfg.get("cfg_scale", current_stage_configs.get("cfg_scale", 7.0)),
-                        "sampler_name": img2img_cfg.get("sampler_name", current_stage_configs.get("sampler_name", "DPM++ 2M Karras")),
-                        "scheduler": img2img_cfg.get("scheduler", current_stage_configs.get("scheduler", "Karras")),
-                        "denoising_strength": img2img_cfg.get("denoising_strength", 0.3),
-                        "width": img2img_cfg.get("width", 512),
-                        "height": img2img_cfg.get("height", 512),
-                    }
-                    config["img2img_steps"] = config["img2img"]["steps"]
-                    config["img2img_cfg_scale"] = config["img2img"]["cfg_scale"]
-                    config["img2img_sampler_name"] = config["img2img"]["sampler_name"]
-                    config["img2img_denoising_strength"] = config["img2img"]["denoising_strength"]
-
-                if "adetailer" in stages:
-                    ad_cfg = current_stage_configs.get("adetailer", {})
-                    config["adetailer"] = {
-                        "adetailer_model": ad_cfg.get("adetailer_model", "mediapipe_face_full"),
-                        "adetailer_confidence": ad_cfg.get("adetailer_confidence", 0.69),
-                        "adetailer_dilate": ad_cfg.get("adetailer_dilate", 4),
-                        "adetailer_denoise": ad_cfg.get("adetailer_denoise", 0.25),
-                        "adetailer_steps": ad_cfg.get("adetailer_steps") or 12,
-                        "adetailer_cfg": ad_cfg.get("adetailer_cfg") or 5.7,
-                        "adetailer_sampler": ad_cfg.get("adetailer_sampler") or "DPM++ 2M Karras",
-                        "adetailer_prompt": ad_cfg.get("adetailer_prompt", "<stable_yogis_pdxl_positives>,<stable_yogis_realism_positives_v1>, highly realistic human face, natural skin texture, clear skin pores, balanced facial proportions, symmetrical facial features, well-defined eyes, natural eye reflections, accurate facial anatomy, sharp focus, photorealistic details, 8k resolution, professional lighting"),
-                        "adetailer_negative_prompt": ad_cfg.get("adetailer_negative_prompt", "<stable_yogis_pdxl_negatives2-neg>,<stable_yogis_anatomy_negatives_v1-neg>,<sdxl_cyberrealistic_simpleneg-neg>,<negative_hands>,low quality,blurry,out of focus,distorted face,asymmetrical face,deformed facial features,warped eyes,crossed eyes,extra eyes,extra face,multiple faces,mutated face,plastic skin,over-smoothed skin,over-sharpened,harsh shadows,unrealistic skin texture,uncanny "),
-                    }
-                    if ad_cfg.get("adetailer_denoise") is not None:
-                        config["adetailer_denoising_strength"] = ad_cfg["adetailer_denoise"]
-                    if ad_cfg.get("adetailer_steps") is not None:
-                        config["adetailer_steps"] = ad_cfg["adetailer_steps"]
-                    if ad_cfg.get("adetailer_cfg") is not None:
-                        config["adetailer_cfg_scale"] = ad_cfg["adetailer_cfg"]
-
-                if "upscale" in stages:
-                    upscale_cfg = current_stage_configs.get("upscale", {})
-                    config["upscale"] = {
-                        "upscaler": upscale_cfg.get("upscaler", "4xUltrasharp_4xUltrasharpV10"),
-                        "upscale_by": upscale_cfg.get("upscale_by") or upscale_cfg.get("upscale_factor", 2.0),
-                        "tile_size": upscale_cfg.get("tile_size", 512),
-                        "denoising_strength": upscale_cfg.get("denoising_strength", 0.35),
-                    }
-                    config["upscale_denoising_strength"] = config["upscale"]["denoising_strength"]
-                    config["upscaler"] = config["upscale"]["upscaler"]
-                    config["upscale_factor"] = config["upscale"]["upscale_by"]
-
-                self._append_log("[reprocess] Using current stage configs (override enabled)")
-            except Exception as e:
-                self._append_log(f"[reprocess] Failed to extract current stage configs: {e}, falling back to pack config")
-                override_enabled = False  # Fall back to pack config
-
-        if not override_enabled:
-            # Override disabled: Extract configs from currently selected pack
-            pack_config = {}
-
-            # Get currently selected pack from GUI dropdown
-            selected_pack = self._get_selected_pack()
-            if selected_pack and hasattr(selected_pack, 'config'):
-                pack_config = selected_pack.config or {}
-                self._append_log(f"[reprocess] Using config from selected pack: {selected_pack.name}")
-            else:
-                self._append_log("[reprocess] WARNING: No pack selected, using defaults")
-
-            # Extract global settings (flat keys at root level)
-            config["cfg_scale"] = pack_config.get("cfg_scale", 7.0)
-            config["sampler_name"] = pack_config.get("sampler_name", "DPM++ 2M Karras")
-            config["steps"] = pack_config.get("steps", 28)
-
-            # Extract stage-specific configs (nested dicts)
-            if "img2img" in stages:
-                img2img_config = pack_config.get("img2img", {})
-                config["img2img"] = {
-                    "steps": img2img_config.get("steps", pack_config.get("steps", 28)),
-                    "cfg_scale": img2img_config.get("cfg_scale", pack_config.get("cfg_scale", 7.0)),
-                    "sampler_name": img2img_config.get("sampler_name", pack_config.get("sampler_name", "DPM++ 2M Karras")),
-                    "scheduler": img2img_config.get("scheduler", pack_config.get("scheduler", "Karras")),
-                    "denoising_strength": img2img_config.get("denoising_strength", 0.3),
-                    "width": img2img_config.get("width", 512),
-                    "height": img2img_config.get("height", 512),
-                }
-                config["img2img_steps"] = config["img2img"]["steps"]
-                config["img2img_cfg_scale"] = config["img2img"]["cfg_scale"]
-                config["img2img_sampler_name"] = config["img2img"]["sampler_name"]
-                # Also set flat key for builder
-                config["img2img_denoising_strength"] = config["img2img"]["denoising_strength"]
-
-            # adetailer config (use current pack's adetailer settings)
-            if "adetailer" in stages:
-                ad_config = pack_config.get("adetailer", {})
-                config["adetailer"] = {
-                    "adetailer_model": ad_config.get("adetailer_model", "mediapipe_face_full"),
-                    "adetailer_confidence": ad_config.get("adetailer_confidence", 0.69),
-                    "adetailer_dilate": ad_config.get("adetailer_dilate", 4),
-                    "adetailer_denoise": ad_config.get("adetailer_denoise", 0.25),
-                    "adetailer_steps": ad_config.get("adetailer_steps") or 12,
-                    "adetailer_cfg": ad_config.get("adetailer_cfg") or 5.7,
-                    "adetailer_sampler": ad_config.get("adetailer_sampler") or "DPM++ 2M Karras",
-                    "adetailer_prompt": ad_config.get("adetailer_prompt", "<stable_yogis_pdxl_positives>,<stable_yogis_realism_positives_v1>, highly realistic human face, natural skin texture, clear skin pores, balanced facial proportions, symmetrical facial features, well-defined eyes, natural eye reflections, accurate facial anatomy, sharp focus, photorealistic details, 8k resolution, professional lighting"),
-                    "adetailer_negative_prompt": ad_config.get("adetailer_negative_prompt", "<stable_yogis_pdxl_negatives2-neg>,<stable_yogis_anatomy_negatives_v1-neg>,<sdxl_cyberrealistic_simpleneg-neg>,<negative_hands>,low quality,blurry,out of focus,distorted face,asymmetrical face,deformed facial features,warped eyes,crossed eyes,extra eyes,extra face,multiple faces,mutated face,plastic skin,over-smoothed skin,over-sharpened,harsh shadows,unrealistic skin texture,uncanny "),
-                }
-                # Also set flat keys
-                if ad_config.get("adetailer_denoise") is not None:
-                    config["adetailer_denoising_strength"] = ad_config["adetailer_denoise"]
-                if ad_config.get("adetailer_steps") is not None:
-                    config["adetailer_steps"] = ad_config["adetailer_steps"]
-                if ad_config.get("adetailer_cfg") is not None:
-                    config["adetailer_cfg_scale"] = ad_config["adetailer_cfg"]
-
-            # upscale config (use current pack's upscale settings)
-            if "upscale" in stages:
-                upscale_config = pack_config.get("upscale", {})
-                config["upscale"] = {
-                    "upscaler": upscale_config.get("upscaler", "4xUltrasharp_4xUltrasharpV10"),
-                    "upscale_by": upscale_config.get("upscale_by") or upscale_config.get("upscale_factor", 2.0),
-                    "tile_size": upscale_config.get("tile_size", 512),
-                    "denoising_strength": upscale_config.get("denoising_strength", 0.35),
-                }
-                # Also set flat keys
-                config["upscale_denoising_strength"] = config["upscale"]["denoising_strength"]
-                config["upscaler"] = config["upscale"]["upscaler"]
-                config["upscale_factor"] = config["upscale"]["upscale_by"]
-
-            self._append_log("[reprocess] Using pack config (override disabled)")
-
-        return config
+        override = bool(getattr(self, "override_pack_config_enabled", False))
+        return reprocess_config.build_reprocess_config(
+            stages,
+            current_stage_configs=self._collect_current_stage_configs if override else None,
+            selected_pack=self._get_selected_pack,
+            log=self._append_log,
+        )
 
     def set_main_window(self, main_window: Any) -> None:
         """Set the main window and wire GUI callbacks."""

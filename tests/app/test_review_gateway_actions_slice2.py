@@ -361,12 +361,12 @@ def _app(baseline):
     return SimpleNamespace(
         _is_shutting_down=False,
         _ui_dispatch=lambda callback: callback(),
-        _build_reprocess_config=lambda stages: {
+        build_reprocess_config=lambda stages: {
             "model": "sdxl",
             "backend_options": {"image": {"backend_id": "forge_webui"}},
             "img2img": {"denoising_strength": 0.3, "steps": 20, "cfg_scale": 6.5, "seed": 42},
         },
-        _extract_reprocess_baseline_from_image=lambda path: dict(baseline),
+        extract_reprocess_baseline=lambda path: dict(baseline),
         app_state=SimpleNamespace(
             resources={"models": [SimpleNamespace(name=JUGG), PONY, "", PONY]}
         ),

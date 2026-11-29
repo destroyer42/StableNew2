@@ -24,7 +24,7 @@ def _build_controller() -> AppController:
     controller._append_log = Mock()
     controller._api_client = Mock()
     controller.cancel_token = None
-    controller._build_reprocess_config = Mock(
+    controller.build_reprocess_config = Mock(
         return_value={
             "steps": 20,
             "cfg_scale": 7.0,
@@ -39,7 +39,7 @@ def test_reprocess_with_prompt_delta_uses_metadata_baseline(tmp_path) -> None:
     image = tmp_path / "img_a.png"
     Image.new("RGB", (32, 32)).save(image)
 
-    controller._extract_reprocess_baseline_from_image = Mock(
+    controller.extract_reprocess_baseline = Mock(
         return_value={
             "prompt": "portrait photo",
             "negative_prompt": "blurry",
@@ -84,7 +84,7 @@ def test_reprocess_with_prompt_replace_uses_fallback_without_metadata(tmp_path) 
     image = tmp_path / "img_b.png"
     Image.new("RGB", (32, 32)).save(image)
 
-    controller._extract_reprocess_baseline_from_image = Mock(return_value={})
+    controller.extract_reprocess_baseline = Mock(return_value={})
 
     submitted = controller.on_reprocess_images_with_prompt_delta(
         image_paths=[str(image)],
@@ -109,7 +109,7 @@ def test_reprocess_with_source_lineage_metadata_stamps_top_level_curation_blocks
     image = tmp_path / "img_lineage.png"
     Image.new("RGB", (32, 32)).save(image)
 
-    controller._extract_reprocess_baseline_from_image = Mock(
+    controller.extract_reprocess_baseline = Mock(
         return_value={
             "prompt": "portrait photo",
             "negative_prompt": "blurry",
@@ -159,7 +159,7 @@ def test_reprocess_with_prompt_modify_short_delta_preserves_baseline(tmp_path) -
     image = tmp_path / "img_modify.png"
     Image.new("RGB", (32, 32)).save(image)
 
-    controller._extract_reprocess_baseline_from_image = Mock(
+    controller.extract_reprocess_baseline = Mock(
         return_value={
             "prompt": "portrait photo, studio lighting",
             "negative_prompt": "blurry",
@@ -194,7 +194,7 @@ def test_reprocess_img2img_fallback_sets_stage_steps(tmp_path) -> None:
     image = tmp_path / "img_img2img.png"
     Image.new("RGB", (32, 32)).save(image)
 
-    controller._extract_reprocess_baseline_from_image = Mock(return_value={})
+    controller.extract_reprocess_baseline = Mock(return_value={})
 
     submitted = controller.on_reprocess_images_with_prompt_delta(
         image_paths=[str(image)],
@@ -240,7 +240,7 @@ def test_reprocess_batch_size_groups_only_compatible_jobs(tmp_path) -> None:
             "config": {"steps": 28},
         }
 
-    controller._extract_reprocess_baseline_from_image = Mock(side_effect=_baseline)
+    controller.extract_reprocess_baseline = Mock(side_effect=_baseline)
 
     submitted = controller.on_reprocess_images_with_prompt_delta(
         image_paths=[str(image_a), str(image_b), str(image_c)],
@@ -280,7 +280,7 @@ def test_extract_reprocess_baseline_uses_prompt_resolution_fallbacks(tmp_path) -
                 },
             },
         )
-        baseline = controller._extract_reprocess_baseline_from_image(image)
+        baseline = controller.extract_reprocess_baseline(image)
 
     assert baseline["prompt"] == "final prompt"
     assert baseline["negative_prompt"] == "config negative"
@@ -295,7 +295,7 @@ def test_submit_image_edits_builds_masked_img2img_jobs(tmp_path) -> None:
     image.write_bytes(b"")
     mask.write_bytes(b"")
 
-    controller._extract_reprocess_baseline_from_image = Mock(
+    controller.extract_reprocess_baseline = Mock(
         return_value={
             "prompt": "portrait photo",
             "negative_prompt": "blurry",

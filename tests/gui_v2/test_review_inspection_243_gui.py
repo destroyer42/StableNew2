@@ -45,8 +45,8 @@ def review(tk_root, tmp_path, monkeypatch):
     monkeypatch.setattr("src.gui.guided_review_dialog.configured_image_backend_id", lambda: "x")
     controller = SimpleNamespace(
         resource_service=SimpleNamespace(client=SimpleNamespace(get_scripts=Mock(), base_url="")),
-        _extract_reprocess_baseline_from_image=lambda _: {"model": MODEL},
-        _build_reprocess_config=lambda _: CONFIG,
+        extract_reprocess_baseline=lambda _: {"model": MODEL},
+        build_reprocess_config=lambda _: CONFIG,
         submit_review_reprocess_batch_async=Mock(),
         preview_review_reprocess_batch=Mock(),
         enqueue=Mock(),
