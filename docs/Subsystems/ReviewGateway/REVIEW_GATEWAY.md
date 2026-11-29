@@ -446,7 +446,7 @@ per feature and the size caps.
   - pairing and the HttpOnly cookie, and revocation back to pairing;
   - swipes and tags, Undo, Keep the rest and Delete this run;
   - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
-    (`test_review_lanes_triage.py`, section 18);
+    (`test_review_lanes_triage.py`, section 19);
   - rework compare;
   - the two-step Fix face with its summary shown as text;
   - Not saved;
@@ -1067,7 +1067,49 @@ section, so a review-only phone sees no lists.
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
 A gateway without `review_lanes` gets neither section. The phone page is unchanged.
 
-## 18. Triage chips, rescue and batch select on the phone (REVIEW-LANES LANES-C)
+## 18. Clip lab (PHONE-CONTROL P4)
+
+Built and tested hermetically and in a headless browser; not deployed, not tried on a phone, no clip made on the GPU.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W5, owner decisions Q5 and Q6.
+
+**Engines section** (`engines`, `src/app/phone_control/sections_engines.py`): the Prompt-only motion engines of the
+shared Make-mode table (`src/video/make_modes.py`) that the phone can fill, the recommended one first. Each entry is
+`{id, label, approved, experimental, needs_show_experimental, recommended, attest: {version, text} | null, warnings,
+length: {min_s, max_s, default_s, default_frames, fps, presets_s, presets_frames}, supports, motion_presets}`. Driving
+video, end-image and retired engines are not offered. A gateway without this definition answers 422 and the PC tries
+again later; the phone then keeps today's screens.
+
+**Settings** (shared keys, `settings_version` 1):
+
+| Action | Keys | Compiled as |
+|---|---|---|
+| `make_video` | `workflow_id`, `duration_seconds`, `preset`, `motion`, `prompt`, `seed`, `smooth` | The Video Workflow tab's Prompt-only form, from the same suggestion, preset and motion-intent functions; equal values give the desktop's job (`tests/gui_v2/test_phone_clip_parity.py`). With no setting and no variant, the action is what it was. |
+| `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
+| `continue_clip` | `duration_seconds` | V1-6's continuation at the engine's nearest legal length. Still never left waiting. |
+
+A length outside the engine is clamped and marked. Smoothing is off unless asked, as the phone's Make Video always was
+(the desktop suggests it when RIFE is found). A re-run of a driving-video clip is offered only where the desktop would
+reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
+
+**Variants** (`make_video`, `rerun_clip`): one key, 2 to 4 values. Compiled together, one seed (unless the seed is
+what varies), admitted by one `submit_njrs` call. Two that would run the same clip are `no_change`. Each job carries a
+named `stablenew.batch.v1` descriptor (`Clip variants: <what varies>`), so History's batch tools see one Video
+Workflow batch and the inbox shows one group: the publisher now reads a clip's batch from its run manifest. The varied
+value is the first of the job's recorded phone settings, which More info and the compare view show.
+
+**LTX-2.5.** The engine list carries the sentence and its version. A request needs `licence_attestation: true` and
+`attestation_version` equal to the current one, for any variant that runs it, else `attest_required` with the sentence
+in the receipt's `settings`. The offline form never offers an engine that needs the tick or "Show experimental".
+
+**Phone** (`static/features/clips/`): Create > **Clip lab** (pick a recent picture), the sheets behind **Make video**,
+**Continue clip** and **Again with changes**, and the variants compare (side by side or flip, Keep or Delete each,
+Keep all). Everything stays as before until the PC has published `engines`. With the PC away, Make video and Again
+with changes use the RG-160 waiting sheet.
+
+**Not built:** **Rate blind** on a variants group (design W5, Q5 "blind optional"). The closed `control` list has no
+member for it, and a blind sitting also needs the group's clips kept out of the inbox.
+
+## 19. Triage chips, rescue and batch select on the phone (REVIEW-LANES LANES-C)
 
 Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
 Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.1 to 3.4 and 3.6.
