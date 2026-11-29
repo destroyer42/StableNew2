@@ -75,6 +75,8 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
         on_duration=tab._on_duration_entered,
         on_suggest=lambda: tab.motion_ai_host.suggest(),
         on_undo_suggestion=lambda: tab.motion_ai_host.undo(),
+        on_ideas=lambda: tab.motion_ideas_host.open(),
+        on_star=lambda: tab.motion_ideas_host.star(),
     )
     tab.motion_intent_panel.grid(row=3, column=0, columnspan=4, sticky="ew")
     # Advanced (today's More settings): the section keeps its ``advanced_section`` name; it opens by itself for a

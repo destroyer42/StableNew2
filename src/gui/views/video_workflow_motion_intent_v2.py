@@ -13,6 +13,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.tooltip import attach_tooltip
+from src.gui.views.video_workflow_motion_ideas_v2 import IDEAS_HELP, STAR_HELP
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.video.motion_presets import NO_PRESET_LABEL, preset_labels
 
@@ -46,6 +47,8 @@ class MotionIntentPanel(ttk.Frame):
         on_duration: Callable[[str], None],
         on_suggest: Callable[[], None],
         on_undo_suggestion: Callable[[], None],
+        on_ideas: Callable[[], None] = lambda: None,
+        on_star: Callable[[], None] = lambda: None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
@@ -76,6 +79,17 @@ class MotionIntentPanel(ttk.Frame):
         )
         self.undo_button.grid(row=0, column=1, padx=(4, 0))
         self.undo_button.grid_remove()
+        # MOTION-PROMPTS: pick motion words from the shared list, or save the field's words.
+        self.ideas_button = ttk.Button(
+            self.suggest_row, text="Motion ideas ▾", style="Dark.TButton", command=on_ideas
+        )
+        self.ideas_button.grid(row=0, column=2, padx=(4, 0))
+        attach_tooltip(self.ideas_button, IDEAS_HELP)
+        self.star_button = ttk.Button(
+            self.suggest_row, text="☆", style="Dark.TButton", width=3, command=on_star
+        )
+        self.star_button.grid(row=0, column=3, padx=(4, 0))
+        attach_tooltip(self.star_button, STAR_HELP)
         attach_tooltip(self.phrase_entry, PHRASE_HELP)
         attach_tooltip(self.phrase_label, PHRASE_HELP)
         self.composed_label = ttk.Label(
