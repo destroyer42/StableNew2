@@ -882,8 +882,9 @@ recipe) is applied instead of admitted: `job_count` 0, `queue_position` `none`, 
 `variants {key, values[2..4]}` and `assist {suggestion_id}`. `variants` is refused (`control_unavailable`) until the
 clip package. `recipe` and `assist` are recorded as sent; the recipe and AI packages will resolve them.
 
-**Reserved.** `prompt_edit` (an image) and `rerun_clip` (a video) are accepted by the gateway and answered
-`action_unavailable` / `control_unavailable`, as is every control, until its package lands. Each has its own module in
+**Reserved.** `rerun_clip` (a video) is accepted by the gateway and answered
+`action_unavailable` / `control_unavailable`, as is every control, until its package lands (`prompt_edit` has: section
+15). Each has its own module in
 `src/app/phone_control/` (`registry.py`); a package changes its module, its params and result definitions and its
 section body definition.
 
@@ -991,3 +992,36 @@ operation is being asked and while the PC is away. Queue operations are not save
 **Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until the PC is
 updated the tab says the queue has not been sent. A PC updated first has its `queue` section refused by the older
 gateway and tries again; nothing else changes.
+
+## 16. Prompt editing from the phone (PHONE-CONTROL P2)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, owner decision Q1). Tested hermetically and in a
+headless phone browser; not deployed, not tried on a phone, nothing generated.
+
+**Modes.** `params.settings.mode` is `regenerate` or `rework`; without it the PC takes the first the picture allows.
+**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the
+recorded final seed when the recipe's was random), and is offered only for what that compiler can vary and what History
+proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace. Asking for
+Regenerate where it is not offered refuses `recipe_not_variable`. A rework made this way is not put into compare.
+
+**Settings.** `positive` (at most 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150),
+`cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt that says
+what was recorded (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses
+`prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this
+model". File tags are held to section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
+
+**What the editor starts from.** The recorded prompts are longer than a descriptor's `default` may be, so a prepare's
+`receipt.settings` carries them as extra descriptor members (no schema change): `mode.default` (the mode answered),
+`mode.choices` (the modes the picture allows), `mode.help` (why Regenerate is not one), `positive.value` and
+`negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are reduced to
+their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values:
+`prompt_edit` (Regenerate) and `prompt_edit_rework`.
+
+**Summary and provenance.** `changes` shows the prompt diff by comma-separated terms ("Prompt: + in the snow",
+"Prompt golden hour → removed") and each changed setting. The job records `phone_settings` and `phone_control` with the
+mode and the new prompts, replacing what an earlier phone job left on the source.
+
+**Phone** (`features/prompt/`). **Edit prompt** under a picture, for a phone that may queue. "Check the changes" shows
+the PC's summary; only **Queue** admits. With the PC away the editor opens from the `settings` section and the prompts
+last read for that picture (kept for 30 pictures, dropped when the phone is revoked), or with empty boxes that keep the
+picture's own, and saves a `queue` step in the same outbox.

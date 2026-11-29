@@ -111,7 +111,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
-- `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT), reserved: the ``prompt_edit`` action, and settings on ``prompt_tweak`` and ``m…
+- `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
 - `registry.py`: Which module handles each control and extended action (design 5.3)
