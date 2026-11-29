@@ -297,7 +297,7 @@ dependency.
 - **Readiness and VRAM guard:** the I2V family's, unchanged (9,500 MiB available to Comfy, RAM advisory, `--disable-pinned-memory`, keep-warm 120 s, history timeout 2400 s). **They are unmeasured for this graph.** Section 3.2 expects the single-stage activation peak to be higher than the I2V's, so the guard may be too low; the GPU check below measures it, and a change is a new version.
 - **A deliberate catalog-order guard:** the catalog lists engines alphabetically, so the Start and end image task would have chosen this one over A14B. It declares `operator_projection["not_task_default"]`, which `choose_workflow` honours (as it does `trial_unqualified`), so the task still chooses A14B FLF and this engine is picked only by the operator.
 
-### 9.3 GPU check plan (not run; needs the owner's OK; app, Forge and ComfyUI closed)
+### 9.3 GPU check plan (run 2026-11-29; results in 9.5)
 
 - **Inputs:** 2 to 4 start/end pairs, SFW only, from the owner-labelled set `C:\Users\rob\qual\source_labels\source_labels.json`
   (`stablenew.source-labels.v1`): use only entries with `rating == "sfw"` and `labelled_by == "owner"`, never an unlabelled or
@@ -315,3 +315,88 @@ dependency.
 ### 9.4 Not done
 
 No two-stage version, no middle keyframe, no audio twin (`ltx25_distilled_flf_audio_v1`), no driving-video work (LTX-CONTROL-2).
+
+### 9.5 GPU check results (2026-11-29, overnight): 4 of 4 completed, the last frame reaches the end image; not yet rated
+
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." Run after the live queue finished, with StableNew, Forge and the live ComfyUI
+closed, by an operator harness (not committed) that calls the tab's own Queue path (`submit_video_workflow_job` with
+the end image, the experimental opt-in and the per-job licence confirmation `ltx25-non-explicit-1`), then JobService,
+the SQLite queue and `PipelineRunner.run_once`. Code `3efd02c5`, seed 1129, 121 frames at 24 fps. Record-only rules
+(`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
+
+**Inputs (SFW, all opened before the first job):** two stock pairs cut from Motion Library Pexels clips (the seated wave
+6248328 at 5.0 s and 7.0 s; the dance 4316250 at 5.5 s and 0.5 s), one pair of owner-labelled SFW pictures of the same
+character (`stablenew.source-labels.v1`, rating `sfw`, labelled by the owner; two different scenes), and for the
+896x1152 job a stock pair from the turning clip 6594703 (0.5 s and 5.0 s).
+
+| Job | Pair | Size | Wall s | Peak VRAM MiB | s at >= 11,800 MiB | Free RAM low GiB | Last frame vs end image (agent check) |
+|---|---|---|---:|---:|---:|---:|---|
+| p1 (cold) | wave, small change | 768x1344 | 181.7 | 11,849 | 1 | 24.2 | matches |
+| p2 (warm) | dance, arm raised | 768x1344 | 145.0 | 11,837 | 1 | 23.8 | matches; natural movement to the pose |
+| p3 (warm) | two pictures, two scenes | 768x1344 | 145.5 | 11,777 | 0 | 24.0 | matches, but reached by a dissolve around frame 45 |
+| p4 (cold) | turn to camera | 896x1152 | 177.6 | 11,849 | 1 | 24.4 | matches; smooth turn |
+
+- **It fits 12 GB at both sizes** with the I2V family's readiness values. ComfyUI's own time was 148 s cold and
+  135 s warm at 768x1344. No out-of-memory error, device loss, `nvlddmkm` event, retry or stop. Peak VRAM sat within
+  about 450 MiB of the card's 12,282 MiB for one sample per job.
+- **The end-image stop rule did not trigger.** In every clip the first frame matches the start picture and the last
+  frame matches the end picture (frame comparison by the agent, not the owner's rating). The p1-p3 frames were checked
+  after p3 ran: the three ran in one process (one cold, two warm, as planned), so p3 had run before the check could be
+  made. p4 ran only after p1-p3 passed.
+- **Not decided here:** whether the motion between the ends is acceptable, above all p3's dissolve between two
+  different scenes. That is the owner's rating, so the readiness values are not yet promoted to a measured version.
+- **Rating:** sitting `overnight-start-end` (4 items: the start and end pictures beside the clip, five yes/partly/no
+  lines). **Not rated** when recorded. The free-RAM figures are on the host's new 48 GB of RAM.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T083139Z_a_ltx_flf\` (p1-p3) and
+`...\20261129T084047Z_a_ltx_flf\` (p4).
+
+## 10. LTX-CONTROL-2 stage 0 (2026-11-29, overnight): the download and one canny clip; not yet rated
+
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." The orchestrator's brief named this stage (download and one clip). StableNew, Forge
+and the live ComfyUI were closed.
+
+**Download.** `ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors` from `Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control`
+@ `20a580c8606c06a0988d40375a61309e0fe5893d`: 654,465,352 bytes, SHA-256
+`a1b888a87f661d27f08b394ae559e8e1050be33900bcc36a5cdf659e48f88d18`, both matching the section 6 list before the file
+was moved from an empty staging folder into the ComfyUI models `loras` folder. Nothing else was downloaded.
+
+**The clip.** As section 6 planned, one hand-built stock-node graph, posted once by a scratch harness (operator tooling,
+not committed), not through a catalog id. The managed ComfyUI 0.38.0 was started by the product's own
+`ComfyProcessManager` with the LTX-2.5 launch flags (`--disable-pinned-memory`). The graph is the section 9.2
+single-stage graph with:
+
+- the end-image guide replaced by `LoraLoaderModelOnly` (the union IC-LoRA at 1.0), `GetICLoRAParameters`, then
+  `LoadVideo`, `GetVideoComponents`, `Canny` (0.4/0.8) and `LTXVAddGuide` (frame 0, strength 1, `iclora_parameters`);
+- the start image applied with `LTXVImgToVideoInplace` (strength 0.7, as in the I2V stage 1);
+- the 8-step distilled sigmas, `LTXVCropGuides`, and 768x1344 x 121 frames at 24 fps, seed 1129.
+
+Inputs, both opened before the run: one owner-labelled SFW picture (a standing character, front view) and 121 frames
+(5.04 s) of the SFW Pexels clip 9950683 (a man walking toward the camera), cropped to 9:16 and scaled to 768x1344
+losslessly. The licence confirmation (`ltx25-non-explicit-1` wording) is recorded in the run's evidence. Record-only rules.
+
+| Run | Result | Wall s | ComfyUI s | Peak VRAM MiB | s at >= 11,800 MiB | Free RAM low GiB |
+|---|---|---:|---:|---:|---:|---:|
+| LTX-2.5 + union IC-LoRA, canny, 768x1344 x 121 (cold) | completed, 121 frames | 733.6 | 701 | 11,864 | 470 | 11.75 |
+| Comparison: Fun Control 5B Canny 1.1.0, same picture and driver, 49 frames (its maximum) at 480x832 (cold) | completed, 49 frames | 185.4 | 84 | 11,827 | 1 | 17.48 |
+
+- **Feasible on 12 GB, through the int8 transformer.** ComfyUI attached 480 LoRA patches to the int8 convrot model, and
+  no LoRA key failed to load, so section 7's "int8 convrot plus LoRA" unknown is answered for this graph. The LTX-2.3
+  adapter on LTX-2.5 is used exactly as Lightricks' shipped workflow uses it.
+- **It is slow:** 701 s of ComfyUI time, against about 135-148 s for the start-and-end graph at the same size. The card
+  stayed at or above 11,800 MiB for 470 s, but nothing failed: no out-of-memory error, device loss, `nvlddmkm` event or
+  retry.
+- **Whether it follows the driver's motion is the owner's call** (stage 0's second stop rule): blind sitting
+  `overnight-canny-drive`, one A/B pair, each clip shown beside the walking driver. The two clips differ in length
+  (5 s and 2 s), so the blinding is partial. **Not rated** when recorded. Agent observations are held back until the
+  rating (blind).
+- **Fun Control with a large driver:** the first comparison preparation was refused at admission because Fun Control
+  resizes a driver longer than 832 px on its long edge and then refuses the resized copy as not lossless. A copy
+  pre-scaled to 476x832 was used. The same pre-scaling was needed in MOTION-354; it is recorded here as a follow-up,
+  not changed.
+- **Only if the owner rates it worth building** does the LTX-CONTROL-2 CPU package start (section 6).
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T095641Z_e_ltx_canny_stage0\` (`graph.json`,
+`evidence.json`, telemetry, the clip and its Canny edges) and `...\20261129T100931Z_e_funcontrol_canny\`.

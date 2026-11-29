@@ -110,8 +110,8 @@ job fails; the native clip and frames stay on disk.
   this way.
 - On a GPU (sections 7 and 8) the pass completed for A14B clips of 33 and 81 frames, in the same ComfyUI process as the
   CK default. At 121 frames the trial was cancelled during the final decode when free host RAM reached 2.96 GiB, under the
-  3 GiB stop rule the session had set; no error had occurred, so whether it completes is not yet known (re-run allowed).
-  TI2V-5B input is not yet tried.
+  3 GiB stop rule the session had set; no error had occurred. The re-run of 2026-11-29 (section 9) completed at 121
+  frames, and TI2V-5B input completed too, both on the host's new 48 GB of RAM.
 - The Queue warning still says the pass has never been run on this PC; changing that text is a code change.
 - The lossless clip uploaded for the upscale is H.264 RGB (`libx264rgb -qp 0`); ComfyUI decoding it pixel-exactly is
   unverified.
@@ -218,3 +218,34 @@ smoothing on in both arms. Stop rules as in section 7 plus the 3 GiB host RAM fl
   cap or a chunked decode.
 
 Evidence: `%USERPROFILE%\Videos\StableNewAcceptance\GPU-CHECKS\seedvr2\runs\20261128T152316Z\`.
+
+## 9. Third run (2026-11-29, overnight): 121 frames and TI2V-5B, record-only
+
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." Eval harness (Video Eval panel chain) at `3efd02c5`, StableNew, Forge and the
+live ComfyUI closed, seed 374, smoothing on in both arms. Record-only rules (`docs/Subsystems/Testing/TESTING_AND_CI.md`
+section 11d): no VRAM line and no host-RAM floor. **The host now has 47.8 GiB of RAM** (earlier runs: 32 GB), so the
+RAM lows are not comparable with sections 7 and 8.
+
+| Case | Arm | Result | Wall s | Upscale pass | Smoothing s | Peak VRAM MiB | Free RAM low GiB |
+|---|---|---|---:|---:|---:|---:|---:|
+| U3 A14B 1.1.0, 544x720, 121 f | before | completed | 203.4 | - | 12 | 9,219 | 16.69 |
+| U3 | after | **completed**, 1088x1440, 121 f (242 smoothed) | 912.2 | 13 min 17 s (ComfyUI) | 47 | 5,976 | 9.80 |
+| U2 TI2V-5B 1.3.0, 480x832, 81 f | before | completed | 129.3 | - | 9 | 11,446 | 26.50 |
+| U2 | after | **completed**, 960x1664, 81 f (162 smoothed) | 690.9 | 507.8 s (ComfyUI) | 35 | 10,922 | 16.97 |
+
+- **121 frames completes.** The pass took about 13.3 minutes (about 6.6 s per source frame), and the final decode left
+  9.8 GiB free on the 48 GB host. On the old 32 GB host it would have been about 16 GiB lower, so whether 121 frames
+  fits a 32 GB host is still unmeasured.
+- **TI2V-5B input works with the upscale** (about 6.3 s per source frame at 480x832). Its plain generation peaked at
+  11,446 MiB; nothing stopped it.
+- In both pairs the two native clips are frame-for-frame identical (FFmpeg MD5), so each pair differs only by the
+  upscale. U3 "after" reused ComfyUI's cached generation (5.4 s); TI2V-5B releases its runtime after each job, so U2
+  "after" generated again (78 s) and still matched.
+- No out-of-memory error, device loss, `nvlddmkm` event, retry or stop.
+- **Rating:** both pairs are the blind sitting `overnight-upscale-pairs` (phone copies capped at 1280 px on the long
+  edge, so the phone shows less detail than the files have). **Not rated** when recorded. The pass stays experimental;
+  the 121-frame cap needs no change on this evidence.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T091533Z_c_seedvr2_u3\` and `...\20261129T093500Z_d1_ti2v_u2\`
+(`evidence.json`, 1 s telemetry, ComfyUI log slices).
