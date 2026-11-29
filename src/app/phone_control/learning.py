@@ -1,10 +1,655 @@
-"""PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls.
+"""PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7).
 
-Until the package lands, the base handler refuses them.
+* ``learning_experiment`` (target ``{item}``): **Test a setting** on a picture. One of Learning's four qualification
+  variables (CFG, steps, sampler, scheduler), 2 to 8 values, 1 to 4 pictures per value, on the picture's own
+  recorded txt2img recipe with the same seeds for every value.
+* ``learning_proposal`` (target ``{proposal}``): one of the proposed next tests ``EvidenceProposalPlanner`` makes for
+  the Learning baseline's checkpoint (the desktop catalog's Proposed Experiments), queued as Queue Selected does.
+
+Both compile through ``src/learning/phone_experiment.py`` (Learning's own Preview compiler) and are admitted through
+Learning's admission (``QualificationBatchService.admit_entry``, ``submit_experiment_jobs``), reached through the
+Learning tab's own service, with the phone's job identities from ``admit_phone_records``. A prepare compiles and shows
+what would run; the confirm admits it. A ``queue`` step (made while the PC was away, RG-160) is compiled and admitted
+when it arrives, against what the PC has then.
+
+The ``learning`` section tells the phone what it can vary, the proposed tests, the recent experiments with their
+derived outcome, and Learning's objectives. Building it also registers, once, an RG-170 ``scores`` sitting for each
+phone test whose jobs have all ended (``learning_rating``, ``src/learning/learning_rating.py``): the pictures shuffled,
+the value each was made with revealed only after submit.
 """
 
 from __future__ import annotations
 
-from src.app.phone_control.plan import ControlHandler
+import copy
+import hashlib
+import json
+import logging
+import random
+import re
+from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import Future
+from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import UTC, datetime
+from pathlib import Path, PureWindowsPath
+from typing import Any
 
-HANDLER = ControlHandler()
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    Section,
+    SectionSource,
+)
+from src.app.review_gateway_protocol import ControlRequest
+from src.app.site_media_files import SiteOutputError, open_scoped
+from src.learning import phone_experiment as phone
+from src.video.video_eval_rating_task import SCHEMA, RatingSpecError, register_rating_task
+
+log = logging.getLogger(__name__)
+
+EXPERIMENT = "learning_experiment"
+PROPOSAL = "learning_proposal"
+#: How often the section is built (and finished tests looked for); the publisher sends it only when it changed.
+BUILD_EVERY = 120.0
+UI_TIMEOUT_SECONDS = 8.0
+MAX_PROPOSALS = 20
+MAX_EXPERIMENTS = 20
+#: Where sittings are registered: beside the sync ledger, where ``RatingTaskSync`` reads them.
+RATING_FOLDER = "rating_tasks"
+#: The item indexes and keys; ``RatingTaskSync`` reads only the folder's own ``*.json``.
+INDEX_FOLDER = "learning_rating"
+TASK_PREFIX = "learn-"
+_SOURCE_BYTES = 256 * 1024 * 1024
+_SLASHES = re.compile(r"[\\/]+")
+_EXPERIMENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_INSTRUCTIONS = (
+    "Score each picture from 1 (poor) to 5 (great). They are shuffled and you are not told which value made which; "
+    "after you submit, each value's mean is shown. The scores are saved as Learning ratings."
+)
+_STATES = {
+    "Draft/Legacy Draft": "draft",
+    "Requires Attention": "attention",
+    "Running": "running",
+    "Queued": "queued",
+    "Failed": "failed",
+    "Complete": "complete",
+    "Review Needed": "review",
+}
+
+
+def plain(text: Any, limit: int) -> str:
+    """Text for the phone: one line, no slashes (the schema refuses them; they would read as paths)."""
+
+    words = " ".join(_SLASHES.sub("-", str(text or "")).split())
+    return words if len(words) <= limit else words[: limit - 1].rstrip() + "…"
+
+
+def _value_text(value: Any) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return plain(value, 40)
+
+
+# -- the application ----------------------------------------------------------------------------------------------
+
+
+def _tab(context: ControlContext) -> Any:
+    tab = getattr(getattr(context.app, "main_window", None), "learning_tab", None)
+    if (
+        getattr(tab, "qualification_batch", None) is None
+        or getattr(tab, "learning_controller", None) is None
+    ):
+        raise ActionRefused("control_unavailable")
+    return tab
+
+
+def _records_path(context: ControlContext, tab: Any) -> Path | None:
+    found = getattr(getattr(tab, "learning_record_writer", None), "records_path", None)
+    return Path(found) if found else context.records_path
+
+
+def _on_ui(app: Any, call: Callable[[], Any]) -> Any:
+    """Read the Learning tab's state on the GUI thread, where the desktop reads it; a busy window is ``app_busy``."""
+
+    dispatch = getattr(app, "_ui_dispatch", None)
+    if not callable(dispatch):
+        return call()
+    future: Future[Any] = Future()
+
+    def run() -> None:
+        if not future.set_running_or_notify_cancel():
+            return
+        try:
+            future.set_result(call())
+        except Exception as error:  # noqa: BLE001 - handed to the waiting sync thread
+            future.set_exception(error)
+
+    dispatch(run)
+    try:
+        return future.result(timeout=UI_TIMEOUT_SECONDS)
+    except FutureTimeout as error:
+        if future.cancel():
+            raise ActionRefused("app_busy") from error
+        return future.result()
+
+
+def _resources(tab: Any) -> dict[str, list[str]]:
+    from src.gui.controllers.model_evidence_proposals import capture_resources
+
+    return capture_resources(tab.learning_controller)
+
+
+def _baseline(tab: Any) -> dict[str, Any]:
+    """The Learning baseline the desktop catalog plans with (``ModelEvidenceWindow._capture_planning_inputs``)."""
+
+    controller = tab.learning_controller
+    baseline = copy.deepcopy(controller.authoring_baseline() or controller._get_baseline_config())
+    getter = getattr(
+        getattr(controller, "app_controller", None), "get_current_global_prompt_policy", None
+    )
+    policy = getter() if callable(getter) else None
+    if isinstance(policy, dict):
+        from src.pipeline.global_prompt_policy import apply_global_prompt_policy
+
+        baseline = apply_global_prompt_policy(baseline, **policy)
+    return dict(baseline)
+
+
+def _prompt(tab: Any, proposal_id: str) -> tuple[str, str, dict[str, Any]] | None:
+    """The prompt a proposal is run with: its saved draft's, else the open experiment's (as Queue Selected)."""
+
+    saved = tab.qualification_batch.saved_prompt_context((proposal_id,))
+    if saved is not None:
+        return str(saved[0]), str(saved[1]), dict(saved[2])
+    experiment = tab.learning_controller.learning_state.current_experiment
+    prompt = str(getattr(experiment, "prompt_text", "") or "")
+    if not prompt.strip() or len(prompt) > phone.MAX_PROMPT:
+        return None
+    metadata = getattr(experiment, "metadata", {}) or {}
+    negative = str(metadata.get("selected_prompt_negative_text") or "")
+    source = {
+        key: copy.deepcopy(value)
+        for key, value in metadata.items()
+        if key == "prompt_source" or key.startswith("selected_prompt_")
+    }
+    return (
+        prompt,
+        negative,
+        source if source.get("prompt_source") == "pack" else {"prompt_source": "custom"},
+    )
+
+
+def _picture(context: ControlContext, path: Path, digest: str) -> tuple[Any, int | None]:
+    """The job that made the picture (proven by History, as for a follow-up) and the picture's own seed."""
+
+    from src.app.review_gateway_settings import recorded_values
+    from src.app.site_phone_followup import verified_history_source, verified_recipe_source
+
+    if context.output_root is None or context.repository is None or context.host is None:
+        raise ActionRefused("control_unavailable")
+    with open_scoped(context.output_root, path) as stream:
+        raw = stream.read(_SOURCE_BYTES + 1)
+    if len(raw) > _SOURCE_BYTES or hashlib.sha256(raw).hexdigest() != digest:
+        raise ActionRefused("source_changed")
+    try:
+        try:
+            record, _snapshot = verified_history_source(context.repository, path, raw)
+        except SiteOutputError:
+            record, _snapshot = verified_recipe_source(context.repository, path, raw)
+    except SiteOutputError as error:
+        raise ActionRefused("provenance_unverified") from error
+    seed = recorded_values("another_model", context.host.gateway_recorded(path)).get("seed")
+    return record, seed if isinstance(seed, int) and not isinstance(seed, bool) else None
+
+
+# -- the controls -------------------------------------------------------------------------------------------------
+
+
+def _summary_lines(prepared: phone.PreparedTest, *lines: str) -> tuple[str, ...]:
+    experiment = prepared.experiment
+    images = sum(int(variant.planned_images or 0) for variant in prepared.state.plan)
+    return (
+        *lines,
+        f"{images} pictures: {experiment.images_per_value} per value, the same seeds for every value.",
+        "Rate them blind in Rate once they are done; the scores are saved as Learning ratings.",
+        "It is in the Learning tab's Experiment Library like any other test.",
+    )
+
+
+def _compiled(
+    tab: Any,
+    prepared: phone.PreparedTest,
+    title: str,
+    lines: tuple[str, ...],
+    identity: tuple[str, ...],
+    mark: Mapping[str, Any] | None,
+) -> CompiledAction:
+    service = tab.qualification_batch
+
+    def submit(records: Sequence[Any]) -> list[str]:
+        try:
+            return phone.admit_test(service, prepared, records, mark=mark)
+        except phone.TestRefused as refused:
+            raise ActionRefused(refused.code) from refused
+
+    warnings = tuple(
+        dict.fromkeys(str(item) for item in getattr(prepared.summary, "warnings", ()) or ())
+    )
+    shown = tuple(plain(item, 300) for item in warnings[:2])
+    return CompiledAction(
+        prepared.records,
+        _summary_lines(prepared, *lines, *shown),
+        (),
+        (*identity, prepared.experiment.experiment_id, prepared.fingerprint),
+        reprocess=False,
+        kind="followup",
+        title=title,
+        queue_position="last",
+        submit=submit,
+        result={"experiment": prepared.experiment.experiment_id},
+    )
+
+
+class LearningHandler(ControlHandler):
+    def ready(self, context: ControlContext, request: Any) -> bool:
+        return True
+
+    def compile(
+        self,
+        context: ControlContext,
+        request: ControlRequest,
+        item: tuple[Path, str] | None,
+        seeds: Callable[[], int],
+    ) -> CompiledAction:
+        if request.settings or request.recipe is not None or request.suggestion:
+            raise ActionRefused("setting_unknown")
+        try:
+            if request.control == EXPERIMENT:
+                return self._experiment(context, request, item)
+            if request.control == PROPOSAL:
+                return self._proposal(context, request)
+        except phone.TestRefused as refused:
+            raise ActionRefused(refused.code) from refused
+        raise ActionRefused("control_unavailable")
+
+    def _experiment(
+        self, context: ControlContext, request: ControlRequest, item: tuple[Path, str] | None
+    ) -> CompiledAction:
+        if item is None:
+            raise ActionRefused("operation_unsupported")
+        path, digest = item
+        variable = str(request.params.get("variable") or "")
+        values = request.params.get("values")
+        images = request.params.get("images_per_value")
+        if not isinstance(values, list) or isinstance(images, bool) or not isinstance(images, int):
+            raise ActionRefused("setting_invalid")
+        tab = _tab(context)
+        record, seed = _picture(context, path, digest)
+        recipe = phone.picture_recipe(record, seed=seed)
+        resources = _on_ui(context.app, lambda: _resources(tab))
+        chosen, notes = phone.checked_values(variable, values, resources)
+        payload = phone.picture_payload(recipe, digest, variable, chosen, images)
+        planning = phone.planning_context(recipe.model, recipe.baseline, resources)
+        prepared = phone.prepare_picture_test(tab.qualification_batch, planning, payload)
+        label = phone.variable_label(variable)
+        section = recipe.baseline["txt2img"]
+        kept = [
+            f"{name} {_value_text(section[key])}"
+            for name, key in (
+                ("CFG", "cfg_scale"),
+                ("Steps", "steps"),
+                ("Sampler", "sampler_name"),
+                ("Scheduler", "scheduler"),
+            )
+            if key in section and key != phone.VARIABLES[variable]
+        ]
+        lines = [
+            f"Tests {label} on this picture's recipe: {', '.join(_value_text(v) for v in chosen)}.",
+            f"Kept as the picture had them: {PureWindowsPath(recipe.model).name}, {', '.join(kept)}, seed "
+            f"{recipe.seed}.",
+            *(plain(note, 200) for note in notes),
+        ]
+        if recipe.extra_stages:
+            lines.append(
+                "Only the first stage (txt2img) is repeated; "
+                + ", ".join(sorted(set(recipe.extra_stages)))
+                + " is left out."
+            )
+        return _compiled(
+            tab,
+            prepared,
+            f"Test {label} on this picture",
+            tuple(lines),
+            (EXPERIMENT, digest, variable, *map(str, chosen), str(images)),
+            None,
+        )
+
+    def _proposal(self, context: ControlContext, request: ControlRequest) -> CompiledAction:
+        proposal_id = str(request.target.get("proposal") or "")
+        if request.params.keys() - {"step", "prepared_record", "summary_revision"}:
+            raise ActionRefused("setting_unknown")
+        tab = _tab(context)
+        baseline, resources, prompt = _on_ui(
+            context.app, lambda: (_baseline(tab), _resources(tab), _prompt(tab, proposal_id))
+        )
+        if prompt is None:
+            raise ActionRefused("prompt_required")
+        model = str((baseline.get("txt2img") or {}).get("model") or "")
+        planning = phone.planning_context(model, baseline, resources)
+        prepared = phone.prepare_proposal_test(
+            tab.qualification_batch, planning, proposal_id, prompt
+        )
+        proposal = (prepared.experiment.metadata or {}).get("evidence_proposal") or {}
+        label = phone.variable_label(str(proposal.get("variable") or ""))
+        values = ", ".join(_value_text(value) for value in proposal.get("values") or ())
+        lines = (
+            f"A proposed test for {plain(PureWindowsPath(model).name, 80)}: {label}, {values}.",
+            plain(proposal.get("priority_reason") or proposal.get("objective") or "", 300),
+            "Prompt: " + plain(prompt[0], 200),
+        )
+        return _compiled(
+            tab,
+            prepared,
+            f"Proposed test: {label}",
+            lines,
+            (PROPOSAL, proposal_id),
+            {"surface": "phone", "proposal_id": proposal_id},
+        )
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        if context.app is None:
+            return ()
+        return (SectionSource(LearningSectionSource(context), BUILD_EVERY),)
+
+
+# -- the section and the sittings ---------------------------------------------------------------------------------
+
+
+def _proposal_entry(proposal: Any) -> dict[str, Any]:
+    document = proposal.document
+    variable = str(document.get("variable") or "")
+    values = [_value_text(value) for value in document.get("values") or ()][: phone.MAX_VALUES]
+    images = int(document.get("expected_images") or 0)
+    return {
+        "id": proposal.proposal_id,
+        "title": plain(f"{phone.variable_label(variable)}: {', '.join(values)}", 120),
+        "why": plain(document.get("priority_reason") or document.get("objective") or "", 300),
+        "variable": variable if re.fullmatch(r"[a-z0-9_]{1,40}", variable) else "",
+        "values": values,
+        "job_count": len(document.get("values") or ()),
+        "images": images,
+    }
+
+
+def _experiment_entry(
+    identity: str, payload: Mapping[str, Any], outcome: Any, task: str
+) -> dict[str, Any]:
+    from src.learning.experiment_lifecycle import classify_experiment_lifecycle
+    from src.learning.experiment_outcome import LABELS as OUTCOME_LABELS
+
+    experiment = payload.get("current_experiment") or {}
+    plan = [item for item in payload.get("plan") or [] if isinstance(item, Mapping)]
+    images = sum(int(item.get("completed_images") or 0) for item in plan)
+    unrated = int(getattr(outcome, "unrated", 0) or 0)
+    rated = max(images - unrated, 0)
+    metadata = experiment.get("metadata") or {}
+    return {
+        "id": identity,
+        "title": plain(experiment.get("name") or "", 120),
+        "variable": plain(experiment.get("variable_under_test") or "", 40),
+        "values": [_value_text(value) for value in experiment.get("values") or ()][:8],
+        "state": _STATES.get(
+            classify_experiment_lifecycle(payload, saved_rating_count=rated), "draft"
+        ),
+        "outcome": plain(OUTCOME_LABELS.get(getattr(outcome, "code", ""), ""), 60),
+        "images": images,
+        "rated": rated,
+        "phone": phone.PHONE_KEY in metadata,
+        "rate": task,
+    }
+
+
+def task_id_for(experiment_id: str) -> str:
+    return TASK_PREFIX + hashlib.sha256(experiment_id.encode()).hexdigest()[:32]
+
+
+def rating_folder(context: ControlContext) -> Path | None:
+    ledger = context.ledger
+    return Path(ledger.path).parent / RATING_FOLDER if ledger is not None else None
+
+
+class LearningSectionSource:
+    """Builds the ``learning`` section; on the way, registers the sitting of every phone test that has ended."""
+
+    def __init__(self, context: ControlContext) -> None:
+        self._context = context
+        #: The outcomes of the last build and what they were derived from (the rating log is read only on a change).
+        self._outcomes: tuple[Any, dict[str, Any]] = (None, {})
+
+    def _derived(
+        self, payloads: Mapping[str, Mapping[str, Any]], records: Path | None
+    ) -> dict[str, Any]:
+        from src.learning.library_status import library_outcomes
+
+        try:
+            stat = records.stat() if records is not None else None
+            log = (stat.st_size, stat.st_mtime_ns) if stat is not None else None
+        except OSError:
+            log = None
+        sessions = hashlib.sha256(json.dumps(payloads, sort_keys=True, default=str).encode())
+        key = (log, sessions.hexdigest())
+        if self._outcomes[0] != key:
+            self._outcomes = (key, dict(library_outcomes(payloads, records)))
+        return self._outcomes[1]
+
+    def __call__(self) -> tuple[Section, ...]:
+        context = self._context
+        try:
+            tab = _tab(context)
+        except ActionRefused:
+            return ()
+        baseline, resources = _on_ui(context.app, lambda: (_baseline(tab), _resources(tab)))
+        service = tab.qualification_batch
+        records = _records_path(context, tab)
+        payloads = self._recent(service.store)
+        tasks = self._register_finished(service.store, payloads, records)
+        model = str((baseline.get("txt2img") or {}).get("model") or "")
+        proposals: list[dict[str, Any]] = []
+        try:
+            _plan, runnable = phone.runnable_proposals(
+                phone.planning_context(model, baseline, resources)
+            )
+            proposals = [_proposal_entry(found) for found in runnable[:MAX_PROPOSALS]]
+        except (phone.TestRefused, ValueError, TypeError, KeyError) as error:
+            log.info("No proposed Learning tests for the phone (%s)", type(error).__name__)
+        from src.learning.study_catalog import OBJECTIVES
+
+        outcomes = self._derived(payloads, records)
+        body = {
+            "model": plain(PureWindowsPath(model).name, 120),
+            "variables": phone.test_variables(resources),
+            "limits": {
+                "values": [phone.MIN_VALUES, phone.MAX_VALUES],
+                "images": [phone.MIN_IMAGES, phone.MAX_IMAGES],
+            },
+            "proposals": proposals,
+            "experiments": [
+                _experiment_entry(
+                    identity, payload, outcomes.get(identity), tasks.get(identity, "")
+                )
+                for identity, payload in payloads.items()
+            ],
+            "objectives": [{"id": item.key, "label": item.label} for item in OBJECTIVES],
+        }
+        return (Section("learning", body),)
+
+    @staticmethod
+    def _recent(store: Any) -> dict[str, dict[str, Any]]:
+        handles = sorted(store.list_handles(), key=lambda handle: handle.updated_at, reverse=True)
+        found: dict[str, dict[str, Any]] = {}
+        for handle in handles:
+            if len(found) >= MAX_EXPERIMENTS:
+                break
+            if not _EXPERIMENT_ID.fullmatch(handle.experiment_id):
+                continue  # a legacy session without a usable id is not offered (the schema would refuse it)
+            payload = store.load_session(handle.experiment_id)
+            if isinstance(payload, dict) and payload.get("current_experiment"):
+                found[handle.experiment_id] = payload
+        return found
+
+    def _register_finished(
+        self, store: Any, payloads: Mapping[str, Mapping[str, Any]], records: Path | None
+    ) -> dict[str, str]:
+        """``experiment id -> task id`` of each recent phone test's sitting, registering the ones not yet made."""
+
+        folder = rating_folder(self._context)
+        found: dict[str, str] = {}
+        if folder is None or records is None:
+            return found
+        for identity, payload in payloads.items():
+            metadata = (payload.get("current_experiment") or {}).get("metadata") or {}
+            if phone.PHONE_KEY not in metadata:
+                continue
+            task_id = task_id_for(identity)
+            if (folder / f"{task_id}.json").exists():
+                found[identity] = task_id
+                continue
+            try:
+                if SittingBuilder(self._context, folder, Path(store.root), records).register(
+                    payload, task_id
+                ):
+                    found[identity] = task_id
+            except (RatingSpecError, OSError, ValueError) as error:
+                log.warning(
+                    "A phone Learning test's sitting was not registered (%s)", type(error).__name__
+                )
+        return found
+
+
+class SittingBuilder:
+    """The RG-170 ``scores`` sitting of one ended phone test, with the ``learning_rating`` adapter."""
+
+    def __init__(
+        self, context: ControlContext, folder: Path, store_root: Path, records: Path
+    ) -> None:
+        self._context = context
+        self._folder = folder
+        self._store_root = store_root
+        self._records = records
+
+    def _stored_snapshot(self, payload: Mapping[str, Any]) -> str:
+        from src.utils.experiment_snapshot_ref import snapshot_sha256
+
+        snapshot = str(
+            (payload.get("current_experiment") or {}).get("execution_snapshot_json") or ""
+        )
+        lookup = getattr(self._context.repository, "get_experiment_snapshot", None)
+        if not snapshot or not callable(lookup):
+            return ""
+        digest = snapshot_sha256(snapshot)
+        return digest if lookup(digest) == snapshot else ""
+
+    def register(self, payload: Mapping[str, Any], task_id: str) -> bool:
+        """Register the sitting when every job of the test has ended; ``False`` while some are still to come."""
+
+        from src.learning import learning_rating
+        from src.learning.experiment_reconciliation import TERMINAL
+        from src.review.review_evidence import file_sha256
+
+        experiment = payload.get("current_experiment") or {}
+        admission = ((experiment.get("metadata") or {}).get("qualification_batch") or {}).get(
+            "admission"
+        )
+        plan = [item for item in payload.get("plan") or [] if isinstance(item, Mapping)]
+        if (
+            admission != "confirmed"
+            or not plan
+            or any(item.get("status") not in TERMINAL for item in plan)
+        ):
+            return False
+        label = str(experiment.get("variable_under_test") or "Value")
+        pictures: list[tuple[str, str, str]] = []
+        for item in plan:
+            arm = plain(f"{label} {_value_text(item.get('param_value'))}", 120)
+            for ref in item.get("image_refs") or []:
+                path = Path(str(ref))
+                digest = file_sha256(path) if path.is_file() else None
+                if digest:
+                    pictures.append((str(ref), digest, arm))
+        if not pictures:
+            return False
+        random.Random(task_id).shuffle(pictures)
+        items = [
+            learning_rating.SittingItem(f"i{number:02d}", "c1", ref, digest)
+            for number, (ref, digest, _arm) in enumerate(pictures[:60], start=1)
+        ]
+        root = self._folder / INDEX_FOLDER
+        index_name, key_name = f"{task_id}.items.json", f"{task_id}.key.json"
+        title = plain(f"Learning test: {label}", 120)
+        registration = {
+            "schema": SCHEMA,
+            "task_id": task_id,
+            "title": title,
+            "kind": "scores",
+            "instructions": _INSTRUCTIONS,
+            "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+            "root": str(root),
+            "criteria": [
+                {
+                    "criterion_id": learning_rating.OVERALL,
+                    "label": "Overall",
+                    "type": "score",
+                    "required": True,
+                }
+            ],
+            "items": [
+                {
+                    "item_id": unit.item_id,
+                    "clips": [{"clip_id": "c1", "label": "Picture", "path": unit.image_ref}],
+                }
+                for unit in items
+            ],
+            "result": {
+                "adapter": learning_rating.ADAPTER,
+                "records": str(self._records),
+                "index": index_name,
+                "key": key_name,
+            },
+        }
+        learning_rating.write_json(
+            root / index_name,
+            learning_rating.index_document(
+                task_id,
+                str(experiment.get("experiment_id") or ""),
+                self._store_root,
+                self._stored_snapshot(payload),
+                items,
+            ),
+        )
+        learning_rating.write_json(
+            root / key_name,
+            {
+                "key": {
+                    unit.item_id: {"c1": arm}
+                    for unit, (_r, _d, arm) in zip(items, pictures, strict=False)
+                }
+            },
+        )
+        register_rating_task(registration, self._folder)
+        return True
+
+
+HANDLER = LearningHandler()
+
+__all__ = [
+    "BUILD_EVERY",
+    "EXPERIMENT",
+    "HANDLER",
+    "PROPOSAL",
+    "LearningHandler",
+    "LearningSectionSource",
+    "SittingBuilder",
+    "plain",
+    "task_id_for",
+]

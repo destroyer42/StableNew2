@@ -45,7 +45,7 @@ from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
 from typing import Any, Protocol
 
-from src.app.phone_control import registry
+from src.app.phone_control import recipes, registry
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -482,6 +482,10 @@ class GatewayActions:
             if compiled.apply is None and compiled.build is None and not compiled.records:
                 if compiled.result is None:
                     raise ActionRefused("compile_failed")  # nothing to queue, change or answer
+        # P5: a recipe the form was filled from is resolved again now and said in the summary.
+        named = (ask.control or ask.options).recipe
+        if named is not None and ask.name not in ("recipe_save", "recipe_delete"):
+            compiled = recipes.with_reference(self._context, named, compiled)
         # What is sent or stored must be writable: a handler's mistake is refused, never raised past the outbox.
         self._guarded(lambda: json.dumps([compiled.settings, compiled.result, compiled.adjustable]))
         compiled = replace(compiled, provenance=_provenance(ask, compiled))

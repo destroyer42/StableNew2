@@ -470,7 +470,7 @@ def test_editing_the_form_after_preview_disables_queue(tk_root, tmp_path):
 
     tab.seed_var.set("1234")
     assert str(panel.queue_button.cget("state")) == "disabled"
-    assert panel.preview_text.get("1.0", "end").strip().startswith("Press Preview Batch")
+    assert panel.preview_text.get("1.0", "end").strip().startswith("Press Preview plan")
 
     panel._on_preview()
     runner.drain()
