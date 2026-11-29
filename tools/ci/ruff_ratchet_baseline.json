@@ -399,7 +399,7 @@
         "BLE001": 18
       },
       "src/controller/app_controller.py": {
-        "BLE001": 65,
+        "BLE001": 63,
         "S110": 27,
         "S112": 3
       },

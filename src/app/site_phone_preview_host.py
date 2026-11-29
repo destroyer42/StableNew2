@@ -147,7 +147,7 @@ class PhonePreviewHost:
         path, mark, decided = review.rework_mark(key, digest)
         fallback, revision = self._capture(
             lambda: (
-                deepcopy(app._build_reprocess_config([stage])),
+                deepcopy(app.build_reprocess_config([stage])),
                 app.app_state.snapshot_accepted_preview()[0],
             )
         )
@@ -201,11 +201,11 @@ class PhonePreviewHost:
         app = self._app
         fallback, detectors = self._capture(
             lambda: (
-                deepcopy(app._build_reprocess_config(["adetailer"])),
+                deepcopy(app.build_reprocess_config(["adetailer"])),
                 tuple(getattr(app.app_state, "adetailer_detectors", None) or ()),
             )
         )
-        baseline = app._extract_reprocess_baseline_from_image(path)
+        baseline = app.extract_reprocess_baseline(path)
         target = resolve_target(baseline, fallback, "adetailer")
         action = Action.FACE if face else Action.HANDS
         verdict = target_verdict(action, target)
@@ -278,7 +278,7 @@ class PhonePreviewHost:
     def image_baseline(self, path: Path) -> dict[str, Any]:
         """The recipe recorded in the image itself (model, prompt, settings), as Review reads it."""
 
-        return dict(self._app._extract_reprocess_baseline_from_image(path) or {})
+        return dict(self._app.extract_reprocess_baseline(path) or {})
 
     def gateway_recorded(self, path: Path) -> dict[str, Any]:
         """The metadata embedded in the image, for what it was made with (``{}`` when it has none)."""
@@ -307,7 +307,7 @@ class PhonePreviewHost:
         """
 
         app = self._app
-        fallback = self._capture(lambda: deepcopy(app._build_reprocess_config(["img2img"])))
+        fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["img2img"])))
         added = prompt_add or (adjust.prompt_extra if adjust else "")
         preview = prepare_review_batch(
             app,
@@ -348,7 +348,7 @@ class PhonePreviewHost:
         """
 
         app = self._app
-        fallback = self._capture(lambda: deepcopy(app._build_reprocess_config(["img2img"])))
+        fallback = self._capture(lambda: deepcopy(app.build_reprocess_config(["img2img"])))
         baseline = self.image_baseline(path)
         prompt = str(baseline.get("prompt") or "").strip()
         if not prompt:

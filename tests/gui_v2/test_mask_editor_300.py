@@ -74,8 +74,8 @@ def dialog(tk_root, tmp_path, monkeypatch):
     path = tmp_path / "source.png"
     path.write_bytes(png())
     controller = SimpleNamespace(
-        _extract_reprocess_baseline_from_image=lambda _: {"model": "sdxl"},
-        _build_reprocess_config=lambda _: {
+        extract_reprocess_baseline=lambda _: {"model": "sdxl"},
+        build_reprocess_config=lambda _: {
             "model": "sdxl",
             "backend_options": {"image": {"backend_id": "forge_webui"}},
             "img2img": {"steps": 20, "sampler_name": "Euler", "scheduler": "Karras", "seed": 7},

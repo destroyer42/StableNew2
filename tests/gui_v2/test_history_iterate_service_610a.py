@@ -54,7 +54,7 @@ class Env:
         self.app = make_test_app_controller()
         self.app.job_service = self.service
         self.app._append_log = lambda _: None
-        self.app._build_reprocess_config = lambda _: {
+        self.app.build_reprocess_config = lambda _: {
             "model": "sdxl-fallback.safetensors",
             "steps": 20,
             "cfg_scale": 7,
@@ -81,7 +81,7 @@ class Env:
             self.app,
             image_paths=[self.image],
             stages=["img2img"],
-            fallback_config=self.app._build_reprocess_config(["img2img"]),
+            fallback_config=self.app.build_reprocess_config(["img2img"]),
             source_metadata_by_image=meta,
         )
 

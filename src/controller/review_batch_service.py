@@ -250,7 +250,7 @@ def prepare_review_batch(
                 raise ValueError("The inspected source changed. Inspect it again before Preview.")
             with Image.open(path) as image:
                 image.load()
-            baseline = controller._extract_reprocess_baseline_from_image(path)
+            baseline = controller.extract_reprocess_baseline(path)
             origin = "embedded_metadata" if baseline else "fallback"
             metadata_result = extract_embedded_metadata(path)
             if not baseline and metadata_result.status not in {"missing", "ok"}:

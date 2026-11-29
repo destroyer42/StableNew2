@@ -120,7 +120,7 @@ def _run_case(case: str) -> dict[str, Any]:
         pass
     else:  # pragma: no cover - a typo in the case table
         raise AssertionError(branch)
-    config = controller._build_reprocess_config(stages)
+    config = controller.build_reprocess_config(stages)
     return {"config": config, "log": logs}
 
 
@@ -211,7 +211,7 @@ def _run_baseline(name: str) -> Any:
         Mock(side_effect=outcome) if isinstance(outcome, Exception) else Mock(return_value=outcome)
     )
     with patch("src.utils.image_metadata.extract_embedded_metadata", reader):
-        return controller._extract_reprocess_baseline_from_image(Path("image.png"))
+        return controller.extract_reprocess_baseline(Path("image.png"))
 
 
 @pytest.mark.parametrize("name", list(_BASELINES))

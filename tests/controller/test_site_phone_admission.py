@@ -68,7 +68,7 @@ def native(tmp_path):
     app.app_state.set_pipeline_stage_enabled("txt2img", True)
     app._packs_dir = tmp_path
     app._config_manager = ConfigManager(presets_dir=tmp_path / "presets", packs_dir=tmp_path)
-    app._build_reprocess_config = lambda _: {
+    app.build_reprocess_config = lambda _: {
         "model": "sdxl-fixture.safetensors",
         "steps": 20,
         "cfg_scale": 7,

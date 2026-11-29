@@ -49,7 +49,7 @@ def workflow(tk_root, tmp_path, monkeypatch):
     controller.job_service = service
     controller._append_log = lambda _: None
     controller._background_tasks = BackgroundTaskCoordinator(run_inline=True)
-    controller._build_reprocess_config = lambda _: {
+    controller.build_reprocess_config = lambda _: {
         "model": "sdxl-fallback.safetensors", "steps": 20, "cfg_scale": 7,
         "img2img": {"denoising_strength": 0.3},
     }
@@ -93,7 +93,7 @@ def mark_for_rework(tab, tmp_path, paths):
 
 def prepare(controller, paths, **options):
     return prepare_review_batch(controller, image_paths=[str(path) for path in paths], stages=["img2img"],
-        fallback_config=controller._build_reprocess_config(["img2img"]),
+        fallback_config=controller.build_reprocess_config(["img2img"]),
         prompt_delta="shared instruction", **options)
 
 
@@ -221,7 +221,7 @@ def test_batch_jobs_reuse_repository_failure_and_service_cancellation(workflow, 
 def test_legacy_explicit_batch_size_keeps_compatible_multi_source_behavior(workflow, tmp_path):
     controller, _, _ = workflow
     paths = images(tmp_path, 10)
-    controller._extract_reprocess_baseline_from_image = lambda _: {}
+    controller.extract_reprocess_baseline = lambda _: {}
     preview = prepare(controller, paths, batch_size=3)
     assert [len(job.input_image_paths) for job in preview.jobs] == [3, 3, 3, 1]
     assert controller.submit_review_reprocess_batch(preview) == 4
@@ -234,16 +234,16 @@ def test_selection_preview_never_admits_and_config_capture_precedes_worker(workf
     main_id = get_ident()
     registry = _ThreadRegistryStub()
     controller._background_tasks = BackgroundTaskCoordinator(dispatcher=callbacks.append, thread_registry=registry)
-    config = controller._build_reprocess_config
+    config = controller.build_reprocess_config
     def capture(stages):
         assert get_ident() == main_id
         return config(stages)
-    controller._build_reprocess_config = capture
-    baseline = controller._extract_reprocess_baseline_from_image
+    controller.build_reprocess_config = capture
+    baseline = controller.extract_reprocess_baseline
     def extract(path):
         worker_ids.append(get_ident())
         return baseline(path)
-    controller._extract_reprocess_baseline_from_image = extract
+    controller.extract_reprocess_baseline = extract
     controller.preview_review_reprocess_batch(image_paths=[str(path) for path in paths], stages=["img2img"],
         on_preview=lambda plan: submitted.append((get_ident(), plan)), on_error=lambda exc: pytest.fail(str(exc)))
     for thread in registry.threads:
@@ -347,7 +347,7 @@ def test_same_stat_content_change_during_preparation_is_blocked(workflow, tmp_pa
     def extract(_):
         _change_content_preserving_stat(path)
         return {}
-    controller._extract_reprocess_baseline_from_image = extract
+    controller.extract_reprocess_baseline = extract
     preview = prepare(controller, [path])
     assert not preview.jobs
     assert "Source changed while preparing" in preview.blocked[0].error
@@ -363,10 +363,10 @@ def test_whole_selection_agrees_with_img158_selected_readiness(workflow, tmp_pat
     controller, repository, _ = workflow
     path = tmp_path / "source.png"
     _comment_image(path, "before")
-    controller._extract_reprocess_baseline_from_image = lambda _: {"model": model, "prompt": "neutral", "config": {}}
-    fallback = controller._build_reprocess_config(["img2img"])
+    controller.extract_reprocess_baseline = lambda _: {"model": model, "prompt": "neutral", "config": {}}
+    fallback = controller.build_reprocess_config(["img2img"])
     fallback["backend_options"] = {"image": {"backend_id": "forge_webui"}}
-    controller._build_reprocess_config = lambda _: fallback
+    controller.build_reprocess_config = lambda _: fallback
     selected = controller.get_review_reprocess_effective_settings_preview(image_path=str(path), stages=["img2img"])
     expected = ReviewWorkflowAdapter.assess_readiness(selected, backend_id="forge_webui")
     batch = prepare(controller, [path])
@@ -386,7 +386,7 @@ def test_whole_selection_explicit_edit_matches_img158_and_final_preflight(workfl
     path = tmp_path / "source.png"
     Image.new("RGB", (1024, 1024)).save(path)
     marked = ReviewWorkflowAdapter.with_klein_edit_request(None, [path])
-    controller._extract_reprocess_baseline_from_image = lambda _: {"model": ZIMAGE_PROFILE_V1.transformer.filename, "config": {}}
+    controller.extract_reprocess_baseline = lambda _: {"model": ZIMAGE_PROFILE_V1.transformer.filename, "config": {}}
     preview = prepare(controller, [path], source_metadata_by_image=marked)
     assert not preview.blocked and preview.jobs[0].base_model == "flux-2-klein-4b-fp8.safetensors"
     verify = Mock(wraps=admission.require_njr_operation)

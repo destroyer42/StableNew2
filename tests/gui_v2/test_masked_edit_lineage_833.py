@@ -59,7 +59,7 @@ def forge_sdxl(env, tmp_path, monkeypatch):
         "RegistryFamilyLookup",
         lambda: lambda _: CompatibilityProfile(CompatibilityStatus.RESOLVED, ModelFamily.SDXL, ()),
     )
-    env.app._build_reprocess_config = lambda _: {
+    env.app.build_reprocess_config = lambda _: {
         "model": "sdxl",
         "backend_options": {"image": {"backend_id": "forge_webui"}},
         "img2img": {"steps": 20, "sampler_name": "Euler", "scheduler": "Karras", "seed": 7},

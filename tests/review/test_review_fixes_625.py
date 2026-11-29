@@ -139,7 +139,7 @@ def test_embedded_checkpoint_wins_over_the_parent_job(tmp_path):
 def test_unknown_parent_leaves_the_checkpoint_empty_without_failing(tmp_path):
     controller = _controller(output_dir=str(tmp_path / "out"))
     path = _image(tmp_path / "child.png", stage_model="Unknown", stage="img2img")
-    baseline = controller._extract_reprocess_baseline_from_image(path)
+    baseline = controller.extract_reprocess_baseline(path)
     assert baseline["model"] is None
 
 

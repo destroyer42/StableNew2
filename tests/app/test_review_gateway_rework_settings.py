@@ -117,10 +117,10 @@ def _app(baseline, samplers=SAMPLERS):
     return SimpleNamespace(
         _is_shutting_down=False,
         _ui_dispatch=lambda callback: callback(),
-        _build_reprocess_config=lambda stages: AppController._build_reprocess_config(
+        build_reprocess_config=lambda stages: AppController.build_reprocess_config(
             controller, stages
         ),
-        _extract_reprocess_baseline_from_image=lambda path: json.loads(json.dumps(baseline)),
+        extract_reprocess_baseline=lambda path: json.loads(json.dumps(baseline)),
         app_state=SimpleNamespace(
             resources={"models": MODELS, "samplers": list(samplers)},
             adetailer_detectors=["face_yolov8n.pt", "hand_yolov8n.pt"],

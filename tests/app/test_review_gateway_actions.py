@@ -888,8 +888,8 @@ def test_the_preview_host_refuses_a_fix_the_backend_cannot_run(
     app = SimpleNamespace(
         _is_shutting_down=False,
         _ui_dispatch=lambda callback: callback(),
-        _build_reprocess_config=lambda stages: {"adetailer": {}},
-        _extract_reprocess_baseline_from_image=lambda path: {"model": "sdxl_base.safetensors"},
+        build_reprocess_config=lambda stages: {"adetailer": {}},
+        extract_reprocess_baseline=lambda path: {"model": "sdxl_base.safetensors"},
         app_state=SimpleNamespace(adetailer_detectors=list(detectors)),
     )
     host = PhonePreviewHost(app, Mock(), tmp_path / "records.jsonl")
