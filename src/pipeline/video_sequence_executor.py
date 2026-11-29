@@ -31,6 +31,7 @@ from typing import Any, Final
 from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
+from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
 from src.video.sequence_admission import (
     verify_plan_source,
     verify_provided_anchors,
@@ -283,6 +284,7 @@ class VideoSequenceExecutor:
         smoothing: Mapping[str, Any] | None = None,
         interpolate: Callable[..., Any] | None = None,
         assembly_stem: str = "",
+        licence_attestation: Mapping[str, Any] | None = None,
     ) -> None:
         self._plan = plan
         #: NAME-INFO: the assembled movie's file stem when the plan keeps the default name.
@@ -308,6 +310,8 @@ class VideoSequenceExecutor:
             plan_sha256=plan.plan_sha256(),
             total_segments=len(plan.segments),
             policy_version=plan.policy_version,
+            # The job's licence confirmation, the record each segment's clip manifest copies (None when it has none).
+            licence_attestation=recorded_attestation({ATTESTATION_KEY: licence_attestation}),
         )
         self._ledger_sha = ""
         self._outputs: dict[int, list[str]] = {}
@@ -372,6 +376,9 @@ class VideoSequenceExecutor:
         if problems:
             raise SequenceResumeError("; ".join(problems))
         self._ledger.segments = copy_prefix(parent, start, self._run_dir, hash_file=self._hash_file)
+        if self._ledger.licence_attestation is None and parent.licence_attestation is not None:
+            # The reused segments ran under the parent job's confirmation.
+            self._ledger.licence_attestation = dict(parent.licence_attestation)
         self._ledger.parent = {
             "job_id": block["parent_job_id"],
             "ledger_sha256": block["parent_ledger_sha256"],
@@ -705,6 +712,8 @@ class VideoSequenceExecutor:
                 }
             )
         named: dict[str, Any] = {"file_stem": self._assembly_stem} if self._assembly_stem else {}
+        if self._ledger.licence_attestation is not None:
+            named["manifest_extra"] = {ATTESTATION_KEY: dict(self._ledger.licence_attestation)}
         outcome = self._assemble(
             frames,
             self._plan,
@@ -859,6 +868,8 @@ def sequence_artifact_payload(outcome: SequenceOutcome, plan: SequencePlan) -> d
     if plan.policy_version == SEQUENCE_POLICY_VERSION_V2:
         cut = outcome.ledger.cut_manifest
         payload["cut_manifest"] = None if cut is None else dict(cut)
+    if outcome.ledger.licence_attestation is not None:
+        payload[ATTESTATION_KEY] = dict(outcome.ledger.licence_attestation)
     return payload
 
 
@@ -1002,6 +1013,8 @@ def run_sequence_stage(
     )
     executor = VideoSequenceExecutor(
         assembly_stem=assembly_stem if isinstance(assembly_stem, str) else "",
+        # The same provenance record every segment's request carries (``context_metadata["provenance"]``).
+        licence_attestation=recorded_attestation(getattr(njr, "extra_metadata", None)),
         plan=plan,
         job_id=str(njr.job_id),
         run_dir=run_dir,

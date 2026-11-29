@@ -747,6 +747,113 @@ def test_assembly_is_given_the_frames_in_segment_order_with_overlap_dropped(tmp_
     assert outcome.ledger.assembly["output_sha256"] == _sha(Path(outcome.assembled_path))
 
 
+ATTESTATION = {
+    "attested": True,
+    "text_version": "ltx25-non-explicit-1",
+    "attested_at": "2026-11-28T10:00:00+00:00",
+}
+
+
+def _capturing_assemble(extras: list[Any]):
+    def assemble(frames, plan_, *, run_dir, job_id, cancel_token=None, **kw):
+        extras.append(kw.get("manifest_extra"))
+        return _fake_assemble(frames, plan_, run_dir=run_dir, job_id=job_id)
+
+    return assemble
+
+
+def test_a_sequence_records_the_jobs_licence_attestation_in_its_ledger_payload_and_movie_manifest(
+    tmp_path: Path,
+) -> None:
+    from src.pipeline.video_sequence_executor import sequence_artifact_payload
+
+    extras: list[Any] = []
+    plan = _plan(2)
+    executor = _executor(
+        tmp_path,
+        plan,
+        Segments(tmp_path),
+        assemble=_capturing_assemble(extras),
+        licence_attestation=ATTESTATION,
+    )
+    outcome = executor.execute(source_image_path=_source(tmp_path))
+
+    assert outcome.ledger.licence_attestation == ATTESTATION
+    assert read_ledger(tmp_path / LEDGER_FILE_NAME).licence_attestation == ATTESTATION
+    assert sequence_artifact_payload(outcome, plan)["licence_attestation"] == ATTESTATION
+    assert extras == [{"licence_attestation": ATTESTATION}]
+
+
+def test_a_sequence_without_an_attestation_keeps_its_historical_shapes(tmp_path: Path) -> None:
+    from src.pipeline.video_sequence_executor import sequence_artifact_payload
+
+    extras: list[Any] = []
+    plan = _plan(2)
+    executor = _executor(
+        tmp_path,
+        plan,
+        Segments(tmp_path),
+        assemble=_capturing_assemble(extras),
+        licence_attestation={"attested": False},  # an incomplete record is not an attestation
+    )
+    outcome = executor.execute(source_image_path=_source(tmp_path))
+
+    assert outcome.ledger.licence_attestation is None
+    ledger = json.loads((tmp_path / LEDGER_FILE_NAME).read_text(encoding="utf-8"))
+    assert "licence_attestation" not in ledger
+    assert "licence_attestation" not in sequence_artifact_payload(outcome, plan)
+    assert extras == [None]
+
+
+def test_a_resumed_sequence_keeps_the_attestation_its_reused_segments_ran_under(
+    tmp_path: Path,
+) -> None:
+    plan = _plan(4)
+    parent_dir = tmp_path / "parent"
+    with pytest.raises(RuntimeError):
+        _executor(
+            parent_dir, plan, Segments(parent_dir, fail_on=2), licence_attestation=ATTESTATION
+        ).execute(source_image_path=_source(tmp_path))
+    ledger_path = parent_dir / LEDGER_FILE_NAME
+    assert read_ledger(ledger_path).licence_attestation == ATTESTATION  # a failed take keeps it
+    child_dir = tmp_path / "child"
+    extras: list[Any] = []
+
+    outcome = _executor(
+        child_dir, plan, Segments(child_dir), assemble=_capturing_assemble(extras)
+    ).execute(
+        source_image_path=_source(tmp_path),
+        resume=_resume_block(plan, ledger_path, sha256_of(ledger_path), 2),
+    )
+
+    assert outcome.ledger.licence_attestation == ATTESTATION
+    assert extras == [{"licence_attestation": ATTESTATION}]
+
+
+def test_the_movie_manifest_adds_caller_records_without_replacing_engine_keys() -> None:
+    from src.video.movie_assembly_engine import _manifest_payload
+
+    spec = SimpleNamespace(width=32, height=32, to_dict=lambda: {"mode": "sequence"})
+    timeline = SimpleNamespace(
+        fps=24,
+        total_frames=5,
+        duration_seconds=5 / 24,
+        clip_frames=(5,),
+        transition_frames=0,
+        transition_offsets=(),
+    )
+    payload = _manifest_payload(
+        spec,  # type: ignore[arg-type]
+        timeline,  # type: ignore[arg-type]
+        output_path=Path("movie.mp4"),
+        output_sha256="abc",
+        job_id="job-1",
+        extra={"licence_attestation": ATTESTATION, "job_id": "forged"},
+    )
+
+    assert payload["licence_attestation"] == ATTESTATION and payload["job_id"] == "job-1"
+
+
 def test_assembly_off_leaves_only_the_segments(tmp_path: Path) -> None:
     plan = _plan(2, assembly=SequenceAssembly(enabled=False))
 

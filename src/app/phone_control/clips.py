@@ -1,11 +1,637 @@
-"""PHONE-CONTROL P4 (CTL-CLIPS), reserved: the ``rerun_clip`` action, and settings and variants on ``make_video``
-and ``continue_clip``.
+"""PHONE-CONTROL P4 (CTL-CLIPS): the clip lab. Settings on ``make_video`` and ``continue_clip``, the ``rerun_clip``
+action ("Again with changes") and 2 to 4 variants differing in one setting.
 
-Until the package lands, the base handler refuses them.
+The phone sends intents under the shared keys of ``src/video/make_modes.py``; this module validates them and builds the
+form the desktop would submit, for the existing Video Workflow NJR builder:
+
+* **make_video**: the Prompt-only motion form, from the same suggestion, preset and motion-intent functions the tab
+  uses, so equal values give the desktop's job (``tests/gui_v2/test_phone_clip_parity.py``);
+* **rerun_clip**: V1's tweak vocabulary on the finished clip's own intent (``src/video/motion_rerun.py``);
+* **continue_clip**: V1-6's continuation, with a length.
+
+The settings and their check are ``clip_sets``, the summary and grouping ``clip_assembly``.
+
+Variants are compiled together, share the seed, are admitted by one call and carry one named batch, so the phone's
+inbox shows them as one group. An LTX-2.5 clip needs the owner's tick on the current sentence
+(``src/video/licence_attestation.py``). Nothing here admits or queues. Worker-safe; never Tk.
 """
 
 from __future__ import annotations
 
-from src.app.phone_control.plan import ControlHandler
+import uuid
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any, Final
 
-HANDLER = ControlHandler()
+from src.app.phone_control.clip_assembly import (
+    GROUP_NAME,
+    Clip,
+    assemble,
+    attested,
+    batch_descriptor,
+    distinct,
+    short,
+)
+from src.app.phone_control.clip_sets import (
+    LABELS,
+    SETTINGS_VERSION,
+    TICK,
+    TICK_VERSION,
+    arms,
+    checked,
+    length_entry,
+    make_video_set,
+    preset_label,
+    published_sets,
+    rerun_set,
+)
+from src.app.phone_control.descriptors import setting_set
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    SectionSource,
+)
+from src.app.phone_control.sections_engines import Engine, engine_catalog, engines_section
+from src.app.phone_control.validate import SettingError, validate_settings
+from src.app.review_gateway_protocol import ActionInput, ActionRequest
+from src.app.site_media_files import SiteOutputError
+from src.app.site_phone_continue import (
+    compile_continuation,
+    phone_storyboard_service,
+    published_clip_job,
+)
+from src.app.site_phone_video import build_phone_clip, gateway_make_video
+from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.pipeline.policy_warnings import SURFACE_PHONE
+from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.motion_intent import (
+    MOTION_INTENT_FIELD,
+    LengthPolicy,
+    choice_for_frames,
+    compose_prompt,
+    frames_for_duration,
+    length_policy,
+    motion_intent_record,
+)
+from src.video.motion_presets import (
+    FIELD_MOTION_PHRASE,
+    INTENT_PROMPT_ONLY,
+    NO_PRESET_ID,
+    NO_PRESET_LABEL,
+    intent_suggestions,
+    preset_by_id,
+    preset_is_modified,
+)
+from src.video.motion_rerun import (
+    DRIVER_REUSE,
+    DURATION_MAX_SECONDS,
+    SEED_MAX,
+    SEED_RANDOM,
+    SEED_SAME,
+    IntentSnapshot,
+    RerunRefused,
+    TweakError,
+    apply_tweaks,
+    driver_rerun_plan,
+    load_snapshot,
+    parse_tweaks,
+    rerun_submission_form,
+    sha256_verifier,
+)
+from src.video.rife_runtime import find_rife_executable
+from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
+from src.video.workflow_frame_count import frame_count_policy
+from src.video.workflow_tasks import (
+    FIELD_ENGINE,
+    FIELD_LENGTH,
+    FIELD_MOTION,
+    FIELD_SEED,
+    FIELD_SMOOTH,
+    TASK_ANIMATE,
+    choose_workflow,
+    reconcile,
+    suggest_settings,
+)
+from src.video.workflow_warnings import accepted_workflow_warnings
+
+_IMAGE_SUFFIXES: Final = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+_VIDEO_SUFFIXES: Final = frozenset({".mp4", ".webm"})
+
+
+# -- Make Video --------------------------------------------------------------------------------------------------------
+
+
+def _animate_form(
+    records: Sequence[Mapping[str, Any]],
+    engine: Engine,
+    values: Mapping[str, Any],
+    seed: int,
+    prompt: str,
+) -> tuple[dict[str, Any], int, str]:
+    """``(the form the tab would submit, its frames, the motion phrase)``.
+
+    The same suggestions, preset overlay, pins and motion-intent record as ``VideoWorkflowTabFrameV2``: a value the
+    phone set is the operator's own, anything else is what the engine or the preset suggests.
+    """
+
+    record, policy = engine.record, engine.policy
+    preset_id = str(values.get("preset") or NO_PRESET_ID)
+    suggestions = suggest_settings(
+        TASK_ANIMATE, record, rife_available=find_rife_executable() is not None
+    )
+    overlay, _notes = intent_suggestions(TASK_ANIMATE, preset_id, record)
+    suggestions.update(overlay)
+    pinned = {
+        field
+        for key, field in (
+            ("workflow_id", FIELD_ENGINE),
+            ("motion", FIELD_MOTION_PHRASE),
+            ("smooth", FIELD_SMOOTH),
+        )
+        if key in values
+    }
+    if isinstance(values.get("seed"), int):
+        pinned.add(FIELD_SEED)
+    suggested = suggestions.get(FIELD_LENGTH)
+    frames = int(suggested.value) if suggested is not None else policy.default
+    requested: float | None = None
+    if "duration_seconds" in values:
+        asked = float(values["duration_seconds"])
+        chosen = frames_for_duration(asked, policy).frames
+        if chosen != frames:  # the length it would have had anyway is not an edit
+            frames, requested = chosen, asked
+            pinned.add(FIELD_LENGTH)
+    filled, _clamped = reconcile({FIELD_LENGTH: frames}, pinned, suggestions, record)
+    phrase = str(values["motion"] if "motion" in values else filled.get(FIELD_MOTION_PHRASE, ""))
+    smooth = bool(values.get("smooth", False))
+    basis = {field: item.reason for field, item in suggestions.items()}
+    automatic = choose_workflow(TASK_ANIMATE, records)
+    if automatic is not None and automatic.workflow_id == engine.workflow_id:
+        basis[FIELD_ENGINE] = automatic.reason
+    basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
+    if FIELD_ENGINE in pinned or FIELD_ENGINE not in basis:
+        basis[FIELD_ENGINE] = "Your choice."
+    smoothing = suggestions.get(FIELD_SMOOTH)
+    if smoothing is not None and "smooth" not in values and smoothing.value != smooth:
+        basis[FIELD_SMOOTH] = "Off: the phone does not smooth unless asked."
+    preset = preset_by_id(preset_id)
+    modified = preset is not None and preset_is_modified(
+        preset,
+        INTENT_PROMPT_ONLY,
+        record,
+        {FIELD_LENGTH: frames, FIELD_MOTION_PHRASE: phrase},
+    )
+    form: dict[str, Any] = {
+        "workflow_id": engine.workflow_id,
+        "workflow_version": engine.spec.workflow_version,
+        "end_anchor_path": "",
+        "mid_anchor_paths": [],
+        "prompt": compose_prompt(prompt, phrase),
+        "negative_prompt": "",
+        "camera_intent": {"preset": "none", "strength": 0.35},
+        "controlnet": {
+            "model": "depth",
+            "weight": 1.0,
+            "guidance_start": 0.0,
+            "guidance_end": 1.0,
+        },
+        "depth_input": {"mode": "none", "path": ""},
+        "output_route": OUTPUT_ROUTE_REPROCESS,
+        "frame_count": frames,
+        "seed": str(seed),
+        MOTION_INTENT_FIELD: motion_intent_record(
+            intent=TASK_ANIMATE,
+            preset=preset,
+            preset_modified=modified,
+            motion_phrase=phrase,
+            duration=choice_for_frames(frames, policy, requested),
+            basis=basis,
+        ),
+        # N1: a Queue on a summary that shows the experimental warning is this job's opt-in.
+        "experimental_opt_in": bool(record.get("experimental")),
+        WARNING_SURFACE_FIELD: SURFACE_PHONE,
+    }
+    visible = record.get("form_visibility") or {}
+    if visible.get("motion_profile") and FIELD_MOTION in filled:
+        form["motion_profile"] = filled[FIELD_MOTION]
+    if smooth:
+        form["interpolation"] = {"enabled": True}
+    return form, frames, phrase
+
+
+def _make_video(
+    context: ControlContext,
+    path: Path,
+    digest: str,
+    seed: int,
+    options: ActionInput,
+) -> CompiledAction:
+    if path.suffix.lower() not in _IMAGE_SUFFIXES:
+        raise ActionRefused("not_an_image")
+    catalog = engine_catalog()
+    default = catalog.default
+    if default is None or context.output_root is None:
+        raise ActionRefused("video_unavailable")
+    vary, wanted_arms = arms("make_video", options)
+    batch_id = str(uuid.uuid4())
+    clips: list[Clip] = []
+    for position, asked in enumerate(wanted_arms):
+        wanted = asked.get("workflow_id", default.workflow_id)
+        engine = catalog.get(wanted) if isinstance(wanted, str) else None
+        if engine is None:
+            raise ActionRefused("setting_invalid")
+        policy = engine.policy
+        values, clamped = checked(
+            "make_video",
+            make_video_set(
+                catalog.engines,
+                default.workflow_id,
+                policy.seconds(policy.minimum),
+                policy.seconds(policy.maximum),
+            ),
+            asked,
+            options.settings_version,
+            engine.workflow_id,
+        )
+        clip_seed, explicit = seed, None
+        if isinstance(values.get("seed"), int):
+            clip_seed = explicit = min(values["seed"], SEED_MAX - 1)
+            values["seed"] = explicit
+        words = str(values.get("prompt") or " ".join(options.text.split()))
+        prompt = words or _image_prompt(context, path)
+        if not prompt:
+            raise ActionRefused("prompt_required")
+        form, frames, phrase = _animate_form(catalog.records, engine, values, clip_seed, prompt)
+        built, require_current = build_phone_clip(
+            context.output_root,
+            path,
+            digest,
+            engine.spec,
+            form,
+            batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
+        )
+        record, sentence, version = attested(built.njr, engine.workflow_id)
+        shown, was = _make_shown(default, engine, values, frames, clamped)
+        identity = (
+            "make_video",
+            engine.workflow_id,
+            engine.spec.workflow_version,
+            str(frames),
+            form["prompt"],
+            str(bool(values.get("smooth"))),
+            str(values.get("preset") or NO_PRESET_ID),
+            "" if explicit is None else str(explicit),
+            version,
+            digest,
+        )
+        opted = engine.record.get("experimental")
+        clips.append(
+            Clip(
+                record,
+                require_current,
+                identity,
+                values,
+                shown,
+                was,
+                accepted_workflow_warnings(engine.spec, opted_in=True) if opted else (),
+                sentence,
+                f"{engine.label}: a {frames}-frame clip from this image, "
+                f"about {policy.seconds(frames):.1f} s at {policy.fps} fps.",
+            )
+        )
+    distinct(clips)
+    tail = []
+    if vary and vary != "workflow_id":
+        tail.append(f"Engine: {catalog.get(str(clips[0].identity[1])).label}")  # type: ignore[union-attr]
+    if vary not in ("motion", "prompt"):
+        tail.append(f"Motion prompt: “{_prompt_of(clips[0].record)}”")
+    return assemble(clips, vary, tail)
+
+
+def _prompt_of(record: Any) -> str:
+    return str(record.config["video_workflow"].get("prompt") or "")
+
+
+def _make_shown(
+    default: Engine,
+    engine: Engine,
+    values: Mapping[str, Any],
+    frames: int,
+    clamped: frozenset[str],
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    policy = engine.policy
+    shown: dict[str, str] = {}
+    was: dict[str, tuple[str, str]] = {}
+    for key, value in values.items():
+        if key == "workflow_id":
+            shown[key], was[key] = engine.label, (default.label, "")
+        elif key == "duration_seconds":
+            asked = frames_for_duration(float(value), policy)
+            note = "clamped" if key in clamped or asked.clamped else ""
+            shown[key] = f"{policy.seconds(frames):.1f} s"
+            was[key] = (f"{policy.seconds(policy.default):.1f} s", note)
+        elif key == "preset":
+            shown[key], was[key] = preset_label(value), (NO_PRESET_LABEL, "")
+        elif key == "seed":
+            shown[key], was[key] = str(value), ("new", "")
+        elif key == "smooth":
+            shown[key], was[key] = "on" if value else "off", ("off", "")
+        elif key in ("motion", "prompt"):
+            shown[key] = short(value)
+            was[key] = ("", "clamped" if key in clamped else "")
+    return shown, was
+
+
+def _image_prompt(context: ControlContext, path: Path) -> str:
+    return " ".join(str(context.host.image_baseline(path).get("prompt") or "").split())
+
+
+# -- Again with changes ------------------------------------------------------------------------------------------------
+
+
+def _finished_clip(context: ControlContext, path: Path) -> IntentSnapshot:
+    if path.suffix.lower() not in _VIDEO_SUFFIXES:
+        raise ActionRefused("operation_unsupported")
+    job_id = published_clip_job(context.repository, path)  # the lookup Continue clip uses
+    try:
+        return load_snapshot(context.repository, job_id)
+    except RerunRefused as refused:
+        raise ActionRefused("operation_unsupported") from refused
+
+
+def _rerun_seed(value: Any, drawn: int) -> tuple[int | str, int | None]:
+    """``(the tweak, the seed the phone chose or None)``; nothing said is a new seed, as on the desktop."""
+
+    if value is None or value == SEED_RANDOM:
+        return drawn, None
+    if value == "keep":
+        return SEED_SAME, None
+    if type(value) is not int or value < 0:
+        raise ActionRefused("setting_invalid")
+    found = min(value, SEED_MAX - 1)
+    return found, found
+
+
+def _rerun_clip(
+    context: ControlContext, path: Path, digest: str, seed: int, options: ActionInput
+) -> CompiledAction:
+    parent = _finished_clip(context, path)
+    if context.output_root is None:
+        raise ActionRefused("video_unavailable")
+    registry = DefaultWorkflowRegistryPort()
+    try:
+        spec = registry.get(parent.workflow_id, parent.workflow_version or None)
+    except KeyError as missing:
+        raise ActionRefused("video_unavailable") from missing
+    policy = length_policy(frame_count_policy(spec))
+    vary, wanted_arms = arms("rerun_clip", options)
+    batch_id = str(uuid.uuid4())
+    clips: list[Clip] = []
+    for position, asked in enumerate(wanted_arms):
+        rest = {key: value for key, value in asked.items() if key != "seed"}
+        values, clamped = checked(
+            "rerun_clip",
+            [item for item in rerun_set() if item["key"] != "seed"],
+            rest,
+            options.settings_version,
+            parent.workflow_id,
+        )
+        values = {key: value for key, value in values.items() if value is not False}
+        tweak, chosen = _rerun_seed(asked.get("seed"), seed)
+        if "seed" in asked:
+            values["seed"] = asked["seed"] if chosen is None else chosen
+        try:
+            tweaks = parse_tweaks({**values, "seed": tweak})
+            tweaked, _notes = apply_tweaks(parent, tweaks, policy)
+            driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
+            if driver is not None and driver.action != DRIVER_REUSE:
+                # Preparing a driving video again is the desktop's job; so is saying why it cannot be.
+                raise ActionRefused("operation_unsupported")
+            form = rerun_submission_form(
+                parent,
+                tweaked,
+                policy,
+                driver=driver,
+                experimental_opt_in=spec.is_experimental,
+            )
+        except TweakError as wrong:
+            raise ActionRefused("setting_invalid") from wrong
+        except RerunRefused as refused:
+            raise ActionRefused("operation_unsupported") from refused
+        form[WARNING_SURFACE_FIELD] = SURFACE_PHONE
+        source = Path(parent.source_image_path)
+        built, require_current = build_phone_clip(
+            context.output_root,
+            source,
+            None,
+            spec,
+            form,
+            batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
+        )
+        record, sentence, version = attested(built.njr, parent.workflow_id)
+        shown, was = _rerun_shown(parent, tweaked, values, policy, clamped)
+        length = (
+            ""
+            if built.frame_count is None or policy is None
+            else f", {policy.seconds(built.frame_count):.1f} s"
+        )
+        same = tweak == SEED_SAME
+        identity = (
+            "rerun_clip",
+            parent.job_id,
+            str(built.frame_count),
+            _prompt_of(record),
+            str(
+                sorted(dict(record.config["video_workflow"].get("operator_controls") or {}).items())
+            ),
+            "same" if same else "" if chosen is None else str(chosen),
+            version,
+            digest,
+        )
+        clips.append(
+            Clip(
+                record,
+                require_current,
+                identity,
+                values,
+                shown,
+                was,
+                accepted_workflow_warnings(spec, opted_in=True) if spec.is_experimental else (),
+                sentence,
+                f"Makes this clip again: {spec.display_name}{length}, "
+                f"{'the same' if same else 'a new' if chosen is None else 'your'} seed.",
+            )
+        )
+    distinct(clips)
+    tail = [] if vary in ("motion", "prompt") else [f"Prompt: “{_prompt_of(clips[0].record)}”"]
+    return assemble(clips, vary, tail)
+
+
+def _rerun_shown(
+    parent: IntentSnapshot,
+    tweaked: IntentSnapshot,
+    values: Mapping[str, Any],
+    policy: LengthPolicy | None,
+    clamped: frozenset[str],
+) -> tuple[dict[str, str], dict[str, tuple[str, str]]]:
+    shown: dict[str, str] = {}
+    was: dict[str, tuple[str, str]] = {}
+    for key, value in values.items():
+        note = "clamped" if key in clamped else ""
+        if key == "duration_seconds":
+            if policy is None or tweaked.frame_count is None:
+                shown[key], was[key] = f"{value:g} s", ("", "not_applied")
+                continue
+            if frames_for_duration(float(value), policy).clamped:
+                note = "clamped"
+            before = (
+                "" if parent.frame_count is None else f"{policy.seconds(parent.frame_count):.1f} s"
+            )
+            shown[key], was[key] = f"{policy.seconds(tweaked.frame_count):.1f} s", (before, note)
+        elif key == "preset":
+            shown[key] = preset_label(value)
+            was[key] = (preset_label(parent.preset_id), "")
+        elif key == "seed":
+            shown[key] = (
+                "same" if value == "keep" else "new" if value == SEED_RANDOM else str(value)
+            )
+            was[key] = ("" if parent.seed is None else str(parent.seed), "")
+        elif key in ("more_motion", "less_motion"):
+            shown[key], was[key] = "one step", ("", "")
+        elif key in ("motion", "prompt"):
+            old = parent.motion_phrase if key == "motion" else parent.prompt
+            shown[key], was[key] = short(value), (short(old), note)
+    return shown, was
+
+
+# -- Continue, with a length -------------------------------------------------------------------------------------------
+
+
+def _continue_clip(
+    context: ControlContext, path: Path, digest: str, seed: int, options: ActionInput
+) -> CompiledAction:
+    if path.suffix.lower() not in _VIDEO_SUFFIXES:
+        raise ActionRefused("operation_unsupported")
+    if options.variants is not None:
+        raise ActionRefused("operation_unsupported")  # a continuation is one Storyboard take
+    root = context.output_root
+    if root is None:
+        raise ActionRefused("video_unavailable")
+    found = setting_set(
+        "continue_clip",
+        [length_entry(0.5, DURATION_MAX_SECONDS)],
+        version=SETTINGS_VERSION,
+    )
+    try:
+        outcome = validate_settings(found, dict(options.settings), options.settings_version)
+    except SettingError as refused:
+        raise ActionRefused(refused.code) from refused
+    seconds = outcome.values.get("duration_seconds")
+    jobs = context.app
+    service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
+
+    def video(
+        out: Path, frame: Path, frame_digest: str, prompt: str, new_seed: int
+    ) -> tuple[Any, Any]:
+        return gateway_make_video(out, frame, frame_digest, prompt, new_seed, seconds=seconds)
+
+    done = compile_continuation(
+        service,
+        root,
+        path,
+        digest,
+        " ".join(options.text.split()),
+        seed,
+        video=video,
+        seconds=seconds,
+    )
+    changes: tuple[Mapping[str, str], ...] = ()
+    values: dict[str, Any] = {}
+    if seconds is not None and done.length:
+        note = "clamped" if "duration_seconds" in outcome.clamped or done.length_clamped else ""
+        change = {
+            "key": "duration_seconds",
+            "label": LABELS["duration_seconds"],
+            "from": done.length_before,
+            "to": done.length,
+            **({"note": note} if note else {}),
+        }
+        changes, values = (change,), {"duration_seconds": seconds}
+    elif seconds is not None:
+        raise ActionRefused("setting_invalid")  # this engine has one length
+    lines = (*done.lines, "The clip comes back to the inbox when it is published.")
+    common: dict[str, Any] = {
+        "reprocess": False,
+        "kind": "video",
+        "changes": changes,
+        "settings": values,
+        "settings_version": SETTINGS_VERSION,
+    }
+    if done.build is not None:
+        return CompiledAction((), lines, done.warnings, done.identity, build=done.build, **common)
+    return CompiledAction(
+        tuple(done.video.records),
+        lines,
+        done.warnings,
+        done.identity,
+        require_current=done.video.require_current,
+        **common,
+    )
+
+
+# -- the handler -------------------------------------------------------------------------------------------------------
+
+
+class ClipHandler(ControlHandler):
+    def ready(self, context: ControlContext, request: Any | ActionRequest | None) -> bool:
+        return True  # clips need no list from a backend; what is gone on arrival is refused then
+
+    def setting_sets(self, context: ControlContext) -> list[dict[str, Any]]:
+        return published_sets()
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        return (SectionSource(lambda: (engines_section(),), build_every=60.0),)
+
+    def compile_action(
+        self,
+        context: ControlContext,
+        action: str,
+        path: Path,
+        digest: str,
+        seeds: tuple[int, ...],
+        options: ActionInput,
+    ) -> CompiledAction:
+        if not seeds:
+            raise ActionRefused("compile_failed")
+        seed = seeds[0] % SEED_MAX
+        compilers = {
+            "make_video": _make_video,
+            "rerun_clip": _rerun_clip,
+            "continue_clip": _continue_clip,
+        }
+        compile_with = compilers.get(action)
+        if compile_with is None:
+            raise ActionRefused("control_unavailable")
+        try:
+            return compile_with(context, path, digest, seed, options)
+        except ActionRefused:
+            raise
+        except SiteOutputError:
+            raise  # a closed code already
+        except (OSError, ValueError, RuntimeError, KeyError) as broken:
+            raise ActionRefused("compile_failed") from broken
+
+
+HANDLER = ClipHandler()
+
+__all__ = [
+    "GROUP_NAME",
+    "HANDLER",
+    "LABELS",
+    "SETTINGS_VERSION",
+    "TICK",
+    "TICK_VERSION",
+    "ClipHandler",
+]

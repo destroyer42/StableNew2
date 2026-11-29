@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -24,6 +25,7 @@ from src.video.licence_attestation import (
     declared_attestation,
     with_attestation,
 )
+from src.video.motion_intent import frames_for_duration, length_policy
 from src.video.video_eval_run import (
     EVAL_OUTPUT_FOLDER,
     BuiltEvalJob,
@@ -38,7 +40,11 @@ from src.video.video_eval_suite import (
     EvalSuite,
 )
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD, default_negative_prompt
-from src.video.video_workflow_njr_builder import FrozenVideoInputs, VideoWorkflowNjrBuilder
+from src.video.video_workflow_njr_builder import (
+    FrozenVideoInputs,
+    VideoWorkflowNjrBuilder,
+    sha256_file,
+)
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts, parse_frame_count
 from src.video.workflow_registry import latest_spec_per_workflow
@@ -109,6 +115,10 @@ def _phone_specs(registry: DefaultWorkflowRegistryPort) -> dict[tuple[str, str],
     }
 
 
+#: PHONE-CONTROL: the clip lab offers the same workflows.
+phone_specs = _phone_specs
+
+
 def make_video_spec(specs: dict[tuple[str, str], WorkflowSpec]) -> WorkflowSpec | None:
     """The recommended Make Video workflow (the approved ``make_video_default``, today A14B full picture)."""
 
@@ -129,6 +139,58 @@ def gateway_video_label(registry: DefaultWorkflowRegistryPort | None = None) -> 
     return spec.display_name if spec else ""
 
 
+def build_phone_clip(
+    root: Path,
+    source: Path,
+    digest: str | None,
+    spec: WorkflowSpec,
+    form: dict[str, Any],
+    *,
+    registry: DefaultWorkflowRegistryPort | None = None,
+    batch: dict[str, Any] | None = None,
+) -> tuple[Any, Callable[[], None]]:
+    """``(the built job, its re-check before admission)`` for the Video Workflow ``form`` on ``source``.
+
+    The prepared source is frozen under ``root`` as the desktop does; nothing is queued. With ``digest`` the source is
+    the picture the phone named (already re-hashed), and the job records it as its parent; without it, a re-run's
+    source is the one its finished job recorded and the form carries that lineage. Refusals are closed
+    ``SiteOutputError`` codes.
+    """
+
+    builder = VideoWorkflowNjrBuilder(
+        workflow_registry=registry or DefaultWorkflowRegistryPort(),
+        output_dir_provider=lambda: str(root),
+    )
+    try:
+        with Image.open(source) as image:
+            width, height = image.size
+        named = digest or sha256_file(source)
+        # The native preparer applies EXIF before choosing a target: guard both axis orders against links.
+        for dimensions in ((width, height), (height, width)):
+            _orientation, target, _rule = resolve_declared_target(
+                spec.backend_defaults["source_preparation"], *dimensions
+            )
+            _unlinked_destination(root, prepared_source_destination(root, named, target))
+        frozen = builder.freeze_inputs(source, form)
+        if digest is not None and frozen.source_sha256 != digest:
+            raise SiteOutputError("source_changed")
+        inside(root, Path(frozen.prepared_source_path))
+        lineage = None if digest is None else {"source_artifact_id": f"sha256:{digest}"}
+        built = builder.build_job(form, frozen, lineage=lineage, batch=batch)
+    except SiteOutputError:
+        raise
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise SiteOutputError("video_preview_failed") from exc
+
+    def require_current() -> None:
+        if digest is not None:
+            inside(root, Path(frozen.source_image_path))
+        inside(root, Path(frozen.prepared_source_path))
+        builder.verify_unchanged(frozen)
+
+    return built, require_current
+
+
 def gateway_make_video(
     root: Path,
     path: Path,
@@ -137,12 +199,14 @@ def gateway_make_video(
     seed: int,
     *,
     registry: DefaultWorkflowRegistryPort | None = None,
+    seconds: float | None = None,
 ) -> tuple[WorkflowSpec, PhonePreviewInput]:
     """RG-140 slice 2: the desktop's Make Video hand-off, compiled without the Video Workflow tab.
 
     The image at ``path`` (already re-hashed as ``digest``) is the source of the recommended approved workflow, at its
-    default frame count and default negative prompt, with ``prompt`` and ``seed``. The prepared source is frozen under
-    ``root`` exactly as the desktop does; nothing is queued here. Refusals are closed ``SiteOutputError`` codes.
+    default frame count (or the nearest legal one to ``seconds``) and default negative prompt, with ``prompt`` and
+    ``seed``. The prepared source is frozen under ``root`` exactly as the desktop does; nothing is queued here.
+    Refusals are closed ``SiteOutputError`` codes.
     """
 
     registry = registry or DefaultWorkflowRegistryPort()
@@ -152,44 +216,23 @@ def gateway_make_video(
         raise SiteOutputError("video_unavailable")
     frames = frame_count_policy(spec)
     assert frames is not None
+    count = frames["default"]
+    if seconds is not None:
+        policy = length_policy(frames)
+        assert policy is not None
+        count = frames_for_duration(seconds, policy).frames
     form = {
         "workflow_id": spec.workflow_id,
         "workflow_version": spec.workflow_version,
         "experimental_opt_in": False,
-        "frame_count": frames["default"],
+        "frame_count": count,
         # N1: a phone Queue records its accepted warnings as accepted on the phone.
         WARNING_SURFACE_FIELD: SURFACE_PHONE,
         "prompt": prompt,
         "negative_prompt": "",
         "seed": seed,
     }
-    builder = VideoWorkflowNjrBuilder(
-        workflow_registry=registry, output_dir_provider=lambda: str(root)
-    )
-    try:
-        with Image.open(path) as image:
-            width, height = image.size
-        # The native preparer applies EXIF before choosing a target: guard both axis orders against links.
-        for dimensions in ((width, height), (height, width)):
-            _orientation, target, _rule = resolve_declared_target(
-                spec.backend_defaults["source_preparation"], *dimensions
-            )
-            _unlinked_destination(root, prepared_source_destination(root, digest, target))
-        frozen = builder.freeze_inputs(path, form)
-        if frozen.source_sha256 != digest:
-            raise SiteOutputError("source_changed")
-        inside(root, Path(frozen.prepared_source_path))
-        built = builder.build_job(form, frozen, lineage={"source_artifact_id": f"sha256:{digest}"})
-    except SiteOutputError:
-        raise
-    except (OSError, ValueError, RuntimeError) as exc:
-        raise SiteOutputError("video_preview_failed") from exc
-
-    def require_current() -> None:
-        inside(root, Path(frozen.source_image_path))
-        inside(root, Path(frozen.prepared_source_path))
-        builder.verify_unchanged(frozen)
-
+    built, require_current = build_phone_clip(root, path, digest, spec, form, registry=registry)
     return spec, PhonePreviewInput(spec.display_name, (built.njr,), require_current)
 
 
