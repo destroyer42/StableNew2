@@ -234,10 +234,16 @@ def test_an_index_that_cannot_be_written_never_fails_the_decision(env, tmp_path)
     assert note_decision(env.records, index_path=blocked / "ledger.sqlite3") is False
 
 
-def test_the_index_lives_in_the_sync_ledger():
+def test_the_index_lives_in_the_sync_ledger(monkeypatch, tmp_path):
     from src.app.review_gateway_store import SyncLedger
 
-    assert default_index_path() == SyncLedger().path
+    # Both paths read Windows local application data; give hosted Linux CI one.
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert (
+        default_index_path()
+        == SyncLedger().path
+        == tmp_path / "StableNew" / "review-gateway" / "ledger.sqlite3"
+    )
 
 
 def test_ten_moves_leave_every_learning_reader_counting_once(env):
