@@ -2320,7 +2320,9 @@ class ReviewTabFrame(ttk.Frame):
 
     def destroy(self) -> None:
         self._session.close()
-        self._lanes.cancel()
+        lanes = getattr(self, "_lanes", None)  # absent when the tab failed while being built
+        if lanes is not None:
+            lanes.cancel()
         for sequence, funcid in self._workspace_keys:
             try:
                 self.winfo_toplevel().unbind(sequence, funcid)

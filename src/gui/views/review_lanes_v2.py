@@ -317,8 +317,7 @@ class ReviewLaneTools:
         button = ttk.Menubutton(parent, text="Lane ▾", style="Dark.TButton")
         menu = tk.Menu(button, tearoff=False)
         menu.configure(postcommand=lambda: self.fill_lane_menu(menu, IMAGE, on_choose))
-        button.configure(menu=menu)
-        self.fill_lane_menu(menu, IMAGE, on_choose)
+        button.configure(menu=menu)  # filled when it is opened, from the lists as they are then
         attach_tooltip(
             button,
             "Retain into a lane: where the image goes next (Rework, Make clip, Rate, Gallery …). Plain Retain "
@@ -340,6 +339,10 @@ class ReviewLaneTools:
         self, menu: tk.Menu, media: str, on_choose: Callable[[LaneChoice], object]
     ) -> None:
         menu.delete(0, tk.END)
+        for child in list(
+            menu.winfo_children()
+        ):  # the last fill's submenus (Tk menus are a scarce resource)
+            child.destroy()
         lists = self.lists
         default = lists.default_lane_for(media)
         for lane in offered_lanes(lists, media):

@@ -143,6 +143,10 @@ def test_retain_goes_to_the_default_lane_and_lane_menu_retains_into_the_chosen_l
         assert metadata[0]["review_lane"] == {"id": "gallery", "action": None, "album": None}
         assert metadata[1]["review_lane"] == {"id": "rework", "action": "fix_hands", "album": None}
         assert metadata[1]["image_path"] == str(paths[1])
+        menu = tab._lanes.lane_menu
+        for _ in range(3):  # opening it fills it; refills do not pile up submenus
+            tab.tk.call(menu.cget("postcommand"))
+        assert len(menu.winfo_children()) == 1  # Rework's actions (no albums listed)
         labels = [
             tab._lanes.lane_menu.entrycget(i, "label")
             for i in range(tab._lanes.lane_menu.index("end") + 1)
