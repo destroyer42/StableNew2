@@ -29,7 +29,14 @@ ALBUM_ID = "0123456789abcdef"
 
 
 def reason(entry: str, label: str, order: int, **extra: Any) -> dict[str, Any]:
-    return {"id": entry, "label": label, "verdict": "delete", "media": ["image"], "order": order, **extra}
+    return {
+        "id": entry,
+        "label": label,
+        "verdict": "delete",
+        "media": ["image"],
+        "order": order,
+        **extra,
+    }
 
 
 def rework(action: str) -> dict[str, str]:
@@ -47,18 +54,79 @@ LISTS: dict[str, Any] = {
         reason("retired_one", "Retired", 80, retired=True),
         reason("wrong_length", "Wrong length", 102, rescue={"lane": "continue"}, media=["clip"]),
         reason("other", "Other…", 900, media=["image", "clip"]),
-        {"id": "great_face", "label": "Great face", "verdict": "keep", "media": ["image"], "order": 10},
+        {
+            "id": "great_face",
+            "label": "Great face",
+            "verdict": "keep",
+            "media": ["image"],
+            "order": 10,
+        },
     ],
     "lanes": [
-        {"id": "rework", "label": "Rework", "media": ["image"], "order": 10, "upload": "on_leave",
-         "actions": ["fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio", "desk"]},
-        {"id": "continue", "label": "Continue", "media": ["clip"], "actions": ["continue_clip"], "upload": "now", "order": 12},
-        {"id": "clip", "label": "Make clip", "media": ["image"], "actions": ["make_video"], "upload": "now", "order": 20},
-        {"id": "rate", "label": "Rate", "media": ["image", "clip"], "actions": ["rate_sitting"], "upload": "now", "order": 30},
-        {"id": "gallery", "label": "Gallery", "media": ["image", "clip"], "actions": ["album"], "upload": "now", "order": 40},
-        {"id": "inbox", "label": "Later", "media": ["image", "clip"], "actions": [], "upload": "now", "order": 50},
-        {"id": "done", "label": "Finished", "media": ["image", "clip"], "actions": [], "upload": "now", "order": 999,
-         "system": True},
+        {
+            "id": "rework",
+            "label": "Rework",
+            "media": ["image"],
+            "order": 10,
+            "upload": "on_leave",
+            "actions": [
+                "fix_face",
+                "fix_hands",
+                "fix_both",
+                "another_model",
+                "aspect_ratio",
+                "desk",
+            ],
+        },
+        {
+            "id": "continue",
+            "label": "Continue",
+            "media": ["clip"],
+            "actions": ["continue_clip"],
+            "upload": "now",
+            "order": 12,
+        },
+        {
+            "id": "clip",
+            "label": "Make clip",
+            "media": ["image"],
+            "actions": ["make_video"],
+            "upload": "now",
+            "order": 20,
+        },
+        {
+            "id": "rate",
+            "label": "Rate",
+            "media": ["image", "clip"],
+            "actions": ["rate_sitting"],
+            "upload": "now",
+            "order": 30,
+        },
+        {
+            "id": "gallery",
+            "label": "Gallery",
+            "media": ["image", "clip"],
+            "actions": ["album"],
+            "upload": "now",
+            "order": 40,
+        },
+        {
+            "id": "inbox",
+            "label": "Later",
+            "media": ["image", "clip"],
+            "actions": [],
+            "upload": "now",
+            "order": 50,
+        },
+        {
+            "id": "done",
+            "label": "Finished",
+            "media": ["image", "clip"],
+            "actions": [],
+            "upload": "now",
+            "order": 999,
+            "system": True,
+        },
     ],
     "default_lane": {"image": "gallery", "clip": "gallery"},
     "albums": [{"id": ALBUM_ID, "label": "Portraits"}],
@@ -131,7 +199,9 @@ def test_a_chip_edits_the_held_decision_so_only_one_record_is_sent(phone, gatewa
     expect(phone.locator(".tags")).to_have_count(0)  # the six tags give way to the chips
     below = phone.locator(".actions").bounding_box()
     box = row.bounding_box()
-    assert box["y"] + box["height"] <= below["y"] + 1, "the row covers the next picture, never the choices"
+    assert box["y"] + box["height"] <= below["y"] + 1, (
+        "the row covers the next picture, never the choices"
+    )
     chip(phone, "Hands").click()
     chip(phone, "Other…").click()
     phone.get_by_label("Other reason").fill("extra finger")
@@ -204,9 +274,9 @@ def test_a_chip_after_the_hold_replaces_a_record_the_pc_has_not_fetched(phone, g
     release_held(phone)
     wait_for(lambda: not unsent(phone), what="the second decision sent", page=phone)
     records = decisions(gateway.outbox())
-    assert [record["decision"] for record in records] == [{**LANE_REWORK, "lists_revision": revision}], (
-        "the gateway lists only the newer choice (E3)"
-    )
+    assert [record["decision"] for record in records] == [
+        {**LANE_REWORK, "lists_revision": revision}
+    ], "the gateway lists only the newer choice (E3)"
 
 
 def test_a_chip_after_the_pc_fetched_the_first_sends_a_re_decision(phone, gateway) -> None:
@@ -215,12 +285,16 @@ def test_a_chip_after_the_pc_fetched_the_first_sends_a_re_decision(phone, gatewa
     swipe(phone, 220, 0)
     release_held(phone)
     first = sent(gateway)["lib-n0______"]  # the PC has now fetched it
-    assert first["decision"] == {"verdict": "keep", "favorite": False, "tags": []}, "no chip: as before"
+    assert first["decision"] == {"verdict": "keep", "favorite": False, "tags": []}, (
+        "no chip: as before"
+    )
 
     chip(phone, "Rework").click()
     release_held(phone)
     sent(gateway, 2)  # the PC applies the second as a re-decision (design 4.3)
-    latest = [r for r in decisions(gateway.outbox()) if r["idempotency_key"] != first["idempotency_key"]]
+    latest = [
+        r for r in decisions(gateway.outbox()) if r["idempotency_key"] != first["idempotency_key"]
+    ]
     assert [r["decision"] for r in latest] == [{**LANE_REWORK, "lists_revision": revision}]
 
 
@@ -318,7 +392,9 @@ def test_a_clip_offers_its_own_reasons_and_continue_instead(phone, gateway) -> N
         page=phone,
     )
     phone.get_by_role("button", name="Review all (1)").click()
-    phone.get_by_role("button", name="Decide without seeing it").click()  # the fixture's video does not play
+    phone.get_by_role(
+        "button", name="Decide without seeing it"
+    ).click()  # the fixture's video does not play
     phone.get_by_role("button", name="Delete", exact=True).click()
     expect(phone.locator(".chiprow-title")).to_have_text("Clip deleted · why?")
     expect(chip(phone, "Hands")).to_have_count(0)
@@ -379,7 +455,13 @@ def test_batch_select_seven_then_one_undo_takes_them_all_back(phone, gateway) ->
     records = sent(gateway, 8)
     assert {json.dumps(record["decision"], sort_keys=True) for record in records.values()} == {
         json.dumps(
-            {"verdict": "delete", "favorite": False, "tags": [], "reasons": ["artifacts"], "lists_revision": revision},
+            {
+                "verdict": "delete",
+                "favorite": False,
+                "tags": [],
+                "reasons": ["artifacts"],
+                "lists_revision": revision,
+            },
             sort_keys=True,
         )
     }
