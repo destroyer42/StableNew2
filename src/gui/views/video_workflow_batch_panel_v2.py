@@ -6,9 +6,9 @@ existing ``ThreadRegistry``; every widget read happens before the worker starts 
 update is marshalled back to the Tk thread through ``TkUiDispatcher``.  This module builds no
 payload, calls no backend and branches on no workflow or model.
 
-The compact source controls (one row) live in the tab header (never scrolled away) and the primary
-Preview / Queue buttons are packed into the header's action bar by this panel; the taller source
-table and preview text live in the scrolled body.
+The compact source controls are one row and the taller source table and preview text sit under it.  With
+``show_actions`` (the default) the panel packs its own Preview / Queue buttons into ``action_parent``; the Video
+Workflow tab turns them off (VUX-2) and calls :meth:`preview` and :meth:`queue` from its one Preview plan and Queue.
 """
 
 from __future__ import annotations
@@ -64,6 +64,8 @@ class WorkflowBatchPanel(ttk.Frame):
         on_mode_change: Callable[[bool], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
+        show_actions: bool = True,
+        on_refresh: Callable[[], None] | None = None,
     ) -> None:
         super().__init__(master, style="Panel.TFrame")
         self._session = session
@@ -72,6 +74,8 @@ class WorkflowBatchPanel(ttk.Frame):
         self._on_mode_change = on_mode_change
         self._on_status = on_status
         self._runner = runner
+        self._show_actions = show_actions
+        self._on_refresh = on_refresh
         self._closed = False
         self._last_dir = ""
         self._mode_active: bool | None = None
@@ -211,9 +215,27 @@ class WorkflowBatchPanel(ttk.Frame):
         self._render_rows()
         self._render_preview()
         self._sync_action_buttons(active, busy)
+        if self._on_refresh is not None:
+            self._on_refresh()
+
+    @property
+    def queue_ready(self) -> bool:
+        """Whether the previewed plan can be queued now (it is still valid and no step is running)."""
+
+        return bool(self._session.preview_valid and not self._session.busy)
+
+    def preview(self) -> None:
+        """Preview every source (the owner's Preview plan); the same worker as this panel's own button."""
+
+        self._on_preview()
+
+    def queue(self) -> None:
+        """Queue the previewed batch (the owner's one Queue); the same path as this panel's own button."""
+
+        self._on_queue()
 
     def _sync_action_buttons(self, active: bool, busy: bool) -> None:
-        if active:
+        if active and self._show_actions:
             if not self.preview_button.winfo_ismapped():
                 options: dict[str, Any] = {"side": "left", "padx": (8, 0)}
                 if self._action_before is not None:
