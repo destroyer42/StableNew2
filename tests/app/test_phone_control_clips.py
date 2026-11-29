@@ -232,7 +232,7 @@ def test_make_video_with_settings_is_one_job_with_those_values(env) -> None:
     assert stage(job)["workflow_id"] == STANDARD_ID
     assert (stage(job)["frame_count"], stage(job)["seed"]) == (49, 42)
     assert stage(job)["prompt"] == "a lighthouse, she waves", "no words: the image's own prompt"
-    assert "interpolation" not in stage(job)
+    assert stage(job)["interpolation"]["enabled"] is True, "smoothing is on unless turned off"
     assert summary["job_count"] == 1
     changed = {entry["key"]: entry for entry in summary["changes"]}
     assert changed["duration_seconds"]["to"] == "3.1 s"
@@ -240,6 +240,14 @@ def test_make_video_with_settings_is_one_job_with_those_values(env) -> None:
     assert "Length" in metadata(job)["phone_settings_changes"][1]
     block = job.provenance.metadata[PHONE_CONTROL_KEY]
     assert block["settings"]["duration_seconds"] == 3.0 and "variants" not in block
+
+
+def test_an_explicit_smooth_off_wins_over_the_default(env) -> None:
+    _summary, answer = env.queue("make_video", settings={"smooth": False})
+
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    ((job,),) = env.submitted
+    assert "interpolation" not in stage(job)
 
 
 def test_a_length_outside_the_engine_is_clamped_and_said(env) -> None:

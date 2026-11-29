@@ -265,18 +265,22 @@ def test_leaving_follow_clip_drops_driving_state(env, tmp_path):
     assert "pose_video_path" not in env.tab.get_video_workflow_state(for_submission=True)
 
 
-def test_smoothing_is_suggested_off_when_rife_is_missing(env_no_rife):
-    assert env_no_rife.tab.smooth_var.get() is False
-    assert "interpolation" not in env_no_rife.tab.get_video_workflow_state(for_submission=True)
+def test_smoothing_stays_on_and_is_warned_when_rife_is_missing(env_no_rife):
+    tab = env_no_rife.tab
+    assert tab.smooth_var.get() is True
+    state = tab.get_video_workflow_state(for_submission=True)
+    assert state["interpolation"] == {"enabled": True}
+    assert "not smoothed: RIFE not found" in tab.suggested_line.summary_var.get()
 
 
 def test_pinned_smoothing_without_rife_is_warned_not_flipped(env_no_rife):
     tab = env_no_rife.tab
+    tab.smooth_var.set(False)
     tab.smooth_var.set(True)
     tab.select_task("batch")
     tab.select_task("animate")
     assert tab.smooth_var.get() is True
-    assert "Smoothing cannot run" in tab.suggested_line.notes_var.get()
+    assert "saved without smoothing" in tab.suggested_line.notes_var.get()
 
 
 def test_submitted_form_carries_no_task_and_the_same_fields(env):

@@ -36,6 +36,8 @@ CODE_VIDEO_LICENCE_RESTRICTION = "video_licence_restriction"
 CODE_VIDEO_SOURCE_CROPPED = "video_source_cropped"
 #: VID-FINISH: the optional SeedVR2 upscale is experimental and unrated. Its acceptance is the job's opt-in.
 CODE_VIDEO_UPSCALE_EXPERIMENTAL = "video_upscale_experimental"
+#: SMOOTH-DEFAULT: smoothing was asked for and this PC (or this workflow) cannot do it; the clip runs unsmoothed.
+CODE_VIDEO_SMOOTHING_UNAVAILABLE = "video_smoothing_unavailable"
 #: V1 end frame: the end image is cut to the start image's size and loses more than the workflow allows.
 CODE_VIDEO_END_FRAME_CROPPED = "video_end_frame_cropped"
 #: A checkpoint StableNew has no qualified profile for (for example a FLUX layout without a profile).

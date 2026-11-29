@@ -24,6 +24,7 @@ from src.video.rife_runtime import (
 )
 from src.video.svd_capabilities import apply_recommended_svd_defaults
 from src.video.svd_config import SVDConfig
+from src.video.svd_errors import SVDPostprocessError
 from src.video.svd_postprocess import (
     SVDPostprocessRunner,
     get_effective_svd_export_fps,
@@ -148,7 +149,7 @@ def test_other_factors_are_still_refused() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_controller_default_turns_smoothing_on_only_when_rife_resolves(
+def test_controller_default_has_smoothing_on_with_or_without_rife(
     tmp_path: Path, monkeypatch
 ) -> None:
     executable = _release(tmp_path)
@@ -168,7 +169,7 @@ def test_controller_default_turns_smoothing_on_only_when_rife_resolves(
 
     monkeypatch.setattr("src.controller.svd_controller.find_rife_executable", lambda *_a: None)
     plain = controller.build_default_config()
-    assert plain.postprocess.interpolation.enabled is False
+    assert plain.postprocess.interpolation.enabled is True  # SMOOTH-DEFAULT: warns at run time
     assert plain.postprocess.interpolation.executable_path is None
 
 
@@ -288,21 +289,27 @@ def test_run_without_a_modern_model_passes_no_model_flag(tmp_path: Path) -> None
     assert command[command.index("-n") + 1] == "8"
 
 
-def test_a_missing_configured_model_folder_is_refused_before_any_work(tmp_path: Path) -> None:
+def test_a_missing_configured_model_folder_fails_the_smoothing_stage_only(tmp_path: Path) -> None:
     executable = _release(tmp_path / "rife")
     config = _config(executable, model_dir=str(tmp_path / "nowhere"))
 
-    valid, reason = validate_svd_postprocess_config(config)
+    assert validate_svd_postprocess_config(config) == (True, None)  # warn and run
+    with pytest.raises(SVDPostprocessError, match="model folder"):
+        SVDPostprocessRunner()._run_rife_stage(
+            frames=[Image.new("RGB", (8, 8))],
+            postprocess=config.postprocess,
+            work_dir=tmp_path / "work",
+        )
 
-    assert valid is False
-    assert reason is not None and "model folder" in reason
 
-
-def test_a_missing_executable_message_says_how_to_fix_it(monkeypatch) -> None:
+def test_a_missing_executable_message_says_how_to_fix_it(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr("src.video.svd_postprocess.find_rife_executable", lambda *_a: None)
     config = SVDConfig.from_dict({"postprocess": {"interpolation": {"enabled": True}}})
 
-    valid, reason = validate_svd_postprocess_config(config)
-
-    assert valid is False
-    assert reason is not None and "Locate RIFE" in reason and "tools/rife" in reason
+    assert validate_svd_postprocess_config(config) == (True, None)  # warn and run
+    with pytest.raises(SVDPostprocessError, match="Locate RIFE.*tools/rife"):
+        SVDPostprocessRunner()._run_rife_stage(
+            frames=[Image.new("RGB", (8, 8))],
+            postprocess=config.postprocess,
+            work_dir=tmp_path / "work",
+        )

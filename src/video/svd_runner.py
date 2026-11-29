@@ -203,6 +203,11 @@ class SVDRunner:
                     frames=frames,
                     config=config,
                     work_dir=temp_dir / "postprocess",
+                    # Warn and run: smoothing never fails the job.  A sequence segment holds frames instead,
+                    # so its saved frames still match the plan's rate.
+                    interpolation_fallback="hold"
+                    if isinstance(capture_request, Mapping)
+                    else "unsmoothed",
                 )
             except CancellationError:
                 raise

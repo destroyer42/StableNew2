@@ -18,6 +18,7 @@ from PIL import Image
 from src.pipeline.video import resolve_ffmpeg_executable
 from src.video import ComfyWorkflowVideoBackend, VideoExecutionRequest
 from src.video.container_metadata import build_public_media_payload
+from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.svd_postprocess import SVDPostprocessRunner
 from src.video.video_export import export_video_mp4
 from src.video.video_interpolation import (
@@ -81,8 +82,10 @@ def test_an_enabled_block_is_validated_before_anything_runs(tmp_path: Path) -> N
         normalize_interpolation_request(
             {"enabled": True, "multiplier": "x", "executable_path": str(executable)}
         )
-    with pytest.raises(ValueError, match="no rife-ncnn-vulkan executable"):
-        normalize_interpolation_request({"enabled": True, "executable_path": "missing.exe"})
+    # SMOOTH-DEFAULT, warn and run: a missing runtime is not refused.
+    assert normalize_interpolation_request(
+        {"enabled": True, "executable_path": "missing.exe"}
+    ) == VideoInterpolationRequest(executable_path="missing.exe")
 
 
 # ---------------------------------------------------------------------------
@@ -353,21 +356,65 @@ def test_without_the_block_the_backend_is_unchanged(tmp_path: Path, monkeypatch)
     assert "retained_paths" not in result.to_variant_payload()["artifact"]
 
 
-@pytest.mark.parametrize(
-    ("interpolation", "message"),
-    [
-        ({"enabled": True, "multiplier": 3, "executable_path": "present"}, "unsupported"),
-        ({"enabled": True, "executable_path": "missing.exe"}, "no rife-ncnn-vulkan executable"),
-    ],
-)
 def test_a_bad_request_fails_before_the_runtime_is_asked_to_generate(
-    tmp_path: Path, monkeypatch, interpolation, message
+    tmp_path: Path, monkeypatch
 ) -> None:
-    if interpolation.get("executable_path") == "present":
-        interpolation = {**interpolation, "executable_path": str(_rife(tmp_path / "rife"))}
+    interpolation = {
+        "enabled": True,
+        "multiplier": 3,
+        "executable_path": str(_rife(tmp_path / "rife")),
+    }
     client, _video, execute = _comfy_run(tmp_path, monkeypatch, interpolation=interpolation)
 
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match="unsupported"):
         execute()
 
     client.queue_prompt.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        SVDPostprocessError("RIFE interpolation produced an unreadable frame"),
+        SVDExportError("FFmpeg could not decode the clip"),
+        OSError("disk"),
+    ],
+)
+def test_a_failed_smoothing_pass_keeps_the_generated_clip_and_records_why(
+    tmp_path: Path, monkeypatch, failure
+) -> None:
+    def _fails(**_kwargs):
+        raise failure
+
+    _client, video, execute = _comfy_run(
+        tmp_path,
+        monkeypatch,
+        interpolation={"enabled": True, "executable_path": str(_rife(tmp_path / "rife"))},
+        fake_smooth=_fails,
+    )
+
+    result = execute()
+
+    assert result is not None and result.primary_path == str(video)
+    payload = result.to_variant_payload()
+    assert str(failure) in payload["interpolation_error"]
+    assert "interpolation" not in payload
+    assert "retained_paths" not in payload["artifact"]
+
+
+def test_a_missing_rife_runtime_runs_and_keeps_the_unsmoothed_clip(
+    tmp_path: Path, monkeypatch
+) -> None:
+    def _no_decode(**_kwargs):
+        return [Image.new("RGB", (8, 8))]
+
+    monkeypatch.setattr("src.video.video_interpolation._decode_frames", _no_decode)
+    client, video, execute = _comfy_run(
+        tmp_path, monkeypatch, interpolation={"enabled": True, "executable_path": "missing.exe"}
+    )
+
+    result = execute()
+
+    client.queue_prompt.assert_called_once()
+    assert result is not None and result.primary_path == str(video)
+    assert "RIFE" in result.to_variant_payload()["interpolation_error"]

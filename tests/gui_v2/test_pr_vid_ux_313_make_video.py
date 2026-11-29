@@ -430,7 +430,10 @@ def test_explicit_experimental_selection_and_queue_freeze_consent(env) -> None:
     assert block["workflow_id"] == workflow_id
     assert block["video_execution"]["experimental_opt_in"] is True
     accepted = record.extra_metadata["accepted_warnings"]
-    assert [item["code"] for item in accepted] == ["video_experimental_workflow"]
+    # SMOOTH-DEFAULT: smoothing is on by default, so a host without RIFE (CI) also records that warning.
+    codes = [item["code"] for item in accepted]
+    assert codes[0] == "video_experimental_workflow"
+    assert set(codes[1:]) <= {"video_smoothing_unavailable"}
     assert "experimental_opt_in" not in tab.get_video_workflow_state()
 
 

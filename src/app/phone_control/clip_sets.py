@@ -112,7 +112,7 @@ def make_video_set(
         _words_entry("motion", MOTION_PHRASE_MAX),
         _words_entry("prompt", PROMPT_MAX, group="advanced"),
         _seed_entry(),
-        entry("smooth", LABELS["smooth"], "toggle", default=False, group="advanced"),
+        entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced"),
     ]
 
 

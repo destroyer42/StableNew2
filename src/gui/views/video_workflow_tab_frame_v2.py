@@ -2285,7 +2285,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 f"{self.motion_profile_var.get().strip()} motion"
                 if shows("motion_profile")
                 else "",
-                "smoothed" if smooth else "not smoothed",
+                ("smoothed" if self._rife_found else "not smoothed: RIFE not found")
+                if smooth
+                else "not smoothed",
                 *self.finish_panel.summary(),
                 (f"seed {seed}" if seed else "random seed") if shows("seed") else "",
             ]
@@ -2293,7 +2295,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         line.set_notes(
             [
                 *self._suggestion_notes,
-                smoothing_warning(self._task, smooth, rife_available=self._rife_found),
+                smoothing_warning(
+                    self._task,
+                    smooth and FIELD_SMOOTH in self._pins.pinned,
+                    rife_available=self._rife_found,
+                ),
             ]
         )
         self._refresh_run_summary()

@@ -128,23 +128,35 @@ def test_a_disabled_or_absent_request_leaves_the_job_exactly_as_it_was(tmp_path:
         assert "interpolation" not in dict(call[0].provenance.metadata)["video_workflow"]
 
 
-@pytest.mark.parametrize(
-    ("interpolation", "message"),
-    [
-        ({"enabled": True, "executable_path": "missing.exe"}, "no rife-ncnn-vulkan executable"),
-        ({"enabled": True, "multiplier": 3}, "unsupported"),
-    ],
-)
-def test_a_bad_request_is_refused_before_anything_is_queued(
-    tmp_path: Path, interpolation: dict[str, Any], message: str
-) -> None:
+def test_an_unsupported_factor_is_refused_before_anything_is_queued(tmp_path: Path) -> None:
     controller, service = _stack(tmp_path)
-    if interpolation.get("multiplier"):
-        interpolation = {**interpolation, "executable_path": str(_rife(tmp_path))}
+    interpolation = {"enabled": True, "multiplier": 3, "executable_path": str(_rife(tmp_path))}
 
-    with pytest.raises(Exception, match=message):
+    with pytest.raises(Exception, match="unsupported"):
         controller.submit_video_workflow_job(
             source_image_path=_source(tmp_path), form_data=_form(interpolation=interpolation)
         )
 
     assert service.calls == []
+
+
+def test_without_a_rife_runtime_the_job_is_queued_with_a_warning(
+    tmp_path: Path, monkeypatch
+) -> None:
+    """SMOOTH-DEFAULT, warn and run: the request is frozen as asked and the record says it will not smooth."""
+
+    monkeypatch.setattr(
+        "src.video.video_workflow_njr_builder.find_rife_executable", lambda *_args: None
+    )
+    controller, service = _stack(tmp_path)
+
+    controller.submit_video_workflow_job(
+        source_image_path=_source(tmp_path), form_data=_form(interpolation={"enabled": True})
+    )
+
+    njr = service.calls[0][0]
+    frozen = _stage_config(njr)["interpolation"]
+    assert frozen["enabled"] is True and frozen["executable_path"] is None
+    accepted = dict(njr.provenance.metadata)["accepted_warnings"]
+    warning = next(item for item in accepted if item["code"] == "video_smoothing_unavailable")
+    assert "RIFE was not found" in warning["why"]

@@ -27,7 +27,6 @@ from src.controller.storyboard_submission_service import StoryboardSubmissionSer
 from src.pipeline.policy_warnings import PolicyWarning
 from src.video.licence_attestation import attestation_record, declared_attestation
 from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
-from src.video.rife_runtime import find_rife_executable
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
@@ -86,7 +85,6 @@ def phone_storyboard_service(
         job_service=jobs,
         repository=lambda: repository,
         output_root=lambda: str(root),
-        smooth_takes=lambda: find_rife_executable() is not None,
     )
 
 

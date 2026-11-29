@@ -70,6 +70,8 @@ def _build(tmp_path: Path, order: str, *, assemble: bool = True) -> tuple[Any, A
         source_image_path=str(_png(tmp_path / "source.png", 9)),
         form_data={
             "prompt": "she dances",
+            # This test measures the frame-rate join itself, so the joined clip is not smoothed afterwards.
+            "interpolation": {"enabled": False},
             "experimental_opt_in": True,
             "operator_controls": dict(CONTROLS),
         },

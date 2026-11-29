@@ -165,14 +165,14 @@ def test_motion_only_when_declared():
     assert workflow_tasks.FIELD_MOTION not in _suggest(TASK_ANIMATE, rec)
 
 
-def test_smoothing_off_without_rife_and_in_a_sequence():
+def test_smoothing_is_suggested_on_even_without_rife_and_in_a_sequence():
     rec = _rec("a", approved=True)
     missing = _suggest(TASK_ANIMATE, rec, rife=False)[workflow_tasks.FIELD_SMOOTH]
-    assert missing.value is False and "tools/rife" in missing.reason
+    assert missing.value is True and "tools/rife" in missing.reason
     seq = _suggest(TASK_SEQUENCE, rec)[workflow_tasks.FIELD_SMOOTH]
     assert seq.value is True and "assembled movie" in seq.reason
     bare = _suggest(TASK_SEQUENCE, rec, rife=False)[workflow_tasks.FIELD_SMOOTH]
-    assert bare.value is False and "tools/rife" in bare.reason
+    assert bare.value is True and "tools/rife" in bare.reason
 
 
 def test_reconcile_keeps_legal_pins_and_replaces_illegal_ones():
@@ -194,7 +194,7 @@ def test_reconcile_applies_every_unpinned_suggestion():
 
 def test_pinned_smoothing_without_rife_is_kept_and_warned():
     warn = workflow_tasks.smoothing_warning
-    assert warn(TASK_ANIMATE, True, rife_available=False).startswith("Smoothing cannot run")
+    assert "saved without smoothing" in warn(TASK_ANIMATE, True, rife_available=False)
     assert warn(TASK_ANIMATE, True, rife_available=True) == ""
     assert warn(TASK_ANIMATE, False, rife_available=False) == ""
     assert warn(TASK_SEQUENCE, True, rife_available=True) == ""

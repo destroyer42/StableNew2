@@ -130,6 +130,7 @@ function makeSheet(item) {
   const prompt = wordsInput("Prompt", "Empty: the picture's own prompt", 2000, true);
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
+  smooth.input.checked = true; // on unless turned off; only the "off" is sent
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
   const choices = (key) => {
     if (key === "workflow_id") return listed().map((engine) => [engine.id, engine.label]);
@@ -198,7 +199,7 @@ function makeSheet(item) {
     put(settings, "motion", cleanLine(motion.value));
     put(settings, "prompt", cleanLine(prompt.value));
     put(settings, "seed", seed.read());
-    put(settings, "smooth", smooth.input.checked);
+    if (!smooth.input.checked) settings.smooth = false;
     return settings;
   };
   const read = () => ready(values(), tries, attest);
@@ -220,7 +221,7 @@ function makeSheet(item) {
     if (offers(preset, wanted.preset)) preset.value = wanted.preset;
     if (typeof wanted.motion === "string") motion.value = wanted.motion;
     if (typeof wanted.prompt === "string") prompt.value = wanted.prompt;
-    if (typeof wanted.smooth === "boolean") smooth.input.checked = wanted.smooth;
+    smooth.input.checked = wanted.smooth !== false;
     seed.set(wanted.seed);
     refresh();
   };

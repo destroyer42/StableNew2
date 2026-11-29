@@ -28,7 +28,6 @@ from src.pipeline.video import (
 )
 from src.video.rife_runtime import (
     default_rife_multiplier,
-    find_rife_executable,
     get_rife_multiplier_validation_error,
 )
 from src.video.svd_config import SVDConfig
@@ -75,8 +74,8 @@ class VideoInterpolationResult:
 def normalize_interpolation_request(value: Any) -> VideoInterpolationRequest | None:
     """Validate a stage-config ``interpolation`` block; ``None`` when absent or not enabled.
 
-    Raises ``ValueError`` (a readable message, before any dispatch) for an unsupported factor or when no RIFE
-    runtime resolves, so a clip is never generated only to fail at the smoothing step.
+    Raises ``ValueError`` (a readable message, before any dispatch) for an unsupported factor.  Whether a RIFE
+    runtime resolves is not checked here (owner: warn and run): without one the clip is kept unsmoothed.
     """
 
     if not isinstance(value, Mapping) or not bool(value.get("enabled")):
@@ -95,12 +94,6 @@ def normalize_interpolation_request(value: Any) -> VideoInterpolationRequest | N
             raise ValueError(error)
     executable_path = str(value.get("executable_path") or "").strip() or None
     model_dir = str(value.get("model_dir") or "").strip() or None
-    if find_rife_executable(executable_path) is None:
-        raise ValueError(
-            "RIFE interpolation is enabled but no rife-ncnn-vulkan executable was found. "
-            "Set the RIFE executable in Engine Settings or the SVD tab, set STABLENEW_RIFE_EXE, "
-            "or unpack a release into tools/rife. Nothing was generated."
-        )
     return VideoInterpolationRequest(
         multiplier=multiplier, executable_path=executable_path, model_dir=model_dir
     )

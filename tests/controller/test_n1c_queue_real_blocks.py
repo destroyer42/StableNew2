@@ -231,7 +231,7 @@ def test_dispatch_keeps_its_ffmpeg_check_for_work_admitted_earlier(
 # 5. RIFE smoothing requested on a workflow that declares no frame rate.
 
 
-def test_rife_without_a_frame_rate_is_refused_at_queue(tmp_path: Path) -> None:
+def test_rife_without_a_frame_rate_is_dropped_with_a_warning_at_queue(tmp_path: Path) -> None:
     from tests.video.test_n1_experimental_warning import _build
 
     rife = tmp_path / "rife-ncnn-vulkan.exe"
@@ -241,12 +241,11 @@ def test_rife_without_a_frame_rate_is_refused_at_queue(tmp_path: Path) -> None:
     record, _controller = _build(
         tmp_path, "1.0.0", experimental_opt_in=True, interpolation=smoothing
     )
-    assert record.config["video_workflow"]["interpolation"]["enabled"] is True
-    _refused(
-        record,
-        r"declares no frame rate, so RIFE smoothing cannot choose an output rate\. Nothing was queued\. Turn off "
-        r"RIFE smoothing for this job, or choose a workflow that declares a frame rate",
-    )
+    # SMOOTH-DEFAULT, warn and run: the job is queued without smoothing and says why.
+    assert "interpolation" not in record.config["video_workflow"]
+    accepted = record.extra_metadata["accepted_warnings"]
+    assert any("declares no frame rate" in item["why"] for item in accepted)
+    _admitted(record)
     # The same workflow at a version that declares its rate is admitted with smoothing on.
     declared, _controller = _build(
         tmp_path, "1.1.0", experimental_opt_in=True, interpolation=smoothing
