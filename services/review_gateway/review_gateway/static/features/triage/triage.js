@@ -39,7 +39,7 @@ function statusText(item) {
   if (isStageGroup(item)) {
     // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
     const decided = groupDecided(item);
-    if (!decided) return "Stage versions: which to keep?"; // short: the line must stay one line on a small phone
+    if (!decided) return "Which to keep?"; // short: the status line stays one thin line on a small phone
     return `${decided}${progress(item)}`;
   }
   if (!item.decision) {

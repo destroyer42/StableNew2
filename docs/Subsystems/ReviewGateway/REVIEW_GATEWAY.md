@@ -1232,7 +1232,9 @@ PC, or "Final only") gives plain items, as before.
 **The view.** A group opens straight in the compare view (side by side, flip or slider, as a rework does), the final on
 the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
 `+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
-keeps the room a rework compare has. The choices sit in the one action row: **Neither**, **Keep this** (the left
+keeps its room. Owner, 2026-11-29: the pictures get at least 75% of the height under the header (checked at 375 × 812
+and 412 × 915), so the status line is thin and the per-item actions (Fix face, Tweak prompt, …) open in a sheet from
+**⋯** on it, in both compare views. The choices sit in the one action row at the bottom: **Neither**, **Keep this** (the left
 version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
 is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
 tap flips.

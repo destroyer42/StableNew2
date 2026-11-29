@@ -330,8 +330,8 @@ the options for keeping one, both, or neither. Even for normal batch generation.
   final in Rework.
 - **Undo** takes back the whole group decision (one `decideUndoably` call over every member).
 - *As built (LANES-I):* the member strip shares the view toggles' line and the five choices share the one action row
-  (Neither, Keep this, Keep both, Keep final, ★), so the picture keeps the room a rework compare has (owner,
-  2026-11-28). In the slider view a drag that starts on the divider slides; any other swipe decides. A rework or desk
+  (Neither, Keep this, Keep both, Keep final, ★) at the bottom; the per-item actions open in a sheet from ⋯, so the
+  pictures get at least 75% of the height under the header (owner, 2026-11-28 and 2026-11-29). In the slider view a drag that starts on the divider slides; any other swipe decides. A rework or desk
   reprocess pair gains Neither; its records carry no `pair`. The home counts (`/api/sections?groups=1`) count a group
   once. Details in `REVIEW_GATEWAY.md` section 20.
 - **Batches:** a batch of 40 two-stage jobs is 40 group items, not 80 pictures. Swiping right through them keeps each

@@ -1,7 +1,7 @@
 // Two pictures side by side, flipped or under a slider: a rework or reprocess result against its original, and (in
 // stage.js) a job's stage versions of one picture.
 
-import { el, show, toast } from "../../core/dom.js";
+import { el, sheet, show, toast } from "../../core/dom.js";
 import { PREFETCH, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
@@ -152,10 +152,21 @@ export function comparePictures({ sides, chips, doubleTaps, openViewer, rerender
 
 const preview = (item) => (item.variants.includes("preview") ? "preview" : "original");
 
-// The screen around the pictures: the status line, the view toggles (and what shares their line), the stage, what
-// goes under it and the action row between ‹ and ›.
+// The screen around the pictures: a thin status line, the view toggles (and what shares their line), the stage, what
+// goes under it and the action row between ‹ and › at the bottom. Owner, 2026-11-29: the pictures get at least 75% of
+// the height under the header, so the per-item actions (Fix face, Tweak prompt, …) open in a sheet from ⋯.
 export function showCompare({ item, step, showStatus, stage, toggles, strip = [], below = [], choices, info, actionsClass }) {
   const { list, index, runId } = currentTriage();
+  const tools = () => slots.render("item.tools", { item }).filter(Boolean);
+  const more = tools().length
+    ? el("button", {
+        type: "button",
+        class: "compare-tools",
+        text: "⋯",
+        "aria-label": "Actions for this picture",
+        onclick: () => sheet(el("h2", { text: "Actions" }), ...tools()),
+      })
+    : null;
   const button = (text, label, onclick) => el("button", { type: "button", text, "aria-label": label, onclick });
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
@@ -165,14 +176,14 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
     runName(runId),
     true,
     el("div", { class: "triage" }, [
-      el("div", { class: "status" }, [
+      el("div", { class: "status compare-status" }, [
         el("span", { id: "state", role: "status" }),
+        more,
         el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
       el("div", { class: "modes", role: "group", "aria-label": "Compare view" }, [...toggles, ...strip]),
       stage,
       ...below,
-      ...slots.render("item.tools", { item }),
       el("div", { class: `actions ${actionsClass}` }, [previous, ...choices, next]),
     ]),
   );

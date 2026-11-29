@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, pair, release_held, swipe, wait_for
@@ -101,7 +102,7 @@ def test_swipe_right_keeps_the_final_and_sets_the_earlier_version_aside(phone, g
     txt2img, final = publish_group(gateway, "ga")
     start(phone, gateway)
     review_all(phone, 1)  # the home counts the group once
-    expect(phone.locator("#state")).to_have_text("Stage versions: which to keep?")
+    expect(phone.locator("#state")).to_have_text("Which to keep?")
     expect(phone.locator(".compare figcaption")).to_have_text(["txt2img", "+ADetailer (final)"])
     expect(phone.locator(".modes .member")).to_have_count(0)  # two members: no strip
     swipe(phone, 220, 0)  # right: Keep final (the stream's only entry, so the page goes home)
@@ -220,7 +221,7 @@ def test_one_undo_restores_the_whole_group(phone, gateway) -> None:
     swipe(phone, 220, 0)
     phone.locator("#undo").click()
     expect(phone.locator("#toast")).to_have_text("Undone")
-    expect(phone.locator("#state")).to_have_text("Stage versions: which to keep?")
+    expect(phone.locator("#state")).to_have_text("Which to keep?")
     expect(phone.locator(".chiprow")).to_be_hidden()
     release_held(phone)
     phone.wait_for_timeout(500)
@@ -280,60 +281,54 @@ def box_of(phone, selector: str) -> dict[str, float]:
     return found
 
 
-def test_a_group_keeps_the_picture_as_large_as_todays_compare_on_a_small_phone(
-    phone, gateway
-) -> None:
-    """Owner, 2026-11-28: no control takes room from the picture. At 375 x 812 a group's pictures have the room a
-    rework compare has today, a member strip adds no line, the choices are one row as tall as Delete, Favorite and
-    Keep, and the chip row and Undo cover none of them."""
+@pytest.mark.parametrize("size", [(375, 812), (412, 915)])
+def test_a_group_gives_its_pictures_three_quarters_of_a_phone_screen(phone, gateway, size) -> None:
+    """Owner, 2026-11-28 and 2026-11-29: the pictures get at least 75% of the height under the header; the choices are
+    one compact row at the bottom, as tall as Delete, Favorite and Keep; a member strip adds no line; the per-item
+    actions open in a sheet; and the chip row and Undo cover none of the choices."""
 
-    original = gateway.publish("orig")
-    gateway.publish("result", parent=original, colour=2)
+    plain = gateway.publish("plain", colour=5)
     publish_group(gateway, "gh", TWO, colour=3)
     publish_group(gateway, "gi", THREE, colour=4)
-    plain = gateway.publish("plain", colour=5)
-    start(phone, gateway)
-    phone.set_viewport_size({"width": 375, "height": 812})
+    start(phone, gateway)  # with the queue grant, so the per-item actions exist
+    width, height = size
+    phone.set_viewport_size({"width": width, "height": height})
 
     def measure(library_id: str, choice: str) -> dict[str, float]:
         phone.goto(f"/#/triage/{RUN}/{library_id}")
         expect(phone.get_by_role("button", name=choice, exact=True)).to_be_enabled()
         phone.wait_for_timeout(300)
-        found = {
-            "status": box_of(phone, ".status")["height"],
-            "stage": box_of(phone, ".stage")["height"],
-            "image": min(
-                image.bounding_box()["height"] for image in phone.locator(".stage img").all()
-            ),
-            "row": box_of(phone, ".actions")["height"],
-        }
         middles = [
             b["y"] + b["height"] / 2
             for b in (one.bounding_box() for one in phone.locator(".actions button").all())
         ]
         assert max(middles) - min(middles) <= 1, f"one row of choices: {middles}"
-        if phone.locator(".modes").count():
-            found["modes"] = box_of(phone, ".modes")["height"]
-        return found
+        return {
+            "stage": box_of(phone, ".stage")["height"],
+            "row": box_of(phone, ".actions")["height"],
+            "modes": box_of(phone, ".modes")["height"] if phone.locator(".modes").count() else 0,
+        }
 
-    today = measure("lib-result__", "Keep both")  # the rework compare this view is
     single = measure(plain["library_id"], "Keep")
     two = measure("lib-ghs2____", "Keep final")
-    three = measure("lib-gis3____", "Keep final")
-    for shown in (two, three):
-        assert shown["stage"] >= today["stage"] - 1 and shown["image"] >= today["image"] - 1, (
-            today,
-            shown,
-        )
-        assert shown["modes"] <= today["modes"] + 1, "the strip shares the view toggles' line"
-        assert shown["row"] <= single["row"] + 1, (
-            "the choices take no more room than Delete, Favorite and Keep"
-        )
-    assert three == two
+    bar = box_of(phone, "#bar")
+    room = height - (bar["y"] + bar["height"])
+    assert two["stage"] >= 0.75 * room, f"{two['stage']} of {room} px under the header"
+    assert two["row"] <= single["row"] + 1, (
+        "the choices take no more room than Delete, Favorite and Keep"
+    )
+    actions = box_of(phone, ".actions")
+    assert actions["y"] + actions["height"] >= height - 1, "the choices sit at the bottom"
+    expect(phone.locator(".triage .fixes")).to_have_count(0)
+    phone.get_by_role("button", name="Actions for this picture").click()
+    expect(phone.locator(".sheet .fixes")).to_be_visible()  # Fix face and the rest, in a sheet
+    phone.keyboard.press("Escape")
+    phone.goto(f"/#/run/{RUN}")
 
-    phone.get_by_role(
-        "button", name="Neither", exact=True
-    ).click()  # the three-stage group; the plain item is next
+    three = measure("lib-gis3____", "Keep final")
+    assert three == two, "the member strip shares the view toggles' line"
+
+    phone.get_by_role("button", name="Neither", exact=True).click()  # the plain item is next
     phone.goto(
         f"/#/triage/{RUN}/lib-ghs2____"
     )  # back to a group: the chip row floats over its pictures
@@ -343,7 +338,7 @@ def test_a_group_keeps_the_picture_as_large_as_todays_compare_on_a_small_phone(
     chips = box_of(phone, ".stage .chiprow")
     choices = box_of(phone, ".actions")
     assert chips["y"] + chips["height"] <= choices["y"] + 1, "clear of the choices"
-    assert chips["height"] <= 48, "one short line"
+    assert chips["height"] <= 48, "one thin line"
     undo = box_of(phone, "#undo")
     keep = box_of(phone, ".actions .keep")
     assert undo["y"] >= keep["y"] + keep["height"], "Undo stays in its strip below the choices"
