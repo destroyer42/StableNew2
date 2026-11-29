@@ -203,7 +203,7 @@ broader build. Pose and depth wait for a canny result the owner rates as worth h
 - 768x1344 x 121 frames: one cold job and two warm ones. Then one 896x1152 job if the first three pass.
 - Record wall time, peak VRAM, host commit and whether the last frame matches the end image (the owner rates).
 - **Stop rules:**
-  - Stop at any out-of-memory error, or host commit at or above 0.95.
+  - Stop a job only on a real failure: an out-of-memory error, a crash or an `nvlddmkm` event. VRAM and host commit are recorded, never stop rules (owner, 2026-11-28).
   - Stop if a job exceeds the 2400 s history timeout.
   - Stop if both of the first two clips miss the end image visibly; record it and propose the two-stage version.
   - Never retry a failed job with changed settings in the same run.
@@ -214,7 +214,7 @@ broader build. Pose and depth wait for a canny result the owner rates as worth h
 run once from a scratch harness, not through a catalog id. Start image plus a 121-frame SFW stock driving clip
 (walking), canny union at strength 1, 768x1344.
 
-- Stop if out of memory, host commit at or above 0.95, or more than 2400 s.
+- Stop on out of memory, a crash, or a hang past 2400 s. VRAM and host commit are recorded, never stop rules (owner, 2026-11-28).
 - Stop if the output ignores the driver's motion. The owner looks at it next to Fun Control 5B Canny on the same image
   and driver.
 - Only if the owner rates it worth building does the CPU package start.
@@ -305,7 +305,7 @@ dependency.
 - **Jobs:** the app's own Start and end image task with this engine, with the per-job licence confirmation, 768x1344 (portrait
   pairs), 121 frames. One cold job and the rest warm. One 896x1152 job only if the first pass.
 - **Record:** wall time, peak whole-card VRAM, host commit, and whether the last frame matches the end image (the owner rates).
-- **Stop rules:** stop at VRAM at or above 11,500 MiB, at any out-of-memory error, or at any `nvlddmkm` event. **No retry:** a
+- **Stop rules:** stop only at an out-of-memory error, a crash or an `nvlddmkm` event; VRAM and host commit are recorded, never stop rules (owner, 2026-11-28). **No retry:** a
   failed job is never rerun with changed settings in the same run. Also stop at the 2400 s history timeout, and stop if the
   first two clips both miss the end image visibly (record it and propose the two-stage version of section 3.3).
 - **Decides:** whether the single-stage graph fits 12 GB at these sizes (then the readiness floor becomes a measured, new
