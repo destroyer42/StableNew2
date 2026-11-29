@@ -18,6 +18,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_END_FRAME_CROPPED,
     CODE_VIDEO_EXPERIMENTAL,
     CODE_VIDEO_LICENCE_RESTRICTION,
+    CODE_VIDEO_SMOOTHING_UNAVAILABLE,
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
 )
@@ -126,6 +127,20 @@ def _crop_warning(policy: Any, subject: str, width: int, height: int) -> PolicyW
     )
 
 
+def smoothing_unavailable_warning(subject: str, *, rife_found: bool) -> PolicyWarning:
+    """Smoothing is on and cannot run; the job runs anyway and the clip is not smoothed (warn, don't block)."""
+
+    return PolicyWarning(
+        code=CODE_VIDEO_SMOOTHING_UNAVAILABLE,
+        subject=subject,
+        title="This clip will not be smoothed.",
+        why="This workflow declares no frame rate."
+        if rife_found
+        else "RIFE was not found on this PC.",
+        fix="" if rife_found else "Put a RIFE release in tools/rife or set STABLENEW_RIFE_EXE.",
+    )
+
+
 def source_crop_warning(spec: Any, width: int, height: int) -> PolicyWarning | None:
     policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
     return _crop_warning(policy, workflow_subject(spec), width, height)
@@ -197,6 +212,7 @@ __all__ = [
     "DEFAULT_WHY",
     "accepted_workflow_warnings",
     "end_frame_crop_warning",
+    "smoothing_unavailable_warning",
     "end_frame_crop_warning_for_paths",
     "image_size",
     "experimental_workflow_warning",

@@ -227,15 +227,13 @@ REASON_LENGTH = "The engine's default length."
 REASON_MOTION = "A safe starting point."
 REASON_SMOOTH_ON = "Smoother playback; RIFE was found."
 REASON_SMOOTH_NO_RUNTIME = (
-    "Off: RIFE was not found. Put a RIFE release in tools/rife to enable smoothing."
+    "On, but RIFE was not found: the clip is saved unsmoothed. Put a RIFE release in tools/rife."
 )
 REASON_SMOOTH_SEQUENCE = "The assembled movie is smoothed; RIFE was found."
 REASON_SEED = "Random; the seed is recorded with the job."
 REASON_NEGATIVE = "Left empty; the engine's own default applies."
 
-WARNING_SMOOTH_NO_RUNTIME = (
-    "Smoothing cannot run: RIFE was not found. Turn it off, or put a RIFE release in tools/rife."
-)
+WARNING_SMOOTH_NO_RUNTIME = "RIFE was not found, so the clip will be saved without smoothing. Put a RIFE release in tools/rife."
 
 
 @dataclass(frozen=True)
@@ -286,12 +284,13 @@ def suggest_settings(
         add(FIELD_LENGTH, length, REASON_LENGTH)
     if visible.get("motion_profile", True):
         add(FIELD_MOTION, DEFAULT_MOTION_PROFILE, REASON_MOTION)
-    if rife_available and task_id == TASK_SEQUENCE:
+    # SMOOTH-DEFAULT: always on; a PC without RIFE warns and runs without it.
+    if not rife_available:
+        add(FIELD_SMOOTH, True, REASON_SMOOTH_NO_RUNTIME)
+    elif task_id == TASK_SEQUENCE:
         add(FIELD_SMOOTH, True, REASON_SMOOTH_SEQUENCE)
-    elif rife_available:
-        add(FIELD_SMOOTH, True, REASON_SMOOTH_ON)
     else:
-        add(FIELD_SMOOTH, False, REASON_SMOOTH_NO_RUNTIME)
+        add(FIELD_SMOOTH, True, REASON_SMOOTH_ON)
     if visible.get("seed", True):
         add(FIELD_SEED, "", REASON_SEED)
     add(FIELD_NEGATIVE, "", REASON_NEGATIVE)
@@ -333,7 +332,7 @@ def reconcile(
 
 
 def smoothing_warning(task_id: str, smooth_on: bool, *, rife_available: bool) -> str:
-    """Why a smoothing choice the operator made cannot run, or an empty string.  Never changes it."""
+    """Why a smoothing choice will not smooth the clip, or an empty string.  Never changes it."""
 
     if not smooth_on:
         return ""

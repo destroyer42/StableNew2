@@ -228,6 +228,8 @@ def build_two_shot_njr(
     reaches the sequence builder carries none (the Storyboard editor's refusal still holds)."""
 
     form = dict(form_data)
+    # SMOOTH-DEFAULT: the joined clip is smoothed unless the form says otherwise ({"enabled": False}).
+    form.setdefault("interpolation", {"enabled": True})
     controls = form.pop("operator_controls", None)
     for key in (
         "pose_video_path",

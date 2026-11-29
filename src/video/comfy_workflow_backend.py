@@ -76,6 +76,7 @@ from src.video.seedvr2_upscale import (
     upscale_size_issue,
     upscale_size_warning_text,
 )
+from src.video.svd_errors import SVDExportError, SVDPostprocessError
 from src.video.video_artifact_helpers import build_video_artifact_bundle
 from src.video.video_backend_types import (
     CONTROL_CAMERA_INTENT,
@@ -712,8 +713,8 @@ class ComfyWorkflowVideoBackend:
         # An illegal frozen length fails before any runtime is started or dispatched.
         if frame_count_policy(spec) is not None:
             parse_frame_count(spec, stage_config.get("frame_count"))
-        # Requested RIFE smoothing is validated before anything starts: an unsupported factor, a missing
-        # runtime or an unknown frame rate fails here, not after the clip has been generated.
+        # Requested RIFE smoothing is validated before anything starts: an unsupported factor or an unknown frame
+        # rate fails here, not after the clip has been generated.  A missing runtime does not (warn and run).
         if normalize_interpolation_request(stage_config.get("interpolation")) is not None:
             interpolation_source_fps(spec, stage_config)
         # VID-FINISH: a bad loop/trim request, or an upscale that cannot run, also fails before anything starts.
@@ -872,26 +873,45 @@ class ComfyWorkflowVideoBackend:
                     )
                     resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
             if smoothing is not None and resolved_outputs.get("video_path"):
-                if frames_out_record is not None:
-                    smoothed = interpolate_frame_files(
-                        frame_paths=frames,
-                        output_dir=request.output_dir,
-                        stem=smooth_stem,
-                        source_fps=interpolation_source_fps(spec, stage_config),
-                        request=smoothing,
-                        cancel_token=request.cancel_token,
+                try:
+                    if frames_out_record is not None:
+                        smoothed = interpolate_frame_files(
+                            frame_paths=frames,
+                            output_dir=request.output_dir,
+                            stem=smooth_stem,
+                            source_fps=interpolation_source_fps(spec, stage_config),
+                            request=smoothing,
+                            cancel_token=request.cancel_token,
+                        )
+                    else:
+                        smoothed = interpolate_video_file(
+                            video_path=str(resolved_outputs["video_path"]),
+                            output_dir=request.output_dir,
+                            source_fps=interpolation_source_fps(spec, stage_config),
+                            request=smoothing,
+                            cancel_token=request.cancel_token,
+                        )
+                except (SVDPostprocessError, SVDExportError, OSError) as exc:
+                    # Warn and run: the generated clip is kept, unsmoothed, and the record says why.
+                    reason = f"{type(exc).__name__}: {exc}"[:500]
+                    logger.warning("The clip was not smoothed: %s", reason)
+                    self._emit_memory_warning(
+                        pipeline, request, (f"The clip was not smoothed. {reason}",)
                     )
+                    records["interpolation_error"] = reason
+                    if finishing is not None and finishing.upscale:
+                        upscaled = export_image_sequence_video(
+                            image_paths=[Path(path) for path in frames],
+                            output_path=output_dir / f"{smooth_stem}.mp4",
+                            fps=fps,
+                            cancel_token=request.cancel_token,
+                            require_all_frames=True,
+                        )
+                        resolved_outputs = _supersede_clip(resolved_outputs, str(upscaled))
                 else:
-                    smoothed = interpolate_video_file(
-                        video_path=str(resolved_outputs["video_path"]),
-                        output_dir=request.output_dir,
-                        source_fps=interpolation_source_fps(spec, stage_config),
-                        request=smoothing,
-                        cancel_token=request.cancel_token,
-                    )
-                resolved_outputs = _supersede_clip(resolved_outputs, smoothed.video_path)
-                records["interpolation"] = smoothed.to_dict()
-                fps = int(smoothed.output_fps)
+                    resolved_outputs = _supersede_clip(resolved_outputs, smoothed.video_path)
+                    records["interpolation"] = smoothed.to_dict()
+                    fps = int(smoothed.output_fps)
         finally:
             if work_dir is not None:
                 # SeedVR2 must not stay loaded, or the next job's VRAM check reads it as another program's memory.

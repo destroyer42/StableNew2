@@ -1160,7 +1160,7 @@ again later; the phone then keeps today's screens.
 | `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
 | `continue_clip` | `duration_seconds` | V1-6's continuation at the engine's nearest legal length. Still never left waiting. |
 
-A length outside the engine is clamped and marked. Smoothing is off unless asked, as the phone's Make Video always was
+A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as the phone's Make Video now is
 (the desktop suggests it when RIFE is found). A re-run of a driving-video clip is offered only where the desktop would
 reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
 
@@ -1653,3 +1653,18 @@ answer took. No id, name, path or prompt.
 
 **Order of deployment.** Either side may go first. A new gateway answers an older PC and an older phone at once, as
 before; a new PC polls an older gateway; a new phone paces itself against an older gateway.
+
+## 28. Smoothing on by default (SMOOTH-DEFAULT)
+
+Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and derived clip.
+
+- **Make a clip.** *Smooth playback* is ticked when the sheet opens. Only an unticked box is sent
+  (`smooth: false`); a missing `smooth` means on, for the sheet, a clip set, a recipe without the key and an older
+  phone page. The PC records the resolved value in the job.
+- **Continue clip and the gateway's Make Video** (`gateway_make_video`, Storyboard takes) always smooth.
+- **Again with changes** keeps what the finished clip recorded; this change does not turn smoothing on for it.
+- **Without RIFE** on the PC the job is queued with the warning *This clip will not be smoothed* and runs.
+  The video side is in `VIDEO_PIPELINE.md` (Smoothing on by default).
+
+**Order of deployment.** Either side may go first. An older phone page omits `smooth` when unticked, so against a
+newer PC it gets smoothing until the gateway is updated.

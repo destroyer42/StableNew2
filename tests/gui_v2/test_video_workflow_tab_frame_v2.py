@@ -461,6 +461,8 @@ def test_video_workflow_tab_smooth_with_rife_round_trips_and_reaches_the_submiss
     tab = VideoWorkflowTabFrameV2(tk_root, app_controller=controller, app_state=SimpleNamespace())
     tab.set_source_image_path("C:/tmp/source.png", status_message="loaded")
 
+    assert tab.get_video_workflow_state()["interpolation"] == {"enabled": True}  # the default
+    tab.smooth_var.set(False)
     assert "interpolation" not in tab.get_video_workflow_state()
 
     tab.smooth_var.set(True)

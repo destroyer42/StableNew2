@@ -165,7 +165,7 @@ def _animate_form(
             pinned.add(FIELD_LENGTH)
     filled, _clamped = reconcile({FIELD_LENGTH: frames}, pinned, suggestions, record)
     phrase = str(values["motion"] if "motion" in values else filled.get(FIELD_MOTION_PHRASE, ""))
-    smooth = bool(values.get("smooth", False))
+    smooth = bool(values.get("smooth", True))  # SMOOTH-DEFAULT: only an explicit off turns it off
     basis = {field: item.reason for field, item in suggestions.items()}
     automatic = choose_workflow(TASK_ANIMATE, records)
     if automatic is not None and automatic.workflow_id == engine.workflow_id:
@@ -173,9 +173,6 @@ def _animate_form(
     basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
     if FIELD_ENGINE in pinned or FIELD_ENGINE not in basis:
         basis[FIELD_ENGINE] = "Your choice."
-    smoothing = suggestions.get(FIELD_SMOOTH)
-    if smoothing is not None and "smooth" not in values and smoothing.value != smooth:
-        basis[FIELD_SMOOTH] = "Off: the phone does not smooth unless asked."
     preset = preset_by_id(preset_id)
     modified = preset is not None and preset_is_modified(
         preset,
@@ -280,7 +277,7 @@ def _make_video(
             engine.spec.workflow_version,
             str(frames),
             form["prompt"],
-            str(bool(values.get("smooth"))),
+            str(bool(values.get("smooth", True))),
             str(values.get("preset") or NO_PRESET_ID),
             "" if explicit is None else str(explicit),
             version,
@@ -337,7 +334,7 @@ def _make_shown(
         elif key == "seed":
             shown[key], was[key] = str(value), ("new", "")
         elif key == "smooth":
-            shown[key], was[key] = "on" if value else "off", ("off", "")
+            shown[key], was[key] = "on" if value else "off", ("on", "")
         elif key in ("motion", "prompt"):
             shown[key] = short(value)
             was[key] = ("", "clamped" if key in clamped else "")

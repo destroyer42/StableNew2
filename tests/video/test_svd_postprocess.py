@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -51,7 +52,9 @@ def test_validate_svd_postprocess_accepts_disabled_defaults() -> None:
     assert reason is None
 
 
-def test_validate_svd_postprocess_requires_rife_executable(tmp_path: Path, monkeypatch) -> None:
+def test_validate_svd_postprocess_never_refuses_for_a_missing_rife_runtime(
+    tmp_path: Path, monkeypatch
+) -> None:
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
     monkeypatch.setenv("PATH", "")
     config = SVDConfig.from_dict(
@@ -65,11 +68,8 @@ def test_validate_svd_postprocess_requires_rife_executable(tmp_path: Path, monke
         }
     )
 
-    valid, reason = validate_svd_postprocess_config(config)
-
-    assert valid is False
-    assert reason is not None
-    assert "RIFE" in reason
+    # SMOOTH-DEFAULT, warn and run: the stage says RIFE is missing when it runs.
+    assert validate_svd_postprocess_config(config) == (True, None)
 
 
 def test_validate_svd_postprocess_rejects_unsupported_rife_multiplier_before_runtime_lookup() -> (
@@ -788,3 +788,123 @@ def test_rife_command_runs_under_the_rife_timeout(tmp_path: Path, monkeypatch) -
     assert done.returncode == 0 and done.stdout == "ok"
     assert seen["timeout_seconds"] == svd_postprocess.RIFE_TIMEOUT_SECONDS
     assert seen["cwd"] == tmp_path
+
+
+def _rife_like_a_real_one(*, cmd, executable):
+    """rife-ncnn-vulkan is not long-path aware: it cannot open a 260-character path, writes empty frames and
+    still exits 0 (reproduced on the 2026-11-29 failures with the installed executable)."""
+
+    input_dir = Path(cmd[cmd.index("-i") + 1])
+    output_dir = Path(cmd[cmd.index("-o") + 1])
+    inputs = sorted(input_dir.iterdir())
+    readable = all(len(str(path)) < 260 for path in inputs)
+    for index in range(int(cmd[cmd.index("-n") + 1])):
+        output = output_dir / f"{index + 1:08d}.png"
+        if readable:
+            Image.new("RGB", (8, 8)).save(output)
+        else:
+            output.write_bytes(b"")
+    return subprocess.CompletedProcess(cmd, 0, "", "")
+
+
+def test_run_rife_stage_works_beside_a_clip_whose_folder_path_is_near_the_windows_limit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    executable = tmp_path / "rife-ncnn-vulkan.exe"
+    executable.write_bytes(b"exe")
+    runner = SVDPostprocessRunner()
+    monkeypatch.setattr(runner, "_run_rife_command", _rife_like_a_real_one)
+    # The live failure: the first input frame's path was 260 characters.
+    leaf = "x" * (233 - len(str(tmp_path / "_")) + 1)
+    work_dir = tmp_path / leaf
+    config = SVDConfig.from_dict(
+        {
+            "postprocess": {
+                "interpolation": {
+                    "enabled": True,
+                    "multiplier": 2,
+                    "executable_path": str(executable),
+                }
+            }
+        }
+    )
+
+    frames = runner._run_rife_stage(
+        frames=[Image.new("RGB", (8, 8)), Image.new("RGB", (8, 8))],
+        postprocess=config.postprocess,
+        work_dir=work_dir,
+    )
+
+    assert len(frames) == 4
+
+
+def _smoothing_config(executable: Path) -> SVDConfig:
+    return SVDConfig.from_dict(
+        {
+            "inference": {"fps": 7},
+            "postprocess": {
+                "interpolation": {
+                    "enabled": True,
+                    "multiplier": 2,
+                    "executable_path": str(executable),
+                }
+            },
+        }
+    )
+
+
+def _empty_frames(*, cmd, executable):
+    output_dir = Path(cmd[cmd.index("-o") + 1])
+    for index in range(int(cmd[cmd.index("-n") + 1])):
+        (output_dir / f"{index + 1:08d}.png").write_bytes(b"")
+    return subprocess.CompletedProcess(cmd, 0, "", "")
+
+
+@pytest.mark.parametrize(
+    ("fallback", "count", "applied", "fps"),
+    [("unsmoothed", 2, False, 7), ("hold", 4, True, 14)],
+)
+def test_a_failed_smoothing_pass_keeps_the_frames_and_records_a_warning(
+    tmp_path: Path, monkeypatch, fallback: str, count: int, applied: bool, fps: int
+) -> None:
+    executable = tmp_path / "rife-ncnn-vulkan.exe"
+    executable.write_bytes(b"exe")
+    runner = SVDPostprocessRunner()
+    monkeypatch.setattr(runner, "_run_rife_command", _empty_frames)
+    frames = [Image.new("RGB", (8, 8), "red"), Image.new("RGB", (8, 8), "blue")]
+
+    smoothed, metadata = runner.process_frames(
+        frames=frames,
+        config=_smoothing_config(executable),
+        work_dir=tmp_path / "work",
+        interpolation_fallback=fallback,
+    )
+
+    assert metadata is not None
+    assert len(smoothed) == count
+    assert smoothed[0].getpixel((0, 0)) == (255, 0, 0)
+    assert smoothed[-1].getpixel((0, 0)) == (0, 0, 255)
+    assert ("interpolation" in metadata["applied"]) is applied
+    assert "unreadable frame" in metadata["warnings"][0]["message"]
+    assert (
+        get_effective_svd_export_fps(
+            base_fps=7, postprocess_metadata=metadata, interpolation_multiplier=2
+        )
+        == fps
+    )
+
+
+def test_an_unreadable_rife_frame_is_a_postprocess_error_by_default(
+    tmp_path: Path, monkeypatch
+) -> None:
+    executable = tmp_path / "rife-ncnn-vulkan.exe"
+    executable.write_bytes(b"exe")
+    runner = SVDPostprocessRunner()
+    monkeypatch.setattr(runner, "_run_rife_command", _empty_frames)
+
+    with pytest.raises(SVDPostprocessError, match="unreadable frame"):
+        runner.process_frames(
+            frames=[Image.new("RGB", (8, 8))],
+            config=_smoothing_config(executable),
+            work_dir=tmp_path / "work",
+        )

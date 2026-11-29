@@ -48,8 +48,8 @@ class SVDController:
         return SVDConfig.from_dict(form_data)
 
     def build_default_config(self) -> SVDConfig:
-        # Smoothing is on by default when a RIFE runtime resolves, and off (unchanged) when it does not:
-        # a fresh clip should play at 24 fps or more without the operator hunting for a checkbox.
+        # Smoothing is on by default (SMOOTH-DEFAULT): a fresh clip should play at 24 fps or more without the
+        # operator hunting for a checkbox. Without a RIFE runtime the job warns and runs unsmoothed.
         rife_executable = find_rife_executable()
         default_fps = 7
         base_config = SVDConfig.from_dict(
@@ -79,7 +79,7 @@ class SVDController:
                         "temporal_smoothing": True,
                     },
                     "interpolation": {
-                        "enabled": rife_executable is not None,
+                        "enabled": True,
                         "multiplier": default_rife_multiplier(default_fps),
                         "executable_path": None
                         if rife_executable is None

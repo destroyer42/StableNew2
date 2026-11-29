@@ -264,3 +264,26 @@ def test_a_split_driver_becomes_one_njr_with_one_frozen_window_per_shot(tmp_path
     assert all(s.driver and s.driver.controls["pose_prompt"] == "walking" for s in frozen.segments)
     assert [s.overlap_frames for s in frozen.segments] == [0, 1]
     assert frozen.experimental_opt_in is True and frozen.assembly.clip_name == "two_shot"
+
+
+@pytest.mark.parametrize(("given", "smoothed"), [({}, True), ({"enabled": False}, False)])
+def test_a_two_shot_join_is_smoothed_unless_the_form_turns_it_off(
+    monkeypatch, given, smoothed
+) -> None:
+    from src.controller import two_shot_clip
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(two_shot_clip, "build_sequence_njr", lambda **kwargs: seen.update(kwargs))
+    monkeypatch.setattr(two_shot_clip, "two_shot_sequence_intent", lambda *_a, **_k: {})
+    shot = SimpleNamespace(workflow_id="w", workflow_version="1")
+    two_shot_clip.build_two_shot_njr(
+        njr_builder=None,
+        registry=None,
+        plan=SimpleNamespace(shots=[shot]),
+        source_image_path="s.png",
+        form_data={"interpolation": given} if given else {},
+        driver_path="d.mp4",
+        prepared={},
+    )
+
+    assert seen["form_data"]["interpolation"]["enabled"] is smoothed

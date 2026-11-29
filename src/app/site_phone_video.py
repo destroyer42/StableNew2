@@ -226,6 +226,9 @@ def gateway_make_video(
         "workflow_version": spec.workflow_version,
         "experimental_opt_in": False,
         "frame_count": count,
+        "interpolation": {
+            "enabled": True
+        },  # SMOOTH-DEFAULT: a PC without RIFE warns and runs unsmoothed
         # N1: a phone Queue records its accepted warnings as accepted on the phone.
         WARNING_SURFACE_FIELD: SURFACE_PHONE,
         "prompt": prompt,

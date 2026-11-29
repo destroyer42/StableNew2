@@ -187,6 +187,25 @@ def test_an_untouched_clip_sheet_asks_for_todays_make_video(phone, gateway) -> N
     }
 
 
+def test_smooth_playback_starts_ticked_and_only_an_off_is_sent(phone, gateway) -> None:
+    gateway.publish("one")
+    publish_engines(gateway)
+    paired(phone, gateway)
+    phone.get_by_role("button", name="Review all (1)").click()
+
+    open_action(phone, "Make video")
+    box = phone.get_by_role("checkbox", name="Smooth playback")
+    expect(box).to_be_checked()
+    box.uncheck()
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+
+    assert latest(gateway, "prepare")["action_request"]["params"] == {
+        "step": "prepare",
+        "settings": {"smooth": False},
+        "settings_version": 1,
+    }
+
+
 def publish_variants(gateway) -> list[dict[str, str]]:
     batch = {"batch_id": str(uuid.uuid4()), "name": "Clip variants: Length", "cell": {}}
     items = []

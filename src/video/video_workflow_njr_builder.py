@@ -25,7 +25,11 @@ from src.controller.ports.runtime_ports import WorkflowRegistryPort
 from src.pipeline.history_variation_marker import VARIATION_KEY
 from src.pipeline.job_models_v2 import LearningJobContext, NormalizedJobRecord
 from src.pipeline.njr_core_v26 import SourceDescriptor, SourceKind
-from src.pipeline.policy_warnings import SURFACE_DESKTOP, merge_accepted_warnings
+from src.pipeline.policy_warnings import (
+    SURFACE_DESKTOP,
+    PolicyWarning,
+    merge_accepted_warnings,
+)
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.state.output_routing import (
     OUTPUT_ROUTE_MOVIE_CLIPS,
@@ -88,6 +92,7 @@ from src.video.workflow_source_preparation import (
 from src.video.workflow_warnings import (
     accepted_workflow_warnings,
     end_frame_crop_warning,
+    smoothing_unavailable_warning,
     source_crop_warning,
 )
 
@@ -853,15 +858,24 @@ class VideoWorkflowNjrBuilder:
         frozen_controls = resolve_operator_controls(spec, form_data)
         if frozen_controls is not None:
             workflow_config["operator_controls"] = frozen_controls
-        # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). Validated here, so a missing
-        # runtime or an unsupported factor is refused at admission, and frozen as resolved values so the queued
-        # job and any replay smooth the same way.
+        # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
+        # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so
+        # the queued job and any replay smooth the same way.
         # VID-FRAME: a sequence smooths its assembled cut (``cut_interpolation``), never a segment's clip.
         interpolation_key = "interpolation" if sequence_plan is None else "cut_interpolation"
         smoothing = normalize_interpolation_request(form_data.get(interpolation_key))
         frozen_interpolation: dict[str, Any] | None = None
+        smoothing_warning: PolicyWarning | None = None
+        subject = f"{spec.workflow_id}@{spec.workflow_version}"
+        if smoothing is not None and not (
+            frames_output_fps(spec) or (length_policy or {}).get("fps")
+        ):
+            smoothing_warning = smoothing_unavailable_warning(subject, rife_found=True)
+            smoothing = None  # the rate RIFE would multiply is unknown: run without it
         if smoothing is not None:
             resolved_executable = find_rife_executable(smoothing.executable_path)
+            if resolved_executable is None:
+                smoothing_warning = smoothing_unavailable_warning(subject, rife_found=False)
             source_fps = (length_policy or {}).get("fps")
             frozen_interpolation = {
                 "enabled": True,
@@ -994,6 +1008,8 @@ class VideoWorkflowNjrBuilder:
             )
             if end_crop is not None:
                 accepted.append(end_crop)
+        if smoothing_warning is not None:
+            accepted.append(smoothing_warning)
         if finishing is not None and "upscale" in finishing:
             # Warn, don't block (owner, 2026-11-28): a clip outside the memory estimate is said so, then queued.
             target = dict((source_preparation or {}).get("target_dimensions") or {})

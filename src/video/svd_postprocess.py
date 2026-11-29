@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import json
 import logging
@@ -9,7 +10,8 @@ import math
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
+import tempfile
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,25 @@ RIFE_TIMEOUT_SECONDS = 1800.0
 _CHILD_MAX_STDOUT_BYTES = 4 * 1024 * 1024
 _CHILD_MAX_STDERR_BYTES = 256 * 1024
 _RIFE_DURATION_PRESERVING_SEMANTICS = "duration_preserving_temporal_smoothing"
+#: A failed smoothing pass kept its input frames, each held ``multiplier`` times (a sequence segment's fixed rate).
+_RIFE_FRAME_HOLD_SEMANTICS = "frame_hold_after_failed_smoothing"
+# rife-ncnn-vulkan is not long-path aware: it cannot open a frame whose path reaches 260 characters, then writes
+# empty frames and still exits 0 (the 2026-11-29 failures: the input frame paths were exactly 260 characters).
+_RIFE_MAX_PATH_LENGTH = 259
+#: What a smoothing failure does: raise, keep the unsmoothed frames, or hold them to keep the planned frame rate.
+INTERPOLATION_FALLBACKS = ("raise", "unsmoothed", "hold")
+
+
+@contextlib.contextmanager
+def _rife_scratch_dir(work_dir: Path) -> Iterator[Path]:
+    """``work_dir`` when RIFE can open every frame under it, else a short temporary folder removed on exit."""
+
+    longest = work_dir.resolve() / "rife_input_pass_2" / "frame_000000.png"
+    if len(str(longest)) <= _RIFE_MAX_PATH_LENGTH:
+        yield work_dir
+        return
+    with tempfile.TemporaryDirectory(prefix="sn-rife-", ignore_cleanup_errors=True) as temporary:
+        yield Path(temporary)
 
 
 def get_effective_svd_export_fps(
@@ -207,23 +228,7 @@ def validate_svd_postprocess_config(config: SVDConfig) -> tuple[bool, str | None
         )
         if multiplier_error:
             return False, multiplier_error
-        executable = resolve_rife_executable(postprocess)
-        if executable is None:
-            return (
-                False,
-                "RIFE interpolation is enabled but no rife-ncnn-vulkan executable was found. "
-                "Use Locate RIFE in the SVD tab, set STABLENEW_RIFE_EXE, or unpack a release "
-                "into tools/rife.",
-            )
-        configured_model = postprocess.interpolation.model_dir
-        if configured_model:
-            model = find_rife_model_dir(executable, configured_model)
-            if model is None or not model.is_dir():
-                return (
-                    False,
-                    f"RIFE interpolation is enabled but the model folder '{configured_model}' "
-                    "does not exist.",
-                )
+        # A missing runtime or model folder is not refused here (owner: warn and run); the stage says so.
     return True, None
 
 
@@ -293,7 +298,14 @@ class SVDPostprocessRunner:
         frames: list[Image.Image],
         config: SVDConfig,
         work_dir: str | Path,
+        interpolation_fallback: str = "raise",
     ) -> tuple[list[Image.Image], dict[str, Any] | None]:
+        """Run the enabled stages. ``interpolation_fallback`` says what a failed RIFE stage does (a cancel always
+        propagates): ``raise``, keep going with the ``unsmoothed`` frames, or ``hold`` each of them ``multiplier``
+        times so the planned frame rate and count still hold. Both fallbacks record a warning."""
+
+        if interpolation_fallback not in INTERPOLATION_FALLBACKS:
+            raise ValueError(f"Unknown interpolation fallback '{interpolation_fallback}'")
         if not frames:
             return frames, None
 
@@ -432,28 +444,59 @@ class SVDPostprocessRunner:
             interpolation_input_frame_count = len(current_frames)
             self._rife_commands = []
             self._rife_model = None
-            current_frames = self._run_rife_stage(
-                frames=current_frames,
-                postprocess=postprocess,
-                work_dir=root,
+            multiplier = int(postprocess.interpolation.multiplier)
+            # The RIFE stage releases the frames it is given, so a fallback needs its own copies.
+            kept = (
+                []
+                if interpolation_fallback == "raise"
+                else [frame.copy() for frame in current_frames]
             )
-            metadata["applied"].append("interpolation")
-            interpolation_metadata = postprocess.interpolation.to_dict()
-            interpolation_metadata.update(
-                {
-                    "semantics": _RIFE_DURATION_PRESERVING_SEMANTICS,
-                    "input_frame_count": interpolation_input_frame_count,
-                    "input_fps": config.inference.fps,
-                    "output_frame_count": len(current_frames),
-                    "output_fps": config.inference.fps * int(postprocess.interpolation.multiplier),
-                    "model": None if self._rife_model is None else self._rife_model.name,
-                    "commands": [list(command) for command in self._rife_commands],
-                }
-            )
-            metadata["interpolation"] = interpolation_metadata
-            self._record_stage(
-                metadata, "interpolation", interpolation_input_frame_count, len(current_frames)
-            )
+            semantics: str | None = _RIFE_DURATION_PRESERVING_SEMANTICS
+            try:
+                current_frames = self._run_rife_stage(
+                    frames=current_frames,
+                    postprocess=postprocess,
+                    work_dir=root,
+                )
+            except (SVDPostprocessError, OSError) as exc:
+                if interpolation_fallback == "raise":
+                    raise
+                reason = f"{type(exc).__name__}: {exc}"[:500]
+                logger.warning("[SVD][postprocess] smoothing failed, frames kept: %s", reason)
+                metadata.setdefault("warnings", []).append(
+                    {
+                        "stage": "interpolation",
+                        "message": f"Smoothing failed, so this clip is not smoothed. {reason}",
+                    }
+                )
+                if interpolation_fallback == "hold":
+                    semantics = _RIFE_FRAME_HOLD_SEMANTICS
+                    current_frames = [frame.copy() for frame in kept for _ in range(multiplier)]
+                    self._close_images(kept)
+                else:
+                    semantics = None
+                    current_frames = kept
+                    metadata["skipped"].append("interpolation")
+            else:
+                self._close_images(kept)
+            if semantics is not None:
+                metadata["applied"].append("interpolation")
+                interpolation_metadata = postprocess.interpolation.to_dict()
+                interpolation_metadata.update(
+                    {
+                        "semantics": semantics,
+                        "input_frame_count": interpolation_input_frame_count,
+                        "input_fps": config.inference.fps,
+                        "output_frame_count": len(current_frames),
+                        "output_fps": config.inference.fps * multiplier,
+                        "model": None if self._rife_model is None else self._rife_model.name,
+                        "commands": [list(command) for command in self._rife_commands],
+                    }
+                )
+                metadata["interpolation"] = interpolation_metadata
+                self._record_stage(
+                    metadata, "interpolation", interpolation_input_frame_count, len(current_frames)
+                )
             self._emit_status(
                 stage_detail="postprocess: interpolation",
                 progress=len(metadata["applied"]) / total_enabled_stages,
@@ -552,7 +595,26 @@ class SVDPostprocessRunner:
         executable = resolve_rife_executable(postprocess)
         if executable is None:
             raise SVDPostprocessError("RIFE interpolation runtime is not available")
+        configured_model = postprocess.interpolation.model_dir
+        if configured_model:
+            model = find_rife_model_dir(executable, configured_model)
+            if model is None or not model.is_dir():
+                raise SVDPostprocessError(
+                    f"The RIFE model folder '{configured_model}' does not exist."
+                )
+        with _rife_scratch_dir(work_dir) as scratch:
+            return self._run_rife_stage_in(
+                frames=frames, postprocess=postprocess, work_dir=scratch, executable=executable
+            )
 
+    def _run_rife_stage_in(
+        self,
+        *,
+        frames: list[Image.Image],
+        postprocess: SVDPostprocessConfig,
+        work_dir: Path,
+        executable: Path,
+    ) -> list[Image.Image]:
         input_dir = work_dir / "rife_input"
         output_dir = work_dir / "rife_output"
         self._reset_dir(input_dir)
@@ -602,7 +664,7 @@ class SVDPostprocessRunner:
             self._close_images(frames)
             frames.clear()
             self._release_runtime_memory()
-        interpolated = self._load_frame_sequence(output_dir)
+        interpolated = self._load_rife_output(output_dir)
         if not interpolated:
             raise SVDPostprocessError("RIFE interpolation produced no output frames")
         self._require_exact_rife_frame_count(interpolated, target_count)
@@ -656,7 +718,7 @@ class SVDPostprocessRunner:
                     self._close_images(current_frames)
                     current_frames.clear()
                     self._release_runtime_memory()
-            current_frames = self._load_frame_sequence(output_dir)
+            current_frames = self._load_rife_output(output_dir)
             owns_current_frames = True
             if not current_frames:
                 raise SVDPostprocessError("RIFE interpolation produced no output frames")
@@ -667,6 +729,16 @@ class SVDPostprocessRunner:
                 len(current_frames),
             )
         return current_frames
+
+    def _load_rife_output(self, output_dir: Path) -> list[Image.Image]:
+        """RIFE exits 0 even when it could not read or write a frame, so an unreadable one is its failure."""
+
+        try:
+            return self._load_frame_sequence(output_dir)
+        except OSError as exc:
+            raise SVDPostprocessError(
+                f"RIFE interpolation produced an unreadable frame: {exc}"
+            ) from exc
 
     @staticmethod
     def _require_exact_rife_frame_count(frames: list[Image.Image], target_count: int) -> None:
