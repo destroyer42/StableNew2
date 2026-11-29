@@ -9,6 +9,8 @@ Runtime ownership. Every segment is dispatched with ``hold_runtime=True`` so a S
 segments. ``release_runtime`` is called exactly once, in ``finally``, on success, failure, cancellation and any
 ``BaseException``; it goes through the backend's existing ownership interface, which only stops a process StableNew
 launched and still owns and never touches an external one. The release never masks the error that ended the sequence.
+A segment whose launch (attention profile, required flags) the held process cannot serve is the one exception: the
+backend releases that process before dispatching the segment and relaunches with the segment's own flags (VUX-9).
 
 Storyboard takes (policy v2, PR-VID-STORY-380). A take that continues from a parent cut checks the pinned parent
 manifest and the handoff PNG before anything is dispatched, at every start. After each committed segment, and before the

@@ -844,8 +844,12 @@ driving video, which a storyboard take cannot supply", `storyboard_root.py:327-3
   1. joins the segments with hard cuts at one fps and one size (`sequence_assembly.py`);
   2. applies optional colour matching;
   3. optionally runs RIFE over the whole cut.
-- There is one warm-runtime release at the end. Switching engine between segments relaunches ComfyUI, because the
-  warm-hold claim is keyed on the workflow (`comfy_workflow_backend.py:642-650`). Resume and the ledger work as today.
+- There is one warm-runtime release at the end. Segments hold the runtime without the warm-hold slot, so a segment
+  whose launch the held ComfyUI cannot serve (another attention profile, such as CK Animate-2 1.3.0 next to TI2V-5B, or
+  a missing required flag) releases it and relaunches with its own flags
+  (`ComfyWorkflowVideoBackend._release_sequence_runtime_for_launch`, recorded as `runtime_profile_switch`). The
+  2026-11-29 Stage A run failed at the second segment before this fix. Same-launch segments stay warm. Resume and the
+  ledger work as today.
 
 **The seam depends on the order.**
 
