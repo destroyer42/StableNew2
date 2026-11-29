@@ -1160,5 +1160,7 @@ def test_a_phone_keep_and_delete_of_a_clip_record_the_job_that_made_it(env, monk
     env.gateway.decide(*deleted, "delete")
     env.sync.run_cycle()
 
-    jobs = {Path(r["metadata"]["image_path"]).name: r["metadata"]["source_job_id"] for r in _rows(env)}
+    jobs = {
+        Path(r["metadata"]["image_path"]).name: r["metadata"]["source_job_id"] for r in _rows(env)
+    }
     assert jobs == {"a.mp4": "job-a", "b.mp4": "resolved-b"}

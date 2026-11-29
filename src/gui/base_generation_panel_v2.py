@@ -617,7 +617,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
         if not count:
             check.grid_remove()
             return
-        check.configure(text=f"Show hidden checkpoints ({count} that never worked)")
+        check.configure(text=f"Show hidden checkpoints ({count})")
         check.grid()
 
     def _on_show_hidden_toggled(self) -> None:
