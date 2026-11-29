@@ -8,7 +8,8 @@ import { register, tabOf } from "./router.js";
 import { loadScopes } from "./session.js";
 import { slots } from "./slots.js";
 
-// The tabs the core holds; Review and Rate are contributed by their own features.
+// The tabs the core holds; Review and Lanes are contributed by their own features. Rate is a row under More (owner,
+// 2026-11-29: Lanes took its place).
 const OWN = [
   { id: "create", label: "Create", order: 20, hash: "#/create" },
   { id: "queue", label: "Queue", order: 30, hash: "#/queue" },
@@ -34,7 +35,7 @@ async function showMore(params, view) {
   if (!view.alive()) return;
   const settings = settingsLink();
   settings.className = "wide";
-  show("More", false, settings, ...slots.render("more.rows"));
+  show("More", false, ...slots.render("more.rows"), settings); // Settings stays last, as on the home screen
 }
 
 // Before the features register, so that a feature's own screen replaces the one here.
@@ -49,6 +50,16 @@ function mark(name) {
     if (link.dataset.tab === name) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+}
+
+// A count on a tab (the Lanes total), or none for 0. Before the bar is built there is nothing to mark.
+export function setTabCount(id, count) {
+  const link = document.querySelector(`#tabs a[data-tab="${id}"]`);
+  if (!link) return;
+  let badge = link.querySelector(".tab-count");
+  if (!count) return badge?.remove();
+  if (!badge) link.append((badge = el("span", { class: "tab-count" })));
+  badge.textContent = count > 999 ? "999+" : String(count);
 }
 
 // After the features have started, so that theirs are there. Links, not buttons: a tab is an address.

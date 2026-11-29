@@ -41,7 +41,8 @@ def test_a_request_made_while_the_pc_is_away_waits_and_shows_everywhere(phone, g
     expect(phone.locator("#state")).to_have_text("Not decided · request waiting for PC")
     expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
     order = phone.evaluate("[...document.querySelectorAll('#bar > *')].map((node) => node.id)")
-    assert order == ["back", "title", "unsent", "waiting", "rejected"]
+    # PHONE-NAV: the title and the PC's line share the "heading" column.
+    assert order == ["back", "heading", "unsent", "waiting", "rejected"]
 
     # Deleting that item asks first, on the item and for the whole run.
     phone.get_by_role("button", name="Delete", exact=True).click()

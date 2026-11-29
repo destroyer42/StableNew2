@@ -1,4 +1,4 @@
-// The pack browser (Create) and one pack's screen: its rows to pick, a row's words to change for this run, the run's
+// The Prompt packs card on Create, the packs screen and one pack's screen: its rows to pick, a row's words to change for this run, the run's
 // settings and the job count. The rows and settings are the PC's catalog sections; the PC checks everything again.
 
 import { refreshSection, section, settingsFor } from "../../core/catalog.js";
@@ -16,10 +16,26 @@ const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {posit
 const packs = () => section("packs")?.body?.packs || [];
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-// Create: every pack the PC offers, by name. Nothing until it has published them.
+// Create: one card like Clip lab's and Learning tests' (owner, 2026-11-29: the list buried them). Nothing until the PC
+// has published its packs.
 export function packsCard() {
+  const count = packs().length;
+  if (!count || !canQueue()) return null;
+  return el("button", { type: "button", class: "wide pack-card", onclick: () => (location.hash = "#/create/packs") }, [
+    el("span", { text: "Prompt packs" }),
+    el("span", { class: "muted", text: String(count) }),
+  ]);
+}
+
+// #/create/packs: every pack the PC offers, by name, with a filter when there are many.
+export async function showPacks(view) {
+  await loadScopes();
+  if (!view.alive()) return;
+  if (!canQueue()) return show("Prompt packs", true, el("p", { class: "muted", text: "This phone may not queue work on the PC." }));
+  await refreshSection("packs");
+  if (!view.alive()) return;
   const listed = packs();
-  if (!listed.length || !canQueue()) return null;
+  if (!listed.length) return show("Prompt packs", true, el("p", { class: "muted", text: "The PC has not published its packs yet." }));
   const buttons = listed.map((pack) =>
     el("button", { type: "button", class: "pack-open", onclick: () => (location.hash = `#/create/pack/${pack.id}`) }, [
       el("span", { class: "pack-name", text: pack.label }),
@@ -31,11 +47,10 @@ export function packsCard() {
     const wanted = filter.value.trim().toLowerCase();
     listed.forEach((pack, index) => (buttons[index].hidden = !pack.label.toLowerCase().includes(wanted)));
   });
-  return el("section", { class: "pack-list", "aria-label": "Packs" }, [
-    el("h2", { class: "section-title", text: "Run a pack" }),
+  show("Prompt packs", true, el("section", { class: "pack-list", "aria-label": "Packs" }, [
     listed.length > FILTER_ABOVE ? filter : null,
     ...buttons,
-  ]);
+  ]));
 }
 
 // Every row in full where the PC has sent the pack's pages, else the start of each row from the list.

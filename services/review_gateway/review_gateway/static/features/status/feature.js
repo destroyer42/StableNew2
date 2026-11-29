@@ -1,16 +1,22 @@
-// The PC's state on the home screen, and the admin "Update the PC" screen.
+// The PC's state in the header and on the home screen, and the admin "Update the PC" screen.
 
-import { showUpdate, statusLines, updateLink } from "./status.js";
+import { api } from "../../core/api.js";
+import { headerLine, showUpdate, statusLines, updateLink } from "./status.js";
 
 const update = (params, view) => showUpdate(view);
+// Kept fresh on every screen; the home screen hands over the status it has just read instead.
+const fetchLine = () =>
+  api("/api/status").then(headerLine, () => {}); // a phone that cannot reach the gateway keeps the last line
 
 export default {
   id: "status",
   order: 50,
   routes: [{ pattern: "#/update", tab: "more", render: update, refresh: update }],
-  start({ slots }) {
+  start({ bus, slots }) {
     slots.contribute("home.top", ({ status }) => statusLines(status));
     slots.contribute("home.bottom", () => updateLink());
     slots.contribute("more.rows", () => updateLink());
+    bus.on("app:started", () => location.hash.replace(/^#\/?/, "") && fetchLine());
+    bus.on("app:refresh", fetchLine);
   },
 };

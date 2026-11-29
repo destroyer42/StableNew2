@@ -292,7 +292,10 @@ A packs × models batch (N5) writes many run folders, but the owner queued it as
   kept; items sent for rework stay.
 - **Status.** `GET /api/status` gives every review phone the PC's last reported queue (state and number queued, with
   when it arrived) and the cache size. A PC reports it only where live update is available. This is the one status
-  route.
+  route. PHONE-NAV (owner, 2026-11-29): the phone shows it as one small muted line under the title in the header
+  (`#pc-line`, "PC last seen 2 min ago · Queue: idle", amber once older than 3 minutes, cut short rather than wrapped)
+  on every screen, refreshed with the screen every 20 s; the header stays 3rem tall. Only a cache over its warning size
+  is still a line on the home screen.
 
 ### 3.4 Review sections (PHONE-FAST)
 
@@ -953,10 +956,13 @@ or new detail code. An older phone page is unaffected.
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
 browser, not on a phone. The control routes and catalog sections it reads are P0a's.
 
-**Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
-and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
-soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
-phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
+**Tab bar** (`core/nav.js`): Review, Lanes, Create, Queue and More, as links, hidden on the item screen, in the viewer
+and while pairing. Review and Lanes come from their features through the `nav.tabs` slot; `setTabCount(id, n)` puts a
+count on a tab (the Lanes total). PHONE-NAV (owner, 2026-11-29) gave Lanes the tab next to Review and moved Rate to a
+**To rate** row under More; `#/rate/...` is unchanged and belongs to the More tab, and "Back" from its list returns to
+where it was opened. Create and Queue say "coming
+soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To rate**, Recipes and, for a
+phone paired for it, **Update the PC…**, with Settings last. The home screen is unchanged and keeps its own buttons. "Back" from a screen
 opened from a tab's screen returns to that tab.
 
 **Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular pattern wins, and a
@@ -1519,7 +1525,8 @@ for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
 **Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
 started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
 
-**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
+**The Lanes screen** (`#/lanes`, its own tab next to Review since PHONE-NAV, with the lanes' total, Finished not
+counted, as the tab's count; Review home keeps its row of lane chips as a shortcut): one row per lane with "N waiting · N started · N finished this
 week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
 
 **One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
