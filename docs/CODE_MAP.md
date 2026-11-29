@@ -531,6 +531,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_experiment_review_window.py`: Tk window for comparing and rating the clips of one Video Workflow experiment (PR-VID-QUALITY-211)
 - `video_workflow_alignment_host.py`: Owns the one Align Motion session, workspace window and status row of the Video Workflow tab (PR-VID-MOTION-4…
 - `video_workflow_batch_panel_v2.py`: Tk rendering of the Video Workflow multi-source batch section (PR-VID-BATCH-200)
+- `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
 - `video_workflow_continue_v2.py`: The "Continue a clip" rows of the Video Workflow tab and their off-Tk work (V1-6)
 - `video_workflow_controls_panel_v2.py`: Renders the operator controls a video workflow declares (PR-VID-192)
 - `video_workflow_driver_host_v2.py`: The driver clip of the "Follow a driving video" task (V1-3): read it, fit the length, prepare it
