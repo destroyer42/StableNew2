@@ -346,6 +346,12 @@ class LibraryIndex(_Database):
         )
         self.cancel: Event | None = None
         self.thread: Thread | None = None
+        # VIDEO-INDEX-LIVE (under ``worker_lock``): a finished job's own clips (keys) and run folders, each with its
+        # monotonic expiry, probed one at a time while the next job runs; ``OutputLibrary.prioritize`` fills them.
+        self.urgent_keys: dict[str, float] = {}
+        self.urgent_folders: dict[str, float] = {}
+        self.urgent_budget = 0
+        self.next_urgent_probe = 0.0
 
     def check_root(self) -> None:
         inside(self.root, self.root)

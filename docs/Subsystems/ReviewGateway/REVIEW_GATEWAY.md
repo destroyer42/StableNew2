@@ -468,7 +468,7 @@ per feature and the size caps.
   - swipes and tags, Undo, Keep the rest and Delete this run;
   - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
     (`test_review_lanes_triage.py`, section 19);
-  - rework compare;
+  - rework compare, and stage pairs (`test_stage_pairs.py`, section 24);
   - the two-step Fix face with its summary shown as text;
   - Not saved;
   - a decision made while unreachable, and a lost reply resent with the same key;
@@ -1098,8 +1098,8 @@ changed. The lane index notes the sitting, so its items show as started, and as 
 `fix_all_summary` stays reserved (`operation_unsupported`).
 
 **Stage groups (LANES-H).** A job that runs txt2img → ADetailer (→ upscale) writes one image per stage for each picture;
-those images are one group, the last stage the final (`src/review/stage_groups.py`). No phone screen shows them yet
-(LANES-I).
+those images are one group, the last stage the final (`src/review/stage_groups.py`). The phone reviews them together
+(LANES-I, section 24).
 
 - **PC.** The manifest carries `stage_group` `{group, order, of, role, stage_path}` to a gateway listing
   `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the name of the chain's first image,
@@ -1111,7 +1111,8 @@ those images are one group, the last stage the final (`src/review/stage_groups.p
   Final only, earlier versions are not published (ledger state `earlier_version`) and the undecided ones already sent
   are withdrawn once through the withdrawals route (not a decision; decided ones stay). Turning it back publishes the
   held-back ones; withdrawn ones stay purged on the gateway.
-- **Gateway.** Only `?groups=1` on `GET /api/runs` and `GET /api/runs/{run_id}` groups. An entry is then the latest-stage
+- **Gateway.** Only `?groups=1` on `GET /api/runs`, `GET /api/runs/{run_id}` and (LANES-I) `GET /api/sections` groups;
+  the sections' counts then count a group once, to review while any member is. An entry is then the latest-stage
   member's item plus `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each
   with its own `state`, `decision` and `stage_group`); a group with one member present is a plain item. An ungrouped
   result shown beside its original (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The
@@ -1233,61 +1234,6 @@ such a decision comes back refused and is decided again.
 **Staging.** `python -m tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
 album", to a gateway that lists `catalog_sections` and `review_lanes`.
 
-<<<<<<< HEAD
-## 20. The Lanes view on the phone (REVIEW-LANES LANES-D)
-
-Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
-Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7 and 3.8. The code
-is `static/features/lanes/`, plus a listener for `item:suggest` in `static/features/actions/`.
-
-**When it shows.** Only on a phone with the `queue` grant that holds both the PC's `review_lists` and `lanes` sections.
-Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
-for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
-
-**Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
-started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
-
-**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
-week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
-
-**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
-thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
-suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
-the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
-`features/actions` listens to. **Select**
-turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
-
-- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
-  the settings last used for that fix. Then **one** combined summary ("9 jobs · Fix hands 5, Fix face 4 · runs after
-  queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
-  prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
-  and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
-  model, Aspect ratio) are left to each item's own sheet.
-- **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
-  the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
-
-**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
-2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
-(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
-this screen; they live in their sheets. Undo stays in its strip under the choices.
-
-**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
-with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a
-move never loses why it was rescued. Each is one `decideUndoably` call, so Undo takes back a whole selection.
-
-**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over
-the cached section: the item is shown in its new lane and the counts follow, with "N moves not yet sent" while they are
-in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass).
-Undo forgets a move; a refused one is dropped.
-
-**Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
-
-**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run
-`20260101_140000_stage_lanes`) and a `lanes` section built by the PC's own `lane_documents`: Rework with three waiting
-(Fix hands, Fix face, on the desk), one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1.
-They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
-for an answer there.
-=======
 ## 20. AI help on the phone (PHONE-CONTROL P7)
 
 Built and tested hermetically (a fake of the PC's AI Assist service) and in a headless browser; not deployed, not tried
@@ -1342,4 +1288,274 @@ sent ("AI help needs the PC to be there").
 
 **Rollout.** Gateway first (the page and the schema: `control_params_assist.for` and `control_result_assist`), then
 restart the app on the PC. An older PC answers `control_unavailable`, which the sheet shows as "not offered yet".
->>>>>>> origin/main
+
+## 21. Running a pack from the phone (PHONE-CONTROL P3)
+
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3 and W4, owner decisions Q2 and Q3.
+Tested hermetically and in a headless phone browser at 375x812; not deployed, not tried on a phone, nothing generated.
+
+**Sections** (`src/app/phone_control/sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`). The packs are
+the Operator Site's: the JSON packs in the PC's pack folder (`SitePackCatalog`), at most 100, by name. `packs` lists
+each as `{id, label, digest, row_count, pages, rows}`, a row being `{index, label, positive, has_negative, cut?}` with
+the start of its words (at most 1,000 characters, shorter while the list does not fit, then fewer rows, then fewer
+packs, marked `truncated`). `pack/<id>`, then `pack/<id>/2` and on, hold the rows in full: `{index, positive (4,000),
+negative (2,000), loras, embeddings, cut?}`. Rows are numbered from 1 and are the pack builder's own
+(`prompt_pack_rows`), at most 200 a pack. A row's words exclude its LoRA and embedding references, which are counted,
+never named; drive and share paths in a prompt are cut to their last part; labels hold no `/` or `\`. The id is the
+first 16 hex of the SHA-256 of the pack's name, the digest the file's SHA-256. The PC reads them once a minute and sends
+what changed (and everything every ten minutes). Every visible pack's pages are sent, not only those a phone asked for,
+so the pack screen also works while the PC is away; the gateway already holds prompt text (RG-170 Q1).
+
+**`run_pack`** (`src/app/phone_control/run_pack.py`; prepare and confirm, or `queue` for an away PC). Target
+`{pack, digest}`; params `rows` (1 to 200, each once), `row_edits` (`{"<row>": {positive?, negative?}}`, only rows being
+run) and `settings` (set `run_pack`, `settings_version` 1):
+
+| Key | Bounds | Applied as |
+|---|---|---|
+| `model`, `vae` | the backend's lists, by opaque id, labelled by file name | the Site's typed overrides (`site_create_settings`) |
+| `steps`, `cfg_scale`, `width`, `height`, `seed`, `subseed`, `subseed_strength` | the Site's `NUMBERS`; a size moves to a multiple of 8 | the same |
+| `loop_count` (Batch runs) | 1 to 16 | the same: each row runs that many times |
+| `sampler`, `scheduler` | the backend's lists | the same |
+| `adetailer`, `upscale` | on or off | this run's stage flags over the desktop's |
+
+The compile is `PhonePreviewHost.compile_pack`, the Site's: the desktop's current pack settings, the pack's saved
+config, the native Preview compiler. It now applies the request's typed overrides through `build_pack_config` (as the
+desktop Site dialog does), its stages, and its edited rows, which reach the pack builder as `PackJobEntry.row_override`:
+the row with the owner's words and its own LoRAs, embeddings and conditioning. Equal values give the Site's jobs
+(`tests/app/test_phone_control_packs.py`). **The pack file is never written** (Q2) and the desktop's settings and stages
+are never changed (Q3). A number outside its bounds is clamped and marked; a value the model's compile policy decides is
+shown "set by this model" (`policy_owned`). Refusals: `choice_unavailable` (no such pack or row), `source_changed` (the
+file's digest differs, or it changed between steps), `setting_unknown`, `setting_invalid` (also a file tag with a path
+in the words), `prompt_required`, `operation_unsupported` (txt2img is off on the desktop), `size_unsupported` (more than
+250 jobs, one phone admission's bound), `app_busy` (a backend list not loaded yet; a waiting run waits for it). The
+summary lists the rows, the checkpoint and size, each changed setting `from → to` and each edited row's added and
+removed words, and says the pack file is not changed. Jobs are `promptpack` phone jobs admitted once through
+`admit_phone_records`; they record `phone_control` (`name: run_pack`, the settings).
+
+**Phone** (`static/features/create/`). Create lists the packs (with a filter above eight); a pack's screen lists its
+rows with ticks, **All rows** and **No rows**, **Edit words** per row (a sheet with the prompt and negative prompt; the
+pack's own words are one tap away), the run's settings (the shared form, with "As the desktop has it"), the job count
+(`2 rows × 2 batch runs = 4 jobs`) and **Check and queue**, which shows the PC's summary before **Queue**. More than 250
+jobs is refused before asking. With the PC away the button is **Queue when the PC is back** and saves a `queue` step
+in the outbox, shown under Waiting for the PC. Edits and picks are kept while the app is open.
+
+**Rollout.** Gateway first (the schema and the page), then the PC. A gateway without these definitions refuses the
+sections and the PC tries again; until the PC sends `packs`, Create is as before. **Staging:** the seed publishes a
+six-row "Staging pack" and a `settings` section with the run's set beside the rework sets; staging has no PC, so a run
+asked for there waits unanswered.
+
+**Not built.** "Save as a copy" of an edited pack (Q2's later slice); recipes on the pack screen arrive with P5 through
+the form's `form.tools` slot.
+
+## 22. Learning tests from the phone (PHONE-CONTROL P6)
+
+Built and tested hermetically and in a headless phone browser (375 x 812); not deployed, not tried on a phone, nothing
+generated. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 7 and W7. The
+Learning side is `docs/Subsystems/Learning/LEARNING.md` section 3.21.
+
+**Controls** (`src/app/phone_control/learning.py`; prepare and confirm, or a `queue` step that waits for the PC):
+
+| Control | Target | Params | What the PC does |
+|---|---|---|---|
+| `learning_experiment` | `{item}` | `variable` (`cfg_scale`, `steps`, `sampler`, `scheduler`), `values` (2 to 8), `images_per_value` (1 to 4) | **Test a setting** on the picture's own recorded txt2img recipe, the same seeds for every value |
+| `learning_proposal` | `{proposal}` | none | one of `EvidenceProposalPlanner`'s current proposals for the Learning baseline's checkpoint, as the catalog's Queue Selected |
+
+Both compile through `src/learning/phone_experiment.py` with the Model Evidence catalog's own compiler
+(`compile_qualification_state`) and are admitted through Learning's admission
+(`QualificationBatchService.admit_entry` and `submit_experiment_jobs`), reached through the Learning tab's service.
+The jobs keep the phone's identities: `admit_phone_records` derives them and checks for a receipt as always, then hands
+the records to that admission (`CompiledAction.submit`) instead of calling `submit_njrs` itself. The prepare freezes
+the test once (Build Preview) and saves the frozen draft in the Experiment Library; every later prepare and the confirm
+compile that draft, so the summary and the admission agree. The same test asked for again (same picture, variable,
+values and pictures) is that draft; once queued it is `no_change`.
+
+- A number is a sweep Learning can make (from, to and step, two decimals); uneven values are `setting_invalid`, values
+  outside Learning's bounds are moved to them and said so, and they are tested lowest first. A choice must be in the
+  PC's current list (`choice_unavailable`).
+- The picture's job must be proven by History (`provenance_unverified` otherwise) and start with txt2img
+  (`recipe_not_variable`); later stages (ADetailer, upscale) are left out and the summary says so. The seed is the
+  picture's own.
+- Model policy, the baseline and the frozen seed policy are Learning's own checks: a model Learning cannot test is
+  `compile_failed`. Without the Learning tab there is nothing to offer (`control_unavailable`).
+- `receipt.result.<control>` is `{experiment}`, the Experiment Library id.
+
+**The `learning` section** (`section_body_learning`, built every two minutes, sent when it changed): `model` (the
+Learning baseline's checkpoint), `variables` with Learning's bounds or the PC's current choices (a name with a slash is
+left out), `limits`, up to 20 runnable `proposals` (`{id, title, why, variable, values, job_count, images}`), the 20 most
+recent `experiments` with their lifecycle `state`, derived `outcome`, `images`, `rated`, `phone` and `rate` (the
+sitting's task id), and Learning's `objectives`. No path and no prompt text.
+
+**Rating.** Building the section also registers, once, an RG-170 `scores` sitting (`learn-<hash>`, section 9) for each
+phone test whose jobs have all ended: its pictures shuffled, Overall 1 to 5, the value each was made with only in the
+reveal key. Its adapter is `learning_rating` (`src/learning/learning_rating.py`): each score goes through
+`LearningController.record_rating` on the saved experiment, so it is an ordinary `learning_experiment_rating` (frozen
+snapshot by hash, executed configuration, seed read-back) that the Learning tab, recommendations and LEARN-JOIN read.
+All or nothing: a changed picture is `clip_changed`, a picture already rated with another score `already_rated`; the
+same scores again write nothing. The reveal shows each value's mean. The registration file format is unchanged.
+
+**Phone** (`static/features/learn/`): Create > **Learning tests** lists the proposed tests (with their "why") and the
+recent ones (state, rated count, outcome, **Rate**), and **Test a setting on a picture** picks a recent picture. A
+rework sheet's or the prompt editor's settings also offer **Test a setting** for their picture. The picture view gains no
+row (owner rule: controls never crowd the picture), which differs from the design's item-view button. The builder (S8)
+offers Vary, From / To / Step or the names to tick, and Pictures per value, with the picture and job counts; the PC's
+summary comes before **Queue**. With the gateway out of reach the test can **Wait for the PC** (a `queue` step).
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until then the Create
+card does not show. `python -m tools.review_gateway_stage seed` publishes a sample `learning` section whose phone test
+opens the seeded sitting.
+
+## 23. Recipes (PHONE-CONTROL P5)
+
+Built and tested hermetically and in a headless phone browser; not deployed, not tried on a phone. Design:
+[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6 and section 6, owner decision Q4.
+
+**One store.** A phone recipe is a generation profile. An **image recipe** is a Custom profile
+(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`), bound to the model of the picture it was
+saved from, so the desktop's model picker lists it too. Its Base Generation values (sampler, scheduler, steps, CFG,
+size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) are the same revision's
+`phone_values`, an additive key of profile schema 1 that older readers ignore and a desktop profile never writes. A
+**clip recipe** (engine, length, motion preset, motion words, prompt, seed, smoothing) is a record beside them in the
+same store and layout, `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`), immutable per
+revision. Saving from the phone never changes what the desktop has selected. Clip recipes have no desktop picker yet.
+Another feature uses the same shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`, `save`,
+`delete`); a saved motion prompt is a clip recipe for `make_video` (or `rerun_clip`) whose values are `motion` and,
+optionally, `preset`, with its origin in its own `provenance` keys (`surface` sets the section's `source`).
+
+**`recipes` section** (`src/app/phone_control/sections_recipes.py`, `$defs/section_body_recipes`): up to 200,
+newest first, each `{id, revision, name, kind: image|clip, target, applies, values, settings_version, updated_at,
+source: phone|desktop, model_label?}`. `values` use the keys of the `target` form; `applies` lists the forms that share
+them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
+clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
+is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes.
+
+**`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
+queue): `name` (1 to 60 characters of plain text, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
+new and optional, `item`: the picture or clip whose own settings are saved, with `values` laid over them. The picture
+is re-hashed (`source_changed`); its recorded values for that form are read from its metadata (never its seed), and
+its checkpoint binds the recipe. A clip's own engine, length, preset and motion words come from its job. Every value
+is checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
+confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`
+(it needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed.
+Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
+revision}, name}`.
+
+**`recipe_delete`** (`{recipe: id}`) removes one Custom profile or clip recipe and answers `result.recipe_delete`
+`{recipe, deleted}`. A Learning or Research profile is `operation_unsupported`; one that is gone is
+`choice_unavailable`. What was made with a recipe keeps its own settings.
+
+**Used on an action.** A form filled from a recipe sends `recipe {id, revision}` (section 13). The PC resolves it
+again: the summary says "From recipe “…”.", or that it changed since (the values sent, from the revision applied, are
+used), or that it is gone; the changed settings it holds are marked `from_recipe`. The job's `phone_control`
+provenance records the reference.
+
+**Phone** (`static/features/recipes/`): More › **Recipes** lists pictures and clips, and each recipe's screen has
+**Rename** and **Delete** (both shown as the PC's summary first). Under every settings form (`form.tools`), and in
+the clip lab's three sheets, **Recipes (N) ▾** lists the recipes for that form and, for a picture, its model; a tap
+fills the form, marks what it filled ("from recipe") and names the recipe in the request. **Save as recipe** opens in
+place, so the sheet stays as it is, and sends the form's changed values with the picture or clip. With no answer it
+can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
+`core/controls.js` passes `recipe` on `form:apply` and returns it from the form (`recipe()`); the rework and prompt
+sheets send it.
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the PC app. Until then the phone shows
+Save as recipe only, and its requests wait for the PC.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes five sample recipes (three for the fixtures'
+model, one of them from the desktop, and two clip recipes).
+
+## 24. Stage pairs on the phone (REVIEW-LANES LANES-I)
+
+Design section 3.9. The phone asks every run, the review stream and the home counts with `?groups=1`, so a job's stage
+versions of one picture (txt2img → ADetailer → upscale, img2img → ADetailer) are **one** stream item, one grid tile
+(with a small badge: the number of versions) and one count. A gateway with no `stage_group` on its items (an older
+PC, or "Final only") gives plain items, as before.
+
+**The view.** A group opens straight in the compare view (side by side, flip or slider, as a rework does), the final on
+the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
+`+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
+keeps its room. Owner, 2026-11-29: the pictures get at least 75% of the height under the header (checked at 375 × 812
+and 412 × 915), so the status line is thin and the per-item actions (Fix face, Tweak prompt, …) open in a sheet from
+**⋯** on it, in both compare views. The choices sit in the one action row at the bottom: **Neither**, **Keep this** (the left
+version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
+is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
+tap flips.
+
+**The records.** One ordinary decision per member, with `pair` `{group, role}`, Keeps first (so the PC can name the kept
+member on each set-aside Delete):
+
+| Choice | Kept | Set aside / deleted |
+|---|---|---|
+| Keep final (swipe right), ★ | the final, `chosen` (★: favourite) | the others: Delete `superseded` |
+| Keep this | the left version, `chosen` | the others: Delete `superseded` |
+| Keep both / Keep all | every member, `both` | — |
+| Neither (swipe left) | — | every member: Delete `neither` |
+
+One Undo takes the whole group back. `core/groups.js` builds these records for the compare, the chip row, "Keep the
+rest" (Keep final on each group; only members still to review are decided), "Delete this run" and batch select (Keep:
+the final in the chosen lane, the others set aside without it; Delete: every member with the chosen reasons). Neither
+warns as a Delete does; setting an earlier version aside does not.
+
+**Chips.** The row after a group decision edits every member's held record: Delete reasons after Neither go on every
+member; a lane and Keep reasons go on every kept member; **Why not the other? +** puts Delete reasons on the versions
+set aside. Rescue after Neither (**✚ Fix hands instead?**) keeps the final in its lane and sets the others aside with
+the same reasons, moving the Keep before them in the queue.
+
+**A rework or desk reprocess pair** (PHONE-FAST d, k) gains **Neither** (both deleted) beside Keep original, Keep rework
+and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep and Delete, as before.
+
+**Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
+that lists `item_stage_group`.
+
+## 25. The Lanes view on the phone (REVIEW-LANES LANES-D)
+
+Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.5, 3.7 and 3.8. The code
+is `static/features/lanes/`, plus a listener for `item:suggest` in `static/features/actions/`.
+
+**When it shows.** Only on a phone with the `queue` grant that holds both the PC's `review_lists` and `lanes` sections.
+Without them Review home is as before. The phone asks for `lanes` while Review home is drawn (at most every 20 s), and
+for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
+
+**Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
+started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
+
+**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
+week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
+
+**One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
+thumbnail, its reasons and the lane's action ("Hands · Fix hands", "Anatomy · on the desk"). A waiting row whose lane
+suggests a phone action has **Fix ▸** (Rework), **Make video ▸** (Make clip) or **Continue clip ▸** (Continue): it opens
+the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:suggest` with `open: true`, which
+`features/actions` listens to. **Select**
+turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
+
+- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
+  the settings last used for that fix. Then **one** combined summary ("9 jobs · Fix hands 5, Fix face 4 · runs after
+  queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
+  prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
+  and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
+  model, Aspect ratio) are left to each item's own sheet.
+- **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
+  the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
+
+**An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
+2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
+(**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
+this screen; they live in their sheets. Undo stays in its strip under the choices.
+
+**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
+with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a
+move never loses why it was rescued. Each is one `decideUndoably` call, so Undo takes back a whole selection.
+
+**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over
+the cached section: the item is shown in its new lane and the counts follow, with "N moves not yet sent" while they are
+in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass).
+Undo forgets a move; a refused one is dropped.
+
+**Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run
+`20260101_150000_stage_lanes`) and a `lanes` section built by the PC's own `lane_documents`: Rework with three waiting
+(Fix hands, Fix face, on the desk), one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1.
+They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
+for an answer there.

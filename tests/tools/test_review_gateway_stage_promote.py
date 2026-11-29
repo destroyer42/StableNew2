@@ -278,6 +278,11 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
     assert "published the video engines" in out
     engines = local.store.catalog_section("engines")
     assert engines is not None and engines["body"]["engines"]
+    # PHONE-CONTROL P5: sample recipes, taken against the section's schema.
+    assert "published sample recipes" in out
+    recipes = local.store.catalog_section("recipes")
+    assert recipes is not None
+    assert {entry["kind"] for entry in recipes["body"]["recipes"]} == {"image", "clip"}
     # REVIEW-LANES LANES-D: the gateway took the lanes against its schema, so the Lanes view has items on staging.
     assert "review_lanes" in features and "published 9 lane items and the lanes" in out
     lanes = local.store.catalog_section("lanes")

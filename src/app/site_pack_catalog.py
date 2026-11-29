@@ -31,6 +31,10 @@ class PreparePack:
     digest: str
     slots: tuple[int, ...]
     overrides: tuple[tuple[str, Choice], ...] = ()
+    #: PHONE-CONTROL P3, for this run only: ``(slot, positive, negative)`` words (``None`` keeps that part), and
+    #: stages switched on or off over the desktop's (``adetailer``, ``upscale``). The pack file is never written.
+    row_edits: tuple[tuple[int, str | None, str | None], ...] = ()
+    stages: tuple[tuple[str, bool], ...] = ()
 
 
 class SitePackCatalog:

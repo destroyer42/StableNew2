@@ -354,6 +354,7 @@ class PromptPackNormalizedJobBuilder:
                 stage_flags=entry.stage_flags,
                 matrix_slot_values=dict(zip(names, plan.combination_at(index), strict=True)),
                 randomizer_metadata=entry.randomizer_metadata,
+                row_override=entry.row_override,
             )
             for index in indexes
         ]
@@ -728,8 +729,13 @@ class PromptPackNormalizedJobBuilder:
         return intent
 
     def _selected_pack_row(self, entry: PackJobEntry) -> PackRow | None:
-        """The structured row this entry compiles (the persisted row index, clamped to the last row), if any."""
+        """The structured row this entry compiles (the persisted row index, clamped to the last row), if any.
 
+        A run-only row (``row_override``, PHONE-CONTROL P3) is compiled instead of the persisted one.
+        """
+
+        if isinstance(entry.row_override, PackRow):
+            return entry.row_override
         pack_rows = self._load_pack_rows(entry.pack_id)
         if not pack_rows:
             return None

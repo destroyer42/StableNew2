@@ -395,7 +395,7 @@ def test_the_registry_names_a_handler_for_every_control():
 
 
 #: Controls whose package has landed; each has its own tests.
-LANDED = {"queue_op", "lane_op", "assist"}
+LANDED = {"queue_op", "lane_op", "assist", "run_pack", "learning_experiment", "learning_proposal"}
 
 
 @pytest.mark.parametrize("control", sorted(CONTROLS - LANDED))

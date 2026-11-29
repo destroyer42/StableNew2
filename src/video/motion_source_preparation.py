@@ -87,6 +87,8 @@ MAX_FRAME_PIXELS = MAX_PREVIEW_DECODE_PIXELS
 FUN_CONTROL_WORKFLOW_ID = "wan22_fun_control_5b_canny_i2v_v1"
 FUN_CONTROL_MAX_SOURCE_EDGE = 832
 FUN_CONTROL_RESIZE_FILTER = "bilinear"
+#: The recorded policy of that resize; a record carrying it is the intended (scaled, not lossless) Fun Control input.
+FUN_CONTROL_RESIZE_POLICY = "fun-control-canny-max-832"
 #: V1-3 (D8): a driver scaled to cover the working frame uses the node's own "area" filter.
 COVER_RESIZE_FILTER = "area"
 #: ComfyUI refused a 107,409,268 byte driver upload (HTTP 413, limit 104,857,600); 1 MiB is left for the request.
@@ -528,7 +530,7 @@ def prepare_motion_source(
     plan: FramePlan | None = None
     facts: DrivingVideoFacts | None = None
     resize: tuple[int, int] | None = None
-    resize_filter, resize_policy = FUN_CONTROL_RESIZE_FILTER, "fun-control-canny-max-832"
+    resize_filter, resize_policy = FUN_CONTROL_RESIZE_FILTER, FUN_CONTROL_RESIZE_POLICY
 
     def finish(status: str, message: str = "", code: str = "", **extra: Any) -> PreparationOutcome:
         return PreparationOutcome(
@@ -962,8 +964,8 @@ def validate_prepared_record(
             required_resize = fun_control_resize(*original_size, contract.workflow_id)
         except (TypeError, ValueError) as exc:
             raise PreparedMotionSourceError("Invalid original video geometry.") from exc
+        detail = _mapping(_mapping(data.get("processing")).get("resize"))
         if required_resize is not None:
-            detail = _mapping(_mapping(data.get("processing")).get("resize"))
             if (
                 (
                     derived.get("coded_width", derived.get("width")),
@@ -971,12 +973,16 @@ def validate_prepared_record(
                 )
                 != required_resize
                 or (detail.get("width"), detail.get("height")) != required_resize
-                or detail.get("policy") != "fun-control-canny-max-832"
+                or detail.get("policy") != FUN_CONTROL_RESIZE_POLICY
             ):
                 raise PreparedMotionSourceError(
                     "This Fun Control source was prepared without the required safe resize. "
                     "Prepare it again before running Canny."
                 )
+        elif detail:
+            raise PreparedMotionSourceError(
+                "This Fun Control source records a safe resize its driving video does not need. Prepare it again."
+            )
     if not _same_path(str(original.get("path") or ""), str(original_path)):
         raise PreparedMotionSourceError(
             "The motion source was prepared from a different driving video. Prepare it again."

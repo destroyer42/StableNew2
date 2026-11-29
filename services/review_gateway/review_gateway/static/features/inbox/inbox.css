@@ -35,6 +35,7 @@
 .tile.favorite { border-color: var(--favorite); }
 .badge.play { top: 0.2rem; left: 0.2rem; }
 .badge.state { bottom: 0.2rem; right: 0.2rem; }
+.badge.versions { bottom: 0.2rem; left: 0.2rem; font-size: 0.7rem; } /* LANES-I: a stage group's versions */
 .badge.state.refused, .badge.state.rejected { background: var(--delete); }
 .badge.state.rework { background: var(--accent); }
 

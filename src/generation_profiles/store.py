@@ -5,6 +5,7 @@ per-user directory::
 
     profiles/custom/<profile id>/r0001.json   one immutable file per revision
     profiles/learning/<profile id>/r0001.json
+    profiles/video/<recipe id>/r0001.json     PHONE-CONTROL P5 clip recipes (``video_recipes``), the same rules
     favorites.json                            model identity key -> profile reference
     startup_defaults.json                     the operator's saved startup configuration
 
@@ -210,10 +211,14 @@ class GenerationProfileStore:
         *,
         profile_id: str | None = None,
         unavailable: Mapping[str, str] | None = None,
+        phone_values: Mapping[str, Any] | None = None,
+        provenance: Mapping[str, Any] | None = None,
     ) -> GenerationProfile:
         """Save ``settings`` as a new Custom profile, or as the next revision of ``profile_id``.
 
         A Custom profile belongs to the model it was created for; it cannot be re-pointed at another checkpoint.
+        PHONE-CONTROL P5: a phone recipe adds the values a profile setting cannot hold (``phone_values``) and where
+        it came from (``provenance``, beside the operator ownership every Custom profile records).
         """
 
         if model.kind == IDENTITY_FAMILY:
@@ -251,8 +256,9 @@ class GenerationProfileStore:
             )
             if clean
             else (),
-            provenance={"owner": "operator"},
+            provenance={**dict(provenance or {}), "owner": "operator"},
             created_at=self._clock(),
+            phone_values=dict(phone_values or {}),
         )
         return self._publish(profile)
 

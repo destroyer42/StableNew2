@@ -2,6 +2,7 @@
 
 import { api } from "../../core/api.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
+import { groupChoices, isStageGroup, memberNeedsReview, membersOf, unitDecision } from "../../core/groups.js";
 import { refreshLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { queueDecision, releaseHeld } from "../../core/outbox.js";
@@ -16,10 +17,19 @@ import { isSelected, selectBar, selectHeader, selectable, selecting, stopSelecti
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
 
-// "Keep the rest" and "Delete this run": one ordinary decision per item, never for one already sent for rework.
+// "Keep the rest" and "Delete this run": one ordinary decision per item, never for one already sent for rework. A stage
+// group (LANES-I) is one of them: Keep keeps its final and sets the others aside, Delete deletes every member; only
+// members still to review are decided.
 function decideAll(runId, items, verdict) {
   releaseHeld();
   for (const item of items) {
+    if (isStageGroup(item)) {
+      const choices = groupChoices(item, verdict === "keep" ? "final" : "neither");
+      for (const [member, chosen, favorite, tags, extra] of choices.filter(([member]) => memberNeedsReview(member))) {
+        queueDecision(member, chosen, favorite, tags, 0, extra);
+      }
+      continue;
+    }
     const tags = item.decision ? item.decision.tags : [];
     queueDecision(item, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"));
   }
@@ -27,8 +37,9 @@ function decideAll(runId, items, verdict) {
   renderGrid(runId);
 }
 
-const isKept = (item) => Boolean(item.decision) && item.decision.verdict === "keep" && item.state !== "refused";
-const isDeleted = (item) => Boolean(item.decision) && item.decision.verdict === "delete" && item.state !== "refused";
+// A stage group by its unit decision (LANES-I): kept when any member is.
+const isKept = (item) => unitDecision(item)?.verdict === "keep" && item.state !== "refused";
+const isDeleted = (item) => unitDecision(item)?.verdict === "delete" && item.state !== "refused";
 const deletable = (item) => !isKept(item) && !isDeleted(item) && item.state !== "rework";
 
 function confirmDeleteRun(runId, items) {
@@ -36,7 +47,7 @@ function confirmDeleteRun(runId, items) {
   const reworked = items.filter((item) => item.state === "rework").length;
   const stay = [kept ? `${kept} kept` : "", reworked ? `${reworked} in rework` : ""].filter(Boolean).join(" and ");
   const targets = items.filter(deletable);
-  const warnings = slots.ask("delete.warn", { items: targets }).filter(Boolean);
+  const warnings = slots.ask("delete.warn", { items: targets.flatMap(membersOf) }).filter(Boolean);
   sheet(
     el("h2", { text: `Delete ${targets.length}?` }),
     el("p", { text: `The files go to the PC's archive.${stay ? ` ${stay} stay.` : ""}` }),
@@ -133,8 +144,8 @@ function sectionRow(entry, countNew) {
 // The home screen: one row per source of outputs. The top row is where other review tabs sit.
 export async function showHome(view) {
   const seen = readSetting(SEEN_KEY, {});
-  const query = new URLSearchParams(seen).toString();
-  const { sections } = await api(`/api/sections${query ? `?${query}` : ""}`);
+  const query = new URLSearchParams({ ...seen, groups: "1" }).toString(); // LANES-I: a stage group counts once
+  const { sections } = await api(`/api/sections?${query}`);
   await loadScopes();
   refreshLists(); // REVIEW-LANES: kept for the chips; nothing waits for it
   const status = await api("/api/status").catch(() => null); // extra: the home screen shows without it
@@ -167,7 +178,7 @@ export async function showHome(view) {
 
 export async function showSection(name, view) {
   const clock = await api("/api/status").catch(() => null); // asked first: nothing arriving meanwhile counts as seen
-  const { runs } = await api(`/api/runs?source=${encodeURIComponent(name)}`);
+  const { runs } = await api(`/api/runs?source=${encodeURIComponent(name)}&groups=1`); // a stage group counts once
   if (!view.alive()) return;
   setSection(name);
   if (clock) writeSetting(SEEN_KEY, { ...readSetting(SEEN_KEY, {}), [name]: clock.now });
@@ -179,13 +190,14 @@ export async function showSection(name, view) {
 const STATE_BADGES = { unsent: "…", pending: "⏳", applied: "✓", refused: "!", rejected: "!", rework: "↻" };
 
 function tile(runId, item) {
-  const decision = item.decision;
+  const decision = unitDecision(item);
   const classes = ["tile"];
   if (decision) classes.push(decision.favorite ? "favorite" : decision.verdict);
   const chosen = isSelected(item);
   if (chosen) classes.push("selected");
   const label =
-    item.state === "rework" ? "sent for rework" : decision ? `${decision.verdict}, ${item.state}` : "not decided";
+    (item.state === "rework" ? "sent for rework" : decision ? `${decision.verdict}, ${item.state}` : "not decided") +
+    (isStageGroup(item) ? `, ${item.group.members.length} versions` : "");
   const node = el(
     "button",
     {
@@ -199,6 +211,8 @@ function tile(runId, item) {
       chosen ? el("span", { class: "badge chosen", text: "✓" }) : null,
       el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
       item.kind === "video" ? el("span", { class: "badge play", text: "▶" }) : null,
+      // LANES-I: a job's stage versions are one tile, its final, with the number of versions.
+      isStageGroup(item) ? el("span", { class: "badge versions", text: String(item.group.members.length) }) : null,
       STATE_BADGES[item.state]
         ? el("span", { class: `badge state ${item.state}`, text: STATE_BADGES[item.state] })
         : null,
