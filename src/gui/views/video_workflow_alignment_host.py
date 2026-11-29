@@ -143,14 +143,17 @@ class AlignmentHost:
 
 
 class AlignmentRow(ttk.Frame):
-    """One line under the driving-motion form: the alignment's status and the two actions."""
+    """One status line: the alignment's status, the window's button and Discard (VUX-5: inside the Line up card,
+    where the button reads "More alignment tools...")."""
 
-    def __init__(self, master: tk.Misc, *, host: AlignmentHost) -> None:
+    def __init__(
+        self, master: tk.Misc, *, host: AlignmentHost, button_text: str = "Align Motion..."
+    ) -> None:
         super().__init__(master, style="Panel.TFrame")
         self._host = host
         self.columnconfigure(1, weight=1)
         self.status_var = tk.StringVar(self)
-        self.button = ttk.Button(self, text="Align Motion...", command=host.open)
+        self.button = ttk.Button(self, text=button_text, command=host.open)
         self.button.grid(row=0, column=0, sticky="w")
         self.label = ttk.Label(
             self, textvariable=self.status_var, justify="left", style="Dark.TLabel"
