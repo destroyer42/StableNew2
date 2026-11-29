@@ -399,6 +399,7 @@ def test_every_segment_of_a_driven_plan_states_its_own_driver() -> None:
     assert (driven["pose_video_path"], driven["pose_video_sha256"]) == ("C:/driver.mp4", "b" * 64)
     assert driven["operator_controls"] == CONTROLS  # replaced whole, never merged with segment 0's
     assert driven["video_execution"]["controls"] == ["pose_video", "prompt", "source_image"]
+    assert prompt_only["video_execution"]["experimental_opt_in"] is plan.experimental_opt_in
     assert base["operator_controls"] == {
         "pose_prompt": "old",
         "pose_strength": 0.5,

@@ -9,6 +9,7 @@ the decoded basis.  No GPU, runtime, FFmpeg or network is touched.
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -17,7 +18,7 @@ import pytest
 
 from src.controller.two_shot_clip import build_two_shot_njr
 from src.controller.video_workflow_controller import VideoWorkflowController
-from src.video import VideoExecutionResult
+from src.video import ComfyWorkflowVideoBackend, VideoExecutionResult
 from src.video.sequence_ledger import read_ledger
 from src.video.sequence_plan import SequencePlanError
 from src.video.sequence_resume import SequenceResumeError, build_resume_njr
@@ -28,6 +29,7 @@ from src.video.two_shot_plan import (
     plan_two_shot,
     shot_engine,
 )
+from src.video.workflow_registry import build_default_workflow_registry
 from tests.pipeline.test_pr_vid_seq_330_runner import FakeComfy, _png, _runner, _sha
 
 ANIMATE = ("wan_animate2_drive_i2v_v1", "1.3.0")
@@ -41,6 +43,15 @@ class TwoEngineComfy(FakeComfy):
     def __init__(self) -> None:
         super().__init__()
         self.drivers: list[dict[str, Any]] = []
+        self.validated: list[tuple[str, tuple[str, ...]]] = []
+
+    def validate_workflow(self, request: Any) -> None:
+        """The real backend's check: every requested control is one the segment's workflow accepts."""
+
+        self.validated.append((request.workflow_id, tuple(request.requested_controls)))
+        ComfyWorkflowVideoBackend.validate_workflow(
+            SimpleNamespace(_workflow_registry=build_default_workflow_registry()), request
+        )
 
     def execute(self, pipeline: Any, request: Any) -> VideoExecutionResult:
         config = dict(request.stage_config)
@@ -169,6 +180,9 @@ def test_driven_then_prompt_carries_the_decoded_frame_into_the_prompt_shot(
     assert ledger.segments[1].input_anchor.basis == "decoded"
     assert backend.requests[1]["input_sha"] == ledger.segments[0].final_frame.file.sha256
     assert backend.releases == [[ANIMATE, TI2V]]
+    # The real control check passed for both: the prompt shot no longer requests segment 0's driving video.
+    assert [w for w, _controls in backend.validated] == [ANIMATE[0], TI2V[0]]
+    assert "pose_video" not in backend.validated[1][1]
 
 
 def test_a_changed_driver_is_refused_before_anything_is_dispatched(
@@ -249,3 +263,48 @@ def test_the_jobs_licence_attestation_reaches_the_sequence_ledger_and_run_metada
     artifact = result.metadata["sequence_artifact"]
     assert artifact[ATTESTATION_KEY] == record
     assert read_ledger(Path(artifact["ledger_path"])).licence_attestation == record
+
+
+@pytest.mark.parametrize("order", [ORDER_PROMPT_THEN_DRIVEN, ORDER_DRIVEN_THEN_PROMPT])
+def test_each_segments_overridden_stage_config_compiles_against_its_own_graph(
+    tmp_path: Path, order: str
+) -> None:
+    """The real compiler binds every segment's inputs from its overridden copy of the frozen stage config."""
+
+    from src.pipeline.video_sequence_executor import apply_stage_overrides, segment_overrides
+    from src.video.sequence_plan import SequencePlan
+    from src.video.video_backend_types import VideoExecutionRequest
+    from src.video.workflow_compiler import WorkflowCompiler
+
+    built, driver, _plan_ = _build(tmp_path, order)
+    config = built.njr.workload.config["video_workflow"]
+    plan = SequencePlan.from_dict(config["sequence_metadata"])
+    registry = build_default_workflow_registry()
+    for segment in plan.segments:
+        stage = apply_stage_overrides(
+            config,
+            segment_overrides(plan, segment, base_controls=config["video_execution"]["controls"]),
+            stage="video_workflow",
+        )
+        spec = registry.get(segment.workflow_id, segment.workflow_version, allow_experimental=True)
+        compiled = WorkflowCompiler().compile(
+            spec,
+            VideoExecutionRequest(
+                backend_id="comfy",
+                stage_name="video_workflow",
+                stage_config=stage,
+                output_dir=tmp_path / f"seg{segment.index}",
+                input_image_path=tmp_path / "source.png",
+                prompt=segment.prompt,
+                negative_prompt=segment.negative_prompt,
+                job_id=f"job_seg{segment.index:02d}",
+                workflow_id=segment.workflow_id,
+                workflow_version=segment.workflow_version,
+                requested_controls=tuple(stage["video_execution"]["controls"]),
+                experimental_opt_in=stage["video_execution"]["experimental_opt_in"],
+            ),
+        )
+        bound = json.dumps(compiled.backend_payload["prompt"])
+        assert (str(driver.resolve()).replace("\\", "\\\\") in bound) is (
+            segment.driver is not None
+        )

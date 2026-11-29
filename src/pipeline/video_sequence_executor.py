@@ -115,6 +115,7 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "video_execution.workflow_version",
             # VUX-9b: only a plan with a driven segment sets these, for every one of its segments.
             "video_execution.controls",
+            "video_execution.experimental_opt_in",
             "pose_video_path",
             "pose_video_sha256",
             "motion_source_preparation",
@@ -171,7 +172,8 @@ def segment_overrides(
 
     VUX-9b: in a plan with a driven segment every segment states its driver, or ``None`` for a prompt-only one, so a
     segment never inherits the job's (segment 0's) driver.  ``base_controls`` are the job's requested controls; each
-    segment then requests the driving video only when it follows one.  A plan without drivers is unchanged."""
+    segment then requests the driving video only when it follows one, under the plan's recorded experimental opt-in.
+    A plan without drivers is unchanged."""
 
     if plan.stage == STAGE_SVD_NATIVE:
         return {
@@ -204,6 +206,9 @@ def segment_overrides(
         if driver is None or driver.controls is None
         else _deep_copy(driver.controls),
     )
+    # The job's one recorded opt-in, admitted for every segment: a driven Animate-2 segment after an approved prompt
+    # shot must not inherit the approved base's ``False``.
+    overrides["video_execution"]["experimental_opt_in"] = plan.experimental_opt_in
     if base_controls is not None:
         controls = {str(item) for item in base_controls} - {_POSE_VIDEO_CONTROL}
         if driver is not None:
