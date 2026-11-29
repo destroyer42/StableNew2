@@ -172,6 +172,7 @@ class FakeGateway:
         self.statuses: list[dict[str, Any]] = []  # LAUNCH-UPDATE-2 pc_status payloads, in order
         self.offers_pc_status = True  # False: an older gateway without the route (404)
         self.withdrawn: list[str] = []  # PHONE-FAST library ids the PC asked to withdraw
+        self.stage_groups: dict[str, dict[str, Any]] = {}  # REVIEW-LANES labels by library id
         self.refuse_withdrawals = False
         self.catalogs: list[dict[str, Any]] = []  # RG-160 choice catalogs, in order
         self.offers_catalog = True
@@ -314,6 +315,9 @@ class FakeGateway:
             labels = json.loads(data or b"")
             validate_def(labels, "item_sources")
             self.sources.update({entry["library_id"]: entry["source"] for entry in labels["items"]})
+            self.stage_groups.update(
+                {e["library_id"]: e["stage_group"] for e in labels["items"] if "stage_group" in e}
+            )
             return Response(200, json.dumps({"labelled": len(labels["items"])}).encode())
         if route == "/sync/v1/immich-receipts" and method == "GET":
             page = self.immich_pages.get(query.get("cursor", [""])[0], self.immich_page)

@@ -287,7 +287,7 @@ def _resource(contract: ConditioningContract) -> str:
     status = contract.qualification_status
     parts = [f"status {status}"]
     if vram:
-        parts.append(f"{vram} MiB available VRAM floor")
+        parts.append(f"{vram} MiB available VRAM advisory")
     if ram:
         parts.append(f"{ram:g} GB host RAM advisory")
     return ", ".join(parts)

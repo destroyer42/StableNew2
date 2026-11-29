@@ -233,7 +233,6 @@
       "tests/integration/test_pr_img_forge_d110_module_state.py",
       "tests/integration/test_pr_img_models_150_readiness.py",
       "tests/integration/test_pr_runtime_100_transition_queue.py",
-      "tests/integration/test_pr_vid_130_wan_experimental_queue.py",
       "tests/integration/test_webui_lifecycle_non_webui_admission_130.py",
       "tests/learning/test_learning_record_builder.py",
       "tests/learning_v2/test_discovered_review_store.py",

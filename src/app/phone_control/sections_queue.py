@@ -135,7 +135,9 @@ def _held(queue: Any) -> str:
         return "closing"
     if queue.is_gpu_quarantined():
         return "gpu"
-    if queue.is_webui_held():
+    # BUG-FORGE-WAIT: only while a waiting job needs Forge. Video and Comfy jobs run through the hold, and an empty
+    # queue waits for nothing.
+    if queue.is_webui_held() and queue.dispatch_summary().get("held_webui", 0) > 0:
         return "backend"
     if queue.is_update_held():
         return "update"

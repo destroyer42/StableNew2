@@ -20,6 +20,7 @@ from src.learning.learning_record import (
     SITE_REVIEW_RECEIPT,
     LearningRecordWriter,
     evidence_file_lock,
+    is_set_aside,
 )
 from src.review.review_evidence import (
     IDENTITY_DIGEST,
@@ -45,6 +46,10 @@ def _view(section: str, row: dict[str, Any]) -> dict[str, Any]:
     metadata = row.get("metadata", {})
     if section == "decision":
         value = metadata.get("review_disposition") or ""
+        if is_set_aside(metadata):
+            # REVIEW-LANES: a stage version set aside for another is no judgment of this picture; a file restored
+            # from the archive is decided as if new.
+            return {"decision": ""}
         return {"decision": value if value in (*_DECISIONS, "discard") else ""}
     score = metadata.get("user_rating_raw", metadata.get("user_rating"))
     notes = metadata.get("user_notes")

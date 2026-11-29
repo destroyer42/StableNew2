@@ -487,13 +487,23 @@ def save_disposition(
     writer: LearningRecordWriter,
     *,
     batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None,
+    metadata: Mapping[str, Any] | None = None,
     **kwargs: Any,
 ) -> LearningRecord:
-    """Append a disposition through the one writer; raises ``OSError`` when it was not confirmed saved."""
+    """Append a disposition through the one writer; raises ``OSError`` when it was not confirmed saved.
+
+    ``metadata`` adds members (the REVIEW-LANES reasons and lane) without replacing any the row already has. After
+    the row is saved the lane index (a projection, ``review_lanes``) is brought up to the evidence; that never raises.
+    """
     record = build_disposition_with_prior_settings(writer.records_path, **kwargs)
     stamp_review_batch(record, batch_of_job)
+    for key, value in dict(metadata or {}).items():
+        record.metadata.setdefault(key, value)
     if writer.append_record(record) is False:
         raise OSError("The review decision was not confirmed saved; see the log before retrying.")
+    from src.review.review_lanes import note_decision  # review_lanes reads this module's constants
+
+    note_decision(writer.records_path)
     return record
 
 

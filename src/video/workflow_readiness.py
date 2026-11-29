@@ -1,10 +1,12 @@
 """Bounded, workflow-specific resource-readiness check (PR-VID-130).
 
 This is deliberately **not** a scheduler, allocator, lease manager or process controller.  It
-only *observes* the reachable Comfy runtime and the host before dispatch: GPU readiness gates
-execution after runtime handoff; qualification-derived host RAM measurements are advisory.
+only *observes* the reachable Comfy runtime and the host before dispatch. Only facts that are not a
+number block: no CUDA device, unreadable driver figures, or a ``not_qualified`` policy. GPU memory and
+host RAM below the qualification-derived thresholds are warnings (owner decision 2026-11-28, "warn and
+run anyway"): the job runs, and a real out-of-memory error is the failure, with the warning added to it.
 It never terminates, adopts, restarts or reconfigures any process (A1111, Comfy, or otherwise) and
-never retries or replays a job; a failing check simply fails the job with what is blocking.
+never retries or replays a job.
 
 A workflow opts in by declaring ``backend_defaults["resource_readiness"]``; workflows without the
 declaration are not checked.
@@ -24,7 +26,8 @@ whole-GPU. Headroom is therefore narrow by measurement, not comfortable.
   Comfy's own ``/system_stats`` ``vram_free`` is deliberately **not** trusted for the global
   figure: observed live on the target machine it reported 11,056 MiB free while A1111 held
   7,259 MiB and the driver reported 3,298 MiB free, which would have passed an unsafe start. If
-  the driver figure cannot be read the check fails closed (blocks) instead of guessing.
+  the driver figure cannot be read the check fails closed (blocks) instead of guessing. Below the
+  floor the job is warned, not refused.
 * **Available host RAM** advisory threshold 16 GB. The three models are 18.1 GB on disk and are memory-mapped
   on a cold load; qualification runs started with 20.8-27 GB available and still dipped to
   0.01-0.05 GB free transiently. Windows counts standby cache as available, so a warm load is not
@@ -85,6 +88,8 @@ class ResourceReadinessResult:
     blocking: tuple[str, ...] = ()
     observations: dict[str, Any] = field(default_factory=dict)
     advisories: tuple[str, ...] = ()
+    #: GPU memory below the policy's threshold: a warning, never a refusal (the job runs anyway).
+    vram_advisories: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -92,11 +97,19 @@ class ResourceReadinessResult:
             "blocking": list(self.blocking),
             "observations": dict(self.observations),
             "advisories": list(self.advisories),
+            "vram_advisories": list(self.vram_advisories),
         }
 
     @property
     def message(self) -> str:
         return "; ".join(self.blocking)
+
+    @property
+    def memory_warnings(self) -> tuple[str, ...]:
+        """Every low-memory warning (GPU first, then host RAM) the job runs anyway with."""
+
+        low_ram = self.advisories if self.observations.get("ram_below_floor") else ()
+        return (*self.vram_advisories, *low_ram)
 
 
 class WorkflowResourceReadiness:
@@ -142,6 +155,7 @@ class WorkflowResourceReadiness:
             )
         blocking: list[str] = []
         advisories: list[str] = []
+        vram_advisories: list[str] = []
         observations: dict[str, Any] = {"policy": policy.get("policy")}
 
         vram_floor = float(policy.get("min_available_to_comfy_vram_mib") or 0)
@@ -184,11 +198,15 @@ class WorkflowResourceReadiness:
                     vram_floor_mib=round(vram_floor),
                 )
                 if driver is not None and available < vram_floor:
-                    blocking.append(
-                        f"only {available:.0f} MiB of GPU memory is available to ComfyUI "
-                        f"(needs {vram_floor:.0f} MiB; {total - available:.0f} MiB of {total:.0f} "
-                        "MiB is in use by other processes). Close other GPU applications "
-                        "(for example A1111); StableNew will not stop them for you"
+                    # Warn, don't block (owner, 2026-11-28): the floor is a qualification figure, not a
+                    # measurement of this job, so the job runs and a real out-of-memory error is the failure.
+                    observations["vram_below_floor"] = True
+                    vram_advisories.append(
+                        f"Low GPU memory: only {available:.0f} MiB is available to ComfyUI, below the "
+                        f"old {vram_floor:.0f} MiB readiness threshold ({total - available:.0f} MiB of "
+                        f"{total:.0f} MiB is in use by other processes). The job runs anyway; if it runs "
+                        "out of memory, close other GPU applications (for example A1111). StableNew will "
+                        "not stop them for you."
                     )
 
         ram_floor = float(policy.get("min_available_ram_gb") or 0)
@@ -203,6 +221,7 @@ class WorkflowResourceReadiness:
             else:
                 observations["ram_available_gb"] = round(available_ram, 1)
                 if available_ram < ram_floor:
+                    observations["ram_below_floor"] = True
                     advisories.append(
                         f"Only {available_ram:.1f} GB of system RAM is available; the qualification-derived "
                         f"cold-load advisory is {ram_floor:.1f} GB. Loading may be slow or fail to allocate"
@@ -213,6 +232,7 @@ class WorkflowResourceReadiness:
             blocking=tuple(blocking),
             observations=observations,
             advisories=tuple(advisories),
+            vram_advisories=tuple(vram_advisories),
         )
 
 

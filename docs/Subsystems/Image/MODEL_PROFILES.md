@@ -28,7 +28,7 @@ The GUI, PromptPack editor readiness, Learning and operation compatibility proje
 
 ## 2. Profiles and envelopes
 
-All three exact-profile dataclasses reuse `KleinAsset` (role, filename, size, SHA-256, models subdir, repo, revision). Both profiles require the Forge backend (`backend_id = forge_webui`) and the 32e9-byte total-RAM floor (decimal, not GiB; available RAM is recorded only) [V].
+All three exact-profile dataclasses reuse `KleinAsset` (role, filename, size, SHA-256, models subdir, repo, revision). Both profiles require the Forge backend (`backend_id = forge_webui`) and record the 32e9-byte total-RAM host class (decimal, not GiB; available RAM is recorded only). Below it the job is warned about at Queue and dispatch and runs anyway (owner decision 2026-11-28, superseding Q3's block) [V].
 
 ### 2.1 FLUX.2 Klein 4B FP8 (`flux2_klein_4b_fp8`)
 
@@ -63,13 +63,13 @@ Enforced where:
 
 - Identity: model name `ideogram-4-nf4-diffusers@1874bc70` (whole-name match), snapshot `ideogram-ai/ideogram-4-nf4-diffusers` @ `1874bc70`, read offline from the local Hugging Face cache; offered in Base Generation only when `diffusers_readiness.check_installation` is ready (packages incl. the optional pinned `bitsandbytes==0.50.2` extra, and every pinned file).
 - Envelope: `diffusers` backend only; txt2img only; steps choose the official preset (12 Turbo, 20 Default, 48 Quality; guidance reversed for Diffusers); sizes 1024x1024, 768x1024, 1024x768, 768x768, 512x512; 1-4 images per job; no negative prompt, LoRA, embeddings, VAE choice or other stages. Plain prompts map to a minimal caption, JSON prompts must pass the official caption rules (`ideogram4_caption.py`, mapping v1).
-- Runtime: 110R staged-swap residency in a per-job contained child with an allocator cap, VRAM/RAM floors and teardown proof. Non-commercial licence accepted by the owner on 2026-11-18. Record: `docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md`.
+- Runtime: 110R staged-swap residency in a per-job contained child with an allocator cap, VRAM/RAM floors that warn and load anyway (owner decision 2026-11-28), and teardown proof. Non-commercial licence accepted by the owner on 2026-11-18. Record: `docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md`.
 
 ### 2.2b FLUX.1 [dev] family profile (`flux1_dev_gguf` v1, Forge, not physically qualified)
 
 - Record: `docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md` (owner decisions Q1-Q4, 2026-11-20). Module: `src/image_backends/forge_flux1_profile.py`.
 - A **family** profile: the transformer is admitted by its structural layout, not by name or bytes. Any transformer-only file whose bounded header (safetensors table or GGUF tensor table) classifies as `flux1_dev` (`src/assets/flux_variant.py`) in an admitted precision (GGUF Q4_K_S/Q5_K_S/Q6_K/Q8_0, FP8-scaled safetensors) runs under it; its SHA-256 is recorded (`recommended_download` when it equals the pinned `city96/FLUX.1-dev-gguf` Q4_K_S digest, else `derivative_or_other_conversion`), never required. CLIP-L, T5-XXL FP8 and the FLUX.1 AE are pinned by size and SHA-256 and verified on the served paths (`verify_flux1_assets`).
-- Envelope: managed Forge `d70373eb` only; txt2img only; Euler / Simple / 20 steps / CFG 1.0 / distilled guidance 3.5 / CLIP skip 1, all fixed; sizes 1024x1024, 896x1152, 1152x896, 832x1216, 1216x832; one image; no negative prompt, global terms, prompt optimizer, LoRA, embeddings, VAE choice, input image or other stages. Same 32e9-byte host-RAM floor as Klein.
+- Envelope: managed Forge `d70373eb` only; txt2img only; Euler / Simple / 20 steps / CFG 1.0 / distilled guidance 3.5 / CLIP skip 1, all fixed; sizes 1024x1024, 896x1152, 1152x896, 832x1216, 1216x832; one image; no negative prompt, global terms, prompt optimizer, LoRA, embeddings, VAE choice, input image or other stages. Same 32e9-byte host-RAM class as Klein (a warning, not a block).
 - Selection: the compiler stamps the reference only when the registry snapshot records a transformer-only `flux1_dev` layout for the selected checkpoint (the installable lookup `install_variant_lookup`, installed by `src/main.py`); a frozen reference is never upgraded or swapped. The backend re-derives the layout from the served file at dispatch.
 - Evidence: `backend_metadata["flux1_profile"]` (`flux1_provenance` + `asset_identity`), `qualification_status = "not physically qualified"`. Policy evidence is `structural_profile`, so `exact_identity_authority` is false and Model Comparison refuses it.
 
@@ -90,7 +90,7 @@ and omits distilled guidance from the Forge payload. Physical qualification is p
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB
-  free VRAM and 28 GiB free RAM. Physical qualification is pending and requires owner authorization.
+  free VRAM and 28 GiB free RAM; below them the job is warned about and runs (owner decision 2026-11-28). Physical qualification is pending and requires owner authorization.
 
 ### 2.3 Klein Base 9B and other FLUX layouts (refused, no profile)
 
@@ -231,7 +231,7 @@ Refusals are exceptions raised before any generation POST; there is no shared co
 
 | Where | Type | Meaning |
 |---|---|---|
-| Profile intent, host RAM, assets, served listing, LoRA, source hash | `KleinProfileError` (`ValueError`) | Outside the Klein envelope or unverifiable |
+| Profile intent, assets, served listing, LoRA, source hash | `KleinProfileError` (`ValueError`) | Outside the Klein envelope or unverifiable (total host RAM below 32e9 bytes is a warning, never this error) |
 | Z-Image intent, wire seam, dispatch state, assets | `ZImageProfileError` (subclass of `KleinProfileError`) | Outside the Z-Image envelope; one `except KleinProfileError` catches both |
 | Hypernetworks, frozen Klein selection without a profile | `ForgeUnsupportedIntentError` | Forge cannot do it |
 | Encoder/VAE as checkpoint | `ForgeUnqualifiedModelError` (carries `ModelReadiness`) | Dependency gate |

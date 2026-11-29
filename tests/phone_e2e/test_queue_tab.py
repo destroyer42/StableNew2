@@ -280,3 +280,13 @@ def test_a_phone_that_may_not_queue_is_not_shown_the_queue(phone, gateway) -> No
     phone.locator("#tabs a", has_text="Queue").click()
     expect(phone.locator("#view")).to_contain_text("not allowed to queue")
     expect(phone.locator(".queue-row")).to_have_count(0)
+
+
+def test_a_forge_hold_names_the_image_jobs_and_not_the_video_ones(phone, gateway) -> None:
+    """BUG-FORGE-WAIT (2026-11-28): the PC says ``backend`` only while image jobs wait for Forge; video still runs."""
+
+    open_queue(phone, gateway, snapshot(held="backend"))
+
+    expect(phone.locator("#view")).to_contain_text(
+        "Image jobs are waiting for Forge on the PC. Video jobs still run."
+    )

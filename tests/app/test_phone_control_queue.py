@@ -529,3 +529,26 @@ def test_the_sync_worker_publishes_the_queue_section(env):
 
     sent = [section for section in env.gateway.sections if section["name"] == "queue"]
     assert [job["job"] for job in sent[-1]["body"]["queued"]] == ["one"]
+
+
+def _comfy_clip(job_id: str):
+    from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
+
+    return make_pipeline_njr(
+        job_id=job_id,
+        stage_chain=[make_stage_config("video_workflow")],
+        config={"video_workflow": {"video_execution": {"backend_id": "comfy"}}},
+    )
+
+
+def test_the_startup_hold_says_waiting_for_forge_only_while_an_image_job_waits(env):
+    """BUG-FORGE-WAIT (2026-11-28): an idle PC said "Waiting for Forge" with nothing waiting for it."""
+
+    env.jobs.job_queue.hold_webui_dispatch(reason="startup_unverified", incident_id="startup-t")
+    assert body_of(env)["held"] == ""  # nothing queued: nothing waits for Forge
+
+    env.jobs.submit_njrs([_comfy_clip("clip")], SubmissionPolicy())
+    assert body_of(env)["held"] == ""  # a ComfyUI clip runs through the hold
+
+    env.add("image")
+    assert body_of(env)["held"] == "backend"

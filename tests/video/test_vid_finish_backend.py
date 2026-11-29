@@ -292,7 +292,6 @@ def test_an_upscale_without_smoothing_is_encoded_once_then_looped(
         ("opt_in", "opt-in"),
         ("files", "owner's OK"),
         ("nodes", "SeedVR2Conditioning"),
-        ("size", "480p"),
     ],
 )
 def test_the_upscale_is_refused_before_anything_is_generated(
@@ -307,10 +306,8 @@ def test_the_upscale_is_refused_before_anything_is_generated(
         monkeypatch.setattr(
             f"{BACKEND}.upscale_install_issues", lambda _config: ("model file missing: x",)
         )
-    elif break_it == "nodes":
-        del client.info["SeedVR2Conditioning"]
     else:
-        config["source_preparation"] = {"target_dimensions": {"width": 704, "height": 1280}}
+        del client.info["SeedVR2Conditioning"]
 
     with pytest.raises(Exception, match=message):
         _frames_backend(client).execute(
@@ -364,28 +361,85 @@ def test_the_owned_comfy_unloads_before_the_vram_check_and_after_the_upscale(
     assert manifest["upscale"]["resource_readiness"]["ready"] is True
 
 
-def test_the_vram_stop_rule_still_refuses_when_other_programs_hold_the_memory(
+def test_low_vram_from_other_programs_is_warned_about_and_the_upscale_runs(
     tmp_path: Path, monkeypatch
 ) -> None:
-    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.0)
+    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_POLL_SECONDS", 0.0)
+    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.05)
     client = _UpscaleComfy(tmp_path)
     backend = _holding_backend(client, owned=True, never_free=True)
 
-    with pytest.raises(RuntimeError, match="upscale is not resource-ready"):
+    result = backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
+
+    # The unload and the bounded wait still ran first; then it ran anyway (owner decision 2026-11-28).
+    assert len(client.queued) == 2 and client.unloads[0] == 1
+    manifest = json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))
+    [warning] = manifest["upscale"]["memory_warnings"]
+    assert warning.startswith("SeedVR2 upscale: Low GPU memory: only 2000 MiB")
+    assert "old 10000 MiB" in warning
+
+
+def test_an_upscale_that_runs_out_of_memory_names_the_warning_and_keeps_the_native_clip(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.setattr(f"{BACKEND}.UPSCALE_UNLOAD_WAIT_SECONDS", 0.0)
+
+    class OutOfMemory(_UpscaleComfy):
+        def get_history(self, prompt_id=None, **_kw):
+            if prompt_id == "p-1":
+                return super().get_history(prompt_id)
+            error = {
+                "exception_type": "torch.OutOfMemoryError",
+                "exception_message": "CUDA out of memory",
+            }
+            status = {
+                "status_str": "error",
+                "completed": True,
+                "messages": [["execution_error", error]],
+            }
+            return {prompt_id: {"outputs": {}, "status": status}}
+
+    client = OutOfMemory(tmp_path)
+    backend = _holding_backend(client, owned=True, never_free=True)
+
+    with pytest.raises(RuntimeError) as caught:
         backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
 
-    assert len(client.queued) == 1  # the clip was generated; the upscale was not dispatched
-    assert not list((tmp_path / "run").glob("*_upscale_work"))
+    message = str(caught.value)
+    assert len(client.queued) == 2 and "CUDA out of memory" in message
+    assert (
+        "Before it ran, StableNew had warned: SeedVR2 upscale: Low GPU memory: only 2000 MiB"
+        in message
+    )
+    assert list((tmp_path / "run").glob("*.mp4"))  # the native clip stays on disk
+
+
+def test_a_clip_outside_the_memory_estimate_is_warned_about_and_upscaled(tmp_path: Path) -> None:
+    client = _UpscaleComfy(tmp_path)
+    request = _frames_request(
+        tmp_path,
+        finishing={"upscale": dict(UPSCALE)},
+        source_preparation={"target_dimensions": {"width": 704, "height": 1280}},
+    )
+
+    result = _frames_backend(client).execute(None, request)
+
+    assert len(client.queued) == 2  # the workflow's prompt and the upscale's
+    manifest = json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))
+    [warning] = manifest["upscale"]["memory_warnings"]
+    assert "704x1280 is above the 480p class" in warning and "It runs anyway" in warning
 
 
 def test_a_comfy_stablenew_does_not_own_is_never_asked_to_unload(tmp_path: Path) -> None:
     client = _UpscaleComfy(tmp_path)
     backend = _holding_backend(client, owned=False)
 
-    with pytest.raises(RuntimeError, match="upscale is not resource-ready"):
-        backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
+    result = backend.execute(None, _frames_request(tmp_path, finishing={"upscale": dict(UPSCALE)}))
 
-    assert client.unloads == []
+    assert client.unloads == [] and len(client.queued) == 2
+    manifest = json.loads(Path(result.manifest_path).read_text(encoding="utf-8"))
+    assert manifest["upscale"]["unloaded_models_first"] is False
+    assert "Low GPU memory" in manifest["upscale"]["memory_warnings"][0]
 
 
 def test_the_unload_request_is_comfys_own_free_endpoint() -> None:

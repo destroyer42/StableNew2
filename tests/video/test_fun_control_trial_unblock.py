@@ -76,11 +76,16 @@ def test_trial_is_still_gated_by_per_job_experimental_opt_in():
         build_default_workflow_registry().get(FUN_ID, TRIAL)
 
 
-def test_trial_is_blocked_when_the_gpu_is_too_full():
+def test_trial_warns_and_runs_when_the_gpu_is_too_full():
     readiness = WorkflowResourceReadiness(ram_probe=lambda: 32, gpu_probe=lambda _: (12282, 6000))
     result = readiness.evaluate(_spec(TRIAL), system_stats=_CUDA)
-    assert not result.ready
-    assert "GPU memory" in result.message and "NOT QUALIFIED" not in result.message
+    assert result.ready and not result.blocking  # warn, don't block (owner decision 2026-11-28)
+    [warning] = result.vram_advisories
+    assert (
+        "Low GPU memory" in warning
+        and "old 10000 MiB" in warning
+        and "NOT QUALIFIED" not in warning
+    )
 
 
 def test_trial_is_ready_when_the_gpu_has_the_floor_free():
