@@ -265,7 +265,13 @@ def test_seed_fills_the_review_sections_and_can_run_again(local, capsys) -> None
     shown = json.dumps(sections)
     for source in ("pipeline", "testing", "reprocess", "video"):
         assert source in shown, source
-    assert "published 1 rating set" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "published 1 rating set" in out
+    # PHONE-CONTROL P8: the gateway took the sample queue against its schema, so the Queue tab has rows.
+    assert "published a sample queue" in out
+    queue = local.store.catalog_section("queue")
+    assert queue is not None and queue["body"]["running"]["label"] == "Staging portrait"
+    assert queue["body"]["queued_total"] == len(queue["body"]["queued"]) == 3
 
 
 def test_pair_prints_a_code_that_pairs_a_phone(local, capsys) -> None:
