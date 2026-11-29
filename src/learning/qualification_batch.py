@@ -404,7 +404,7 @@ class QualificationBatchService:
                             f"{experiment.name}: expected NJRs changed; zero jobs admitted"
                         )
             for entry in batch.experiments:
-                experiment, state = entry.state.current_experiment, entry.state
+                experiment = entry.state.current_experiment
                 if experiment is None:
                     raise ValueError("Prepared experiment unavailable")
                 if not entry.records:
@@ -414,79 +414,85 @@ class QualificationBatchService:
                     return BatchOutcome(
                         tuple(admitted), tuple(existing), "Cancelled before next experiment"
                     )
-                reserved = False
-                try:
-                    with self.store.lock:
-                        if (
-                            freeze_snapshot(self.store.load_session(experiment.experiment_id) or {})
-                            != entry.saved_revision
-                        ):
-                            raise ValueError(
-                                "Library changed during admission; preserve edited work"
-                            )
-                        experiment.metadata["qualification_batch"] = {"admission": "attempted"}
-                        for variant, record in zip(state.plan, entry.records, strict=True):
-                            variant.job_id = record.job_id
-                        self.checkpoint(state)  # Write-ahead exact IDs before crossing JobService.
-                    reserved = True
-                    self.execution.track_session(state)
-                    self.execution.submit_experiment_jobs(
-                        entry.records,
-                        state.plan,
-                        experiment.name,
-                        experiment.variable_under_test,
-                        state=state,
-                    )
-                    evidence = [
-                        read_job_evidence(self.execution.repository, experiment, v)
-                        for v in state.plan
-                    ]
-                    if any(item.error for item in evidence):
-                        raise RuntimeError(
-                            "Admission IDs were returned but exact repository evidence is unresolved"
-                        )
+                confirmed, stopped = self.admit_entry(entry)
+                if confirmed:
                     admitted.append(experiment.experiment_id)
-                    experiment.metadata["qualification_batch"]["admission"] = "confirmed"
-                    self.checkpoint(state)
-                except Exception as exc:
-                    logger.exception(
-                        "Qualification admission stopped; reconciling exact repository IDs"
-                    )
-                    if not reserved:
-                        return BatchOutcome(
-                            tuple(admitted),
-                            tuple(existing),
-                            f"{experiment.name}: {exc}; no submission attempted for this experiment",
-                        )
-                    # Submission might have committed. Retain every expected ID,
-                    # inspect exact immutable repository truth, and stop without retry.
+                if stopped:
+                    return BatchOutcome(tuple(admitted), tuple(existing), stopped)
+        return BatchOutcome(tuple(admitted), tuple(existing))
+
+    def admit_entry(self, entry: PreparedExperiment) -> tuple[bool, str]:
+        """Admit one compiled experiment whose saved session has ``entry.saved_revision``.
+
+        Writes the exact job IDs ahead into the session, submits through ``submit_experiment_jobs`` and confirms
+        them against the repository. Returns ``(confirmed, why it stopped)``; nothing is retried. ``admit`` checks
+        a batch's records before calling it; PHONE-CONTROL P6 calls it with the phone-owned records of one test.
+        """
+        experiment, state = entry.state.current_experiment, entry.state
+        if experiment is None:
+            raise ValueError("Prepared experiment unavailable")
+        with self.execution._lock:
+            reserved = False
+            try:
+                with self.store.lock:
+                    if (
+                        freeze_snapshot(self.store.load_session(experiment.experiment_id) or {})
+                        != entry.saved_revision
+                    ):
+                        raise ValueError("Library changed during admission; preserve edited work")
+                    experiment.metadata["qualification_batch"] = {"admission": "attempted"}
                     for variant, record in zip(state.plan, entry.records, strict=True):
                         variant.job_id = record.job_id
-                    self.execution.reconcile(state)
-                    facts = [
-                        read_job_evidence(self.execution.repository, experiment, v)
-                        for v in state.plan
-                    ]
-                    if (
-                        all(not item.error for item in facts)
-                        and experiment.experiment_id not in admitted
-                    ):
-                        admitted.append(experiment.experiment_id)
-                    for variant, fact in zip(state.plan, facts, strict=True):
-                        if fact.error:
-                            unresolved(variant, fact.error)
-                        variant.execution_metadata["admission_error"] = str(exc)
-                    try:
-                        self.checkpoint(state)
-                    except (OSError, ValueError, RuntimeError) as save_error:
-                        return BatchOutcome(
-                            tuple(admitted),
-                            tuple(existing),
-                            f"{experiment.name}: {exc}; checkpoint: {save_error}. Do not retry",
-                        )
-                    return BatchOutcome(
-                        tuple(admitted),
-                        tuple(existing),
-                        f"{experiment.name}: {exc}. Inspect exact saved job IDs; do not retry",
+                    self.checkpoint(state)  # Write-ahead exact IDs before crossing JobService.
+                reserved = True
+                self.execution.track_session(state)
+                self.execution.submit_experiment_jobs(
+                    entry.records,
+                    state.plan,
+                    experiment.name,
+                    experiment.variable_under_test,
+                    state=state,
+                )
+                evidence = [
+                    read_job_evidence(self.execution.repository, experiment, v) for v in state.plan
+                ]
+                if any(item.error for item in evidence):
+                    raise RuntimeError(
+                        "Admission IDs were returned but exact repository evidence is unresolved"
                     )
-        return BatchOutcome(tuple(admitted), tuple(existing))
+                experiment.metadata["qualification_batch"]["admission"] = "confirmed"
+                self.checkpoint(state)
+                return True, ""
+            except Exception as exc:
+                logger.exception(
+                    "Qualification admission stopped; reconciling exact repository IDs"
+                )
+                if not reserved:
+                    return (
+                        False,
+                        f"{experiment.name}: {exc}; no submission attempted for this experiment",
+                    )
+                # Submission might have committed. Retain every expected ID,
+                # inspect exact immutable repository truth, and stop without retry.
+                for variant, record in zip(state.plan, entry.records, strict=True):
+                    variant.job_id = record.job_id
+                self.execution.reconcile(state)
+                facts = [
+                    read_job_evidence(self.execution.repository, experiment, v) for v in state.plan
+                ]
+                confirmed = all(not item.error for item in facts)
+                for variant, fact in zip(state.plan, facts, strict=True):
+                    if fact.error:
+                        unresolved(variant, fact.error)
+                    variant.execution_metadata["admission_error"] = str(exc)
+                try:
+                    self.checkpoint(state)
+                except (OSError, ValueError, RuntimeError) as save_error:
+                    return (
+                        confirmed,
+                        f"{experiment.name}: {exc}; checkpoint: {save_error}. Do not retry",
+                    )
+                return (
+                    confirmed,
+                    f"{experiment.name}: {exc}. Inspect exact saved job IDs; do not retry",
+                )

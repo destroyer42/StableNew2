@@ -64,6 +64,10 @@ class CompiledAction:
     result: Mapping[str, Any] | None = None
     #: The ``phone_control`` provenance block; ``GatewayActions`` writes it, admission records it on each job.
     provenance: Mapping[str, Any] | None = None
+    #: P6: the existing admission these jobs belong to (Learning's ``submit_experiment_jobs``). Admission still
+    #: derives the phone's job identities and checks for a receipt first, then calls this with the phone-owned
+    #: records instead of ``JobService.submit_njrs``; it returns the admitted ids. ``None``: ``submit_njrs``.
+    submit: Callable[[Sequence[NormalizedJobRecord]], Sequence[str]] | None = None
 
 
 class ActionRefused(Exception):

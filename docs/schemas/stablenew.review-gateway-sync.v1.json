@@ -3572,16 +3572,26 @@
       "properties": {}
     },
     "control_result_learning_experiment": {
-      "description": "What the PC answers for learning_experiment beside the summary and job ids. Empty until its package lands.",
+      "description": "P6: what the PC answers for learning_experiment beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      }
     },
     "control_result_learning_proposal": {
-      "description": "What the PC answers for learning_proposal beside the summary and job ids. Empty until its package lands.",
+      "description": "P6: what the PC answers for learning_proposal beside the summary and job ids: the Learning experiment's id (an opaque Experiment Library id).",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        }
+      }
     },
     "control_result_assist": {
       "description": "What the PC answers for assist beside the summary and job ids. Empty until its package lands.",
@@ -4150,8 +4160,287 @@
       "not": {}
     },
     "section_body_learning": {
-      "description": "Reserved for P6: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "variables",
+        "limits",
+        "proposals",
+        "experiments",
+        "objectives"
+      ],
+      "properties": {
+        "model": {
+          "type": "string",
+          "maxLength": 120,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "variables": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "key",
+              "label",
+              "stage",
+              "kind"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "stage": {
+                "enum": [
+                  "txt2img"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "number",
+                  "integer",
+                  "choice"
+                ]
+              },
+              "min": {
+                "type": "number"
+              },
+              "max": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "choices": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "label"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 200,
+                      "pattern": "^[^\\\\/]*$",
+                      "minLength": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "values",
+            "images"
+          ],
+          "properties": {
+            "values": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 8
+              }
+            },
+            "images": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              }
+            }
+          }
+        },
+        "proposals": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "why",
+              "variable",
+              "values",
+              "job_count",
+              "images"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{0,40}$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "job_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 8
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              }
+            }
+          }
+        },
+        "experiments": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "variable",
+              "values",
+              "state",
+              "outcome",
+              "images",
+              "rated",
+              "phone",
+              "rate"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "variable": {
+                "type": "string",
+                "maxLength": 40,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "state": {
+                "enum": [
+                  "draft",
+                  "attention",
+                  "running",
+                  "queued",
+                  "failed",
+                  "complete",
+                  "review"
+                ]
+              },
+              "outcome": {
+                "type": "string",
+                "maxLength": 60,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "images": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "rated": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "rate": {
+                "type": "string",
+                "pattern": "^(|[a-z0-9][a-z0-9-]{2,63})$"
+              }
+            }
+          }
+        },
+        "objectives": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9_]{1,40}$"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_queue": {
       "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused. phone marks a job the phone queued. No path and no prompt text.",
