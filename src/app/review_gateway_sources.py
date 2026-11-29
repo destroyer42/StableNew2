@@ -24,6 +24,10 @@ Eval outputs are not published either (RG-170): they are rated blind in the phon
 would show their model and workflow. They are anything under the ``video_eval`` run folders, and any output whose run
 manifest names a job that an eval's ``run.json`` lists.
 
+REVIEW-LANES LANES-H: an image that is one of a job's stage versions (``src/review/stage_groups.py``) is published with
+its place in the group (``job_stage_reader``). While its job runs, an earlier version waits, so a group is never shown
+half-made, the same rule that holds back an image that could still be a video frame.
+
 Only files below the Output root are read. Anything unreadable excludes nothing. Blocking file work for the sync
 worker, never Tk.
 """
@@ -33,13 +37,22 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from src.app.review_gateway_protocol import RUN_ID
 from src.app.site_media_files import SiteOutputError, inside, open_scoped
 from src.app.site_output_library import LibraryItem
+from src.review.stage_groups import (
+    FINAL,
+    StageMember,
+    enabled_stage_types,
+    job_image_stages,
+    member_of,
+    recorded_job_id,
+)
 from src.state.output_routing import (
     KNOWN_OUTPUT_ROUTE_DIRS,
     OUTPUT_ROUTE_MOVIE_CLIPS,
@@ -86,6 +99,65 @@ def may_be_unrecorded_frame(item: LibraryItem) -> bool:
         and item.provenance == "unknown"
         and _NUMBERED_FRAME.search(item.path) is not None
     )
+
+
+#: Job states after which a job writes nothing more.
+_FINISHED = frozenset({"completed", "failed", "cancelled"})
+_IMAGE_LIMIT = 64 * 1024 * 1024
+_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+
+
+@dataclass(frozen=True)
+class StageFacts:
+    """An image's place in its job's stage group, and whether that job is over (and completed)."""
+
+    member: StageMember
+    finished: bool
+    completed: bool
+
+    @property
+    def wait(self) -> bool:
+        """An earlier version of a job still running waits: the group is not complete yet."""
+
+        return not self.finished and self.member.role != FINAL
+
+    @property
+    def grouped(self) -> bool:
+        """A job that failed or was stopped leaves its images ungrouped: its final may never come."""
+
+        return not self.finished or self.completed
+
+
+StageOf = Callable[[Path], StageFacts | None]
+
+
+def job_stage_reader(repository: Any) -> StageOf:
+    """REVIEW-LANES: an image's stage group, from its embedded metadata and the immutable NJR snapshot of the job its
+    job id names (read only). ``None`` when it is in no group or anything cannot be read."""
+
+    from src.utils.image_metadata import extract_embedded_metadata
+
+    def read(path: Path) -> StageFacts | None:
+        if (
+            path.suffix.lower() not in _IMAGE_SUFFIXES
+            or not 0 < path.stat().st_size <= _IMAGE_LIMIT
+        ):
+            return None
+        found = extract_embedded_metadata(path)
+        payload = found.payload if found.status == "ok" else None
+        if not isinstance(payload, Mapping) or not (job_id := recorded_job_id(payload)):
+            return None
+        entry = repository.get_job(job_id)
+        snapshot = getattr(entry, "snapshot", None)
+        if entry is None or not isinstance(snapshot, Mapping):
+            return None
+        member = member_of(payload, job_image_stages(enabled_stage_types(snapshot)))
+        if member is None:
+            return None
+        status = str(getattr(entry.status, "value", entry.status) or "").lower()
+        return StageFacts(member, status in _FINISHED, status == "completed")
+
+    return read
 
 
 def _names(values: Any) -> set[str]:

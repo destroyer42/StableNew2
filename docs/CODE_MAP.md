@@ -766,6 +766,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `sdxl_study_target.py`: N1b target verdict for the SDXL-only Learning studies (Embedding, LoRA Composition, Prompt Slot, Two-Axis Gri…
 - `setting_evidence.py`: Frozen Research -> selection -> compiled -> dispatch -> reported comparison
 - `stage_capabilities.py`: Declare which stages and variables Learning experiment design can offer
+- `stage_picks.py`: REVIEW-LANES: "which version you kept"
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs
 - `study_catalog.py`: One declarative catalog of the Learning study types: data and references, no behaviour
 - `study_eligibility.py`: What the Learning baseline's model can be tested with, before the operator picks a study form (LEARN-NAV-871)
@@ -960,6 +961,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lineage.py`: Read-only lookup of the jobs derived from reviewed images (PR-REVIEW-LIFECYCLE-621)
 - `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
+- `stage_groups.py`: REVIEW-LANES stage groups: one job's stage versions of one picture, reviewed together (design section 4.7)
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)
 

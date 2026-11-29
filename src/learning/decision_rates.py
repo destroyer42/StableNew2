@@ -5,6 +5,12 @@ or phone disposition row for those bytes. Each decision is joined by job id to t
 counted under the model that generated it and, within that model, under the slot values, LoRAs, embeddings, sampler,
 steps, CFG, PromptPack and batch it was made with.
 
+REVIEW-LANES stage pairs (design section 7): a job's stage versions of one picture decided together (their rows carry
+``review_pair``) are **one** unit. It is kept when any member is kept (Keep final, Keep this, Keep both) and deleted
+only when every member is (Neither). A version set aside for another (``superseded``) is not a dislike: it is never
+counted as a Delete. Rows written before stage pairs, where the owner decided each stage image on its own, are left as
+they are (``src/learning/stage_picks.py`` reports how many such jobs there are).
+
 Nothing here writes anything, and nothing here feeds ``RecommendationEngine``, proposals, publication, Apply or any
 setting (Learning invariant 5: observational evidence is manual-only). The data is not controlled: packs, models and
 days are mixed, so a difference describes what was kept, not why.
@@ -25,6 +31,7 @@ from pathlib import Path
 from statistics import NormalDist
 from typing import Any
 
+from src.learning.learning_record import REVIEW_PAIR_KEY, is_set_aside
 from src.utils.checkpoint_identity import checkpoint_key, checkpoint_stem
 
 DISPOSITION_RECORD_KIND = "review_disposition"
@@ -61,6 +68,8 @@ class Decision:
     model: str = ""
     video: bool = False
     batch: Mapping[str, Any] | None = None
+    #: REVIEW-LANES: the other images this unit covers (a stage pair's members, decided together).
+    members: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,26 +154,61 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
         if model := str(row.get("primary_model") or "").strip():
             models[digest] = model
     found: list[Decision] = []
+    #: REVIEW-LANES: stage pair group -> ``(order, decision)`` of its members decided together.
+    paired: dict[str, list[tuple[int, Decision]]] = {}
+    set_aside: dict[str, list[str]] = {}
     for digest, row in latest.items():
         metadata = row["metadata"]
         disposition = str(metadata.get("review_disposition") or "")
         if disposition not in COUNTED:
             continue
+        pair = _mapping(metadata.get(REVIEW_PAIR_KEY))
+        group = str(pair.get("group") or "")
+        if is_set_aside(metadata):
+            set_aside.setdefault(group, []).append(digest)
+            continue
         tags = metadata.get("review_tags")
         image_path = str(metadata.get("image_path") or "").lower()
-        found.append(
-            Decision(
-                digest=digest,
-                disposition=disposition,
-                favorite=disposition == "retain" and metadata.get("review_favorite") is True,
-                tags=tuple(str(tag) for tag in tags) if isinstance(tags, list) else (),
-                job_id=job_ids.get(digest, ""),
-                model=models.get(digest, ""),
-                video=image_path.endswith(_VIDEO_SUFFIXES),
-                batch=batches.get(digest),
-            )
+        decision = Decision(
+            digest=digest,
+            disposition=disposition,
+            favorite=disposition == "retain" and metadata.get("review_favorite") is True,
+            tags=tuple(str(tag) for tag in tags) if isinstance(tags, list) else (),
+            job_id=job_ids.get(digest, ""),
+            model=models.get(digest, ""),
+            video=image_path.endswith(_VIDEO_SUFFIXES),
+            batch=batches.get(digest),
         )
+        if group:
+            order = pair.get("order")
+            paired.setdefault(group, []).append((order if type(order) is int else 0, decision))
+        else:
+            found.append(decision)
+    for group, members in paired.items():
+        found.append(_stage_unit(members, set_aside.get(group, [])))
     return found
+
+
+def _stage_unit(members: list[tuple[int, Decision]], set_aside: list[str]) -> Decision:
+    """One unit for a stage pair: kept when any member is kept, else deleted. It is named by its latest-stage member
+    (the kept one with the latest stage when any is kept) and covers the rest, set-aside versions included."""
+
+    ordered = [decision for _order, decision in sorted(members, key=lambda found: found[0])]
+    kept = [decision for decision in ordered if decision.disposition == "retain"]
+    chosen = (kept or ordered)[-1]
+    tags = tuple(dict.fromkeys(tag for decision in ordered for tag in decision.tags))
+    covered = tuple(decision.digest for decision in ordered if decision is not chosen)
+    return Decision(
+        digest=chosen.digest,
+        disposition="retain" if kept else "discard",
+        favorite=any(decision.favorite for decision in kept),
+        tags=tags,
+        job_id=chosen.job_id or next((d.job_id for d in ordered if d.job_id), ""),
+        model=chosen.model,
+        video=chosen.video,
+        batch=chosen.batch,
+        members=(*covered, *set_aside),
+    )
 
 
 def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decision]:
@@ -442,7 +486,10 @@ def build_report(
 
     undecided = None
     if published is not None:
-        undecided = len(set(published) - {decision.digest for decision in decisions})
+        decided = {
+            digest for decision in decisions for digest in (decision.digest, *decision.members)
+        }
+        undecided = len(set(published) - decided)
     return Report(
         overall=overall.counts(),
         unjoined=unjoined,

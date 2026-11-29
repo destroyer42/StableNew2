@@ -25,6 +25,12 @@ class FakeSync:
     def sync_now(self) -> None:
         pass
 
+    def stage_versions(self) -> str:
+        return "pair"
+
+    def set_stage_versions(self, mode: str) -> None:
+        pass
+
 
 def test_the_update_offer_needs_a_confirmation_and_is_separate_from_pairing(tk_root):
     sync = FakeSync()
