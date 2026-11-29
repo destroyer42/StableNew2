@@ -8,8 +8,12 @@ What survives is concrete: each segment's seed, frame count, workflow identity, 
 Supported today (anything else is refused, never approximated):
 
 * ``video_workflow``: approved, prompt-directed image-to-video Comfy workflows that take only a source image, a
-  prompt, a seed and a frame count, declare no operator controls, and share one frame rate and one source-preparation
-  policy across the sequence (today the Wan2.2 TI2V-5B versions).
+  prompt, a seed and a frame count, declare no operator controls, and share one frame rate and one target size across
+  the sequence (today the Wan2.2 TI2V-5B versions).
+* VUX-9b, driven segments: a segment with a ``driver`` block may run a workflow that follows a driving video (today
+  Animate-2) with that workflow's operator controls.  Its driver is frozen per segment by the caller's
+  ``freeze_driver`` (the NJR builder's ``freeze_shared_inputs``) and re-verified before it runs
+  (``verify_segment_drivers``).  A segment without a driver block is admitted exactly as before.
 * ``svd_native``: native SVD XT, same model for every segment, per-segment seed and frame count.
 
 The module reads the files the plan names (hashing authored anchors, and verifying a storyboard take's lead-in against
@@ -39,6 +43,7 @@ from src.video.sequence_plan import (
     SEQUENCE_POLICY_VERSION_V2,
     STAGE_SVD_NATIVE,
     STAGE_VIDEO_WORKFLOW,
+    SegmentDriver,
     SegmentSpec,
     SequenceAssembly,
     SequenceColorMatch,
@@ -61,7 +66,12 @@ SEGMENT_INTENT_KEYS: Final = frozenset(
         "negative_prompt",
         "anchor",
         "overlap_frames",
+        "driver",
     }
+)
+#: VUX-9b: a driven segment's intent.  The window places it on the two-shot plan's driven timeline (end exclusive).
+DRIVER_INTENT_KEYS: Final = frozenset(
+    {"pose_video_path", "prepared_motion_source", "window_start", "window_end", "operator_controls"}
 )
 ANCHOR_INTENT_KEYS: Final = frozenset({"policy", "path"})
 #: Declared inputs a sequence-capable workflow may require; anything beyond them (a driving video, an end anchor)
@@ -78,10 +88,14 @@ SUPPORTED_REQUIRED_INPUTS: Final = frozenset(
         "ref_pad_image",
     }
 )
+#: VUX-9b: what a segment with a driver block may also require (its operator controls are added per workflow).
+DRIVEN_REQUIRED_INPUTS: Final = frozenset({"pose_video"})
 #: A storyboard take with a lead-in: segment 0's first generated frame re-renders the handoff frame, so it is dropped.
 LEAD_IN_OVERLAP: Final = 1
 
 FileHasher = Callable[[str | Path], str]
+#: ``(spec, driver intent, frame_count=, prompt=) -> SegmentDriver``: freezes one segment's driver (VUX-9b).
+DriverFreezer = Callable[..., SegmentDriver]
 
 
 def sha256_file(path: str | Path) -> str:
@@ -122,6 +136,41 @@ def _whole(value: Any, *, label: str, field: str) -> int:
     return number
 
 
+def _target_sizes(spec: Any) -> frozenset[tuple[int, int]] | None:
+    """Every size ``spec``'s declared source preparation can frame a source to (``None`` without a policy)."""
+
+    policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
+    if not isinstance(policy, Mapping):
+        return None
+    sizes: set[tuple[int, int]] = set()
+    for item in (
+        policy.get("portrait_target"),
+        policy.get("landscape_target"),
+        *(policy.get("aspect_targets") or ()),
+    ):
+        if isinstance(item, Mapping) and item.get("width") and item.get("height"):
+            sizes.add((int(item["width"]), int(item["height"])))
+    return frozenset(sizes)
+
+
+def _driven_errors(spec: Any, name: str) -> list[str]:
+    """Why ``spec`` cannot follow a per-segment driving video (VUX-9b), or nothing."""
+
+    from src.video.driving_frame_consumption import driving_frame_consumption
+    from src.video.workflow_input_integrity import requires_exact_motion
+
+    if "pose_video" not in set(getattr(spec, "declared_input_names", ())):
+        return [f"{name} takes no driving video, so this segment cannot follow one"]
+    consumption = driving_frame_consumption(spec)
+    if not consumption.verified:
+        return [f"{name}: {consumption.reason}"]
+    if consumption.requires_prepared_source or requires_exact_motion(spec):
+        return [
+            f"{name} takes its driving video exactly as prepared, so a sequence cannot cut it into segments"
+        ]
+    return []
+
+
 def workflow_segment_errors(
     spec: Any,
     base_spec: Any,
@@ -129,8 +178,14 @@ def workflow_segment_errors(
     plan_fps: int,
     *,
     experimental_opt_in: bool = False,
+    driven: bool = False,
+    target_size: tuple[int, int] | None = None,
 ) -> list[str]:
-    """Why ``spec`` cannot be a segment of a sequence started with ``base_spec`` (empty when it can)."""
+    """Why ``spec`` cannot be a segment of a sequence started with ``base_spec`` (empty when it can).
+
+    ``driven`` (VUX-9b) is a segment with a driver block: it may require a driving video and declare operator controls,
+    which the segment carries.  ``target_size`` is the plan's frozen size: the segment's workflow must be able to make
+    it.  Without it the two workflows must offer the same sizes."""
 
     from src.video.workflow_frame_count import frame_count_policy, parse_frame_count
 
@@ -148,14 +203,22 @@ def workflow_segment_errors(
             f"{name} is not approved for production; a sequence runs only approved workflows"
         )
     required = set(getattr(spec, "required_input_names", ()))
-    unsupported = sorted(required - SUPPORTED_REQUIRED_INPUTS)
+    defaults = getattr(spec, "backend_defaults", None) or {}
+    supported = set(SUPPORTED_REQUIRED_INPUTS)
+    if driven:
+        errors.extend(_driven_errors(spec, name))
+        supported |= DRIVEN_REQUIRED_INPUTS | {
+            str(control.get("name"))
+            for control in defaults.get("operator_controls") or ()
+            if isinstance(control, Mapping)
+        }
+    unsupported = sorted(required - supported)
     if unsupported:
         errors.append(
             f"{name} requires {', '.join(unsupported)}, which a sequence cannot supply "
             "(sequences drive prompt-directed image-to-video workflows only)"
         )
-    defaults = getattr(spec, "backend_defaults", None) or {}
-    if defaults.get("operator_controls"):
+    if defaults.get("operator_controls") and not driven:
         errors.append(
             f"{name} declares operator controls, which a sequence does not carry per segment"
         )
@@ -174,10 +237,17 @@ def workflow_segment_errors(
                 f"{name} plays at {policy['fps']} fps but this sequence plays at {plan_fps}; "
                 "every segment must share one frame rate"
             )
-    if defaults.get("source_preparation") != (
-        getattr(base_spec, "backend_defaults", None) or {}
-    ).get("source_preparation"):
-        errors.append(f"{name} prepares its source differently from the sequence's first workflow")
+    # VUX-9b: only segment 0's source is prepared; every later segment starts from a frame of the plan's frozen size.
+    sizes = _target_sizes(spec)
+    if target_size is not None and sizes is not None:
+        same_size = tuple(target_size) in sizes
+    else:
+        same_size = sizes == _target_sizes(base_spec)
+    if not same_size:
+        errors.append(
+            f"{name} prepares its source differently from the sequence's first workflow "
+            "(it cannot make the same frame size)"
+        )
     return errors
 
 
@@ -304,8 +374,11 @@ def freeze_sequence_plan(
     plan_origin: Mapping[str, Any] | None = None,
     hash_file: FileHasher = sha256_file,
     storyboard: StoryboardPlanLink | None = None,
+    freeze_driver: DriverFreezer | None = None,
 ) -> SequencePlan:
     """Validate ``intent`` and return the plan the NJR freezes. Raises ``SequencePlanError`` for anything wrong.
+
+    ``freeze_driver`` (VUX-9b) freezes a segment's ``driver`` intent; without it a segment with a driver is refused.
 
     ``base_*`` are the job's own frozen values: a segment that does not set a prompt or workflow uses them.
     ``segment_zero_seed`` is the seed already frozen for the job's first segment, so the plan and the single-clip
@@ -341,6 +414,8 @@ def freeze_sequence_plan(
 
     segments: list[SegmentSpec] = []
     errors: list[str] = []
+    #: (label, spec) of every workflow segment, for the rules that hold once a plan has a driven segment.
+    workflow_specs: list[tuple[str, Any]] = []
     for position, raw in enumerate(segment_intents):
         label = f"segment {position}"
         if not isinstance(raw, Mapping):
@@ -362,6 +437,7 @@ def freeze_sequence_plan(
         )
         workflow_id = workflow_version = None
         prompt = negative = ""
+        driver: SegmentDriver | None = None
         if stage == STAGE_VIDEO_WORKFLOW:
             assert base_spec is not None and base_workflow is not None
             workflow_id = str(raw.get("workflow_id") or base_workflow[0]).strip()
@@ -373,12 +449,7 @@ def freeze_sequence_plan(
                     )
                 workflow_version = base_workflow[1]
             spec = _resolve_workflow(registry, workflow_id, workflow_version, label=label)
-            errors.extend(
-                f"{label}: {text}"
-                for text in workflow_segment_errors(
-                    spec, base_spec, frame_count, fps, experimental_opt_in=experimental_opt_in
-                )
-            )
+            workflow_specs.append((label, spec))
             prompt = str(
                 raw.get("prompt") if raw.get("prompt") is not None else base_prompt
             ).strip()
@@ -392,7 +463,30 @@ def freeze_sequence_plan(
             )
             if prompt_problem:
                 errors.append(prompt_problem)
+            driver = _segment_driver(
+                raw.get("driver"),
+                spec,
+                label=label,
+                position=position,
+                frame_count=frame_count,
+                prompt=prompt,
+                freeze_driver=freeze_driver,
+            )
+            errors.extend(
+                f"{label}: {text}"
+                for text in workflow_segment_errors(
+                    spec,
+                    base_spec,
+                    frame_count,
+                    fps,
+                    experimental_opt_in=experimental_opt_in,
+                    driven=driver is not None,
+                    target_size=target_size,
+                )
+            )
         else:
+            if raw.get("driver") is not None:
+                raise SequencePlanError(f"{label}: native SVD follows no driving video")
             for forbidden in ("workflow_id", "workflow_version", "prompt", "negative_prompt"):
                 if str(raw.get(forbidden) or "").strip():
                     raise SequencePlanError(f"{label}: native SVD takes no {forbidden}")
@@ -434,8 +528,11 @@ def freeze_sequence_plan(
                 anchor_path=anchor_path,
                 anchor_sha256=anchor_sha,
                 overlap_frames=overlap,
+                driver=driver,
             )
         )
+    if any(segment.driver is not None for segment in segments):
+        errors.extend(_retired_shot_errors(workflow_specs))
     assembly_raw = intent.get("assembly") or {}
     if not isinstance(assembly_raw, Mapping):
         raise SequencePlanError("the sequence assembly must be a mapping")
@@ -468,6 +565,91 @@ def freeze_sequence_plan(
     if errors:
         raise SequencePlanError("; ".join(dict.fromkeys(errors)))
     return plan
+
+
+def _retired_shot_errors(workflow_specs: list[tuple[str, Any]]) -> list[str]:
+    """VUX-9b: a plan with a driven segment runs no workflow the picker has retired (Animate-2 prompt mode)."""
+
+    from src.video.workflow_picker import TIER_RETIRED, picker_tier
+
+    errors = []
+    for label, spec in workflow_specs:
+        tier = picker_tier({"workflow_id": spec.workflow_id})
+        if tier.tier == TIER_RETIRED:
+            errors.append(
+                f"{label}: {spec.workflow_id} {spec.workflow_version} cannot be a shot. {tier.reason}"
+            )
+    return errors
+
+
+def _segment_driver(
+    raw: Any,
+    spec: Any,
+    *,
+    label: str,
+    position: int,
+    frame_count: int,
+    prompt: str,
+    freeze_driver: DriverFreezer | None,
+) -> SegmentDriver | None:
+    """The frozen driver of one segment's ``driver`` intent (``None`` without one); refused with the reason."""
+
+    from src.video.motion_alignment_preparation import is_aligned_record
+
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping):
+        raise SequencePlanError(f"{label}: driver must be a mapping")
+    _strict(f"{label} driver", raw, DRIVER_INTENT_KEYS)
+    if freeze_driver is None:
+        raise SequencePlanError(
+            f"{label}: this surface cannot supply a driving video per segment; nothing was queued"
+        )
+    if position and is_aligned_record(raw.get("prepared_motion_source")):
+        raise SequencePlanError(
+            f"{label}: an aligned driver is made for the job's own source image, so only the first segment can "
+            "follow one"
+        )
+    try:
+        return freeze_driver(spec, raw, frame_count=frame_count, prompt=prompt)
+    except (ValueError, OSError) as exc:
+        if isinstance(exc, SequencePlanError):
+            raise
+        raise SequencePlanError(f"{label}: {exc}") from exc
+
+
+def verify_segment_drivers(
+    plan: SequencePlan, *, hash_file: FileHasher = sha256_file, from_segment: int = 0
+) -> None:
+    """Refuse when a driven segment's clip, or the driver it was prepared from, is missing or changed (VUX-9b).
+
+    ``from_segment`` skips segments that are already finished, as ``verify_provided_anchors`` does."""
+
+    problems: list[str] = []
+    for segment in plan.segments[from_segment:]:
+        driver = segment.driver
+        if driver is None:
+            continue
+        checks = [("driving video", driver.pose_path, driver.pose_sha256)]
+        original = (driver.prepared_motion_source or {}).get("original")
+        if isinstance(original, Mapping):
+            checks.append(
+                (
+                    "original driving video",
+                    str(original.get("path") or ""),
+                    str(original.get("sha256") or ""),
+                )
+            )
+        for what, text, expected in checks:
+            path = Path(text)
+            if not path.is_file():
+                problems.append(f"segment {segment.index} {what} is missing: {path}")
+            elif hash_file(path) != expected:
+                problems.append(
+                    f"segment {segment.index} {what} changed since it was queued: {path}"
+                )
+    if problems:
+        raise SequencePlanError("; ".join(problems))
 
 
 def verify_plan_source(
@@ -505,6 +687,8 @@ def verify_provided_anchors(
 
 
 __all__ = [
+    "DRIVEN_REQUIRED_INPUTS",
+    "DRIVER_INTENT_KEYS",
     "LEAD_IN_OVERLAP",
     "SUPPORTED_REQUIRED_INPUTS",
     "freeze_sequence_plan",
@@ -513,5 +697,6 @@ __all__ = [
     "sha256_file",
     "verify_plan_source",
     "verify_provided_anchors",
+    "verify_segment_drivers",
     "workflow_segment_errors",
 ]

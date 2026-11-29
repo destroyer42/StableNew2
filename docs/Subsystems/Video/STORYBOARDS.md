@@ -16,7 +16,7 @@ In Video Workflow, expand Advanced → Multi-shot sequence. A Storyboard is edit
    Missing files can stay in a saved draft. A changed source/anchor blocks queueing until **Accept Current Media** explicitly records the current bytes;
    save again to retain that acceptance. The button links existing files and never edits them.
 6. Reopened drafts retain their exact workflow version. **Use Selected Workflow** explicitly adopts the version currently selected in the main form.
-   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with sequences.
+   Experimental authorization is per job and is never restored from a draft. Fun Control/driving-video workflows remain incompatible with this editor; a driven sequence segment (VUX-9b) is built only by `src/controller/two_shot_clip.py`, never from a Storyboard form.
 7. **Queue Sequence** submits the displayed snapshot/order through existing sequence admission to one immutable NJR and one queue row. Refusals are inline,
    before any submission. Later edits affect only the authoring draft. **Unsaved changes** remains visible until the current draft is saved.
 

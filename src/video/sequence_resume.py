@@ -22,7 +22,7 @@ from typing import Any, Final
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
-from src.video.sequence_admission import verify_provided_anchors
+from src.video.sequence_admission import verify_provided_anchors, verify_segment_drivers
 from src.video.sequence_frames import SequenceFrameError, copy_verified, require_png
 from src.video.sequence_ledger import (
     ORIGIN_REUSED,
@@ -229,7 +229,7 @@ def build_resume_njr(
     """A new NJR (parent lineage) that resumes ``parent`` from ``from_segment`` (default: the first unfinished segment).
 
     Raises ``SequenceResumeError`` before creating anything when the checkpoint is tampered with, missing a file,
-    made for another plan, or an authored anchor of the suffix changed.
+    made for another plan, or an authored anchor or a driver of the suffix changed.
     """
 
     plan = plan_from_njr(parent, stage_name)
@@ -252,6 +252,7 @@ def build_resume_njr(
         raise SequenceResumeError("; ".join(problems))
     try:
         verify_provided_anchors(plan, hash_file=hash_file, from_segment=start)
+        verify_segment_drivers(plan, hash_file=hash_file, from_segment=start)  # VUX-9b
     except SequencePlanError as exc:
         raise SequenceResumeError(str(exc)) from exc
     block = {
