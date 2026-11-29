@@ -4,7 +4,7 @@ import { changed, leave, render } from "./queue.js";
 
 export default {
   id: "queue",
-  order: 65,
+  order: 75,
   routes: [{ pattern: "#/queue", tab: "queue", render, refresh: () => false }],
   start({ bus }) {
     bus.on("route:start", leave);
