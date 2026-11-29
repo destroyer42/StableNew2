@@ -599,7 +599,8 @@ remains guards against duplicates and malformed input, not against volume:
 | `GET /api/actions?library_id=&sha256=` | The phone's last 20 requests for one item. |
 
 **Phone (slice 2).** The action row adds Another model, Aspect ratio, Tweak prompt and Make video. Tweak prompt and
-Make video first ask for the words (required for the tweak, optional for the video). The two pickers first show the
+Make video first ask for the words (required for the tweak, optional for the video). On the review screen these
+buttons are on the Rework and Make clip sheets (section 19). The two pickers first show the
 PC's list. Everything is put on screen as text. The PC ledger's `action_prepares` gains `options` (a slice-2
 prepare's choice and words) the first time it is opened.
 
@@ -1181,10 +1182,12 @@ choices, and decisions carry `tags` only. The phone asks for the section on the 
 most once a minute, and never waits for it.
 
 **The chip row.** After a swipe or a tap on Keep, Delete or ★, the stream moves on at once and the row shows the chips
-for the item just decided, with its thumbnail. It is **one line across the full width that scrolls sideways**, in the
-place the six tags had; that line is kept even while empty, so the picture is never smaller than before and does not
-move when the chips appear (owner, 2026-11-28). In a compare it lies over the bottom of the pictures. One group shows at
-a time:
+for the item just decided, with its thumbnail. It is **two thin lines across the full width** under the picture: the
+first has the thumbnail, the verdict and lane, the chosen lane's workflow button (**Fix ▸**, **Make video ▸**,
+**Continue ▸**) and ×; the second has the chips and scrolls sideways. The band is kept even while empty, so the picture
+does not move when the chips appear, and the picture has at least three quarters of the height under the header at
+375 x 812 and 412 x 915 (owner, 2026-11-29; design section 3.1a). In a compare it lies over the bottom of the pictures.
+One group shows at a time:
 
 - after a Delete: the Delete reasons for its media (images or clips), several at once; **Other…** swaps them for a line
   of text (up to 200 characters) until **Done**;
@@ -1193,6 +1196,15 @@ a time:
 - a hidden, retired or system entry (`done`) is not offered.
 
 The row stays until the next decision, Undo, × or a screen outside Review. At the end of a run it stays over the grid.
+
+**The item's actions are in their workflow** (owner, 2026-11-29). The review screen has no action buttons under the
+picture. Choosing **Rework** opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model,
+Aspect ratio, Tweak prompt, Edit prompt); **Make clip** opens one with Make video; a clip's **Continue** opens one with
+Continue clip and Again with changes. The sheet shows the thumbnail of the item it acts on, the one just decided; the
+row's ▸ button opens it again, and a rescue only parks the item. Without the lists the band's first line is the six
+tags and its second **Rework ▸** and **Make clip ▸** (a clip: **Continue ▸**) for the item on screen. The sheets render
+the `item.tools` slot with `place` (`rework`, `clip` or `continue`); a compare or a lane's item renders it without a
+place and keeps the whole row. Delete, Favorite and Keep are the bottom row, with Undo in a thin strip under them.
 
 **The held record.** While the decision is held for Undo, a chip changes that record in place (`amendHeld` in
 `core/outbox.js`): the same idempotency key, nothing extra sent, and the hold starts again, never beyond 30 s from the
