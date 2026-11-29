@@ -1,7 +1,7 @@
 // RG-160: requests that wait for the PC, and everywhere the page shows them.
 
 import { el } from "../../core/dom.js";
-import { line, mark, overlay, suffix, sync, waitingOn, waitingRow } from "./queued.js";
+import { mark, overlay, suffix, sync, waitingOn, waitingRow } from "./queued.js";
 import { notReady, offer, sent, unreachable, watch } from "./request.js";
 import { confirmDelete, show } from "./waiting.js";
 
@@ -39,7 +39,6 @@ export default {
     slots.contribute("header.badges", headerButton);
     slots.contribute("queue.rows", waitingRow);
     slots.contribute("home.prepare", () => sync());
-    slots.contribute("home.top", ({ status }) => line(status));
     slots.contribute("tile.marks", ({ item }) => mark(item));
     slots.contribute("item.status", ({ item }) => suffix(item));
     slots.contribute("items.overlay", ({ items }) => overlay(items));

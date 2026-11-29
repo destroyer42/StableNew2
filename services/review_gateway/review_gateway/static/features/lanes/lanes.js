@@ -80,8 +80,8 @@ export async function showLanes(view, again = false) {
   if (!view.alive()) return;
   drawn = () => {
     const model = laneModel();
-    if (!model) return show("Lanes", true, el("p", { class: "muted", text: "The PC has not published its lanes yet." }));
-    show("Lanes", true, unsentLine(model), ...model.lanes.map(laneRow));
+    if (!model) return show("Lanes", false, el("p", { class: "muted", text: "The PC has not published its lanes yet." }));
+    show("Lanes", false, unsentLine(model), ...model.lanes.map(laneRow)); // a tab's own screen
   };
   drawn();
 }

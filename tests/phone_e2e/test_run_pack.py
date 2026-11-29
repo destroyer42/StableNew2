@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 from playwright.sync_api import expect
@@ -138,7 +139,8 @@ def open_pack(phone, gateway) -> None:
         page=phone,
     )
     phone.locator("#tabs a", has_text="Create").click()
-    expect(phone.get_by_role("heading", name="Run a pack")).to_be_visible()
+    phone.get_by_role("button", name=re.compile(r"^Prompt packs")).click()  # PHONE-NAV: the list is a screen of its own
+    expect(phone.locator("#title")).to_have_text("Prompt packs")
     phone.get_by_role("button", name="Forest walk 3 rows").click()
     expect(phone.locator("#title")).to_have_text("Forest walk")
 

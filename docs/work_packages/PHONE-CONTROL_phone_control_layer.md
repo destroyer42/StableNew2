@@ -161,12 +161,13 @@ edit. Four tabs plus **More**, because a 6.6-inch screen fits five targets of 64
 | Tab | Route | Feature | Holds |
 |---|---|---|---|
 | **Review** | `#/` and today's inbox, triage and item routes | inbox, triage, compare, actions (existing) | Today's home and review flow. The item's action row gains **Prompt**, **Video**, **Test a setting**; sheets gain **Adjust**. |
-| **Create** | `#/create`, `#/create/pack/:id`, `#/create/clip`, `#/create/tests` | `create` (new), `clips` (new), `learn` (new) | Run a pack, start a clip from a picked image, suggested and recent Learning tests. |
+| **Lanes** | `#/lanes`, `#/lanes/:id`, `#/lanes/:id/:item` | lanes (REVIEW-LANES) | PHONE-NAV, 2026-11-29: the lanes, with their total on the tab. |
+| **Create** | `#/create`, `#/create/packs`, `#/create/pack/:id`, `#/create/clip`, `#/create/tests` | `create` (new), `clips` (new), `learn` (new) | Cards: Clip lab, Learning tests, Prompt packs (PHONE-NAV: one card that opens the list of packs). |
 | **Queue** | `#/queue`, `#/requests` | `queue` (new), queued (existing) | PC queue snapshot and controls, then the RG-160 waiting list as today. |
-| **Rate** | `#/rate/...` | rating (existing) | To rate, unchanged; Learning and clip sittings appear there. |
-| **More** | `#/more`, `#/recipes`, `#/recipes/:id`, `#/settings`, `#/update` | `recipes` (new), core about, status | Recipes, phone settings, About, Update the PC. |
+| **More** | `#/more`, `#/rate/...`, `#/recipes`, `#/recipes/:id`, `#/settings`, `#/update` | rating (existing), `recipes` (new), core about, status | To rate (PHONE-NAV moved it here from its own tab; Learning and clip sittings appear there), Recipes, phone settings, About, Update the PC. |
 
-The header pill (PHONE-CORE 3.6) stays. The tab bar hides inside full-screen triage and the viewer, as the header
+The header pill (PHONE-CORE 3.6) stays; since PHONE-NAV the PC's state ("PC last seen … · Queue: …") is one small
+line under the title inside it, not a line in the body. The tab bar hides inside full-screen triage and the viewer, as the header
 does today.
 
 ### 4.2 How it fits PHONE-CORE
@@ -713,6 +714,17 @@ PC side: hermetic tests per handler with the real compilers where cheap and a re
 4. Save a recipe on one picture and apply it on another.
 5. Queue tab shows the running job within 10 s of it starting; Run next moves a job.
 6. With the PC off (staging PC sync stopped), a rework with settings queues and runs when it is back.
+
+**PHONE-NAV staging checks (owner, 2026-11-29 request).**
+
+7. The tab bar reads Review · Lanes · Create · Queue · More; Lanes shows the lanes' total and opens the Lanes screen;
+   a lane chip on Review home still opens that lane.
+8. More has **To rate** (with its count) above Settings; it opens the list, Back returns to More, and a Rate link from
+   a Learning test or a lane still opens its set.
+9. Create shows short cards only: Clip lab, Learning tests and **Prompt packs**; Prompt packs opens the full list,
+   and a pack opens its rows; Back goes pack → packs → Create.
+10. "PC last seen … · Queue: …" is a small line under the title in the header on every screen, and nowhere in the
+    body; on the review screen the picture still takes at least three quarters of the screen under the header.
 
 ## 14. Execution class, model and stop conditions
 

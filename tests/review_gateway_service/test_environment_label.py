@@ -10,7 +10,10 @@ from review_gateway.static_files import STATIC_DIR
 
 from tests.review_gateway_service.conftest import FakeClock, Rig
 
-BADGE = re.compile(r'<h1 id="title">Review</h1>\s*<span id="environment">([^<]*)</span>')
+#: After the title and the PC's line, which share one column of the header (PHONE-NAV).
+BADGE = re.compile(
+    r'<div id="heading">\s*<h1 id="title">Review</h1>.*?</div>\s*<span id="environment">([^<]*)</span>', re.DOTALL
+)
 
 
 def version(page: str) -> str:

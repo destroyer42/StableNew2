@@ -1,11 +1,11 @@
-// PHONE-CONTROL P3: run a pack from the Create tab. The PC publishes its packs ("packs", then "pack/<id>" pages with
+// PHONE-CONTROL P3: run a pack from the Create tab, through its Prompt packs card (PHONE-NAV). The PC publishes its packs ("packs", then "pack/<id>" pages with
 // each row in full) and the run's settings; the pack screen picks rows, edits a row's words for this run only and asks
 // the PC, which compiles and queues. Until the PC has published its packs, Create is as before.
 
 import { refreshSection } from "../../core/catalog.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { packsCard, showPack } from "./packs.js";
+import { packsCard, showPack, showPacks } from "./packs.js";
 
 async function sync() {
   await loadScopes();
@@ -16,14 +16,15 @@ async function sync() {
 
 export default {
   id: "create",
-  order: 62,
+  order: 69, // its card comes after Clip lab's (65) and Learning tests' (68)
   routes: [
+    { pattern: "#/create/packs", tab: "create", render: (params, view) => showPacks(view), back: () => "#/create" },
     {
       pattern: "#/create/pack/:id",
       tab: "create",
       accepts: ({ id }) => /^[0-9a-f]{16}$/.test(id),
       render: (params, view) => showPack(params.id, view),
-      back: () => "#/create",
+      back: () => "#/create/packs",
     },
   ],
   start({ bus, slots }) {
@@ -32,7 +33,7 @@ export default {
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);
     bus.on("catalog:changed", (name) => {
-      if (name === "packs" && location.hash === "#/create") route();
+      if (name === "packs" && ["#/create", "#/create/packs"].includes(location.hash)) route();
     });
   },
 };
