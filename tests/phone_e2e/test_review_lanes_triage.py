@@ -222,6 +222,66 @@ def test_a_chip_edits_the_held_decision_so_only_one_record_is_sent(phone, gatewa
     }
 
 
+def picture_box(phone) -> dict[str, float]:
+    """The room the picture has (the stage), and the picture itself, in CSS pixels."""
+
+    stage = phone.locator(".stage").first.bounding_box()
+    image = phone.locator(".stage img").first.bounding_box()
+    return {"stage": stage["height"], "image": image["height"], "width": stage["width"]}
+
+
+def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, gateway) -> None:
+    """Owner, 2026-11-28: the picture must not get smaller or crowded. At 375 x 812 the picture has at least the room
+    it has today (the six tags, as on a phone without the lists); the chips are one full-width line under it, clear of
+    the choices and of Undo."""
+
+    for index in range(3):
+        gateway.publish(f"n{index}", colour=index)
+    pair(phone, gateway, scopes=("review", "queue"))  # with the action row, as on the owner's phone
+    phone.set_viewport_size({"width": 375, "height": 812})
+    phone.get_by_role("button", name="Review all (3)").click()
+    ready(phone)
+    expect(phone.locator(".tags button")).to_have_count(6)
+    before = picture_box(phone)  # today's screen: the page without the PC's lists is unchanged
+
+    publish_lists(gateway)
+    phone.evaluate(
+        f"""async () => {{ {LOAD} await (await load("catalog.js")).refreshSection("review_lists", 0); }}"""
+    )
+    phone.goto(f"/#/triage/{RUN}/lib-n0______")  # a new address, so the screen is drawn again
+    ready(phone)
+    expect(phone.locator(".tags")).to_have_count(0)
+    empty = picture_box(phone)
+    swipe(phone, -220, 0)
+    ready(phone)
+    chip(phone, "Hands").click()
+    expect(phone.locator(".rescue")).to_be_visible()
+    shown = picture_box(phone)
+    assert shown["stage"] >= before["stage"] - 2 and shown["image"] >= before["image"] - 2, (
+        before,
+        shown,
+    )
+    assert shown == empty, "the picture does not move when the chips appear"
+
+    row = phone.locator(".chiprow").bounding_box()
+    assert row["width"] >= 375 - 1, "the full width"
+    assert row["height"] <= 48, "one short line"
+    boxes = [b.bounding_box() for b in phone.locator(".chiprow button").all()]
+    middles = [box["y"] + box["height"] / 2 for box in boxes if box]
+    assert len(middles) > 5 and max(middles) - min(middles) <= 2, f"one row of chips: {middles}"
+    choices = phone.locator(".actions").bounding_box()
+    assert row["y"] + row["height"] <= choices["y"] + 1, "clear of Delete, Favorite and Keep"
+    undo = phone.locator("#undo").bounding_box()
+    keep = phone.get_by_role("button", name="Keep", exact=True).bounding_box()
+    assert undo["y"] >= keep["y"] + keep["height"], "Undo stays in its strip below the choices"
+    assert undo["y"] >= row["y"] + row["height"], "clear of Undo"
+    chip(phone, "Other…").click()
+    expect(phone.get_by_label("Other reason")).to_be_visible()
+    assert phone.locator(".chiprow").bounding_box()["height"] == row["height"], (
+        "the note takes the same line"
+    )
+
+
 def test_a_chip_restarts_the_hold_up_to_thirty_seconds(phone, gateway) -> None:
     item = gateway.publish("one")
     pair(phone, gateway)

@@ -78,7 +78,7 @@ function attachSwipe(stage, media, info, item) {
     const zoomed = window.visualViewport && window.visualViewport.scale > 1.05;
     // The bottom of a video is its scrub bar; dragging there must never decide anything.
     const scrubbing = media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72;
-    if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info, .chiprow")) return reset();
+    if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info")) return reset();
     start = { x: event.clientX, y: event.clientY };
   });
   stage.addEventListener("pointermove", (event) => {
@@ -124,11 +124,12 @@ export function renderItem() {
 
   const media = mediaElement(item);
   const [info] = slots.render("item.info", { item });
-  const stage = el("div", { class: "stage" }, [media, info, chipRow()]);
+  const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 
-  // With the PC's lists the reasons come after the decision, on the chip row; before them, these tags come first.
-  const tags = reviewLists() ? null : el(
+  // With the PC's lists the reasons come after the decision, on the chip row, which keeps its line in the place of these
+  // tags even while it is empty, so the picture never changes size. Without them, these tags come first.
+  const tags = reviewLists() ? el("div", { class: "chipslot" }, [chipRow()]) : el(
     "div",
     { class: "tags", role: "group", "aria-label": "Reason tags" },
     TAGS.map(([value, text]) => {

@@ -114,7 +114,9 @@ function toggled(state, id) {
   return on ? state.reasons.filter((other) => other !== id) : [...state.reasons, id];
 }
 
-// The chips for one decision's ``state`` ({verdict, reasons, note, lane, why}). Each tap changes the state and calls
+// The chips for one decision's ``state`` ({verdict, reasons, note, lane, why, noting}): one group at a time, so the
+// chip row stays one line. Why? + swaps the lanes for the Keep reasons; Other… swaps the reasons for a line of text
+// until Done. Each tap changes the state and calls
 // ``change(state)``; ``rescue(found)`` is offered only where the caller passes it, and ``cancel`` is what backing
 // out of the album picker does.
 export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet }) {
@@ -125,11 +127,12 @@ export function choiceNodes(lists, media, state, { change, rescue = null, cancel
       found
         ? el("button", { type: "button", class: "rescue", text: `✚ ${rescueText(lists, found)} instead?`, onclick: () => rescue(found) })
         : null,
-      chipGroup("Why it was deleted", reasonsFor(lists, media, "delete"), (id) => state.reasons.includes(id), (id) =>
-        set({ reasons: toggled(state, id) }),
-      ),
+      chipGroup("Why it was deleted", reasonsFor(lists, media, "delete"), (id) => state.reasons.includes(id), (id) => {
+        const reasons = toggled(state, id);
+        set({ reasons, noting: id === "other" && reasons.includes("other") });
+      }),
     ];
-    if (state.reasons.includes("other")) nodes.push(noteLine(state, set));
+    if (state.noting) return [noteLine(state, set)];
     return nodes.filter(Boolean);
   }
   const fallback = defaultLane(lists, media);
@@ -140,22 +143,19 @@ export function choiceNodes(lists, media, state, { change, rescue = null, cancel
     if (takesAlbum(lane)) return pickAlbum(lists, chosen, cancel);
     set({ lane: state.lane?.id === id ? null : { id } });
   };
-  const nodes = [
-    chipGroup("Where it goes", lanes, (id) => (state.lane ? state.lane.id === id : id === fallback), pick),
-    el("div", { class: "chips" }, [
-      el("button", { type: "button", "aria-pressed": String(state.why), text: "Why? +", onclick: () => set({ why: !state.why }) }),
-    ]),
-  ];
+  const why = el("button", { type: "button", "aria-pressed": String(state.why), text: state.why ? "‹ Lanes" : "Why? +", onclick: () => set({ why: !state.why }) });
   if (state.why) {
-    nodes.push(chipGroup("Why it was kept", reasonsFor(lists, media, "keep"), (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) })));
+    const kept = reasonsFor(lists, media, "keep");
+    return [el("div", { class: "chips" }, [why]), chipGroup("Why it was kept", kept, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }))];
   }
-  return nodes;
+  const pressed = (id) => (state.lane ? state.lane.id === id : id === fallback);
+  return [chipGroup("Where it goes", lanes, pressed, pick), el("div", { class: "chips" }, [why])];
 }
 
 function noteLine(state, set) {
   const input = el("input", { type: "text", maxlength: String(NOTE_MAX), "aria-label": "Other reason", placeholder: "What else? (optional)" });
   input.value = state.note || "";
-  const done = () => set({ note: input.value.trim() });
+  const done = () => set({ note: input.value.trim(), noting: false });
   input.addEventListener("keydown", (event) => event.key === "Enter" && done());
   return el("div", { class: "note-line" }, [input, el("button", { type: "button", text: "Done", onclick: done })]);
 }

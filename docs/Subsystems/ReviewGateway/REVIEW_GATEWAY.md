@@ -1077,13 +1077,16 @@ that lists `review_lanes` and a PC with LANES-A. Without it the page is as befor
 choices, and decisions carry `tags` only. The phone asks for the section on the Review home and on opening triage, at
 most once a minute, and never waits for it.
 
-**The chip row.** After a swipe or a tap on Keep, Delete or ★, the stream moves on at once and a row slides up over the
-bottom of the next item (never over the choices), naming the item just decided with its thumbnail:
+**The chip row.** After a swipe or a tap on Keep, Delete or ★, the stream moves on at once and the row shows the chips
+for the item just decided, with its thumbnail. It is **one line across the full width that scrolls sideways**, in the
+place the six tags had; that line is kept even while empty, so the picture is never smaller than before and does not
+move when the chips appear (owner, 2026-11-28). In a compare it lies over the bottom of the pictures. One group shows at
+a time:
 
-- after a Delete: the Delete reasons for its media (images or clips), several at once; **Other…** adds one line of text
-  (up to 200 characters);
+- after a Delete: the Delete reasons for its media (images or clips), several at once; **Other…** swaps them for a line
+  of text (up to 200 characters) until **Done**;
 - after a Keep: the lanes for its media, one at a time; with none chosen the PC's default lane (Gallery) applies;
-  **Gallery ▾** opens the album picker; **Why? +** shows the Keep reasons;
+  **Gallery ▾** opens the album picker; **Why? +** swaps the lanes for the Keep reasons (**‹ Lanes** swaps back);
 - a hidden, retired or system entry (`done`) is not offered.
 
 The row stays until the next decision, Undo, × or a screen outside Review. At the end of a run it stays over the grid.

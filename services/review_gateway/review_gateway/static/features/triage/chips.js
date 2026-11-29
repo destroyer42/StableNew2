@@ -1,5 +1,7 @@
-// REVIEW-LANES 3.1 to 3.4: the chip row for the item just decided. It slides up over the next item and stays until the
-// next decision, Undo or ×. Tapping a chip is optional and never holds up the next swipe.
+// REVIEW-LANES 3.1 to 3.4: the chip row for the item just decided. It stays until the next decision, Undo or ×, and
+// tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-28: the picture must not get smaller or
+// crowded, so the row is one line across the full width that scrolls sideways, in the place the six tags had (design
+// section 11 allows "one line, scrolling"). Why? + and Other… change what that one line shows; they add no line.
 //
 // While the decision is still held for Undo, a chip edits that record in place (the same idempotency key; nothing more
 // is sent) and the hold starts again, up to 30 s. Afterwards a chip sends a new decision for the same item, which the
@@ -19,7 +21,7 @@ let shown = null; // { item, lists, media, key, favorite, state: {verdict, reaso
 export const chipRow = () => row;
 
 export function showChips(item, verdict, favorite, key, lists) {
-  const state = { verdict, reasons: [], note: "", lane: null, why: false };
+  const state = { verdict, reasons: [], note: "", lane: null, why: false, noting: false };
   shown = { item, lists, media: mediaOf(item), key, favorite, state };
   draw();
 }
@@ -41,13 +43,12 @@ function draw() {
   if (!shown) return;
   const { item, lists, media, state } = shown;
   row.className = `chiprow ${state.verdict}`;
+  const title = heading();
   row.replaceChildren(
-    el("div", { class: "chiprow-head" }, [
-      el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
-      el("span", { class: "chiprow-title", text: heading() }),
-      el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
-    ]),
-    ...choiceNodes(lists, media, state, { change: send, rescue }),
+    el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
+    el("span", { class: "chiprow-title", title, text: title }),
+    el("div", { class: "chipline" }, choiceNodes(lists, media, state, { change: send, rescue })),
+    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
   );
   row.hidden = false;
 }
