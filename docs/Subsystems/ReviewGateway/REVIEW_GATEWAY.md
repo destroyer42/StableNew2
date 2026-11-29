@@ -1287,3 +1287,40 @@ sent ("AI help needs the PC to be there").
 
 **Rollout.** Gateway first (the page and the schema: `control_params_assist.for` and `control_result_assist`), then
 restart the app on the PC. An older PC answers `control_unavailable`, which the sheet shows as "not offered yet".
+
+## 21. Motion ideas in the clip sheets (MOTION-PROMPTS)
+
+Built and tested hermetically (a fake AI Assist service, a fake recipe shelf) and in a headless browser; not deployed,
+not tried on a phone, no model loaded. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md)
+section 8.1. The section number is provisional; renumber at merge after P5's recipes section.
+
+**One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
+phone and by the desktop Video Workflow tab's **Motion ideas ▾**:
+
+- **Saved**: the clip recipes (PHONE-CONTROL P5's store) that hold motion words. A star saves the words as a
+  `make_video` clip recipe holding only `motion`; words already saved are not saved again.
+- **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
+  clip's frozen NJR (`video_workflow.motion_intent.motion_phrase`). Ranked by clips that worked, then
+  `(worked + 1) / (tried + 2)`, then the newest verdict; at most 30.
+- **Suggested**: the new AI Assist kind `motion_ideas` (1 to 3 single-line phrases of at most 160 characters for one
+  reduced picture; it needs the remote worker's vision model, like `motion_phrase`).
+
+**The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤ 50),
+kept: [{text, kept, tried, rating?}] (≤ 30)}`, at most 60 KiB, built every 60 s and published by the `assist` handler.
+`can_save` is false on a PC without P5's store.
+
+**The AI ask** is P7's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`, `continue_clip`,
+target `{item}`. The PC reads the item's picture, or a clip's last frame (a recorded frame, else decoded into a
+temporary folder that is removed), and its prompt. The answer is P7's shape, each suggestion `{values: {motion}, label,
+why}`, the words checked again like a phone request; refusals are P7's (`assist_unavailable` with its reason). Nothing
+is queued.
+
+**The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
+on Continue, which has no motion words). The list opens inside the sheet with Saved, Suggested and From kept clips;
+picking fills the motion words (Continue: what happens next) and asks for nothing. ☆ sends P5's `recipe_save`
+(`target {recipe: null}`, `for: make_video`, `values {motion}`, the name the words cut near 60 characters) and saves
+after the PC's summary. The review screen gets nothing.
+
+**Rollout.** Gateway first (the page, the schema's section name and `motion_ideas` in the assist enums), then the PC.
+An older PC publishes no section ("The PC has not sent its motion prompts yet.") and answers the ask
+`operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).

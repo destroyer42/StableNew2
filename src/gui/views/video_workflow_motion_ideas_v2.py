@@ -15,7 +15,7 @@ import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from tkinter import ttk
-from typing import Any
+from typing import Any, cast
 
 from src.ai_assist.contracts import AssistOutcome
 from src.ai_assist.remote_preview import VISION_MODELS
@@ -97,8 +97,8 @@ class MotionIdeasWindow(tk.Toplevel):
             listbox = tk.Listbox(frame, height=8, activestyle="none", exportselection=False)
             style_listbox_widget(listbox)
             listbox.grid(row=1, column=0, sticky="nsew")
-            listbox.bind("<Double-Button-1>", lambda _event, name=key: self.use_selected(name))
-            listbox.bind("<<ListboxSelect>>", lambda _event, name=key: self._show_detail(name))
+            listbox.bind("<Double-Button-1>", self._on_double(key))
+            listbox.bind("<<ListboxSelect>>", self._on_select(key))
             self.lists[key] = listbox
         self.suggest_button = ttk.Button(
             self.tab_frames["suggested"], text="Suggest", style="Dark.TButton", command=on_suggest
@@ -138,11 +138,21 @@ class MotionIdeasWindow(tk.Toplevel):
     def set_status(self, text: str) -> None:
         self.status_var.set(text)
 
+    def _on_double(self, key: str) -> Callable[[Any], None]:
+        return lambda _event: self.use_selected(key)
+
+    def _on_select(self, key: str) -> Callable[[Any], None]:
+        return lambda _event: self._show_detail(key)
+
+    def _picked(self, key: str) -> int | None:
+        found = cast(Any, self.lists[key]).curselection()
+        return int(found[0]) if found else None
+
     def set_suggest_busy(self, busy: bool) -> None:
         self.suggest_button.state(["disabled"] if busy else ["!disabled"])
 
     def select_tab(self, key: str) -> None:
-        self.notebook.select(self.tab_frames[key])
+        cast(Any, self.notebook).select(self.tab_frames[key])
 
     def ideas(self, key: str) -> list[MotionIdea]:
         return list(self._ideas[key])
@@ -150,7 +160,7 @@ class MotionIdeasWindow(tk.Toplevel):
     # ------------------------------------------------------------------ operator events
 
     def current_tab(self) -> str:
-        chosen = self.notebook.select()
+        chosen = str(cast(Any, self.notebook).select())
         return next(
             (key for key, frame in self.tab_frames.items() if str(frame) == chosen), "saved"
         )
@@ -159,15 +169,15 @@ class MotionIdeasWindow(tk.Toplevel):
         self.use_selected(self.current_tab())
 
     def use_selected(self, key: str) -> None:
-        picked = self.lists[key].curselection()
-        if not picked:
+        picked = self._picked(key)
+        if picked is None:
             self.set_status("Pick motion words in the list first.")
             return
-        self._on_use(self._ideas[key][picked[0]].text)
+        self._on_use(self._ideas[key][picked].text)
 
     def _show_detail(self, key: str) -> None:
-        picked = self.lists[key].curselection()
-        self.detail_var.set(self._ideas[key][picked[0]].detail if picked else "")
+        picked = self._picked(key)
+        self.detail_var.set(self._ideas[key][picked].detail if picked is not None else "")
 
     def close(self) -> None:
         self._on_close()

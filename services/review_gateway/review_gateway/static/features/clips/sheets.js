@@ -300,7 +300,8 @@ function continueSheet(item) {
     next,
     field("Length to add", length.node),
   ];
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} });
+  // MOTION-PROMPTS: a picked motion idea fills what happens next.
+  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, { motion: (value) => (next.value = String(value).slice(0, 200)) });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: continueSheet };

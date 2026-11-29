@@ -31,7 +31,10 @@ class IdeasAi(FakeAi):
     def ideas(self, *phrases: str) -> None:
         request = self.requests[-1]
         suggestion = AssistSuggestion(
-            SUGGESTION_SCHEMA_ID, SuggestionKind.MOTION_IDEAS, request.request_id, motion_ideas=phrases
+            SUGGESTION_SCHEMA_ID,
+            SuggestionKind.MOTION_IDEAS,
+            request.request_id,
+            motion_ideas=phrases,
         )
         self.done(AssistOutcome(OutcomeCode.SUGGESTION, request.request_id, suggestion=suggestion))
 
@@ -135,7 +138,10 @@ def test_suggest_asks_for_ideas_off_the_tk_thread_and_lists_them(env) -> None:
     assert request.image_jpeg[:2] == b"\xff\xd8" and request.positive_text == "a barn in a field"
     assert "disabled" in window.suggest_button.state()
     env.ai.ideas("leaves drift past", "the barn door swings open")
-    assert window.lists["suggested"].get(0, "end") == ("leaves drift past", "the barn door swings open")
+    assert window.lists["suggested"].get(0, "end") == (
+        "leaves drift past",
+        "the barn door swings open",
+    )
     assert window.current_tab() == "suggested" and "disabled" not in window.suggest_button.state()
     assert env.panel.phrase_var.get() == "", "a suggestion is never applied by itself"
 

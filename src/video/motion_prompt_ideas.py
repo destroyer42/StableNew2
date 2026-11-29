@@ -431,7 +431,7 @@ def suggested_ideas(outcome: AssistOutcome, request_id: str) -> list[MotionIdea]
 def picture_of(path: str | os.PathLike[str]) -> bytes:
     """The reduced JPEG of a picture for the AI. ``OSError`` or ``ValueError`` when it cannot be read."""
 
-    return prepare_image(path)
+    return prepare_image(Path(path))
 
 
 def clip_picture(repository: Any, job_id: str) -> bytes:
@@ -494,7 +494,10 @@ class MotionPromptSource:
         self._repository = repository
         self._snapshots = snapshots
         self._resolve_job = resolve_job
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # the kept-clip cache
+        self._save_lock = (
+            threading.Lock()
+        )  # one save at a time, so the same words are not saved twice
         self._kept: tuple[tuple[int, int, str], list[MotionIdea]] | None = None
         self._jobs: dict[str, str] = {}
         self._phrases: dict[str, str] = {}
@@ -513,7 +516,7 @@ class MotionPromptSource:
         return saved_ideas(self.shelf())
 
     def save(self, text: Any, *, surface: str, name: str = "") -> MotionIdea:
-        with self._lock:
+        with self._save_lock:
             return save_motion_prompt(self.shelf(), text, surface=surface, name=name)
 
     def kept(self) -> list[MotionIdea]:
@@ -544,9 +547,9 @@ class MotionPromptSource:
                     job_id = ""
             self._jobs[verdict.digest] = job_id
         wanted = [
-            job_id
+            found
             for verdict in verdicts
-            if (job_id := self._jobs.get(verdict.digest)) and job_id not in self._phrases
+            if (found := self._jobs.get(verdict.digest, "")) and found not in self._phrases
         ]
         if wanted:
             read = self._snapshots or _default_snapshots(repository)
