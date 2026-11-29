@@ -2940,7 +2940,7 @@ class AppController:
         schedule_refresh = getattr(trace_panel, "schedule_refresh_soon", None)
         if callable(schedule_refresh):
             try:
-                schedule_refresh()
+                self._ui_dispatch(schedule_refresh)  # Tk after() is UI-thread only
             except Exception:
                 pass
 
@@ -3664,18 +3664,18 @@ class AppController:
         return normalized
 
     def on_webui_ready(self) -> None:
-        """Handle WebUI transitioning to READY.
+        """Handle WebUI READY (arrives on WebUI-Bootstrap).
 
-        PR-HB-003: Spawns worker thread for resource refresh to avoid blocking
-        the calling thread (which may be UI thread or connection thread).
-        """
+        The Tk-touching body is marshalled to the UI thread."""
+        self._ui_dispatch(self._on_webui_ready_on_ui_thread)
+
+    def _on_webui_ready_on_ui_thread(self) -> None:
         for reset in ("clear_startup_probe_grace", "clear_runtime_failure_state"):  # proven READY: drop stale state
             try:
                 getattr(self._api_client, reset, lambda: None)()
             except Exception:
                 pass
         self._append_log("[webui] READY received, refreshing resource lists asynchronously.")
-
         # PR-HB-003: Set operation label for diagnostics
         self.current_operation_label = "Refreshing WebUI resources"
         self.last_ui_action = "on_webui_ready()"

@@ -182,7 +182,8 @@ Rules:
     (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
     the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12);
     `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
-    sections route (section 13).
+    sections route (section 13);
+    `clip_refusals`, the three Continue clip `detail` codes (section 7).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -482,10 +483,17 @@ per feature and the size caps.
 
 - **Continue clip** (V1-6, video items only, the one action a video has): the desktop's *Continue a clip*, from the
   clip's last generated frame, with the owner's optional words (else the clip's own prompt), its own length and a new
-  seed. The PC finds the job by its recorded output path and queues one take in the clip's Storyboard, creating it when
-  needed; preparing writes and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its
-  last frame, and the summary says so. It is never left waiting for an away PC (no `queue` step). Update the gateway
-  before the phone offers it. Code: `src/app/site_phone_continue.py`.
+  seed. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
+  lookups, however old the job, no history read). A completed one must have recorded this very file or, for a copy
+  such as a curation folder, a file of the same name with identical bytes (SHA-256) that is still on disk
+  (`resolve_published_clip`). It queues one take in the clip's Storyboard, creating it when needed; preparing writes
+  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, and the
+  summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
+  says why: `clip_job_unfinished` (its job did not finish), `clip_job_unknown` (a run that is not in the job history,
+  such as an evaluation), `clip_not_generated` (no job: an input or evaluation file, or one added by hand) or
+  `provenance_unverified` (its job finished but did not record this file). A gateway without the `clip_refusals`
+  feature is sent `provenance_unverified` for the first three. It is never left waiting for an away PC (no `queue`
+  step). Update the gateway before the phone offers it. Code: `src/app/site_phone_continue.py`.
 
 `rerun_clip` (N8) stays reserved and is refused (`invalid_record`). It will call V1's shared functions.
 
@@ -544,7 +552,7 @@ relay uses, into `JobService.submit_njrs`. Fixes go through `submit_reprocess_nj
 | `invalid_record` | An action reserved for a later slice; from a PC older than slice 2, any slice-2 action (the phone then asks for a PC update). |
 | `prepare_required` | The confirm names a prepare that is unknown, from another phone, for another item or action, or older than 30 minutes. |
 | `summary_changed` | The summary changed since the phone showed it. |
-| `action_unavailable` | The action cannot be prepared. `receipt.detail` gives a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others. Slice 2 adds `choice_unavailable` (the PC no longer lists that option), `no_change` (the image already has that checkpoint or ratio), `prompt_required` (no words and no recorded prompt), `size_unsupported` (the canvas would exceed 4,096 px) and `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
+| `action_unavailable` | The action cannot be prepared. `receipt.detail` gives a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `clip_job_unfinished`, `clip_job_unknown`, `clip_not_generated` (the last three: Continue clip, section 9), `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others. Slice 2 adds `choice_unavailable` (the PC no longer lists that option), `no_change` (the image already has that checkpoint or ratio), `prompt_required` (no words and no recorded prompt), `size_unsupported` (the canvas would exceed 4,096 px) and `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
 | `admission_refused` | The job could not be admitted (for example `app_shutting_down`). |
 
 An unexpected compiler error is answered as `compile_failed`, so it never stalls the records behind it.

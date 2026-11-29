@@ -44,6 +44,7 @@ PAGE_LIMIT = 500
 #: ``job_ids_truncated``, the new detail codes). ``catalog_sections``: the sections route.
 #: ``review_lanes`` (REVIEW-LANES): decisions may carry reasons, a note, a lane and a pair, the ``review_lists`` and
 #: ``lanes`` sections are taken, and so is the ``lane_op`` control.
+#: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -58,6 +59,7 @@ FEATURES = (
     "control_requests",
     "catalog_sections",
     "review_lanes",
+    "clip_refusals",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

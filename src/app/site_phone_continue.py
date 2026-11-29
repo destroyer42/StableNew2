@@ -1,6 +1,6 @@
 """The phone's ``continue_clip`` (V1-6): what continuing a published video would queue, compiled on the PC.
 
-The video's job is found only by repository evidence (``resolve_known_clip``) and read through the V1-6 facade
+The video's job is found only by repository evidence (``resolve_published_clip``) and read through the V1-6 facade
 (``src.controller.continue_clip``). Nothing is written or queued while preparing a Storyboard continuation; its take is
 built when the request is admitted, through the admission the caller gives (``admit_phone_records``). A clip whose
 engine cannot make Storyboard takes is offered as an ordinary Make Video of its last frame instead, and the summary
@@ -28,7 +28,7 @@ from src.pipeline.policy_warnings import PolicyWarning
 from src.video.licence_attestation import attestation_record, declared_attestation
 from src.video.motion_intent import compose_prompt
 from src.video.rife_runtime import find_rife_executable
-from src.video.storyboard_import import resolve_known_clip
+from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_warnings import accepted_workflow_warnings
@@ -36,6 +36,13 @@ from src.video.workflow_warnings import accepted_workflow_warnings
 #: Where a fallback's decoded last frame is kept, under the Output root.
 FRAMES_FOLDER: Final = "continue_frames"
 _PROMPT_SHOWN: Final = 120
+#: ``KnownClip.cause -> detail``; anything else is ``provenance_unverified``.
+_NO_JOB: Final = {
+    "unfinished": "clip_job_unfinished",
+    "unknown_job": "clip_job_unknown",
+    "not_generated": "clip_not_generated",
+    "unreadable": "app_busy",
+}
 
 #: ``njrs -> admitted job ids``, crossing ``JobService.submit_njrs`` once.
 AdmitRecords = Callable[[list[Any]], Sequence[str]]
@@ -78,9 +85,9 @@ def phone_storyboard_service(
 
 
 def _job_of(repository: Any, path: Path) -> str:
-    known = resolve_known_clip(path, repository=repository)
+    known = resolve_published_clip(path, repository=repository)
     if known.job_id is None:
-        raise SiteOutputError("provenance_unverified")
+        raise SiteOutputError(_NO_JOB.get(known.cause, "provenance_unverified"))
     return str(known.job_id)
 
 

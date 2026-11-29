@@ -218,8 +218,11 @@ STEPS = frozenset({"prepare", "confirm", "queue"})
 #: An answer that is not final yet: the record is neither recorded nor acknowledged and is asked again later.
 IN_PROGRESS = "in_progress"
 MAX_SEEDS = 8
+#: BUG-CONTINUE-CLIP: why a video has no job to continue from. A gateway without the ``clip_refusals`` feature refuses
+#: an acknowledgement that names one, so it is sent ``provenance_unverified`` instead.
+CLIP_REFUSALS = frozenset({"clip_job_unfinished", "clip_job_unknown", "clip_not_generated"})
 #: Why an action could not be prepared or admitted (``receipt.detail``): closed codes, never compiler text.
-DETAILS = frozenset(
+DETAILS = CLIP_REFUSALS | frozenset(
     {
         "not_an_image",
         "source_changed",
