@@ -271,6 +271,11 @@ def test_submit_svd_job_runs_without_a_rife_runtime(tmp_path, monkeypatch) -> No
         job_service=SimpleNamespace(submit_njrs=lambda *_args, **_kwargs: ["job-svd-001"]),
     )
     controller = SVDController(app_controller=app_controller, svd_service=Mock())
+    # The SVD runtime (PyTorch, Diffusers) is not what this test is about, and CI has none.
+    monkeypatch.setattr(
+        "src.controller.svd_controller.get_svd_preflight",
+        lambda _config, **_kwargs: SimpleNamespace(available=True, blocking_reasons=()),
+    )
     config = SVDConfig.from_dict(
         {
             "postprocess": {
