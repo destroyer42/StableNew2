@@ -362,7 +362,7 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   Refused before an NJR exists, never clipped or defaulted: an illegal frame count (Wan 4n+1, the SVD model's maximum), an unknown field anywhere, a
   missing, unreadable or non-image (a video file) anchor, an authored anchor that is not exactly the sequence's frame size, an unapproved workflow
   (an `experimental` one only with this job's recorded opt-in), a workflow needing inputs a sequence cannot supply (end anchor; a driving video or
-  operator controls, except on a driven segment, below), mixed frame rates, a later workflow that cannot make the plan's frozen frame size, native SVD segments may smooth (the plan then plays at the multiplied rate), a loop or ping-pong export, a transition, too many segments or frames.
+  operator controls, except on a driven segment, below), mixed frame rates (except the declared VUX-9c join, below), a later workflow that cannot make the plan's frozen frame size, native SVD segments may smooth (the plan then plays at the multiplied rate), a loop or ping-pong export, a transition, too many segments or frames.
 - **Smoothing the cut (VID-FRAME):** a sequence or Storyboard take can smooth its *assembled* movie with RIFE. The
   choice is frozen as `cut_interpolation` (never `interpolation`, so no segment smooths its own clip); segments,
   hand-offs and cut manifests stay at native frames. Long cuts are interpolated in 200-frame chunks with a one-frame
@@ -489,11 +489,28 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   overrides state `pose_video_path`, `pose_video_sha256`, `motion_source_preparation` and `operator_controls` (the segment's own, or
   `None`), replaced whole, and its `video_execution.controls` request the driving video only when it follows one; a plan without drivers
   dispatches exactly the old overrides. Each suffix segment's driver (and the driver it was prepared from) is re-hashed before anything is
-  dispatched and again when a resume is built (`verify_segment_drivers`). Fps equality stays (VUX-9c relaxes it). The Tk-free facade
+  dispatched and again when a resume is built (`verify_segment_drivers`). VUX-9c relaxes fps equality (below). The Tk-free facade
   `src/controller/two_shot_clip.py` turns a VUX-9a `TwoShotPlan` into the one NJR: one preparation per driven window (a split driver needs
-  `fit_driver`, no frame-rate conversion and a start in frames), plans needing the frame-rate join wait for VUX-9c. Evidence: fake-backend
-  runs of prompt then driven and driven then prompt (decoded carry) through `run_njr`; no GPU run (that is VUX-9e Stage A).
-- **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades between segments, new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
+  `fit_driver`, no frame-rate conversion and a start in frames), and a plan needing the frame-rate join declares it (VUX-9c). Evidence:
+  fake-backend runs of prompt then driven and driven then prompt (decoded carry) through `run_njr`; no GPU run (that is VUX-9e Stage A).
+- **Frame-rate join and seam blend (VUX-9c; same design section)**: the plan's `fps` stays the output rate. A segment whose workflow
+  plays at another rate (A14B at 16 fps in a 24 fps clip) records its own `fps`, and the plan declares
+  `assembly.fps_conversion: "rife_x4_nearest"`; both keys, like a segment's `seam_blend_frames`, are absent when unused, so every older
+  plan and its digest are byte-identical. Admission (the intent's `fps`, else the first workflow's) accepts the mixed rate only with that
+  declaration, for a Comfy workflow plan that is assembled and is not a storyboard take, when the plan's rate is above the segment's and
+  at most 4x it, and when the segment's last frame falls on the plan's frame grid (a Wan 4n+1 length at 16 fps always does at 24 fps:
+  81 frames become 121). At assembly (`convert_segment_frame_rate` in `src/video/sequence_assembly.py`) RIFE x4 runs on the segment's
+  native frames (`interpolate_frames_to_dir`, the cut-smoothing chunker, with the job's RIFE executable and models) and each output frame
+  takes the RIFE frame nearest in time; an output frame on a native frame is a byte copy of it, so the first frame and the hand-off frame
+  are exact. Without RIFE, or when RIFE fails, the nearest native frames are used and the ledger's assembly entry records a judder
+  warning (a cancel is never swallowed). The overlap is dropped after the conversion, carries and the ledger's frames stay native, and
+  the joined total is re-checked against `SequencePlan.assembled_frames` before the encode. The **seam blend** (`seam_blend_frames`, 0 by
+  default, at most 24, carried segments only) dissolves a segment's first N kept frames from the hand-off frame before them
+  (`blend_seam`); no frame is added or removed. The facade sets the intent's `fps` and conversion for a plan that needs the join and
+  `seam_blend_frames` on each shot after an unpinned seam. Evidence: synthetic frames (81 at 16 fps to 121 at 24 fps, last frame byte
+  identical) and a short FFmpeg encode; A14B then Animate-2 and Animate-2 then A14B through `run_njr` with a fake backend and RIFE off.
+  No physical RIFE or GPU run (VUX-9e Stage B).
+- **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades that overlap segments (the VUX-9c seam blend dissolves in place), new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and
   artifacts.
 - **SVI reference pad and sequence evals (VID-A14B-SVI-375)**: the experimental `wan22_i2v_a14b_svi` workflow (section 4.2) is sequence-capable with

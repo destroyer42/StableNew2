@@ -14,6 +14,10 @@ Supported today (anything else is refused, never approximated):
   Animate-2) with that workflow's operator controls.  Its driver is frozen per segment by the caller's
   ``freeze_driver`` (the NJR builder's ``freeze_shared_inputs``) and re-verified before it runs
   (``verify_segment_drivers``).  A segment without a driver block is admitted exactly as before.
+* VUX-9c, the frame-rate join: a segment whose workflow plays at another rate than the plan's (the intent's ``fps``,
+  the clip's output rate; else the first workflow's) is admitted only when the intent declares
+  ``assembly.fps_conversion`` and its last frame falls on the plan's frame grid.  A carried segment may also dissolve
+  its first kept frames from the hand-off frame (``seam_blend_frames``, 0 by default).
 * ``svd_native``: native SVD XT, same model for every segment, per-segment seed and frame count.
 
 The module reads the files the plan names (hashing authored anchors, and verifying a storyboard take's lead-in against
@@ -55,7 +59,7 @@ from src.video.sequence_plan import (
 )
 from src.video.storyboard_cut import verify_lead_in
 
-INTENT_KEYS: Final = frozenset({"sequence_id", "assembly", "color_match", "segments"})
+INTENT_KEYS: Final = frozenset({"sequence_id", "assembly", "color_match", "segments", "fps"})
 SEGMENT_INTENT_KEYS: Final = frozenset(
     {
         "seed",
@@ -67,6 +71,7 @@ SEGMENT_INTENT_KEYS: Final = frozenset(
         "anchor",
         "overlap_frames",
         "driver",
+        "seam_blend_frames",
     }
 )
 #: VUX-9b: a driven segment's intent.  The window places it on the two-shot plan's driven timeline (end exclusive).
@@ -180,8 +185,12 @@ def workflow_segment_errors(
     experimental_opt_in: bool = False,
     driven: bool = False,
     target_size: tuple[int, int] | None = None,
+    fps_conversion: str = "",
 ) -> list[str]:
     """Why ``spec`` cannot be a segment of a sequence started with ``base_spec`` (empty when it can).
+
+    ``fps_conversion`` (VUX-9c) is the plan's declared frame-rate join: with it a segment may play at another rate, and
+    ``SequencePlan.validate`` checks that the join keeps its hand-off frame exact.
 
     ``driven`` (VUX-9b) is a segment with a driver block: it may require a driving video and declare operator controls,
     which the segment carries.  ``target_size`` is the plan's frozen size: the segment's workflow must be able to make
@@ -232,10 +241,10 @@ def workflow_segment_errors(
             parse_frame_count(spec, frame_count)
         except ValueError as exc:
             errors.append(str(exc))
-        if int(policy["fps"]) != plan_fps:
+        if int(policy["fps"]) != plan_fps and not fps_conversion:
             errors.append(
                 f"{name} plays at {policy['fps']} fps but this sequence plays at {plan_fps}; "
-                "every segment must share one frame rate"
+                "every segment must share one frame rate unless the plan declares a frame-rate conversion"
             )
     # VUX-9b: only segment 0's source is prepared; every later segment starts from a frame of the plan's frozen size.
     sizes = _target_sizes(spec)
@@ -402,6 +411,13 @@ def freeze_sequence_plan(
     segment_intents = intent.get("segments")
     if not isinstance(segment_intents, (list, tuple)) or not segment_intents:
         raise SequencePlanError("a sequence needs a list of segments")
+    if intent.get("fps") is not None:
+        # VUX-9c: the clip's output rate, when it is not the first workflow's.
+        fps = _whole(intent["fps"], label="the sequence", field="fps")
+    assembly_raw = intent.get("assembly") or {}
+    if not isinstance(assembly_raw, Mapping):
+        raise SequencePlanError("the sequence assembly must be a mapping")
+    assembly = SequenceAssembly.from_dict(assembly_raw) if assembly_raw else SequenceAssembly()
     max_seed = MAX_SEED_SVD if stage == STAGE_SVD_NATIVE else MAX_SEED_WORKFLOW
     base_spec = None
     if stage == STAGE_VIDEO_WORKFLOW:
@@ -438,6 +454,7 @@ def freeze_sequence_plan(
         workflow_id = workflow_version = None
         prompt = negative = ""
         driver: SegmentDriver | None = None
+        segment_fps: int | None = None
         if stage == STAGE_VIDEO_WORKFLOW:
             assert base_spec is not None and base_workflow is not None
             workflow_id = str(raw.get("workflow_id") or base_workflow[0]).strip()
@@ -482,8 +499,10 @@ def freeze_sequence_plan(
                     experimental_opt_in=experimental_opt_in,
                     driven=driver is not None,
                     target_size=target_size,
+                    fps_conversion=assembly.fps_conversion,
                 )
             )
+            segment_fps = _workflow_fps(spec, fps)
         else:
             if raw.get("driver") is not None:
                 raise SequencePlanError(f"{label}: native SVD follows no driving video")
@@ -515,6 +534,11 @@ def freeze_sequence_plan(
             overlap = LEAD_IN_OVERLAP
         else:
             overlap = default_overlap(policy, position)
+        blend = (
+            0
+            if raw.get("seam_blend_frames") in (None, "")
+            else _whole(raw["seam_blend_frames"], label=label, field="seam_blend_frames")
+        )
         segments.append(
             SegmentSpec(
                 index=position,
@@ -529,14 +553,12 @@ def freeze_sequence_plan(
                 anchor_sha256=anchor_sha,
                 overlap_frames=overlap,
                 driver=driver,
+                fps=segment_fps,
+                seam_blend_frames=blend,
             )
         )
     if any(segment.driver is not None for segment in segments):
         errors.extend(_retired_shot_errors(workflow_specs))
-    assembly_raw = intent.get("assembly") or {}
-    if not isinstance(assembly_raw, Mapping):
-        raise SequencePlanError("the sequence assembly must be a mapping")
-    assembly = SequenceAssembly.from_dict(assembly_raw) if assembly_raw else SequenceAssembly()
     policy_version = SEQUENCE_POLICY_VERSION
     if storyboard is not None:
         _admit_storyboard_take(
@@ -565,6 +587,17 @@ def freeze_sequence_plan(
     if errors:
         raise SequencePlanError("; ".join(dict.fromkeys(errors)))
     return plan
+
+
+def _workflow_fps(spec: Any, plan_fps: int) -> int | None:
+    """VUX-9c: the segment's own rate when its workflow plays at another than the plan's, else ``None``."""
+
+    from src.video.workflow_frame_count import frame_count_policy
+
+    policy = frame_count_policy(spec)
+    if policy is None or int(policy["fps"]) == plan_fps:
+        return None
+    return int(policy["fps"])
 
 
 def _retired_shot_errors(workflow_specs: list[tuple[str, Any]]) -> list[str]:
