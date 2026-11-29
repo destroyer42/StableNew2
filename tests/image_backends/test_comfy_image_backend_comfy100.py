@@ -251,14 +251,9 @@ def test_autostart_off_refuses_and_an_unhealthy_start_is_released(tmp_path: Path
             "UNETLoader.unet_name",
         ),
         (
-            FakeComfyClient(stats=system_stats(vram_free=3 * GIB)),
+            FakeComfyClient(stats={"system": {}, "devices": []}),
             ComfyImageResourceError,
-            "free GPU memory",
-        ),
-        (
-            FakeComfyClient(stats=system_stats(ram_free=2 * GIB)),
-            ComfyImageResourceError,
-            "free host RAM",
+            "did not report",
         ),
     ],
 )
@@ -269,6 +264,49 @@ def test_probe_and_floor_failures_queue_nothing_and_release_the_owned_runtime(
     with pytest.raises(error, match=fragment):
         backend.execute(Pipeline(), request(tmp_path))
     assert client.payloads == [] and manager.stops == 1 and not manager.running
+
+
+@pytest.mark.parametrize(
+    ("stats", "fragment"),
+    [
+        (system_stats(vram_free=3 * GIB), "Low GPU memory"),
+        (system_stats(ram_free=2 * GIB), "Low host RAM"),
+    ],
+)
+def test_low_memory_is_warned_about_recorded_and_the_job_runs(
+    tmp_path: Path, stats: dict, fragment: str
+) -> None:
+    backend, client, manager, _ = make_backend(tmp_path, FakeComfyClient(stats=stats))
+    pipeline = Pipeline()
+    result = backend.execute(pipeline, request(tmp_path))
+    assert result is not None and len(client.payloads) == 1  # warn, don't block (owner, 2026-11-28)
+    manifest = json.loads(Path(result.manifest_path or "").read_text(encoding="utf-8"))
+    [warning] = manifest["qwen_image"]["floors"]["warnings"]
+    assert warning.startswith(fragment) and "The job runs anyway" in warning
+    assert any(warning in str(status.get("stage_detail")) for status in pipeline.statuses)
+
+
+def test_a_real_out_of_memory_failure_after_the_warning_names_it(tmp_path: Path) -> None:
+    def failed(prompt_id: str) -> dict:
+        error = {
+            "exception_type": "torch.OutOfMemoryError",
+            "exception_message": "CUDA out of memory",
+        }
+        status = {
+            "status_str": "error",
+            "completed": True,
+            "messages": [["execution_error", error]],
+        }
+        return {prompt_id: {"outputs": {}, "status": status}}
+
+    client = FakeComfyClient(stats=system_stats(vram_free=3 * GIB), history=[failed])
+    backend, client, manager, _ = make_backend(tmp_path, client)
+    with pytest.raises(ComfyImageExecutionError) as caught:
+        backend.execute(Pipeline(), request(tmp_path))
+    message = str(caught.value)
+    assert len(client.payloads) == 1 and "CUDA out of memory" in message
+    assert "Before it ran, StableNew had warned: Low GPU memory" in message
+    assert caught.value.code == "execution_error" and manager.stops == 1
 
 
 def test_an_ambiguous_dispatch_is_never_replayed(tmp_path: Path) -> None:

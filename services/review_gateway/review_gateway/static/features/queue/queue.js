@@ -15,7 +15,7 @@ import { run } from "./ops.js";
 const LOOK_MS = 5000;
 const PAGE = 20; // waiting jobs a page; the section holds the first 50
 const HELD = {
-  backend: "Waiting for Forge on the PC.",
+  backend: "Image jobs are waiting for Forge on the PC. Video jobs still run.",
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
   update: "Waiting for the PC to update.",
   closing: "StableNew is closing on the PC.",

@@ -1,9 +1,13 @@
-"""Present workflow video settings, source selection, previews, and queue admission controls."""
+"""Present workflow video settings, source selection, previews, and queue admission controls.
+
+VUX-2: the Make bar at the top, the cards ``make_modes.cards_for`` lists for the mode, and one Queue on the Run
+summary bar that routes by mode to the submission each old Queue button called.
+"""
 
 from __future__ import annotations
 
 import tkinter as tk
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, ttk
@@ -12,7 +16,6 @@ from typing import Any
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
-from src.gui.theme_v2 import style_text_widget
 from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import MotionLibraryPorts
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
@@ -34,7 +37,6 @@ from src.gui.view_contracts.video_motion_prep_contract import (
 )
 from src.gui.view_contracts.video_motion_readiness_contract import MotionReadinessSession
 from src.gui.view_contracts.video_runtime_readiness_contract import RuntimeReadinessSession
-from src.gui.view_contracts.video_sequence_contract import SequenceSession
 from src.gui.view_contracts.video_workspace_contract import (
     format_workflow_capability_label,
     summarize_video_workflow_source,
@@ -48,6 +50,18 @@ from src.gui.views.motion_conversion_dialog import (
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
 from src.gui.views.video_workflow_alignment_host import AlignmentHost, AlignmentRow
 from src.gui.views.video_workflow_batch_panel_v2 import WorkflowBatchPanel
+from src.gui.views.video_workflow_cards_v2 import (
+    RUN_CARD,
+    CardContainer,
+    build_driver_row,
+    build_driver_tools,
+    build_evaluate_view,
+    build_line_up_row,
+    build_media_column,
+    build_prompt_card,
+    build_shots_card,
+    build_source_card,
+)
 from src.gui.views.video_workflow_continue_v2 import (
     ContinueClipHost,
     ContinueClipPanel,
@@ -77,11 +91,17 @@ from src.gui.views.video_workflow_motion_ai_host import MotionAiHost
 from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
 from src.gui.views.video_workflow_motion_library_panel_v2 import WorkflowMotionLibraryPanel
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
-from src.gui.views.video_workflow_rate_review_v2 import (
-    OPEN_OPERATOR_SITE_EVENT,
-    RateReviewSection,
-)
+from src.gui.views.video_workflow_motion_readiness_panel_v2 import WorkflowMotionReadinessPanel
+from src.gui.views.video_workflow_rate_review_v2 import RateReviewSection
+from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
 from src.gui.views.video_workflow_rerun_host import RerunHost
+from src.gui.views.video_workflow_run_summary_v2 import (
+    ROUTE_BATCH,
+    ROUTE_CONTINUE,
+    RunSummaryBar,
+    queue_route,
+    runtime_chip_text,
+)
 from src.gui.views.video_workflow_runtime_strip_v2 import WorkflowRuntimeReadinessStrip
 from src.gui.views.video_workflow_sections_v2 import (
     build_details_section,
@@ -90,14 +110,14 @@ from src.gui.views.video_workflow_sections_v2 import (
 )
 from src.gui.views.video_workflow_sequence_panel_v2 import WorkflowSequencePanel
 from src.gui.views.video_workflow_task_panel_v2 import (
+    SUMMARY_SEPARATOR,
     PinTracker,
     SuggestedSettingsLine,
     WorkflowTaskSelector,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
-from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.gui.widgets.submission_notice_v2 import SubmissionNotice
 from src.pipeline.policy_warnings import PolicyWarning
 from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
@@ -109,6 +129,7 @@ from src.video.driver_intent import (
     WHOLE_MOVEMENT_LABEL,
 )
 from src.video.licence_attestation import ATTESTATION_KEY
+from src.video.make_modes import MakeCard, cards_for
 from src.video.motion_intent import (
     LONGEST_SUFFIX,
     MOTION_INTENT_FIELD,
@@ -254,6 +275,34 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     continue_panel: ContinueClipPanel
     pose_video_frame: ttk.Frame
     pose_video_entry: ttk.Entry
+    # Widgets built by ``video_workflow_cards_v2`` (VUX-2), declared for the same reason.
+    source_image_entry: ttk.Entry
+    use_latest_output_button: ttk.Button
+    use_latest_output_tooltip: Any
+    source_hint_label: ttk.Label
+    prompt_label: ttk.Label
+    prompt_text: tk.Text
+    follow_clip_tools: ttk.Frame
+    driver_tools_section: DisclosureSection
+    motion_prep_panel: WorkflowMotionPreparationPanel
+    alignment_host: AlignmentHost
+    alignment_row: AlignmentRow
+    motion_library_button: ttk.Button
+    motion_library_panel: WorkflowMotionLibraryPanel
+    sequence_panel: WorkflowSequencePanel
+    _media_pane: VideoWorkflowMediaPane
+    show_media_check: ttk.Checkbutton
+    source_preview: MediaInspector
+    motion_readiness_panel: WorkflowMotionReadinessPanel
+    recent_outputs_panel: WorkflowRecentOutputsPanel
+    compare_section: VideoWorkflowEvaluateView
+    experiment_panel: WorkflowExperimentPanel
+    eval_panel: VideoEvalPanel
+    rate_review: RateReviewSection
+    batch_panel: WorkflowBatchPanel
+    negative_label: ttk.Label
+    use_svd_row: ttk.Frame
+    output_route_combo: ttk.Combobox | ttk.Entry
 
     def __init__(
         self,
@@ -370,9 +419,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # Optional RIFE smoothing of the finished clip (a saved preference, unlike the per-job opt-in).
         self.smooth_var = tk.BooleanVar(value=False)
         # Why Queue is disabled for the selected workflow, or (N1) the warning Queue will accept for it; empty
-        # when there is neither. Batch mode also disables the single-image Queue, but says so through its own panel.
+        # when there is neither. With images listed it says why the one Queue waits for Preview plan (VUX-2).
         self.queue_block_reason_var = tk.StringVar(value="")
-        self._queue_blocked_by_batch = False
         self.source_summary_var = tk.StringVar(value="Source: none selected")
         self.effective_settings_var = tk.StringVar(value="Effective settings: defaults loaded")
         self._submitted_effective_settings: dict[str, Any] = {}
@@ -429,8 +477,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.rowconfigure(0, weight=0)
         self.rowconfigure(1, weight=0)
         self.rowconfigure(2, weight=1)
+        self.rowconfigure(3, weight=0)
 
         self._build_header()
+        self._build_run_summary()
         self._build_body()
         self._driver_host = DriverClipHost(
             self,
@@ -554,44 +604,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _build_header(self) -> None:
         header = ttk.Frame(self, style="Panel.TFrame", padding=8)
         header.grid(row=1, column=0, sticky="ew", padx=6, pady=(6, 4))
-        header.columnconfigure(1, weight=1)
-
-        ttk.Label(header, text="Source Image", style="Dark.TLabel").grid(
-            row=0, column=0, sticky="w", padx=(0, 6)
-        )
-        self.source_image_entry = ttk.Entry(
-            header, textvariable=self.source_image_var, style="Dark.TEntry"
-        )
-        self.source_image_entry.grid(row=0, column=1, sticky="ew", padx=(0, 6))
-        ttk.Button(
-            header, text="Browse...", style="Dark.TButton", command=self._on_browse_source
-        ).grid(row=0, column=2, sticky="ew", padx=(0, 6))
-        self.use_latest_output_button = ttk.Button(
-            header,
-            text="Use Latest Output",
-            style="Dark.TButton",
-            command=self._on_use_latest_output,
-        )
-        self.use_latest_output_button.grid(row=0, column=3, sticky="ew")
-        self.use_latest_output_tooltip = attach_tooltip(
-            self.use_latest_output_button,
-            "Load the newest compatible image output into this workflow tab. This prepares the source input only; it does not queue the workflow yet.",
-        )
-        # VIDEO-TRAPS: while Continue is active the clip's chosen frame is the source; say so beside the entry.
-        self.source_hint_label = ttk.Label(
-            header,
-            text="Continue a clip uses the clip's chosen frame. Browse... or Use Latest Output leaves Continue.",
-            style="Dark.TLabel",
-        )
-        self.source_hint_label.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
-        self.source_hint_label.grid_remove()
-        # PR-VID-UX-360: the first choice is what to make, not which workflow to run.  Choosing a task picks
-        # its engine, fills the settings and shows only the inputs that task needs.
+        header.columnconfigure(0, weight=1)
+        # VUX-2: the first row is the Make bar (PR-VID-UX-360's task row, now the five Make options).  Choosing one
+        # picks its engine, fills the settings and shows only the cards that mode needs.
         self.task_selector = WorkflowTaskSelector(header, on_select=self._on_task_selected)
-        self.task_selector.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
-        # VID-UX-384: Create | Evaluate shares the task row; the readiness chip sits at the action bar's right edge.
+        self.task_selector.grid(row=0, column=0, sticky="ew")
+        # VID-UX-384: Create | Evaluate stays at the right of the Make bar.
         view_controls = ttk.Frame(header, style="Panel.TFrame")
-        view_controls.grid(row=1, column=3, sticky="e", pady=(6, 0))
+        view_controls.grid(row=0, column=1, sticky="ne")
         self.view_switch = ViewSwitch(view_controls, on_change=self.select_view)
         self.view_switch.grid(row=0, column=0, sticky="e")
         # Shown only while the panes are stacked (a narrow window): one pane at a time, each at full height.
@@ -601,63 +621,40 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             choices=((PANE_FORM, "Form"), (PANE_MEDIA, "Media")),
             initial=PANE_FORM,
         )
-        # Keep the primary action and its status visible above the scrolling form.
-        action_bar = ttk.Frame(header, style="Panel.TFrame")
-        action_bar.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-        self._action_bar = action_bar
-        self.queue_workflow_button = ttk.Button(
-            action_bar,
-            text="Queue Video Workflow",
-            style="Primary.TButton",
-            command=self._on_submit,
-        )
-        self.queue_workflow_button.pack(side="left")
-        self.frozen_plan_button = ttk.Button(
-            action_bar,
-            text="Preview Frozen Plan",
-            command=self._preview_frozen_plan,
-            style="Dark.TButton",
-        )
-        self.queue_workflow_tooltip = attach_tooltip(
-            self.queue_workflow_button,
-            "Queue a workflow-driven video job using the selected workflow, anchors, prompts, and route shown in this tab.",
-        )
-        self.status_label = ttk.Label(
-            action_bar, textvariable=self.status_var, style="Dark.TLabel", justify="left"
-        )
-        self.status_label.pack(side="left", fill="x", expand=True, padx=(12, 0))
-        bind_wraplength(self.status_label)
-        self.readiness_chip = ttk.Button(
-            action_bar,
-            text="Source: none selected",
-            style="Dark.TButton",
-            command=self._on_readiness_chip,
-        )
-        # Packed before the expanding status label so a narrow window shortens the status text, never the chip.
-        self.readiness_chip.pack(side="right", padx=(8, 0), before=self.status_label)
-        self.readiness_chip_tooltip = attach_tooltip(
-            self.readiness_chip,
-            "Source and motion readiness at a glance. Click to open the details beside the form.",
-        )
-        self.queue_block_label = ttk.Label(
-            action_bar, textvariable=self.queue_block_reason_var, style="Muted.TLabel"
-        )
-        self.queue_block_tooltip = attach_tooltip(self.queue_block_label, "")
         self.visibility_banner = ttk.Label(header, text="", style="Dark.TLabel")
-        # Inline, non-modal feedback for Queue: a failure stays visible until dismissed or the next attempt;
-        # an accepted job is acknowledged with a "View in queue" action instead of a blocking dialog.
-        self.submission_notice = SubmissionNotice(header)
-        self.submission_notice.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(6, 0))
-        # PR-GUI-110: what the job will read stays in view; row 4 is the batch source strip.
-        self.source_summary_label = ttk.Label(
-            header, textvariable=self.source_summary_var, style="Muted.TLabel", justify="left"
-        )
-        self.source_summary_label.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(4, 0))
-        bind_wraplength(self.source_summary_label)
         self._header_frame = header
 
+    def _build_run_summary(self) -> None:
+        """VUX-2 (4.9): the sticky bar under the form with the one Queue, Preview plan and the readiness chips."""
+
+        bar = RunSummaryBar(
+            self,
+            status_var=self.status_var,
+            block_var=self.queue_block_reason_var,
+            source_var=self.source_summary_var,
+            on_queue=self._on_queue,
+            on_preview=self._on_preview_plan,
+            on_runtime_chip=self._on_runtime_chip,
+            on_readiness_chip=self._on_readiness_chip,
+        )
+        bar.grid(row=3, column=0, sticky="ew", padx=6, pady=(0, 6))
+        self._run_summary = bar
+        # The old attribute names (handoffs and tests read them) now name the bar's widgets.
+        self._action_bar = bar.actions
+        self.queue_workflow_button = bar.queue_button
+        self.queue_workflow_tooltip = bar.queue_tooltip
+        self.frozen_plan_button = bar.preview_button
+        self.status_label = bar.status_label
+        self.readiness_chip = bar.readiness_chip
+        self.readiness_chip_tooltip = bar.readiness_chip_tooltip
+        self.runtime_chip = bar.runtime_chip
+        self.queue_block_label = bar.block_label
+        self.queue_block_tooltip = bar.block_tooltip
+        self.submission_notice = bar.submission_notice
+        self.source_summary_label = bar.source_label
+
     def _build_body(self) -> None:
-        # VID-UX-384: below the fixed header sit two views.  Create is a two-pane layout (the form on the
+        # VID-UX-384: below the fixed header sit two views.  Create is a two-pane layout (the cards on the
         # left, media and status on the right); Evaluate is the full-width eval kit.
         self._create_view = TwoPaneLayout(self, on_mode_change=self._sync_pane_switch)
         self._create_view.grid(row=2, column=0, sticky="nsew", padx=6, pady=(0, 6))
@@ -672,23 +669,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # No padding under the lowest panel: scrolled to the end, the last section sits flush with the viewport.
         body = ttk.Frame(self._body_scroll.inner, style="Panel.TFrame", padding=(8, 8, 8, 0))
         body.grid(row=1, column=0, sticky="nsew")
-        # Multi-source batch: a one-row source strip in the fixed header (shown for the batch task), its
-        # Preview/Queue buttons in the header's action bar, and the (taller) source table at the top of the
-        # scrolled body.
-        self.batch_panel = WorkflowBatchPanel(
-            self._header_frame,
-            details_parent=self._body_scroll.inner,
-            session=self._batch_session,
-            read_form=self._read_batch_form,
-            action_parent=self._action_bar,
-            action_before=self.status_label,
-            on_queued=self._on_batch_queued,
-            on_mode_change=self._on_batch_mode_change,
-            on_status=self.status_var.set,
-        )
-        self.batch_panel.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(4, 0))
-        self.batch_panel.grid_remove()
-        self.batch_panel.place_details(row=0, column=0, sticky="ew", padx=8, pady=(8, 0))
         self._form_columns = build_form_column_specs(
             label_columns=(0,),
             primary_columns=(1,),
@@ -697,42 +677,56 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             secondary_weight=1,
         )
         configure_grid_columns(body, self._form_columns)
-        body.rowconfigure(0, weight=1)
         self._body_frame = body
 
-        # Left pane, top to bottom: the prompt, the task's settings, the summary line, Advanced, the task's own
-        # inputs, then named disclosures for everything else.
-        self._build_task_inputs(body)
-        self._build_settings_section(body)
+        # VUX-2: the cards, shown and hidden by make_modes.cards_for (4.3); the order on screen is CARD_ORDER.
+        self._cards = CardContainer(body, form_columns=self._form_columns)
+        self._cards.grid(row=0, column=0, columnspan=4, sticky="ew")
+        source = self._cards.add("source")
+        driver = self._cards.add("driver_video")
+        line_up = self._cards.add("line_up")
+        shots = self._cards.add("shots")
+        what = self._cards.add("what_happens")
+        length = self._cards.add("length_size")
+        build_source_card(self, source)
+        build_driver_row(self, driver, row=0)
+        build_driver_tools(self, driver, row=1)
+        build_line_up_row(self, line_up, row=0)
+        build_prompt_card(self, what)
+        build_settings_section(self, what, length)
         self.suggested_line = SuggestedSettingsLine(
-            body,
+            length,
             on_change=self._toggle_settings,
             on_reset=self._reset_to_suggested,
             title="",
             change_label="Change",
             hide_label="Hide advanced",
         )
-        self.suggested_line.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-        self.advanced_section.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-        self._build_sequence_panel(body)
-        # PR-VID-UX-311: runtime readiness stays outside the disclosures, because it is what keeps Queue disabled.
+        self.suggested_line.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+        self.advanced_section.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+        build_shots_card(
+            self, shots
+        )  # after the settings: the panel reads the form as it is created
+        # PR-VID-UX-311: runtime readiness still keeps Queue off when a gate blocks; VUX-2 shows its gates only when
+        # the ComfyUI chip on the Run summary opens them.
         self.runtime_readiness_strip = WorkflowRuntimeReadinessStrip(
             body,
             session=self._runtime_readiness_session,
             read_selection=self._read_runtime_readiness_selection,
             on_change=self._refresh_queue_gate,
             on_fix_setup=self._open_comfy_setup,
+            start_open=False,
         )
-        self.runtime_readiness_strip.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+        self.runtime_readiness_strip.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
         self.runtime_readiness_strip.grid_remove()
         self.bind("<Map>", self._on_tab_shown, add="+")
-        self._build_keyframes_section(body)
-        self._build_details_section(body)
+        build_keyframes_section(self, body)  # D7: built for its code and tests, never shown
+        build_details_section(self, body)
 
         # Right pane: one Show media switch, the source preview, readiness details (only when relevant) and
         # the newest finished clips.
-        self._build_media_pane(right)
-        self._build_compare_section(self.evaluate_view)
+        build_media_column(self, right)
+        build_evaluate_view(self, self.evaluate_view)
 
     @property
     def _media_scroll(self) -> ScrollableFrame:
@@ -760,196 +754,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         else:
             switch.grid_remove()
 
-    def _build_media_pane(self, right: ttk.Frame) -> None:
-        # The readiness panel and Recent outputs are built by the pane module; the tab keeps its attribute names.
-        self._media_pane = VideoWorkflowMediaPane(
-            right,
-            show_media_var=self.show_media_var,
-            readiness_kwargs={
-                "session": self._motion_readiness_session,
-                "read_inputs": self._read_motion_readiness_inputs,
-                "media_allowed": self._readiness_media_allowed,
-                "on_render": self._on_readiness_rendered,
-            },
-            recent_kwargs={
-                "list_outputs": self._list_recent_outputs,
-                "send_to_movie": self._send_output_to_movie,
-                "add_to_library": self._add_output_to_library,
-                "on_library_changed": self._refresh_motion_library,
-                "harvest_motion": self._harvest_recent_output,
-                "continue_in_storyboard": self._continue_output_in_storyboard,
-                "continue_clip": lambda output: self.open_continue(output.job_id),
-                "rerun_with_tweaks": lambda output: self.open_rerun(output.job_id),
-            },
-        )
-        self.show_media_check = self._media_pane.check
-        self.source_preview = self._media_pane.source_preview
-        self.motion_readiness_panel = self._media_pane.readiness_panel
-        self.recent_outputs_panel = self._media_pane.recent_panel
-
-    def _build_task_inputs(self, body: ttk.Frame) -> None:
-        """Row 0: the prompt (every task); row 4: the driving-clip tools (their own task)."""
-
-        prompt_label = ttk.Label(body, text="Prompt", style="Dark.TLabel")
-        self.prompt_label = prompt_label  # relabelled from the workflow's operator projection
-        prompt_label.grid(row=0, column=0, sticky="nw", padx=(0, 8), pady=(8, 6))
-        self.prompt_text = tk.Text(
-            body,
-            height=5,
-            wrap="word",
-        )
-        style_text_widget(self.prompt_text, elevated=True)
-        self.prompt_text.grid(row=0, column=1, columnspan=3, sticky="nsew", pady=(8, 6))
-        self._attach_setting_help(
-            "prompt",
-            VIDEO_WORKFLOW_SETTING_HELP["prompt"],
-            prompt_label,
-            self.prompt_text,
-        )
-
-        # Row 4 stacks the driving clip and the clip tools; both belong to "Follow a driving clip".  The source
-        # and motion readiness live in the right pane (VID-UX-384 supersedes the VID-UX-360 "every task" rule).
-        inputs = ttk.Frame(body, style="Panel.TFrame")
-        inputs.grid(row=4, column=0, columnspan=4, sticky="ew")
-        inputs.columnconfigure(0, weight=1)
-        # A permanent empty row keeps the stack shrinking when everything else in it is hidden.
-        ttk.Frame(inputs, style="Panel.TFrame", height=0).grid(row=3, column=0, sticky="ew")
-        tools = ttk.Frame(inputs, style="Panel.TFrame")
-        tools.grid(row=2, column=0, sticky="ew")
-        tools.columnconfigure(0, weight=1)
-        tools.grid_remove()
-        self.follow_clip_tools = tools
-        # V1-3: preparation happens by itself; the window and alignment editors are folded away.
-        self.driver_tools_section = DisclosureSection(tools, title="Adjust window and alignment")
-        self.driver_tools_section.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        adjust = self.driver_tools_section.body
-        adjust.columnconfigure(0, weight=1)
-        # PR-VID-MOTION-210: exact preparation of the driving clip for this workflow.
-        self.motion_prep_panel = WorkflowMotionPreparationPanel(
-            adjust,
-            session=self._motion_prep_session,
-            read_form=self._read_motion_prep_form,
-            on_change=self._on_motion_prep_changed,
-        )
-        self.motion_prep_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        self.motion_prep_panel.grid_remove()
-        # PR-VID-MOTION-420: optional explicit spatial alignment of the driving motion to this source image.
-        self.alignment_host = AlignmentHost(
-            self,
-            controller=self._experiment_controller,
-            read_inputs=self._read_alignment_inputs,
-            media_allowed=self._alignment_media_allowed,
-            on_change=self._invalidate_experiment_preview,
-        )
-        self.alignment_row = AlignmentRow(adjust, host=self.alignment_host)
-        self.alignment_row.grid(row=1, column=0, sticky="ew", pady=(0, 6))
-        # PR-VID-MOTION-LIB-353: local motion-reference catalog; Use as Driving Video fills the
-        # driving-video field above and nothing else.
-        self._recent_controller = self._experiment_controller()
-        self.motion_library_button = ttk.Button(
-            tools,
-            text="Show Motion Library",
-            style="Dark.TButton",
-            command=self._toggle_motion_library,
-        )
-        self.motion_library_button.grid(row=1, column=0, sticky="w", pady=(0, 6))
-        self.motion_library_panel = WorkflowMotionLibraryPanel(
-            tools,
-            ports=self._motion_library_ports(),
-            mode_provider=lambda: str(
-                getattr(self.app_state, "content_visibility_mode", "nsfw") or "nsfw"
-            ),
-            selected_workflow=self._selected_workflow_identity,
-            on_handoff=self._apply_library_handoff,
-            on_convert=self._open_motion_conversion,
-            on_batch_convert=self._open_motion_batch,
-            on_preview_conditioning=self._open_conditioning_preview,
-            on_harvest=self.open_motion_harvest,
-        )
-        self.motion_library_panel.grid(row=2, column=0, sticky="ew", pady=(0, 6))
-        self.motion_library_panel.grid_remove()
-
-    def _build_sequence_panel(self, body: ttk.Frame) -> None:
-        """Row 5, built after the Settings block because the panel reads the form as it is created."""
-
-        # PR-VID-SEQ-331A: an ordered list of shots becomes one multi-segment job ("Multi-shot sequence" only).
-        self.sequence_panel = WorkflowSequencePanel(
-            body,
-            session=SequenceSession(get_controller=self._experiment_controller),
-            read_form=lambda: (
-                self.source_image_var.get().strip(),
-                self.get_video_workflow_state(for_submission=True),
-            ),
-            frame_counts=lambda: dict(self._frame_count_labels),
-            block_reason=self._queue_block_reason,
-            on_queued=self._on_sequence_queued,
-            restore_form=self._restore_form_for_storyboard,
-        )
-        self.sequence_panel.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-        self.sequence_panel.grid_remove()
-        self.sequence_panel.refresh_lengths()
-
-    def _build_settings_section(self, body: ttk.Frame) -> None:
-        """Row 1: the task's settings (motion phrase, preset, duration); row 3: Advanced (engine and raw settings)."""
-
-        build_settings_section(self, body)
-
-    def _build_keyframes_section(self, body: ttk.Frame) -> None:
-        """Row 7: anchors and camera/depth conditioning; hidden when the engine declares none of them."""
-
-        build_keyframes_section(self, body)
-
-    def _build_compare_section(self, view: VideoWorkflowEvaluateView) -> None:
-        """The Evaluate view: the eval kit, then one-control comparisons (VID-UX-384)."""
-
-        # Kept as an attribute for the VID-UX-360 contract; it is the Evaluate container now.
-        self.compare_section = view
-        self.experiment_panel = WorkflowExperimentPanel(
-            view.experiment_host,
-            session=self._experiment_session,
-            read_form=lambda: (
-                self.source_image_var.get().strip(),
-                self.get_video_workflow_state(for_submission=True),
-            ),
-            on_queued=self._on_experiment_queued,
-            on_review=self._on_open_experiment_review,
-        )
-        self.experiment_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        self.experiment_panel.grid_remove()
-        view.adopt_experiment_panel(self.experiment_panel)
-
-        self.eval_panel = VideoEvalPanel(
-            view.eval_host,
-            get_controller=self._experiment_controller,
-            output_dir=lambda: str(getattr(self.app_controller, "output_dir", "") or "output"),
-            eval_plans_dir=self._configured_eval_plans_dir,
-            show_prompts=lambda: (
-                str(getattr(self.app_state, "content_visibility_mode", "nsfw") or "nsfw") != "sfw"
-            ),
-            on_queued=self._on_batch_queued_refresh_only,
-            on_run_changed=lambda run: self.rate_review.set_run(run),
-        )
-        self.eval_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-        self.rate_review = RateReviewSection(
-            view.rate_host,
-            open_report=self.eval_panel.open_selected_report,
-            open_motion_review=self.eval_panel.open_selected_motion_review,
-            open_site=lambda: self.winfo_toplevel().event_generate(
-                OPEN_OPERATOR_SITE_EVENT, when="tail"
-            ),
-        )
-        self.rate_review.grid(row=0, column=0, sticky="ew")
-
     def _configured_eval_plans_dir(self) -> str:
         manager = getattr(self.app_controller, "_config_manager", None)
         getter = getattr(manager, "get_setting", None)
         value = getter("eval_plans_dir", "") if callable(getter) else ""
         return value if isinstance(value, str) else ""
-
-    def _build_details_section(self, body: ttk.Frame) -> None:
-        """Row 8: what the job will use, where its output goes, and the reference text for the tab."""
-
-        build_details_section(self, body)
 
     def _add_labeled_entry(
         self,
@@ -1404,7 +1213,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._adopt_task(TASK_ANIMATE)
             self.workflow_var.set(saved_id)
             return
-        task = infer_task(record, state.get("task") or self._task)
+        saved_task = state.get("task") or self._task
+        if saved_task == TASK_BATCH and not self._batch_session.active:
+            # D2: images are never saved with the form, so a saved "Many images" opens as Prompt-only motion.
+            saved_task = TASK_ANIMATE
+        task = infer_task(record, saved_task)
         self.select_task(task, pinned_workflow_id=str(record["workflow_id"]))
 
     def _apply_workflow_capabilities(self, workflow_meta: dict[str, Any]) -> None:
@@ -1425,15 +1238,16 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             set_state(widget, enabled("end_anchor"))
         for widget in (self.mid_anchors_entry, self.mid_anchors_browse):
             set_state(widget, enabled("mid_anchors"))
-        # A Motion selector the workflow does not honor is hidden, not shown disabled: nothing on
-        # this form may imply a setting affects generation when it does not (PR-VID-192).
-        if enabled("motion_profile"):
-            self.motion_label.grid()
-            self.motion_combo.grid()
-            set_state(self.motion_combo, True)
-        else:
-            self.motion_label.grid_remove()
-            self.motion_combo.grid_remove()
+        # D7: "Motion profile" is not on the form (no production engine binds it); its value is still only
+        # submitted when the engine declares it (PR-VID-192).
+        self.motion_label.grid_remove()
+        self.motion_combo.grid_remove()
+        # VUX-2: Negative shows only for an engine that reads it.
+        for negative_widget in (self.negative_label, self.negative_prompt_text):
+            if enabled("negative_prompt"):
+                negative_widget.grid()
+            else:
+                negative_widget.grid_remove()
         projection = dict(workflow_meta.get("operator_projection") or {})
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
@@ -1453,12 +1267,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.seed_entry.grid_remove()
             self.seed_var.set("")
         self._apply_frame_count_choices(workflow_meta, enabled("frame_count"))
-        plan_button = getattr(self, "frozen_plan_button", None)
-        if plan_button is not None:
-            if visible.get("frozen_preview"):
-                plan_button.pack(side="left", padx=(8, 0), before=self.status_label)
-            else:
-                plan_button.pack_forget()
         if bool(visible.get("pose_video", False)):
             self.pose_video_frame.grid()
         else:
@@ -1473,12 +1281,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         else:
             # Camera, depth and ControlNet fields a workflow does not declare are not shown at all.
             self.conditioning_section.grid_remove()
-        if self._task != TASK_BETWEEN and (
-            conditioning_on or enabled("end_anchor") or enabled("mid_anchors")
-        ):
-            self.keyframes_section.grid()
-        else:
-            self.keyframes_section.grid_remove()  # nothing in it applies to this engine
+        self.keyframes_section.grid_remove()  # D7: "Keyframes and conditioning" is not on the form
         required_control = any(
             control.get("kind") == "text" and control.get("required")
             for control in workflow_meta.get("operator_controls") or ()
@@ -1491,7 +1294,124 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         ):
             self.advanced_section.set_expanded(True)
             self._sync_settings_editor_label()
+        self._sync_cards()
         self._refresh_queue_gate()
+
+    def _visible_cards(self) -> tuple[MakeCard, ...]:
+        """The cards ``make_modes`` lists for the mode and the selected engine (4.3)."""
+
+        return cards_for(self._task, self._workflow_map.get(self.workflow_var.get().strip(), {}))
+
+    def _sync_cards(self) -> None:
+        cards = getattr(self, "_cards", None)
+        if cards is not None:
+            cards.show(self._visible_cards())
+
+    def visible_card_ids(self) -> tuple[str, ...]:
+        """The cards on the Create form now, in screen order."""
+
+        return self._cards.visible_ids
+
+    # ------------------------------------------------------------------ one Queue (VUX-2, 4.9)
+
+    def _queue_route(self) -> str:
+        session = getattr(self, "_batch_session", None)
+        return queue_route(self._task, several_images=bool(session is not None and session.active))
+
+    def _batch_queue_reason(self) -> str:
+        if self._batch_session.busy:
+            return "A step of the image list is still running."
+        if not self._batch_session.preview_valid:
+            return "Preview plan first: it checks every image before Queue."
+        return ""
+
+    def _preview_offered(self, route: str) -> bool:
+        """Preview plan: for the image list always; otherwise where the mode's run card lists it and the engine
+        declares a frozen preview."""
+
+        if route == ROUTE_BATCH:
+            return True
+        if route == ROUTE_CONTINUE:
+            return False
+        run = next((card for card in self._visible_cards() if card.card_id == RUN_CARD), None)
+        listed = run is not None and any(c.control_id == "preview_plan" for c in run.controls)
+        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        return listed and bool((meta.get("form_visibility") or {}).get("frozen_preview"))
+
+    def _on_queue(self) -> None:
+        """The one Queue: the same submission the old Queue button of this mode called, and only that."""
+
+        if self._queue_route() == ROUTE_BATCH:
+            self.submission_notice.clear()
+            self.batch_panel.queue()
+            return
+        self._on_submit()
+
+    def _on_preview_plan(self) -> None:
+        if self._queue_route() == ROUTE_BATCH:
+            self.batch_panel.preview()
+            return
+        self._preview_frozen_plan()
+
+    def _on_runtime_chip(self) -> None:
+        """Show or hide today's runtime readiness panel under the cards (a check runs when it opens)."""
+
+        strip = self.runtime_readiness_strip
+        self.select_view(VIEW_CREATE)
+        strip.set_open(not strip.is_open)
+        if strip.is_open:
+            strip.request_refresh(force=True)
+            self._body_scroll.reveal(strip)
+
+    def _run_summary_parts(self) -> list[str]:
+        """What the Run summary line says Queue will submit, from the state the submission reads."""
+
+        workflow_id = self.workflow_var.get().strip()
+        meta = self._workflow_map.get(workflow_id, {})
+        engine = self._workflow_id_to_label.get(workflow_id) or workflow_id or "No engine"
+        parts = [engine + (" ⚠" if meta.get("experimental") else "")]
+        policy, frames = self._length_policy(), self._current_frames()
+        route = self._queue_route()
+        if route == "sequence":
+            parts.append(f"{len(self.sequence_panel.shots())} shots")
+        elif policy is not None and frames is not None:
+            length = duration_label(frames, policy).removesuffix(LONGEST_SUFFIX)
+            parts.append(("+" + length) if route == ROUTE_CONTINUE else length)
+        if route == ROUTE_BATCH:
+            parts.append(f"{self._batch_session.count} clips, one per image")
+        if self._task == TASK_BETWEEN:
+            start = Path(self.source_image_var.get().strip()).name or "no start image"
+            end = Path(self.end_anchor_var.get().strip()).name or "no end image"
+            parts.append(f"{start} → {end}")
+        preset = preset_by_id(self._preset_id)
+        if preset is not None and self._task in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE):
+            parts.append(preset.label + (" (changed)" if self._preset_modified() else ""))
+        driver = self.pose_video_var.get().strip()
+        if self._task == TASK_FOLLOW_CLIP and driver:
+            parts.append(f"driver '{Path(driver).stem}'")
+        if route == ROUTE_CONTINUE:
+            parts.append("joins the clip's Storyboard")
+        if self.smooth_var.get():
+            parts.append("smoothed")
+        parts.extend(self.finish_panel.summary())
+        route_value = self.output_route_var.get().strip()
+        if route_value and route_value != str(
+            self._defaults.get("output_route") or OUTPUT_ROUTE_REPROCESS
+        ):
+            parts.append(
+                f"output to {route_value}"
+            )  # D7: the picker is off the form; a saved change is named
+        visible = dict(meta.get("form_visibility") or {})
+        if not visible or visible.get("seed"):
+            seed = self.seed_var.get().strip()
+            parts.append(f"seed {seed}" if seed else "new seed")
+        return [part for part in parts if part]
+
+    def _refresh_run_summary(self) -> None:
+        bar = getattr(self, "_run_summary", None)
+        if bar is None or not hasattr(self, "finish_panel") or not hasattr(self, "sequence_panel"):
+            return
+        bar.set_summary(SUMMARY_SEPARATOR.join(self._run_summary_parts()))
 
     def _queue_block_reason(self) -> str:
         """Why the selected workflow cannot be queued yet, or an empty string."""
@@ -1507,26 +1427,29 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return driver_reason
         runtime_reason = self._runtime_readiness_session.block_reason()
         if runtime_reason:
-            # The full reason, and what to do about it, is in the Runtime readiness strip below.
+            # The full reason, and what to do about it, opens from the ComfyUI chip beside Queue.
             return (
                 runtime_reason
                 if len(runtime_reason) <= 120
-                else runtime_reason[:117].rstrip() + "... (see Runtime readiness)"
+                else runtime_reason[:117].rstrip() + "... (open the ComfyUI chip)"
             )
         return ""
 
     def _refresh_queue_gate(self) -> None:
-        if not hasattr(self, "queue_block_label"):
-            return  # the header is still being built
-        reason = self._queue_block_reason()
-        blocked = bool(reason) or self._queue_blocked_by_batch
+        bar = getattr(self, "_run_summary", None)
+        if bar is None or not hasattr(self, "batch_panel"):
+            return  # the tab is still being built
+        route = self._queue_route()
+        # The image list keeps its own gate (a valid preview), as its old Queue did; every other route keeps the
+        # selected workflow's (policy, driver, runtime).
+        reason = self._batch_queue_reason() if route == ROUTE_BATCH else self._queue_block_reason()
         warning, warning_detail = ("", "") if reason else self._experimental_warning_text()
-        self.queue_block_reason_var.set(reason or warning)
-        self.queue_block_tooltip.text = warning_detail or reason
-        self.queue_workflow_button.configure(state="disabled" if blocked else "normal")
-        self.queue_block_label.pack_forget()
-        if self.queue_block_reason_var.get():
-            self.queue_block_label.pack(side="left", padx=(12, 0), before=self.status_label)
+        bar.set_block(reason or warning, warning_detail or reason)
+        bar.set_queue_enabled(not reason)
+        bar.show_preview(self._preview_offered(route))
+        strip = getattr(self, "runtime_readiness_strip", None)
+        bar.set_runtime_chip(runtime_chip_text(strip.last_view if strip is not None else None))
+        self._refresh_run_summary()
 
     def _apply_frame_count_choices(self, workflow_meta: dict[str, Any], enabled: bool) -> None:
         """Offer exactly the legal lengths the selected workflow declares (default selected)."""
@@ -1732,12 +1655,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.keyframes_section.set_status(
             ("set: " + ", ".join(keyframes)) if keyframes else "", active=bool(keyframes)
         )
-        route_changed = self.output_route_var.get().strip() != str(
-            self._defaults.get("output_route") or OUTPUT_ROUTE_REPROCESS
-        )
-        self.details_section.set_status(
-            "output route changed" if route_changed else "", active=route_changed
-        )
+        # D7: the output route is off the form; a changed one is named on the Run summary instead.
+        self.details_section.set_status("")
 
     # ------------------------------------------------------------------ task (PR-VID-UX-360)
 
@@ -1844,18 +1763,20 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._sync_duration()
         self._sync_batch_strip()
         self._sync_engine_choices()
+        self._sync_cards()
+        self._refresh_queue_gate()
         readiness = getattr(self, "motion_readiness_panel", None)
         if readiness is not None:
             readiness.render()
 
     def _sync_batch_strip(self) -> None:
-        """The batch source strip shows for the batch task, for the driving-clip task (many images can
-        share one clip), and whenever a batch is in force."""
+        """The image list shows where Several images applies (D2: Prompt-only and Follow a driving video, where many
+        images can share one clip; the saved batch task is Prompt-only) and whenever a list is in force."""
 
         panel = getattr(self, "batch_panel", None)
         if panel is None:
             return
-        if self._task in (TASK_BATCH, TASK_FOLLOW_CLIP) or self._batch_session.active:
+        if self._task in (TASK_ANIMATE, TASK_BATCH, TASK_FOLLOW_CLIP) or self._batch_session.active:
             panel.grid()
         else:
             panel.grid_remove()
@@ -2006,6 +1927,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 smoothing_warning(self._task, smooth, rife_available=self._rife_found),
             ]
         )
+        self._refresh_run_summary()
 
     # ------------------------------------------------------------------ motion intent (V1-1)
 
@@ -2259,12 +2181,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._refresh_suggested_line()
 
     def _sync_length_row(self) -> None:
-        """The raw length list (frame counts) is for the other tasks; a driven clip is chosen in seconds."""
+        """VUX-2: one Length, in seconds (the Duration); the raw frame-count list is not on the form."""
 
-        if self._frame_count_labels and self._task != TASK_FOLLOW_CLIP:
-            self.frame_count_frame.grid()
-        else:
-            self.frame_count_frame.grid_remove()
+        self.frame_count_frame.grid_remove()
 
     def _toggle_motion_library(self) -> None:
         if self.motion_library_panel.winfo_manager():
@@ -2459,11 +2378,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.view_switch.set_view(view_id)
         if view_id == VIEW_EVALUATE:
             self._create_view.grid_remove()
+            self._run_summary.grid_remove()  # Queue shows only in Create (4.2)
             self.evaluate_view.grid()
             self.evaluate_view.sync()
         else:
             self.evaluate_view.grid_remove()
             self._create_view.grid()
+            self._run_summary.grid()
         self._sync_pane_switch()
         # One Primary per visible surface: Queue video is Create's; the eval panel's own Queue is Evaluate's.
         self.queue_workflow_button.configure(
@@ -2716,7 +2637,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             detail.media_path, asset.sha256, size, f"{asset.display_name} - {size[0]}x{size[1]}"
         )
 
-    def open_motion_harvest(self, ref: HarvestSourceRef) -> None:
+    def open_motion_harvest(
+        self, ref: HarvestSourceRef, *, on_saved: Callable[[Any], None] | None = None
+    ) -> None:
         """PR-VID-MOTION-400: the one non-modal Harvest Motion workspace (offline; queues nothing, edits no field)."""
 
         host = getattr(self, "_harvest_host", None)
@@ -2731,7 +2654,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 source_image=lambda: self.source_image_var.get().strip(),
                 on_saved=lambda record: self._refresh_motion_library(),
             )
-        host.open(ref)
+        host.open(ref, on_saved=on_saved)
 
     def _harvest_recent_output(self, output: RecentVideoOutput) -> None:
         self.open_motion_harvest(
@@ -2940,8 +2863,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.batch_panel.preview_single_source(source)
 
     def _on_batch_mode_change(self, active: bool) -> None:
-        # One authoritative source mode at a time: batch mode disables the single-image queue.
-        self._queue_blocked_by_batch = bool(active)
+        # One authoritative source mode at a time: while images are listed, the one Queue queues the list.
+        if not active and self._task == TASK_BATCH and hasattr(self, "motion_intent_panel"):
+            self._adopt_task(TASK_ANIMATE)  # D2: an emptied list leaves plain Prompt-only motion
         self._sync_batch_strip()
         self._refresh_queue_gate()
         if hasattr(self, "workflow_controls_panel"):  # the body is built after the header
@@ -2962,9 +2886,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return  # a refusal: the session message (already shown) is the status
         result = self._batch_session.last_result
         batch_id = getattr(result, "batch_id", "")
-        self.status_var.set(
-            f"Queued {len(job_ids)} video jobs as batch {batch_id}. See Queue / History."
-        )
+        message = f"Queued {len(job_ids)} video jobs as batch {batch_id}"
+        self.status_var.set(message + ". See Queue / History.")
+        self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
 
     def set_source_batch(
         self,

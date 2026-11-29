@@ -77,6 +77,12 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 _STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T[0-9:.]{8,15}(Z|\+00:00)")
 
 
+def _groups_asked(request: Request) -> bool:
+    """REVIEW-LANES: ``?groups=1`` asks for stage groups as one entry; any other value is the ungrouped list."""
+
+    return request.query_params.get("groups") == "1"
+
+
 class _Guard:
     """Security headers on every response, and the custom header on every JSON API call."""
 
@@ -213,7 +219,8 @@ def build_phone_app(
         source = request.query_params.get("source")
         if source is not None and source not in SOURCES:
             raise GatewayError(422, "invalid_request")
-        return JSONResponse({"runs": await run_in_threadpool(store.runs, source)})
+        grouped = _groups_asked(request)
+        return JSONResponse({"runs": await run_in_threadpool(store.runs, source, groups=grouped)})
 
     async def sections(request: Request) -> Response:
         await session(request)
@@ -227,11 +234,12 @@ def build_phone_app(
     async def run(request: Request) -> Response:
         await session(request)
         run_id = request.path_params["run_id"]
+        grouped = _groups_asked(request)
         return JSONResponse(
             {
                 "run_id": run_id,
                 "name": await run_in_threadpool(store.group_name, run_id),
-                "items": await run_in_threadpool(store.run_items, run_id),
+                "items": await run_in_threadpool(store.run_items, run_id, groups=grouped),
             }
         )
 

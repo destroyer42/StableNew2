@@ -32,7 +32,8 @@ MODE_SINGLE_REFERENCE_EDIT = "single_reference_edit"
 EDIT_STAGE_CHAIN = ("img2img",)
 T2I_STAGE_CHAIN = ("txt2img",)
 
-#: Initial host-memory requirement: the 32-GB-class machine. It is deliberately the decimal 32e9 bytes,
+#: The qualified host class: the 32-GB-class machine. Below it the job is warned about and runs anyway (owner decision
+#: 2026-11-28); it is no longer a requirement. It is deliberately the decimal 32e9 bytes,
 #: not 32 GiB: a physically installed 32 GiB Windows machine reports somewhat less after hardware
 #: reservation. Currently available RAM has no floor: it is observational until the production smokes
 #: establish evidence (PR-IMG-115 captured no trustworthy pre-dispatch baseline).

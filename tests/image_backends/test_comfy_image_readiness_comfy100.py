@@ -134,31 +134,44 @@ def test_floors_pass_and_record_the_readings() -> None:
     assert "4070 Ti" in readings["device_name"]
 
 
-def test_a_resident_model_waives_only_the_free_vram_floor() -> None:
+def test_a_resident_model_waives_only_the_free_vram_warning() -> None:
     low_vram = system_stats(vram_free=4 * GIB)
 
     readings = evaluate_floors(BASE, low_vram, resident_model_ok=True)
 
-    assert readings["vram_free_bytes"] == 4 * GIB
+    assert readings["vram_free_bytes"] == 4 * GIB and readings["warnings"] == []
     assert readings["vram_floor"] == "skipped_warm_owned_runtime"
     assert evaluate_floors(BASE, system_stats())["vram_floor"] == "checked"
-    with pytest.raises(ComfyImageResourceError, match="free GPU memory"):
-        evaluate_floors(BASE, low_vram)
-    with pytest.raises(ComfyImageResourceError, match="free host RAM"):
-        evaluate_floors(
-            BASE, system_stats(vram_free=4 * GIB, ram_free=1 * GIB), resident_model_ok=True
-        )
+    assert "Low GPU memory" in evaluate_floors(BASE, low_vram)["warnings"][0]
+    low_ram = evaluate_floors(
+        BASE, system_stats(vram_free=4 * GIB, ram_free=1 * GIB), resident_model_ok=True
+    )
+    assert [text.split(":")[0] for text in low_ram["warnings"]] == ["Low host RAM"]
 
 
 @pytest.mark.parametrize(
     ("stats", "fragment"),
     [
-        (system_stats(vram_free=6 * GIB), "free GPU memory"),
-        (system_stats(ram_free=4 * GIB), "free host RAM"),
-        ({"system": {}, "devices": []}, "did not report"),
-        (None, "did not report"),
+        (
+            system_stats(vram_free=6 * GIB),
+            "Low GPU memory: ComfyUI reports 6.0 GiB free, below the old",
+        ),
+        (
+            system_stats(ram_free=4 * GIB),
+            "Low host RAM: ComfyUI reports 4.0 GiB free, below the old",
+        ),
     ],
 )
-def test_floors_refuse_before_anything_is_queued(stats, fragment: str) -> None:
-    with pytest.raises(ComfyImageResourceError, match=fragment):
+def test_figures_below_a_floor_are_warnings_and_never_refuse(stats, fragment: str) -> None:
+    # Warn, don't block (owner decision 2026-11-28): the readings, the old floor and that the job runs anyway.
+    readings = evaluate_floors(BASE, stats)
+    [warning] = readings["warnings"]
+    assert warning.startswith(fragment) and "The job runs anyway" in warning
+    assert readings["vram_floor_bytes"] == BASE.resources.min_free_vram_bytes
+    assert readings["ram_floor_bytes"] == BASE.resources.min_free_ram_bytes
+
+
+@pytest.mark.parametrize("stats", [{"system": {}, "devices": []}, None])
+def test_figures_comfy_did_not_report_still_refuse_before_anything_is_queued(stats) -> None:
+    with pytest.raises(ComfyImageResourceError, match="did not report"):
         evaluate_floors(BASE, stats)

@@ -357,7 +357,7 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 "Saved packs are preserved; adaptation is recorded in the queued job. "
                 "Optional stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
                 "One physical generation was observed; clean-shutdown qualification and repeated-run stability remain incomplete. "
-                "32-GB-class total RAM is required; available RAM/commit are observational, without floors."
+                "Below 32-GB-class total RAM it warns and runs anyway; available RAM/commit are observational, without floors."
             ),
         )
     lora = (

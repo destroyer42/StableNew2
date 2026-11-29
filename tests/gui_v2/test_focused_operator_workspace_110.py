@@ -512,14 +512,11 @@ def test_video_workflow_status_and_source_identity_stay_visible_in_the_fixed_hea
             assert label.winfo_ismapped() and not _is_under(label, scroll.inner)
         assert "boom" in tab.status_var.get()
         assert "source.png" in tab.source_summary_var.get()
-        # Effective settings are condensed behind a disclosure (inside Details since PR-VID-UX-360) and intact.
+        # VUX-2 (D7): the raw Effective settings are off the form (Preview plan shows the frozen settings); the
+        # string is still computed, intact.
         tab.details_section.set_expanded(True)
         _settle(laptop_root, 60)
-        section = tab.effective_settings_section
-        assert not tab.effective_settings_label.winfo_ismapped()
-        section.toggle_button.invoke()
-        _settle(laptop_root, 60)
-        assert tab.effective_settings_label.winfo_ismapped()
+        assert not tab.effective_settings_section.winfo_manager()
         assert tab.effective_settings_var.get().startswith("Effective settings:")
     finally:
         tab.destroy()
@@ -549,7 +546,8 @@ def test_advanced_conditioning_collapses_without_losing_values_and_flags_active_
 
         section.toggle_button.invoke()  # expand, then collapse again: nothing is lost
         _settle(laptop_root, 60)
-        assert tab.conditioning_frame.winfo_ismapped()
+        assert section.is_expanded()
+        assert not tab.keyframes_section.winfo_manager()  # VUX-2 (D7): the section itself is off the form
         section.toggle_button.invoke()
         assert tab.camera_preset_var.get() == "dolly_in" and tab.controlnet_weight_var.get() == "0.9"
 

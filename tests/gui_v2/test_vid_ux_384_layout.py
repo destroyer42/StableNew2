@@ -188,12 +188,15 @@ def test_default_task_shows_source_queue_prompt_and_settings_at_1280x680(env):
     for widget in (tab.prompt_text, panel.phrase_entry, panel.duration_combo, tab.suggested_line):
         assert widget.winfo_rooty() >= top
         assert widget.winfo_rooty() + widget.winfo_height() <= bottom + 1
-    header_bottom = tab._header_frame.winfo_rooty() + tab._header_frame.winfo_height()
+    # VUX-2: the Make bar is the first row and the one Queue sits on the Run summary bar under the form, outside
+    # the scrolling area, inside the window.
+    assert tab.task_selector.winfo_ismapped()
+    assert tab.queue_workflow_button.winfo_ismapped()
+    assert tab.queue_workflow_button.winfo_rooty() >= bottom
     assert (
         tab.queue_workflow_button.winfo_rooty() + tab.queue_workflow_button.winfo_height()
-        <= header_bottom
+        <= root.winfo_rooty() + root.winfo_height() + 1
     )
-    assert tab.task_selector.winfo_ismapped()
 
 
 # ---------------------------------------------------------------- readiness visibility matrix

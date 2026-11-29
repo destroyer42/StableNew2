@@ -215,10 +215,15 @@ def _snapshot(total_gb: float, available_gb: float) -> HostMemorySnapshot:
     return HostMemorySnapshot(total_bytes=int(total_gb * 1e9), available_bytes=int(available_gb * 1e9))
 
 
-def test_total_ram_below_the_32_gb_class_hard_fails() -> None:
+def test_total_ram_below_the_32_gb_class_warns_and_never_fails() -> None:
+    # Warn, don't block (owner decision 2026-11-28, superseding Q3's block).
     for total in (16.0, 25.0, 31.99):
-        with pytest.raises(KleinProfileError, match="32-GB-class host"):
-            check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda total=total: _snapshot(total, 20.0))
+        readiness = check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda total=total: _snapshot(total, 20.0))
+        [warning] = readiness.warnings
+        assert f"this PC has {total:.1f} GB of physical RAM, below the 32 GB host class" in warning
+        assert "The job runs anyway" in warning and "old threshold" in warning
+        assert readiness.as_dict()["warnings"] == [warning]
+        assert readiness.as_dict()["total_ram_threshold_gb"] == 32.0
 
 
 def test_the_threshold_is_decimal_32e9_bytes_not_32_gib_and_not_machine_specific() -> None:
@@ -226,14 +231,15 @@ def test_the_threshold_is_decimal_32e9_bytes_not_32_gib_and_not_machine_specific
     # a physically installed 32 GiB machine reports less than 32 GiB after hardware reservation: it must pass
     for total in (32_000_000_000, 34_107_092_992, 31_764_705_657 + 300_000_000):
         snapshot = HostMemorySnapshot(total_bytes=total, available_bytes=1_000_000_000)
-        assert check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda snapshot=snapshot: snapshot).snapshot.total_bytes == total
-    with pytest.raises(KleinProfileError):
-        check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda: HostMemorySnapshot(total_bytes=31_999_999_999, available_bytes=20_000_000_000))
+        readiness = check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda snapshot=snapshot: snapshot)
+        assert readiness.snapshot.total_bytes == total and readiness.warnings == ()
+    below = check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda: HostMemorySnapshot(total_bytes=31_999_999_999, available_bytes=20_000_000_000))
+    assert len(below.warnings) == 1
 
 
 def test_currently_available_ram_never_blocks_or_warns_with_a_numeric_threshold() -> None:
     for available in (0.0, 0.5, 6.0, 30.0):
         readiness = check_klein_host_memory(KLEIN_PROFILE_V1, probe=lambda available=available: _snapshot(34.2, available))
         assert readiness.as_dict()["available_physical_gb"] == available  # recorded as evidence only
-        assert "warnings" not in readiness.as_dict()
+        assert readiness.as_dict()["warnings"] == []  # only total RAM below the host class warns
         assert readiness.as_dict()["available_ram_policy"] == "observational only; no floor"

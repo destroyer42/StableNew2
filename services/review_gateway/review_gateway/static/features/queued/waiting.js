@@ -11,11 +11,24 @@ import { catalog, dismiss, dismissed, lastReply, presence, sync, unsent, usable 
 import { sheetFor } from "./request.js";
 
 let listing = 0;
+// BUG-FORGE-WAIT: what Forge makes. Video and clip requests run on ComfyUI and never wait for Forge.
+const NEEDS_FORGE = new Set([
+  "fix_face",
+  "fix_hands",
+  "fix_both",
+  "more_like_this",
+  "another_model",
+  "aspect_ratio",
+  "prompt_tweak",
+  "prompt_edit",
+  "run_pack",
+]);
 
 function describe(entry, backendReady) {
   if (entry.state === "pending") {
     if (!entry.delivered) return "Waiting for PC";
-    return backendReady === false ? "Waiting for Forge on the PC" : "The PC has it";
+    const forge = backendReady === false && NEEDS_FORGE.has(entry.control || entry.action);
+    return forge ? "Waiting for Forge on the PC" : "The PC has it";
   }
   if (entry.state === "cancelled") return entry.delivered ? "Cancel sent" : "Cancelled";
   if (entry.state === "refused") {

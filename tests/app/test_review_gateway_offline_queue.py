@@ -163,6 +163,42 @@ def test_a_waiting_request_does_not_hold_up_a_ready_one_or_a_decision(env) -> No
     assert [a["outcome"] for a in env.gateway.acks if a["record_id"] == decision["record_id"]]
 
 
+def test_a_video_request_runs_while_forge_is_down(env) -> None:
+    """BUG-FORGE-WAIT (2026-11-28): a PC that started without Forge holds image work only; a ComfyUI clip is admitted
+    at once and its job is not said to wait for the image backend."""
+
+    from dataclasses import replace
+
+    from tests.app.test_phone_control_queue import _comfy_clip
+
+    env.jobs.job_queue.hold_webui_dispatch(reason="startup_unverified", incident_id="startup-t")
+    env.not_ready.update(
+        {"fix_face", "fix_hands", "fix_both", "another_model"}
+    )  # Forge lists nothing
+    compile_image = env.compiler.compile
+
+    def compile_clip(action, *args, **kwargs):
+        compiled = compile_image(action, *args, **kwargs)
+        return (
+            replace(compiled, records=(_comfy_clip("clip"),))
+            if action == "make_video"
+            else compiled
+        )
+
+    env.compiler.compile = compile_clip
+    fix = env.queued("fix_face")
+    clip = env.queued("make_video")
+
+    env.sync.run_cycle()
+
+    assert env.acks(fix) == []  # waits for Forge's detector list
+    ack = env.acks(clip)[-1]
+    assert ack["outcome"] == "applied" and len(ack["receipt"]["job_ids"]) == 1
+    found = env.view.receipt(gateway_owner("phone-device-01"), clip["record_id"].replace("-", ""))
+    [job] = found["jobs"]
+    assert (job["status"], job["cause"]) == ("queued", None)
+
+
 @pytest.mark.parametrize("code", ["preview_unavailable", "app_shutting_down"])
 def test_a_busy_or_closing_app_is_waited_for(env, code) -> None:
     env.compiler.fail = SiteOutputError(code)

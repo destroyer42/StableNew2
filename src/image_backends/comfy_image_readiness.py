@@ -7,12 +7,14 @@ Three layers, from cheapest to live:
   (size only) and before dispatch (with the hash).
 * ``probe_object_info``: the running StableNew-owned Comfy offers every node class of the frozen graph, the three file
   names in its loader options and the ``qwen_image`` encoder type.
-* ``evaluate_floors``: the free VRAM and free host RAM Comfy itself reports meet the profile's floors.
+* ``evaluate_floors``: the free VRAM and free host RAM Comfy itself reports, compared with the profile's floors.
+  Below a floor is a warning and the job runs (owner decision 2026-11-28); only figures ComfyUI did not report refuse.
 """
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -37,9 +39,13 @@ _HASH_CACHE: dict[tuple[str, int, int], str] = {}
 _HASH_LOCK = threading.Lock()
 _HASH_CHUNK = 8 * 1024 * 1024
 
+logger = logging.getLogger(__name__)
+
 
 class ComfyImageResourceError(RuntimeError):
-    """A fail-closed resource floor is not met (free VRAM or host RAM); nothing was queued."""
+    """ComfyUI did not report its free VRAM and host RAM figures; nothing was queued.
+
+    Figures below a floor are not this error: they are warnings and the job runs (owner decision 2026-11-28)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,7 +378,9 @@ def _int(value: Any) -> int | None:
 def evaluate_floors(
     profile: Any, system_stats: Any, *, resident_model_ok: bool = False
 ) -> dict[str, Any]:
-    """Check Comfy's own free VRAM and host RAM against the profile floors; returns the readings or raises.
+    """Check Comfy's own free VRAM and host RAM against the profile floors; returns the readings and any warnings.
+
+    Below a floor is a warning in ``["warnings"]``, never a refusal. Only missing figures raise.
 
     ``resident_model_ok`` is for reusing the ComfyUI StableNew itself kept warm after the previous job (PR-IMG-COMFY-382): its
     own loaded model legitimately occupies VRAM, so the free-VRAM floor, which guards against *another* program holding the
@@ -394,17 +402,22 @@ def evaluate_floors(
         )
     floors = profile.resources
     gib = 1024**3
+    # Warn, don't block (owner, 2026-11-28): below a floor the job still runs; a real out-of-memory error is the failure.
+    warnings: list[str] = []
     if not resident_model_ok and vram_free < floors.min_free_vram_bytes:
-        raise ComfyImageResourceError(
-            f"{profile.display_name} needs {floors.min_free_vram_bytes / gib:.0f} GiB of free GPU memory, but ComfyUI "
-            f"reports {vram_free / gib:.1f} GiB free. StableNew released its own runtimes; another program is using "
-            "the GPU. Nothing was queued."
+        warnings.append(
+            f"Low GPU memory: ComfyUI reports {vram_free / gib:.1f} GiB free, below the old "
+            f"{floors.min_free_vram_bytes / gib:.0f} GiB threshold for {profile.display_name}. StableNew released "
+            "its own runtimes; another program may be using the GPU. The job runs anyway."
         )
     if ram_free < floors.min_free_ram_bytes:
-        raise ComfyImageResourceError(
-            f"{profile.display_name} needs {floors.min_free_ram_bytes / gib:.0f} GiB of free host RAM, but ComfyUI "
-            f"reports {ram_free / gib:.1f} GiB free. Close other programs and try again. Nothing was queued."
+        warnings.append(
+            f"Low host RAM: ComfyUI reports {ram_free / gib:.1f} GiB free, below the old "
+            f"{floors.min_free_ram_bytes / gib:.0f} GiB threshold for {profile.display_name}. The job runs anyway; "
+            "if it fails, close other programs and try again."
         )
+    for text in warnings:
+        logger.warning(text)
     return {
         "vram_free_bytes": vram_free,
         "vram_total_bytes": vram_total,
@@ -412,6 +425,9 @@ def evaluate_floors(
         "ram_total_bytes": ram_total,
         "device_name": str(device.get("name") or ""),
         "vram_floor": "skipped_warm_owned_runtime" if resident_model_ok else "checked",
+        "vram_floor_bytes": floors.min_free_vram_bytes,
+        "ram_floor_bytes": floors.min_free_ram_bytes,
+        "warnings": warnings,
     }
 
 

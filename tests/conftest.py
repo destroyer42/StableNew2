@@ -484,6 +484,22 @@ def _isolate_app_settings_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 
 
 @pytest.fixture(autouse=True)
+def _isolate_review_lane_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pytest never writes the operator's review lane index (the sync ledger in ``%LOCALAPPDATA%``).
+
+    LANES-E: every Review decision through ``save_disposition`` brings the index up to the evidence, at
+    ``review_lanes.default_index_path()``. Redirect it to a per-test file beside ``tmp_path`` (not created here).
+    """
+
+    try:
+        from src.review import review_lanes
+    except Exception:  # pragma: no cover - isolation must never break collection
+        return
+    index = tmp_path.with_name(tmp_path.name + "-lanes") / "ledger.sqlite3"
+    monkeypatch.setattr(review_lanes, "default_index_path", lambda: index)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_generation_profile_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Pytest never reads or writes the operator's per-user generation-profile store or startup defaults (PR-IMG-PROFILE-630)."""
 
@@ -529,10 +545,10 @@ def _hermetic_video_preflight_probes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _hermetic_forge_host_memory(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Exact Forge profiles (Klein, Z-Image, FLUX.1) need a 32-GB-class host, checked at Queue and at dispatch (N1c).
+    """Exact Forge profiles (Klein, Z-Image, FLUX.1) warn below a 32-GB-class host, at Queue and at dispatch.
 
-    Without this, whether such a job is admitted would depend on the RAM of the machine running the tests (a 16 GB CI
-    runner refuses it). Substitute a qualified host; a test about the minimum patches its own reading and wins.
+    Without this, what such a job records would depend on the RAM of the machine running the tests (a 16 GB CI runner
+    warns). Substitute a qualified host; a test about the host class patches its own reading and wins.
     """
 
     try:

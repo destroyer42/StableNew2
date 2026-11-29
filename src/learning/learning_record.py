@@ -13,7 +13,7 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -62,6 +62,19 @@ def _safe_int(value: Any, default: int = 0) -> int:
 #: 2026-11-17). The writer stores it and the recommendation engine applies it from this table, ignoring a stored number.
 #: Re-work and the clearing row are not scored.
 DISPOSITION_SOFT_SCORES: dict[str, float] = {"retain": 4.0, "discard": 2.0}
+#: REVIEW-LANES: the disposition-row member naming a stage pair (``{group, role, ...}``).
+REVIEW_PAIR_KEY = "review_pair"
+
+
+def is_set_aside(metadata: Any) -> bool:
+    """REVIEW-LANES: a Discard of an earlier (or later) stage version set aside when another version of the same
+    picture was kept (``review_pair.role`` ``superseded``). It is a stage pick, never a dislike: the Learning readers
+    skip it (design section 7)."""
+
+    if not isinstance(metadata, Mapping) or metadata.get("review_disposition") != "discard":
+        return False
+    pair = metadata.get(REVIEW_PAIR_KEY)
+    return isinstance(pair, Mapping) and pair.get("role") == "superseded"
 
 # Rating kinds where a later row for the same sample replaces the earlier one (an operator revising a
 # rating). Curation events are separate observations and are never collapsed.

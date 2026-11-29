@@ -550,6 +550,19 @@ class EngineSettingsDialog(ttk.Frame):
         ttk.Label(
             btn_frame, textvariable=self._save_error_var, style="Page.Muted.TLabel", wraplength=480
         ).grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        # REVIEW-LANES 5.3: the review reasons, lanes and albums (saved on their own, not with these settings).
+        self.review_lists_button = ttk.Button(
+            btn_frame, text="Review reasons and lanes…", command=self._open_review_lists
+        )
+        self.review_lists_button.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+
+    def _open_review_lists(self) -> None:
+        from src.gui.views.review_lists_window_v2 import open_review_lists_window
+        from src.learning.learning_paths import get_learning_records_path
+
+        open_review_lists_window(
+            self, records_path=lambda: get_learning_records_path(create_parent=False)
+        )
 
     def _add_label_entry(
         self,

@@ -181,12 +181,14 @@ def test_a_warm_sequence_segment_is_not_refused_for_the_ram_its_resident_model_h
     assert warm.observations["warm_sequence"] is True
 
 
-def test_the_warm_sequence_context_alone_does_not_skip_the_gpu_memory_floor() -> None:
+def test_the_warm_sequence_context_alone_does_not_skip_the_gpu_memory_check() -> None:
     crowded = _readiness(ram_gb=7.3, vram_free_mib=500.0).evaluate(
         _approved_spec(), system_stats=_stats(held_mib=1000), warm_sequence=True
     )  # another process took the GPU
 
-    assert crowded.ready is False and "GPU memory" in crowded.message
+    # Measured, not skipped; below the threshold it is a warning and the segment runs (2026-11-28).
+    assert crowded.ready and "vram_check" not in crowded.observations
+    assert "Low GPU memory: only 1500 MiB" in crowded.vram_advisories[0]
 
 
 def _manager(*, pid: int, owned: bool = True, running: bool = True) -> SimpleNamespace:
@@ -226,7 +228,7 @@ def test_the_backend_asks_for_the_warm_floor_only_for_the_process_that_ran_the_l
         def evaluate(self, spec, *, system_stats, warm_sequence=False, owned_warm_reuse=False):
             Spy.calls.append(warm_sequence)
             Spy.reuse.append(owned_warm_reuse)
-            return SimpleNamespace(ready=True, message="", to_dict=lambda: {})
+            return SimpleNamespace(ready=True, message="", memory_warnings=(), to_dict=lambda: {})
 
     backend = _backend(_FakeComfy(tmp_path))
     backend._readiness = Spy()

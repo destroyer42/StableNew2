@@ -153,3 +153,47 @@ def test_an_injected_job_service_is_left_untouched(tmp_path) -> None:
         injected.webui_outage.enable_startup_gate.assert_not_called()
     finally:
         close_all_structured_loggers()
+
+
+def test_an_idle_pc_that_starts_with_forge_down_releases_the_hold_once_forge_is_ready(
+    monkeypatch, tmp_path
+) -> None:
+    """BUG-FORGE-WAIT (2026-11-28): with nothing queued no worker asks for a proof, so READY itself must.
+
+    Before, the startup hold stayed until the first job arrived, and the phone said "Waiting for Forge" meanwhile.
+    """
+
+    from src.controller.webui_outage_coordinator import ProbeResult
+
+    forge = {"up": False}
+
+    def probe() -> ProbeResult:
+        if forge["up"]:
+            return ProbeResult(True, "ready", "http://127.0.0.1:7860")
+        return ProbeResult(False, "endpoint_unreachable")
+
+    controller = _controller_with_probe(monkeypatch, tmp_path, probe)
+    try:
+        queue = controller.job_service.job_queue
+        monkeypatch.setattr(controller, "refresh_resources_from_webui", lambda: None)
+        spawned: list = []
+        coordinator = controller._application_runtime_coordinator
+        monkeypatch.setattr(
+            coordinator, "_spawn", spawned.append
+        )  # the proof runs off the Tk thread
+        assert queue.is_webui_held() and queue.dispatch_summary()["queued"] == 0
+
+        def ready() -> None:
+            controller._on_webui_ready_on_ui_thread()
+            assert spawned, "READY must ask for the hold's release proof"
+            while spawned:
+                spawned.pop(0)()
+
+        ready()  # a READY before the proof passes changes nothing
+        assert queue.is_webui_held()
+
+        forge["up"] = True
+        ready()
+        assert not queue.is_webui_held()  # idle, no job queued: released by READY alone
+    finally:
+        close_all_structured_loggers()
