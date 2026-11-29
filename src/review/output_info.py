@@ -109,6 +109,12 @@ def _recorded_job_id(value: Any, depth: int = 0) -> str:
     return ""
 
 
+def recorded_clip_job(path: Path) -> str:
+    """The job id the run manifest of the clip at ``path`` names (``""`` when none or unreadable)."""
+
+    return _SEGMENT_SUFFIX.sub("", _recorded_job_id(_run_manifest(path)))
+
+
 def _seed_text(*values: Any) -> str:
     for value in values:
         text = str(value).strip() if value is not None and not isinstance(value, bool) else ""

@@ -354,3 +354,77 @@ def test_a_confirmed_phone_request_queues_one_take_once(tmp_path: Path, monkeypa
     (take,) = env.service.store.load(storyboard_id).takes
     assert take.attempts == (job_id,)
     ledger.close()
+
+
+def test_a_length_the_phone_asks_for_is_the_takes_length(tmp_path: Path) -> None:
+    """PHONE-CONTROL P4: ``duration_seconds`` becomes the engine's nearest legal length."""
+
+    env = _setup(tmp_path)
+    compiled = compile_continuation(
+        env.service, tmp_path, env.clip, env.digest, "", 7, video=_no_video, seconds=3.0
+    )
+
+    def admit(njrs: list[Any]) -> list[str]:
+        env.submitted.extend(njrs)
+        return ["phone-1"]
+
+    assert compiled.build is not None
+    compiled.build(admit)
+
+    (njr,) = env.submitted
+    assert njr.stage_chain[0].extra["frame_count"] == 49
+    assert (compiled.length, compiled.length_before) == ("3.1 s", "1.1 s")
+    assert any("3.1 s" in line for line in compiled.lines)
+    same = compile_continuation(env.service, tmp_path, env.clip, env.digest, "", 7, video=_no_video)
+    assert same.identity != compiled.identity
+
+
+def test_continue_with_a_length_goes_through_the_clip_lab(tmp_path: Path, monkeypatch) -> None:
+    env = _setup(tmp_path)
+    repository = JobRepository(tmp_path / "jobs.sqlite3")
+    runner = Mock(is_running=lambda: True)
+    runner.run_njr.side_effect = AssertionError("a phone job reached the runner directly")
+    jobs = JobService(JobQueue(repository=repository), runner=runner)
+    monkeypatch.setattr(
+        "src.app.phone_control.clips.phone_storyboard_service", lambda *_args: env.service
+    )
+    ledger = SyncLedger(tmp_path / "ledger.sqlite3")
+    actions = _gateway_actions(
+        SimpleNamespace(job_service=jobs), ledger, tmp_path, tmp_path / "learning.jsonl"
+    )
+
+    def record(params: dict[str, Any]) -> Any:
+        return parse_record(
+            {
+                "record_id": str(uuid4()),
+                "idempotency_key": uuid4().hex,
+                "device_id": "phone-device-01",
+                "created_at": "2026-11-28T12:00:00Z",
+                "target": {"library_id": "a" * 32, "sha256": env.digest},
+                "kind": "action_request",
+                "action_request": {"action": "continue_clip", "params": params},
+            }
+        )
+
+    prepare = record({"step": "prepare", "settings": {"duration_seconds": 3}})
+    summary = actions.handle(prepare, env.clip).receipt["action_summary"]
+    assert summary["changes"] == [
+        {"key": "duration_seconds", "label": "Length", "from": "1.1 s", "to": "3.1 s"}
+    ]
+    outcome = actions.handle(
+        record(
+            {
+                "step": "confirm",
+                "prepared_record": prepare.record_id,
+                "summary_revision": summary["revision"],
+            }
+        ),
+        env.clip,
+    )
+
+    assert outcome.outcome == "applied", (outcome.reason, outcome.receipt)
+    (job,) = repository.list_recent_jobs(limit=5)
+    stored = repository.get_job_model(job.job_id)._normalized_record
+    assert stored.stage_chain[0].extra["frame_count"] == 49
+    assert stored.provenance.metadata["phone_control"]["settings"] == {"duration_seconds": 3.0}
+    ledger.close()

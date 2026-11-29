@@ -252,6 +252,9 @@ class SequenceLedger:
     replay: Mapping[str, Any] | None = None
     #: A storyboard take's cut manifest ``{"path", "sha256"}`` as last written (policy v2 only; absent otherwise).
     cut_manifest: Mapping[str, Any] | None = None
+    #: The operator's licence confirmation its segments ran under (``src/video/licence_attestation.py``); absent when
+    #: no segment's job carried one.
+    licence_attestation: Mapping[str, Any] | None = None
     schema: str = LEDGER_SCHEMA
 
     @property
@@ -287,6 +290,8 @@ class SequenceLedger:
         # Only a storyboard take has one; every other ledger keeps exactly its historical shape.
         if self.cut_manifest is not None:
             data["cut_manifest"] = dict(self.cut_manifest)
+        if self.licence_attestation is not None:
+            data["licence_attestation"] = dict(self.licence_attestation)
         return data
 
     @classmethod
@@ -313,6 +318,9 @@ class SequenceLedger:
                 else None,
                 replay=dict(data["replay"]) if data.get("replay") else None,
                 cut_manifest=dict(data["cut_manifest"]) if data.get("cut_manifest") else None,
+                licence_attestation=dict(data["licence_attestation"])
+                if data.get("licence_attestation")
+                else None,
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, SequenceLedgerError):
