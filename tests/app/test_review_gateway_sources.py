@@ -179,6 +179,8 @@ WORKING_FILES = [
     ("Pipeline/run/conditioning/depth.png", "image/png"),
     ("movie_clips/run/sequence/prefix/part.mp4", "video/mp4"),
     ("movie_clips/run/.asm_x1/part.mp4", "video/mp4"),
+    ("Reprocess/run/clip_smooth_work/rife/rife_output/00000001.png", "image/png"),  # RIFE, mid-pass
+    ("Pipeline/run/clip_upscale_work/frames/0001.png", "image/png"),
     (".work/stage/driver.mp4", "video/mp4"),
 ]
 OWNER_FILES = [
@@ -257,3 +259,144 @@ def test_every_working_folder_stablenew_writes_is_named(env):
         name: SourceFilter(env.root).exclusion_of(f"{name}/a.png", "image") for name in folders
     }
     assert found == dict.fromkeys(folders, WORKING)
+
+
+# -- BUG-CONTINUE-PUBLISH: a sequence (a phone Continue clip, a storyboard) is one movie item --------------------------
+
+
+def write_sequence_ledger(
+    env, run: str, *, segments: int = 1, assembled: bool = True, smoothed: bool = True
+):
+    stem = "20261128-2329_storyboard-A14B_1bbae16b"
+    ledger: dict = {
+        "schema": "stablenew.video_sequence_ledger.v1",
+        "state": "completed" if assembled else "failed",
+        "segments": [
+            {"index": index, "clip": {"path": absolute(env, run, f"{stem}_seg{index:02d}.mp4")}}
+            for index in range(segments)
+        ],
+        "assembly": None,
+    }
+    if assembled:
+        native = absolute(env, run, f"{stem}.mp4")
+        final = absolute(env, run, f"{stem}_smooth.mp4") if smoothed else native
+        ledger["assembly"] = {"output_path": final, "native": {"output_path": native}}
+    (env.root / run).mkdir(parents=True, exist_ok=True)
+    (env.root / run / "sequence_state.json").write_text(json.dumps(ledger), encoding="utf-8")
+    return stem
+
+
+def sequence_outputs(env, run: str, stem: str, *, segments: int = 1):
+    """What a finished sequence leaves in its run folder, as the Output Library indexes it."""
+
+    for index in range(segments):
+        write_manifest_named(
+            env,
+            run,
+            f"{stem}_seg{index:02d}.json",
+            video_path=absolute(env, run, f"{stem}_seg{index:02d}.mp4"),
+            video_paths=[absolute(env, run, f"{stem}_seg{index:02d}.mp4")],
+            frame_paths=[absolute(env, run, f"wan_a14b_job_seg{index:02d}_00001_.png")],
+        )
+    # The assembly manifest names its movie as ``output_path``; it is no video manifest of the kind above.
+    write_manifest_named(
+        env,
+        run,
+        f"{stem}_movie_assembly.json",
+        schema="stablenew.movie_assembly_manifest.v1",
+        output_path=absolute(env, run, f"{stem}.mp4"),
+    )
+    return {
+        "segments": [
+            make_item(env, f"{run}/{stem}_seg{index:02d}.mp4", mime="video/mp4")
+            for index in range(segments)
+        ],
+        "native": make_item(env, f"{run}/{stem}.mp4", mime="video/mp4"),
+        "smooth": make_item(env, f"{run}/{stem}_smooth.mp4", mime="video/mp4"),
+        "frame": make_item(env, f"{run}/wan_a14b_job_seg00_00001_.png", provenance="unknown"),
+        "anchor": make_item(env, f"{run}/sequence/anchors/seg_00_last.png", provenance="unknown"),
+        "smoothing": make_item(
+            env, f"{run}/{stem}_smooth_work/frames/frame_000239.png", provenance="unknown"
+        ),
+        "rife": make_item(
+            env, f"{run}/{stem}_smooth_work/rife/rife_input/frame_000026.png", provenance="unknown"
+        ),
+    }
+
+
+def write_manifest_named(env, run: str, name: str, **payload) -> None:
+    folder = env.root / run / "manifests"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "route", ["Reprocess", "movie_clips"]
+)  # a phone Continue keeps its clip's route; movie_clips is the default
+def test_a_finished_sequence_publishes_only_its_smoothed_movie(env, monkeypatch, route):
+    run = f"{route}/20261128_232946_A14B_1bbae16b"
+    stem = write_sequence_ledger(env, run, segments=2)
+    outputs = sequence_outputs(env, run, stem, segments=2)
+    items = [*outputs.pop("segments"), *outputs.values()]
+    result = publish(env, monkeypatch, *items)
+    published = [item.path for item in items if state(env, item) == "published"]
+    assert published == [f"{run}/{stem}_smooth.mp4"]
+    assert result.published == 1 and len(env.gateway.manifests) == 1
+    manifest = next(iter(env.gateway.manifests.values()))
+    assert manifest["kind"] == "video"
+    assert manifest["run_id"] == "20261128_232946_A14B_1bbae16b"
+    for name in (f"{stem}_seg00.mp4", f"{stem}_seg01.mp4", f"{stem}.mp4"):
+        assert state(env, make_item(env, f"{run}/{name}", mime="video/mp4")) == "retained"
+    # Every image under movie_clips is a frame; under any other route each still says what it is.
+    still = (lambda kind: "frame") if route == "movie_clips" else (lambda kind: kind)
+    assert state(env, outputs["smoothing"]) == state(env, outputs["rife"]) == still("working_file")
+    assert state(env, outputs["anchor"]) == still("working_file")
+    assert state(env, outputs["frame"]) == "frame"
+
+
+def test_an_unsmoothed_sequence_publishes_its_assembled_movie(env, monkeypatch):
+    run = "Reprocess/20261128_232946_A14B_1bbae16b"
+    stem = write_sequence_ledger(env, run, smoothed=False)
+    outputs = sequence_outputs(env, run, stem)
+    publish(env, monkeypatch, outputs["segments"][0], outputs["native"])
+    assert state(env, outputs["segments"][0]) == "retained"
+    assert state(env, outputs["native"]) == "published"
+
+
+def test_a_sequence_that_never_assembled_keeps_its_segments_until_it_does(env, monkeypatch):
+    run = "Reprocess/20261128_232946_A14B_1bbae16b"
+    stem = write_sequence_ledger(env, run, assembled=False)
+    segment = sequence_outputs(env, run, stem)["segments"][0]
+    publish(env, monkeypatch, segment)
+    assert state(env, segment) == "published"
+    # Resumed and assembled later: the rewritten ledger is read again, not answered from the cache.
+    write_sequence_ledger(env, run)
+    assert env.publisher._sources.exclusion(segment) == "retained"
+
+
+def test_a_normal_clip_beside_its_frames_is_one_movie_item(env, monkeypatch):
+    run = "Reprocess/20261128_222550_clip_038d16e8"
+    clip = make_item(env, f"{run}/20261128-2225_clip-A14B_038d16e8.mp4", mime="video/mp4")
+    frame = make_item(env, f"{run}/wan_a14b_038d16e8_00081_.png", provenance="unknown")
+    write_manifest(
+        env,
+        run,
+        video_path=absolute(env, run, clip.path.rsplit("/", 1)[1]),
+        video_paths=[absolute(env, run, clip.path.rsplit("/", 1)[1])],
+        frame_paths=[absolute(env, run, "wan_a14b_038d16e8_00081_.png")],
+    )
+    publish(env, monkeypatch, clip, frame)
+    assert state(env, clip) == "published"
+    assert state(env, frame) == "frame"
+
+
+def test_the_names_the_filter_knows_come_from_the_code_that_writes_them():
+    from src.app import review_gateway_sources as sources
+    from src.video import seedvr2_upscale, sequence_ledger, video_interpolation
+
+    assert seedvr2_upscale.WORK_DIR_SUFFIX in sources._WORK_SUFFIXES
+    assert video_interpolation.WORK_DIR_SUFFIX in sources._WORK_SUFFIXES
+    # A stitched cut is smoothed into ``<stem>_smooth.mp4`` with its work beside it as ``<stem>_smooth_work``.
+    assert f"{Path('x_smooth.mp4').stem}_work".endswith(video_interpolation.WORK_DIR_SUFFIX)
+    assert sources._SEQUENCE_LEDGER == sequence_ledger.LEDGER_FILE_NAME
+    assert sources._SEQUENCE_SCHEMA == sequence_ledger.LEDGER_SCHEMA

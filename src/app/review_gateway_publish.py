@@ -81,9 +81,9 @@ MISSING = "missing"
 WITHDRAW_PAGE = 500
 WITHDRAW_PAGES = 10
 #: Ledger keys of that sweep. They are renamed when the source filter excludes more (RG-170: eval outputs), so a PC
-#: that already swept looks through its ledger once again.
-_SWEEP_DONE = "sources_withdrawn_v3"
-_SWEEP_CURSOR = "sources_withdraw_cursor_v3"
+#: that already swept looks through its ledger once again (v4, BUG-CONTINUE-PUBLISH: smoothing frames, segment clips).
+_SWEEP_DONE = "sources_withdrawn_v4"
+_SWEEP_CURSOR = "sources_withdraw_cursor_v4"
 _SKIPPED_FOLDERS = (ARCHIVE_DIR_NAME, ".stablenew-library")
 _RUN_SAFE = re.compile(r"[^A-Za-z0-9._ -]+")
 _SEED = re.compile(r"-?[0-9]{1,19}")

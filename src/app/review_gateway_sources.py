@@ -8,17 +8,22 @@ made (each is a phone section). StableNew's working files are not (``WORKING``),
 * temporary and hidden folders, wherever they are;
 * the Photo Optimize workspace, except an asset's results;
 * conditioning and sequence folders inside a run folder (an owner's folder may use those names), and an upscale's
-  temporary folder there (VID-FINISH; left behind only when the app stopped mid-pass).
+  or a RIFE smoothing pass's temporary folder there (VID-FINISH, BUG-CONTINUE-PUBLISH: removed when the pass ends,
+  but indexed while it runs).
 
-A video job also leaves working files beside its result: the frames Comfy saved, and the un-smoothed clip behind a RIFE
-result. Neither is something to review. They are recognized without the job database:
+A video job also leaves working files beside its result: the frames Comfy saved, the un-smoothed clip behind a RIFE
+result, and a sequence's (a Continue clip's, a storyboard's) segment clips. None is something to review. They are
+recognized without the job database:
 
 * every image under the ``movie_clips`` route is a frame (that route's outputs are movies);
 * an image a video manifest of its own run folder lists in ``frame_paths``, or names as the clip's poster
   (``thumbnail_path``), is a frame, whatever the route;
 * a clip a manifest records as retained, or (for manifests written before ``retained_paths`` existed) a clip listed
   after the first of an interpolated result, is the un-smoothed source (VID-FINISH: or the untrimmed, unlooped or
-  not yet upscaled one).
+  not yet upscaled one);
+* a clip the run folder's sequence ledger (``sequence_state.json``) records as a segment, or as the native-rate movie
+  behind a smoothed one, once that ledger records the assembled movie. The assembled (or smoothed) movie is the one
+  item; a sequence that never assembled keeps its segments, its only result.
 
 Eval outputs are not published either (RG-170): they are rated blind in the phone's "To rate" tab, and the Review inbox
 would show their model and workflow. They are anything under the ``video_eval`` run folders, and any output whose run
@@ -70,7 +75,11 @@ _ROUTES = frozenset(route.casefold() for route in KNOWN_OUTPUT_ROUTE_DIRS)
 #: Working folders inside a run folder.
 _RUN_WORKING_FOLDERS = frozenset({"conditioning", "sequence"})
 _SVD_TEMP_FOLDER = "_svd_temp"
-_UPSCALE_WORK_SUFFIX = "_upscale_work"
+#: Temporary folders a pass makes beside the clip it works on: SeedVR2 upscaling and RIFE smoothing.
+_WORK_SUFFIXES = ("_upscale_work", "_smooth_work")
+#: The sequence ledger in a run folder (``src.video.sequence_ledger``), and its schema.
+_SEQUENCE_LEDGER = "sequence_state.json"
+_SEQUENCE_SCHEMA = "stablenew.video_sequence_ledger.v1"
 
 _MANIFEST_LIMIT = 8 * 1024 * 1024
 _CACHED_FOLDERS = 256
@@ -110,8 +119,28 @@ def _is_working(parts: tuple[str, ...]) -> bool:
     in_job_folders = folders[0] in _ROUTES or RUN_ID.fullmatch(parts[0]) is not None
     return in_job_folders and (
         not _RUN_WORKING_FOLDERS.isdisjoint(folders[1:])
-        or any(name.endswith(_UPSCALE_WORK_SUFFIX) for name in folders[1:])
+        or any(name.endswith(_WORK_SUFFIXES) for name in folders[1:])
     )
+
+
+def _sequence_retained(payload: Mapping[str, Any]) -> set[str]:
+    """The segment clips and the native-rate movie a sequence ledger records, once it records the assembled movie."""
+
+    if payload.get("schema") != _SEQUENCE_SCHEMA:
+        return set()
+    assembly = payload.get("assembly")
+    if not isinstance(assembly, Mapping) or not assembly.get("output_path"):
+        return set()
+    clips: list[Any] = []
+    segments = payload.get("segments")
+    for segment in segments if isinstance(segments, list) else ():
+        clip = segment.get("clip") if isinstance(segment, Mapping) else None
+        if isinstance(clip, Mapping):
+            clips.append(clip.get("path"))
+    native = assembly.get("native")
+    if isinstance(native, Mapping):
+        clips.append(native.get("output_path"))
+    return _names(clips) - _names([assembly.get("output_path")])
 
 
 def _listed(payload: Mapping[str, Any]) -> tuple[set[str], set[str]]:
@@ -160,9 +189,11 @@ def _output_names(payload: Mapping[str, Any]) -> set[str]:
 class SourceFilter:
     def __init__(self, output_root: Path) -> None:
         self._root = output_root
-        #: manifests folder -> (its mtime when read, frame names, retained names, output name -> job ids)
+        #: manifests folder -> ((its mtime, the sequence ledger's) when read, frame names, retained names,
+        #: output name -> job ids)
         self._folders: dict[
-            Path, tuple[int, frozenset[str], frozenset[str], dict[str, set[str]]]
+            Path,
+            tuple[tuple[int, int | None], frozenset[str], frozenset[str], dict[str, set[str]]],
         ] = {}
         #: The eval run files seen (folder, mtime) and the job ids they list.
         self._eval_seen: tuple[tuple[str, int], ...] = ()
@@ -242,8 +273,13 @@ class SourceFilter:
             frozenset(),
             {},
         )
+        sequence = folder.parent / _SEQUENCE_LEDGER
         try:
-            stamp = folder.stat().st_mtime_ns
+            ledger_stamp = sequence.stat().st_mtime_ns
+        except OSError:
+            ledger_stamp = None
+        try:
+            stamp = (folder.stat().st_mtime_ns, ledger_stamp)
             known = self._folders.get(folder)
             if known is not None and known[0] == stamp:
                 return known[1], known[2], known[3]
@@ -254,6 +290,8 @@ class SourceFilter:
         frames: set[str] = set()
         retained: set[str] = set()
         jobs: dict[str, set[str]] = {}
+        if ledger_stamp is not None:
+            retained |= _sequence_retained(self._read_json(sequence) or {})
         for path in files:
             payload = self._read_json(path)
             if payload is not None:
