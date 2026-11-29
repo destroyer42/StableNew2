@@ -222,6 +222,19 @@ Three different questions, three modules; none implies the next:
 - Asset-compat evidence layers: `src/assets/compatibility.py` (coarse family, conflicts preserved), `checkpoint_structure.py`/`component_evidence.py` (header-only structure), `adapter_evidence.py` (advisory LoRA/embedding family claims; never admits). Only the Klein LoRA module turns evidence into admission.
 - `src/image_backends/model_inventory_reconcile.py` is an operator-invoked GET-only comparison of the offline inventory with one running endpoint; it is not on the job path.
 
+### 8.1 Hidden checkpoints (DATA-HOLES)
+
+Pickers (Base Generation and so the batch builder, the refiner, hires and ADetailer checkpoint lists, Photo
+Optimize, Learning variable lists, and the phone's checkpoint choices) leave out a checkpoint that
+`src/assets/hidden_checkpoints.py` hides: one the recorded list names, or one in a "Not Working" folder. The list is
+`hidden_checkpoints.json` in the per-user settings folder. `python tools/record_hidden_checkpoints.py` reports the
+checkpoints with no completed job and three or more failed ones (connection and runtime-identity failures alone do
+not count); `--apply` records them, `--show NAME` and `--hide NAME` change one. A checkpoint that completed in a
+test sweep works and stays. **Show hidden checkpoints** under the Base Generation Model list (shown only when one
+is hidden) brings them all back; other lists follow at their next resource refresh. Hiding is not a block: the
+selected checkpoint stays offered, stored jobs, recipes and replays that name a hidden one run unchanged, and
+request validation still accepts it. Names match by `checkpoint_key`. The Model Evidence Catalog lists everything.
+
 ## 9. Operation compatibility and Model Comparison
 
 ### 9.1 Operation compatibility

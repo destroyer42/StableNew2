@@ -768,6 +768,23 @@ the engine and workflow of the clip's NJR, with no significance rule. Phone scor
 review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
 window.
 
+**A clip decision names its job (DATA-HOLES).** Every Keep, Delete, favorite or lane row about a video, phone or
+desktop, records `source_job_id` from `src/review/clip_job.py`: the completed job whose result recorded the file
+(`resolve_published_clip`), else the job the run manifest beside the clip names when the repository has it. Two
+jobs recording the same file, or no evidence, leaves the field out; nothing is guessed. Rows saved before are
+joined once with `python tools/backfill_review_video_jobs.py` (report only) and `--apply`, run from the app's
+checkout: it appends one `review_job_link` row per provable clip, rewrites nothing, skips a file whose bytes
+changed, and a later run adds nothing. The keep-rates join uses a link only when no decision row names a job;
+no other Learning reader counts it. Run `--apply` with the app closed (the evidence file lock is per process).
+
+**Re-work results (DATA-HOLES).** A re-work (desktop Review or a phone fix) is a Review reprocess job naming its
+source picture's bytes. When it finishes (completed, failed or cancelled), `src/review/rework_results.py`, attached
+to the one `JobService` at composition, appends one `review_rework_result` row: the source digest, the decision those
+bytes had when the job was queued (none is recorded as none), the job, and each result image's digest. The report
+counts the re-works and the current Keep or Delete of their results. The backfill command above also records
+earlier re-works of decided pictures. A result row is not a rating and feeds no recommendation. A job that finishes
+while the app is closing may be missed; the backfill command records it.
+
 ### 3.21 Learning tests from the phone (PHONE-CONTROL P6)
 
 The phone starts ordinary Learning experiments; it adds no experiment store, compiler, runner, admission or rating

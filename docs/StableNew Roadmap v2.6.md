@@ -505,6 +505,22 @@ See
    execute that decision.
 2. Later: compatibility/advisory UX and targeted Learning improvements
    justified by clean inputs and evidence.
+3. `VISION-LOOP` (owner intent, 2026-11-29; **held**): a local vision model tags each
+   picture's person, pose, perspective and shot, matches it to a known-good recipe, and
+   Learning runs controlled batch experiments per category to find the best settings,
+   prompts or engines. Start only after the in-flight packages close and the data holes
+   are fixed: video decisions joined to jobs, rework results recorded, discard reasons
+   captured (`DATA-HOLES`). First step, CPU-only and offline: run Florence-2 and the
+   VL-242 harness on 200 already-decided pictures and measure agreement with the owner's
+   reasons; continue to a tag store and category-keyed `decision_rates` only if agreement
+   is good. Generation peaks at 11-12 GB, so tagging runs on the CPU while the queue is
+   idle. Evidence: the 2026-11-29 data review (no validated learning yet; 48% of discards
+   are anatomy, 38% have no reason).
+4. From the same review, before `VISION-LOOP`: close Learning's open loop (66 sessions,
+   none closed, about 400 variants never ran) and run the bounded experiments it named
+   (Z-Image anatomy with ADetailer and CFG, a favorite-rate checkpoint comparison, LTX-2.5
+   at matched fps, TI2V-5B against A14B full-picture, ADetailer on/off, Continue colour
+   match), each with the owner's GPU approval.
 
 FLUX/model qualification does not live in this category.
 

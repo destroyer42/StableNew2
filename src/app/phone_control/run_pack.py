@@ -37,6 +37,7 @@ from src.app.review_gateway_protocol import ActionRequest, ControlRequest
 from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
+from src.assets.hidden_checkpoints import is_hidden
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
@@ -116,6 +117,8 @@ def descriptor_set(resources: Mapping[str, Any] | None = None) -> dict[str, Any]
 
     def choices(key: str) -> list[dict[str, Any]]:
         named = _named(found, key)
+        if key == "model":  # DATA-HOLES: offered choices only; a chosen id still resolves
+            named = {choice: name for choice, name in named.items() if not is_hidden(name)}
         return [
             choice_entry(choice, _file_label(name) if key in ("model", "vae") else name)
             for choice, name in named.items()

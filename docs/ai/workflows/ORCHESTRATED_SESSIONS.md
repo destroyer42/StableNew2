@@ -28,3 +28,11 @@ So:
 - children run focused suites plus `tools/ci/run_pr_gate.py`; hosted CI is the full-suite gate;
 - do small merges, conflict fixes and publishing in the orchestrator rather than starting a session for them;
 - check the plan's usage before a new tranche, and past about 60% of the weekly limit, finish what is in flight first.
+
+## Keep the orchestrator context small
+
+Every turn re-reads the whole conversation; cached tokens are cheaper but still count toward plan usage. On 2026-11-29 an
+orchestrator at 80% of a 1M context re-read about 800k tokens per turn, even for one-line CI updates. A long-running
+orchestrator asks the owner to `/compact`, or hands off to a fresh orchestrator with a short brief (open PRs, sessions in
+flight, pending owner items), at about 40-50% context instead of waiting for the automatic compact near 97%. Everything
+needed to continue lives in the repository, PR bodies and handoff notes.

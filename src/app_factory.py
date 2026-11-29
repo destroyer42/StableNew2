@@ -91,6 +91,11 @@ def build_v2_app(
         # Now set the main_window on controller
         app_controller.set_main_window(window)
 
+        # DATA-HOLES: a finished re-work records its result against the decision on its source picture.
+        from src.review.rework_results import attach_rework_recorder
+
+        attach_rework_recorder(getattr(app_controller, "job_service", None))
+
         # --- BEGIN PR-CORE1-D21A: Diagnostics/Watchdog wiring ---
         # The watchdog observes the Tk heartbeat that MainWindowV2 installs, so it is attached
         # only once the window (and therefore the heartbeat source) exists. Attaching it earlier
