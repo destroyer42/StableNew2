@@ -13,6 +13,7 @@ from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Any
 
+from src.app.motion_prompts import source_for as motion_prompt_source_for
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
@@ -88,6 +89,7 @@ from src.gui.views.video_workflow_media_pane_v2 import (
     readiness_is_relevant,
 )
 from src.gui.views.video_workflow_motion_ai_host import MotionAiHost
+from src.gui.views.video_workflow_motion_ideas_v2 import MotionIdeasHost
 from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
 from src.gui.views.video_workflow_motion_library_panel_v2 import WorkflowMotionLibraryPanel
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
@@ -2150,6 +2152,28 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 on_status=self.status_var.set,
                 on_busy=panel.set_suggest_busy,
                 on_undo_available=panel.show_undo,
+            )
+        return host
+
+    @property
+    def motion_ideas_host(self) -> MotionIdeasHost:
+        """MOTION-PROMPTS: Motion ideas and the star beside the Motion field."""
+
+        host = getattr(self, "_motion_ideas_host", None)
+        if host is None:
+            app = self.app_controller
+
+            def source() -> Any:
+                return None if app is None else motion_prompt_source_for(app)
+
+            host = self._motion_ideas_host = MotionIdeasHost(
+                self,
+                source=source,
+                ai=lambda: getattr(self.app_controller, "ai_assist", None),
+                picture=self.source_image_var.get,
+                prompt=lambda: self.prompt_text.get("1.0", "end"),
+                phrase_var=self.motion_intent_panel.phrase_var,
+                on_status=self.status_var.set,
             )
         return host
 

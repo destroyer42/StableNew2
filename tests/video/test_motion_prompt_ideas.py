@@ -46,7 +46,12 @@ class FakeShelf:
     def save(self, name, target, values, *, provenance=None, **_more):  # type: ignore[no-untyped-def]
         self.clock += 1
         recipe = _Recipe(
-            f"clip-{self.clock:04d}", 1, name, target, dict(values), dict(provenance or {}),
+            f"clip-{self.clock:04d}",
+            1,
+            name,
+            target,
+            dict(values),
+            dict(provenance or {}),
             f"2026-11-29T10:00:{self.clock:02d}",
         )
         self.recipes.append(recipe)
@@ -59,10 +64,33 @@ class FakeShelf:
 def test_saved_lists_clip_recipes_with_motion_words_newest_first_once_each() -> None:
     shelf = FakeShelf()
     shelf.recipes = [
-        _Recipe("clip-a", 1, "Little wave", "make_video", {"motion": "a small wave"}, created_at="2026-11-01"),
-        _Recipe("clip-b", 2, "Length only", "make_video", {"duration_seconds": 3}, created_at="2026-11-03"),
-        _Recipe("clip-c", 1, "Again", "rerun_clip", {"motion": "A  small WAVE"}, created_at="2026-11-02"),
-        _Recipe("clip-d", 1, "Turn", "make_video", {"motion": "turns to the window"}, created_at="2026-11-04"),
+        _Recipe(
+            "clip-a",
+            1,
+            "Little wave",
+            "make_video",
+            {"motion": "a small wave"},
+            created_at="2026-11-01",
+        ),
+        _Recipe(
+            "clip-b",
+            2,
+            "Length only",
+            "make_video",
+            {"duration_seconds": 3},
+            created_at="2026-11-03",
+        ),
+        _Recipe(
+            "clip-c", 1, "Again", "rerun_clip", {"motion": "A  small WAVE"}, created_at="2026-11-02"
+        ),
+        _Recipe(
+            "clip-d",
+            1,
+            "Turn",
+            "make_video",
+            {"motion": "turns to the window"},
+            created_at="2026-11-04",
+        ),
     ]
     found = ideas.saved_ideas(shelf)
     assert [idea.text for idea in found] == ["turns to the window", "A small WAVE"]
@@ -76,7 +104,9 @@ def test_a_star_saves_a_motion_only_clip_recipe_and_never_twice() -> None:
     saved = ideas.save_motion_prompt(shelf, "  the camera  pans left ", surface="desktop")
     assert saved.text == "the camera pans left"
     (recipe,) = shelf.recipes
-    assert recipe.target == ideas.SAVE_TARGET and recipe.values == {"motion": "the camera pans left"}
+    assert recipe.target == ideas.SAVE_TARGET and recipe.values == {
+        "motion": "the camera pans left"
+    }
     assert recipe.provenance == {"surface": "desktop", "made_as": "motion_prompt"}
     again = ideas.save_motion_prompt(shelf, "The camera pans left", surface="phone")
     assert again.recipe_id == saved.recipe_id and len(shelf.recipes) == 1
@@ -94,7 +124,9 @@ def test_without_the_recipe_store_saving_says_so() -> None:
 
 
 def test_a_long_phrase_gets_a_short_name() -> None:
-    name = ideas.recipe_name("walks slowly along the river bank while the wind moves the tall grass around")
+    name = ideas.recipe_name(
+        "walks slowly along the river bank while the wind moves the tall grass around"
+    )
     assert len(name) <= ideas.NAME_MAX and name.endswith("…")
 
 
@@ -162,7 +194,9 @@ def test_verdicts_keep_the_latest_decision_and_rating_of_clips_only() -> None:
     assert found["ee"].worked is True and found["ee"].job_id == "job-e"
 
 
-def _verdict(digest: str, *, keep: str = "", rating: float | None = None, at: str = "") -> ideas.ClipVerdict:
+def _verdict(
+    digest: str, *, keep: str = "", rating: float | None = None, at: str = ""
+) -> ideas.ClipVerdict:
     return ideas.ClipVerdict(digest, f"out/{digest}.mp4", disposition=keep, rating=rating, at=at)
 
 
@@ -186,10 +220,17 @@ def test_ranking_counts_what_worked_then_how_often_then_newest() -> None:
 
 
 def _snapshot(phrase: str) -> dict[str, Any]:
-    return {"normalized_job": {"job_id": "x", "extra_metadata": {"video_workflow": {"motion_intent": {"motion_phrase": phrase}}}}}
+    return {
+        "normalized_job": {
+            "job_id": "x",
+            "extra_metadata": {"video_workflow": {"motion_intent": {"motion_phrase": phrase}}},
+        }
+    }
 
 
-def test_the_source_resolves_each_clip_once_and_caches_until_the_evidence_changes(tmp_path: Path) -> None:
+def test_the_source_resolves_each_clip_once_and_caches_until_the_evidence_changes(
+    tmp_path: Path,
+) -> None:
     records = tmp_path / "learning_records.jsonl"
     rows = [
         _decision("aa", "out/a.mp4", "retain", "2026-11-01"),
@@ -224,7 +265,10 @@ def test_the_source_resolves_each_clip_once_and_caches_until_the_evidence_change
         assert resolved == ["out/a.mp4"]  # the recorded job id is used where there is one
         assert source.kept() == first and len(read) == 1
         with records.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(_decision("cc", "out/c.mp4", "discard", "2026-11-03", job="job-b")) + "\n")
+            stream.write(
+                json.dumps(_decision("cc", "out/c.mp4", "discard", "2026-11-03", job="job-b"))
+                + "\n"
+            )
         again = source.kept()
         assert again[0].tried == 3 and resolved == ["out/a.mp4"] and len(read) == 1
     finally:
@@ -265,7 +309,12 @@ def test_a_kept_clip_of_a_real_job_lists_its_recorded_phrase(tmp_path: Path) -> 
     clip = tmp_path / "output" / f"{job_id}_clip.mp4"
     clip.parent.mkdir(parents=True, exist_ok=True)
     clip.write_bytes(b"not decoded here")
-    finish(repository, job_id, JobStatus.COMPLETED, result={"metadata": {"video_workflow_artifact": {"primary_path": str(clip)}}})
+    finish(
+        repository,
+        job_id,
+        JobStatus.COMPLETED,
+        result={"metadata": {"video_workflow_artifact": {"primary_path": str(clip)}}},
+    )
     records = tmp_path / "learning_records.jsonl"
     records.write_text(
         json.dumps(_decision("ab" * 32, str(clip), "retain", "2026-11-29")) + "\n", encoding="utf-8"
@@ -290,10 +339,18 @@ def test_a_suggestion_request_carries_the_picture_and_the_answer_is_checked_agai
         motion_ideas=("runs after a ball", "Runs after  a ball", "x" * (MOTION_PHRASE_MAX + 5)),
     )
     found = ideas.suggested_ideas(
-        AssistOutcome(OutcomeCode.SUGGESTION, "motion-ideas-1", suggestion=suggestion), "motion-ideas-1"
+        AssistOutcome(OutcomeCode.SUGGESTION, "motion-ideas-1", suggestion=suggestion),
+        "motion-ideas-1",
     )
     assert [idea.text for idea in found] == ["runs after a ball"]
-    assert ideas.suggested_ideas(
-        AssistOutcome(OutcomeCode.SUGGESTION, "motion-ideas-1", suggestion=suggestion), "another"
-    ) == []
-    assert ideas.suggested_ideas(AssistOutcome(OutcomeCode.BUSY, "motion-ideas-1"), "motion-ideas-1") == []
+    assert (
+        ideas.suggested_ideas(
+            AssistOutcome(OutcomeCode.SUGGESTION, "motion-ideas-1", suggestion=suggestion),
+            "another",
+        )
+        == []
+    )
+    assert (
+        ideas.suggested_ideas(AssistOutcome(OutcomeCode.BUSY, "motion-ideas-1"), "motion-ideas-1")
+        == []
+    )

@@ -140,7 +140,10 @@ def saved_ideas(shelf: Any) -> list[MotionIdea]:
         return []
     recipes = sorted(
         shelf.list_latest(),
-        key=lambda recipe: (str(getattr(recipe, "created_at", "")), getattr(recipe, "recipe_id", "")),
+        key=lambda recipe: (
+            str(getattr(recipe, "created_at", "")),
+            getattr(recipe, "recipe_id", ""),
+        ),
         reverse=True,
     )
     found: list[MotionIdea] = []
@@ -169,7 +172,9 @@ def save_motion_prompt(shelf: Any, text: Any, *, surface: str, name: str = "") -
     """Save motion words as a clip recipe (P5's store); words already saved are not saved twice."""
 
     if shelf is None:
-        raise MotionIdeaError("Saving motion prompts needs the recipe store, which this StableNew does not have yet.")
+        raise MotionIdeaError(
+            "Saving motion prompts needs the recipe store, which this StableNew does not have yet."
+        )
     words = clean_phrase(text)
     for idea in saved_ideas(shelf):
         if phrase_key(idea.text) == phrase_key(words):
@@ -299,7 +304,9 @@ def read_clip_verdicts(records_path: str | os.PathLike[str] | None) -> list[Clip
     def rows() -> Iterable[Mapping[str, Any]]:
         with open(path, encoding="utf-8", errors="replace") as stream:
             for line in stream:
-                if not any(kind in line for kind in (_DISPOSITION_KIND, _SCORE_KIND, _CLIP_REVIEW_KIND)):
+                if not any(
+                    kind in line for kind in (_DISPOSITION_KIND, _SCORE_KIND, _CLIP_REVIEW_KIND)
+                ):
                     continue
                 try:
                     row = json.loads(line)
@@ -352,7 +359,10 @@ def rank(clips: Iterable[tuple[str, ClipVerdict]]) -> list[MotionIdea]:
         if outcome is True:
             group["worked"] += 1
             if verdict.at >= group["text_at"]:
-                group["text"], group["text_at"] = phrase, verdict.at  # the newest wording that worked
+                group["text"], group["text_at"] = (
+                    phrase,
+                    verdict.at,
+                )  # the newest wording that worked
         if verdict.rating is not None:
             group["ratings"].append(verdict.rating)
         group["last"] = max(group["last"], verdict.at)
@@ -441,7 +451,9 @@ def clip_picture(repository: Any, job_id: str) -> bytes:
 # -- the shared source --------------------------------------------------------------------------------------------
 
 
-def _default_snapshots(repository: Any) -> Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]]:
+def _default_snapshots(
+    repository: Any,
+) -> Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]]:
     def read(job_ids: Sequence[str]) -> Mapping[str, Mapping[str, Any]]:
         from src.queue.job_repository import JobRepository
 
@@ -541,13 +553,17 @@ class MotionPromptSource:
             try:
                 snapshots = read(wanted)
             except Exception as error:  # noqa: BLE001 - the job history is unreadable: no kept-clip phrases now
-                log.warning("Kept-clip motion prompts could not read the job history (%s)", type(error).__name__)
+                log.warning(
+                    "Kept-clip motion prompts could not read the job history (%s)",
+                    type(error).__name__,
+                )
                 return []
             for job_id in wanted:
                 snapshot = snapshots.get(job_id)
                 self._phrases[job_id] = phrase_of_snapshot(snapshot) if snapshot else ""
         return rank(
-            (self._phrases.get(self._jobs.get(verdict.digest, ""), ""), verdict) for verdict in verdicts
+            (self._phrases.get(self._jobs.get(verdict.digest, ""), ""), verdict)
+            for verdict in verdicts
         )
 
 

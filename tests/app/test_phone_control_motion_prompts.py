@@ -59,7 +59,9 @@ def test_motion_ideas_for_a_picture_send_the_picture_and_answer_checked_motion_w
     assert request.image_jpeg.startswith(b"\xff\xd8")
     assert request.positive_text == "a red barn in a field"
 
-    ideas(env, "the barn door swings open", "The barn door  swings open", "clouds drift over the roof")
+    ideas(
+        env, "the barn door swings open", "The barn door  swings open", "clouds drift over the roof"
+    )
     [ack] = env.acks_for(record)
 
     assert ack["outcome"] == "applied"
@@ -131,16 +133,22 @@ def test_long_or_tagged_words_never_reach_the_form():
         motion_ideas=("waves", "x" * (MOTION_PHRASE_MAX + 1)),
     )
     found = motion_prompts.suggestions(
-        AssistOutcome(OutcomeCode.SUGGESTION, request_id, suggestion=suggestion), request_id, "continue_clip"
+        AssistOutcome(OutcomeCode.SUGGESTION, request_id, suggestion=suggestion),
+        request_id,
+        "continue_clip",
     )
-    assert found == [{"values": {"motion": "waves"}, "label": "waves", "why": "For this clip's last frame."}]
+    assert found == [
+        {"values": {"motion": "waves"}, "label": "waves", "why": "For this clip's last frame."}
+    ]
 
 
 # -- the section ----------------------------------------------------------------------------------------------------
 
 
 class FakeSource:
-    def __init__(self, saved: list[MotionIdea], kept: list[MotionIdea], can_save: bool = True) -> None:
+    def __init__(
+        self, saved: list[MotionIdea], kept: list[MotionIdea], can_save: bool = True
+    ) -> None:
         self._saved, self._kept, self._can = saved, kept, can_save
 
     def saved(self) -> list[MotionIdea]:
@@ -155,7 +163,11 @@ class FakeSource:
 
 def test_the_section_lists_saved_and_kept_motion_prompts_in_the_schema():
     source = FakeSource(
-        [MotionIdea("a small wave", SOURCE_SAVED, name="Little/wave", recipe_id="clip-1", revision=2)],
+        [
+            MotionIdea(
+                "a small wave", SOURCE_SAVED, name="Little/wave", recipe_id="clip-1", revision=2
+            )
+        ],
         [MotionIdea("turns the head", SOURCE_KEPT, kept=2, tried=3, rating=4.25)],
     )
     section = motion_prompts.motion_prompts_section(source)  # type: ignore[arg-type]
@@ -171,8 +183,20 @@ def test_the_section_lists_saved_and_kept_motion_prompts_in_the_schema():
 def test_the_section_stays_within_its_bound():
     long = "y" * MOTION_PHRASE_MAX
     source = FakeSource(
-        [MotionIdea(f"{n} {long}"[:MOTION_PHRASE_MAX], SOURCE_SAVED, name="n", recipe_id=f"clip-{n}", revision=1) for n in range(50)],
-        [MotionIdea(f"{n} {long}"[:MOTION_PHRASE_MAX], SOURCE_KEPT, kept=1, tried=1) for n in range(30)],
+        [
+            MotionIdea(
+                f"{n} {long}"[:MOTION_PHRASE_MAX],
+                SOURCE_SAVED,
+                name="n",
+                recipe_id=f"clip-{n}",
+                revision=1,
+            )
+            for n in range(50)
+        ],
+        [
+            MotionIdea(f"{n} {long}"[:MOTION_PHRASE_MAX], SOURCE_KEPT, kept=1, tried=1)
+            for n in range(30)
+        ],
         can_save=False,
     )
     section = motion_prompts.motion_prompts_section(source)  # type: ignore[arg-type]
@@ -199,5 +223,7 @@ def test_the_section_name_is_allowed_on_the_pc_and_the_gateway():
 
     assert SECTION_NAME.fullmatch("motion_prompts")
     assert catalog_sections.NAME.fullmatch("motion_prompts")
-    script = Path("services/review_gateway/review_gateway/static/core/catalog.js").read_text(encoding="utf-8")
+    script = Path("services/review_gateway/review_gateway/static/core/catalog.js").read_text(
+        encoding="utf-8"
+    )
     assert "|motion_prompts|" in script
