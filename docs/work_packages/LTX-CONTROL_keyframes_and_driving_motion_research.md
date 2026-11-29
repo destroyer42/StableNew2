@@ -316,7 +316,11 @@ dependency.
 
 No two-stage version, no middle keyframe, no audio twin (`ltx25_distilled_flf_audio_v1`), no driving-video work (LTX-CONTROL-2).
 
-### 9.5 GPU check results (2026-11-29, overnight): 4 of 4 completed, the last frame reaches the end image; not yet rated
+### 9.5 GPU check results (2026-11-29, overnight): 4 of 4 completed, the last frame reaches the end image; rated 4 of 4 kept
+
+**Owner rating (phone sitting `overnight-start-end`, 2026-11-29):** all four clips (p1 wave, p2 dance, p3 warrior,
+p4 turn 896x1152) were rated yes on every question: starts on the start image, ends on the end image, same person,
+natural motion, keep.
 
 Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
 the waiting tests, runs, and evals." Run after the live queue finished, with StableNew, Forge and the live ComfyUI

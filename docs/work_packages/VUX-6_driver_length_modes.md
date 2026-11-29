@@ -1,7 +1,7 @@
 # VUX-6: driver length modes (what a short driving video does)
 
 Package VUX-6 of the VIDEO-UX redesign (`VIDEO-UX_video_workflow_redesign.md`, PR #537). CPU-side only; the GPU check in
-section 4 ran on 2026-11-29 (section 5: all six clips completed; not yet rated). Standard, difficult bounded
+section 4 ran on 2026-11-29 (section 5: all six clips completed; rated 6 of 6 kept). Standard, difficult bounded
 cross-file change. Owner decisions it follows (2026-11-28):
 D4 the default stays "clip as long as the driver"; D5 prompt-only shots before or after a driven shot are VUX-9; D8 a
 short GPU check when ready.
@@ -95,7 +95,10 @@ recorded, not stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND
 **Pass and what follows.** Each clip completes and the owner rates it on the phone. A mode the owner rejects is not
 offered by VUX-7 (or is offered with the observed weakness stated). Passing does not qualify or approve the workflow.
 
-## 5. GPU spot check (2026-11-29, overnight): six clips completed, not yet rated
+## 5. GPU spot check (2026-11-29, overnight): six clips completed, rated 6 of 6 kept
+
+**Owner rating (phone sitting `overnight-driver-modes`, 2026-11-29):** fit-driver, hold, loop, ping-pong, slow and
+lead-in were each rated yes for "the mode does what it says", same person and keep.
 
 Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
 the waiting tests, runs, and evals." Run after the live queue finished, with StableNew, Forge and the live ComfyUI
