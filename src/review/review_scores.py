@@ -1,0 +1,276 @@
+"""REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review ratings.
+
+A Rate-lane sitting (``src/app/phone_control/lane_ops.py``) is an ordinary RG-170 ``scores`` registration whose
+``result`` names this adapter, the Learning records file and a small item index beside the registration. The index
+says which bytes each item is (its SHA-256 and library id) and where the lane index lives; like the registration it
+never leaves the PC.
+
+Applying a submission writes one ``review_tab_feedback`` rating per item through ``revise_image_rating``, which builds
+it with ``build_review_rating_record``, so phone scores and desktop ratings stay one authority. It is all or nothing:
+a file whose bytes changed, or a rating this sitting already wrote with other scores, refuses the whole submission
+before anything is written. Writing the same answers again changes nothing. The sitting is then finished in the lane
+index, so its items leave the Rate lane (design D5).
+
+No image file is rewritten, nothing is queued, and nothing here uses Tk, the network or a GPU. The registration file
+format is unchanged; this module adds only an adapter.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import sqlite3
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from src.learning.learning_record import LearningRecordWriter, evidence_file_lock
+from src.review.review_evidence import (
+    RATING_KIND,
+    file_sha256,
+    normalize_digest,
+    revise_image_rating,
+)
+from src.review.review_lanes import LaneIndex
+from src.utils.atomic_io import atomic_write_bytes
+from src.video.video_eval_rating_task import RatingConflict, RatingSpec, RatingSpecError
+
+log = logging.getLogger(__name__)
+
+ADAPTER = "review_scores"
+#: The ``result`` paths the adapter needs: the Learning records file and the item index.
+RESULT_PATHS = ("records", "index")
+INDEX_SCHEMA = "stablenew.review-scores-index.v1"
+#: Written on each rating row, so the sitting can tell its own rows (idempotence, ``is_rated``).
+SCORES_TASK = "review_scores_task"
+SCORES_ITEM = "review_scores_item"
+SCORES = "review_scores"
+#: The overall score is the rating; the rest are its subscores.
+OVERALL = "overall"
+#: Subscore -> the criteria it is made from. Anatomy is the worse of face and hands: a defect in either is one.
+_SUBSCORES: Mapping[str, tuple[str, ...]] = {
+    "anatomy": ("face", "hands"),
+    "composition": ("composition",),
+    "prompt_adherence": ("prompt_match",),
+}
+_INDEX_LIMIT = 256 * 1024
+
+
+@dataclass(frozen=True)
+class SittingItem:
+    """One item of a sitting: its unit ids, the PC file, its SHA-256 and library id."""
+
+    item_id: str
+    clip_id: str
+    path: Path
+    sha256: str
+    library_id: str
+
+
+def _index_document(spec: RatingSpec) -> dict[str, Any]:
+    try:
+        raw = spec.result_path("index").read_bytes()
+        if len(raw) > _INDEX_LIMIT:
+            raise ValueError("too large")
+        document = json.loads(raw)
+    except (OSError, ValueError, RecursionError) as error:
+        # Type only: a message may carry a path.
+        raise RatingConflict(
+            "write_failed", f"the item index cannot be read ({type(error).__name__})"
+        ) from error
+    if not isinstance(document, dict) or document.get("schema") != INDEX_SCHEMA:
+        raise RatingConflict("write_failed", "the item index is not a review scores index")
+    if document.get("task_id") != spec.task_id or not isinstance(document.get("items"), dict):
+        raise RatingConflict("write_failed", "the item index is for another sitting")
+    return document
+
+
+def sitting_items(spec: RatingSpec) -> list[SittingItem]:
+    """Every unit of the sitting with the bytes it was registered for. Raises ``RatingConflict``."""
+
+    entries = _index_document(spec)["items"]
+    found: list[SittingItem] = []
+    for item in spec.items:
+        entry = entries.get(item["item_id"])
+        digest = normalize_digest(entry.get("sha256")) if isinstance(entry, dict) else ""
+        if not digest or len(item["clips"]) != 1:
+            raise RatingConflict(
+                "write_failed", f"the item index has no picture for {item['item_id']}"
+            )
+        clip = item["clips"][0]
+        found.append(
+            SittingItem(
+                item["item_id"],
+                clip["clip_id"],
+                spec.path(clip["path"]),
+                digest,
+                str(entry.get("library_id") or ""),
+            )
+        )
+    return found
+
+
+def check_registration(spec: RatingSpec) -> None:
+    """At registration: the index names every item. Raises ``RatingSpecError``."""
+
+    try:
+        sitting_items(spec)
+    except RatingConflict as error:
+        raise RatingSpecError(str(error)) from None
+
+
+def check_identity(spec: RatingSpec) -> None:
+    """Every item is still the bytes it was registered for, so a score never lands on other bytes."""
+
+    for item in sitting_items(spec):
+        if file_sha256(item.path) != item.sha256:
+            raise RatingConflict("clip_changed")
+
+
+def _own_rows(records: Path, task_id: str) -> dict[str, Mapping[str, Any]]:
+    """``item_id -> scores`` of the ratings this sitting already wrote (read-only)."""
+
+    found: dict[str, Mapping[str, Any]] = {}
+    if not records.is_file():
+        return found
+    needle = json.dumps(task_id)
+    with records.open(encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            if needle not in line or SCORES_TASK not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            metadata = row.get("metadata") if isinstance(row, dict) else None
+            if not isinstance(metadata, dict) or metadata.get(SCORES_TASK) != task_id:
+                continue
+            if metadata.get("record_kind") != RATING_KIND:
+                continue
+            found[str(metadata.get(SCORES_ITEM) or "")] = {
+                "scores": metadata.get(SCORES),
+                "notes": metadata.get("user_notes", ""),
+            }
+    return found
+
+
+def is_rated(spec: RatingSpec) -> bool:
+    """Every item has a rating written by this sitting (applied before, or a restart after writing)."""
+
+    try:
+        written = _own_rows(spec.result_path("records"), spec.task_id)
+        return all(item.item_id in written for item in sitting_items(spec))
+    except (OSError, RatingConflict):
+        return False
+
+
+def _scores(values: Mapping[str, Any]) -> dict[str, int]:
+    return {name: int(value) for name, value in values.items()}
+
+
+def subscores(scores: Mapping[str, int]) -> dict[str, int]:
+    """The rating's subscores from the answered criteria; one with no answered criterion is left out."""
+
+    found: dict[str, int] = {}
+    for name, criteria in _SUBSCORES.items():
+        answered = [scores[criterion] for criterion in criteria if criterion in scores]
+        if answered:
+            found[name] = min(answered)
+    return found
+
+
+def build_rating(item: SittingItem, task_id: str, scores: Mapping[str, int], notes: str) -> Any:
+    """The ``review_tab_feedback`` record for one item (nothing is written).
+
+    ``revise_image_rating`` reads the prompt and settings from the picture's own metadata, as a desktop rating does.
+    A sitting answered with the overall score only is a basic rating.
+    """
+
+    record = revise_image_rating(
+        item.path,
+        item.sha256,
+        scores[OVERALL],
+        notes,
+        {"metadata": {"subscores": subscores(scores)}},
+    )
+    record.metadata[SCORES] = dict(scores)
+    record.metadata[SCORES_TASK] = task_id
+    record.metadata[SCORES_ITEM] = item.item_id
+    return record
+
+
+def apply(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]) -> None:
+    """Write checked answers (``video_eval_rating_task._checked``) as review ratings, then finish the sitting.
+
+    Raises ``RatingConflict`` with nothing written, or ``OSError`` for the caller to retry.
+    """
+
+    items = sitting_items(spec)
+    records = spec.result_path("records")
+    lane_index = str(_index_document(spec).get("lane_index") or "")
+    check_identity(spec)
+    with evidence_file_lock(records):
+        written = _own_rows(records, spec.task_id)
+        pending = []
+        for item in items:
+            answer = answers[(item.item_id, item.clip_id)]
+            scores = _scores(answer["values"])
+            before = written.get(item.item_id)
+            if before is not None:
+                if before.get("scores") != scores:
+                    raise RatingConflict("already_rated")
+                continue
+            pending.append((item, scores, str(answer["notes"])))
+        # Built before the first write, so a picture that cannot be read refuses the whole submission.
+        built = [build_rating(item, spec.task_id, scores, notes) for item, scores, notes in pending]
+        writer = LearningRecordWriter(records)
+        for record in built:
+            if not writer.append_record(record):
+                # A partial write is completed by the retry: rows already written are recognised and skipped.
+                raise OSError("a rating could not be written")
+    if lane_index:
+        try:
+            LaneIndex(Path(lane_index)).finish_sitting(spec.task_id, datetime.now(UTC))
+        except sqlite3.Error as error:
+            raise OSError("the lane index could not be updated") from error
+
+
+def index_document(
+    task_id: str, items: Sequence[SittingItem], lane_index: Path | None
+) -> dict[str, Any]:
+    return {
+        "schema": INDEX_SCHEMA,
+        "task_id": task_id,
+        "lane_index": str(lane_index) if lane_index is not None else "",
+        "items": {
+            item.item_id: {"sha256": item.sha256, "library_id": item.library_id} for item in items
+        },
+    }
+
+
+def write_index(path: Path, document: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_bytes(path, (json.dumps(dict(document), indent=1) + "\n").encode("utf-8"))
+
+
+__all__ = [
+    "ADAPTER",
+    "INDEX_SCHEMA",
+    "OVERALL",
+    "RESULT_PATHS",
+    "SCORES",
+    "SCORES_ITEM",
+    "SCORES_TASK",
+    "SittingItem",
+    "apply",
+    "build_rating",
+    "check_identity",
+    "check_registration",
+    "index_document",
+    "is_rated",
+    "sitting_items",
+    "subscores",
+    "write_index",
+]
