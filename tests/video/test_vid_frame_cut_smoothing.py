@@ -153,7 +153,6 @@ def test_the_sequence_job_freezes_cut_smoothing_apart_from_segment_smoothing(
     rife = tmp_path / "rife-ncnn-vulkan.exe"
     rife.write_bytes(b"x")
     monkeypatch.setattr(video_workflow_njr_builder, "find_rife_executable", lambda _p=None: rife)
-    monkeypatch.setattr(video_interpolation, "find_rife_executable", lambda _p=None: rife)
     form = a14b_settings(frame_count=17)
     if enabled:
         form["interpolation"] = {"enabled": True}

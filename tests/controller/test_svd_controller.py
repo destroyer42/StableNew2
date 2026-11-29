@@ -257,11 +257,11 @@ def test_build_default_config_is_the_xt_operating_point_for_12gb(monkeypatch) ->
     assert result.inference.forward_chunking is True
     assert result.inference.cache_dir == str(get_default_svd_cache_dir())
     assert result.postprocess.face_restore.enabled is False
-    assert result.postprocess.interpolation.enabled is False
+    assert result.postprocess.interpolation.enabled is True
     assert result.postprocess.upscale.enabled is False
 
 
-def test_submit_svd_job_rejects_missing_rife_runtime(tmp_path, monkeypatch) -> None:
+def test_submit_svd_job_runs_without_a_rife_runtime(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("STABLENEW_RIFE_EXE", raising=False)
     monkeypatch.setenv("PATH", "")
     source_path = tmp_path / "source.png"
@@ -282,11 +282,8 @@ def test_submit_svd_job_rejects_missing_rife_runtime(tmp_path, monkeypatch) -> N
         }
     )
 
-    try:
-        controller.submit_svd_job(source_image_path=source_path, config=config)
-        assert False, "expected submit_svd_job to reject missing RIFE runtime"
-    except RuntimeError as exc:
-        assert "RIFE" in str(exc)
+    # SMOOTH-DEFAULT, warn and run: the job is queued; the runner keeps the clip unsmoothed.
+    assert controller.submit_svd_job(source_image_path=source_path, config=config)
 
 
 def test_submit_svd_job_rejects_unsupported_rife_multiplier_before_preflight(

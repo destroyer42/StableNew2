@@ -594,7 +594,10 @@ class SVDPostprocessRunner:
     ) -> list[Image.Image]:
         executable = resolve_rife_executable(postprocess)
         if executable is None:
-            raise SVDPostprocessError("RIFE interpolation runtime is not available")
+            raise SVDPostprocessError(
+                "RIFE interpolation runtime is not available: no rife-ncnn-vulkan executable was found. "
+                "Use Locate RIFE in the SVD tab, set STABLENEW_RIFE_EXE, or unpack a release into tools/rife."
+            )
         configured_model = postprocess.interpolation.model_dir
         if configured_model:
             model = find_rife_model_dir(executable, configured_model)
