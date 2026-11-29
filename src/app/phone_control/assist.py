@@ -68,10 +68,11 @@ MAX_WORDS = 300
 MAX_WHY = 300
 MAX_LABEL = 200
 #: How long an answer may take once the worker has it, how long an ask waits for another AI request to finish, and how
-#: long an answer is kept for the same ask again (an acknowledgement that did not arrive).
+#: long suggestions are kept for the same ask again (an acknowledgement that did not arrive, a double tap). A refusal
+#: is never kept: asked again, the AI is asked again, since what stopped it (generation, another ask) may have passed.
 ANSWER_SECONDS = 300.0
 BUSY_SECONDS = 90.0
-KEEP_SECONDS = 600.0
+KEEP_SECONDS = 60.0
 MAX_KEPT = 64
 #: Why the AI could not answer (``result.assist.unavailable``): closed, never service text.
 UNAVAILABLE = frozenset(
@@ -227,10 +228,10 @@ def _converted(spec: Mapping[str, Any], text: str, base: str) -> Any:
     words = text.strip()
     lowered = words.casefold()
     if kind in ("number", "integer"):
-        found = _NUMBER.search(words)
-        if found is None:
-            return None
-        number = float(found.group(0))
+        found = _NUMBER.findall(words)
+        if len(found) != 1:
+            return None  # none, or several ("7 to 9"): never guessed
+        number = float(found[0])
         if not math.isfinite(number):
             return None
         return int(round(number)) if kind == "integer" else number
@@ -582,6 +583,8 @@ class AssistHandler(ControlHandler):
         with self._lock:
             asked.answer = answer
             asked.answered_at = now
+            if isinstance(answer, ActionRefused):
+                self._asked = {key: kept for key, kept in self._asked.items() if kept is not asked}
         return answer
 
     @staticmethod

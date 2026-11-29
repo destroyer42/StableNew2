@@ -420,3 +420,25 @@ def test_words_that_name_a_file_are_refused(env):
 def test_the_registry_routes_assist_to_this_package():
     assert registry.CONTROLS["assist"] is assist.HANDLER
     assert isinstance(assist.HANDLER, AssistHandler)
+
+
+def test_a_refusal_is_not_kept_so_asking_again_asks_the_ai_again(env):
+    env.ai.refuse = OutcomeCode.GENERATION_ACTIVE
+    first = env.ask()
+    assert refused(env.acks_for(first)[0])[2] == "generating"
+
+    env.ai.refuse = None
+    again = env.ask()
+    assert env.acks_for(again) == [], "asked again: the worker has it"
+    assert len(env.ai.requests) == 2
+
+
+def test_a_value_with_several_numbers_is_not_guessed():
+    words = vocabulary(
+        {"settings": [{"key": "cfg", "label": "CFG", "kind": "number", "min": 1, "max": 15}]},
+        {},
+        {"cfg": 7},
+        {},
+    )
+
+    assert advice_suggestions(words, (SettingAdvice("cfg", "7 to 9", "More."),), words.specs) == []

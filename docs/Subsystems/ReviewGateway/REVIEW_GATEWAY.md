@@ -1247,13 +1247,14 @@ yields to generation exactly as the desktop's asks do.
 
 **What comes back is checked again** against the form's descriptors as the PC describes them at answer time, like a
 phone request: a key the form does not have is dropped, a value it does not allow is dropped, a number outside its
-bounds is clamped and marked, a value equal to what is used is dropped, text is one plain line (a file tag drops it).
+bounds is clamped and marked, a value equal to what is used is dropped, a number given with others ("7 to 9") is
+dropped rather than guessed, text is one plain line (a file tag drops it).
 A prompt rewrite becomes one suggestion for `positive` (and `negative` when it changed).
 
 **Timing.** While the worker runs the record is left unanswered (RG-160's not-ready outcome) and asked again every sync
 cycle; the phone shows "Asking the AI on the PC…" and polls its read-back. Another AI request running is waited for
-90 s; the worker's answer for 300 s, after which it is cancelled. The same ask again within ten minutes gets the same
-answer without asking the worker again.
+90 s; the worker's answer for 300 s, after which it is cancelled. The same ask again within a minute gets the same
+suggestions without asking the worker again; a refusal is not kept, so asking again asks the AI again.
 
 **The answer** is `applied` with `job_count` 0 and `queue_position` `none`, and `receipt.result.assist`:
 `{ask, for, suggestion_id, said?, suggestions: [{values, label, why, note?}] (1 to 3), by, preview}`. **Nothing is
