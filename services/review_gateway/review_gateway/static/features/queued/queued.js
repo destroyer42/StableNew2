@@ -139,13 +139,6 @@ function mark(item) {
 
 const suffix = (item) => (waitingOn(item) ? " · request waiting for PC" : "");
 
-// The inbox line for a phone that is not sent the PC's queue.
-function line(status) {
-  if (!status || status.pc || !status.pc_seen_at) return null;
-  const age = Date.parse(status.now) - Date.parse(status.pc_seen_at);
-  return age > STATUS_STALE_MS ? el("p", { class: "muted", text: `PC last seen ${since(age)} ago.` }) : null;
-}
-
 // Every copy of an item in these lists, including the one a rework result is compared with: "Keep rework" deletes
 // that copy, so it must know what waits for it.
 const copiesOf = (items, entry) =>
@@ -183,7 +176,6 @@ export {
   waitingOn,
   mark,
   suffix,
-  line,
   waitingRow,
   copiesOf,
   onScreen,

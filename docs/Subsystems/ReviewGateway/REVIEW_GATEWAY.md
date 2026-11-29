@@ -293,7 +293,10 @@ A packs × models batch (N5) writes many run folders, but the owner queued it as
   kept; items sent for rework stay.
 - **Status.** `GET /api/status` gives every review phone the PC's last reported queue (state and number queued, with
   when it arrived) and the cache size. A PC reports it only where live update is available. This is the one status
-  route.
+  route. PHONE-NAV (owner, 2026-11-29): the phone shows it as one small muted line under the title in the header
+  (`#pc-line`, "PC last seen 2 min ago · Queue: idle", amber once older than 3 minutes, cut short rather than wrapped)
+  on every screen, refreshed with the screen every 20 s; the header stays 3rem tall. Only a cache over its warning size
+  is still a line on the home screen.
 
 ### 3.4 Review sections (PHONE-FAST)
 
@@ -957,10 +960,13 @@ or new detail code. An older phone page is unaffected.
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md`. The phone side only; tested in a headless phone
 browser, not on a phone. The control routes and catalog sections it reads are P0a's.
 
-**Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
-and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
-soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
-phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
+**Tab bar** (`core/nav.js`): Review, Lanes, Create, Queue and More, as links, hidden on the item screen, in the viewer
+and while pairing. Review and Lanes come from their features through the `nav.tabs` slot; `setTabCount(id, n)` puts a
+count on a tab (the Lanes total). PHONE-NAV (owner, 2026-11-29) gave Lanes the tab next to Review and moved Rate to a
+**To rate** row under More; `#/rate/...` is unchanged and belongs to the More tab, and "Back" from its list returns to
+where it was opened. Create and Queue say "coming
+soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has **To rate**, Recipes and, for a
+phone paired for it, **Update the PC…**, with Settings last. The home screen is unchanged and keeps its own buttons. "Back" from a screen
 opened from a tab's screen returns to that tab.
 
 **Routes** (`core/router.js`): a pattern may hold words (`#/create/pack/:id`), the most particular pattern wins, and a
@@ -1430,7 +1436,8 @@ newest first, each `{id, revision, name, kind: image|clip, target, applies, valu
 source: phone|desktop, model_label?}`. `values` use the keys of the `target` form; `applies` lists the forms that share
 them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
 clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
-is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes.
+is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes, and on the next sync cycle after
+a `recipe_save` or `recipe_delete` wrote the store (`SectionSource.due`), so the phone that asked lists it at once.
 
 **`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
 queue): `name` (1 to 60 characters of plain text, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
@@ -1440,7 +1447,9 @@ its checkpoint binds the recipe. A clip's own engine, length, preset and motion 
 is checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
 confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`
 (it needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed.
-Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
+A new save under the name of a recipe already saved for that form (and, for a picture, that model), whatever its case
+and spacing, is that recipe's next revision ("Updates “…”", title "Update recipe"), never a second recipe of the same
+name; the same name for another form is another recipe. Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
 revision}, name}`.
 
 **`recipe_delete`** (`{recipe: id}`) removes one Custom profile or clip recipe and answers `result.recipe_delete`
@@ -1456,8 +1465,11 @@ provenance records the reference.
 **Rename** and **Delete** (both shown as the PC's summary first). Under every settings form (`form.tools`), and in
 the clip lab's three sheets, **Recipes (N) ▾** lists the recipes for that form and, for a picture, its model; a tap
 fills the form, marks what it filled ("from recipe") and names the recipe in the request. **Save as recipe** opens in
-place, so the sheet stays as it is, and sends the form's changed values with the picture or clip. With no answer it
-can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
+place, so the sheet stays as it is, and sends the values the form holds when it is sent, with the picture or clip.
+After a save (or a refusal) the same button opens a new form, so one sheet saves one recipe after another; it closes
+the form only while that form is unsent. After a save the phone looks at the `recipes` section again every 2.5 s, up
+to 40 s, until it lists the saved revision, and every Recipes list on screen is drawn again when the section changes
+(owner report, 2026-11-29). With no answer it can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
 `core/controls.js` passes `recipe` on `form:apply` and returns it from the form (`recipe()`); the rework and prompt
 sheets send it.
 
@@ -1523,7 +1535,8 @@ for a lane's later pages (`lanes/{id}/{page}`) when that lane is opened.
 **Review home** (slot `review.home`, after the folders): **Lanes ›** and one chip per lane with its count (waiting plus
 started), on **one line that scrolls sideways** (owner, 2026-11-28). The system lane `done` is not a chip.
 
-**The Lanes screen** (`#/lanes`, under the Review tab): one row per lane with "N waiting · N started · N finished this
+**The Lanes screen** (`#/lanes`, its own tab next to Review since PHONE-NAV, with the lanes' total, Finished not
+counted, as the tab's count; Review home keeps its row of lane chips as a shortcut): one row per lane with "N waiting · N started · N finished this
 week", and how many are on the desk only (`not_on_phone`). **Finished** is the system lane that Mark done moves to.
 
 **One lane** (`#/lanes/{id}`): **Waiting**, **Started**, and **Finished this week (N)** folded. A row shows the item's
@@ -1564,7 +1577,44 @@ Undo forgets a move; a refused one is dropped.
 They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
 for an answer there.
 
-## 26. Fast answers (PHONE-LATENCY)
+## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
+
+Built and tested hermetically (a fake AI Assist service, a fake recipe shelf) and in a headless browser; not deployed,
+not tried on a phone, no model loaded. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md)
+section 8.1.
+
+**One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
+phone and by the desktop Video Workflow tab's **Motion ideas ▾**:
+
+- **Saved**: the clip recipes (PHONE-CONTROL P5's store) that hold motion words. A star saves the words as a
+  `make_video` clip recipe holding only `motion`; words already saved are not saved again.
+- **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
+  clip's frozen NJR (`video_workflow.motion_intent.motion_phrase`). Ranked by clips that worked, then
+  `(worked + 1) / (tried + 2)`, then the newest verdict; at most 30.
+- **Suggested**: the new AI Assist kind `motion_ideas` (1 to 3 single-line phrases of at most 160 characters for one
+  reduced picture; it needs the remote worker's vision model, like `motion_phrase`).
+
+**The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤ 50),
+kept: [{text, kept, tried, rating?}] (≤ 30)}`, at most 60 KiB, built every 60 s and published by the `assist` handler.
+`can_save` is false on a PC without P5's store.
+
+**The AI ask** is P7's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`, `continue_clip`,
+target `{item}`. The PC reads the item's picture, or a clip's last frame (a recorded frame, else decoded into a
+temporary folder that is removed), and its prompt. The answer is P7's shape, each suggestion `{values: {motion}, label,
+why}`, the words checked again like a phone request; refusals are P7's (`assist_unavailable` with its reason). Nothing
+is queued.
+
+**The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
+on Continue, which has no motion words). The list opens inside the sheet with Saved, Suggested and From kept clips;
+picking fills the motion words (Continue: what happens next) and asks for nothing. ☆ sends P5's `recipe_save`
+(`target {recipe: null}`, `for: make_video`, `values {motion}`, the name the words cut near 60 characters) and saves
+after the PC's summary. The review screen gets nothing.
+
+**Rollout.** Gateway first (the page, the schema's section name and `motion_ideas` in the assist enums), then the PC.
+An older PC publishes no section ("The PC has not sent its motion prompts yet.") and answers the ask
+`operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
+
+## 27. Fast answers (PHONE-LATENCY)
 
 **Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. Measured on
 2026-11-29 (a 10-minute read-only sample of the live PC ledger while the owner queued clips): the PC read the outbox

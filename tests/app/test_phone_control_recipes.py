@@ -16,6 +16,7 @@ from PIL import Image
 from src.app.phone_control import recipes
 from src.app.phone_control.plan import ActionRefused, CompiledAction, ControlContext
 from src.app.phone_control.recipes import RecipeHandler, with_reference
+from src.app.phone_control.sections import SectionPublisher
 from src.app.phone_control.sections_recipes import recipes_section
 from src.app.review_gateway_protocol import ControlRequest, encode_json
 from src.generation_profiles import GenerationProfileService, GenerationProfileStore
@@ -251,6 +252,83 @@ def test_saving_again_makes_the_next_revision_and_keeps_the_one_before(service, 
     assert [(p.revision, p.name) for p in history] == [(1, "Soft skin"), (2, "Softer")]
     assert history[0].to_dict() == first.to_dict()  # revision 1 is unchanged
     assert history[1].phone_values == {"denoise": 0.45} and history[1].model.key == first.model.key
+
+
+def test_a_name_already_saved_for_that_form_saves_its_next_revision(service, context, picture):
+    """P5: a recipe is changed only as its next revision; a second recipe of the same name is never made (owner
+    report, 2026-11-29)."""
+
+    handler = _handler(service)
+    walk = {"for": "make_video", "values": {"preset": "walk"}}
+    _compile(handler, context, _save("Slow walk", **walk)).apply("r1")
+    [first] = service.video_recipes.list_latest()
+
+    again = _compile(
+        handler,
+        context,
+        _save(" slow  WALK ", **{"for": "make_video", "values": {"motion": "she walks"}}),
+    )
+    assert again.title == "Update recipe"
+    assert again.lines[0] == "Updates “slow WALK” for Make a clip."
+    assert again.apply("r2") == {
+        "recipe": {"id": first.recipe_id, "revision": 2},
+        "name": "slow WALK",
+    }
+    history = service.video_recipes.revisions(first.recipe_id)
+    assert [(r.revision, dict(r.values)) for r in history] == [
+        (1, {"preset": "walk"}),
+        (2, {"preset": "walk", "motion": "she walks"}),
+    ]
+    assert len(service.video_recipes.list_latest()) == 1
+
+    # Another form's recipe of that name is another recipe.
+    _compile(
+        handler, context, _save("Slow walk", **{"for": "rerun_clip", "values": {"preset": "walk"}})
+    ).apply("r3")
+    assert sorted(r.target for r in service.video_recipes.list_latest()) == [
+        "make_video",
+        "rerun_clip",
+    ]
+
+    # An image recipe of that name for the same form and model is its next revision too.
+    face = {"for": "fix_face", "values": {"ad_cfg": 6.0}, "item": _item(picture)}
+    _compile(handler, context, _save("Soft face", **face)).apply("r4")
+    [image] = service.store.list_latest(KIND_CUSTOM)
+    updated = _compile(
+        handler,
+        context,
+        _save("Soft face", **{**face, "values": {"ad_cfg": 7.0}}),
+    )
+    assert updated.lines[0] == f"Updates “Soft face” for Fix face · {MODEL}."
+    assert updated.apply("r5")["recipe"] == {"id": image.profile_id, "revision": 2}
+    assert len(service.store.list_latest(KIND_CUSTOM)) == 1
+
+
+def test_a_saved_recipe_is_sent_to_the_phone_on_the_next_sync_cycle(service, context):
+    """The recipes section is rebuilt after a save or delete, not only every 30 s, so the phone lists it at once."""
+
+    handler = _handler(service)
+    [source] = handler.section_sources(ControlContext())
+    sent: list[dict] = []
+    client = SimpleNamespace(
+        send_catalog_section=lambda name, payload: sent.append(payload["body"]) or True
+    )
+    publisher = SectionPublisher((source,))
+    publisher.step(client, 0.0)
+    assert sent == [{"recipes": []}]
+
+    _compile(
+        handler, context, _save("Slow walk", **{"for": "make_video", "values": {"preset": "walk"}})
+    ).apply("r1")
+    publisher.step(client, 5.0)
+    assert [entry["name"] for entry in sent[-1]["recipes"]] == ["Slow walk"]
+
+    [clip] = service.video_recipes.list_latest()
+    handler.compile(context, _delete(clip.recipe_id), None, lambda: 7).apply("r2")
+    publisher.step(client, 10.0)
+    assert sent[-1] == {"recipes": []}
+    publisher.step(client, 15.0)  # nothing changed since: not built again before it is due
+    assert len(sent) == 3
 
 
 def test_a_recipe_keeps_the_form_it_was_saved_for(service, context, picture):

@@ -1,4 +1,6 @@
-/* PHONE-CONTROL P3: the pack list on Create and one pack's screen. Cards, sheets and the settings form are core's. */
+/* PHONE-CONTROL P3: the Prompt packs card on Create, the packs screen and one pack's screen. Cards, sheets and the
+   settings form are core's. */
+.pack-card { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
 .pack-list { margin-bottom: 0.75rem; }
 .pack-list input[type="search"] { width: 100%; box-sizing: border-box; margin: 0 0 0.5rem; padding: 0.5rem; }
 .pack-open {
