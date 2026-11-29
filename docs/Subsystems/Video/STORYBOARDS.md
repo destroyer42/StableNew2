@@ -43,10 +43,11 @@ still image and stay exactly as they are; the shared word is a known wording ove
   (hover shows it all); the filename suggests the title until you type your own. Picking only reads and inspects the file
   (on a worker); nothing is created, queued or changed until **Create**.
   - *A clip StableNew made.* The file is matched to its job only by repository evidence: its resolved path is recorded as
-    the output of exactly one completed job. A file name or partial path is never used, and two jobs recording the same
-    path is reported as ambiguous. That job's verified root preparation is used unchanged: native generated frames (a
-    smoothed/RIFE clip enters as its real frames at the workflow's fps, with the one-line note), workflow id/version,
-    integrity checks and governance. If it refuses (for example the native frames are gone), the refusal is shown in the
+    the output of exactly one completed job. A file name or partial path is never proof, and two jobs recording the same
+    path is reported as ambiguous. The jobs the file or its run folder is named after are checked however old they are;
+    other jobs only among the newest 1,000. That job's verified root preparation is used unchanged: native generated
+    frames (a smoothed/RIFE clip enters as its real frames at the workflow's fps, with the one-line note), workflow
+    id/version, integrity checks and governance. If it refuses (for example the native frames are gone), the refusal is shown in the
     dialog and **Import the encoded MP4 as media** appears as a separate, explicit choice; it never bypasses the refusal
     on its own.
   - *Any other MP4* (another application's, or one moved out of the output folder). The picker shows filename, resolution,

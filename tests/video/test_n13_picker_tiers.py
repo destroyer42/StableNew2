@@ -29,7 +29,8 @@ ALWAYS = {
     "wan22_i2v_a14b_4step_v1",
     "wan22_i2v_a14b_4step_full_picture_v1",  # approved, the Make Video default (CK attention)
     "wan22_i2v_a14b_4step_full_picture_standard_v1",  # the standard-attention fallback
-    "wan22_i2v_a14b_flf_v1",  # the only engine that takes an end image
+    "wan22_i2v_a14b_flf_v1",  # an engine that takes an end image
+    "ltx25_distilled_flf_v1",  # LTX-CONTROL-1: the only other one; experimental, offered, never recommended
     "wan22_ti2v_5b_i2v_v1",
     "wan22_ti2v_5b_i2v_720p_v1",
     "wan_animate2_drive_i2v_v1",

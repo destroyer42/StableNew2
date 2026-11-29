@@ -1,6 +1,6 @@
 # LTX-CONTROL: start-and-end image and driving-video motion for LTX-2.5 (research)
 
-Status: **research only, docs only, 2026-11-28.** No download, GPU run, install or source change. Nothing here is
+Status: **research only, docs only, 2026-11-28 (section 9: LTX-CONTROL-1 was then built, CPU only).** No download, GPU run, install or source change. Nothing here is
 implemented or qualified. The two package plans in section 6 each need the owner's OK, and the GPU checks need a
 second OK.
 
@@ -261,3 +261,57 @@ read.
 LTX-CONTROL-1's first cold job: one SFW start-and-end pair at 768x1344 x 121 on the stock single-stage graph. It needs
 no download. If it fits and arrives at the end image, LTX-CONTROL-1 goes ahead. For driving video, the deciding step is
 LTX-CONTROL-2's stage-0 clip after the 654 MB download.
+
+
+## 9. As built: LTX-CONTROL-1 (2026-11-28)
+
+Owner decision 2026-11-28, word for word: "Build it (Recommended)". Built by Claude Code (Sonnet 5.5) from `origin/main`
+`b507ba50`, branch `claude/ltx-flf`. **CPU only: nothing was run, downloaded or started. NOT QUALIFIED.**
+
+### 9.1 What exists
+
+| Piece | Where |
+|---|---|
+| Workflow `ltx25_distilled_flf_v1` 1.0.0, a new sibling module (the I2V catalog file is unchanged) | `src/video/workflow_catalog_ltx25_flf.py`, registered in `src/video/workflow_catalog.py` |
+| Governance | `experimental`; per-job opt-in; `make_video_default` false; never recommended |
+| Licence | the I2V ids' typed warning, and the per-job attestation (`LTX25_ATTESTED_IDS` in `src/video/licence_attestation.py`, same sentence and version) |
+| Task and mode | declares input `end_anchor` and tag `end_frame_video` (as A14B FLF does), so it is eligible for *Start and end image* (`between_images`) and for nothing else; it appears in the `make_modes` table and in the phone's `end_image` support |
+| Picker | tier `default` (an engine of its task, like A14B start and end image), never recommended or preselected |
+| End-image crop warning | `video_end_frame_cropped` applies (`src/video/workflow_warnings.py`) |
+| Tests | `tests/video/test_ltx25_flf.py`; the registry, controller, governance, digest, picker-tier and make-modes tests list it |
+
+### 9.2 The graph (single stage, from the template)
+
+`UNETLoader`, `CLIPLoader` (`ltxv`), `VAELoader`; `LoadImage` and `LTXVPreprocess` (compression 18) for each of the start and
+end images; `CLIPTextEncode` x2 and `LTXVConditioning` (24 fps); `EmptyLTXVLatentVideo` at the frozen target size and frame
+count; `LTXVAddGuide` (frame 0, strength 0.7) then `LTXVAddGuide` (frame -1, strength 0.7); `LTXVDualCFGGuider` 1/1 on the
+guided conditioning; one `SamplerCustomAdvanced` (`euler_ancestral`, the template's 8-step sigma list); `LTXVCropGuides`;
+`VAEDecodeTiled`; `SaveImage` (StableNew encodes the lossless frames). **Left out of the template:** the optional prompt
+enhancer (a second Gemma model), the audio branch (it is silent, like the I2V silent id), and the template's two resize nodes
+(both images are prepared to the target size at admission). No latent upscaler is loaded, so the I2V upscaler file is not a
+dependency.
+
+- **Files:** the transformer, the Gemma 4 12B encoder and the video VAE, the I2V ids' own, pinned by the same digests. No download.
+- **Frames and fps:** `LTX25_FRAME_COUNT_POLICY` (8n+1, 25-121, default 121) at 24 fps. The guides take one frame each, so any legal length works.
+- **Size:** the start image's shape selects one of the I2V 1.1.0 aspect targets (768x1344, 832x1216, 896x1152, 1024x1024 and the wide mirrors); the end image is prepared to that size with the same transform.
+- **Readiness and VRAM guard:** the I2V family's, unchanged (9,500 MiB available to Comfy, RAM advisory, `--disable-pinned-memory`, keep-warm 120 s, history timeout 2400 s). **They are unmeasured for this graph.** Section 3.2 expects the single-stage activation peak to be higher than the I2V's, so the guard may be too low; the GPU check below measures it, and a change is a new version.
+- **A deliberate catalog-order guard:** the catalog lists engines alphabetically, so the Start and end image task would have chosen this one over A14B. It declares `operator_projection["not_task_default"]`, which `choose_workflow` honours (as it does `trial_unqualified`), so the task still chooses A14B FLF and this engine is picked only by the operator.
+
+### 9.3 GPU check plan (not run; needs the owner's OK; app, Forge and ComfyUI closed)
+
+- **Inputs:** 2 to 4 start/end pairs, SFW only, from the owner-labelled set `C:\Users\rob\qual\source_labels\source_labels.json`
+  (`stablenew.source-labels.v1`): use only entries with `rating == "sfw"` and `labelled_by == "owner"`, never an unlabelled or
+  `nsfw` one, and never the output library without that label. Pair two different images of the same character and size
+  (start and end must differ visibly). **Open every image before the first job.**
+- **Jobs:** the app's own Start and end image task with this engine, with the per-job licence confirmation, 768x1344 (portrait
+  pairs), 121 frames. One cold job and the rest warm. One 896x1152 job only if the first pass.
+- **Record:** wall time, peak whole-card VRAM, host commit, and whether the last frame matches the end image (the owner rates).
+- **Stop rules:** stop only at an out-of-memory error, a crash or an `nvlddmkm` event; VRAM and host commit are recorded, never stop rules (owner, 2026-11-28). **No retry:** a
+  failed job is never rerun with changed settings in the same run. Also stop at the 2400 s history timeout, and stop if the
+  first two clips both miss the end image visibly (record it and propose the two-stage version of section 3.3).
+- **Decides:** whether the single-stage graph fits 12 GB at these sizes (then the readiness floor becomes a measured, new
+  version), and whether the clip arrives at the end image.
+
+### 9.4 Not done
+
+No two-stage version, no middle keyframe, no audio twin (`ltx25_distilled_flf_audio_v1`), no driving-video work (LTX-CONTROL-2).

@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.pipeline.policy_warnings import with_provenance_metadata
-from src.video.workflow_catalog_ltx25 import LTX25_IDS
+from src.video.workflow_catalog_ltx25_flf import LTX25_ATTESTED_IDS
 
 #: The NJR provenance key, the manifest key, the form field a surface fills and the phone protocol's arm field.
 ATTESTATION_KEY = "licence_attestation"
@@ -41,7 +41,7 @@ class LicenceAttestation:
 
 
 _DECLARED: Mapping[str, LicenceAttestation] = dict.fromkeys(
-    LTX25_IDS, LicenceAttestation(LTX25_ATTESTATION_VERSION, LTX25_ATTESTATION_TEXT)
+    LTX25_ATTESTED_IDS, LicenceAttestation(LTX25_ATTESTATION_VERSION, LTX25_ATTESTATION_TEXT)
 )
 
 

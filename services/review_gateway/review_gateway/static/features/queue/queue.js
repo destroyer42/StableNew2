@@ -1,0 +1,246 @@
+// PHONE-CONTROL P8 (design 4.3, S4): the Queue tab. What the PC runs and holds, from its "queue" catalog section, with
+// the buttons that ask it to change that (ops.js), then what the other features put in the tab (the waiting list).
+// While the tab is open it looks every few seconds. Everything from the server is put on screen as text.
+
+import { api } from "../../core/api.js";
+import { refreshSection, section } from "../../core/catalog.js";
+import { el, show } from "../../core/dom.js";
+import { bus } from "../../core/bus.js";
+import { canQueue, loadScopes } from "../../core/session.js";
+import { slots } from "../../core/slots.js";
+import { STATUS_STALE_MS } from "../../core/status.js";
+import { ago, since } from "../../core/text.js";
+import { run } from "./ops.js";
+
+const LOOK_MS = 5000;
+const PAGE = 20; // waiting jobs a page; the section holds the first 50
+const HELD = {
+  backend: "Waiting for Forge on the PC.",
+  gpu: "The PC has stopped GPU work after a fault. Look at it there.",
+  update: "Waiting for the PC to update.",
+  closing: "StableNew is closing on the PC.",
+};
+
+let open = null; // the view the tab is drawn for
+let timer = 0;
+let pages = 1;
+let known = false; // the gateway has said what this phone may do
+let busy = false; // one operation is asked at a time
+let pc = { now: null, age: undefined, offline: false }; // the gateway's last word on the PC; undefined: not yet asked
+let drawn = ""; // what is on screen, so an unchanged queue is not redrawn under a finger
+
+export function leave() {
+  clearInterval(timer);
+  open = null;
+  busy = false;
+}
+
+export function changed(name) {
+  if (name !== "queue") return;
+  bus.emit("queue:changed");
+  draw();
+}
+
+async function readPresence() {
+  try {
+    const status = await api("/api/status");
+    const seen = status.pc_seen_at;
+    pc = {
+      now: Date.parse(status.now),
+      read: Date.now(),
+      age: seen ? Date.parse(status.now) - Date.parse(seen) : null,
+      offline: false,
+    };
+  } catch (error) {
+    if (error.status === 401) bus.emit("session:lost");
+    pc = { ...pc, offline: !error.status };
+  }
+}
+
+const away = () => pc.offline || pc.age === undefined || pc.age === null || pc.age > STATUS_STALE_MS;
+
+function presence() {
+  if (pc.offline) return "The gateway is not reachable from this phone.";
+  if (pc.age === undefined) return "Looking for the PC…";
+  if (pc.age === null) return "The PC has not been seen.";
+  if (pc.age > STATUS_STALE_MS) return `PC last seen ${since(pc.age)} ago. This is the queue as it was then.`;
+  return "The PC is there.";
+}
+
+// The time by the gateway's clock, which the section's times are close to; the phone's own may be anything.
+const nowAtPc = () => (pc.now ? pc.now + (Date.now() - pc.read) : Date.now());
+
+function elapsed(startedAt) {
+  const seconds = Math.max(0, Math.floor((nowAtPc() - Date.parse(startedAt)) / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const two = (value) => String(value).padStart(2, "0");
+  return hours ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
+}
+
+async function look() {
+  await Promise.all([refreshSection("queue", LOOK_MS - 1000), readPresence()]);
+  if (!open || !open.alive()) return;
+  draw();
+  tick();
+}
+
+// The running job's time moves on without the rest being redrawn.
+function tick() {
+  const clock = document.getElementById("queue-elapsed");
+  if (clock) clock.textContent = elapsed(clock.dataset.since);
+}
+
+function ask(op, job) {
+  const view = open;
+  const mark = (value) => {
+    if (open !== view) return;
+    busy = value;
+    draw();
+    if (!value) refreshSection("queue", 0);
+  };
+  mark(true);
+  run({
+    op,
+    job,
+    alive: () => open === view && view.alive(),
+    asking: () => mark(true),
+    settled: () => mark(false),
+  });
+}
+
+const button = (text, op, job, options = {}) =>
+  el("button", {
+    type: "button",
+    text,
+    ...(busy || away() ? { disabled: "" } : {}),
+    onclick: () => ask(op, job),
+    ...options,
+  });
+
+const note = (parts) => el("p", { class: "muted", text: parts.filter(Boolean).join(" · ") });
+
+function row(job, extra, buttons) {
+  return el("section", { class: "run queue-row" }, [
+    el("h2", { text: job.label }),
+    note([...extra, job.detail, job.phone ? "from the phone" : ""]),
+    buttons.length ? el("div", { class: "tools" }, buttons) : null,
+  ]);
+}
+
+function runningRow(job) {
+  if (!job) return el("p", { class: "muted", text: "Nothing is running." });
+  const clock = job.started_at
+    ? el("span", { id: "queue-elapsed", "data-since": job.started_at, text: elapsed(job.started_at) })
+    : null;
+  const rest = [job.stage, job.detail, job.phone ? "from the phone" : ""].filter(Boolean).join(" · ");
+  return el("section", { class: "run queue-row queue-running" }, [
+    el("h2", { text: `${job.stopping ? "Stopping..." : "▶ Running"} ${job.label}` }),
+    el("p", { class: "muted" }, [clock, el("span", { text: `${clock && rest ? " · " : ""}${rest}` })]),
+    job.stopping ? null : el("div", { class: "tools" }, [button("Cancel", "cancel", job.job)]),
+  ]);
+}
+
+// "Run next" is offered where it would move something: not for the first of its priority, which the list shows.
+function waitingRows(jobs) {
+  const seen = new Set();
+  return jobs.map((job) => {
+    const first = !seen.has(job.priority);
+    seen.add(job.priority);
+    return row(job, [job.priority === "high" ? "high priority" : ""], [
+      first ? null : button("Run next", "run_next", job.job),
+      button("Cancel", "cancel", job.job),
+    ].filter(Boolean));
+  });
+}
+
+function waiting(queue) {
+  const total = queue.queued_total;
+  if (!total) return [el("p", { class: "muted", text: "Nothing is waiting." })];
+  const shown = queue.queued.slice(0, pages * PAGE);
+  const more = queue.queued.length - shown.length;
+  const beyond = total - queue.queued.length;
+  return [
+    el("h2", { class: "queue-heading", text: `Waiting (${total.toLocaleString("en")})` }),
+    ...waitingRows(shown),
+    more
+      ? el("button", {
+          type: "button",
+          class: "wide",
+          text: `Show ${Math.min(more, PAGE)} more`,
+          onclick: () => {
+            pages += 1;
+            draw();
+          },
+        })
+      : null,
+    !more && beyond > 0
+      ? el("p", { class: "muted", text: `${beyond.toLocaleString("en")} more are waiting. They show here as the queue moves.` })
+      : null,
+  ];
+}
+
+function finished(jobs) {
+  if (!jobs.length) return [];
+  const when = new Date(nowAtPc()).toISOString();
+  return [
+    el("h2", { class: "queue-heading", text: "Finished" }),
+    ...jobs.map((job) => {
+      const failed = job.status === "failed";
+      return row(
+        { ...job, label: `${failed ? "!" : "✓"} ${job.label}` },
+        [failed ? "failed" : "", ago(job.at, when)],
+        failed ? [button("Retry", "retry", job.job)] : [],
+      );
+    }),
+  ];
+}
+
+function queueNodes(kept) {
+  const queue = kept.body;
+  const pause = queue.paused
+    ? button("Resume queue", "resume", null, { class: "wide primary" })
+    : button("Pause queue", "pause", null, { class: "wide" });
+  return [
+    queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
+    HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
+    runningRow(queue.running),
+    pause,
+    ...waiting(queue),
+    ...finished(queue.finished),
+  ];
+}
+
+function draw() {
+  if (!open || !open.alive()) return;
+  const kept = section("queue");
+  const allowed = canQueue();
+  const line = busy ? "Asking the PC…" : presence();
+  const minute = Math.floor(nowAtPc() / 60000); // "2 min ago" moves on
+  const signature = JSON.stringify([kept?.revision, known, allowed, line, away(), busy, pages, minute]);
+  if (signature === drawn) return;
+  drawn = signature;
+  let body;
+  if (!known) body = [el("p", { class: "muted", text: "The gateway is not reachable from this phone." })];
+  else if (!allowed) body = [el("p", { class: "muted", text: "This phone is not allowed to queue, so it is not shown the PC's queue." })];
+  else if (!kept) body = [el("p", { class: "muted", text: "The PC has not sent its queue yet. It does once StableNew there is up to date and on." })];
+  else body = [el("p", { class: "muted", id: "queue-pc", text: line }), ...queueNodes(kept)];
+  show("Queue", false, ...body, ...slots.render("queue.rows"));
+}
+
+export async function render(params, view) {
+  const scopes = await loadScopes(); // what this phone may see depends on it; none: nobody answered
+  if (!view.alive()) return;
+  known = scopes.length > 0;
+  open = view;
+  pages = 1;
+  busy = false;
+  drawn = "";
+  draw(); // what is kept, at once
+  if (!canQueue()) return;
+  timer = setInterval(() => {
+    tick();
+    if (!document.hidden) look();
+  }, LOOK_MS);
+  look(); // not waited for: the screen does not hang on a slow PC
+}
