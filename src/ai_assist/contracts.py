@@ -81,6 +81,18 @@ MAX_PHRASE_VALUES = 5
 MAX_MOTION_PHRASE_CHARS = 160
 MAX_IMAGE_BYTES = 256 * 1024
 
+#: Rework advice (PHONE-CONTROL P7): what to try next after a rework that did not give the wanted effect. The request
+#: lists the settings the operator's form offers (the closed vocabulary) with what was used; the answer names 1 to 3 of
+#: them, each with a value as text and one plain line of why. The PC checks each value against its own descriptor again.
+MAX_ADVICE = 3
+MAX_ADVICE_SETTINGS = 40
+MAX_ADVICE_KEY_CHARS = 40
+MAX_ADVICE_LINE_CHARS = 300
+MAX_ADVICE_VALUE_CHARS = 400
+MAX_ADVICE_WHY_CHARS = 300
+MAX_ADVICE_GOAL_CHARS = 300
+_ADVICE_KEY = re.compile(r"^[a-z0-9_]{1,40}$")
+
 VARIETY_FOCUS_DIRECT = "direct"
 VARIETY_FOCUS_EXPLORE = "explore"
 VARIETY_FOCUS_MODES: frozenset[str] = frozenset({VARIETY_FOCUS_DIRECT, VARIETY_FOCUS_EXPLORE})
@@ -105,6 +117,9 @@ class SuggestionKind(str, Enum):
     PHRASE_SLOT = "phrase_slot"
     #: A motion phrase for a video made from one source picture (ASSIST-FIX). Needs a vision model on the remote worker.
     MOTION_PHRASE = "motion_phrase"
+    #: What to change next after a rework that missed (PHONE-CONTROL P7): 1 to 3 settings from the request's closed list,
+    #: each a value as text and a why. Advice for a person: the phone fills a form with it and the owner still queues.
+    REWORK_ADVICE = "rework_advice"
 
 
 class OutcomeCode(str, Enum):
@@ -203,6 +218,9 @@ class AssistRequest:
     phrase_text: str = ""
     #: ``MOTION_PHRASE`` only: the reduced source picture (``positive_text`` is the video prompt). Never logged.
     image_jpeg: bytes = field(default=b"", repr=False)
+    #: ``REWORK_ADVICE`` only: the settings the model may name, as ``(key, description)``. The description is code-made
+    #: (label, kind, bounds or choices, what the picture used and what was tried); ``goal_text`` is the operator's words.
+    setting_lines: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.request_id, str) or not _REQUEST_ID.match(self.request_id):
@@ -244,6 +262,8 @@ class AssistRequest:
             self._check_phrase()
         elif self.kind is SuggestionKind.MOTION_PHRASE:
             self._check_motion()
+        elif self.kind is SuggestionKind.REWORK_ADVICE:
+            self._check_advice()
         elif self.goal_text or self.allowed_stages:
             raise ValueError("goal_text and allowed_stages belong to plan requests only")
         self._check_current_target()
@@ -267,6 +287,8 @@ class AssistRequest:
             raise ValueError("existing_slot_names belong to slot proposals and phrase slots only")
         if self.phrase_text and self.kind is not SuggestionKind.PHRASE_SLOT:
             raise ValueError("phrase_text belongs to phrase-slot requests only")
+        if self.setting_lines and self.kind is not SuggestionKind.REWORK_ADVICE:
+            raise ValueError("setting_lines belong to rework-advice requests only")
         if self.kind is SuggestionKind.PROMPT_REWRITE and not self.positive_text.strip():
             raise ValueError("a rewrite request needs a positive prompt")
         if self.kind is SuggestionKind.TARGET_FIT_ADVICE and not self.allowed_targets:
@@ -457,6 +479,37 @@ class AssistRequest:
         ):
             raise ValueError("a motion-phrase request needs one reduced JPEG picture")
 
+    def _check_advice(self) -> None:
+        if (
+            self.target_policy_id
+            or self.allowed_targets
+            or self.allowed_workflows
+            or self.allowed_stages
+        ):
+            raise ValueError(
+                "a rework-advice request carries only the prompts, the operator's words and the settings"
+            )
+        if len(self.goal_text) > MAX_ADVICE_GOAL_CHARS:
+            raise ValueError(f"the operator's words are at most {MAX_ADVICE_GOAL_CHARS} characters")
+        lines = self.setting_lines
+        if not isinstance(lines, tuple) or not 1 <= len(lines) <= MAX_ADVICE_SETTINGS:
+            raise ValueError(f"a rework-advice request needs 1 to {MAX_ADVICE_SETTINGS} settings")
+        keys: set[str] = set()
+        for entry in lines:
+            if not isinstance(entry, tuple) or len(entry) != 2:
+                raise ValueError("a setting is a (key, description) pair")
+            key, line = entry
+            if not isinstance(key, str) or not _ADVICE_KEY.match(key) or key in keys:
+                raise ValueError("setting keys must be unique short lowercase names")
+            keys.add(key)
+            if (
+                not isinstance(line, str)
+                or not line.strip()
+                or len(line) > MAX_ADVICE_LINE_CHARS
+                or not line.isprintable()
+            ):
+                raise ValueError("a setting description must be one short printable line")
+
     def matrix_chars(self) -> int:
         return sum(
             len(name) + sum(len(value) for value in values) for name, values in self.matrix_slots
@@ -471,6 +524,7 @@ class AssistRequest:
             + sum(len(name) for name in self.existing_slot_names)
             + sum(len(point) for point in self.insertion_points)
             + len(self.phrase_text)
+            + sum(len(key) + len(line) for key, line in self.setting_lines)
         )
 
     def digest(self) -> str:
@@ -515,6 +569,11 @@ class AssistRequest:
             payload += "" + "".join(self.existing_slot_names)
         if self.kind is SuggestionKind.MOTION_PHRASE:
             payload += "\x1fimage:" + hashlib.sha256(self.image_jpeg).hexdigest()
+        if self.kind is SuggestionKind.REWORK_ADVICE:
+            # Appended only for this kind, so every other kind keeps its digest.
+            payload += "\x1fadvice:" + "\x1e".join(
+                f"{key}\x1d{line}" for key, line in self.setting_lines
+            )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
 
@@ -572,6 +631,16 @@ class PhraseSlot:
 
 
 @dataclass(frozen=True, slots=True)
+class SettingAdvice:
+    """One setting to try next (``REWORK_ADVICE``). ``key`` comes from the request's closed list; ``value`` is text the PC
+    converts and checks against that setting's own descriptor; ``why`` is display text. No field can queue anything."""
+
+    key: str
+    value: str
+    why: str
+
+
+@dataclass(frozen=True, slots=True)
 class AssistSuggestion:
     """A validated suggestion. Text fields are proposals for an editing buffer, not payloads."""
 
@@ -593,6 +662,8 @@ class AssistSuggestion:
     phrase_slots: tuple[PhraseSlot, ...] = ()
     #: ``MOTION_PHRASE`` only.
     motion_phrase: str | None = None
+    #: ``REWORK_ADVICE`` only.
+    setting_advice: tuple[SettingAdvice, ...] = ()
 
     def to_diagnostics(self) -> dict[str, Any]:
         """Content-free view (kind, counts, codes) safe for logs and the event record."""
@@ -610,6 +681,7 @@ class AssistSuggestion:
             "value_count": sum(len(entry.values) for entry in self.slot_values),
             "proposal_count": len(self.slot_proposals),
             "phrase_slot_count": len(self.phrase_slots),
+            "advice_count": len(self.setting_advice),
         }
 
 
@@ -668,6 +740,13 @@ __all__ = [
     "VARIETY_FOCUS_DIRECT",
     "VARIETY_FOCUS_EXPLORE",
     "VARIETY_FOCUS_MODES",
+    "MAX_ADVICE",
+    "MAX_ADVICE_GOAL_CHARS",
+    "MAX_ADVICE_KEY_CHARS",
+    "MAX_ADVICE_LINE_CHARS",
+    "MAX_ADVICE_SETTINGS",
+    "MAX_ADVICE_VALUE_CHARS",
+    "MAX_ADVICE_WHY_CHARS",
     "MAX_GOAL_CHARS",
     "MAX_LABEL_CHARS",
     "MAX_IMAGE_BYTES",
@@ -711,6 +790,7 @@ __all__ = [
     "OutcomeCode",
     "PlanStep",
     "RuntimeDetail",
+    "SettingAdvice",
     "SlotValues",
     "SuggestionKind",
 ]

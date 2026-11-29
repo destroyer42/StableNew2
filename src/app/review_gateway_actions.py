@@ -488,8 +488,12 @@ class GatewayActions:
         summary: ActionSummary = self._guarded(lambda: self._summary(ask, compiled, now))
         return compiled, summary
 
-    def _refusal(self, refusal: ActionRefused) -> ActionOutcome:
-        current = {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
+    def _refusal(self, refusal: ActionRefused, name: str = "") -> ActionOutcome:
+        current: dict[str, Any] = (
+            {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
+        )
+        if refusal.result and name:
+            current["result"] = {name: dict(refusal.result)}  # P7: why the AI could not answer
         return _refused(ACTION_UNAVAILABLE, detail=refusal.detail, **current)
 
     def _prepare(
@@ -512,7 +516,7 @@ class GatewayActions:
         try:
             compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
-            return self._refusal(refusal)
+            return self._refusal(refusal, ask.name)
         self._remember(record, ask, summary, now)
         receipt: dict[str, Any] = {"action_summary": summary.payload()}
         if compiled.choices is not None:

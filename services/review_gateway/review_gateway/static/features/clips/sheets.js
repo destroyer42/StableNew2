@@ -1,8 +1,10 @@
 // The three clip sheets (PHONE-CONTROL W5): Make a clip, Continue a clip and Again with changes. The engines, their
 // lengths, presets and confirmations are the PC's "engines" section; the PC checks every value again.
 
+import { bus } from "../../core/bus.js";
 import { section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
 import { chipRow, cleanLine, field, seedControl, selectBox, tickBox, variantPicker, wordsInput } from "./form.js";
 
@@ -16,9 +18,17 @@ const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(
 const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
 const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : ""} · runs after queued work`;
 
-// The sheet around a form: shown again after "Back" or a refusal, with what the owner had chosen.
-function frame(item, action, title, fields, read, attest) {
+// The sheet around a form: shown again after "Back" or a refusal, with what the owner had chosen. ``fill`` sets a
+// field from a suggestion ("form:apply", PHONE-CONTROL P7), by the PC's setting key.
+function frame(item, action, title, fields, read, attest, fill = {}) {
   const error = el("p", { class: "error", role: "alert" });
+  const applied = ({ target, values = {} }) => {
+    if (!fields[0].isConnected) return bus.off("form:apply", applied);
+    if (target !== action) return;
+    for (const [key, value] of Object.entries(values)) fill[key]?.(value);
+  };
+  bus.on("form:apply", applied);
+  const settings = () => read().params?.settings || {};
   const send = () => {
     error.textContent = "";
     const found = read();
@@ -31,9 +41,11 @@ function frame(item, action, title, fields, read, attest) {
   const show = (refusal) => {
     attest.reset(refusal && refusal.tick);
     error.textContent = refusal ? refusal.text : "";
+    const tools = slots.render("form.tools", { item, action, target: action, descriptors: { target: action }, read: settings });
     sheet(
       el("h2", { text: title }),
       ...fields,
+      tools.length ? el("div", { class: "form-tools" }, tools) : null,
       error,
       el("div", { class: "sheet-actions" }, [
         el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
@@ -195,7 +207,19 @@ function makeSheet(item) {
     attest.node,
     total,
   ];
-  frame(item, "make_video", "Make a clip", fields, read, attest);
+  const choose = (select, value) => {
+    if ([...select.options].some((option) => option.value === value)) select.value = value;
+  };
+  frame(item, "make_video", "Make a clip", fields, read, attest, {
+    workflow_id: (value) => {
+      choose(picker, value);
+      refresh();
+    },
+    preset: (value) => choose(preset, value),
+    motion: (value) => (motion.value = value),
+    prompt: (value) => (prompt.value = value),
+    smooth: (value) => (smooth.input.checked = value === true),
+  });
 }
 
 function againSheet(item) {
@@ -248,7 +272,13 @@ function againSheet(item) {
     attest.node,
     total,
   ];
-  frame(item, "rerun_clip", "Again with changes", fields, read, attest);
+  frame(item, "rerun_clip", "Again with changes", fields, read, attest, {
+    preset: (value) => {
+      if ([...preset.options].some((option) => option.value === value)) preset.value = value;
+    },
+    motion: (value) => (motion.value = value),
+    prompt: (value) => (prompt.value = value),
+  });
 }
 
 function continueSheet(item) {
