@@ -420,11 +420,11 @@ class Store:
     # --- the phone's view ---------------------------------------------------------------------------------------
 
     def label_sources(
-        self, items: list[tuple[str, str]], stage_groups: dict[str, dict[str, Any]] | None = None
+        self, items: list[tuple[str, str]], groups: dict[str, dict[str, Any]] | None = None
     ) -> int:
         """Name the review sections of items published without one (PHONE-FAST). Returns how many it named.
 
-        REVIEW-LANES: ``stage_groups`` (by library id) names the stage group of items published without one; an item
+        REVIEW-LANES: ``groups`` (by library id) names the stage group of items published without one; an item
         that already has one keeps it."""
 
         with self.write() as db:
@@ -437,7 +437,7 @@ class Store:
                 " WHERE library_id = ? AND stage_group IS NULL",
                 [
                     (json.dumps(group), group["group"], library_id)
-                    for library_id, group in (stage_groups or {}).items()
+                    for library_id, group in (groups or {}).items()
                 ],
             )
             # A rework result belongs to its original's section, whatever folder the PC wrote it to.
@@ -1482,7 +1482,6 @@ def _migrate(db: sqlite3.Connection) -> None:
     for column in ("stage_group", "stage_group_id"):
         if column not in item_columns:
             db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
-    db.execute("CREATE INDEX IF NOT EXISTS item_stage_group ON item (stage_group_id)")
     # PHONE-FAST: the original a rework result was made from, the item's review section and its desk input.
     for column in (
         "parent_library_id",

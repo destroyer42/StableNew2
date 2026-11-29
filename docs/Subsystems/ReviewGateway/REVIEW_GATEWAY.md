@@ -183,7 +183,8 @@ Rules:
     the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12);
     `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
     sections route (section 13);
-    `clip_refusals`, the three Continue clip `detail` codes (section 7).
+    `clip_refusals`, the three Continue clip `detail` codes (section 7); `item_stage_group`, the manifest's
+    `stage_group` and `stage_group` on the item-sources route (REVIEW-LANES stage groups, below).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -1058,9 +1059,38 @@ rest are in `lanes/{id}/{page}` for pages 2 up to `pages` (a higher page the gat
 `{library_id, sha256, media, state, since, action?, reasons?, album?}`. A phone needs the `queue` grant to read any
 section, so a review-only phone sees no lists.
 
-**Also in the contract, unused until their packages:** manifest `stage_group` (LANES-H), the Immich receipt's
-`lane_album` (LANES-B; `album` stays the run album) and `control: "lane_op"` with target `{lane, items: 1..50}` and ops
-`rate_sitting` and `fix_all_summary` (LANES-F; answered `control_unavailable`).
+**Also in the contract, unused until their packages:** the Immich receipt's `lane_album` (LANES-B; `album` stays the
+run album) and `control: "lane_op"` with target `{lane, items: 1..50}` and ops `rate_sitting` and `fix_all_summary`
+(LANES-F; answered `control_unavailable`).
+
+**Stage groups (LANES-H).** A job that runs txt2img → ADetailer (→ upscale) writes one image per stage for each picture;
+those images are one group, the last stage the final (`src/review/stage_groups.py`). No phone screen shows them yet
+(LANES-I).
+
+- **PC.** The manifest carries `stage_group` `{group, order, of, role, stage_path}` to a gateway listing
+  `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the name of the chain's first image,
+  so each picture of a `batch_size` job is its own group and no id leaves the PC. The place comes from the image's
+  embedded metadata and the job's NJR snapshot, never the file name. A single-stage job, an unmatched chain and a job
+  that failed or was stopped make no group. An earlier version waits while its job runs. Items published before are
+  labelled once through `item-sources` (entries may carry `stage_group`); nothing is published again.
+- **"Final only".** Phone review → "Earlier stage versions" on the desktop (default "Pair them with the final"). With
+  Final only, earlier versions are not published (ledger state `earlier_version`) and the undecided ones already sent
+  are withdrawn once through the withdrawals route (not a decision; decided ones stay). Turning it back publishes the
+  held-back ones; withdrawn ones stay purged on the gateway.
+- **Gateway.** Only `?groups=1` on `GET /api/runs` and `GET /api/runs/{run_id}` groups. An entry is then the latest-stage
+  member's item plus `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each
+  with its own `state`, `decision` and `stage_group`); a group with one member present is a plain item. An ungrouped
+  result shown beside its original (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The
+  stream lists an entry while any stage member is undecided or refused; the run list counts a group once (kept when any
+  member is kept, deleted when all are) and shows its final as the cover. Without `groups=1` nothing changes.
+- **Decisions.** One ordinary record per member with `pair` `{group, role}`; `superseded` (set aside) is a Delete only.
+  The PC applies it as any Delete (archive move) and its row's `review_pair` gains `stage`, `order`, `of`,
+  `stage_path` and, when another member's current decision is already a Keep, `chosen` (that file's SHA-256). Send
+  the Keep before the set-aside Deletes so `chosen` is filled.
+- **Learning** (design section 7): a group decided together is one unit, kept when any member is kept and deleted only
+  by Neither; a set-aside version is never a dislike (LEARN-JOIN, the recommendation engine's soft scores and the
+  Operator site's native review skip it). `src/learning/stage_picks.py` counts "which version you kept" per stage path
+  and ADetailer profile (read-only; not shown in a window yet).
 
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
 A gateway without `review_lanes` gets neither section. The phone page is unchanged.
