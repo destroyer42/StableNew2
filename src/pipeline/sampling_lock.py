@@ -27,7 +27,7 @@ LOCK_CONTRACT = "sampling_lock/1"
 _SETTINGS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 #: The spellings of each setting in an ADetailer section: face pass, then hand pass.
 _ADETAILER_FACE: dict[str, tuple[str, ...]] = {
-    "sampler_name": ("adetailer_sampler", "ad_sampler"),
+    "sampler_name": ("adetailer_sampler", "ad_sampler", "adetailer_sampler_name"),
     "scheduler": ("adetailer_scheduler", "ad_scheduler"),
     "steps": ("adetailer_steps", "ad_steps"),
     "cfg_scale": ("adetailer_cfg", "adetailer_cfg_scale", "ad_cfg_scale"),
@@ -87,9 +87,11 @@ def _stage_model(stage: dict[str, Any], base: str) -> str:
     name = stage.get("stage_type")
     if name == "adetailer":
         try:
-            return resolve_adetailer_checkpoint(stage, base) or ""
+            chosen = resolve_adetailer_checkpoint(stage, base)
         except ValueError:
             return ""  # a conflicting legacy selection: the runner refuses it, so nothing here chooses for it
+        # An ADetailer-only record may name its checkpoint on the stage alone ("inherit" with no base to read).
+        return chosen or _text(stage.get("model"))
     return base or _text(stage.get("model"))
 
 
