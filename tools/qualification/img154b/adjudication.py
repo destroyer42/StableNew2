@@ -23,7 +23,7 @@ from tools.qualification.img154.evidence import (
     NO_NEW_EVENTS_COMPLETE_COVERAGE,
     OUTPUT_VALIDATION_FAIL,
     PREFLIGHT_REFUSED,
-    RESOURCE_ABORT_REQUESTED,
+    STALL_STOP_REQUESTED,
     SYSTEM_OR_GPU_FAULT,
     TECHNICAL_PASS_CONSTRAINED,
     ResultFacts,
@@ -430,6 +430,7 @@ def classify_case(facts: CaseFacts) -> CaseResult:
     """
 
     fault_event = any(code.startswith(_FAULT_CODE_PREFIXES) for code in facts.monitor_codes)
+    # The monitor requests a stop only for a stage hung past a configured deadline; resource readings latch WARN at most.
     stop = facts.monitor_latched == "REQUEST_OWNER_STOP"
     uncertain = facts.monitor_latched in ("CANNOT_VERIFY_SAFE_STATE", "HARNESS_FAULT")
     base = ResultFacts(
@@ -492,7 +493,7 @@ _ORDER = (
     PREFLIGHT_REFUSED,
     SYSTEM_OR_GPU_FAULT,
     AMBIGUOUS_DISPATCH,
-    RESOURCE_ABORT_REQUESTED,
+    STALL_STOP_REQUESTED,
     LOADER_FAILED,
     INSTRUMENTATION_GAP,
     OUTPUT_VALIDATION_FAIL,

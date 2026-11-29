@@ -159,9 +159,9 @@ def _run_probe(stack: _Stack, args: argparse.Namespace, evidence: dict[str, Any]
             evidence["wall_seconds"] = round(time.monotonic() - started, 1)
             evidence["peaks"] = sampler.peaks.as_dict()
             evidence["error"] = str(exc)[:1500]
-            evidence["status"] = (
-                "safety_stop" if sampler.peaks.stop_reason else "comfy_run_error"
-            )
+            # Resource readings never stop a run (owner rule 2026-11-28); only a real Comfy
+            # failure (OOM / allocation failure, error, rejection) or the timeout lands here.
+            evidence["status"] = "comfy_run_error"
             return 1
     evidence["wall_seconds"] = round(time.monotonic() - started, 1)
     evidence["peaks"] = sampler.peaks.as_dict()

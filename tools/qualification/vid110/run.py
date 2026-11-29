@@ -13,7 +13,7 @@ from tools.qualification.vid110 import evidence as ev
 from tools.qualification.vid110.comfy_client import ComfyClient, ComfyRunError
 from tools.qualification.vid110.inventory import build_inventory, missing_prerequisites
 from tools.qualification.vid110.metrics import clip_metrics, contact_sheet
-from tools.qualification.vid110.monitor import LOW_RAM_GB, ResourceSampler
+from tools.qualification.vid110.monitor import ResourceSampler
 from tools.qualification.vid110.workflows import (
     LANE_A_FILES,
     GenerationSpec,
@@ -24,7 +24,9 @@ from tools.qualification.vid110.workflows import (
 REPORTS = Path("reports/vid110")
 COMFY_URL = "http://127.0.0.1:8000"
 MODELS_DIR = Path("E:/Users/rober/ComfyUI/models")
-SUSTAINED_LOW_RAM_SAMPLES = 60  # ~30 s at 0.5 s: abort our own prompt before the machine thrashes
+# Historical runs interrupted their own prompt after 60 samples (~30 s) under the sampler's low-RAM
+# mark.  Owner rule 2026-11-28: that is now recorded (``peaks["ram_near_max_*"]``), never a stop;
+# a run fails only on a Comfy error (OOM / allocation failure, rejection) or the wall-clock timeout.
 
 
 def _model_manifest() -> dict[str, dict[str, str]]:
@@ -73,15 +75,7 @@ def run_generation(
     with ResourceSampler(log_path=out_dir / f"{candidate}_{lane}_telemetry.csv") as sampler:
         try:
             prompt_id = client.queue(graph)
-            entry = client.wait(
-                prompt_id,
-                timeout=timeout,
-                abort_reason=lambda: (
-                    f"system RAM stayed below {LOW_RAM_GB} GB for {sampler.peaks.low_ram_samples} samples"
-                    if sampler.peaks.low_ram_samples >= SUSTAINED_LOW_RAM_SAMPLES
-                    else ""
-                ),
-            )
+            entry = client.wait(prompt_id, timeout=timeout)
             record.completed = True
         except ComfyRunError as exc:
             record.failure = str(exc)[:1500]

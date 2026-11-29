@@ -29,9 +29,11 @@ from tools.qualification.fun354.plan import (
 from tools.qualification.vid110 import monitor as vid110_monitor
 from tools.qualification.vid160c import telemetry as vid160c_telemetry
 
-#: Digests recorded from the 1.0.0 plan builder before this package; they must never move.
-EMPTY_1_0_0_DIGEST = "23c2ae3f46536b7de504ee716c1b250934aac3fed8563659f9d934ac46c00cf5"
-PINNED_1_0_0_DIGEST = "23ffdaa01862d9c2773ce16b847b2b73ed91b4e0a9d15c2936e4beba6a299ebb"
+#: Digests of the 1.0.0 plan builder; they move only with a deliberate plan change.  They moved once, on 2026-11-28, when the
+#: owner rule turned the commit / low-RAM stop conditions into recorded observations (previously 23c2ae3f... and
+#: 23ffdaa0...; a stored plan.json with an old digest no longer rebuilds and needs a new proposal).
+EMPTY_1_0_0_DIGEST = "a2887e959896bd4ed4e46d40c50165296ee14dcd417619740a619355380fcd4b"
+PINNED_1_0_0_DIGEST = "7b23274b12e7a9e37bf18614c5ff02ff9c0e85379911585d46f0925d4c900ff1"
 HOST = q0.HostFacts(32768, 20000, 49152, 50 * 1024**3)
 
 
@@ -75,6 +77,7 @@ def test_a_trial_plan_pins_the_exact_candidate_graph_model_and_resource_policy()
 
 def test_stop_conditions_are_not_weakened_for_the_trial():
     assert _pinned(TRIAL_VERSION).stops == _pinned().stops
+    assert _pinned(TRIAL_VERSION).observations == _pinned().observations
 
 
 def test_only_known_versions_with_their_declared_policy_can_be_planned():

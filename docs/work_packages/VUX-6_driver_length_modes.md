@@ -87,8 +87,9 @@ none.
 81-frame clip; peak VRAM 11.6-11.9 GB. Four clips: about 30 minutes plus viewing. Each run needs the exact-plan
 authorization (`docs/runbooks/qual_system_840.md` section 2).
 
-**Stop rules.** Stop the campaign on VRAM above 12.0 GB, any out-of-memory, any device-loss signal (quarantine
-applies), a failed or hung job, or a driver or source that turns out not to be SFW. No automatic retry.
+**Stop rules.** Stop the campaign on any out-of-memory, any device-loss signal (quarantine applies), a failed or hung
+job, or a driver or source that turns out not to be SFW. No automatic retry. Peak VRAM and the host-RAM low are
+recorded, not stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 
 **Pass and what follows.** Each clip completes and the owner rates it on the phone. A mode the owner rejects is not
 offered by VUX-7 (or is offered with the observed weakness stated). Passing does not qualify or approve the workflow.

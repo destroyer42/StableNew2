@@ -6,6 +6,9 @@ loads, selects, posts or stops anything, and its vocabulary never says a workloa
     NOT_ASSESSED | REFUSED_<reason> | INCONCLUSIVE | PREPARED_FOR_OWNER_REVIEW
 
 Numeric limits are PROVISIONAL candidates with their source and sensitivity written down; none is a proven safe operating limit.
+Owner rule (2026-11-28): host-resource readings (commit headroom, available RAM, pagefile-volume free space) are RECORDED with
+severity ``recorded`` and never refuse the launch; the run starts and its peaks are measured. A GPU already holding more than the
+quiescent baseline (another program on the card) and too little space for the evidence itself still refuse.
 Unknown, stale, errored, wrongly-united or missing readings are never treated as zero or as a pass, and an old assessment never
 authorizes anything (``PreflightResult.is_current``).
 """
@@ -463,6 +466,12 @@ def _resource_findings(
     def refuse(code: str, detail: str) -> None:
         findings.append(Finding(code, "refuse", detail))
 
+    def record(code: str, detail: str) -> None:
+        # A resource observation: reported in the codes and measurements, never a refusal (owner rule 2026-11-28).
+        findings.append(
+            Finding(code, "recorded", f"{detail} (recorded; the launch is not refused)")
+        )
+
     headroom, why = _numeric(inputs, "commit_headroom_bytes", "bytes", now, policy)
     limit, limit_why = _numeric(inputs, "commit_limit_bytes", "bytes", now, policy)
     if headroom is None:
@@ -470,7 +479,7 @@ def _resource_findings(
     else:
         measurements["commit_headroom_gib"] = round(headroom / GIB, 2)
         if not policy.commit_headroom.passes(headroom):
-            refuse(
+            record(
                 "COMMIT_HEADROOM_BELOW_THRESHOLD",
                 "actual commit headroom is below the provisional launch threshold",
             )
@@ -479,9 +488,9 @@ def _resource_findings(
     else:
         measurements["commit_limit_gib"] = round(limit / GIB, 2)
         if limit < policy.commit_headroom.limit:
-            refuse(
+            record(
                 "COMMIT_THRESHOLD_UNREACHABLE",
-                "the system commit limit is below the headroom threshold; the policy is not lowered and no setting is changed",
+                "the system commit limit is below the headroom marker; no setting is changed",
             )
         if headroom is not None and headroom > limit:
             findings.append(
@@ -498,7 +507,7 @@ def _resource_findings(
     else:
         measurements["ram_available_gib"] = round(ram / GIB, 2)
         if not policy.available_ram.passes(ram):
-            refuse(
+            record(
                 "RAM_AVAILABLE_BELOW_THRESHOLD",
                 "available physical RAM is below the provisional launch threshold",
             )
@@ -509,7 +518,7 @@ def _resource_findings(
     else:
         measurements["pagefile_volume_free_gib"] = round(page_free / GIB, 2)
         if not policy.pagefile_volume_free.passes(page_free):
-            refuse(
+            record(
                 "PAGEFILE_VOLUME_FREE_BELOW_THRESHOLD",
                 "free space on the pagefile volume is below the provisional threshold",
             )
@@ -546,6 +555,7 @@ def _resource_findings(
             measurements["vram_quiescent_baseline_mib"] = round(validated.vram_used_bytes / MIB)
             measurements["vram_over_baseline_mib"] = round(delta / MIB)
             if not policy.vram_over_baseline.passes(delta):
+                # Fairness, not a resource stop: something other than this run already holds the card.
                 refuse(
                     "VRAM_OVER_QUIESCENT_BASELINE",
                     "dedicated VRAM exceeds the validated quiescent baseline by more than the provisional margin",

@@ -368,6 +368,9 @@ MONITORING: dict[str, Any] = {
         ),
         "vram": "no per-process GPU attribution exists in the repository; the only control is the existing nvidia-smi probe (global memory.used growth under 2048 MiB since its first reading, read before each arm; unreadable = stop)",
     },
+    # Owner rule (2026-11-28): the harness records these memory numbers and never stops or refuses on them
+    # (``physical._Sampler``, ``physical.resource_check``). The text stays as frozen because it is digested into
+    # ``FROZEN_CONTRACT_SHA256``; read "admission_gib" and "abort" as near-maximum observation markers.
     "memory": {
         "admission_gib": "model file GiB + 4 (RAM and commit)",
         "abort": "available RAM < 0.25 GiB or commit headroom < 1 GiB for two consecutive samples",

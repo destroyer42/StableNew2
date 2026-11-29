@@ -6,6 +6,10 @@ GPU device-loss fault on 2026-11-22 ([DIAG-GPU-160](../../docs/Subsystems/Runtim
 still needs fresh explicit owner authorization of its exact plan
 (`docs/runbooks/qual_system_840.md` section 2). This file grants none. It covers `tools/qualification/` and `tools/acceptance/`.
 
+Resource numbers are recorded, never stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md`
+section 11d): every harness here records peak VRAM, the host-RAM low, peak commit and time near maximum, and a run stops
+or fails only on out-of-memory or another error, a crash or exit, device loss, or its wall-clock timeout.
+
 ## Retention rule
 
 A harness stays only while it has a named reason. Valid reasons: (1) retained code or a supported test imports it,

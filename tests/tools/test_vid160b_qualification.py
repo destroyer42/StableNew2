@@ -1,6 +1,7 @@
 """PR-VID-160B qualification harness: graph freeze, exactly-one-submit, external-runtime refusal,
-no retry, safety-stop triggering, evidence persistence on abort, owned-runtime cleanup (no GPU, no
-real Comfy, no queue)."""
+no retry, near-maximum resource use recorded but never a stop (owner rule 2026-11-28), real
+failures (OOM / timeout) still fail, evidence persistence on abort, owned-runtime cleanup (no GPU,
+no real Comfy, no queue)."""
 
 from __future__ import annotations
 
@@ -12,12 +13,13 @@ from unittest.mock import Mock
 
 import pytest
 
+from tools.qualification.vid110.comfy_client import ComfyRunError
 from tools.qualification.vid160b import graph as graph_mod
 from tools.qualification.vid160b import run as harness
 from tools.qualification.vid160b.telemetry import (
-    HIGH_SWAP_PERCENT,
-    LOW_RAM_CONSECUTIVE,
-    LOW_RAM_GB,
+    HIGH_SWAP_MARK_PERCENT,
+    LOW_RAM_MARK_CONSECUTIVE,
+    LOW_RAM_MARK_GB,
     ProbePeaks,
     ProbeResourceSampler,
 )
@@ -169,48 +171,60 @@ def test_teardown_records_a_failing_stop_without_raising() -> None:
     assert any("stop_owned_comfy" in e and "stuck" in e for e in errors)
 
 
-# --- safety-stop triggering ----------------------------------------------------------------------
+# --- near-maximum resource use is recorded, never a stop (owner rule 2026-11-28) ---------------
 
 
-def test_low_ram_for_two_consecutive_samples_sets_a_stop_reason(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def _max_usage_sampler(monkeypatch: pytest.MonkeyPatch, samples: int = 3) -> ProbeResourceSampler:
+    """A real sampler driven (no thread) through ``samples`` readings at maximum host use."""
+
     import sys
     import threading
 
     from tools.qualification.vid160b import telemetry as telemetry_mod
 
     sampler = ProbeResourceSampler.__new__(ProbeResourceSampler)  # bypass __init__ (no threads)
-    sampler.peaks = ProbePeaks()
+    sampler.interval = 0.5
+    sampler.peaks = ProbePeaks(sample_interval_s=0.5)
     sampler._lock = threading.Lock()
     sampler._log = None
     sampler._t0 = 0.0
 
     fake_psutil = SimpleNamespace(
-        virtual_memory=lambda: SimpleNamespace(available=0.5e9),  # 0.5 GB, below LOW_RAM_GB
-        swap_memory=lambda: SimpleNamespace(used=0, percent=10.0),
+        virtual_memory=lambda: SimpleNamespace(available=0.5e9),  # 0.5 GB, below the mark
+        swap_memory=lambda: SimpleNamespace(used=20e9, percent=95.0),  # swap near full
     )
     monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
-    monkeypatch.setattr(telemetry_mod, "_gpu_sample", lambda: (1000, 50, 100.0, 10))
-
-    assert sampler.abort_reason() == ""
-    sampler._sample()
-    assert sampler.abort_reason() == ""  # one low sample: not yet consecutive
-    sampler._sample()
-    reason = sampler.abort_reason()
-    assert reason != ""
-    assert f"< {LOW_RAM_GB}" in reason
-    assert sampler.peaks.low_ram_consecutive >= LOW_RAM_CONSECUTIVE
+    monkeypatch.setattr(telemetry_mod, "_gpu_sample", lambda: (12000, 80, 280.0, 100))
+    for _ in range(samples):
+        sampler._sample()
+    return sampler
 
 
-def test_high_swap_with_low_ram_also_sets_a_stop_reason() -> None:
-    assert HIGH_SWAP_PERCENT == 90.0  # frozen threshold, documented before the physical run
-    assert LOW_RAM_GB == 1.0
-    assert LOW_RAM_CONSECUTIVE == 2
+def test_low_ram_and_high_swap_are_recorded_and_never_set_an_abort_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sampler = _max_usage_sampler(monkeypatch, samples=3)
+
+    assert sampler.abort_reason() == ""  # well past the historical stop rule, still no abort
+    peaks = sampler.peaks.as_dict()
+    assert peaks["ram_near_max_samples"] == 3
+    assert peaks["ram_near_max_seconds"] == pytest.approx(1.5)
+    assert peaks["ram_near_max_longest_streak_samples"] == 3
+    assert peaks["swap_near_max_samples"] == 3
+    assert peaks["ram_available_min_gb"] == pytest.approx(0.5)
+    assert peaks["vram_peak_mib"] == 12000
+    assert f"< {LOW_RAM_MARK_GB} GB" in str(peaks["near_max_first_seen"])
+    assert "stop_reason" not in peaks
 
 
-def test_comfy_client_wait_interrupts_and_raises_when_abort_reason_fires() -> None:
-    from tools.qualification.vid110.comfy_client import ComfyClient, ComfyRunError
+def test_near_max_marks_keep_the_historical_values_as_observation_markers() -> None:
+    assert HIGH_SWAP_MARK_PERCENT == 90.0
+    assert LOW_RAM_MARK_GB == 1.0
+    assert LOW_RAM_MARK_CONSECUTIVE == 2
+
+
+def test_comfy_client_wait_still_honours_a_non_resource_abort_hook() -> None:
+    from tools.qualification.vid110.comfy_client import ComfyClient
 
     client = ComfyClient.__new__(ComfyClient)
     client.base = "http://x"
@@ -220,5 +234,101 @@ def test_comfy_client_wait_interrupts_and_raises_when_abort_reason_fires() -> No
     client.interrupt_own = Mock(wraps=lambda pid: True)
 
     with pytest.raises(ComfyRunError, match="safety guard"):
-        client.wait("p1", timeout=30, poll=0.01, abort_reason=lambda: "available RAM < 1.0 GB")
+        client.wait("p1", timeout=30, poll=0.01, abort_reason=lambda: "external failure signal")
     client.interrupt_own.assert_called_once_with("p1")
+
+
+def test_comfy_client_wait_completes_at_maximum_usage_and_fails_on_oom_or_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tools.qualification.vid110.comfy_client import ComfyClient
+
+    sampler = _max_usage_sampler(monkeypatch)
+    client = ComfyClient.__new__(ComfyClient)
+    client.interrupt_own = Mock(return_value=True)
+
+    client.history = Mock(return_value={"status": {"status_str": "success", "completed": True}})
+    entry = client.wait("p1", timeout=30, poll=0.01, abort_reason=sampler.abort_reason)
+    assert entry["status"]["completed"] is True
+    client.interrupt_own.assert_not_called()
+
+    oom = {
+        "status": {"status_str": "error", "completed": False, "messages": ["CUDA out of memory"]}
+    }
+    client.history = Mock(return_value=oom)
+    with pytest.raises(ComfyRunError, match="out of memory"):
+        client.wait("p1", timeout=30, poll=0.01, abort_reason=sampler.abort_reason)
+
+    client.history = Mock(return_value=None)  # never finishes
+    with pytest.raises(ComfyRunError, match="timed out"):
+        client.wait("p1", timeout=0.05, poll=0.01, abort_reason=sampler.abort_reason)
+    client.interrupt_own.assert_called_once_with("p1")
+
+
+class _FakeClient:
+    def __init__(self, wait_result: object) -> None:
+        self._wait_result = wait_result
+
+    def upload_image(self, path: Path) -> str:
+        return path.name
+
+    def queue(self, graph: object) -> str:
+        return "p1"
+
+    def wait(self, prompt_id: str, **kwargs: object) -> dict:
+        if isinstance(self._wait_result, Exception):
+            raise self._wait_result
+        assert kwargs["abort_reason"]() == ""  # max usage never produces an abort
+        return {"outputs": {"9": {"videos": [{"filename": "out.mp4"}]}}}
+
+    def output_files(self, entry: dict) -> list:
+        return [f for n in entry["outputs"].values() for f in n["videos"]]
+
+    def download(self, descriptor: dict, target: Path) -> Path:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(b"mp4")
+        return target
+
+
+def _wire_probe(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, wait_result: object) -> None:
+    import contextlib
+
+    from src.video import comfy_process_manager as cpm
+
+    config = SimpleNamespace(base_url="http://x", command=["comfy"])
+    manager = SimpleNamespace(ensure_running=Mock(), pid=4321, owns_process=True)
+    monkeypatch.setattr(cpm, "build_default_comfy_process_config", lambda: config)
+    monkeypatch.setattr(cpm, "ComfyProcessManager", lambda _cfg: manager)
+    monkeypatch.setattr(harness, "REPORTS", tmp_path / "reports")
+    monkeypatch.setattr(harness, "verify_dependencies", lambda _url: [])
+    monkeypatch.setattr(harness, "ComfyClient", lambda _url: _FakeClient(wait_result))
+    sampler = _max_usage_sampler(monkeypatch)
+    monkeypatch.setattr(
+        harness,
+        "ProbeResourceSampler",
+        lambda **_kw: contextlib.nullcontext(sampler),
+    )
+
+
+def test_run_at_maximum_host_usage_completes_and_records_the_near_max_observation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _wire_probe(monkeypatch, tmp_path, wait_result=None)
+    evidence: dict = {}
+    code = harness._run_probe(
+        harness._Stack(), argparse.Namespace(reference_image="ref.png"), evidence
+    )
+    assert code == 0 and evidence["status"] == "completed"
+    assert evidence["peaks"]["ram_near_max_samples"] == 3
+    assert evidence["peaks"]["near_max_first_seen"]
+
+
+def test_a_real_oom_still_fails_the_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    _wire_probe(monkeypatch, tmp_path, wait_result=ComfyRunError("CUDA out of memory"))
+    evidence: dict = {}
+    code = harness._run_probe(
+        harness._Stack(), argparse.Namespace(reference_image="ref.png"), evidence
+    )
+    assert code == 1 and evidence["status"] == "comfy_run_error"
+    assert "out of memory" in evidence["error"]
+    assert evidence["peaks"]["ram_near_max_samples"] == 3  # telemetry still recorded

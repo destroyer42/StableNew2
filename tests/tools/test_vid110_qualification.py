@@ -186,6 +186,102 @@ def test_gpu_telemetry_is_parsed_recorded_and_flushed_per_row(
     assert peaks["throttle_reasons_seen"] == "0x4"
 
 
+def _low_ram_sampler(monkeypatch: pytest.MonkeyPatch, samples: int) -> object:
+    """A real vid110 sampler driven (no thread) through ``samples`` readings below the mark."""
+
+    import sys
+    from types import SimpleNamespace
+
+    from tools.qualification.vid110 import monitor
+
+    sample = monitor.parse_gpu_line("12100, 80, 285.0, 2535, 10501, 100, 0x0")
+    monkeypatch.setattr(monitor, "_gpu_sample", lambda: sample)
+    fake_psutil = SimpleNamespace(virtual_memory=lambda: SimpleNamespace(available=0.1e9))
+    monkeypatch.setitem(sys.modules, "psutil", fake_psutil)
+    sampler = monitor.ResourceSampler(interval=0.5)
+    for _ in range(samples):
+        sampler._sample()
+    return sampler
+
+
+def test_sustained_low_ram_is_recorded_as_time_near_max_not_a_stop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Owner rule 2026-11-28: historical lane runs interrupted their prompt after 60 samples
+    under the low-RAM mark; that is now only recorded."""
+
+    sampler = _low_ram_sampler(monkeypatch, samples=70)
+    peaks = sampler.peaks.as_dict()  # type: ignore[attr-defined]
+    assert peaks["ram_near_max_samples"] == 70
+    assert peaks["ram_near_max_seconds"] == pytest.approx(35.0)
+    assert peaks["ram_near_max_longest_streak_samples"] == 70
+    assert peaks["ram_available_min_gb"] == pytest.approx(0.1)
+
+
+class _FakeLaneClient:
+    def __init__(self, wait_error: Exception | None) -> None:
+        self.wait_error = wait_error
+        self.wait_kwargs: dict[str, object] = {}
+
+    def queue(self, graph: object) -> str:
+        return "p1"
+
+    def wait(self, prompt_id: str, **kwargs: object) -> dict:
+        self.wait_kwargs = kwargs
+        if self.wait_error is not None:
+            raise self.wait_error
+        return {"outputs": {}}
+
+    def output_files(self, entry: dict) -> list:
+        return []
+
+
+def _run_lane(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, wait_error: Exception | None):
+    import contextlib
+
+    from tools.qualification.vid110 import run as run_mod
+
+    client = _FakeLaneClient(wait_error)
+    sampler = _low_ram_sampler(monkeypatch, samples=70)
+    monkeypatch.setattr(run_mod, "build_inventory", lambda *_a: {"comfy": {}, "gpu": {}})
+    monkeypatch.setattr(run_mod, "missing_prerequisites", lambda *_a, **_k: [])
+    monkeypatch.setattr(run_mod, "_model_manifest", lambda: {})
+    monkeypatch.setattr(run_mod, "ComfyClient", lambda _url: client)
+    monkeypatch.setattr(run_mod, "ResourceSampler", lambda **_k: contextlib.nullcontext(sampler))
+    record = run_mod.run_generation(
+        candidate="c",
+        lane="laneA",
+        graph=build_lane_a(SPEC, None, prefix="vid110/t"),
+        files=LANE_A_FILES,
+        inputs={},
+        settings={},
+        source_image=None,
+        timeout=60,
+        out_dir=tmp_path,
+    )
+    return record, client
+
+
+def test_lane_run_at_maximum_ram_completes_and_passes_no_resource_abort_hook(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    record, client = _run_lane(monkeypatch, tmp_path, wait_error=None)
+    assert record.completed is True and record.failure == ""
+    assert "abort_reason" not in client.wait_kwargs
+    assert record.peaks["ram_near_max_samples"] == 70
+
+
+def test_lane_run_still_fails_on_a_real_oom(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from tools.qualification.vid110.comfy_client import ComfyRunError
+
+    record, _client = _run_lane(monkeypatch, tmp_path, ComfyRunError("CUDA out of memory"))
+    assert record.completed is False
+    assert "out of memory" in str(record.failure)
+    assert record.peaks["ram_near_max_samples"] == 70
+
+
 def test_only_the_owner_promoted_qualification_candidate_is_an_approved_workflow() -> None:
     """Qualification candidates are production workflows only as the owner decided.
 

@@ -64,13 +64,16 @@ Three separate acts precede any physical dispatch:
 
 `readiness --plan plan.json [--authorization auth.json]` evaluates the pre-dispatch gates: endpoint readiness and ownership
 (an external runtime is observed through its API only; StableNew never starts, stops, adopts or restarts it), no active
-generation, frozen identities (repository, model, sources, launch flags), host RAM/commit, GPU memory, disk, telemetry and
+generation, frozen identities (repository, model, sources, launch flags), host RAM/commit (recorded, never a refusal),
+GPU memory already held by another program (a fairness check), disk, telemetry and
 fault collection, no unresolved prior safety stop, the authorization, and plan validity. AI lanes additionally require an
 ACTIVE capture from a protected interpreter with a passing canary under 24 h old; a missing protected capture or
 incompatible runtime is HOLD, never a reason to disable the guard.
 
-Stop classes: device loss, allocation/OOM, host commit pressure, low RAM, identity mismatch, timeout, unsafe teardown,
-telemetry gap, operator cancel, ambiguous dispatch. A stop halts the arm and its dependents; a safety stop also halts every
+Stop classes: device loss, allocation/OOM, identity mismatch, timeout, unsafe teardown, telemetry gap, operator cancel,
+ambiguous dispatch. Host commit, available RAM and VRAM are recorded (`recorded_not_stopped`: peaks, lows, and samples and
+seconds past each near-maximum marker); reaching maximum usage never stops an arm (owner rule 2026-11-28,
+`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d). A stop halts the arm and its dependents; a safety stop also halts every
 later GPU arm of the session. Nothing is retried, an ambiguous dispatched POST is never replayed, and settings are never
 lowered or models substituted after a resource failure. Unrelated accepted evidence is untouched.
 

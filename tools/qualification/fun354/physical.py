@@ -32,13 +32,13 @@ from tools.qualification.fun354.harness import Authorization, CaseObservation, r
 from tools.qualification.fun354.inputs import rebuild_plan
 from tools.qualification.fun354.plan import (
     GEOMETRY,
+    OBSERVE_COMMIT,
+    OBSERVE_LOW_RAM,
     PHASE_Q0,
     ROLE_REFERENCE,
     STOP_ALLOCATION,
-    STOP_COMMIT,
     STOP_DEVICE_LOSS,
     STOP_IDENTITY,
-    STOP_LOW_RAM,
     STOP_TEARDOWN,
     STOP_TELEMETRY,
     STOP_TIMEOUT,
@@ -56,10 +56,10 @@ SAVE_NODE = "11"
 EXPECTED_RUNTIME = {"comfyui_version": "0.38.0", "pytorch_version": "2.14.0+cu130"}
 EXPECTED_PYTHON_PREFIX = "3.13."
 
-COMMIT_STOP_FRACTION = 0.95
-COMMIT_STOP_SAMPLES = 2
-LOW_RAM_MIB = 1024
-LOW_RAM_SECONDS = 10.0
+#: Observation markers only (owner rule 2026-11-28): a sample past either is counted and timed, never a stop.  These were
+#: the old commit-pressure (0.95 for 2 samples) and low-RAM (1024 MiB for 10 s) stop thresholds.
+COMMIT_NEAR_MAX_FRACTION = 0.95
+LOW_RAM_NEAR_MAX_MIB = 1024.0
 TELEMETRY_GAP_SECONDS = 5.0
 SAMPLE_SECONDS = 1.0
 TEARDOWN_GRACE_SECONDS = 60.0
@@ -102,6 +102,17 @@ def parse_gpu_number(text: str) -> float | None:
     return number if math.isfinite(number) and number >= 0 else None
 
 
+def near_max_markers(sample: Sample) -> list[str]:
+    """The observation markers this sample is past (record only)."""
+
+    markers = []
+    if sample.commit_fraction >= COMMIT_NEAR_MAX_FRACTION:
+        markers.append(OBSERVE_COMMIT)
+    if sample.available_ram_mib < LOW_RAM_NEAR_MAX_MIB:
+        markers.append(OBSERVE_LOW_RAM)
+    return markers
+
+
 def scan_log(text: str) -> str:
     """The stop code a Comfy log line demands, or ``""``."""
 
@@ -113,12 +124,17 @@ def scan_log(text: str) -> str:
 
 
 class StopGuard:
-    """Pure stop policy over telemetry samples; thresholds are the plan's, never tuned here."""
+    """Pure policy over telemetry samples: records peaks and near-maximum time, stops only on a telemetry gap.
+
+    Commit and available RAM are observations (owner rule 2026-11-28): reaching maximum usage never stops a case.
+    """
 
     def __init__(self) -> None:
-        self._commit_run = 0
-        self._low_ram_since: float | None = None
         self._last: float | None = None
+        self.commit_near_max_samples = 0
+        self.commit_near_max_seconds = 0.0
+        self.low_ram_samples = 0
+        self.low_ram_seconds = 0.0
         self.peak_commit = 0.0
         self.min_available_mib: float | None = None
         self.peak_vram_mib = 0.0
@@ -139,22 +155,18 @@ class StopGuard:
             if self.min_available_mib is None
             else min(self.min_available_mib, sample.available_ram_mib)
         )
+        step = 0.0 if self._last is None else max(0.0, sample.elapsed - self._last)
+        markers = near_max_markers(sample)
+        if OBSERVE_COMMIT in markers:
+            self.commit_near_max_samples += 1
+            self.commit_near_max_seconds += step
+        if OBSERVE_LOW_RAM in markers:
+            self.low_ram_samples += 1
+            self.low_ram_seconds += step
         if self._last is not None and sample.elapsed - self._last > TELEMETRY_GAP_SECONDS:
             self._last = sample.elapsed
             return STOP_TELEMETRY
         self._last = sample.elapsed
-        self._commit_run = (
-            self._commit_run + 1 if sample.commit_fraction >= COMMIT_STOP_FRACTION else 0
-        )
-        if self._commit_run >= COMMIT_STOP_SAMPLES:
-            return STOP_COMMIT
-        if sample.available_ram_mib < LOW_RAM_MIB:
-            if self._low_ram_since is None:
-                self._low_ram_since = sample.elapsed
-            if sample.elapsed - self._low_ram_since >= LOW_RAM_SECONDS:
-                return STOP_LOW_RAM
-        else:
-            self._low_ram_since = None
         return ""
 
     def silent_for(self, now: float) -> bool:
@@ -200,7 +212,8 @@ class Monitor:
         code = self.guard.observe(sample) or scan_log(self._log_fn())
         self.samples += 1
         with self._journal.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"sample": asdict(sample), "stop": code}) + "\n")
+            record = {"sample": asdict(sample), "stop": code, "near_max": near_max_markers(sample)}
+            handle.write(json.dumps(record) + "\n")
             handle.flush()
         self._last_done = self._clock()
         if code:
@@ -237,6 +250,14 @@ class Monitor:
     @property
     def complete(self) -> bool:
         return self.samples > 0 and self.stop_code != STOP_TELEMETRY
+
+
+def _rounded(value: float | None) -> float | None:
+    return None if value is None else round(float(value), 1)
+
+
+def _count(value: float | None) -> int | None:
+    return None if value is None else int(value)
 
 
 def write_json(path: Path, value: Any) -> None:
@@ -708,6 +729,10 @@ class PhysicalExecutor:
                     "vram": monitor.guard.peak_vram_mib or None,
                     "temp": monitor.guard.peak_temperature_c,
                     "headroom": monitor.guard.min_headroom_mib,
+                    "commit_near_max_s": monitor.guard.commit_near_max_seconds,
+                    "commit_near_max_n": monitor.guard.commit_near_max_samples,
+                    "ram_near_max_s": monitor.guard.low_ram_seconds,
+                    "ram_near_max_n": monitor.guard.low_ram_samples,
                 }
                 state.telemetry_ok = state.telemetry_ok and monitor.complete
                 if "gpu_temperature_peak_c" in plan.telemetry and peak["temp"] is None:
@@ -736,6 +761,10 @@ class PhysicalExecutor:
             peak_vram_mib=int(peak["vram"]) if peak["vram"] is not None else None,
             peak_gpu_temperature_c=peak["temp"],
             min_vram_headroom_mib=int(peak["headroom"]) if peak["headroom"] is not None else None,
+            host_commit_near_max_seconds=_rounded(peak.get("commit_near_max_s")),
+            host_commit_near_max_samples=_count(peak.get("commit_near_max_n")),
+            host_ram_near_max_seconds=_rounded(peak.get("ram_near_max_s")),
+            host_ram_near_max_samples=_count(peak.get("ram_near_max_n")),
             wall_seconds=round(state.wall, 1),
             note=" | ".join(state.notes),
         )
@@ -952,7 +981,9 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"  {obs.case_id}: completed={obs.completed} frames={obs.frames_delivered}/{obs.frames_expected} "
             f"stop={obs.stop_code or '-'} wall={obs.wall_seconds}s vram={obs.peak_vram_mib} "
-            f"commit={obs.peak_host_commit_fraction} ram_min={obs.min_available_ram_mib} {obs.note[:160]}",
+            f"commit={obs.peak_host_commit_fraction} ram_min={obs.min_available_ram_mib} "
+            f"near_max_s=commit:{obs.host_commit_near_max_seconds}/ram:{obs.host_ram_near_max_seconds} "
+            f"{obs.note[:160]}",
             flush=True,
         )
     return 0 if outcome.verdict == "FEASIBLE" else 1

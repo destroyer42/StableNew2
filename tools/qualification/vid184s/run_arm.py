@@ -1,7 +1,8 @@
 """PR-VID-184S arm harness (qualification-only): one arm (B1 / A / B2) per invocation.
 
 Extends the PR-VID-184R harness (``run_arm_b``) rather than replacing it: gates, ownership check,
-teardown, telemetry loop and safety stop are reused. Each arm requires a fresh operator-mediated
+teardown and telemetry loop are reused (its former commit-aware safety stop is now a recorded
+near-maximum observation, owner rule 2026-11-28). Each arm requires a fresh operator-mediated
 Windows boot; this harness never reboots the machine. ``--dry`` runs every gate and the launch/
 verification but submits nothing and may be repeated. A real run performs exactly ONE submission
 and refuses to run again for the same arm.
@@ -385,6 +386,7 @@ def build_record(arm: str, gate: dict[str, Any], s: dict[str, Any]) -> dict[str,
         "minutes_since_boot": gate["minutes_since_boot"],
         "outcome": s.get("outcome"),
         "peaks": s.get("peaks"),
+        "near_max": s.get("near_max"),
         "gpu_lost": gpu_lost,
         "severe_system_fault": event_severe,
         "matched_state_gate_not_met": bool(s.get("matched_state_gate_not_met")),

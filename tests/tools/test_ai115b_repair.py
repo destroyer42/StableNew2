@@ -92,7 +92,9 @@ def session_world(tmp_path, monkeypatch):
     monkeypatch.setattr(
         physical,
         "_Sampler",
-        lambda *a, **k: SimpleNamespace(start=lambda: None, close=lambda: None, abort_reason=""),
+        lambda *a, **k: SimpleNamespace(
+            start=lambda: None, close=lambda: None, abort_reason="", observations=lambda: {}
+        ),
     )
     calls = []
     cases = list(SPEC.cases("A"))

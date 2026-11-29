@@ -383,9 +383,7 @@ def test_healthy_host_with_authorization_is_ready(img_plan, probes) -> None:
             "FAIL",
         ),
         ({"active_generations": lambda url: [{"id": 1}]}, "no_active_generation", "FAIL"),
-        ({"memory": lambda: {"available_gb": 2.0, "commit_used_gb": 10}}, "host_memory", "FAIL"),
         ({"memory": lambda: None}, "host_memory", "HOLD"),
-        ({"memory": lambda: {"available_gb": 24.0, "commit_used_gb": 61.0}}, "host_commit", "FAIL"),
         ({"gpu": lambda: None}, "gpu_memory", "HOLD"),
         (
             {
@@ -416,6 +414,24 @@ def test_each_resource_and_ownership_gate_blocks_dispatch(override, gate, status
     result = _ready(img_plan, dryrun.fake_probes(**override), verify_hashes=False)
     assert not result["ready"]
     assert _gate(result, gate)["status"] == status
+
+
+@pytest.mark.parametrize(
+    "memory",
+    [
+        {"available_gb": 0.5, "commit_used_gb": 10},  # far below the 8 GiB available-RAM marker
+        {"available_gb": 24.0, "commit_used_gb": 79.0},  # past the 60 GB commit marker
+    ],
+)
+def test_low_ram_or_high_commit_before_start_is_recorded_and_the_arm_still_starts(
+    memory, img_plan
+) -> None:
+    """Owner rule 2026-11-28: a resource number never refuses the start; it is recorded in the gate detail."""
+    result = _ready(img_plan, dryrun.fake_probes(memory=lambda: memory), verify_hashes=False)
+    gate = _gate(result, "host_memory")
+    assert gate["status"] == "PASS" and "recorded; the run starts" in gate["detail"]
+    assert result["ready"], result["gates"]
+    assert not any(g["gate"] == "host_commit" for g in result["gates"])
 
 
 def test_managed_runtime_held_by_a_stranger_and_unreadable_runtime_are_refused(tmp_path) -> None:
@@ -529,7 +545,7 @@ def test_stop_classification_never_retries() -> None:
     assert safety.classify_stop({"error_message": "ok"}) is None
 
 
-def test_telemetry_evaluation_detects_gaps_and_limit_violations() -> None:
+def test_telemetry_evaluation_detects_gaps_and_device_loss_and_records_resources() -> None:
     limits = {"min_available_ram_gb": 2, "max_commit_gb": 60, "max_vram_used_mib": 10000}
     telemetry = {"cadence_seconds": 2.0, "max_gap_seconds": 5.0, "required_availability": 0.9}
 
@@ -559,21 +575,29 @@ def test_telemetry_evaluation_detects_gaps_and_limit_violations() -> None:
         safety.evaluate_telemetry(samples({10: {"device_loss": True}}), limits, telemetry)["stop"]
         == "device_loss"
     )
-    assert (
-        safety.evaluate_telemetry(samples({10: {"commit_fraction": 0.96}}), limits, telemetry)[
-            "stop"
-        ]
-        == "host_commit_pressure"
+    # Owner rule 2026-11-28: commit, available RAM and VRAM at maximum are recorded, never a stop.
+    at_max = {
+        t: {"commit_fraction": 0.99, "available_ram_mib": 100, "vram_used_mib": 12200}
+        for t in range(10, 31, 2)
+    }
+    result = safety.evaluate_telemetry(samples(at_max), limits, telemetry)
+    assert result["stop"] is None
+    observed = result["observations"]
+    assert observed["host_commit_fraction_peak"] == 0.99
+    assert observed["host_available_ram_min_mib"] == 100
+    assert observed["gpu_vram_peak_mib"] == 12200
+    for name, marker in (
+        ("host_commit_near_max", 0.95),
+        ("low_available_ram", 2048.0),
+        ("vram_near_max", 10000.0),
+    ):
+        assert observed["near_max"][name] == {"marker": marker, "samples": 11, "seconds": 22.0}
+    assert "host_commit_pressure" not in safety.RESOURCE_STOPS
+    assert safety.RESOURCE_STOPS == {"device_loss", "allocation_failure"}
+    # a gap still stops, and the resource observations survive alongside it
+    gapped = safety.evaluate_telemetry(
+        [s for s in samples(at_max) if not 10 < s["t"] < 30], limits, telemetry
     )
     assert (
-        safety.evaluate_telemetry(samples({10: {"available_ram_mib": 1000}}), limits, telemetry)[
-            "stop"
-        ]
-        == "low_available_ram"
-    )
-    assert (
-        safety.evaluate_telemetry(samples({10: {"vram_used_mib": 12000}}), limits, telemetry)[
-            "stop"
-        ]
-        == "allocation_failure"
+        gapped["stop"] == "telemetry_gap" and gapped["observations"]["gpu_vram_peak_mib"] == 12200
     )

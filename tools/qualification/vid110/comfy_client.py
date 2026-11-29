@@ -70,6 +70,13 @@ class ComfyClient:
         poll: float = 2.0,
         abort_reason: Callable[[], str] | None = None,
     ) -> dict[str, Any]:
+        """Wait for our prompt; raise ``ComfyRunError`` on a Comfy error or the wall-clock timeout.
+
+        ``abort_reason`` is a generic hook for a *real* failure signal the caller detects outside
+        Comfy.  Owner rule 2026-11-28: resource readings (RAM, commit, swap, VRAM) are recorded,
+        never fed here as a stop; the samplers' ``abort_reason()`` therefore stays empty for them.
+        """
+
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             reason = abort_reason() if abort_reason else ""

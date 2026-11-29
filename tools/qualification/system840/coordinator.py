@@ -37,13 +37,12 @@ from tools.qualification.system840.probes import QualProbes
 from tools.qualification.system840.statuses import NON_EXECUTABLE, Verdict
 
 RAN, NOT_RUN, HOLD, NO_GO = "RAN", "NOT RUN", "HOLD", "NO-GO"
-#: Stops after which no later GPU arm of the session may run (the workstation itself is in doubt).
+#: Stops after which no later GPU arm of the session may run (the workstation itself is in doubt).  Every one is a real
+#: failure; commit, available RAM and VRAM levels are recorded observations, never stops (owner rule 2026-11-28).
 SAFETY_STOPS = frozenset(
     {
         "device_loss",
         "allocation_failure",
-        "host_commit_pressure",
-        "low_available_ram",
         "unsafe_teardown",
         "ambiguous_dispatch",
     }
@@ -86,6 +85,7 @@ class UnwiredAdapter:
 
 SCENARIOS = (
     "success",
+    "max_usage",  # completes while commit, RAM and VRAM sit at maximum: recorded, never a stop
     "device_loss",
     "oom",
     "timeout",
@@ -123,12 +123,15 @@ class SimulatedAdapter:
             artifacts = 0
         elif self.scenario == "partial_artifacts":
             artifacts = max(0, artifacts - 1)
+        commit, ram, vram = (
+            (0.99, 100, 12200) if self.scenario == "max_usage" else (0.5, 16000, 9000)
+        )
         samples = [
             {
                 "t": float(t),
-                "commit_fraction": 0.5,
-                "available_ram_mib": 16000,
-                "vram_used_mib": 9000,
+                "commit_fraction": commit,
+                "available_ram_mib": ram,
+                "vram_used_mib": vram,
             }
             for t in range(0, 61, 2)
         ]
@@ -155,9 +158,9 @@ class SimulatedAdapter:
             metrics={
                 "wall_seconds": self.wall_seconds,
                 "artifacts_per_admitted": (artifacts / jobs) if jobs else None,
-                "host_commit_fraction_peak": 0.5,
-                "gpu_vram_peak_mib": 9000,
-                "host_available_ram_min_mib": 16000,
+                "host_commit_fraction_peak": commit,
+                "gpu_vram_peak_mib": vram,
+                "host_available_ram_min_mib": ram,
                 "operator_interventions": 0,
                 "queue_history_consistent": True,
                 "error_count": 1 if stop else 0,

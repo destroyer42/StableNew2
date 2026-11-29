@@ -1,9 +1,14 @@
 """The frozen Fun Control 5B qualification plan (proposal only; physical execution is NOT authorized).
 
 The plan pins exact asset hashes, the immutable graph digest, the runtime commit, the driving/reference inputs, three phases
-(Q0 offline readiness, Q1 smallest legal generation, Q2 product envelope) and every stop condition.  Any change to any of them
-changes ``digest``, so an authorization for one plan can never be reused for another.  Thresholds below are proposals: the owner
-may change them before authorizing, which mints a new digest.
+(Q0 offline readiness, Q1 smallest legal generation, Q2 product envelope), every stop condition and every recorded resource
+observation.  Any change to any of them changes ``digest``, so an authorization for one plan can never be reused for another.
+Thresholds below are proposals: the owner may change them before authorizing, which mints a new digest.
+
+Owner rule (2026-11-28): host commit, available host RAM and VRAM are recorded, never a stop.  A case stops only on a real
+failure: device loss, an allocation / out-of-memory failure, a timeout, a telemetry gap, an identity mismatch, an unsafe
+teardown or the operator.  The old commit and low-RAM thresholds survive only as "near maximum" observation markers
+(``OBSERVATIONS``), with the seconds spent past them reported.
 """
 
 from __future__ import annotations
@@ -45,16 +50,19 @@ CASE_Q2_CANCEL = "q2_cancel_release_49"
 
 STOP_DEVICE_LOSS = "device_loss"
 STOP_ALLOCATION = "allocation_failure"
-STOP_COMMIT = "host_commit_pressure"
-STOP_LOW_RAM = "low_available_ram"
 STOP_IDENTITY = "identity_mismatch"
 STOP_TIMEOUT = "timeout"
 STOP_TEARDOWN = "unsafe_teardown"
 STOP_TELEMETRY = "telemetry_gap"
 STOP_OPERATOR = "operator_cancel"
 
-#: Stops that, with complete telemetry and verified identity, are a definitive resource refusal of the tested envelope.
-RESOURCE_STOPS = frozenset({STOP_DEVICE_LOSS, STOP_ALLOCATION, STOP_COMMIT, STOP_LOW_RAM})
+#: Real failures that, with complete telemetry and verified identity, are a definitive resource refusal of the tested envelope.
+#: A resource number alone (commit, available RAM, VRAM) is never one of them: it is a recorded observation.
+RESOURCE_STOPS = frozenset({STOP_DEVICE_LOSS, STOP_ALLOCATION})
+
+#: Observation marker codes (record only; the run continues).  They are never a ``stop_code``.
+OBSERVE_COMMIT = "host_commit_near_max"
+OBSERVE_LOW_RAM = "host_ram_near_max"
 
 
 @dataclass(frozen=True)
@@ -86,6 +94,16 @@ class StopCondition:
     code: str
     trigger: str
     threshold: str
+    action: str
+
+
+@dataclass(frozen=True)
+class ObservationMarker:
+    """A resource level that is recorded (peak/low and the seconds spent past it), never acted on."""
+
+    code: str
+    measures: str
+    marker: str
     action: str
 
 
@@ -131,6 +149,7 @@ class QualificationPlan:
     #: Trial plans only: the exact resource policy the catalog entry carries (``None`` keeps a 1.0.0 record, and its digest,
     #: byte-for-byte what it always was).
     resource_policy: dict[str, Any] | None = None
+    observations: tuple[ObservationMarker, ...] = ()
 
     def to_record(self) -> dict[str, Any]:
         return {
@@ -146,6 +165,7 @@ class QualificationPlan:
             "geometry": {"width": self.width, "height": self.height, "fps": self.fps},
             "phases": [asdict(p) for p in self.phases],
             "stops": [asdict(s) for s in self.stops],
+            "recorded_observations": [asdict(o) for o in self.observations],
             "telemetry": list(self.telemetry),
             "baseline": list(self.baseline),
             "request": {"prompt": self.prompt, "negative_prompt": self.negative_prompt},
@@ -231,18 +251,6 @@ STOPS = (
         "stop; no retry",
     ),
     StopCondition(
-        STOP_COMMIT,
-        "Host commit charge reaches this fraction of the commit limit",
-        ">= 0.95",
-        "stop the owned runtime cleanly",
-    ),
-    StopCondition(
-        STOP_LOW_RAM,
-        "Available host RAM stays below this for 10 consecutive seconds",
-        "< 1024 MiB",
-        "stop the owned runtime cleanly",
-    ),
-    StopCondition(
         STOP_IDENTITY,
         "Runtime commit, graph digest, model/input hash or launch flags differ from the plan",
         "any",
@@ -269,9 +277,27 @@ STOPS = (
     StopCondition(STOP_OPERATOR, "The operator cancels", "any", "stop; verdict INCONCLUSIVE"),
 )
 
+#: The former commit / low-RAM stop thresholds, kept only as "near maximum" markers (owner rule 2026-11-28).
+OBSERVATIONS = (
+    ObservationMarker(
+        OBSERVE_COMMIT,
+        "Host commit charge as a fraction of the commit limit",
+        ">= 0.95",
+        "record the peak and the seconds and samples at or past the marker; the case keeps running",
+    ),
+    ObservationMarker(
+        OBSERVE_LOW_RAM,
+        "Available host RAM",
+        "< 1024 MiB",
+        "record the low and the seconds and samples below the marker; the case keeps running",
+    ),
+)
+
 TELEMETRY = (
     "host_commit_fraction_peak",
+    "host_commit_near_max_seconds",
     "host_available_ram_min_mib",
+    "host_ram_near_max_seconds",
     "gpu_vram_peak_mib",
     "device_loss_events",
     "wall_seconds",
@@ -417,6 +443,7 @@ def build_plan(
         fps=int(policy["fps"]),
         phases=phases,
         stops=STOPS,
+        observations=OBSERVATIONS,
         telemetry=TRIAL_TELEMETRY if trial else TELEMETRY,
         baseline=BASELINE_WORKFLOW,
         prompt=PROMPT,

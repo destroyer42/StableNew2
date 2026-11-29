@@ -883,8 +883,9 @@ So two-shot clips run at 480x832 or 832x480 in v1, not at the full-picture sizes
 - **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and
   one gesture driver from the Motion Library. Everything runs at 480x832 on RTX 4070 Ti 12 GB, with the owned ComfyUI
   (`--disable-pinned-memory` for Animate-2).
-- **Stop rules:** Animate-2 peak VRAM above 12,000 MiB, other engines above 11,500 MiB; free host RAM below 3 GiB; any
-  `nvlddmkm` event. The host-RAM floors are re-baselined after the RAM upgrade.
+- **Stop rules:** out-of-memory or another error, a crash or exit, any `nvlddmkm` event (device loss), or a job past
+  its wall-clock timeout. Peak VRAM, the host-RAM low and the time spent near maximum are recorded, not stops
+  (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d).
 - **Stage A, the seam (8 two-shot jobs):** order {driven → prompt, prompt → driven} × prompt engine {TI2V-5B 480p
   1.3.0, Animate-2 prompt mode} × 2 subjects, at 81 + 81 frames.
   - Time: about 7 min per Animate-2 segment, a few minutes per TI2V segment, plus about 60 s per engine relaunch. That
@@ -1125,7 +1126,8 @@ The options as they were put to the owner:
   or the additive alignment provenance (VUX-10). Stop as well if it would add a second submission path or delete a
   persisted tab id.
 - Stop VUX-9d after the spike if `continue_motion` cannot be bound with a verified consumption rule. Stop any GPU stage
-  on its stop rules, and never run one without the owner's OK at the time.
+  on a real failure (out-of-memory or another error, a crash, device loss, a timeout), never on a VRAM or RAM number, and
+  never run one without the owner's OK at the time.
 - Protected actions (push to `main`, merge, GPU runs) follow `AGENTS.md` section 5. This record takes none.
 
 ## 12. Documentation impact (when packages land)

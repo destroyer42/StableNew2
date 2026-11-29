@@ -675,12 +675,17 @@ def test_t50_every_preflight_refusal_stops_before_the_claim(tmp_path, overrides,
     assert "runtime.start" not in h.events.names() and not h.http.requests
 
 
-def test_t50_unmet_thresholds_are_refused_not_relaxed(tmp_path):
+def test_t50_a_low_resource_reading_is_recorded_and_the_case_still_runs(tmp_path):
     h = Harness(tmp_path)
     h.collector = FakeCollector(h.clock, h.events, headroom=36.9 * GIB)
     report = h.run()
-    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" in report.refusals
-    assert report.result.result_class == ev.PREFLIGHT_REFUSED and not report.claimed
+    # Owner rule 2026-11-28: the reading is recorded in the preflight evidence, never a refusal.
+    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" not in report.refusals
+    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" in report.preflight["reason_codes"]
+    severities = {f["code"]: f["severity"] for f in report.preflight["findings"]}
+    assert severities["COMMIT_HEADROOM_BELOW_THRESHOLD"] == "recorded"
+    assert report.result.result_class != ev.PREFLIGHT_REFUSED and report.claimed
+    assert len(h.http.generation_posts()) == 1
 
 
 def test_t51_the_operator_must_type_the_exact_case_phrase(tmp_path):
@@ -694,18 +699,16 @@ def test_t51_the_operator_must_type_the_exact_case_phrase(tmp_path):
     assert phrase.startswith("RUN-ONE-PHYSICAL-CASE ") and len(phrase.split()) == 4
 
 
-def test_t52_a_resource_drop_between_confirmation_and_start_is_caught_by_the_fresh_measurement(
+def test_t52_a_resource_drop_between_confirmation_and_start_is_recorded_not_refused(
     tmp_path,
 ):
     h = Harness(tmp_path)
     h.collector.remeasure_headroom = 30 * GIB  # fell after the first assessment
     report = h.run()
-    assert report.result.result_class == ev.PREFLIGHT_REFUSED
-    assert (
-        "FINAL_REMEASURE_REFUSED" in report.refusals
-        and "COMMIT_HEADROOM_BELOW_THRESHOLD" in report.refusals
-    )
-    assert not report.claimed and "runtime.start" not in h.events.names()
+    assert report.result.result_class != ev.PREFLIGHT_REFUSED
+    assert "FINAL_REMEASURE_REFUSED" not in report.refusals
+    assert "COMMIT_HEADROOM_BELOW_THRESHOLD" not in report.refusals
+    assert report.claimed and "runtime.start" in h.events.names()
 
 
 def test_t52_a_changed_gpu_or_an_unchecked_device_identity_is_refused(tmp_path):
@@ -912,13 +915,13 @@ def test_t57_a_halt_before_dispatch_prevents_the_request(tmp_path):
 
     def script(sampler):
         if h.events.names().count("http.post") >= 1:  # after the selection POST
-            sampler.fire("REQUEST_OWNER_STOP", "VRAM_AT_OR_ABOVE_RATIO")
+            sampler.fire("REQUEST_OWNER_STOP", "STAGE_STALL:model_selection")
 
     h.sampler_kwargs = {"script": script}
     report = h.run()
     assert not h.http.generation_posts()
-    assert report.result.result_class == ev.RESOURCE_ABORT_REQUESTED
-    assert report.halt["first_trigger"] == "VRAM_AT_OR_ABOVE_RATIO"
+    assert report.result.result_class == ev.STALL_STOP_REQUESTED
+    assert report.halt["first_trigger"] == "STAGE_STALL:model_selection"
     assert "generation_dispatched" not in report.stages
     assert h.runtime.stops == 1
 
@@ -943,14 +946,14 @@ def test_t57_a_halt_during_generation_requests_an_owned_stop_and_never_resends(t
 
     def script(sampler):
         if len(h.http.generation_posts()) == 1:
-            sampler.fire("REQUEST_OWNER_STOP", "GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT")
+            sampler.fire("REQUEST_OWNER_STOP", "STAGE_STALL:denoise")
 
     h.sampler_kwargs = {"script": script}
     report = h.run()
     assert len(h.http.generation_posts()) == 1  # exactly one, ever
     assert h.runtime.stops == 1
-    assert report.halt["codes"] == ["GPU_TEMPERATURE_AT_OR_ABOVE_LIMIT"]
-    assert report.result.result_class in (ev.AMBIGUOUS_DISPATCH, ev.RESOURCE_ABORT_REQUESTED)
+    assert report.halt["codes"] == ["STAGE_STALL:denoise"]
+    assert report.result.result_class in (ev.AMBIGUOUS_DISPATCH, ev.STALL_STOP_REQUESTED)
     assert (
         report.result.result_class == ev.AMBIGUOUS_DISPATCH
         or ev.AMBIGUOUS_DISPATCH in report.result.also
@@ -1296,9 +1299,12 @@ class SteppedSampler:
         self.inner.stop()
 
 
-def test_t65_the_real_sampler_and_monitor_end_to_end_a_vram_spike_halts_before_dispatch(tmp_path):
+@pytest.mark.parametrize("event", ["vram_full", "device_lost"])
+def test_t65_the_real_sampler_and_monitor_end_to_end_record_a_full_card_and_halt_on_device_loss(
+    tmp_path, event
+):
     h = Harness(tmp_path)
-    state = {"vram": 2 * GIB}
+    state = {"vram": 2 * GIB, "present": True}
 
     class Gpu:
         name = "nvml"
@@ -1311,7 +1317,7 @@ def test_t65_the_real_sampler_and_monitor_end_to_end_a_vram_spike_halts_before_d
                 "gpu_temperature_c": 45.0,
                 "gpu_utilization_percent": 3.0,
                 "gpu_board_power_w": 30.0,
-                "gpu_device_present": True,
+                "gpu_device_present": state["present"],
             }
             return sp.ProviderReading(values, dict.fromkeys(values, "ok"), "fake")
 
@@ -1357,18 +1363,32 @@ def test_t65_the_real_sampler_and_monitor_end_to_end_a_vram_spike_halts_before_d
     def post(path, body, *, timeout_s):
         if path == "/sdapi/v1/options":
             state["vram"] = int(11.9 * GIB)  # the card fills after the selection: 99% of 12 GiB
+            if event == "device_lost":
+                state["present"] = False
         return original_post(path, body, timeout_s=timeout_s)
 
     h.http.post_json = post
     h.config = replace(h.config, settle_s=0.0)
     report = h.run()
-    assert not h.http.generation_posts()
-    assert report.halt is not None and report.halt["action"] == "REQUEST_OWNER_STOP"
-    assert report.result.result_class == ev.RESOURCE_ABORT_REQUESTED
-    assert report.halt["last_values"]["vram_used_bytes"] == int(11.9 * GIB)
     records = [json.loads(line) for line in (tmp_path / "samples.jsonl").read_text().splitlines()]
-    assert any(r["kind"] == "transition" and r["to"] == "REQUEST_OWNER_STOP" for r in records)
     assert any(r["kind"] == "header" for r in records)
+    assert not any(r["kind"] == "transition" and r["to"] == "REQUEST_OWNER_STOP" for r in records)
+    assert report.usage is not None and report.usage["vram_used_bytes_peak"] == int(11.9 * GIB)
+    assert report.usage["near_max_samples"]["vram"] >= 1
+    if event == "vram_full":
+        # Owner rule 2026-11-28: a full card is recorded, the case keeps running and dispatches its one request.
+        assert len(h.http.generation_posts()) == 1
+        assert report.halt is None
+        assert report.result.result_class != ev.STALL_STOP_REQUESTED
+        sampled = [r for r in records if r["kind"] == "sample"]
+        assert any("VRAM_AT_OR_ABOVE_RATIO" in r["monitor"]["codes"] for r in sampled)
+        assert {r["monitor"]["latched"] for r in sampled} <= {"NONE", "WARN"}
+    else:
+        # A real failure (the device vanished) still halts before anything is dispatched.
+        assert not h.http.generation_posts()
+        assert report.halt is not None and report.halt["action"] == "CANNOT_VERIFY_SAFE_STATE"
+        assert "GPU_DEVICE_LOST" in report.halt["codes"]
+        assert report.result.result_class != ev.TECHNICAL_PASS_CONSTRAINED
 
 
 # --- T66: authority and structure ----------------------------------------------------------------------------------------
@@ -1554,15 +1574,15 @@ def test_t84_a_halt_during_the_selection_request_stops_through_the_manager_and_s
     def script(sampler):
         in_flight = [r for r in h.http.requests if r[0] == "POST" and r[1] == "/sdapi/v1/options"]
         if in_flight and sampler.halt is None:
-            sampler.fire("REQUEST_OWNER_STOP", "SHARED_MEMORY_GROWTH")
+            sampler.fire("REQUEST_OWNER_STOP", "STAGE_STALL:model_selection")
 
     h.sampler_kwargs = {"script": script}
     h.config = replace(h.config, supervision_interval_s=0.05, abort_join_s=2.0)
     report = h.run()
     assert not h.http.generation_posts()
     assert h.runtime.stops == 1
-    assert report.halt["codes"] == ["SHARED_MEMORY_GROWTH"]
-    assert report.result.result_class == ev.RESOURCE_ABORT_REQUESTED
+    assert report.halt["codes"] == ["STAGE_STALL:model_selection"]
+    assert report.result.result_class == ev.STALL_STOP_REQUESTED
     assert "selection_confirmed" not in report.stages
 
 
@@ -1963,7 +1983,9 @@ def test_r4_monitor_halt_precedes_deadline_and_discards_late_success(tmp_path, m
 
     monkeypatch.setattr(cs.threading, "Thread", thread)
     sampler = h.make_sampler(None, c._request_writer, lambda: c._run.stage, lambda: "fake")
-    sampler.script = lambda s: s.fire("REQUEST_OWNER_STOP", "RAM_LOW") if s.ticks == 2 else None
+    sampler.script = (
+        lambda s: s.fire("REQUEST_OWNER_STOP", "STAGE_STALL:denoise") if s.ticks == 2 else None
+    )
     response, aborted = c._supervised_request(
         sampler,
         rq.OPTIONS_ENDPOINT,
@@ -2077,7 +2099,9 @@ def test_r4_stalled_progress_observation_cannot_blind_supervisor(tmp_path, monke
     h.http.get_json = progress
     sampler = h.make_sampler(None, c._request_writer, lambda: c._run.stage, lambda: "fake")
     if halt:
-        sampler.script = lambda s: s.fire("REQUEST_OWNER_STOP", "RAM_LOW") if s.ticks == 2 else None
+        sampler.script = (
+            lambda s: s.fire("REQUEST_OWNER_STOP", "STAGE_STALL:denoise") if s.ticks == 2 else None
+        )
     response, aborted = c._supervised_request(
         sampler, rq.TXT2IMG_ENDPOINT, b"{}", timeout_s=3, progress=True
     )

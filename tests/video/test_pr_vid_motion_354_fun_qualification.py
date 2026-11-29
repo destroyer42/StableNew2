@@ -114,7 +114,15 @@ def test_the_plan_pins_exact_assets_phases_and_stop_conditions() -> None:
     assert {c.seed for c in plan.physical_cases} == set(plan_module.SEEDS)
     codes = {s.code for s in plan.stops}
     assert {STOP_DEVICE_LOSS, STOP_ALLOCATION, STOP_TEARDOWN, STOP_OPERATOR} <= codes
+    # Owner rule 2026-11-28: commit and available RAM are recorded observations, never stop conditions.
+    assert not codes & {"host_commit_pressure", "low_available_ram"}
     record = plan.to_record()
+    observed = {o["code"]: o for o in record["recorded_observations"]}
+    assert set(observed) == {"host_commit_near_max", "host_ram_near_max"}
+    assert observed["host_commit_near_max"]["marker"] == ">= 0.95"
+    assert observed["host_ram_near_max"]["marker"] == "< 1024 MiB"
+    assert all("keeps running" in o["action"] for o in observed.values())
+    assert {"host_commit_near_max_seconds", "host_ram_near_max_seconds"} <= set(plan.telemetry)
     assert record["physical_execution"] == "NOT AUTHORIZED"
     assert plan.runtime_commit == "6b747c0428c343e1417219641db93a4fb7cb69ae"
     assert plan.launch_flags == ("--disable-pinned-memory", "--disable-auto-launch")
@@ -137,6 +145,7 @@ def test_any_change_to_the_plan_changes_its_digest() -> None:
     assert build_plan(driving_clip_sha256="a" * 64).digest != base.digest
     assert replace(base, runtime_commit="b" * 40).digest != base.digest
     assert replace(base, stops=base.stops[:-1]).digest != base.digest
+    assert replace(base, observations=base.observations[:-1]).digest != base.digest
     other = replace(base, assets=(replace(base.assets[0], sha256="c" * 64), *base.assets[1:]))
     assert other.digest != base.digest
 

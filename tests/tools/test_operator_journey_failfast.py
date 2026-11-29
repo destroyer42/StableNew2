@@ -29,6 +29,8 @@ from tools.operator_journey.tk_driver import ActionTrace, JourneyTimeout, TkDriv
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 FLOOR_REASON = "available RAM 5.3 GB is below the plan floor"
+#: What a real monitor trips on now: lost telemetry or the timeout (owner rule 2026-11-28: resource numbers never trip).
+TRIP_REASON = "GPU telemetry became unavailable"
 
 
 class _FakeRoot:
@@ -164,7 +166,10 @@ def test_the_exception_contract_is_shared_and_creates_no_import_cycle() -> None:
 
 
 def _tripped_monitor(tmp_path: Path) -> ResourceMonitor:
-    """A real monitor fed the incident's RAM reading (5.3 GB available against a 6 GB floor)."""
+    """A real monitor fed the incident's RAM reading (5.3 GB available against a 6 GB marker), then lost GPU telemetry.
+
+    The RAM reading alone is recorded and does not trip (owner rule 2026-11-28); the telemetry loss does.
+    """
 
     gpu = {
         "name": "gpu",
@@ -186,10 +191,11 @@ def _tripped_monitor(tmp_path: Path) -> ResourceMonitor:
         "max_commit_gb": 40,
         "timeout_seconds": 300,
     }
+    state = {"lost": False}
     monitor = ResourceMonitor(
         limits,
         HostProbes(
-            gpu=lambda: dict(gpu),
+            gpu=lambda: None if state["lost"] else dict(gpu),
             memory=lambda: dict(memory),
             process_table=FakeProcesses(),
             process_memory=lambda _pid: None,
@@ -198,12 +204,15 @@ def _tripped_monitor(tmp_path: Path) -> ResourceMonitor:
         clock=lambda: 82.76,
     )
     monitor.sample_once()
+    assert monitor.tripped is None and monitor.peaks["available_ram_past_marker_samples"] == 1
+    state["lost"] = True
+    monitor.sample_once()
     return monitor
 
 
 def test_a_tripped_monitor_ends_the_job_wait_at_once_with_its_own_reason(tmp_path: Path) -> None:
     monitor = _tripped_monitor(tmp_path)
-    assert monitor.tripped == FLOOR_REASON
+    assert monitor.tripped == TRIP_REASON
     run = GoldenRun.__new__(GoldenRun)
     run.config = RunConfig(run_timeout=60.0)
     run.config.extras["abort_check"] = lambda: monitor.tripped
@@ -217,7 +226,7 @@ def test_a_tripped_monitor_ends_the_job_wait_at_once_with_its_own_reason(tmp_pat
     with pytest.raises(JourneyNoGo) as raised:
         run.wait_jobs_terminal(1, description="the image job reaches a terminal state")
     assert time.monotonic() - started < 5.0
-    assert str(raised.value) == FLOOR_REASON
+    assert str(raised.value) == TRIP_REASON
     assert reads == []  # the stop is checked before the repository is read again
     assert run.submissions.calls == []
 
@@ -263,14 +272,14 @@ def test_the_runner_records_the_no_go_cleans_up_and_dispatches_nothing_more(
     )
     assert time.monotonic() - started < 30.0  # never the 60 s run timeout
 
-    assert ev.no_go_reason == FLOOR_REASON and not ev.abort_reason and not ev.hold_reason
+    assert ev.no_go_reason == TRIP_REASON and not ev.abort_reason and not ev.hold_reason
     assert ev.verdict == NO_GO
     assert "reached_after_wait" not in observed and observed["reads"] == 0
     # Cleanup ran and the evidence survived.
     assert shutdowns == [1]
     assert backend.started and backend.stopped
     written = json.loads(next((tmp_path / "evidence").rglob("evidence.json")).read_text("utf-8"))
-    assert written["no_go_reason"] == FLOOR_REASON
+    assert written["no_go_reason"] == TRIP_REASON
     assert any(e["action"] == "wait_stopped" for e in observed["driver"].trace.entries)
     # No failure path resubmitted or redispatched anything.
     assert backend.generation_requests == []
