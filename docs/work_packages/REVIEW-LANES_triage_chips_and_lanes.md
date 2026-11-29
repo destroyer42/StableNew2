@@ -329,6 +329,11 @@ the options for keeping one, both, or neither. Even for normal batch generation.
   goes on every kept member. Rescue works the same way: after **Neither** + Hands, **Fix hands instead?** keeps the
   final in Rework.
 - **Undo** takes back the whole group decision (one `decideUndoably` call over every member).
+- *As built (LANES-I):* the member strip shares the view toggles' line and the five choices share the one action row
+  (Neither, Keep this, Keep both, Keep final, ★), so the picture keeps the room a rework compare has (owner,
+  2026-11-28). In the slider view a drag that starts on the divider slides; any other swipe decides. A rework or desk
+  reprocess pair gains Neither; its records carry no `pair`. The home counts (`/api/sections?groups=1`) count a group
+  once. Details in `REVIEW_GATEWAY.md` section 20.
 - **Batches:** a batch of 40 two-stage jobs is 40 group items, not 80 pictures. Swiping right through them keeps each
   final and sets its txt2img aside. In the run grid a group is one tile with a small `2` badge. Batch select, "Keep the
   rest" and "Delete this run" act on groups: Keep keeps finals and Delete deletes all members.

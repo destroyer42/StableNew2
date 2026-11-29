@@ -11,8 +11,8 @@ import { currentTriage, findItem, key, noteDecided } from "./store.js";
 // starts the wait again, but never beyond HOLD_MAX_MS from the decision.
 const UNDO_MS = 8000;
 const HOLD_MAX_MS = 30000;
-// REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags.
-const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision"];
+// REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags (pair: its stage group, 3.9).
+const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair"];
 
 export const QUEUE_KEY = "rg.unsent";
 export const REJECTED_KEY = "rg.rejected";
@@ -145,6 +145,15 @@ export function amendHeld(idempotency, change) {
   undoable.timer = setTimeout(releaseHeld, until - Date.now());
   bus.emit("items:changed");
   return true;
+}
+
+// LANES-I: one held decision's records in this order (a group's Keeps before its set-aside Deletes), in their places.
+export function orderHeld(keys) {
+  changeList(QUEUE_KEY, (list) => {
+    const held = keys.map((wanted) => list.find((e) => e.idempotency_key === wanted)).filter(Boolean);
+    let next = 0;
+    return list.map((e) => (keys.includes(e.idempotency_key) && held[next] ? held[next++] : e));
+  });
 }
 
 export function releaseHeld() {

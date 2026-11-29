@@ -3,6 +3,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { groupDecided, isStageGroup } from "../../core/groups.js";
 import { TAGS, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
 import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
@@ -35,17 +36,27 @@ export async function showTriage(runId, libraryId, view) {
 
 function statusText(item) {
   if (item.state === "rework") return "Sent for rework";
+  if (isStageGroup(item)) {
+    // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
+    const decided = groupDecided(item);
+    if (!decided) return "Stage versions: which to keep?"; // short: the line must stay one line on a small phone
+    return `${decided}${progress(item)}`;
+  }
   if (!item.decision) {
     if (item.original_missing) return "Not decided · original not found";
     if (!item.compare) return "Not decided";
     return item.compare.desk ? "Reprocess result: which is better?" : "Rework result: which is better?";
   }
   const choice = item.decision.favorite ? "Favorite" : item.decision.verdict === "keep" ? "Keep" : "Delete";
-  if (item.state === "unsent") return `${choice} · sending…`;
-  if (item.state === "pending") return `${choice} · waiting for PC`;
-  if (item.state === "refused") return `${choice} refused: ${REASONS[item.reason_code] || "no reason given"}`;
-  if (item.state === "rejected") return `${choice} not saved: ${NOT_SAVED[item.reason_code] || "not accepted"}`;
-  return `${choice} · applied`;
+  return `${choice}${progress(item)}`;
+}
+
+function progress(item) {
+  if (item.state === "unsent") return " · sending…";
+  if (item.state === "pending") return " · waiting for PC";
+  if (item.state === "refused") return ` refused: ${REASONS[item.reason_code] || "no reason given"}`;
+  if (item.state === "rejected") return ` not saved: ${NOT_SAVED[item.reason_code] || "not accepted"}`;
+  return " · applied";
 }
 
 export function updateTriageStatus() {
@@ -119,7 +130,7 @@ export function renderItem() {
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
   // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with, and the
   // chip row of the decision before it to hold (REVIEW-LANES).
-  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow };
+  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow, showChips };
   if (slots.claim("item.view", { item, ...controls })) return;
 
   const media = mediaElement(item);

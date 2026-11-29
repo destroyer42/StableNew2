@@ -468,7 +468,7 @@ per feature and the size caps.
   - swipes and tags, Undo, Keep the rest and Delete this run;
   - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
     (`test_review_lanes_triage.py`, section 19);
-  - rework compare;
+  - rework compare, and stage pairs (`test_stage_pairs.py`, section 20);
   - the two-step Fix face with its summary shown as text;
   - Not saved;
   - a decision made while unreachable, and a lost reply resent with the same key;
@@ -1097,8 +1097,8 @@ changed. The lane index notes the sitting, so its items show as started, and as 
 `fix_all_summary` stays reserved (`operation_unsupported`).
 
 **Stage groups (LANES-H).** A job that runs txt2img → ADetailer (→ upscale) writes one image per stage for each picture;
-those images are one group, the last stage the final (`src/review/stage_groups.py`). No phone screen shows them yet
-(LANES-I).
+those images are one group, the last stage the final (`src/review/stage_groups.py`). The phone reviews them together
+(LANES-I, section 20).
 
 - **PC.** The manifest carries `stage_group` `{group, order, of, role, stage_path}` to a gateway listing
   `item_stage_group`. `group` is the first 16 hex of the SHA-256 of the job id and the name of the chain's first image,
@@ -1110,7 +1110,8 @@ those images are one group, the last stage the final (`src/review/stage_groups.p
   Final only, earlier versions are not published (ledger state `earlier_version`) and the undecided ones already sent
   are withdrawn once through the withdrawals route (not a decision; decided ones stay). Turning it back publishes the
   held-back ones; withdrawn ones stay purged on the gateway.
-- **Gateway.** Only `?groups=1` on `GET /api/runs` and `GET /api/runs/{run_id}` groups. An entry is then the latest-stage
+- **Gateway.** Only `?groups=1` on `GET /api/runs`, `GET /api/runs/{run_id}` and (LANES-I) `GET /api/sections` groups;
+  the sections' counts then count a group once, to review while any member is. An entry is then the latest-stage
   member's item plus `group` `{id, kind: "stage", stage_path, of, members}` (every member present, in stage order, each
   with its own `state`, `decision` and `stage_group`); a group with one member present is a plain item. An ungrouped
   result shown beside its original (`compare`) gets `group` `{kind: "parent", members: [original, result]}`. The
@@ -1220,3 +1221,44 @@ such a decision comes back refused and is decided again.
 
 **Staging.** `python -m tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
 album", to a gateway that lists `catalog_sections` and `review_lanes`.
+
+## 20. Stage pairs on the phone (REVIEW-LANES LANES-I)
+
+Design section 3.9. The phone asks every run, the review stream and the home counts with `?groups=1`, so a job's stage
+versions of one picture (txt2img → ADetailer → upscale, img2img → ADetailer) are **one** stream item, one grid tile
+(with a small badge: the number of versions) and one count. A gateway with no `stage_group` on its items (an older
+PC, or "Final only") gives plain items, as before.
+
+**The view.** A group opens straight in the compare view (side by side, flip or slider, as a rework does), the final on
+the right and the version before it on the left. With three or four members a **member strip** (`txt2img`,
+`+ADetailer`) picks the left version; it shares the line of the view toggles, which scrolls sideways, so the picture
+keeps the room a rework compare has. The choices sit in the one action row: **Neither**, **Keep this** (the left
+version), **Keep both** (Keep all for three or four), **Keep final** and **★** (the final as a favourite). Swipe right
+is Keep final, left is Neither, up is ★; in the slider view a drag that starts on the divider moves it, and in flip a
+tap flips.
+
+**The records.** One ordinary decision per member, with `pair` `{group, role}`, Keeps first (so the PC can name the kept
+member on each set-aside Delete):
+
+| Choice | Kept | Set aside / deleted |
+|---|---|---|
+| Keep final (swipe right), ★ | the final, `chosen` (★: favourite) | the others: Delete `superseded` |
+| Keep this | the left version, `chosen` | the others: Delete `superseded` |
+| Keep both / Keep all | every member, `both` | — |
+| Neither (swipe left) | — | every member: Delete `neither` |
+
+One Undo takes the whole group back. `core/groups.js` builds these records for the compare, the chip row, "Keep the
+rest" (Keep final on each group; only members still to review are decided), "Delete this run" and batch select (Keep:
+the final in the chosen lane, the others set aside without it; Delete: every member with the chosen reasons). Neither
+warns as a Delete does; setting an earlier version aside does not.
+
+**Chips.** The row after a group decision edits every member's held record: Delete reasons after Neither go on every
+member; a lane and Keep reasons go on every kept member; **Why not the other? +** puts Delete reasons on the versions
+set aside. Rescue after Neither (**✚ Fix hands instead?**) keeps the final in its lane and sets the others aside with
+the same reasons, moving the Keep before them in the queue.
+
+**A rework or desk reprocess pair** (PHONE-FAST d, k) gains **Neither** (both deleted) beside Keep original, Keep rework
+and Keep both. Its records carry no `pair`: a pick there stays an ordinary Keep and Delete, as before.
+
+**Staging.** The seed adds a two-stage and a three-stage group in the run `20260101_140000_stage_pairs` for a gateway
+that lists `item_stage_group`.
