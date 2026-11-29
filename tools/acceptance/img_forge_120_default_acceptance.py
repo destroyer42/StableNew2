@@ -188,6 +188,7 @@ class DefaultManagedRuntime(ManagedWebUIRuntime):
         self.manager.start()  # refuses an occupied endpoint; never adopts or kills an external process
         if not wait_for_webui_ready(self.endpoint, timeout=timeout, poll_interval=1.0):
             raise RuntimeError("The managed runtime did not become ready")
+        self.manager.mark_ready(source="startup")  # as the app's startup wait does; identity attestation needs it
         return {**self.observe(), "ready_seconds": round(time.monotonic() - began, 1)}
 
 

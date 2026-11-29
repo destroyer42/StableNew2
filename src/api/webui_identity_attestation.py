@@ -66,6 +66,14 @@ SETTLE_GAPS = frozenset({
     GAP_COMPLETE_LOSS, GAP_OPTIONS_UNAVAILABLE, GAP_OPTIONS_MALFORMED, GAP_MODULES_UNAVAILABLE, GAP_MODULES_MALFORMED,
 })
 
+#: OPTIONS-RETRY: a refused Forge stage that is only missing one read (a slow or failed GET) is probed again after
+#: these pauses. No further probe starts once the bound is spent (each endpoint read has its own 5 s timeout).
+IDENTITY_REPROBE_BACKOFF_SECONDS = (0.5, 0.5)
+IDENTITY_REPROBE_BOUND_SECONDS = 12.0
+#: Only one read is missing while the endpoint otherwise answered. A complete loss (nothing answered) keeps its
+#: immediate refusal.
+REPROBE_GAPS = frozenset({GAP_OPTIONS_UNAVAILABLE, GAP_MODULES_UNAVAILABLE})
+
 #: Initial identity-establishment settle (finite, seconds): general readiness can be proven a moment before the
 #: endpoint serves enough evidence (``/options``, ``/sd-modules``) to classify Forge. It runs only for an owned,
 #: still-current session with no valid attestation, until the first real positive classification. A probe that is
@@ -150,6 +158,7 @@ class IdentityDecision:
     gap: str | None = None
     session: OwnedWebUISession | None = None
     settle: IdentitySettleReport | None = None
+    reprobes: tuple[str, ...] = ()  # one warning per bounded re-probe taken for this decision
 
     def describe(self) -> str:
         parts = [f"source={self.source}", f"observed={self.observed.identity}"]
@@ -159,6 +168,8 @@ class IdentityDecision:
             parts.append(self.session.describe())
         if self.settle is not None:
             parts.append(self.settle.describe())
+        if self.reprobes:
+            parts.append(f"reprobes={len(self.reprobes)}")
         return ", ".join(parts)
 
 
@@ -311,6 +322,7 @@ def verify_backend_runtime_identity(
     client: Any,
     attestor: ManagedWebUIIdentityAttestor,
     record: Callable[[IdentityDecision], None] | None = None,
+    warn: Callable[[str], None] = logger.warning,
 ) -> IdentityDecision:
     """Reject a backend/endpoint pairing before any generation dispatch; return why the stage was allowed.
 
@@ -326,6 +338,8 @@ def verify_backend_runtime_identity(
     decision = attestor.decide(backend_id, observed, before, after)
     if backend_id == FORGE_WEBUI_IDENTITY and _settle_eligible(attestor, decision, after):
         decision = _settle_initial_identity(client, attestor, decision, after)
+    elif backend_id == FORGE_WEBUI_IDENTITY and _one_read_missing(decision):
+        decision = _reprobe(client, attestor, decision, warn)
     if record is not None:
         record(decision)  # before any raise, so a rejection is diagnosable too
     if backend_id != FORGE_WEBUI_IDENTITY:
@@ -334,6 +348,45 @@ def verify_backend_runtime_identity(
     if not decision.allowed:
         raise WebUIRuntimeIdentityMismatch(backend_id, decision.observed, detail=decision.describe())
     return decision
+
+
+def _one_read_missing(decision: IdentityDecision) -> bool:
+    """A refusal only because one read failed; a readable contradiction is never one."""
+
+    return (
+        not decision.allowed
+        and decision.source in (SOURCE_NO_ATTESTATION, SOURCE_SESSION_CHANGED)
+        and decision.observed.identity == UNKNOWN_WEBUI_IDENTITY
+        and decision.gap in REPROBE_GAPS
+    )
+
+
+def _reprobe(
+    client: Any,
+    attestor: ManagedWebUIIdentityAttestor,
+    decision: IdentityDecision,
+    warn: Callable[[str], None],
+) -> IdentityDecision:
+    """Repeat the same read-only identity probe, bounded, while one read is missing.
+
+    Each answer is judged by the unchanged :meth:`ManagedWebUIIdentityAttestor.decide`: a positive Forge allows the
+    stage, a contradiction refuses at once, and a persistent gap leaves the refusal in place.
+    """
+
+    endpoint = getattr(client, "base_url", None)
+    started = attestor._clock()
+    notes: tuple[str, ...] = ()
+    total = len(IDENTITY_REPROBE_BACKOFF_SECONDS)
+    for number, pause in enumerate(IDENTITY_REPROBE_BACKOFF_SECONDS, start=1):
+        if not _one_read_missing(decision) or attestor._clock() - started + pause >= IDENTITY_REPROBE_BOUND_SECONDS:
+            break
+        notes += (f"Forge identity could not be read (gap={decision.gap}); retry {number} of {total}",)
+        warn(notes[-1])
+        attestor._sleeper(pause)
+        before = attestor.current_session(endpoint)
+        observed = classify_client_runtime(client)
+        decision = attestor.decide(FORGE_WEBUI_IDENTITY, observed, before, attestor.current_session(endpoint))
+    return replace(decision, reprobes=notes)
 
 
 def _settle_eligible(

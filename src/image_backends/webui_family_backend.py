@@ -11,6 +11,7 @@ identity guard that runs before any generation dispatch.  Transport differences 
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Mapping
 from typing import Any
 
@@ -41,6 +42,8 @@ from src.services.runtime_transition_service import (
     RuntimeTransitionCoordinator,
     RuntimeTransitionError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class WebUIFamilyImageBackend:
@@ -271,6 +274,27 @@ class WebUIFamilyImageBackend:
 
         return config
 
+    @staticmethod
+    def _warn_identity_reprobe(pipeline: Any, request: ImageExecutionRequest, message: str) -> None:
+        """Log a re-probe against the job and show it on the job's status line (best effort)."""
+
+        logger.warning("[identity] job=%s stage=%s %s", request.job_id, request.stage_name, message)
+        emit = getattr(pipeline, "_emit_status_update", None)
+        if not callable(emit) or not request.job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": request.job_id,
+                    "current_stage": request.stage_name,
+                    "stage_detail": f"Warning: {message}",
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug(
+                "Could not show the identity re-probe warning on the status line", exc_info=True
+            )
+
     def execute(self, pipeline: Any, request: ImageExecutionRequest) -> ImageExecutionResult | None:
         self._validate_request(request)
         trace = getattr(pipeline, "_image_performance", None)
@@ -289,7 +313,10 @@ class WebUIFamilyImageBackend:
                 getattr(pipeline, "client", None),
                 self._identity_attestor,
                 record=lambda decision: setattr(self, "last_identity_decision", decision),
+                warn=lambda message: self._warn_identity_reprobe(pipeline, request, message),
             )
+        decision = self.last_identity_decision
+        reprobes: list[str] = list(decision.reprobes) if decision is not None else []
         with timed_step(trace, "before_dispatch"):
             self._before_dispatch(pipeline, request)
 
@@ -355,12 +382,15 @@ class WebUIFamilyImageBackend:
             )
         if not isinstance(result, dict):
             return None
+        metadata: dict[str, Any] = {
+            "backend_id": self.backend_id,
+            "executor": f"pipeline.run_{request.stage_name}_stage",
+        }
+        if reprobes:
+            metadata["identity_reprobes"] = reprobes
         return ImageExecutionResult.from_stage_result(
             backend_id=self.backend_id,
             stage_name=request.stage_name,
             result=result,
-            backend_metadata={
-                "backend_id": self.backend_id,
-                "executor": f"pipeline.run_{request.stage_name}_stage",
-            },
+            backend_metadata=metadata,
         )
