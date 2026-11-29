@@ -367,7 +367,11 @@ def test_a_plan_without_drivers_dispatches_exactly_the_old_overrides() -> None:
         "negative_prompt": "",
         "workflow_id": TI2V[0],
         "workflow_version": TI2V[1],
-        "video_execution": {"workflow_id": TI2V[0], "workflow_version": TI2V[1]},
+        "video_execution": {
+            "workflow_id": TI2V[0],
+            "workflow_version": TI2V[1],
+            "experimental_opt_in": False,
+        },
     }
 
 

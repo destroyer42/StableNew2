@@ -484,6 +484,22 @@ def _isolate_app_settings_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 
 
 @pytest.fixture(autouse=True)
+def _isolate_review_lane_index(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Pytest never writes the operator's review lane index (the sync ledger in ``%LOCALAPPDATA%``).
+
+    LANES-E: every Review decision through ``save_disposition`` brings the index up to the evidence, at
+    ``review_lanes.default_index_path()``. Redirect it to a per-test file beside ``tmp_path`` (not created here).
+    """
+
+    try:
+        from src.review import review_lanes
+    except Exception:  # pragma: no cover - isolation must never break collection
+        return
+    index = tmp_path.with_name(tmp_path.name + "-lanes") / "ledger.sqlite3"
+    monkeypatch.setattr(review_lanes, "default_index_path", lambda: index)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_generation_profile_user_state(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """Pytest never reads or writes the operator's per-user generation-profile store or startup defaults (PR-IMG-PROFILE-630)."""
 

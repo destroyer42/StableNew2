@@ -477,7 +477,9 @@ A P0a catalog section. The body:
   NJR snapshot.
 - The manifest gains an optional `stage_group` object, sent only to a gateway that lists `item_stage_group`:
   `{group: <first 16 hex of SHA-256 of the job id>, order: 1–4, of: 2–4, role: "final" | "earlier", stage_path:
-  "txt2img+adetailer"}`.
+  "txt2img+adetailer"}`. *As built (LANES-H):* the key hashes the job id **and** the name of the chain's first image,
+  because a job with `batch_size` above one makes several pictures, each its own group. `item-sources` entries gained
+  an optional `stage_group` for the label pass (an additive schema change).
 - A reprocess or rework next to its original keeps PHONE-FAST's `parent` link; the gateway treats it as a two-member
   group.
 - Items published before this are labelled once, through the existing `label_published` pass (as PHONE-FAST g did for

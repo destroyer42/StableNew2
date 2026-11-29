@@ -323,6 +323,7 @@ def build_review_gateway_sync(
         job_info_reader,
     )
     from src.app.review_gateway_ratings import RatingTaskSync
+    from src.app.review_gateway_sources import job_stage_reader
     from src.app.review_gateway_store import GatewaySettingsStore, SyncLedger
     from src.app.review_gateway_sync import ReviewGatewaySync as Sync
     from src.app.site_media_files import SiteOutputError
@@ -382,8 +383,15 @@ def build_review_gateway_sync(
         input_of = job_input_reader(repository) if repository is not None else None
         # NAME-INFO: and says how each output was made ("More info").
         info_of = job_info_reader(repository, batch_identity)
+        # REVIEW-LANES: and pairs a job's stage versions of one picture (read-only snapshot lookup).
+        stage_of = job_stage_reader(repository) if repository is not None else None
         return GatewayPublisher(
-            library, ledger, batch_of=batch_of, input_of=input_of, info_of=info_of
+            library,
+            ledger,
+            batch_of=batch_of,
+            input_of=input_of,
+            info_of=info_of,
+            stage_of=stage_of,
         )
 
     extra = {"transport_factory": transport_factory} if transport_factory is not None else {}
