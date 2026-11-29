@@ -62,20 +62,20 @@ def test_selector_lists_the_tasks_and_reverts_on_refusal(tk_root):
 
     def on_select(task_id: str) -> bool:
         calls.append(task_id)
-        return task_id != "batch"
+        return task_id != "continue_clip"
 
     sel = WorkflowTaskSelector(tk_root, on_select=on_select)
+    # VUX-2 (D2): the five Make options; "Many images" is the Source card's Several images, not an option.
     assert list(sel.buttons) == [
         "animate",
         "follow_clip",
         "between_images",
         "continue_clip",
         "sequence",
-        "batch",
     ]
     sel.set_task("animate")
-    sel.buttons["batch"].invoke()
-    assert calls == ["batch"]
+    sel.buttons["continue_clip"].invoke()
+    assert calls == ["continue_clip"]
     assert sel.task_var.get() == "animate"
     sel.buttons["sequence"].invoke()
     assert sel.task_var.get() == "sequence"
@@ -142,8 +142,11 @@ def test_default_task_is_animate_with_the_recommended_engine(env):
 
 def test_default_task_hides_everything_it_does_not_need(env):
     tab = env.tab
-    for widget in (tab.follow_clip_frame, tab.sequence_panel, tab.batch_panel):
+    for widget in (tab.follow_clip_frame, tab.sequence_panel):
         assert not widget.winfo_manager()
+    # VUX-2: whole cards that do not apply are off the grid; the image list belongs to Prompt-only (D2).
+    assert tab.visible_card_ids() == ("source", "what_happens", "length_size")
+    assert tab.batch_panel.winfo_manager()
     assert tab.motion_library_panel.master is tab.follow_clip_tools
     for section in (tab.advanced_section, tab.keyframes_section, tab.details_section):
         assert not section.is_expanded()
@@ -224,9 +227,12 @@ def test_reset_to_suggested_clears_pins(env):
 
 
 def test_batch_task_shows_the_source_strip(env):
+    # VUX-2 (D2): the image list shows for Prompt-only (and the saved batch task) and Follow a driving video only.
     assert env.tab.select_task("batch")
     assert env.tab.batch_panel.winfo_manager()
     assert env.tab.select_task("animate")
+    assert env.tab.batch_panel.winfo_manager()
+    assert env.tab.select_task("sequence")
     assert not env.tab.batch_panel.winfo_manager()
 
 
@@ -236,7 +242,9 @@ def test_task_switch_refused_while_a_batch_step_runs(env):
     env.tab._batch_session.busy = "preview"
     assert env.tab.select_task("animate") is False
     assert env.tab.current_task() == "batch"
-    assert env.tab.task_selector.task_var.get() == "batch"
+    assert (
+        env.tab.task_selector.task_var.get() == "animate"
+    )  # VUX-2: the batch task shows as Prompt-only
     env.tab._batch_session.busy = None
     env.tab._batch_session.sources = []
 

@@ -237,7 +237,8 @@ def test_an_experimental_workflow_shows_its_warning_inline_beside_an_enabled_que
     assert "exp_a is experimental" in tab.queue_block_reason_var.get()
     assert "Queue runs it anyway" in tab.queue_block_reason_var.get()
     assert tab.queue_block_label.winfo_ismapped()  # the warning is visible, not only a tooltip
-    assert tab.queue_block_label.master is tab.queue_workflow_button.master  # same row as the button
+    # VUX-2: on the Run summary bar with the one Queue (the line under the button row).
+    assert tab.queue_block_label.master.master is tab.queue_workflow_button.master.master
 
 
 def test_an_approved_workflow_shows_no_warning_and_queue_stays_enabled(shown_root: tk.Tk, video_tab) -> None:
@@ -263,19 +264,33 @@ def test_a_restored_experimental_workflow_is_warned_and_saved_state_never_carrie
     assert "experimental_opt_in" not in tab.get_video_workflow_state()  # not part of saved state
 
 
+def _list_images(tab: VideoWorkflowTabFrameV2, tmp_path: Path) -> None:
+    # This tab has no Video Workflow controller to read the images, so the list is set as it would be after reading.
+    tab._batch_session.sources = [
+        SimpleNamespace(path=str(_image(tmp_path, name))) for name in ("b1.png", "b2.png")
+    ]
+    tab.batch_panel.refresh()
+
+
+def _clear_images(tab: VideoWorkflowTabFrameV2) -> None:
+    tab._batch_session.clear()
+    tab.batch_panel.refresh()
+
+
 def test_batch_mode_still_disables_queue_independently_of_the_opt_in(
-    shown_root: tk.Tk, video_tab
+    shown_root: tk.Tk, video_tab, tmp_path: Path
 ) -> None:
     tab, _controller = video_tab
     _select(tab, "plain", shown_root)
-    tab._on_batch_mode_change(True)
+    _list_images(tab, tmp_path)
+    # VUX-2: the one Queue queues the image list, and only once Preview plan has checked it; it says so.
     assert _queue_state(tab) == "disabled"
-    assert tab.queue_block_reason_var.get() == ""  # the batch panel explains this one
-    tab._on_batch_mode_change(False)
+    assert "Preview plan first" in tab.queue_block_reason_var.get()
+    _clear_images(tab)
     assert _queue_state(tab) == "normal"
 
     _select(tab, "exp_a", shown_root)
-    tab._on_batch_mode_change(True)
+    _list_images(tab, tmp_path)
     assert _queue_state(tab) == "disabled"  # a warned workflow does not lift the batch-mode disable
-    tab._on_batch_mode_change(False)
+    _clear_images(tab)
     assert _queue_state(tab) == "normal"
