@@ -30,6 +30,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
 )
+from src.pipeline.sampling_lock import LOCK_METADATA_KEY, lock_manifest_block
 
 #: The version of the descriptor set. It is recorded on every adjusted job, so History and Learning can tell which
 #: bounds and bindings a value was chosen under.
@@ -225,6 +226,23 @@ def listed_samplers(samplers: Sequence[Any]) -> tuple[str, ...]:
     )[:MAX_CHOICE_ITEMS]
 
 
+#: The stage keys a model's sampling lock fixes; denoise, confidence and seed stay the owner's.
+_LOCKABLE_SUFFIXES = ("sampler_name", "steps", "cfg_scale", "_cfg")
+
+
+def locked_settings(action: str, record: NormalizedJobRecord) -> dict[str, str]:
+    """``{setting key: why}`` for the settings ``record``'s sampling lock fixes (Z-Image Turbo)."""
+
+    table = SETTINGS.get(action, ())
+    found = lock_manifest_block(record.extra_metadata).get(LOCK_METADATA_KEY)
+    if not table or not found or table[0].block not in found.get("stages", ()):
+        return {}
+    why = f"{str(found.get('note', ''))[:1].upper()}{str(found.get('note', ''))[1:]}."
+    return {
+        setting.key: why for setting in table if setting.config_key.endswith(_LOCKABLE_SUFFIXES)
+    }
+
+
 def _sendable(value: float) -> bool:
     """Whether a reply can carry it: the gateway refuses an infinite or absurd number, and with it the answer."""
 
@@ -237,12 +255,17 @@ def _shown_seed(value: Any) -> str:
 
 
 def descriptors(
-    action: str, *, samplers: Sequence[str] = (), defaults: Mapping[str, Any] | None = None
+    action: str,
+    *,
+    samplers: Sequence[str] = (),
+    defaults: Mapping[str, Any] | None = None,
+    locked: Mapping[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """What the phone renders for ``action``; ``None`` when it has nothing to adjust.
 
     ``defaults`` are the values one compiled job would run with (``effective_values``), so they are per image. The
-    catalog published for an absent PC has none: it cannot know which image the owner will ask about.
+    catalog published for an absent PC has none: it cannot know which image the owner will ask about. ``locked``
+    (``locked_settings``) are shown as fixed, with why, and cannot be edited.
     """
 
     table = SETTINGS.get(action)
@@ -251,6 +274,13 @@ def descriptors(
     listed = list(listed_samplers(samplers))
     entries: list[dict[str, Any]] = []
     for setting in table:
+        if locked and setting.key in locked:
+            value = (defaults or {}).get(setting.key)
+            shown = {} if value is None else {"default": value}
+            entries.append(
+                entry(setting.key, setting.label, "fixed", help=locked[setting.key], **shown)
+            )
+            continue
         if setting.kind == "choice" and not listed:
             continue  # nothing to pick from while the backend lists none
         options: dict[str, Any] = {}
@@ -616,6 +646,7 @@ __all__ = [
     "descriptors",
     "effective_values",
     "listed_samplers",
+    "locked_settings",
     "recorded_values",
     "resolved_values",
     "unsafe_file_tag",

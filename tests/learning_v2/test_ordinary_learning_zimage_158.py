@@ -38,8 +38,9 @@ def test_zimage_ordinary_learning_exposes_no_adjustable_controls_and_says_why():
     caps = project_learning_capabilities(policy, ZIMAGE, "txt2img")
     assert caps.stage_supported and caps.variables == () and caps.parameters == ()
     reasons = dict(caps.unavailable)
-    for name in ("steps", "cfg_scale", "sampler", "scheduler", "vae"):
-        assert reasons[name] == "fixed"
+    for name in ("steps", "cfg_scale", "sampler", "scheduler"):
+        assert reasons[name] == "locked by the Z-Image Turbo profile"
+    assert reasons["vae"] == "fixed"
     assert reasons["lora_strength"] == "lora_unsupported"
     assert reasons["model"] == "model_policy_comparison_unavailable"
     assert "Z-Image" in caps.target and "profile v1" in caps.target

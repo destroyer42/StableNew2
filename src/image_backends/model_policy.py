@@ -24,7 +24,7 @@ from __future__ import annotations
 import copy
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 
@@ -70,11 +70,16 @@ from src.image_backends.forge_klein_profile import (
 from src.image_backends.forge_zimage_profile import (
     FIXED_CLIP_SKIP,
     ZIMAGE_PROFILE_V1,
+    ZIMAGE_TURBO_LOCK,
+    SamplingLock,
     ZImageProfile,
     ZImageProfileError,
     apply_zimage_compile_policy,
     is_zimage_transformer_name,
+    override_locked_values,
     project_shared_baseline,
+    turbo_lock_for,
+    turbo_lock_selected,
     validate_zimage_config,
     zimage_selected,
 )
@@ -189,6 +194,9 @@ class ControlPolicy:
     value: Any = None
     #: Restricted choices (geometry: qualified (width, height) pairs; the first is the default); empty = unrestricted.
     allowed: tuple[Any, ...] = ()
+    #: Why the value is fixed, when something other than the model's profile decides it (a sampling lock). Display only:
+    #: never part of a frozen Learning policy context.
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +321,33 @@ def _features(default: FeaturePolicy, **overrides: FeaturePolicy) -> dict[str, F
     return {name: overrides.get(name, default) for name in FEATURES}
 
 
+def _locked_controls(lock: SamplingLock) -> dict[str, ControlPolicy]:
+    return {
+        control: ControlPolicy(ControlMode.FIXED, value, reason=lock.note)
+        for control, value in (
+            (CONTROL_SAMPLER, lock.sampler),
+            (CONTROL_SCHEDULER, lock.scheduler),
+            (CONTROL_STEPS, lock.steps),
+            (CONTROL_CFG, lock.cfg_scale),
+        )
+    }
+
+
+def _with_sampling_lock(policy: ModelPolicy, lock: SamplingLock) -> ModelPolicy:
+    """``policy`` with the locked sampling controls fixed and the negative channel off; nothing else changes.
+
+    Stages, evidence, backends and refusals are untouched, so admission of the checkpoint is exactly as before.
+    """
+
+    note = f"{lock.note[:1].upper()}{lock.note[1:]}: {lock.reason}"
+    return replace(
+        policy,
+        controls={**policy.controls, **_locked_controls(lock)},
+        features={**policy.features, "negative_prompt": _UNSUPPORTED},
+        note=f"{note}\n{policy.note}" if policy.note else note,
+    )
+
+
 # -- policies ---------------------------------------------------------------------------------------------------
 
 
@@ -338,10 +373,7 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
             stages=(STAGE_TXT2IMG,),
             modes=profile.modes,
             controls=_controls(
-                sampler=ControlPolicy(fixed, profile.sampler),
-                scheduler=ControlPolicy(fixed, profile.scheduler),
-                steps=ControlPolicy(fixed, profile.steps),
-                cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+                **_locked_controls(ZIMAGE_TURBO_LOCK),
                 vae=ControlPolicy(fixed, ""),
                 geometry=ControlPolicy(fixed, (1024, 1024), allowed=profile.geometries),
             ),
@@ -640,6 +672,20 @@ def resolve_model_profile_for_policy(policy: ModelPolicy) -> ExactModelProfile |
 def resolve_model_policy(
     model_name: str | None, *, family_lookup: FamilyLookup | None = None
 ) -> ModelPolicy:
+    """The checkpoint's policy, with its family's sampling lock projected onto it (Z-Image Turbo)."""
+
+    policy = _resolve_checkpoint_policy(model_name, family_lookup=family_lookup)
+    lock = turbo_lock_for(model_name)
+    if (
+        lock is None or policy.profile_ref is not None
+    ):  # the exact profile states its fixed values itself
+        return policy
+    return _with_sampling_lock(policy, lock)
+
+
+def _resolve_checkpoint_policy(
+    model_name: str | None, *, family_lookup: FamilyLookup | None = None
+) -> ModelPolicy:
     """The policy for a selected checkpoint: exact qualified profile, else registry evidence, else unverified.
 
     The exact Klein identity (whole-name match, never a substring) is consulted before any family inference.
@@ -830,6 +876,9 @@ def normalize_profile_owned_values(
 
     if zimage_selected(config):
         return project_shared_baseline(config, changes)
+    lock = turbo_lock_selected(config)
+    if lock is not None:
+        override_locked_values(config, lock)
     return config
 
 
@@ -854,6 +903,11 @@ def apply_model_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     untouched). The per-profile rules live with the immutable profile and are unchanged.
     """
 
+    lock = turbo_lock_selected(config)
+    if (
+        lock is not None
+    ):  # before any profile validator: a conflicting locked value is replaced, never refused
+        override_locked_values(config, lock)
     if zimage_selected(config):
         return apply_zimage_compile_policy(config)
     if isinstance(resolve_model_profile(config.get("backend_options")), ZImageProfile):

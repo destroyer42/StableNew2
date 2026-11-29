@@ -64,6 +64,108 @@ class ZImageProfile:
 
 
 ZIMAGE_PROFILE_V1 = ZImageProfile()
+
+
+@dataclass(frozen=True, slots=True)
+class SamplingLock:
+    """Sampling values a model family fixes for every fresh compile (owner rule, 2026-11-29).
+
+    Pipeline, pack, preset, recipe and phone settings never override them; a conflicting value is replaced, recorded and
+    never an error. Prompt, seed, size, ADetailer on/off, upscale choices and denoise are not part of it. Stored jobs
+    replay as recorded. ``src/pipeline/sampling_lock.py`` applies it; the model policy shows the fields as fixed.
+    """
+
+    lock_id: str
+    version: int
+    label: str
+    #: Substrings of the checkpoint name with every separator removed (``zImageTurbo_turbo`` -> ``zimageturboturbo``).
+    name_markers: tuple[str, ...]
+    sampler: str
+    scheduler: str
+    steps: int
+    cfg_scale: float
+    reason: str
+    sources: tuple[str, ...]
+
+    @property
+    def note(self) -> str:
+        return f"locked by the {self.label}"
+
+    @property
+    def values(self) -> dict[str, Any]:
+        """The locked record values, by their canonical setting names."""
+
+        return {"sampler_name": self.sampler, "scheduler": self.scheduler, "steps": self.steps,
+                "cfg_scale": self.cfg_scale}
+
+    def reference(self) -> dict[str, Any]:
+        return {"id": self.lock_id, "version": self.version}
+
+    def matches(self, name: str | None) -> bool:
+        key = re.sub(r"[^a-z0-9]", "", _model_key(str(name or "")))
+        return any(marker in key for marker in self.name_markers)
+
+
+ZIMAGE_TURBO_LOCK = SamplingLock(
+    lock_id="z_image_turbo_sampling",
+    version=1,
+    label="Z-Image Turbo profile",
+    name_markers=("zimageturbo",),
+    sampler=ZIMAGE_PROFILE_V1.sampler,
+    scheduler=ZIMAGE_PROFILE_V1.scheduler,
+    steps=ZIMAGE_PROFILE_V1.steps,
+    cfg_scale=ZIMAGE_PROFILE_V1.cfg_scale,
+    reason=(
+        f"Z-Image Turbo is distilled for CFG {ZIMAGE_PROFILE_V1.cfg_scale:g}, {ZIMAGE_PROFILE_V1.steps} steps, "
+        f"{ZIMAGE_PROFILE_V1.sampler}, {ZIMAGE_PROFILE_V1.scheduler}; higher CFG adds artifacts and a negative prompt "
+        "is ignored, so it is not sent."
+    ),
+    sources=(
+        "Hugging Face model card Tongyi-MAI/Z-Image-Turbo (https://huggingface.co/Tongyi-MAI/Z-Image-Turbo)",
+        "Civitai Z-Image recipe",
+        "WaveSpeed CFG guide for Z-Image Turbo",
+    ),
+)
+
+
+def turbo_lock_for(model_name: str | None) -> SamplingLock | None:
+    """The sampling lock of the checkpoint ``model_name``, or ``None`` for every other model."""
+
+    return ZIMAGE_TURBO_LOCK if ZIMAGE_TURBO_LOCK.matches(model_name) else None
+
+
+def turbo_lock_selected(config: Mapping[str, Any]) -> SamplingLock | None:
+    """The sampling lock of the checkpoint a configuration selects, if any (the keys :func:`zimage_selected` reads)."""
+
+    for section in _sections(config):
+        for key in ("model", "model_name", "base_model", "sd_model_checkpoint"):
+            lock = turbo_lock_for(str(section.get(key) or ""))
+            if lock is not None:
+                return lock
+    return None
+
+
+def override_locked_values(config: dict[str, Any], lock: SamplingLock) -> dict[str, Any]:
+    """Replace the locked values a compiling configuration carries (in place), before any validator reads it.
+
+    Only keys that are present are rewritten (``sampler`` is the historical alias of ``sampler_name``); a negative prompt,
+    the global negative included, is cleared. Record-level application and its evidence belong to
+    ``src/pipeline/sampling_lock.py``.
+    """
+
+    fixed = {**lock.values, "sampler": lock.sampler, "negative_prompt": "", "global_negative_prompt": ""}
+    for section in (config, config.get("txt2img")):
+        if not isinstance(section, dict):
+            continue
+        for key, value in fixed.items():
+            if section.get(key) is not None:
+                section[key] = value
+    pipeline = config.get("pipeline")
+    if isinstance(pipeline, dict) and pipeline.get("apply_global_negative_txt2img"):
+        config["pipeline"] = {**pipeline, "apply_global_negative_txt2img": False}
+    return config
+
+
 #: The one fixed CLIP-skip value of v1; used by both the validator and the shared-baseline projection.
 FIXED_CLIP_SKIP = 1
 

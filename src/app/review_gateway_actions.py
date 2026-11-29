@@ -91,6 +91,7 @@ from src.app.review_gateway_settings import (
     clean,
     descriptors,
     effective_values,
+    locked_settings,
     recorded_values,
     resolved_values,
     unsafe_file_tag,
@@ -936,6 +937,7 @@ class AppActionCompiler:
         draft = build(None)
         [job] = draft.records
         samplers: tuple[str, ...] = ()
+        locked: Mapping[str, str] = {}
         if "sampler" in requested:
             samplers = tuple(self._host.gateway_samplers())
             if not samplers:
@@ -945,7 +947,8 @@ class AppActionCompiler:
             listed = samplers
             if not listed and any(item.kind == "choice" for item in SETTINGS[action]):
                 listed = tuple(self._host.gateway_samplers())
-            adjustable = descriptors(action, samplers=listed, defaults=before)
+            locked = locked_settings(action, job)  # Z-Image Turbo: shown fixed, never changed
+            adjustable = descriptors(action, samplers=listed, defaults=before, locked=locked)
         except Exception as error:  # noqa: BLE001 - the list of fields is extra; today's action does not need it
             if requested:
                 raise
@@ -954,6 +957,7 @@ class AppActionCompiler:
         resolved = self._resolved(action, path, job)
         values, clamped = clean(action, requested, samplers=samplers)
         values = changed_values(values, clamped, before)
+        values = {key: value for key, value in values.items() if key not in locked}
         if not values:
             return draft, _Tuned(adjustable=adjustable, resolved=resolved)
         entries = change_entries(action, before, values, clamped)

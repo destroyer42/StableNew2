@@ -730,6 +730,11 @@ class MainWindowV2:
             optional = ZImageOptionalControlProjection(self.pipeline_tab, prompt_tab, self.sidebar_panel_v2)
             projection.add_listener(optional.apply)
             optional.apply(projection.last_projection)
+            from src.gui.sampling_lock_stage_projection import SamplingLockStageProjection
+
+            locked = SamplingLockStageProjection(self.pipeline_tab)
+            projection.add_listener(locked.apply)
+            locked.apply(projection.last_projection)
         except Exception:
             logger.debug("Prompt model-target wiring skipped", exc_info=True)
 

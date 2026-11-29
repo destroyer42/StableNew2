@@ -48,6 +48,25 @@
      "prompt_dialect": "natural_language",
      "reason": "",
      "ruleset_version": "159.1"
+    },
+    "sampling_lock": {
+     "contract": "sampling_lock/1",
+     "lock": {
+      "id": "z_image_turbo_sampling",
+      "version": 1
+     },
+     "negative_prompt_dropped": false,
+     "note": "locked by the Z-Image Turbo profile",
+     "overridden": [],
+     "stages": [
+      "txt2img"
+     ],
+     "values": {
+      "cfg_scale": 1.0,
+      "sampler_name": "Euler",
+      "scheduler": "Beta",
+      "steps": 9
+     }
     }
    },
    "negative_embeddings": [],
