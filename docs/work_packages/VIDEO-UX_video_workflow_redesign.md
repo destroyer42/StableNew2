@@ -986,6 +986,31 @@ orders. Record-only rules.
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T101321Z_f_vux9e_stage_a\`.
 
+**VUX-9e Stage A, re-run (2026-11-29, after the relaunch fix): 4 of 4 completed; not yet rated.** The owner approved the
+re-run. Same operator harness (copied, not committed), same inputs, seeds (1129, 1130), prompts and both orders, through
+the VUX-9b facade, `JobService.submit_njrs` and `PipelineRunner.run_once`; code `e6920524` (documentation-only above the
+live app's `82ce43c9`), StableNew and Forge closed, own queue and output folder. Record-only rules.
+
+| Order | Subject | Segment 1 | Segment 2 | Wall | Peak VRAM | Free RAM low | Result |
+|---|---|---|---|---|---|---|---|
+| prompt then driven | a | TI2V-5B, 86 s | Animate-2, 310 s | 401 s | 11,650 MiB | 21.3 GiB | pass |
+| prompt then driven | b | TI2V-5B, 70 s | Animate-2, 312 s | 387 s | 11,848 MiB | 20.5 GiB | pass |
+| driven then prompt | a | Animate-2, 327 s | TI2V-5B, 69 s | 400 s | 11,626 MiB | 17.6 GiB | pass |
+| driven then prompt | b | Animate-2, 370 s | TI2V-5B, 82 s | 457 s | 11,751 MiB | 14.5 GiB | pass |
+
+- Each job assembled one 480x832 clip of 129 frames (5.4 s) from an 81-frame and a 49-frame segment.
+- **The relaunch works in both directions.** Every job recorded `runtime_profile_switch` with `released: true` (reason
+  `launch_requirements_changed`; `to_profile: ck` for prompt then driven, `from_profile: ck` for driven then prompt). The
+  harness read the owned ComfyUI's command line from the process table: `--use-ck-attention` was present only while the
+  Animate-2 segment ran. The record is in the job's variant metadata for the second segment.
+- No error, out-of-memory, device loss, `nvlddmkm` event or retry.
+- **Join quality is unknown until rated.** The phone sitting `stage-a-two-shot-join` (4 items, shuffled, no order or
+  engine named; join none / slight / jump, same person, motion, keep) is registered. The decision rule below is not
+  applied yet, and no order is offered in the card.
+- Not run: the Animate-2 prompt-mode arm of the outline (retired; admission refuses it), so Stage A is 4 jobs, not 8.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T175752Z_f_vux9e_stage_a\`; clips are under its `output\`.
+
 **Effort.** 9a is 1 session. 9b is 1-2 sessions. 9c is 1 session. 9d is 1 session, with an unknown in the spike. 9f
 is part of a session. That makes about 4-5 sessions, plus about 3.5 hours of GPU over two stages and the owner's
 ratings. Risks: Animate-2's opening seam (prompt then driven), identity drift over several driven segments,
