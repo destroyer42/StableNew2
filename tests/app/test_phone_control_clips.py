@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import uuid
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -29,7 +30,7 @@ from src.controller.app_controller_services.pack_model_batch_service import batc
 from src.controller.job_service import JobService
 from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
 from src.queue.batch_membership import MembershipState, resolve_batch_membership
-from src.queue.job_model import Job, JobStatus
+from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.video.licence_attestation import (
@@ -121,6 +122,16 @@ class Env:
         assert prepared.outcome == "applied", (prepared.reason, prepared.receipt)
         answer = self.confirm(action, record, prepared, path=path)
         return prepared.receipt["action_summary"], answer
+
+    def complete(self, njr: Any, clip: Path) -> None:
+        output = {"video_workflow_artifact": {"output_paths": [str(clip)]}}
+        for status, result in (
+            (JobStatus.RUNNING, None),
+            (JobStatus.COMPLETED, {"metadata": output}),
+        ):
+            self.repository.record_status_change(
+                njr.job_id, status, datetime.now(UTC), result=result
+            )
 
     def finish(self, njr: Any, *, name: str = "clip.mp4") -> Path:
         """The job completed: its clip and the run manifest that names the job."""
@@ -398,31 +409,12 @@ def _finished_clip(env: Env, settings: dict[str, Any] | None = None) -> tuple[An
     ((parent,),) = env.submitted
     env.submitted.clear()
     clip = env.finish(parent)
-    env.repository.get_job_model = lambda job_id: (  # type: ignore[method-assign]
-        Job(job_id=job_id, status=JobStatus.COMPLETED, _normalized_record=parent)
-        if job_id == parent.job_id
-        else None
-    )
+    env.complete(parent, clip)
     return parent, clip
 
 
-@pytest.fixture
-def known_clip(monkeypatch, env):
-    """The repository lookup a published clip goes through, answered with the parent job."""
-
-    parents: dict[Path, str] = {}
-
-    def resolve(path, **_kwargs):
-        return SimpleNamespace(job_id=parents.get(Path(path)))
-
-    monkeypatch.setattr(clips, "resolve_known_clip", resolve)
-    return parents
-
-
-def test_again_with_changes_is_the_v1_re_run(env, known_clip, tmp_path) -> None:
+def test_again_with_changes_is_the_v1_re_run(env, tmp_path) -> None:
     parent, clip = _finished_clip(env)
-    known_clip[clip] = parent.job_id
-
     summary, answer = env.queue(
         "rerun_clip",
         path=clip,
@@ -449,10 +441,8 @@ def test_again_with_changes_is_the_v1_re_run(env, known_clip, tmp_path) -> None:
     assert summary["job_count"] == 1
 
 
-def test_again_with_variants_of_the_motion_preset(env, known_clip) -> None:
+def test_again_with_variants_of_the_motion_preset(env) -> None:
     parent, clip = _finished_clip(env)
-    known_clip[clip] = parent.job_id
-
     _summary, answer = env.queue(
         "rerun_clip", path=clip, variants={"key": "preset", "values": ["subtle", "dance"]}
     )
@@ -467,10 +457,8 @@ def test_again_with_variants_of_the_motion_preset(env, known_clip) -> None:
     ]
 
 
-def test_again_on_an_ltx_clip_needs_a_new_tick(env, known_clip) -> None:
+def test_again_on_an_ltx_clip_needs_a_new_tick(env) -> None:
     parent, clip = _finished_clip(env, {"workflow_id": LTX_ID, **TICK})
-    known_clip[clip] = parent.job_id
-
     _record, refused = env.ask("rerun_clip", path=clip, settings={"seed": "keep"})
     assert refused.receipt["detail"] == "attest_required"
 
@@ -478,13 +466,24 @@ def test_again_on_an_ltx_clip_needs_a_new_tick(env, known_clip) -> None:
     assert answer.outcome == "applied", answer.receipt
 
 
-def test_again_needs_a_clip_a_job_recorded(env, known_clip) -> None:
+def test_an_older_clip_is_still_made_again(env, monkeypatch) -> None:
+    """BUG-CONTINUE-CLIP (#551): the job is found by the id its folder is named after, not by recency."""
+
+    _parent, clip = _finished_clip(env)
+    monkeypatch.setattr(env.repository, "list_recent_jobs", lambda **_kwargs: [])
+
+    _record, outcome = env.ask("rerun_clip", path=clip)
+
+    assert outcome.outcome == "applied", (outcome.reason, outcome.receipt)
+
+
+def test_again_needs_a_clip_a_job_recorded(env) -> None:
     stray = env.root / RUN / "stray.mp4"
     stray.write_bytes(b"not recorded")
 
     _record, outcome = env.ask("rerun_clip", path=stray)
 
-    assert outcome.receipt["detail"] == "provenance_unverified"
+    assert outcome.receipt["detail"] == "clip_not_generated"  # the codes Continue clip uses (#551)
     _record, outcome = env.ask("rerun_clip", path=env.image)
     assert outcome.receipt["detail"] == "operation_unsupported"
 

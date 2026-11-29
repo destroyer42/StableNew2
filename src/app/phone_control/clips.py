@@ -57,7 +57,11 @@ from src.app.phone_control.sections_engines import Engine, engine_catalog, engin
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput, ActionRequest
 from src.app.site_media_files import SiteOutputError
-from src.app.site_phone_continue import compile_continuation, phone_storyboard_service
+from src.app.site_phone_continue import (
+    compile_continuation,
+    phone_storyboard_service,
+    published_clip_job,
+)
 from src.app.site_phone_video import build_phone_clip, gateway_make_video
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.pipeline.policy_warnings import SURFACE_PHONE
@@ -97,7 +101,6 @@ from src.video.motion_rerun import (
     sha256_verifier,
 )
 from src.video.rife_runtime import find_rife_executable
-from src.video.storyboard_import import resolve_known_clip
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
 from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_tasks import (
@@ -351,11 +354,9 @@ def _image_prompt(context: ControlContext, path: Path) -> str:
 def _finished_clip(context: ControlContext, path: Path) -> IntentSnapshot:
     if path.suffix.lower() not in _VIDEO_SUFFIXES:
         raise ActionRefused("operation_unsupported")
-    known = resolve_known_clip(path, repository=context.repository)
-    if known.job_id is None:
-        raise ActionRefused("provenance_unverified")
+    job_id = published_clip_job(context.repository, path)  # the lookup Continue clip uses
     try:
-        return load_snapshot(context.repository, str(known.job_id))
+        return load_snapshot(context.repository, job_id)
     except RerunRefused as refused:
         raise ActionRefused("operation_unsupported") from refused
 

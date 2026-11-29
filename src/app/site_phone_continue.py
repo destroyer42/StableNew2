@@ -90,7 +90,9 @@ def phone_storyboard_service(
     )
 
 
-def _job_of(repository: Any, path: Path) -> str:
+def published_clip_job(repository: Any, path: Path) -> str:
+    """The job that made the published video at ``path``, or a refusal saying why there is none."""
+
     known = resolve_published_clip(path, repository=repository)
     if known.job_id is None:
         raise SiteOutputError(_NO_JOB.get(known.cause, "provenance_unverified"))
@@ -125,7 +127,7 @@ def compile_continuation(
     """
 
     repository = service.job_repository()
-    job_id = _job_of(repository, path)
+    job_id = published_clip_job(repository, path)
     try:
         clip = inspect_continuation(service, job_id)
     except ContinueRefused as exc:
