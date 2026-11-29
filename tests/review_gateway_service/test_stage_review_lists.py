@@ -45,8 +45,8 @@ def test_the_seed_sends_the_lists_only_to_a_gateway_that_lists_review_lanes() ->
 
     older = _Client({"catalog_sections"})
     seed(older)  # type: ignore[arg-type]
-    assert older.sections == []
+    assert "review_lists" not in [name for name, _payload in older.sections]
 
     newer = _Client({"catalog_sections", "review_lanes"})
     seed(newer)  # type: ignore[arg-type]
-    assert [name for name, _payload in newer.sections] == ["review_lists"]
+    assert [name for name, _payload in newer.sections].count("review_lists") == 1

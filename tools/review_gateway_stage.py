@@ -270,6 +270,41 @@ def review_lists_section() -> dict[str, Any]:
     return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
 
 
+def queue_fixture(now: datetime) -> Section:
+    """PHONE-CONTROL P8: a sample queue (one running, three waiting, two finished), so the Queue tab has rows."""
+
+    def at(minutes: int) -> str:
+        return datetime.fromtimestamp(now.timestamp() - minutes * 60, UTC).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+
+    def job(n: int, label: str, detail: str, **extra: Any) -> dict[str, Any]:
+        return {
+            "job": f"staging-job-{n}",
+            "label": label,
+            "detail": detail,
+            "phone": n % 2 == 0,
+            **extra,
+        }
+
+    body = {
+        "paused": False,
+        "held": "",
+        "running": job(1, "Staging portrait", "txt2img · SDXL", stopping=False, started_at=at(2)),
+        "queued": [
+            job(2, "Staging rework", "img2img · denoise 0.45", priority="normal"),
+            job(3, "Staging clip", "Make video · A14B · 81 frames", priority="normal"),
+            job(4, "Staging pack", "Pack · 4 images", priority="low"),
+        ],
+        "queued_total": 3,
+        "finished": [
+            job(5, "Staging landscape", "txt2img · SDXL", status="completed", at=at(9)),
+            job(6, "Staging upscale", "Upscale · SeedVR2", status="failed", at=at(15)),
+        ],
+    }
+    return Section("queue", body)
+
+
 def seed(client: GatewayClient) -> int:
     """Publish the fixtures. Running it again is harmless: purged items stay purged until a ``reset``."""
 
@@ -298,6 +333,10 @@ def seed(client: GatewayClient) -> int:
     )
     if client.send_pc_status(status):
         print("published a PC status")
+    if "catalog_sections" in features and client.send_catalog_section(
+        "queue", envelope(queue_fixture(datetime.now(UTC)), datetime.now(UTC))
+    ):
+        print("published a sample queue")
     return EXIT_OK
 
 
