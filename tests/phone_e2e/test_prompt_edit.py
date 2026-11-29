@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, pair, ready, wait_for
 
 POSITIVE = "a lighthouse, golden hour, <b>x</b>"
 NEGATIVE = "blurry"
@@ -138,7 +138,7 @@ def open_review(phone, gateway) -> None:
 def test_editing_the_prompt_shows_the_diff_and_queues_it(phone, gateway) -> None:
     open_review(phone, gateway)
 
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     first = unanswered(gateway, "prepare")
     assert first["action_request"] == {"action": "prompt_edit", "params": {"step": "prepare"}}
     prepared(gateway, first)
@@ -205,7 +205,7 @@ def test_editing_the_prompt_shows_the_diff_and_queues_it(phone, gateway) -> None
 
 def test_rework_asks_for_its_own_form_and_keeps_the_typed_prompt(phone, gateway) -> None:
     open_review(phone, gateway)
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     prepared(gateway, unanswered(gateway, "prepare"))
     phone.get_by_label("Prompt", exact=True).fill("a blue heron")
 
@@ -258,13 +258,13 @@ def test_an_edit_made_offline_waits_and_is_sent_once(phone, gateway) -> None:
         page=phone,
     )
     # One look while the PC answers, so the phone has the prompt; then nothing is reachable.
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     prepared(gateway, unanswered(gateway, "prepare"))
     expect(phone.get_by_label("Prompt", exact=True)).to_have_value(POSITIVE)
     phone.get_by_role("button", name="Cancel", exact=True).click()
     gateway.stop()
 
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     expect(
         phone.get_by_text("This is the prompt as last read from it.", exact=False)
     ).to_be_visible()
@@ -303,7 +303,7 @@ def test_a_picture_whose_prompt_the_phone_never_read_can_still_be_edited_away(
     )
     gateway.stop()
 
-    phone.get_by_role("button", name="Edit prompt").click()
+    open_action(phone, "Edit prompt")
     expect(
         phone.get_by_text("this picture's prompt is not on this phone", exact=False)
     ).to_be_visible()
