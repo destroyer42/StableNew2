@@ -21,6 +21,7 @@ from src.contracts import PreviewRequest
 from src.controller.app_controller_services.pack_draft_service import (
     build_pack_config,
     build_pack_entries,
+    edited_row,
 )
 from src.controller.outpaint_edit_service import OutpaintSettings, prepare_outpaint_edit
 from src.controller.review_batch_service import (
@@ -32,6 +33,7 @@ from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
+from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
 from src.review.correction_advice import (
@@ -111,9 +113,13 @@ class PhonePreviewHost:
         prompts = read_prompt_pack(pack.path)
         if not stages.get("txt2img", True) or max(command.slots) >= len(prompts):
             raise SiteOutputError("image_preview_required")
+        stages = {**stages, **dict(command.stages)}
         config_snapshot = build_pack_config(
-            draft_config, deepcopy(saved_config), stages, randomizer
+            draft_config, deepcopy(saved_config), stages, randomizer, overrides=command.overrides
         )
+        rows = prompt_pack_rows(load_prompt_pack_document(pack.path)) if command.row_edits else []
+        if any(slot >= len(rows) for slot, _positive, _negative in command.row_edits):
+            raise SiteOutputError("promptpack_changed")
         entries = build_pack_entries(
             pack.name,
             pack,
@@ -122,6 +128,10 @@ class PhonePreviewHost:
             stages,
             randomizer,
             slots=command.slots,
+            row_overrides={
+                slot: edited_row(rows[slot], positive, negative)
+                for slot, positive, negative in command.row_edits
+            },
         )
         require_current()
         jobs = tuple(
@@ -264,6 +274,22 @@ class PhonePreviewHost:
             entries = resources.get("samplers") if isinstance(resources, Mapping) else None
             names = (str(getattr(entry, "name", entry) or "").strip() for entry in entries or ())
             return tuple(dict.fromkeys(name for name in names if name))
+
+        return self._capture(read)
+
+    def gateway_resources(self) -> dict[str, list[Any]]:
+        """PHONE-CONTROL P3: the backend's model, VAE, sampler and scheduler lists, as the Operator Site's Create
+        settings read them (``site_create_settings.option_names``), copied on the Tk thread."""
+
+        app = self._app
+
+        def read() -> dict[str, list[Any]]:
+            resources = getattr(app.app_state, "resources", None)
+            found = resources if isinstance(resources, Mapping) else {}
+            return {
+                name: list(found.get(name) or ())
+                for name in ("models", "vaes", "samplers", "schedulers")
+            }
 
         return self._capture(read)
 

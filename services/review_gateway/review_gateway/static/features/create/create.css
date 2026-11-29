@@ -1,0 +1,47 @@
+/* PHONE-CONTROL P3: the pack list on Create and one pack's screen. Cards, sheets and the settings form are core's. */
+.pack-list { margin-bottom: 0.75rem; }
+.pack-list input[type="search"] { width: 100%; box-sizing: border-box; margin: 0 0 0.5rem; padding: 0.5rem; }
+.pack-open {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: 0.4rem;
+  text-align: left;
+}
+.pack-open[hidden] { display: none; }
+.pack-name { overflow-wrap: anywhere; font-weight: 600; }
+.pack-open .muted { flex: none; font-size: 0.85rem; }
+
+.pack-rows { display: flex; flex-direction: column; gap: 0.4rem; margin: 0.5rem 0; }
+.pack-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.pack-row.edited { border-color: var(--accent); }
+.pack-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; margin: 0.1rem 0 0; }
+.pack-row-body { min-width: 0; flex: 1; }
+.pack-row-text { margin: 0; overflow-wrap: anywhere; }
+.pack-row p { margin: 0.15rem 0; }
+.pack-row button.link { padding: 0.3rem 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.pack-row button.link:disabled { color: var(--muted); text-decoration: none; }
+
+.pack-settings .setting input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.pack-count { font-weight: 600; margin: 0.6rem 0; }
+.pack-field { display: block; margin: 0.6rem 0; }
+.pack-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0.4rem 0;
+  padding: 0.4rem;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
