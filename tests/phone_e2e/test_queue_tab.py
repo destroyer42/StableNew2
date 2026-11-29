@@ -1,0 +1,282 @@
+"""PHONE-CONTROL P8 (design 13.1, J8): the Queue tab against a real gateway, with the PC played through the sync API.
+
+The queue section is published as the PC publishes it, and each ``queue_op`` is answered as the PC answers it.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from playwright.sync_api import expect
+
+from tests.phone_e2e.harness import SCHEMA_VERSION, pair, wait_for
+
+RECORDS = "/sync/v1/outbox"
+
+
+def job(number: int, **fields: Any) -> dict[str, Any]:
+    return {
+        "job": f"job-{number:04}",
+        "label": f"Pack “Forest” · row {number}",
+        "detail": "txt2img · juggernaut",
+        "phone": False,
+        **fields,
+    }
+
+
+def snapshot(**changes: Any) -> dict[str, Any]:
+    return {
+        "paused": False,
+        "held": "",
+        "running": {**job(0), "stopping": False, "stage": "txt2img"},
+        "queued": [job(1, priority="normal"), job(2, priority="normal", phone=True)],
+        "queued_total": 2,
+        "finished": [
+            {**job(90), "status": "completed", "at": "2026-11-28T10:00:00Z"},
+            {**job(91), "status": "failed", "at": "2026-11-28T09:00:00Z"},
+        ],
+        **changes,
+    }
+
+
+def publish(gateway, body: dict[str, Any]) -> None:
+    """The PC's ``queue`` section; a running job is given a start time a minute ago."""
+
+    if body.get("running"):
+        body = {
+            **body,
+            "running": {**body["running"], "started_at": gateway.clock.stamp(minutes=-1)},
+        }
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
+    response = gateway.sync.put(
+        "/sync/v1/catalog-sections/queue",
+        json={
+            "schema_version": SCHEMA_VERSION,
+            "type": "catalog_section",
+            "name": "queue",
+            "revision": hashlib.sha256(canonical.encode()).hexdigest(),
+            "published_at": gateway.clock.stamp(),
+            "truncated": body["queued_total"] > len(body["queued"]),
+            "body": body,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def controls(gateway) -> list[dict[str, Any]]:
+    return [record for record in gateway.outbox() if record.get("kind") == "control_request"]
+
+
+def next_request(phone, gateway) -> dict[str, Any]:
+    """The one request the PC has not answered (an answered one leaves its outbox)."""
+
+    [record] = wait_for(lambda: controls(gateway), what="a queue request", page=phone)
+    return record
+
+
+def answer(
+    gateway, record: dict[str, Any], title: str, *, ask: bool = False, **fields: Any
+) -> None:
+    receipt: dict[str, Any] = {
+        "action_summary": {
+            "action": "queue_op",
+            "revision": "b" * 64,
+            "title": title,
+            "lines": ["Pack “Forest” · row 0", "What the PC says it will do."],
+            "job_count": 0,
+            "queue_position": "none",
+            "warnings": [],
+            "expires_at": gateway.clock.stamp(minutes=30),
+        }
+    }
+    if ask:
+        receipt["result"] = {"queue_op": {"ask": True}}
+    gateway.acknowledge(record["record_id"], receipt=receipt, **fields)
+
+
+def open_queue(phone, gateway, body: dict[str, Any] | None = None) -> None:
+    pair(phone, gateway, scopes=("review", "queue"))
+    gateway.outbox_page()  # the PC has just been there
+    if body is not None:
+        publish(gateway, body)
+    phone.locator("#tabs a", has_text="Queue").click()
+    expect(phone.locator("#title")).to_have_text("Queue")
+
+
+def params(record: dict[str, Any]) -> tuple[dict, dict]:
+    request = record["control_request"]
+    assert request["control"] == "queue_op"
+    return request["target"], request["params"]
+
+
+def sheet(phone):
+    return phone.locator(".sheet")
+
+
+def test_the_tab_shows_what_runs_waits_and_finished(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    running = phone.locator(".queue-running")
+    expect(running.locator("h2")).to_have_text("▶ Running Pack “Forest” · row 0")
+    expect(running).to_contain_text("txt2img")
+    expect(running.locator("#queue-elapsed")).to_have_text("1:00", timeout=1_000)
+    expect(phone.locator("#queue-pc")).to_have_text("The PC is there.")
+    expect(phone.get_by_role("heading", name="Waiting (2)")).to_be_visible()
+    expect(phone.locator("#view")).to_contain_text("from the phone")
+    expect(phone.locator(".queue-row", has_text="row 91")).to_contain_text("failed")
+    expect(phone.locator(".queue-row", has_text="row 90").get_by_role("button")).to_have_count(0)
+    # The first waiting job is already next; the one behind it can be moved up.
+    expect(
+        phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Run next")
+    ).to_have_count(0)
+    expect(
+        phone.locator(".queue-row", has_text="row 2").get_by_role("button", name="Run next")
+    ).to_be_enabled()
+    expect(phone.get_by_role("button", name="Waiting for the PC ›")).to_be_visible()
+
+
+def test_run_next_is_prepared_and_confirmed_with_one_tap(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    phone.locator(".queue-row", has_text="row 2").get_by_role("button", name="Run next").click()
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0002"}, {"step": "prepare", "op": "run_next"})
+    expect(phone.get_by_role("button", name="Pause queue")).to_be_disabled()
+    answer(gateway, prepare, "Run next")
+
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[1] == {
+        "step": "confirm",
+        "op": "run_next",
+        "prepared_record": prepare["record_id"],
+        "summary_revision": "b" * 64,
+    }
+    expect(sheet(phone)).to_have_count(0)
+    answer(gateway, confirm, "Run next")
+    expect(phone.locator("#toast")).to_have_text("Moved up")
+    expect(phone.get_by_role("button", name="Pause queue")).to_be_enabled()
+
+
+def test_cancelling_the_running_job_asks_first_and_then_shows_stopping(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    phone.locator(".queue-running").get_by_role("button", name="Cancel").click()
+    prepare = next_request(phone, gateway)
+    answer(gateway, prepare, "Cancel the running job?", ask=True)
+
+    expect(sheet(phone).get_by_role("heading")).to_have_text("Cancel the running job?")
+    assert controls(gateway) == [], "nothing is confirmed before the owner says so"
+    sheet(phone).get_by_role("button", name="Keep it running").click()
+    expect(sheet(phone)).to_have_count(0)
+    phone.wait_for_timeout(300)
+    assert controls(gateway) == [], "keeping it running sends nothing"
+
+    phone.locator(".queue-running").get_by_role("button", name="Cancel").click()
+    prepare = next_request(phone, gateway)
+    answer(gateway, prepare, "Cancel the running job?", ask=True)
+    sheet(phone).get_by_role("button", name="Cancel the job").click()
+    confirm = next_request(phone, gateway)
+    assert params(confirm)[1]["step"] == "confirm" and params(confirm)[1]["op"] == "cancel"
+    expect(phone.get_by_role("button", name="Pause queue")).to_be_disabled()
+    answer(gateway, confirm, "Cancel the running job?")
+    expect(phone.locator("#toast")).to_have_text("Stopping…")
+
+    publish(gateway, snapshot(running={**job(0), "stopping": True}))
+    expect(phone.locator(".queue-running h2")).to_have_text(
+        "Stopping... Pack “Forest” · row 0", timeout=15_000
+    )
+    expect(phone.locator(".queue-running").get_by_role("button")).to_have_count(0)
+
+
+def test_a_waiting_job_that_has_started_is_asked_about_before_it_is_stopped(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    phone.locator(".queue-row", has_text="row 1").get_by_role("button", name="Cancel").click()
+    prepare = next_request(phone, gateway)
+    answer(gateway, prepare, "Cancel a waiting job")
+    confirm = next_request(phone, gateway)
+    answer(
+        gateway,
+        confirm,
+        "Cancel the running job?",
+        outcome="refused",
+        reason_code="summary_changed",
+    )
+
+    sheet(phone).get_by_role("button", name="Cancel the job").click()
+    again = next_request(phone, gateway)
+    assert params(again)[1]["prepared_record"] == confirm["record_id"]
+
+
+def test_retry_pause_and_resume_ask_the_pc(phone, gateway) -> None:
+    open_queue(phone, gateway, snapshot())
+
+    phone.locator(".queue-row", has_text="row 91").get_by_role("button", name="Retry").click()
+    prepare = next_request(phone, gateway)
+    assert params(prepare) == ({"job": "job-0091"}, {"step": "prepare", "op": "retry"})
+    gateway.acknowledge(
+        prepare["record_id"],
+        "refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "choice_unavailable"},
+    )
+    expect(phone.locator("#toast")).to_have_text("That job is not there any more.")
+
+    phone.get_by_role("button", name="Pause queue").click()
+    pause = next_request(phone, gateway)
+    assert params(pause) == ({}, {"step": "prepare", "op": "pause"})
+    answer(gateway, pause, "Pause the queue")
+    answer(gateway, next_request(phone, gateway), "Pause the queue")
+    expect(phone.locator("#toast")).to_have_text("Paused")
+
+    publish(gateway, snapshot(paused=True))
+    phone.get_by_role("button", name="Resume queue").click(timeout=15_000)
+    expect(phone.locator("#view")).to_contain_text("The queue is paused.")
+    assert params(next_request(phone, gateway)) == ({}, {"step": "prepare", "op": "resume"})
+
+
+def test_a_long_queue_is_shown_in_pages_with_how_many_wait(phone, gateway) -> None:
+    waiting = [job(number, priority="normal") for number in range(1, 51)]
+    open_queue(phone, gateway, snapshot(queued=waiting, queued_total=1_842))
+
+    expect(phone.get_by_role("heading", name="Waiting (1,842)")).to_be_visible()
+    rows = phone.locator(".queue-row", has=phone.get_by_role("button", name="Cancel"))
+    expect(rows).to_have_count(21)  # the running job and a page of 20
+    phone.get_by_role("button", name="Show 20 more").click()
+    expect(rows).to_have_count(41)
+    phone.get_by_role("button", name="Show 10 more").click()
+    expect(rows).to_have_count(51)
+    expect(phone.locator("#view")).to_contain_text("1,792 more are waiting")
+
+
+def test_while_the_pc_is_away_the_queue_is_shown_but_not_steered(phone, gateway) -> None:
+    pair(phone, gateway, scopes=("review", "queue"))
+    publish(gateway, snapshot())  # the PC sent this and has not asked for anything
+
+    phone.locator("#tabs a", has_text="Queue").click()
+    expect(phone.locator("#queue-pc")).to_have_text("The PC has not been seen.")
+    expect(
+        phone.locator(".queue-row", has_text="row 2").get_by_role("button", name="Cancel")
+    ).to_be_disabled()
+    expect(phone.get_by_role("button", name="Pause queue")).to_be_disabled()
+
+
+def test_with_no_section_yet_the_tab_says_so_and_keeps_the_waiting_list(phone, gateway) -> None:
+    open_queue(phone, gateway)
+
+    expect(phone.locator("#view")).to_contain_text("The PC has not sent its queue yet.")
+    phone.get_by_role("button", name="Waiting for the PC ›").click()
+    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    phone.get_by_role("button", name="Back").click()
+    expect(phone.locator("#title")).to_have_text("Queue")
+
+
+def test_a_phone_that_may_not_queue_is_not_shown_the_queue(phone, gateway) -> None:
+    publish(gateway, snapshot())
+    pair(phone, gateway)
+
+    phone.locator("#tabs a", has_text="Queue").click()
+    expect(phone.locator("#view")).to_contain_text("not allowed to queue")
+    expect(phone.locator(".queue-row")).to_have_count(0)

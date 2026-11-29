@@ -3590,10 +3590,14 @@
       "properties": {}
     },
     "control_result_queue_op": {
-      "description": "What the PC answers for queue_op beside the summary and job ids. Empty until its package lands.",
+      "description": "P8: ask is true on a prepare that the phone shows and has confirmed by hand: cancelling the running job (owner decision Q8).",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "ask": {
+          "type": "boolean"
+        }
+      }
     },
     "control_result_lane_op": {
       "type": "object",
@@ -3980,8 +3984,172 @@
       "not": {}
     },
     "section_body_queue": {
-      "description": "Reserved for P8: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused. phone marks a job the phone queued. No path and no prompt text.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paused",
+        "held",
+        "running",
+        "queued",
+        "queued_total",
+        "finished"
+      ],
+      "properties": {
+        "paused": {
+          "type": "boolean"
+        },
+        "held": {
+          "enum": [
+            "",
+            "closing",
+            "gpu",
+            "backend",
+            "update"
+          ]
+        },
+        "running": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "job",
+                "label",
+                "detail",
+                "phone",
+                "stopping"
+              ],
+              "properties": {
+                "job": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[^\\\\/]*$"
+                },
+                "detail": {
+                  "type": "string",
+                  "maxLength": 160,
+                  "pattern": "^[^\\\\/]*$"
+                },
+                "phone": {
+                  "type": "boolean"
+                },
+                "stopping": {
+                  "type": "boolean"
+                },
+                "stage": {
+                  "type": "string",
+                  "maxLength": 60,
+                  "pattern": "^[^\\\\/]*$"
+                },
+                "started_at": {
+                  "$ref": "#/$defs/timestamp"
+                }
+              }
+            }
+          ]
+        },
+        "queued": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "job",
+              "label",
+              "detail",
+              "phone",
+              "priority"
+            ],
+            "properties": {
+              "job": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "priority": {
+                "enum": [
+                  "high",
+                  "normal",
+                  "low"
+                ]
+              }
+            }
+          }
+        },
+        "queued_total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "finished": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "job",
+              "label",
+              "detail",
+              "phone",
+              "status",
+              "at"
+            ],
+            "properties": {
+              "job": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "detail": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "phone": {
+                "type": "boolean"
+              },
+              "status": {
+                "enum": [
+                  "completed",
+                  "failed"
+                ]
+              },
+              "at": {
+                "$ref": "#/$defs/timestamp"
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_review_lists": {
       "type": "object",

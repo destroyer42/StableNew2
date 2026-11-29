@@ -1,10 +1,279 @@
-"""PHONE-CONTROL P8 (CTL-QUEUE), reserved: the ``queue_op`` control.
+"""PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8).
 
-Until the package lands, the base handler refuses it.
+One operation on the one queue, each through the call the desktop already uses; nothing here is a second queue path:
+
+* ``cancel`` of the running job: ``AppController.on_cancel_current_job``, the top-bar Stop. The prepare answers
+  ``result.queue_op.ask`` so that the phone asks first;
+* ``cancel`` of a waiting job: ``job_service_queue_batch.remove_queued_jobs`` (``JobQueue.remove_many``), which
+  never touches a job that has started;
+* ``run_next``: ``AppController.move_queue_job_to_front``, the desktop's move to the front of the job's own
+  priority. No priority changes, nothing passes higher-priority work and the running job is not stopped;
+* ``retry`` of a failed job: a Replay (``compile_replay_intent``), admitted by ``GatewayActions`` like every phone
+  job, through ``admit_phone_records`` into ``JobService.submit_njrs``;
+* ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``.
+
+Prepare and confirm only (there is no offline queue step). The summary's identity holds the state the operation
+depends on, so a job that started between the two steps gives a new summary instead of being stopped unasked. An
+operation applied twice finds that state gone and does nothing more.
 """
 
 from __future__ import annotations
 
-from src.app.phone_control.plan import ControlHandler
+from collections.abc import Callable, Mapping
+from concurrent.futures import Future
+from typing import Any
 
-HANDLER = ControlHandler()
+from src.app.phone_control.plan import (
+    ActionRefused,
+    CompiledAction,
+    ControlContext,
+    ControlHandler,
+    SectionSource,
+)
+from src.app.phone_control.sections_queue import (
+    BUILD_EVERY,
+    QueueSectionSource,
+    describe,
+    record_of,
+    running_job,
+)
+from src.app.review_gateway_protocol import ControlRequest
+from src.controller.job_service_queue_batch import remove_queued_jobs
+from src.controller.pipeline_controller_services.history_handoff_service import (
+    HistoryHandoffService,
+)
+from src.image_backends.model_policy_warnings import shown_model_warnings
+from src.pipeline.job_models_v2 import WorkloadKind
+from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+from src.queue.job_model import Job, JobStatus
+
+#: Operations on one job (``target.job``) and on the whole queue (an empty target).
+JOB_OPS = frozenset({"cancel", "run_next", "retry"})
+QUEUE_OPS = frozenset({"pause", "resume"})
+#: How long the sync thread waits for the window to take an operation.
+UI_TIMEOUT_SECONDS = 8.0
+REMOVE_REASON = "removed from the phone"
+
+
+def _on_ui(app: Any, call: Callable[[], None]) -> None:
+    """Run a controller call on the GUI thread, where the desktop makes it, and wait for it.
+
+    A call the GUI has not started in time is withdrawn, so it never runs after the phone was told it did not.
+    """
+
+    future: Future[None] = Future()
+
+    def run() -> None:
+        if not future.set_running_or_notify_cancel():
+            return
+        try:
+            if getattr(app, "_is_shutting_down", False):
+                raise ActionRefused("app_shutting_down")
+            call()
+            future.set_result(None)
+        except Exception as error:  # noqa: BLE001 - handed to the waiting sync thread
+            future.set_exception(error)
+
+    app._ui_dispatch(run)
+    try:
+        future.result(timeout=UI_TIMEOUT_SECONDS)
+    except TimeoutError as error:
+        if future.cancel():
+            raise ActionRefused("app_busy") from error
+        future.result()  # it is running now: its outcome is the answer
+
+
+def _change(
+    op: str,
+    title: str,
+    lines: tuple[str, ...],
+    state: tuple[str, ...],
+    apply: Callable[[], None],
+    *,
+    ask: bool = False,
+) -> CompiledAction:
+    """An operation that queues nothing."""
+
+    def applied(_receipt_id: str) -> Mapping[str, Any]:
+        apply()
+        return {}
+
+    return CompiledAction(
+        (),
+        lines,
+        (),
+        ("queue_op", op, *state),
+        reprocess=False,
+        kind="followup",
+        title=title,
+        apply=applied,
+        result={"ask": True} if ask else None,
+    )
+
+
+def _label(job: Job) -> str:
+    return describe(getattr(job, "_normalized_record", None) or record_of(job.snapshot))[0]
+
+
+def _waiting(service: Any) -> list[Job]:
+    return [
+        job
+        for job in service.job_queue.list_active_jobs_ordered()
+        if job.status is JobStatus.QUEUED
+    ]
+
+
+def _pause(app: Any, service: Any, op: str) -> CompiledAction:
+    pausing = op == "pause"
+    queue = service.job_queue
+    if queue.is_paused() == pausing:
+        raise ActionRefused("no_change")
+
+    def apply() -> None:
+        _on_ui(app, app.on_pause_queue_v2 if pausing else app.on_resume_queue_v2)
+        if queue.is_paused() != pausing:
+            raise ActionRefused("operation_unsupported")
+
+    if pausing:
+        lines: tuple[str, ...] = (
+            "The running job finishes. Nothing new starts until the queue is resumed.",
+        )
+    elif service.auto_run_enabled:
+        lines = ("Waiting jobs start again.",)
+    else:
+        lines = ("The queue is resumed. Auto-run is off on the PC, so jobs are started there.",)
+    title = "Pause the queue" if pausing else "Resume the queue"
+    return _change(op, title, lines, (str(pausing),), apply)
+
+
+def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
+    running, stopping = running_job(service, service.job_queue.list_active_jobs_ordered())
+    if running is not None and running.job_id == job_id:
+        if stopping:
+            raise ActionRefused("no_change")  # already cancelled; the backend is still stopping
+
+        def stop() -> None:
+            current, held = running_job(service, service.job_queue.list_active_jobs_ordered())
+            # Cancel stops whatever is running, so it is made only while this job still is.
+            if current is None or held or current.job_id != job_id:
+                raise ActionRefused("choice_unavailable")
+            app.on_cancel_current_job()
+
+        return _change(
+            "cancel",
+            "Cancel the running job?",
+            (_label(running), "It is stopped now. What it has not finished is lost."),
+            (job_id, "running"),
+            lambda: _on_ui(app, stop),
+            ask=True,
+        )
+    job = next((job for job in _waiting(service) if job.job_id == job_id), None)
+    if job is None:
+        raise ActionRefused("choice_unavailable")
+
+    def remove() -> None:
+        outcome = remove_queued_jobs(service, [job_id], REMOVE_REASON)
+        if job_id not in outcome.removed:
+            # It started in the meantime (cancelling it then asks first) or it is gone.
+            raise ActionRefused(
+                "operation_unsupported" if job_id in outcome.running else "choice_unavailable"
+            )
+
+    return _change(
+        "cancel",
+        "Cancel a waiting job",
+        (_label(job), "It has not started. It is removed from the queue."),
+        (job_id, "waiting"),
+        remove,
+    )
+
+
+def _run_next(app: Any, service: Any, job_id: str) -> CompiledAction:
+    def level_front() -> bool:
+        waiting = _waiting(service)
+        job = next((job for job in waiting if job.job_id == job_id), None)
+        if job is None:
+            return False
+        return next(other for other in waiting if other.priority == job.priority) is job
+
+    job = next((job for job in _waiting(service) if job.job_id == job_id), None)
+    if job is None:
+        raise ActionRefused("choice_unavailable")
+    if level_front():
+        raise ActionRefused("no_change")
+
+    def move() -> None:
+        if not app.move_queue_job_to_front(job_id) and not level_front():
+            raise ActionRefused("choice_unavailable")
+
+    return _change(
+        "run_next",
+        "Run next",
+        (
+            _label(job),
+            "It moves ahead of the other waiting jobs of its priority.",
+            "The running job is not stopped, and higher-priority jobs (touch-ups) still run first.",
+        ),
+        (job_id,),
+        lambda: _on_ui(app, move),
+    )
+
+
+def _retry(service: Any, job_id: str) -> CompiledAction:
+    entry = service.job_queue.repository.get_job(job_id)
+    if entry is None:
+        raise ActionRefused("choice_unavailable")
+    if entry.status is not JobStatus.FAILED:
+        raise ActionRefused("operation_unsupported")
+    source = HistoryHandoffService().hydrate_njr_from_snapshot(entry.snapshot)
+    if source is None:
+        raise ActionRefused("provenance_unverified")
+    replay = compile_replay_intent(ReplayIntent(source))
+    return CompiledAction(
+        (replay,),
+        (describe(source)[0], "Queues a fresh copy of the failed job. The failed one stays."),
+        tuple(shown_model_warnings(source)),
+        ("queue_op", "retry", job_id),
+        reprocess=False,
+        kind="video" if replay.workload_kind is WorkloadKind.VIDEO else "followup",
+        title="Retry the failed job",
+    )
+
+
+class QueueOpHandler(ControlHandler):
+    def compile(
+        self,
+        context: ControlContext,
+        request: ControlRequest,
+        item: tuple[Any, str] | None,
+        seeds: Callable[[], int],
+    ) -> CompiledAction:
+        op = request.params.get("op")
+        job_id = request.target.get("job", "")
+        if (
+            not isinstance(op, str)
+            or op not in JOB_OPS | QUEUE_OPS
+            or (op in JOB_OPS) != bool(job_id)
+        ):
+            raise ActionRefused("operation_unsupported")
+        app = context.app
+        service = getattr(app, "job_service", None)  # read through: it may be replaced
+        if service is None:
+            raise ActionRefused("app_busy")
+        if op in QUEUE_OPS:
+            return _pause(app, service, op)
+        if op == "cancel":
+            return _cancel(app, service, str(job_id))
+        if op == "run_next":
+            return _run_next(app, service, str(job_id))
+        return _retry(service, str(job_id))
+
+    def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
+        if context.app is None:
+            return ()
+        return (SectionSource(QueueSectionSource(context), BUILD_EVERY),)
+
+
+HANDLER = QueueOpHandler()
+
+__all__ = ["HANDLER", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]
