@@ -33,7 +33,7 @@ import re
 import sqlite3
 import tempfile
 import time
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -522,6 +522,11 @@ class GatewayPublisher:
             return None, False
         found = self._made_from(key, input_path)
         return (ItemRef(*found), False) if found else (None, True)
+
+    def prioritize(self, paths: Iterable[str]) -> int:
+        """VIDEO-INDEX-LIVE: have the Output index probe a finished job's outputs while the next job runs."""
+
+        return self._library.prioritize(paths)
 
     @property
     def root(self) -> Path:

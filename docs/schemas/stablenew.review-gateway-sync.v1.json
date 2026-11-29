@@ -4229,12 +4229,167 @@
       }
     },
     "section_body_packs": {
-      "description": "Reserved for P3: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "PHONE-CONTROL P3: the PC's packs a phone may run, each with the start of its rows (numbered from 1). id is the first 16 hex of the SHA-256 of the pack's name, digest the pack file's SHA-256; pages counts its pack/<id>[/<page>] sections. A row's positive is its words only (no LoRA or embedding reference); cut marks text cut short. No path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "packs"
+      ],
+      "properties": {
+        "packs": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "digest",
+              "row_count",
+              "pages",
+              "rows"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{16}$"
+              },
+              "label": {
+                "$ref": "#/$defs/pack_label"
+              },
+              "digest": {
+                "$ref": "#/$defs/sha256"
+              },
+              "row_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "pages": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 999
+              },
+              "rows": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "index",
+                    "label",
+                    "positive",
+                    "has_negative"
+                  ],
+                  "properties": {
+                    "index": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100000
+                    },
+                    "label": {
+                      "$ref": "#/$defs/pack_label"
+                    },
+                    "positive": {
+                      "type": "string",
+                      "maxLength": 1000
+                    },
+                    "has_negative": {
+                      "type": "boolean"
+                    },
+                    "cut": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "section_body_pack": {
-      "description": "Reserved for P3: nothing is accepted until that package defines it.",
-      "not": {}
+      "description": "PHONE-CONTROL P3: one page of a pack's rows in full (section pack/<id>, then pack/<id>/2 and on). positive and negative are the row's words; loras and embeddings count the references the row keeps as authored. cut: the text was longer than its bound, so editing it replaces all of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pack",
+        "digest",
+        "page",
+        "pages",
+        "rows"
+      ],
+      "properties": {
+        "pack": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "digest": {
+          "$ref": "#/$defs/sha256"
+        },
+        "page": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 999
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "positive",
+              "negative",
+              "loras",
+              "embeddings"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "positive": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "negative": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "loras": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "embeddings": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000
+              },
+              "cut": {
+                "const": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "pack_label": {
+      "description": "PHONE-CONTROL P3: a pack's or row's short name: plain text, never a path.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[^\\\\/\\u0000-\\u001f\\u007f]+$"
     },
     "section_body_recipes": {
       "description": "Reserved for P5: nothing is accepted until that package defines it.",

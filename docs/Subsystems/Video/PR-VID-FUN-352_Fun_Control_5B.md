@@ -61,7 +61,11 @@ separate `experimental` version, so the picker offers it as the newest Fun Contr
   asset integrity, exact-motion input integrity and the 49-frame ceiling are unchanged. This is **not** a qualification,
   promotion or visual-quality claim.
 * Driving clips with an edge above 832 px are resized by Prepare Motion Source before they reach the graph (the 4K stalls
-  recorded in runs 1 and 2 came from unscaled sources).
+  recorded in runs 1 and 2 came from unscaled sources). That scaled copy is the intended input: a content-addressed
+  prepared derivative recorded with its hash, `processing.lossless: false` and the `fun-control-canny-max-832` resize,
+  its frames verified against the planned resized source frames. Admission and dispatch accept it only when the
+  original's geometry requires exactly that resize; any other non-lossless record is refused. Until 2026-11-29 the
+  exact-motion check refused this record as "not lossless", so no driver over 832 px could run.
 
 ## Verified upstream and assets
 
@@ -129,7 +133,8 @@ maps. Wan-Animate-2's established interpretation and immutable versions are unch
 Choose the workflow and reference; inspect the driving clip and use **Prepare Motion Source**.
 For v1 an accepted prepared record is required, even for an already compatible clip, so the
 ordered-frame verification evidence exists. Choose workflow-rate conversion if the clip is not
-24 FPS. Preparation remains explicit, bounded, cancellable, lossless and content-addressed;
+24 FPS. Preparation remains explicit, bounded, cancellable, lossless (except the 832 px safety resize above) and
+content-addressed;
 the existing plan shows selected/omitted/repeated/held frames before acceptance. No hidden
 preparation occurs at dispatch. Missing evidence, a different length/rate or changed bytes refuse.
 

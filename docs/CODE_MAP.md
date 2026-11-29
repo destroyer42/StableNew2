@@ -119,9 +119,10 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
 - `registry.py`: Which module handles each control and extended action (design 5.3)
-- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
+- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
+- `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 

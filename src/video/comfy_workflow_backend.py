@@ -729,6 +729,9 @@ class ComfyWorkflowVideoBackend:
         )
         if claim.status != "none":
             logger.info("Workflow '%s' warm-hold claim: %s", spec.workflow_id, claim.to_dict())
+        # VUX-9: a sequence segment whose launch (attention profile, required flags) the process the sequence holds
+        # cannot serve releases it first, so the check below and the start judge a fresh launch for this segment.
+        profile_switch = self._release_sequence_runtime_for_launch(spec) if request.hold_runtime else None
 
         # A declared launch requirement (e.g. the qualified pinned-memory-off policy) must be
         # provable from StableNew's own managed launch configuration before anything starts.
@@ -757,6 +760,9 @@ class ComfyWorkflowVideoBackend:
                 # it is still that very process.
                 self._sequence_warm_pid = self._owned_running_pid()
                 self._sequence_warm_key = warm_key
+            if result is not None and profile_switch is not None:
+                result.backend_metadata["runtime_profile_switch"] = dict(profile_switch)
+                result.diagnostic_payload["runtime_profile_switch"] = dict(profile_switch)
             return result
 
         # Declared runtime policy: once this job has touched the managed runtime, release the
@@ -1533,6 +1539,40 @@ class ComfyWorkflowVideoBackend:
             if _release_owned_runtime_after_job(spec):
                 return self._release_owned_runtime()
         return {"policy": "none_declared", "released": False}
+
+    def _release_sequence_runtime_for_launch(self, spec: Any) -> dict[str, Any] | None:
+        """Release the process this sequence holds when the next segment needs a launch it cannot serve.
+
+        Only the very owned process that served this sequence's previous segment is released, through the one release
+        authority (``_release_owned_runtime``); ``_ensure_runtime_ready`` then relaunches through the same manager with
+        this segment's flags.  A segment the held process can serve keeps the warm reuse.  ``None``: nothing released."""
+
+        warm_pid = self._sequence_warm_pid
+        if warm_pid is None or self._owned_running_pid() != warm_pid:
+            return None
+        manager = self._resolve_process_manager()
+        serves = getattr(manager, "serves_launch", None)
+        if not callable(serves):
+            return None
+        profile = launch_attention(spec)
+        if serves(required_flags=_required_launch_flags(spec), attention_profile=profile):
+            return None
+        held_profile = getattr(manager, "launch_attention_profile", None)
+        held_key = self._sequence_warm_key
+        release = self._release_owned_runtime()
+        self._sequence_warm_pid = None
+        self._sequence_warm_key = None
+        record = {
+            "reason": "launch_requirements_changed",
+            "from_workflow": list(held_key) if held_key else None,
+            "from_profile": held_profile,
+            "to_profile": profile,
+            "pid": warm_pid,
+            "released": bool(release.get("released")),
+            "release": dict(release),
+        }
+        logger.info("Workflow '%s' sequence runtime switch: %s", spec.workflow_id, record)
+        return record
 
     def _owned_running_pid(self) -> int | None:
         """The pid of the Comfy process StableNew launched and still owns, or ``None`` (external, stopped, unknown)."""

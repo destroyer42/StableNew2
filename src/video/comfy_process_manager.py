@@ -139,6 +139,28 @@ class ComfyProcessManager:
     def verified_launch_flags(self) -> tuple[str, ...]:
         return self._verified_launch_flags if self.is_running() else ()
 
+    @property
+    def launch_attention_profile(self) -> str | None:
+        """The attention profile the running child was launched for; ``None`` when none or not running."""
+        return self._launch_attention_profile if self.is_running() else None
+
+    def serves_launch(
+        self, *, required_flags: Sequence[str] = (), attention_profile: str | None = None
+    ) -> bool:
+        """Whether the running child can serve these launch requirements as is: the same checks ``start`` applies
+        before it reuses a running child, without raising.  ``False`` when nothing is running."""
+
+        if not self.is_running():
+            return False
+        try:
+            self._check_running_flags(
+                workflow_launch_requirements(self.config.command, required_flags)
+            )
+            self._check_a14b_running_args(attention_profile)
+        except ComfyStartupError:
+            return False
+        return True
+
     def _check_running_flags(self, required: Sequence[str]) -> None:
         missing = missing_required_flags(self.verified_launch_flags, required)
         if missing:
