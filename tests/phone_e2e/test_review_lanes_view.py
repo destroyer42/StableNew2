@@ -351,7 +351,9 @@ def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gat
 
     start(phone, gateway)
     phone.set_viewport_size({"width": 375, "height": 812})
-    home = phone.locator(".lanes-home").bounding_box()
+    # The row re-lays out after the resize (and after the lanes section arrives): wait for it before measuring.
+    expect(phone.locator(".lanes-home")).to_be_visible()
+    home = wait_for(lambda: phone.locator(".lanes-home").bounding_box(), page=phone)
     assert home["height"] <= 48, "the Lanes row is one short line"
     chips = [b.bounding_box() for b in phone.locator(".lane-chips button").all()]
     assert len({round(box["y"]) for box in chips if box}) == 1, "one row of lane chips"
