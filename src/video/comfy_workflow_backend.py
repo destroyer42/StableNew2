@@ -384,6 +384,58 @@ UPSCALE_UNLOAD_WAIT_SECONDS = 30.0
 UPSCALE_UNLOAD_POLL_SECONDS = 1.0
 
 
+# A status poll (``GET /history/<id>``) that gets no answer (read timeout, connection dropped after sending) is not a
+# failed job: ComfyUI's HTTP thread can stall for many seconds while it loads a model or decodes a long clip.  The wait
+# retries such a poll with this short backoff until its own deadline; only that deadline, an execution error ComfyUI
+# reports, or the owned ComfyUI process exiting fails the job.  Retries are logged at most once a minute.
+_HISTORY_POLL_BACKOFF_S = (1.0, 2.0, 4.0, 8.0)
+_HISTORY_POLL_RETRY_LOG_INTERVAL_S = 60.0
+
+
+class HistoryPollRetry:
+    """Spaces and logs the retries of status polls that got no answer (shared by the video and image Comfy waits)."""
+
+    def __init__(self, label: str, prompt_id: str) -> None:
+        self._label = label
+        self._prompt_id = prompt_id
+        self._last_log: float | None = None
+        self.consecutive = 0
+        self.total = 0
+        self.last_error: BaseException | None = None
+
+    def record(self, exc: BaseException, now: float) -> float:
+        """Count one unanswered poll; return the backoff before the next one."""
+
+        self.consecutive += 1
+        self.total += 1
+        self.last_error = exc
+        if self._last_log is None or now - self._last_log >= _HISTORY_POLL_RETRY_LOG_INTERVAL_S:
+            self._last_log = now
+            logger.warning(
+                "%s status poll for prompt %s got no answer (%s); retrying until the job's timeout "
+                "(%d unanswered in a row, %d in all)",
+                self._label, self._prompt_id, exc, self.consecutive, self.total,
+            )
+        return _HISTORY_POLL_BACKOFF_S[min(self.consecutive, len(_HISTORY_POLL_BACKOFF_S)) - 1]
+
+    def answered(self) -> None:
+        self.consecutive = 0
+
+    def timeout_detail(self) -> str:
+        if not self.total:
+            return ""
+        return f"; {self.total} status poll(s) got no answer, the last: {self.last_error}"
+
+
+def _owned_comfy_exited(manager: Any) -> bool:
+    """True only when StableNew launched the ComfyUI process and it is no longer running."""
+
+    try:
+        return bool(manager is not None and manager.owns_process and not manager.is_running())
+    except Exception:  # noqa: BLE001 - an unreadable owner is not evidence that the process exited
+        return False
+
+
 def _queue_membership(queue: Any, prompt_id: str) -> str | None:
     """``"running"`` / ``"pending"`` when Comfy's ``/queue`` payload lists the prompt, else ``None``."""
 
@@ -1807,21 +1859,41 @@ class ComfyWorkflowVideoBackend:
         cancel_token: Any = None,
     ) -> dict[str, Any]:
         started = time.monotonic()
-        deadline = started + (timeout if timeout is not None else self._history_timeout)
+        bound = timeout if timeout is not None else self._history_timeout
+        deadline = started + bound
         last_report: float | None = None
+        retry = HistoryPollRetry("Comfy workflow", prompt_id)
 
         def check_cancelled() -> None:
             if _is_cancelled(cancel_token):
                 self._cancel_prompt(client, prompt_id)
                 raise CancellationError(f"Comfy workflow cancelled (prompt_id '{prompt_id}')")
 
+        def pause(seconds: float) -> None:
+            delay = max(0.0, min(seconds, deadline - time.monotonic()))
+            wait = getattr(cancel_token, "wait", None)
+            if callable(wait):
+                wait(delay)
+            else:
+                time.sleep(delay)
+
         check_cancelled()
         while time.monotonic() < deadline:
             try:
                 payload = client.get_history(prompt_id)
+            except DispatchOutcomeUnknown as exc:
+                check_cancelled()
+                if _owned_comfy_exited(self._resolve_process_manager()):
+                    raise RuntimeError(
+                        f"ComfyUI exited while running prompt_id '{prompt_id}'"
+                    ) from exc
+                pause(retry.record(exc, time.monotonic()))
+                check_cancelled()
+                continue
             except HttpTransportError:
                 check_cancelled()
                 raise
+            retry.answered()
             check_cancelled()
             entry = _history_entry_from_payload(dict(payload or {}), prompt_id)
             if entry is not None and _history_failed(entry):
@@ -1843,15 +1915,11 @@ class ComfyWorkflowVideoBackend:
             ):
                 last_report = now
                 report_liveness(now - started)
-            delay = max(0.0, min(self._history_poll_interval, deadline - time.monotonic()))
-            wait = getattr(cancel_token, "wait", None)
-            if callable(wait):
-                wait(delay)
-            else:
-                time.sleep(delay)
+            pause(self._history_poll_interval)
             check_cancelled()
         raise TimeoutError(
-            f"Timed out waiting for Comfy workflow history for prompt_id '{prompt_id}'"
+            f"Timed out after {bound:.0f} s waiting for Comfy workflow history for prompt_id "
+            f"'{prompt_id}'" + retry.timeout_detail()
         )
 
     @staticmethod

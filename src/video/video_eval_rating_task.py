@@ -8,6 +8,10 @@ case ids and the key that maps clips to arms stay here, and the key is read only
 ``apply_answers`` writes the eval's own contract and nothing else, all or nothing: a filled cell that disagrees, or a
 key file that cannot say which arm every clip was, refuses the whole submission before anything is written. The key
 is also checked at registration. Writing the same answers again changes nothing. This module has no Tk, network or GPU use.
+
+Adapters that write into another authority live in their own modules and are named here: ``review_scores``
+(REVIEW-LANES, ``src/review/review_scores.py``) writes a Rate-lane sitting as review ratings. They are imported when
+used, because they build on the types below.
 """
 
 from __future__ import annotations
@@ -66,7 +70,10 @@ _ADAPTERS = {
     "ratings_csv": ({"scores"}, ("ratings", "key")),
     "ranking_csv": ({"ranking"}, ("sheet",)),
     "answer_file": (set(KINDS), ("path",)),
+    # REVIEW-LANES: the Learning records file and the sitting's item index (``src/review/review_scores.py``).
+    "review_scores": ({"scores"}, ("records", "index")),
 }
+REVIEW_SCORES = "review_scores"
 _CRITERION_TYPES = {
     "pairs": {"choice"},
     "scores": {"score", "enum"},
@@ -274,6 +281,10 @@ def validate_spec(data: Any) -> RatingSpec:
 
 
 def _check_files(spec: RatingSpec) -> None:
+    if spec.adapter == REVIEW_SCORES:
+        from src.review import review_scores
+
+        review_scores.check_registration(spec)
     for item in spec.items:
         for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]:
             _need(not value or spec.path(value).is_file(), f"missing file: {value}")
@@ -425,8 +436,14 @@ def check_key(spec: RatingSpec) -> None:
 
 
 def check_clip_identity(spec: RatingSpec) -> None:
-    """For ``ratings_csv``: every blind clip must still be the artifact its key entry names."""
+    """For ``ratings_csv``: every blind clip must still be the artifact its key entry names; for ``review_scores``,
+    every item the bytes it was registered for."""
 
+    if spec.adapter == REVIEW_SCORES:
+        from src.review import review_scores
+
+        review_scores.check_identity(spec)
+        return
     if spec.adapter != "ratings_csv":
         return
     try:
@@ -466,6 +483,10 @@ def is_rated(spec: RatingSpec) -> bool:
     """Every required answer is already in the eval's file (rated at the desk, or applied before)."""
 
     required = spec.required()
+    if spec.adapter == REVIEW_SCORES:
+        from src.review import review_scores
+
+        return review_scores.is_rated(spec)
     try:
         if spec.adapter == "answer_file":
             return spec.result_path("path").is_file()
@@ -656,6 +677,10 @@ def apply_answers(spec: RatingSpec, answers: Any) -> list[dict[str, Any]]:
         reveal = _reveal(spec, checked)
         if spec.adapter == "ratings_csv":
             _apply_ratings(spec, checked)
+        elif spec.adapter == REVIEW_SCORES:
+            from src.review import review_scores
+
+            review_scores.apply(spec, checked)
         elif spec.adapter == "answer_file":
             _apply_file(spec, checked)
         else:
@@ -802,6 +827,7 @@ def _reveal(
 
 
 __all__ = [
+    "REVIEW_SCORES",
     "SCHEMA",
     "RatingConflict",
     "RatingSpec",

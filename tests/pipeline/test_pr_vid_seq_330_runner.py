@@ -705,3 +705,98 @@ def test_plan_origin_carried_in_the_njr_metadata_is_stamped_on_the_sequence_arti
     assert result.success is True, result.error
     assert result.metadata["plan_origin"]["plan_id"] == "story-001"
     assert result.metadata["sequence_artifact"]["plan_origin"]["shot_id"] == "shot-001"
+
+
+class _ProvenanceComfy(FakeComfy):
+    """Also records the provenance each segment's request carries (what its clip manifest copies)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.provenance: list[Any] = []
+
+    def execute(self, pipeline: Any, request: Any) -> VideoExecutionResult:
+        self.provenance.append(dict(request.context_metadata.get("provenance") or {}))
+        return super().execute(pipeline, request)
+
+
+@needs_ffmpeg
+def test_the_sequence_and_its_assembled_movie_carry_the_segments_licence_attestation(
+    tmp_path: Path,
+) -> None:
+    from src.video.licence_attestation import ATTESTATION_KEY
+
+    record = {
+        "attested": True,
+        "text_version": "ltx25-non-explicit-1",
+        "attested_at": "2026-11-28T10:00:00+00:00",
+    }
+    _c, _s, built = _built(tmp_path, _intent(2))
+    provenance = replace(
+        built.njr.provenance, metadata={**built.njr.provenance.metadata, ATTESTATION_KEY: record}
+    )
+    backend = _ProvenanceComfy()
+
+    result = _runner(tmp_path, backend).run_njr(
+        replace(built.njr, provenance=provenance), cancel_token=None
+    )
+
+    assert result.success is True, result.error
+    assert [item.get(ATTESTATION_KEY) for item in backend.provenance] == [record, record]
+    artifact = result.metadata["sequence_artifact"]
+    assert artifact[ATTESTATION_KEY] == record
+    ledger = read_ledger(Path(artifact["ledger_path"]), expected_sha256=artifact["ledger_sha256"])
+    assert ledger.licence_attestation == record
+    manifest = json.loads(
+        Path(artifact["assembled_video"]["manifest_path"]).read_text(encoding="utf-8")
+    )
+    assert manifest[ATTESTATION_KEY] == record and manifest["schema"].startswith("stablenew.movie")
+
+
+def test_run_njr_hands_a_single_clips_attestation_to_the_backend_and_nothing_else(
+    tmp_path: Path,
+) -> None:
+    from src.video.licence_attestation import ATTESTATION_KEY
+
+    record = {
+        "attested": True,
+        "text_version": "ltx25-non-explicit-1",
+        "attested_at": "2026-11-28T10:00:00+00:00",
+    }
+    controller, _service = _controller(tmp_path)
+    source = _png(tmp_path / "source.png", 9)
+    built = controller._njr_builder.build_job(
+        _form(), controller._njr_builder.freeze_inputs(str(source), _form())
+    )
+    attested = replace(
+        built.njr,
+        provenance=replace(
+            built.njr.provenance,
+            metadata={**built.njr.provenance.metadata, ATTESTATION_KEY: record},
+        ),
+    )
+    backend = _ProvenanceComfy()
+
+    assert _runner(tmp_path, backend).run_njr(attested, cancel_token=None).success is True
+    assert (
+        _runner(tmp_path / "plain", backend).run_njr(built.njr, cancel_token=None).success is True
+    )
+
+    # Exactly the record the clip manifest copies, and no provenance at all for a job without one.
+    assert backend.provenance == [{ATTESTATION_KEY: record}, {}]
+
+
+@needs_ffmpeg
+def test_a_sequence_whose_job_has_no_attestation_records_none(tmp_path: Path) -> None:
+    from src.video.licence_attestation import ATTESTATION_KEY
+
+    _c, _s, built = _built(tmp_path, _intent(2))
+
+    result = _runner(tmp_path, FakeComfy()).run_njr(built.njr, cancel_token=None)
+
+    assert result.success is True, result.error
+    artifact = result.metadata["sequence_artifact"]
+    assert ATTESTATION_KEY not in artifact
+    manifest = json.loads(
+        Path(artifact["assembled_video"]["manifest_path"]).read_text(encoding="utf-8")
+    )
+    assert ATTESTATION_KEY not in manifest

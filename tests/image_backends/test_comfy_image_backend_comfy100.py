@@ -340,6 +340,56 @@ def test_timeout_stops_this_prompt_and_fails(tmp_path: Path) -> None:
     )
 
 
+def _unanswered_poll(_prompt_id: str) -> dict:
+    raise DispatchOutcomeUnknown("GET /history: no response before the read timeout", method="GET")
+
+
+def test_a_status_poll_that_times_out_twice_is_retried_and_the_job_completes(
+    tmp_path: Path,
+) -> None:
+    done = FakeComfyClient().get_history  # default completion behaviour
+    client = FakeComfyClient(history=[_unanswered_poll, _unanswered_poll, lambda pid: done(pid)])
+    backend, client, manager, _ = make_backend(tmp_path, client)
+    result = backend.execute(Pipeline(), request(tmp_path))
+    assert result is not None and client.history_calls == 3 and len(client.payloads) == 1
+
+
+def test_a_status_poll_that_never_answers_fails_at_the_history_timeout(tmp_path: Path) -> None:
+    client = FakeComfyClient(history=[_unanswered_poll], queue_state="running")
+    backend, client, manager, _ = make_backend(tmp_path, client, timeout_after=100)
+    with pytest.raises(ComfyImageExecutionError, match="took longer") as caught:
+        backend.execute(Pipeline(), request(tmp_path))
+    assert caught.value.code == "timeout" and "got no answer" in str(caught.value)
+    assert client.history_calls > 2 and client.interrupted == [client.prompt_id]
+
+
+class _CrashableManager(FakeManager):
+    """Like the real manager, it still owns the launch session's process after that process exits."""
+
+    crashed = False
+
+    @property
+    def owns_process(self) -> bool:
+        return self.running or self.crashed
+
+
+def test_the_owned_comfy_exiting_during_a_poll_fails_the_job_at_once(tmp_path: Path) -> None:
+    manager = _CrashableManager()
+
+    def exited(_prompt_id: str) -> dict:
+        manager.running, manager.crashed = (
+            False,
+            True,
+        )  # the owned process died; the poll got no answer
+        return _unanswered_poll(_prompt_id)
+
+    client = FakeComfyClient(history=[exited])
+    backend, client, manager, _ = make_backend(tmp_path, client, manager=manager)
+    with pytest.raises(ComfyImageExecutionError, match="ComfyUI exited") as caught:
+        backend.execute(Pipeline(), request(tmp_path))
+    assert caught.value.code == "runtime_exited" and client.history_calls == 1
+
+
 @pytest.mark.parametrize(
     ("state", "interrupted", "deleted"), [("running", 1, 0), ("pending", 0, 1), (None, 0, 0)]
 )

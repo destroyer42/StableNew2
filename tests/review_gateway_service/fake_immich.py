@@ -34,6 +34,7 @@ class FakeImmich:
         self.fail: dict[tuple[str, str], int] = {}
         self.redirect_to: str | None = None
         self.unshareable: set[str] = set()  # asset ids an album add answers no_permission for
+        self.refusing: set[str] = set()  # album names whose adds answer no_permission
         self.lose_favorite_reply = False  # apply the flag, then drop the connection
         fake = self
 
@@ -160,7 +161,7 @@ class FakeImmich:
                 return
             results = []
             for asset_id in json.loads(body)["ids"]:
-                if asset_id in self.unshareable:
+                if asset_id in self.unshareable or album["name"] in self.refusing:
                     results.append({"id": asset_id, "success": False, "error": "no_permission"})
                 elif asset_id not in self.assets:
                     results.append({"id": asset_id, "success": False, "error": "not_found"})

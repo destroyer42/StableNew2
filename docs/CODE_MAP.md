@@ -108,9 +108,11 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST), reserved: the ``assist`` control
-- `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS), reserved: the ``rerun_clip`` action, and settings and variants on ``make_video`…
+- `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
+- `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
+- `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
-- `lane_ops.py`: REVIEW-LANES (LANES-F), reserved: the ``lane_op`` control
+- `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
@@ -119,6 +121,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `registry.py`: Which module handles each control and extended action (design 5.3)
 - `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
+- `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 
@@ -964,6 +967,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
 - `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
+- `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)
 
