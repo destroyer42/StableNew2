@@ -449,10 +449,15 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             features.append("an input image (txt2img only)")
         if int(request.image_count or 1) != 1:
             features.append(f"image count {request.image_count}")
+        # Z-Image admits ADetailer only after this job's own txt2img, so that stage is judged with the job's chain.
+        stage_names: tuple[str, ...] = (request.stage_name,)
+        if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
+            if "adetailer" in request.stage_chain:
+                stage_names = request.stage_chain
         validate_profile_intent(
             profile,
             backend_id=request.backend_id,
-            stage_names=(request.stage_name,),
+            stage_names=stage_names,
             model_name=request.selected_model or "",
             sampler=request.sampler,
             scheduler=request.scheduler,

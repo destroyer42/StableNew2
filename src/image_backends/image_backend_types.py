@@ -260,6 +260,8 @@ class ImageExecutionRequest:
     backend_options: dict[str, Any] = field(default_factory=dict)
     cancel_token: Any = None
     context_metadata: dict[str, Any] = field(default_factory=dict)
+    #: The job's enabled stages in order; a profile that admits a stage only after another judges this.
+    stage_chain: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)

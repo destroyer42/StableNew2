@@ -1691,6 +1691,9 @@ class PipelineRunner:
                     "stage": stage_name,
                     "provenance": thaw_json(getattr(njr, "extra_metadata", {})),
                 },
+                stage_chain=tuple(
+                    stage.stage_type for stage in getattr(njr, "stage_chain", ()) if stage.enabled
+                ),
         )
         if survivor_telemetry is not None:
             survivor_telemetry.record_event("generation_dispatched")
