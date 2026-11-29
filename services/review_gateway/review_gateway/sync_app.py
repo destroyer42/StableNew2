@@ -25,6 +25,7 @@ from .rating_store import RatingStore
 from .store import Store
 from .timing_routes import sync_timing_routes
 from .timing_store import TimingStore
+from .wakeups import OUTBOX_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
 PAGE_DEFAULT = 200
@@ -47,6 +48,8 @@ PAGE_LIMIT = 500
 #: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
 #: ``item_stage_group`` (REVIEW-LANES LANES-H): the manifest's ``stage_group`` and ``stage_group`` on the item-sources
 #: route (a job's stage versions of one picture, grouped for a phone that asks with ``?groups=1``).
+#: ``outbox_wait`` (PHONE-LATENCY): the outbox read takes ``wait=<seconds>`` (at most ``OUTBOX_WAIT_MAX``) and is held
+#: until a record the PC has not read yet is there. A PC that does not ask is answered at once, as before.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -63,6 +66,7 @@ FEATURES = (
     "review_lanes",
     "clip_refusals",
     "item_stage_group",
+    "outbox_wait",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -172,6 +176,14 @@ def build_sync_app(
             raise GatewayError(400, "invalid_cursor")
         # PHONE-CORE PP-1: optional device fields the PC says it understands.
         last_seen = request.query_params.get("device_fields") == "last_seen_at"
+        # PHONE-LATENCY: only the first page waits, and only while every pending record has been read already.
+        wait = (
+            wait_seconds(request.query_params.get("wait"), OUTBOX_WAIT_MAX) if after == 0 else 0.0
+        )
+        if wait:
+            generation = store.outbox_added.generation
+            if not await run_in_threadpool(store.outbox_undelivered):
+                await store.outbox_added.wait(generation, wait)
         page = partial(store.outbox_page, after, limit, last_seen=last_seen)
         return JSONResponse(await run_in_threadpool(page))
 
