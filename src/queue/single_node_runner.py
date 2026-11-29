@@ -188,6 +188,10 @@ class SingleNodeJobRunner:
         """Bind the service-owned WebUI outage coordinator (assessment + bounded owned recovery)."""
         self._outage_observer = observer
 
+    def check_webui_hold(self) -> None:
+        """BUG-FORGE-WAIT: ask for the release proof now, worker or not (an idle queue has no worker to ask)."""
+        self._maybe_release_hold(force=True)
+
     def set_gpu_loss_observer(self, observer: Any | None) -> None:
         """Bind the service-owned GPU device-loss coordinator (assessment + queue quarantine)."""
         self._gpu_loss_observer = observer

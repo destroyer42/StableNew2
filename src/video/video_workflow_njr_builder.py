@@ -700,7 +700,6 @@ class VideoWorkflowNjrBuilder:
         form_data: Mapping[str, Any],
         *,
         seed: int | None,
-        source_preparation: Mapping[str, Any] | None,
         frame_count: int | None,
         interpolation: Mapping[str, Any] | None,
         sequence: bool,
@@ -727,12 +726,7 @@ class VideoWorkflowNjrBuilder:
                     f"The SeedVR2 upscale needs a workflow that saves its frames; '{spec.display_name}' "
                     f"{spec.workflow_version} does not. Nothing was queued."
                 )
-            target = dict((source_preparation or {}).get("target_dimensions") or {})
-            size_issue = upscale_size_issue(
-                int(target.get("width") or 0), int(target.get("height") or 0), frame_count or 0
-            )
-            if size_issue:
-                raise ValueError(f"The SeedVR2 upscale cannot run: {size_issue}. Nothing was queued.")
+            # A clip outside the upscale's memory estimate is warned about at Queue (see build_job), not refused.
             issues = configured_upscale_issues()
             if issues:
                 raise ValueError(f"{upscale_refusal(issues)} Nothing was queued.")
@@ -883,7 +877,6 @@ class VideoWorkflowNjrBuilder:
             spec,
             form_data,
             seed=frozen_seed,
-            source_preparation=source_preparation,
             frame_count=frozen_frame_count,
             interpolation=frozen_interpolation,
             sequence=sequence_plan is not None,
@@ -1002,7 +995,12 @@ class VideoWorkflowNjrBuilder:
             if end_crop is not None:
                 accepted.append(end_crop)
         if finishing is not None and "upscale" in finishing:
-            accepted.append(upscale_warning())
+            # Warn, don't block (owner, 2026-11-28): a clip outside the memory estimate is said so, then queued.
+            target = dict((source_preparation or {}).get("target_dimensions") or {})
+            size_issue = upscale_size_issue(
+                int(target.get("width") or 0), int(target.get("height") or 0), frozen_frame_count or 0
+            )
+            accepted.append(upscale_warning(size_issue))
         if accepted:
             surface = str(form_data.get(WARNING_SURFACE_FIELD) or SURFACE_DESKTOP)
             extra_metadata = merge_accepted_warnings(extra_metadata, accepted, surface=surface)

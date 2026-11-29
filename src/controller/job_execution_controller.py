@@ -108,6 +108,13 @@ class JobExecutionController:
         # PR-STARTUP-PERF: Deferred autostart is now triggered externally after GUI is ready
         # (previously executed here, blocking GUI startup for ~10 seconds)
 
+    def check_webui_hold(self) -> None:
+        """Ask the runner to prove the WebUI hold away now (network I/O: never on the Tk thread)."""
+
+        check = getattr(self._runner, "check_webui_hold", None)
+        if callable(check):
+            check()
+
     def trigger_deferred_autostart(self) -> None:
         """Execute deferred queue autostart if flagged during restore.
 

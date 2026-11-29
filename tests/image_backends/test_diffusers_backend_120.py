@@ -255,18 +255,50 @@ def test_an_external_gpu_occupant_refuses_before_anything_is_launched(tmp_path: 
     ("kwargs", "error", "fragment"),
     [
         ({"ready": False}, Ideogram4Unavailable, "bitsandbytes"),
-        ({"free_mib": 9_000}, Ideogram4ResourceError, "needs 10700 MiB"),
         ({"gpu_error": True}, Ideogram4ResourceError, "could not read free GPU memory"),
-        ({"host_ram": 8 * GIB}, Ideogram4ResourceError, "available host RAM"),
     ],
 )
-def test_installation_and_resource_floors_refuse_before_launch(
+def test_missing_installation_or_unreadable_gpu_memory_refuse_before_launch(
     tmp_path: Path, kwargs, error, fragment
 ) -> None:
     runner = FakeRunner()
     with pytest.raises(error, match=fragment):
         backend(tmp_path, runner, **kwargs).execute(Pipeline(), request(tmp_path))
     assert runner.calls == []
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "fragment"),
+    [
+        ({"free_mib": 9_000}, "Low GPU memory: only 9000 MiB"),
+        ({"host_ram": 8 * GIB}, "Low host RAM: only 8.0 GiB is available"),
+    ],
+)
+def test_figures_below_the_floors_warn_and_the_model_loads(
+    tmp_path: Path, kwargs, fragment
+) -> None:
+    runner = FakeRunner()
+    pipeline = Pipeline()
+    result = backend(tmp_path, runner, **kwargs).execute(pipeline, request(tmp_path))
+    assert len(runner.calls) == 1 and result is not None  # warn, don't block (owner, 2026-11-28)
+    manifest = json.loads(
+        (
+            Path(result.output_paths[0]).parent
+            / "manifests"
+            / f"{Path(result.output_paths[0]).stem}.json"
+        ).read_text(encoding="utf-8")
+    )
+    [warning] = manifest["ideogram4"]["floors"]["warnings"]
+    assert warning.startswith(fragment) and "old" in warning and "The job runs anyway" in warning
+    assert any(warning in str(status.get("stage_detail")) for status in pipeline.statuses)
+
+
+def test_a_real_out_of_memory_failure_after_the_warning_names_it(tmp_path: Path) -> None:
+    runner = FakeRunner(FakeWorld(oom_on_step=2))
+    with pytest.raises(Ideogram4ExecutionError) as raised:
+        backend(tmp_path, runner, free_mib=9_000).execute(Pipeline(), request(tmp_path))
+    assert raised.value.code == "out_of_memory"
+    assert "Before it ran, StableNew had warned: Low GPU memory: only 9000 MiB" in str(raised.value)
 
 
 def test_cancellation_before_launch_and_during_the_child(tmp_path: Path) -> None:

@@ -35,7 +35,7 @@ COLOR_CORRECTION = "lab"
 #: The largest clip the memory estimate covers: A14B's and TI2V-5B's 480p-class sizes, at most 121 frames.
 MAX_SOURCE_PIXELS = 399_360
 MAX_SOURCE_FRAMES = 121
-#: An estimate, not a measurement (work package, "Memory estimate"). The floor is the existing VRAM stop rule's.
+#: An estimate, not a measurement (work package, "Memory estimate"). The threshold is the video readiness warning's.
 ESTIMATED_PEAK_VRAM_MIB = 7400
 MIN_AVAILABLE_VRAM_MIB = 10000
 ADVISORY_RAM_GB = 16.0
@@ -206,7 +206,10 @@ def upscale_refusal(issues: Sequence[str]) -> str:
 
 
 def upscale_size_issue(width: int, height: int, frame_count: int) -> str | None:
-    """Why this clip is outside what the memory estimate covers, or ``None``."""
+    """Why this clip is outside what the memory estimate covers, or ``None``.
+
+    A warning, never a refusal (owner decision 2026-11-28, "warn and run anyway"): the estimate is on paper,
+    so the upscale runs and a real out-of-memory error is the failure."""
 
     if width <= 0 or height <= 0:
         return "the clip's frame size is unknown, so the upscale's GPU memory cannot be bounded"
@@ -219,8 +222,17 @@ def upscale_size_issue(width: int, height: int, frame_count: int) -> str | None:
     return None
 
 
+def upscale_size_warning_text(issue: str) -> str:
+    """Operator text for a clip outside the estimate: what is over, and that the upscale runs anyway."""
+
+    return (
+        f"The SeedVR2 upscale may run out of GPU memory: {issue}. It runs anyway; if it fails, the native "
+        "clip is kept."
+    )
+
+
 def upscale_readiness_spec() -> Any:
-    """The shape ``WorkflowResourceReadiness`` reads, so the pass uses the same stop rule as the video workflows."""
+    """The shape ``WorkflowResourceReadiness`` reads: the pass gets the video workflows' warning-only check."""
 
     return SimpleNamespace(
         backend_defaults={
@@ -233,17 +245,22 @@ def upscale_readiness_spec() -> Any:
     )
 
 
-def upscale_warning() -> PolicyWarning:
-    """N1: shown beside Queue and recorded as accepted on the job that turns the upscale on."""
+def upscale_warning(size_issue: str | None = None) -> PolicyWarning:
+    """N1: shown beside Queue and recorded as accepted on the job that turns the upscale on.
 
+    ``size_issue`` (from ``upscale_size_issue``) adds that this clip is outside the memory estimate."""
+
+    why = (
+        "It has never been run on this PC: its time and memory use are estimates and its picture quality "
+        "has not been rated."
+    )
+    if size_issue:
+        why = f"{why} {upscale_size_warning_text(size_issue)}"
     return PolicyWarning(
         code=CODE_VIDEO_UPSCALE_EXPERIMENTAL,
         subject=f"{UPSCALE_PASS_ID}@{UPSCALE_PASS_VERSION}",
         title="The SeedVR2 upscale is experimental and unrated.",
-        why=(
-            "It has never been run on this PC: its time and memory use are estimates and its picture quality "
-            "has not been rated."
-        ),
+        why=why,
         fix="Queue runs it anyway and records your opt-in on the job. Turn the upscale off for the normal clip.",
         source_gate="video_finishing.upscale",
     )
@@ -358,5 +375,6 @@ __all__ = [
     "upscale_readiness_spec",
     "upscale_refusal",
     "upscale_size_issue",
+    "upscale_size_warning_text",
     "upscale_warning",
 ]

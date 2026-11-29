@@ -950,6 +950,7 @@ def item_manifest(
     made_from: ItemRef | None = None,
     made_from_missing: bool = False,
     info: Mapping[str, Any] | None = None,
+    stage_group: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a manifest; refuses anything the contract does not allow rather than trimming silently.
 
@@ -1007,7 +1008,38 @@ def item_manifest(
         body["input"] = {"library_id": made_from.library_id, "sha256": made_from.sha256}
     elif made_from_missing:
         body["input_missing"] = True
+    if stage_group is not None:
+        body["stage_group"] = checked_stage_group(stage_group)
     return body
+
+
+_STAGE_PATH = re.compile(r"[a-z0-9_]+(\+[a-z0-9_]+){0,7}")
+
+
+def checked_stage_group(value: Mapping[str, Any]) -> dict[str, Any]:
+    """REVIEW-LANES: a manifest ``stage_group`` (``$defs.stage_group``), refused rather than trimmed."""
+
+    found = _object(value, {"group", "order", "of", "role", "stage_path"})
+    order, total = found.get("order"), found.get("of")
+    if (
+        set(found) != {"group", "order", "of", "role", "stage_path"}
+        or type(order) is not int
+        or type(total) is not int
+        or not 1 <= order <= total
+        or not 2 <= total <= 4
+        or found["role"] != ("final" if order == total else "earlier")
+        or not isinstance(found["stage_path"], str)
+        or len(found["stage_path"]) > 80
+        or not _STAGE_PATH.fullmatch(found["stage_path"])
+    ):
+        raise ProtocolError("invalid_manifest")
+    return {
+        "group": _text(found["group"], _GROUP_ID),
+        "order": order,
+        "of": total,
+        "role": found["role"],
+        "stage_path": found["stage_path"],
+    }
 
 
 def _batch(values: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -1276,17 +1308,24 @@ def item_withdrawal(library_ids: Sequence[str]) -> dict[str, Any]:
     }
 
 
-def item_sources(items: Sequence[tuple[str, str]]) -> dict[str, Any]:
-    """``(library_id, source)`` of items published before manifests carried a source."""
+def item_sources(
+    items: Sequence[tuple[str, str]],
+    stage_groups: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """``(library_id, source)`` of items published before manifests carried a source. ``stage_groups`` (REVIEW-LANES,
+    by library id) labels items published before manifests carried a stage group."""
 
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "type": "item_sources",
-        "items": [
-            {"library_id": _text(library_id, LIBRARY_ID), "source": _source(source)}
-            for library_id, source in items
-        ],
-    }
+    groups = stage_groups or {}
+    entries: list[dict[str, Any]] = []
+    for library_id, source in items:
+        entry: dict[str, Any] = {
+            "library_id": _text(library_id, LIBRARY_ID),
+            "source": _source(source),
+        }
+        if library_id in groups:
+            entry["stage_group"] = checked_stage_group(groups[library_id])
+        entries.append(entry)
+    return {"schema_version": SCHEMA_VERSION, "type": "item_sources", "items": entries}
 
 
 def _source(value: str) -> str:

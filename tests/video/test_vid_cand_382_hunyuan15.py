@@ -456,11 +456,13 @@ def test_a_runtime_launched_without_the_required_flag_refuses_before_any_queue_p
     assert client.queued == []
 
 
-def test_gpu_readiness_gates_execution_and_ram_stays_advisory(tmp_path: Path, _no_encode) -> None:
-    low = _FramesFake(tmp_path, save_node=SAVE_NODE, info=_info(), stats=_stats(free_mib=5000))
-    with pytest.raises(RuntimeError, match="not resource-ready"):
-        _a14b_backend(low, tmp_path).execute(None, _request(tmp_path, HUNYUAN15_ID))
-    assert low.queued == []
+def test_low_gpu_memory_warns_and_runs_and_ram_stays_advisory(tmp_path: Path, _no_encode) -> None:
+    low = _FramesFake(
+        tmp_path, save_node=SAVE_NODE, info=_info(), stats=_stats(free_mib=5000), frames=FRAMES
+    )
+    warned = _a14b_backend(low, tmp_path).execute(None, _request(tmp_path, HUNYUAN15_ID))
+    assert warned is not None and len(low.queued) == 1  # warn, don't block (owner, 2026-11-28)
+    assert "old 9500 MiB" in warned.diagnostic_payload["resource_readiness"]["vram_advisories"][0]
 
     short_ram = _FramesFake(
         tmp_path, save_node=SAVE_NODE, info=_info(), stats=_stats(free_mib=11000), frames=FRAMES

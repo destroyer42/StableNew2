@@ -297,7 +297,9 @@ def test_running_ai_yields_when_generation_activity_becomes_unreadable(
     _run_with_flip(installation, flip, "activity_unreadable")
 
 
-def test_memory_guard_terminates_after_two_consecutive_breaches(installation: Install) -> None:
+def test_memory_guard_records_and_warns_but_never_stops_the_request(installation: Install) -> None:
+    """Warn, don't block (owner decision 2026-11-28): two low samples are logged and recorded; the request finishes."""
+
     state = {"calls": 0}
 
     def memory() -> HostMemory | None:
@@ -306,8 +308,16 @@ def test_memory_guard_terminates_after_two_consecutive_breaches(installation: In
             return roomy()
         return HostMemory(available_gib=0.1, commit_headroom_gib=30.0)
 
-    outcome = make_service(installation, memory=memory).run(request_for("sleep"))
-    assert (outcome.code, outcome.reason) == (OutcomeCode.RESOURCE_INSUFFICIENT, "memory_guard")
+    outcome = make_service(installation, memory=memory).run(request_for("ok", extra="TEST_SLEEP:1"))
+    assert outcome.ok, outcome.reason
+    guard = outcome.details["memory_guard"]
+    assert guard["policy"] == "record_only" and guard["low_samples"] >= 2
+    assert guard["min_available_gib"] == pytest.approx(0.1)
+    [warning] = outcome.details["memory_warnings"]
+    assert warning.startswith(
+        "Host memory nearly ran out while the request ran (0.10 GiB available"
+    )
+    assert "The request kept running" in warning
 
 
 def test_a_single_memory_blip_does_not_terminate(installation: Install) -> None:
@@ -349,18 +359,6 @@ def test_a_single_memory_blip_does_not_terminate(installation: Install) -> None:
             OutcomeCode.RESOURCE_INSUFFICIENT,
             "memory_unreadable",
         ),
-        (
-            idle,
-            lambda: HostMemory(3.0, 30.0),
-            OutcomeCode.RESOURCE_INSUFFICIENT,
-            "available_ram_below_requirement",
-        ),
-        (
-            idle,
-            lambda: HostMemory(30.0, 3.0),
-            OutcomeCode.RESOURCE_INSUFFICIENT,
-            "commit_headroom_below_requirement",
-        ),
     ],
 )
 def test_admission_refusals_fail_closed_and_spawn_nothing(
@@ -374,16 +372,59 @@ def test_admission_refusals_fail_closed_and_spawn_nothing(
     assert spy.calls == 0 and outcome.suggestion is None
 
 
-def test_memory_requirement_is_in_gib_with_a_four_gib_margin(installation: Install) -> None:
-    # The fake model is tiny, so the requirement is the 4 GiB margin; exactly at the boundary is accepted.
+def test_memory_requirement_is_in_gib_with_a_four_gib_margin_and_below_it_only_warns(
+    installation: Install,
+) -> None:
+    # The fake model is tiny, so the requirement is the 4 GiB margin; exactly at the boundary has no warning.
     just_enough = HostMemory(
         available_gib=4.0 + installation.entry.bytes / 1024**3, commit_headroom_gib=100.0
     )
-    assert make_service(installation, memory=lambda: just_enough).run(request_for("ok")).ok
+    enough = make_service(installation, memory=lambda: just_enough).run(request_for("ok"))
+    assert enough.ok and "memory_warnings" not in enough.details
     below = HostMemory(available_gib=3.99, commit_headroom_gib=100.0)
-    assert make_service(installation, memory=lambda: below).run(
+    warned = make_service(installation, memory=lambda: below).run(
         request_for("ok", request_id="r2")
-    ).code is (OutcomeCode.RESOURCE_INSUFFICIENT)
+    )
+    assert warned.ok  # warn, don't block (owner decision 2026-11-28)
+    [warning] = warned.details["memory_warnings"]
+    assert warning.startswith(
+        "Low host RAM: 4.0 GiB is available, below the old 4.0 GiB requirement"
+    )
+
+
+@pytest.mark.parametrize(
+    ("memory", "fragment"),
+    [
+        (HostMemory(3.0, 30.0), "Low host RAM: 3.0 GiB is available"),
+        (HostMemory(30.0, 3.0), "Low commit headroom: 3.0 GiB is left"),
+    ],
+)
+def test_low_ram_or_commit_headroom_at_admission_warns_and_the_request_runs(
+    installation: Install, memory: HostMemory, fragment: str
+) -> None:
+    spy = SpawnSpy()
+    outcome = make_service(installation, memory=lambda: memory, runner=spy).run(request_for("ok"))
+    assert outcome.ok and spy.calls == 1
+    [warning] = outcome.details["memory_warnings"]
+    assert warning.startswith(fragment) and "The request runs anyway" in warning
+
+
+def test_a_failed_request_after_a_memory_warning_says_so_in_its_review_text(
+    installation: Install,
+) -> None:
+    from src.gui_v2.ai_suggestion_view import provider_outcome_text
+
+    outcome = make_service(installation, memory=lambda: HostMemory(3.0, 30.0)).run(
+        request_for("malformed")
+    )
+    assert outcome.code is OutcomeCode.MALFORMED
+    text = provider_outcome_text(outcome)
+    assert text.startswith("The response failed validation.")
+    assert "Before it ran, StableNew had warned: Low host RAM: 3.0 GiB is available" in text
+    ok = make_service(installation, memory=lambda: HostMemory(3.0, 30.0)).run(
+        request_for("ok", request_id="r3")
+    )
+    assert provider_outcome_text(ok).endswith("The request runs anyway.")
 
 
 def test_uninstalled_or_tampered_installation_never_spawns(
@@ -617,7 +658,7 @@ def test_a_malformed_activity_reading_while_running_stops_the_child(
     assert time.monotonic() - started < 10
 
 
-def test_nan_or_garbage_memory_while_running_counts_as_a_breach(installation: Install) -> None:
+def test_nan_or_garbage_memory_while_running_still_stops_the_request(installation: Install) -> None:
     for bad in (HostMemory(float("nan"), float("nan")), "garbage", None):
         state = {"calls": 0}
 
@@ -628,7 +669,11 @@ def test_nan_or_garbage_memory_while_running_counts_as_a_breach(installation: In
         outcome = make_service(installation, memory=memory).run(
             request_for("sleep", request_id="rn")
         )
-        assert (outcome.code, outcome.reason) == (OutcomeCode.RESOURCE_INSUFFICIENT, "memory_guard")
+        # Unreadable memory is not a number, so it still stops the request.
+        assert (outcome.code, outcome.reason) == (
+            OutcomeCode.RESOURCE_INSUFFICIENT,
+            "memory_unreadable",
+        )
 
 
 def test_an_internal_error_in_the_watch_stops_the_child_instead_of_being_swallowed(

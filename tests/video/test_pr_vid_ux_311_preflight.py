@@ -277,8 +277,15 @@ def test_low_or_unreadable_gpu_memory_is_advisory_before_handoff(state: str) -> 
 
     low = evaluate_workflow_preflight(spec, _probes(spec, state=state, vram=(12282.0, floor - 500)))
     assert _gate(low, "vram").state == GATE_ADVISORY and low.queueable
-    assert "Close other GPU applications" in _gate(low, "vram").detail
-    assert "after runtime handoff" in _gate(low, "vram").detail
+    detail = _gate(low, "vram").detail
+    assert (
+        "close other GPU applications" in detail
+        and f"old {floor} MiB readiness threshold" in detail
+    )
+    assert (
+        "after runtime handoff" in detail
+        and "low memory there is a warning, and the job runs" in detail
+    )
 
     unreadable = evaluate_workflow_preflight(spec, _probes(spec, state=state, vram=None))
     assert _gate(unreadable, "vram").state == GATE_ADVISORY and unreadable.queueable

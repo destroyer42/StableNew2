@@ -264,6 +264,18 @@ class ReviewGatewaySync:
         self._ledger.set_meta({_PHONE_ADDRESS_KEY: address})
         return address
 
+    def stage_versions(self) -> str:
+        """REVIEW-LANES: "Phone review: earlier stage versions": ``pair`` (with the final, the default) or
+        ``final_only``."""
+
+        return self._ledger.stage_versions()
+
+    def set_stage_versions(self, mode: str) -> None:
+        """Save it (raises ``ValueError`` for an unknown mode); the worker withdraws or sends at its next cycle."""
+
+        self._ledger.set_stage_versions(mode)
+        self._wake.set()
+
     def attach_remote_update(self, remote: Any) -> None:
         """LAUNCH-UPDATE-2: answer ``admin_request`` records through ``remote`` and publish its ``pc_status``.
 
@@ -670,6 +682,8 @@ class ReviewGatewaySync:
                 return
         self._publisher.withdraw_unpublishable(client, self._stop)
         self._publisher.label_published(client, self._stop)
+        self._publisher.label_stage_groups(client, self._stop)
+        self._publisher.withdraw_earlier_versions(client, self._stop)
         busy = self._busy()
         if busy and self.fresh_outputs_wanted():
             since = int((utc_now().timestamp() - FRESH_OUTPUT_S) * 1_000_000)
