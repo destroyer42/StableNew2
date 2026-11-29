@@ -127,6 +127,7 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         block_reason: Callable[[], str],
         on_queued: Callable[[str], None] | None = None,
         restore_form: Callable[[dict[str, Any]], None] | None = None,
+        show_queue_button: bool = True,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, title="Multi-shot sequence", **kwargs)
@@ -189,7 +190,8 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         self.queue_button = ttk.Button(
             actions, text="Queue Sequence", style="Dark.TButton", command=self._on_queue
         )
-        self.queue_button.pack(side="left", padx=(12, 0))
+        if show_queue_button:  # VUX-2: the Video tab's one Queue calls queue() instead
+            self.queue_button.pack(side="left", padx=(12, 0))
         self.progress_button = ttk.Button(
             actions, text="Check progress", style="Dark.TButton", command=self._on_progress
         )
@@ -356,7 +358,7 @@ class WorkflowSequencePanel(StoryboardPanelActions):
             row.keyframe_var.set(chosen)
 
     def queue(self) -> None:
-        """Queue the sequence (the header Queue calls this in Multi-shot; same path as this panel's button)."""
+        """Queue the sequence (the tab's one Queue calls this in Multi-shot; same path as this panel's button)."""
 
         self._on_queue()
 

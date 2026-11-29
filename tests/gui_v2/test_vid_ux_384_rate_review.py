@@ -127,7 +127,7 @@ def test_site_button_raises_the_virtual_event_and_never_touches_the_controller(e
     assert seen == ["open"]
 
 
-def test_readiness_chip_does_not_repeat_the_source_prefix_and_is_packed_before_the_status_label(
+def test_readiness_chip_does_not_repeat_the_source_prefix_and_sits_beside_queue(
     env,
 ):
     from src.gui.views.video_workflow_media_pane_v2 import readiness_chip_text
@@ -140,5 +140,8 @@ def test_readiness_chip_does_not_repeat_the_source_prefix_and_is_packed_before_t
     )
     assert readiness_chip_text(view, has_source=True) == "Source ready · 832x480 landscape"
     tab = env.tab
+    # VUX-2: the chip sits among the Run summary's buttons, before Queue; the status has the line under them, so a
+    # long status never squeezes the chip.
     order = tab._action_bar.pack_slaves()
-    assert order.index(tab.readiness_chip) < order.index(tab.status_label)
+    assert order.index(tab.readiness_chip) < order.index(tab.queue_workflow_button)
+    assert tab.status_label.master is not tab._action_bar
