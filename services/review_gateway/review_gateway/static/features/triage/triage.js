@@ -1,7 +1,9 @@
-// The triage stream: one item at a time, swipes, reason tags and the three choices.
+// The triage stream: one item at a time, swipes, reason tags (or, with the PC's lists, the chip row) and the three
+// choices.
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
+import { TAGS, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
 import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
 import { leaving } from "../../core/router.js";
@@ -9,21 +11,14 @@ import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, key, loadRun, needsReview, setTriage } from "../../core/store.js";
 import { REASONS, isStream, runName } from "../../core/text.js";
+import { chipRow, showChips } from "./chips.js";
 import { doubleTaps, openViewer } from "./viewer.js";
-
-const TAGS = [
-  ["face", "Face"],
-  ["hands", "Hands"],
-  ["anatomy", "Anatomy"],
-  ["artifact", "Artifact"],
-  ["prompt_miss", "Prompt miss"],
-  ["needs_fix", "Needs fix"],
-];
 
 // --- triage -------------------------------------------------------------------------------------------------------
 
 export async function showTriage(runId, libraryId, view) {
   await loadScopes();
+  refreshLists(); // REVIEW-LANES: kept for the chips
   const items = await loadRun(runId);
   if (!view.alive()) return;
   const todo = items.filter(needsReview);
@@ -83,7 +78,7 @@ function attachSwipe(stage, media, info, item) {
     const zoomed = window.visualViewport && window.visualViewport.scale > 1.05;
     // The bottom of a video is its scrub bar; dragging there must never decide anything.
     const scrubbing = media.tagName === "VIDEO" && event.clientY > media.getBoundingClientRect().bottom - 72;
-    if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info")) return reset();
+    if (pointers > 1 || zoomed || scrubbing || event.target.closest(".info, .chiprow")) return reset();
     start = { x: event.clientX, y: event.clientY };
   });
   stage.addEventListener("pointermove", (event) => {
@@ -122,16 +117,18 @@ export function renderItem() {
   const item = list[index];
   triage.tags = new Set(item.decision ? item.decision.tags : []);
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
-  // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with.
-  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer };
+  // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with, and the
+  // chip row of the decision before it to hold (REVIEW-LANES).
+  const controls = { step, advance, rerender: renderItem, showStatus: updateTriageStatus, doubleTaps, openViewer, chips: chipRow };
   if (slots.claim("item.view", { item, ...controls })) return;
 
   const media = mediaElement(item);
   const [info] = slots.render("item.info", { item });
-  const stage = el("div", { class: "stage" }, [media, info]);
+  const stage = el("div", { class: "stage" }, [media, info, chipRow()]);
   attachSwipe(stage, media, info, item);
 
-  const tags = el(
+  // With the PC's lists the reasons come after the decision, on the chip row; before them, these tags come first.
+  const tags = reviewLists() ? null : el(
     "div",
     { class: "tags", role: "group", "aria-label": "Reason tags" },
     TAGS.map(([value, text]) => {
@@ -223,8 +220,10 @@ function decide(verdict, favorite, confirmed = false) {
   const item = triage.list[triage.index];
   const warning = verdict === "delete" && !confirmed && slots.claim("delete.warn", { items: [item] });
   if (warning) return warning.confirm(() => decide(verdict, favorite, true));
-  const tags = [...triage.tags].filter((tag) => !(verdict === "delete" && tag === "needs_fix"));
-  decideUndoably([[item, verdict, favorite, tags]]);
+  const lists = reviewLists();
+  const tags = lists ? [] : [...triage.tags].filter((tag) => !(verdict === "delete" && tag === "needs_fix"));
+  const [held] = decideUndoably([[item, verdict, favorite, tags]], "triage");
+  if (lists) showChips(item, verdict, favorite, held, lists);
   if (navigator.vibrate) navigator.vibrate(15);
   toast(favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted");
   advance();
@@ -253,7 +252,7 @@ export function addTags(item, wanted) {
   }
   const decision = item.decision;
   if (triage.tags.size !== before && decision && decision.verdict === "keep") {
-    queueDecision(item, "keep", decision.favorite, [...triage.tags]);
+    queueDecision(item, "keep", decision.favorite, [...triage.tags], 0, decision); // its reasons and lane stay
     updateTriageStatus();
   }
 }

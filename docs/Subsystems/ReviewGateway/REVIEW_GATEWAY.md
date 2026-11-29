@@ -445,6 +445,8 @@ per feature and the size caps.
 - The journeys cover:
   - pairing and the HttpOnly cookie, and revocation back to pairing;
   - swipes and tags, Undo, Keep the rest and Delete this run;
+  - the REVIEW-LANES chip row, rescue, the album picker, Keep reasons and batch select
+    (`test_review_lanes_triage.py`, section 18);
   - rework compare;
   - the two-step Fix face with its summary shown as text;
   - Not saved;
@@ -1064,3 +1066,51 @@ section, so a review-only phone sees no lists.
 
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
 A gateway without `review_lanes` gets neither section. The phone page is unchanged.
+
+## 18. Triage chips, rescue and batch select on the phone (REVIEW-LANES LANES-C)
+
+Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
+Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.1 to 3.4 and 3.6.
+
+**When it shows.** Only on a phone that holds the PC's `review_lists` section, which needs the `queue` grant, a gateway
+that lists `review_lanes` and a PC with LANES-A. Without it the page is as before: the six reason tags above the
+choices, and decisions carry `tags` only. The phone asks for the section on the Review home and on opening triage, at
+most once a minute, and never waits for it.
+
+**The chip row.** After a swipe or a tap on Keep, Delete or ★, the stream moves on at once and a row slides up over the
+bottom of the next item (never over the choices), naming the item just decided with its thumbnail:
+
+- after a Delete: the Delete reasons for its media (images or clips), several at once; **Other…** adds one line of text
+  (up to 200 characters);
+- after a Keep: the lanes for its media, one at a time; with none chosen the PC's default lane (Gallery) applies;
+  **Gallery ▾** opens the album picker; **Why? +** shows the Keep reasons;
+- a hidden, retired or system entry (`done`) is not offered.
+
+The row stays until the next decision, Undo, × or a screen outside Review. At the end of a run it stays over the grid.
+
+**The held record.** While the decision is held for Undo, a chip changes that record in place (`amendHeld` in
+`core/outbox.js`): the same idempotency key, nothing extra sent, and the hold starts again, never beyond 30 s from the
+decision. After the hold a chip sends a new decision for the item, held for Undo again: the gateway replaces the first
+if the PC has not fetched it, otherwise the PC applies it as a re-decision. Undo takes back the decision and its chips.
+A decision with no chip is sent exactly as before; one with chips adds `reasons`, `note`, `lane` and `lists_revision`.
+
+**Rescue** (owner decision D3). A Delete reason with a rescue puts **✚ Fix hands instead?** (Fix face, Fix both for Face
+and Hands, Rework on the desk, Continue for a clip's Wrong length) at the front of the row. It turns the held Delete into
+a Keep in that lane with the action preselected, keeps the Delete reasons and queues nothing.
+
+**Albums.** Up to 5 albums this phone chose last, then the PC's list, then **New album…** (1 to 80 characters, no `/`,
+`\` or control characters; a name the PC lists is sent by its id). **Run album only** clears it.
+
+**Batch select.** In a run's grid a long press starts select mode; taps add or take away; **Select all** and **Select
+undecided**. **Delete ▾** and **Keep ▾** open the same chips (or, without the lists, the old tags), then **Apply to N**
+(at most 500): N ordinary decisions in one Undo. Items sent for rework are left out; a favourite stays a favourite on
+Keep. Keep the rest and Delete this run are unchanged.
+
+**For LANES-D:** the slot `review.home` (rendered after the folders) and the bus topics `item:suggest`,
+`decision:held` and `decision:undone` exist; `core/lists.js` has the chips, the album picker and the selection sheet.
+
+**Known limit.** A phone's cached lists can outlive a PC rolled back to before LANES-A, which refuses the new members:
+such a decision comes back refused and is decided again.
+
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
+album", to a gateway that lists `catalog_sections` and `review_lanes`.

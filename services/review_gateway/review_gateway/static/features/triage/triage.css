@@ -37,3 +37,24 @@
   right: 0.75rem;
   opacity: 0.85;
 }
+
+/* REVIEW-LANES: the chip row of the item just decided, over the bottom of the next one. A review screen that is not an
+   item (a run's grid after its last item) shows it fixed above the tab bar. Its chips are in core.css. */
+.chiprow {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 4;
+  max-height: 45%;
+  overflow-y: auto;
+  padding: 0.4rem 0.5rem;
+  background: rgb(16 18 22 / 0.94);
+  border-top: 1px solid var(--line);
+  touch-action: pan-y;
+}
+body > .chiprow { position: fixed; bottom: calc(var(--tabs) + env(safe-area-inset-bottom)); max-height: 40vh; }
+body:has(.selectbar) > .chiprow { display: none; }
+.chiprow-head { display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; }
+.chiprow-head img { width: 2rem; height: 2rem; object-fit: cover; border-radius: 0.3rem; }
+.chiprow-title { flex: 1; }
+.chiprow.delete .chiprow-title { color: #ff8a84; }
+.chiprow-close { padding: 0.1rem 0.7rem; }
