@@ -14,6 +14,7 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from PIL import Image
 
 from src.controller.job_execution_controller import JobExecutionController
 from src.controller.job_service import JobService
@@ -370,14 +371,16 @@ def test_reprocess_requesting_animatediff_is_refused_with_the_retired_error(tmp_
 # ---------------------------------------------------------------------------
 
 
-def test_refusal_happens_for_the_disabled_to_enabled_flip_only() -> None:
+def test_refusal_happens_for_the_disabled_to_enabled_flip_only(tmp_path: Path) -> None:
     """Same NJR, same stage entry: only flipping ``enabled`` False -> True turns admission into a refusal."""
 
     video_stage = StageConfig(stage_type="video_workflow", enabled=True, extra={"workflow_id": "w"})
+    seed = tmp_path / "seed.png"
+    Image.new("RGB", (8, 8)).save(seed)  # Queue refuses a source it cannot read
     placeholder = make_pipeline_njr(
         job_id="flip",
         stage_chain=(_placeholder_stage(), video_stage),
-        input_image_paths=("seed.png",),
+        input_image_paths=(str(seed),),
     )
     flipped = replace(
         placeholder,

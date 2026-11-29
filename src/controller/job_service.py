@@ -18,7 +18,7 @@ from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
 from src.controller.job_service_dispatch import dispatch_next_now
 from src.controller.submission_policy_v26 import SubmissionPolicy
-from src.pipeline.execution_admission import require_execution_admission
+from src.pipeline.execution_admission import require_execution_admission, require_readable_sources
 from src.pipeline.job_models_v2 import (
     JobStatusV2,
     JobView,
@@ -485,7 +485,7 @@ class JobService:
             ok, details = self._validate_normalized_record(record)
             if not ok:
                 raise ValueError(details.get("message", "Invalid normalized job record"))
-        jobs = [self._job_from_njr(record, policy=submission_policy) for record in batch]
+        jobs = [self._job_from_njr(r, policy=submission_policy) for r in require_readable_sources(batch)]
         self.job_queue.submit_many(jobs, experiment_snapshots=experiment_snapshots)  # raises => none admitted
         if hasattr(self, "_on_queue_activity") and self._on_queue_activity:
             self._on_queue_activity()

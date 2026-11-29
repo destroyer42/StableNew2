@@ -886,6 +886,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
+- `source_image_check.py`: DATA-HOLES: a job is not queued when a source image it names cannot be read
 - `stage_artifact_writer.py`: One writer for a stage's output and its records (CODE-HEALTH slice 2)
 - `stage_models.py`: Stage models for the StableNew pipeline execution system
 - `stage_sequencer.py`: Stage sequencer for v2 pipeline
