@@ -93,6 +93,10 @@ Use Sonnet 5.5 for known, bounded implementation when adequate. Retain Opus for 
 
 Delegate only work that is independently separable or benefits from isolation.
 
+Every delegate and child session gets an explicit model and effort from
+`docs/ai/workflows/ORCHESTRATED_SESSIONS.md`; never let it inherit this orchestrator's model by default. Assign shared doc sections
+and `STATUS.md` lines before parallel work starts, and run packages that share core files one after another.
+
 A delegate receives:
 
 - The approved outcome and acceptance contract.

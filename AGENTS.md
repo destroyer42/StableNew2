@@ -217,6 +217,14 @@ is met. Record the task-start timestamp and all participating session IDs before
 under `docs/AI_MODEL_SELECTION.md`. Investigate usage exceeding the prescribed 3x threshold. Procedural details remain
 in `docs/AGENT_OPERATING_MODEL.md`.
 
+**Orchestrated child sessions and subagents choose their own model and effort.** An orchestrator never lets a child
+inherit its own frontier model by default: every brief sets the lowest model and effort from the matrix in
+`docs/ai/workflows/ORCHESTRATED_SESSIONS.md` and names them. Parallel packages never edit the same shared
+lines: the orchestrator assigns `REVIEW_GATEWAY.md` section numbers and `STATUS.md` lines before starting them, and
+packages that touch the same core files run one after another. Children run focused tests plus the PR gate; hosted CI
+is the full-suite gate. Before starting a new tranche, check the plan's usage; past about 60% of the weekly limit,
+finish and publish what is in flight before starting more.
+
 ## 8. Completion report
 
 Keep it concise: outcome, branch/SHA, evidence, architecture effect, unresolved
