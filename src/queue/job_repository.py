@@ -83,20 +83,22 @@ _ALLOWED_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
 }
 
 
-def _newest_status_clause(statuses: Sequence[JobStatus]) -> str:
-    """``WHERE`` text for a newest-first job-id list filtered to ``statuses`` (one ``?`` per status).
+def _newest_status_clause(statuses: Sequence[JobStatus]) -> tuple[str, tuple[str, ...]]:
+    """``WHERE`` text and parameters for a newest-first ``rowid`` list filtered to ``statuses``.
 
-    Terminal rows are almost the whole table. Filtered through an index whose leading column is ``status``, SQLite
-    must then sort every matching row by ``created_at``, and reading ``created_at`` walks each row's ``njr_snapshot``
-    overflow chain: about 1.4 s warm and 19 s cold on the 4.9 GB workstation repository, under the shared lock, on
-    every History refresh. ``+status`` keeps that index out of the plan, so the query walks ``idx_jobs_created_at``
-    newest first and stops after ``LIMIT`` matches. Non-terminal filters (QUEUED, RUNNING) match few rows, so the
-    status index stays the better plan for them.
+    ``status`` is stored after ``njr_snapshot``, so testing it on a table row walks that row's overflow chain (about
+    90 KB). Terminal rows are almost the whole table: filtering them through an index led by ``status`` then sorts
+    every match by ``created_at``, and walking ``idx_jobs_created_at`` while testing each row read every newer queued
+    job's snapshot first. So a terminal filter walks ``idx_jobs_created_at`` and excludes the *other* statuses by
+    rowid, both from indexes alone. Non-terminal filters (QUEUED, RUNNING) match few rows and keep the status index.
     """
 
-    marks = ",".join("?" for _ in statuses)
-    column = "+status" if all(status in _TERMINAL_STATUSES for status in statuses) else "status"
-    return f" WHERE {column} IN ({marks})"
+    if all(status in _TERMINAL_STATUSES for status in statuses):
+        excluded = tuple(status.value for status in JobStatus if status not in statuses)
+        marks = ",".join("?" for _ in excluded)
+        return f" WHERE rowid NOT IN (SELECT rowid FROM jobs WHERE status IN ({marks}))", excluded
+    wanted = tuple(status.value for status in statuses)
+    return f" WHERE status IN ({','.join('?' for _ in wanted)})", wanted
 
 
 class JobRepositoryError(RuntimeError):
@@ -300,6 +302,8 @@ class JobRepository(JobHistoryStore):
         self.path = Path(path) if str(path) != ":memory:" else None
         if self.path is not None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+        # Fixed once: no per-read filesystem calls, and ``resolve`` could turn a mapped drive into a UNC path.
+        self._read_uri = "" if self.path is None else f"{self.path.absolute().as_uri()}?mode=ro"
         self._lock = ContentionLock("job_repository")
         self._callbacks: list[Any] = []
         self._deferral = threading.local()
@@ -450,6 +454,27 @@ class JobRepository(JobHistoryStore):
                 raise
             else:
                 self._connection.commit()
+
+    @contextmanager
+    def _reader(self) -> Iterator[sqlite3.Connection]:
+        """The connection for a UI or projection read, which must never make a queue write wait (PERF-LOCKS).
+
+        A file repository reads on its own short-lived read-only connection without the shared lock: a WAL reader
+        sees the committed state and never blocks the writer. ``:memory:`` has only the shared connection. Not for
+        use inside ``transaction()``, whose uncommitted rows another connection cannot see. Callers on the Tk thread
+        must still run the read on a worker.
+        """
+
+        if self.path is None:
+            with self._lock:
+                yield self._connection
+            return
+        connection = sqlite3.connect(self._read_uri, uri=True, timeout=10.0)
+        connection.row_factory = sqlite3.Row
+        try:
+            yield connection
+        finally:
+            connection.close()
 
     def close(self) -> None:
         with self._lock:
@@ -651,10 +676,11 @@ class JobRepository(JobHistoryStore):
         """The stored canonical JSON of one frozen experiment, or ``None``.
 
         Returned as stored; ``experiment_snapshot_ref.resolve_experiment_snapshot`` verifies the hash on every read.
+        Rows are only ever inserted, so it is read without the shared lock (``_reader``).
         """
 
-        with self._lock:
-            row = self._connection.execute(
+        with self._reader() as connection:
+            row = connection.execute(
                 "SELECT snapshot_json FROM experiment_snapshots WHERE sha256 = ?", (str(sha256),)
             ).fetchone()
         return None if row is None else str(row["snapshot_json"])
@@ -956,11 +982,10 @@ class JobRepository(JobHistoryStore):
         return [self._row_to_job(row) for row in rows]
 
     def get_job_model(self, job_id: str) -> Job | None:
-        with self._lock:
-            row = self._connection.execute(
-                "SELECT * FROM jobs WHERE job_id = ?", (job_id,)
-            ).fetchone()
-        return self._row_to_job(row) if row is not None else None
+        # Point lookups are read by Tk-thread callers too, so they never wait for the shared lock (``_reader``).
+        with self._reader() as connection:
+            row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return self._row_to_job(row, connection) if row is not None else None
 
     def list_job_models(self, statuses: Iterable[JobStatus] | None = None) -> list[Job]:
         values = tuple(status.value for status in statuses or ())
@@ -978,112 +1003,98 @@ class JobRepository(JobHistoryStore):
         self, status: JobStatus | None = None, limit: int = 50, offset: int = 0
     ) -> list[JobHistoryEntry]:
         parameters: list[Any] = []
-        # Choose the newest ids first and fetch full rows only for those. ``SELECT * ... ORDER BY`` would carry every
+        # Choose the newest rows first and fetch full rows only for those. ``SELECT * ... ORDER BY`` would carry every
         # row's large ``njr_snapshot`` through the sort of the whole table.
-        newest = "SELECT job_id FROM jobs"
+        newest = "SELECT rowid FROM jobs"
         if status is not None:
-            newest += _newest_status_clause((status,))
-            parameters.append(status.value)
+            clause, values = _newest_status_clause((status,))
+            newest += clause
+            parameters.extend(values)
         newest += " ORDER BY created_at DESC LIMIT ? OFFSET ?"
         parameters.extend([max(0, int(limit)), max(0, int(offset))])
-        sql = f"SELECT * FROM jobs WHERE job_id IN ({newest}) ORDER BY created_at DESC"
-        with self._lock:
-            rows = self._connection.execute(sql, tuple(parameters)).fetchall()
-        return [self._row_to_history(row) for row in rows]
+        sql = f"SELECT * FROM jobs WHERE rowid IN ({newest}) ORDER BY created_at DESC"
+        with self._reader() as connection:
+            rows = connection.execute(sql, tuple(parameters)).fetchall()
+            return [self._row_to_history(row, connection) for row in rows]
 
     def list_recent_jobs(
         self, *, statuses: set[JobStatus] | None = None, limit: int = 50,
         stop: threading.Event | None = None,
     ) -> list[JobHistoryEntry]:
         selected = tuple(sorted(statuses or (), key=lambda status: status.value))
-        wanted = tuple(status.value for status in selected)
         parameters: list[Any] = []
-        newest = "SELECT job_id FROM jobs"
-        if wanted:
-            newest += _newest_status_clause(selected)
-            parameters.extend(wanted)
+        newest = "SELECT rowid FROM jobs"
+        if selected:
+            clause, values = _newest_status_clause(selected)
+            newest += clause
+            parameters.extend(values)
         newest += " ORDER BY created_at DESC LIMIT ?"
         parameters.append(max(0, int(limit)))
-        sql = f"SELECT * FROM jobs WHERE job_id IN ({newest}) ORDER BY created_at DESC"
-        if stop is None:
-            with self._lock:
-                rows = self._connection.execute(sql, tuple(parameters)).fetchall()
-            return [self._row_to_history(row) for row in rows]
-
-        # The connection is shared. Limit the progress hook to this read under the
-        # repository lock so it cannot interrupt a queue transaction.
-        while not stop.is_set():
-            if self._lock.acquire(timeout=0.05):
-                break
-        else:
+        sql = f"SELECT * FROM jobs WHERE rowid IN ({newest}) ORDER BY created_at DESC"
+        if stop is not None and stop.is_set():
             return []
-        try:
-            if stop.is_set():
-                return []
-            self._connection.set_progress_handler(stop.is_set, 1000)
+        with self._reader() as connection:
+            if stop is not None:
+                connection.set_progress_handler(stop.is_set, 1000)
             try:
-                rows = self._connection.execute(sql, tuple(parameters)).fetchall()
+                rows = connection.execute(sql, tuple(parameters)).fetchall()
             except sqlite3.OperationalError as exc:
-                if stop.is_set() and exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
+                if stop is not None and stop.is_set() and exc.sqlite_errorcode == sqlite3.SQLITE_INTERRUPT:
                     return []
                 raise
             finally:
-                self._connection.set_progress_handler(None, 0)
-        finally:
-            self._lock.release()
-
-        entries = []
-        for row in rows:
-            if stop.is_set():
-                return []
-            entries.append(self._row_to_history(row))
+                if stop is not None:
+                    connection.set_progress_handler(None, 0)
+            entries = []
+            for row in rows:
+                if stop is not None and stop.is_set():
+                    return []
+                entries.append(self._row_to_history(row, connection))
         return entries
 
     def get_job(self, job_id: str) -> JobHistoryEntry | None:
-        with self._lock:
-            row = self._connection.execute(
-                "SELECT * FROM jobs WHERE job_id = ?", (job_id,)
-            ).fetchone()
-        return self._row_to_history(row) if row is not None else None
+        with self._reader() as connection:
+            row = connection.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return self._row_to_history(row, connection) if row is not None else None
 
     def get_job_entries(self, job_ids: Sequence[str]) -> dict[str, JobHistoryEntry]:
         """Read exact History identities in bounded SQLite batches."""
         result: dict[str, JobHistoryEntry] = {}
-        with self._lock:
+        with self._reader() as connection:
             for start in range(0, len(job_ids), _IN_CHUNK):
                 chunk = job_ids[start : start + _IN_CHUNK]
                 placeholders = ",".join("?" for _ in chunk)
-                rows = self._connection.execute(
+                rows = connection.execute(
                     f"SELECT * FROM jobs WHERE job_id IN ({placeholders})", tuple(chunk)
                 ).fetchall()
-                result.update((row["job_id"], self._row_to_history(row)) for row in rows)
+                result.update((row["job_id"], self._row_to_history(row, connection)) for row in rows)
         return result
 
     def read_phone_job_page(
         self, owner: str, *, before: int | None = None
     ) -> tuple[list[JobHistoryEntry], int | None]:
         """Read up to 50 matching rows from one window of at most 512 stored jobs."""
-        with self._lock:
-            top = self._connection.execute(
-                "SELECT COALESCE(MAX(rowid), 0) FROM jobs"
-            ).fetchone()[0]
+        with self._reader() as connection:
+            top = connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM jobs").fetchone()[0]
             if before is not None:
                 top = min(top, before)
             low = max(0, top - 512)
-            rows = self._connection.execute(
+            rows = connection.execute(
                 "SELECT rowid AS cursor, * FROM jobs WHERE rowid > ? AND rowid <= ? "
                 "AND CASE WHEN json_valid(njr_snapshot) THEN "
                 "json_extract(njr_snapshot, '$.normalized_job.provenance.metadata.phone_submission.owner') END = ? "
                 "ORDER BY rowid DESC LIMIT 50",
                 (low, top, owner),
             ).fetchall()
+            entries = [self._row_to_history(row, connection) for row in rows]
         next_cursor = rows[-1]["cursor"] - 1 if len(rows) == 50 else low
-        return [self._row_to_history(row) for row in rows], next_cursor or None
+        return entries, next_cursor or None
 
     def query_history(self, query: HistoryQuery) -> HistoryPage:
         """Read-only paged search (see ``src.queue.history_query``); no schema, index or lifecycle effect."""
 
-        return run_history_query(self._connection, query, self._row_to_history, self._lock)
+        with self._reader() as connection:
+            return run_history_query(connection, query, lambda row: self._row_to_history(row, connection))
 
     def read_batch_candidate_page(
         self, *, before_cursor: int | None = None, window: int = 2000
@@ -1099,22 +1110,19 @@ class JobRepository(JobHistoryStore):
         """
 
         size = max(1, int(window))
-        with self._lock:
+        with self._reader() as connection:
             if before_cursor is None:
-                top = self._connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
+                top = connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
             else:
                 top = int(before_cursor)
             low = max(0, int(top) - size)
-            rows = self._connection.execute(
+            rows = connection.execute(
                 "SELECT rowid AS cursor, * FROM jobs WHERE rowid > ? AND rowid <= ? "
                 "AND instr(njr_snapshot, ?) > 0 ORDER BY rowid DESC",
                 (low, int(top), _BATCH_ID_MARKER),
             ).fetchall()
-        return BatchCandidatePage(
-            rows=tuple(self._row_to_batch_candidate(row) for row in rows),
-            next_cursor=low,
-            exhausted=low <= 0,
-        )
+            candidates = tuple(self._row_to_batch_candidate(row, connection) for row in rows)
+        return BatchCandidatePage(rows=candidates, next_cursor=low, exhausted=low <= 0)
 
     def read_run_evidence_page(
         self, *, before_cursor: int | None = None, window: int = 2000
@@ -1128,13 +1136,13 @@ class JobRepository(JobHistoryStore):
         """
 
         size = max(1, int(window))
-        with self._lock:
+        with self._reader() as connection:
             if before_cursor is None:
-                top = self._connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
+                top = connection.execute("SELECT COALESCE(MAX(rowid), 0) AS top FROM jobs").fetchone()["top"]
             else:
                 top = int(before_cursor)
             low = max(0, int(top) - size)
-            rows = self._connection.execute(
+            rows = connection.execute(
                 "SELECT status, created_at, completed_at, njr_snapshot, error_message FROM jobs "
                 "WHERE rowid > ? AND rowid <= ? ORDER BY rowid DESC",
                 (low, int(top)),
@@ -1163,9 +1171,8 @@ class JobRepository(JobHistoryStore):
         the N12 canonical checkpoint key is case-insensitive.
 
         N1b observed-execution evidence (``src/history/observed_execution.py``). Newest rowids first; returns
-        ``(snapshots, next_cursor, exhausted)``. A file-backed repository reads on its own short-lived read-only
-        connection without the shared lock (a WAL reader never blocks the writer), as
-        ``count_jobs_with_last_control_action`` does. Callers on the Tk thread must run it on a worker.
+        ``(snapshots, next_cursor, exhausted)``. Read without the shared lock (``_reader``). Callers on the Tk
+        thread must run it on a worker.
         """
 
         size = max(1, int(window))
@@ -1176,27 +1183,14 @@ class JobRepository(JobHistoryStore):
         escaped = str(needle).replace("!", "!!").replace("%", "!%").replace("_", "!_")
         pattern = f"%{escaped}%"
 
-        def read(connection: sqlite3.Connection) -> tuple[tuple[str, ...], int]:
+        with self._reader() as connection:
             if before_cursor is None:
                 top = int(connection.execute("SELECT COALESCE(MAX(rowid), 0) FROM jobs").fetchone()[0])
             else:
                 top = int(before_cursor)
             low = max(0, top - size)
             rows = connection.execute(sql, (low, top, pattern)).fetchall()
-            return tuple(str(row[0] or "") for row in rows), low
-
-        if self.path is None:
-            with self._lock:
-                snapshots, low = read(self._connection)
-        else:
-            connection = sqlite3.connect(
-                f"file:{self.path.resolve().as_posix()}?mode=ro", uri=True, timeout=10.0
-            )
-            try:
-                snapshots, low = read(connection)
-            finally:
-                connection.close()
-        return snapshots, low, low <= 0
+        return tuple(str(row[0] or "") for row in rows), low, low <= 0
 
     def list_replay_child_rows(self, parent_job_ids: Sequence[str]) -> list[ReplayChildRow]:
         """Jobs compiled as an *unchanged* history replay of any of ``parent_job_ids`` (read-only; a retry is a child).
@@ -1210,8 +1204,8 @@ class JobRepository(JobHistoryStore):
         for start in range(0, len(ordered), _IN_CHUNK):
             chunk = ordered[start : start + _IN_CHUNK]
             marks = ",".join("?" for _ in chunk)
-            with self._lock:
-                rows = self._connection.execute(
+            with self._reader() as connection:
+                rows = connection.execute(
                     "SELECT job_id, parent_job_id, status, created_at, njr_snapshot FROM jobs "
                     f"WHERE parent_job_id IN ({marks}) ORDER BY rowid ASC",
                     tuple(chunk),
@@ -1258,15 +1252,15 @@ class JobRepository(JobHistoryStore):
             for start in range(0, len(values), _IN_CHUNK):
                 chunk = values[start : start + _IN_CHUNK]
                 marks = ",".join("?" for _ in chunk)
-                with self._lock:
-                    rows = self._connection.execute(
+                with self._reader() as connection:
+                    rows = connection.execute(
                         f"SELECT rowid AS cursor, * FROM jobs WHERE {column} IN ({marks}) "
                         "ORDER BY rowid DESC LIMIT ?",
                         (*chunk, bound),
                     ).fetchall()
-                for row in rows:
-                    candidate = self._row_to_batch_candidate(row)
-                    found.setdefault(candidate.job_id, candidate)
+                    for row in rows:
+                        candidate = self._row_to_batch_candidate(row, connection)
+                        found.setdefault(candidate.job_id, candidate)
         newest = sorted(found.values(), key=lambda row: row.cursor, reverse=True)[:bound]
         return tuple(sorted(newest, key=lambda row: row.cursor))
 
@@ -1286,20 +1280,22 @@ class JobRepository(JobHistoryStore):
         if not marker:
             return []
         span = max(0, min(int(window), 64))
-        with self._lock:
-            anchor = self._connection.execute(
+        with self._reader() as connection:
+            anchor = connection.execute(
                 "SELECT rowid AS cursor FROM jobs WHERE job_id = ?", (job_id,)
             ).fetchone()
             if anchor is None:
                 return []
-            rows = self._connection.execute(
+            rows = connection.execute(
                 "SELECT * FROM jobs WHERE rowid BETWEEN ? AND ? AND instr(njr_snapshot, ?) > 0 "
                 "ORDER BY rowid ASC",
                 (int(anchor["cursor"]) - span, int(anchor["cursor"]) + span, marker),
             ).fetchall()
-        return [self._row_to_history(row) for row in rows]
+            return [self._row_to_history(row, connection) for row in rows]
 
-    def _row_to_batch_candidate(self, row: sqlite3.Row) -> BatchCandidateRow:
+    def _row_to_batch_candidate(
+        self, row: sqlite3.Row, connection: sqlite3.Connection | None = None
+    ) -> BatchCandidateRow:
         return BatchCandidateRow(
             job_id=str(row["job_id"]),
             status=JobStatus(row["status"]),
@@ -1310,7 +1306,7 @@ class JobRepository(JobHistoryStore):
             completed_at=_parse_datetime(row["completed_at"]),
             error_message=row["error_message"],
             error_envelope=deserialize_envelope(_json_loads(row["error_envelope"], None, column="error_envelope", row=row)),
-            result=self._read_result(row),
+            result=self._read_result(row, connection),
             execution_metadata=_execution_metadata_from_dict(
                 _json_loads(row["execution_metadata"], {}, column="execution_metadata", row=row)
             ),
@@ -1332,8 +1328,11 @@ class JobRepository(JobHistoryStore):
         )
         return _json_dumps(compact)
 
-    def _read_result(self, row: sqlite3.Row) -> Any:
-        """The result as it was written: stored records are put back, and verified, on every read."""
+    def _read_result(self, row: sqlite3.Row, connection: sqlite3.Connection | None = None) -> Any:
+        """The result as it was written: stored records are put back, and verified, on every read.
+
+        ``connection`` is the ``_reader`` that produced ``row``; without it the shared connection and lock are used.
+        """
 
         text = row["result_json"]
         result = _json_loads(text, None, column="result_json", row=row)
@@ -1341,10 +1340,12 @@ class JobRepository(JobHistoryStore):
             return result
 
         def lookup(digest: str) -> str | None:
-            with self._lock:
-                found = self._connection.execute(
-                    "SELECT block_json FROM result_blocks WHERE sha256 = ?", (digest,)
-                ).fetchone()
+            statement = "SELECT block_json FROM result_blocks WHERE sha256 = ?"
+            if connection is not None:
+                found = connection.execute(statement, (digest,)).fetchone()
+            else:
+                with self._lock:
+                    found = self._connection.execute(statement, (digest,)).fetchone()
             return None if found is None else str(found["block_json"])
 
         def report(digest: str, reason: str) -> None:
@@ -1418,24 +1419,12 @@ class JobRepository(JobHistoryStore):
     def count_jobs_with_last_control_action(self, action: str) -> int:
         """Count exact execution-metadata actions without hydrating jobs or NJRs.
 
-        ``execution_metadata`` sits after the ~90 KB ``njr_snapshot`` in every row, so this reads the whole file. A
-        file-backed repository therefore reads on its own short-lived read-only connection (a WAL reader sees a
-        consistent committed snapshot and never blocks the writer) and does NOT take the shared lock, which every queue
-        transition and progress commit also needs. Callers on the Tk thread must still run it on a worker.
+        ``execution_metadata`` sits after the ~90 KB ``njr_snapshot`` in every row, so this reads the whole file; it
+        reads without the shared lock (``_reader``). Callers on the Tk thread must still run it on a worker.
         """
 
-        if self.path is None:
-            with self._lock:
-                rows = self._connection.execute("SELECT execution_metadata FROM jobs").fetchall()
-            return self._count_action_rows(rows, action)
-        connection = sqlite3.connect(f"file:{self.path.resolve().as_posix()}?mode=ro", uri=True, timeout=10.0)
-        connection.row_factory = sqlite3.Row
-        try:
-            return self._count_action_rows(
-                connection.execute("SELECT execution_metadata FROM jobs"), action
-            )
-        finally:
-            connection.close()
+        with self._reader() as connection:
+            return self._count_action_rows(connection.execute("SELECT execution_metadata FROM jobs"), action)
 
     @staticmethod
     def _count_action_rows(rows: Iterable[sqlite3.Row], action: str) -> int:
@@ -1585,7 +1574,7 @@ class JobRepository(JobHistoryStore):
             ),
         )
 
-    def _row_to_job(self, row: sqlite3.Row) -> Job:
+    def _row_to_job(self, row: sqlite3.Row, connection: sqlite3.Connection | None = None) -> Job:
         from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
 
         snapshot = _json_loads(row["njr_snapshot"], {}, column="njr_snapshot", row=row)
@@ -1602,7 +1591,7 @@ class JobRepository(JobHistoryStore):
             completed_at=_parse_datetime(row["completed_at"]),
             randomizer_metadata=_json_loads(row["randomizer_metadata"], {}, column="randomizer_metadata", row=row),
             error_message=row["error_message"],
-            result=self._read_result(row),
+            result=self._read_result(row, connection),
             worker_id=row["worker_id"],
             run_mode=str(row["run_mode"]),
             source=str(row["source"]),
@@ -1621,7 +1610,9 @@ class JobRepository(JobHistoryStore):
         job._normalized_record = record
         return job
 
-    def _row_to_history(self, row: sqlite3.Row) -> JobHistoryEntry:
+    def _row_to_history(
+        self, row: sqlite3.Row, connection: sqlite3.Connection | None = None
+    ) -> JobHistoryEntry:
         started = _parse_datetime(row["started_at"])
         completed = _parse_datetime(row["completed_at"])
         duration_ms = None
@@ -1637,7 +1628,7 @@ class JobRepository(JobHistoryStore):
             error_message=row["error_message"],
             worker_id=row["worker_id"],
             run_mode=str(row["run_mode"]),
-            result=self._read_result(row),
+            result=self._read_result(row, connection),
             prompt_source=str(row["prompt_source"]),
             prompt_pack_id=row["prompt_pack_id"],
             snapshot=_json_loads(row["njr_snapshot"], {}, column="njr_snapshot", row=row),

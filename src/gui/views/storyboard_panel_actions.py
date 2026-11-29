@@ -66,9 +66,8 @@ class StoryboardPanelActions(DisclosureSection):
         ttk.Entry(bar, textvariable=self.title_var, style="Dark.TEntry").grid(
             row=0, column=1, sticky="ew"
         )
-        ttk.Label(bar, textvariable=self.dirty_var, style="Dark.TLabel").grid(
-            row=1, column=0, columnspan=2, sticky="w"
-        )
+        self._dirty_label = ttk.Label(bar, textvariable=self.dirty_var, style="Dark.TLabel")
+        self._dirty_label.grid(row=1, column=0, columnspan=2, sticky="w")
         ttk.Label(bar, text="Notes", style="Dark.TLabel").grid(row=2, column=0, sticky="w")
         ttk.Entry(bar, textvariable=self.notes_var, style="Dark.TEntry").grid(
             row=2, column=1, sticky="ew"
@@ -105,7 +104,10 @@ class StoryboardPanelActions(DisclosureSection):
             self.after_cancel(self._dirty_poll)
 
     def _poll_dirty(self) -> None:
-        self._changed()
+        # The poll only keeps the Saved/Unsaved line current, and reading the whole Video form is many Tk calls: skip
+        # it while that line is not on screen. Save, Open and Queue capture the draft themselves.
+        if self._dirty_label.winfo_viewable():
+            self._changed()
         self._dirty_poll = self.after(250, self._poll_dirty)
 
     def _capture_storyboard(self) -> StoryboardDraft:
@@ -343,8 +345,11 @@ class StoryboardPanelActions(DisclosureSection):
         return source, form
 
     def _frame_counts(self) -> dict[str, int]:
-        _, form = self._base_read_form()
-        if self._pinned_workflow and form.get("workflow_id") == self._pinned_workflow[0]:
+        # Only a pinned storyboard needs the form here; the dirty poll otherwise reads it once per capture.
+        if (
+            self._pinned_workflow
+            and self._base_read_form()[1].get("workflow_id") == self._pinned_workflow[0]
+        ):
             from src.video.workflow_frame_count import legal_frame_counts
 
             try:
