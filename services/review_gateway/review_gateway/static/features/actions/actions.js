@@ -25,9 +25,21 @@ import { closeAfterRework, markRework } from "../../core/store.js";
 // that, and resends a decision already made for it with them).
 const FIX_TAGS = { fix_face: ["face"], fix_hands: ["hands"], fix_both: ["face", "hands"] };
 
+function ask(item, action) {
+  if (FIX_TAGS[action]) bus.emit("tags:wanted", item, FIX_TAGS[action]);
+  if (slots.claim("action.open", { why: "ask", item, action })) return; // RG-160: the PC is away
+  if (WORDS[action]) askWords(item, action);
+  else openAction(item, action);
+}
+
+// REVIEW-LANES: a lane's Fix ▸ (and the item screen's suggested action) asks that action at once.
+export function suggest({ item, action, open = false }) {
+  if (open && action) ask(item, action);
+}
+
 // Owner, 2026-11-29: on the review screen each action is in its workflow's sheet (the "place" the triage asks for):
 // Rework holds the fixes and prompt changes, Make clip holds Make video, and a clip's Continue holds Continue clip.
-// Without a place (a compare, a lane's item) the row has them all, as before.
+// Without a place (a compare) the row has them all, as before.
 const PLACED = {
   rework: ["fix_face", "fix_hands", "fix_both", "more_like_this", "another_model", "aspect_ratio", "prompt_tweak"],
   clip: ["make_video"],
@@ -42,16 +54,7 @@ export function actionRow(item, place) {
     "div",
     { class: "fixes", role: "group", "aria-label": "Ask the PC" },
     offered.map(([action, text]) =>
-      el("button", {
-        type: "button",
-        text,
-        onclick: () => {
-          if (FIX_TAGS[action]) bus.emit("tags:wanted", item, FIX_TAGS[action]);
-          if (slots.claim("action.open", { why: "ask", item, action })) return; // RG-160: the PC is away
-          if (WORDS[action]) askWords(item, action);
-          else openAction(item, action);
-        },
-      }),
+      el("button", { type: "button", text, onclick: () => ask(item, action) }),
     ),
   );
 }
