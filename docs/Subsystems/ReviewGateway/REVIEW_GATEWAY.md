@@ -709,6 +709,12 @@ Rules:
    an unanswered submission is never purged.
 4. A gateway lists `rating_tasks` in health; a PC sends nothing about ratings to one that does not. Deploy the gateway
    first, then update the PC.
+5. Result adapters: `pairwise_csv`, `ratings_csv`, `ranking_csv` and `answer_file` write the eval's own files.
+   `review_scores` (REVIEW-LANES, `src/review/review_scores.py`) writes a Rate-lane sitting as one review rating per
+   item (`build_review_rating_record`; Overall is the rating, the worse of Face and Hands is anatomy, Composition and
+   Prompt match are the other subscores, and the raw scores are kept as `review_scores`). Its `result` names the Learning
+   records file and an item index beside the registration (each item's SHA-256 and library id). A picture whose bytes
+   changed refuses the submission (`clip_changed`), and a second submission with other scores is `already_rated`.
 
 **Eval outputs are not review items.** The publisher skips anything under `video_eval` and any output whose run
 manifest names a job an eval's `run.json` lists. Clips published before that rule are withdrawn by the one-time
@@ -1058,9 +1064,17 @@ rest are in `lanes/{id}/{page}` for pages 2 up to `pages` (a higher page the gat
 `{library_id, sha256, media, state, since, action?, reasons?, album?}`. A phone needs the `queue` grant to read any
 section, so a review-only phone sees no lists.
 
-**Also in the contract, unused until their packages:** manifest `stage_group` (LANES-H), the Immich receipt's
-`lane_album` (LANES-B; `album` stays the run album) and `control: "lane_op"` with target `{lane, items: 1..50}` and ops
-`rate_sitting` and `fix_all_summary` (LANES-F; answered `control_unavailable`).
+**Also in the contract, unused until their packages:** manifest `stage_group` (LANES-H) and the Immich receipt's
+`lane_album` (LANES-B; `album` stays the run album).
+
+**Rate these N (LANES-F).** `control: "lane_op"` with target `{lane, items: 1..50}` and `op: "rate_sitting"`
+(`src/app/phone_control/lane_ops.py`). It takes prepare and confirm, or a `queue` step that waits for the PC. The PC
+re-hashes every item (`source_changed`, `choice_unavailable` for one it did not publish) and refuses a lane that does not
+offer `rate_sitting` (`choice_unavailable`). It then registers one RG-170 `scores` sitting (section 9) named
+`lane-rate-<receipt id>` over the items, with the PC's criteria (Overall required; Face, Hands, Composition and Prompt
+match optional; 1 to 5). The receipt's `result.lane_op` is `{task_id, item_count}`. Nothing is queued and no file is
+changed. The lane index notes the sitting, so its items show as started, and as done once it is submitted.
+`fix_all_summary` stays reserved (`operation_unsupported`).
 
 **Rollout.** All additive; `schema_version` is unchanged. Deploy the gateway first, then update and restart the PC app.
 A gateway without `review_lanes` gets neither section. The phone page is unchanged.

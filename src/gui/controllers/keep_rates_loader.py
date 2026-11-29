@@ -5,8 +5,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from src.app.review_gateway_store import read_published_image_digests
-from src.learning.decision_rates import Report, load_report
+from src.learning.decision_rates import Report, load_report, reason_labels
 from src.queue.job_repository import JobRepository
+from src.review.review_lists import load_review_lists
 
 
 def load_keep_rates(
@@ -14,7 +15,8 @@ def load_keep_rates(
 ) -> Report:
     """The report from the evidence file, the job repository (``mode=ro``) and the phone publish ledger.
 
-    Without a repository nothing joins, and the report says so; it never creates or changes any file.
+    Without a repository nothing joins, and the report says so; it never creates or changes any file. Reason ids
+    are labelled from the review lists (REVIEW-LANES), retired ones included.
     """
 
     def snapshots(job_ids):  # type: ignore[no-untyped-def]
@@ -22,4 +24,9 @@ def load_keep_rates(
             return {}
         return JobRepository.read_snapshots_for_jobs(repository_path, job_ids)
 
-    return load_report(records_path, snapshots, published=read_published_image_digests(ledger_path))
+    return load_report(
+        records_path,
+        snapshots,
+        published=read_published_image_digests(ledger_path),
+        labels=reason_labels(load_review_lists()),
+    )
