@@ -2,8 +2,8 @@
 
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
-(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as is slice 2 (section 15);
-slices 3-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
+(section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slice 2 (section 15) and
+slice 3 (section 16); slices 4-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -435,6 +435,68 @@ One difference was removed because it cannot be observed with the real `save_ima
 4. **txt2img disagrees with itself about paths** for a relative output folder: each variant manifest records the
    requested path, the returned record the absolute one.
 5. **A failing artifact record fails txt2img after its pictures are saved**; the other stages carry on.
+
+## 16. Slice 3: the queue commands have one owner (2026-11-29)
+
+Branch `claude/code-health-3-6-f47732` from `origin/main` `114779fa`. Execution class: Standard. Model: Claude Code,
+Opus 5.5. Behaviour-preserving on every path the GUI and the phone reach. Not verified on the live app or a GPU.
+
+**Owner.** `PipelineController` owns every operator queue edit: move up, down, to front and to back, remove, clear,
+auto-run, the running-job panel's Pause and Resume, cancel and cancel-and-return. The logic lives in
+`src/controller/pipeline_controller_services/queue_commands.py`; each `PipelineController` method is one line. Each
+command saves the queue control flags (auto-run, paused) exactly when the desktop always did. `AppController` forwards
+and keeps only what is its own: the queue view it publishes after an edit that changed the queue, the "Stopping..."
+row, its operator-log lines ("Cancelled current job" and the like) and its own cancel token. When an `AppController`
+manages the queue view, the owner does not refresh its own projection underneath it.
+
+**Stage-plan seam.** `_build_stage_plan_config_for_tests` and `_capture_stage_plan_for_tests` are gone from the run
+path; `QueueRunSubmissionService` no longer takes `capture_stage_plan_for_tests`. Every run used to build a config,
+hand it to `PipelineController.validate_stage_plan` and swallow any error; only tests read the stored plan. The
+builder is `tests/helpers/stage_plan_config.py`, and `PipelineController.validate_stage_plan` stays.
+
+| File | Before | After |
+|---|---|---|
+| `src/controller/app_controller.py` (ceiling) | 4,482 | 4,293 |
+| `src/controller/pipeline_controller.py` (ceiling) | 1,599 | 1,563 |
+| `src/controller/pipeline_controller_services/queue_commands.py` | - | 121 |
+
+The controller lost 189 lines against section 7's estimate of about 250. Ruff BLE001 (73 -> 65) and S110 (28 -> 27)
+were lowered for `app_controller.py`.
+
+**Characterization, taken before the move:** `tests/controller/test_queue_commands_characterization_ch3.py` runs
+each command on a fully built controller against the real `JobQueue`, `JobRepository` and `JobExecutionController`,
+and pins the returned value, the queue order and statuses, the saved flags, how often they were written, how many
+queue-view refreshes were published and the operator log. `tests/controller/test_code_health_slice3_queue_owner.py`
+then checks each `AppController` command against its `PipelineController` twin (same result, order, saved flags and
+write count), that the owner leaves the view to the `AppController`, and that a run builds no stage plan.
+
+**Differences, all on paths nothing in `src` reaches, except the first two:**
+
+1. A queue edit that raises is now logged with its traceback in the application log by the owner; before, the
+   controller wrote `[controller] on_queue_move_up_v2 error: ...` to the operator log. The command still returns
+   `False` and saves nothing. (The characterization test records the change.)
+2. After an edit, the flags are saved before the queue-view refresh is published, not after.
+3. `AppController.on_pause_job_v2` / `on_resume_job_v2` are the running-job panel's fallback names; it finds
+   `on_pause_current_job` first, so nothing reaches them. They now do what `on_pause_current_job` does
+   (`JobService.pause` / `resume`) instead of the bare `JobQueue.pause_running_job`.
+4. `PipelineController.on_pause_job_v2` (no `src` caller) did the queue panel's full pause; it is now the running-job
+   panel's Pause, the desktop's live behaviour.
+5. `AppController.on_cancel_job_v2` (the running-job panel's fallback name, unreached) no longer saves the flags. A
+   cancel does not change them, and the live `on_cancel_current_job` never saved them.
+6. `PipelineController`'s own commands (no `src` caller while an `AppController` exists) now save the flags and
+   refresh as the desktop did; `on_queue_clear_v2` returns the number removed.
+
+**Found, not fixed:**
+
+1. The running-job panel's Pause pauses the whole queue through `JobService.pause` but sets neither the
+   `JobExecutionController`'s paused flag nor `AppState.is_queue_paused`, which the queue panel's Pause sets. Whether
+   the queue panel's button then shows the wrong state was not checked.
+2. The controller's `_cancel_token` is still never set in `src`, so the cancel commands' token calls do nothing
+   (section 14).
+3. `AppController.on_queue_move_up_v2` / `on_queue_move_down_v2` duplicate `move_queue_job_up` / `down`; the queue
+   panel tries both names, so both stay.
+4. `PipelineController._refresh_app_state_queue` is a second queue projection, used only when no `AppController`
+   manages the view (tests).
 
 ## Model and effort for the slices
 

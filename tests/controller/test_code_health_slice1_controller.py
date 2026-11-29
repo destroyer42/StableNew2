@@ -79,6 +79,7 @@ def test_running_job_panel_commands_still_reach_the_job_service(
 ) -> None:
     service = Mock()
     controller = make_test_app_controller(job_service=service, _stopping_display=None)
+    controller.pipeline_controller._job_service = service  # slice 3: the queue commands' owner
 
     getattr(controller, method)()
 

@@ -44,6 +44,7 @@ class Host:
     on_pause_queue_v2 = AppController.on_pause_queue_v2
     on_resume_queue_v2 = AppController.on_resume_queue_v2
     move_queue_job_to_front = AppController.move_queue_job_to_front
+    _refreshed_after_queue_edit = AppController._refreshed_after_queue_edit
 
     def __init__(self, jobs, calls: list[str]) -> None:
         self.job_service = jobs
@@ -53,7 +54,13 @@ class Host:
         self.pipeline_controller = SimpleNamespace(
             _job_service=jobs, _job_controller=None, _app_state=None
         )
-        for name in ("on_pause_queue_v2", "on_resume_queue_v2"):
+        # The queue commands' owner (CODE-HEALTH slice 3): the controller forwards cancel and move-to-front to it.
+        for name in (
+            "on_pause_queue_v2",
+            "on_resume_queue_v2",
+            "on_cancel_job_v2",
+            "on_queue_move_to_front_v2",
+        ):
             method = MethodType(getattr(PipelineController, name), self.pipeline_controller)
             setattr(self.pipeline_controller, name, method)
         self.dispatch = lambda fn: fn()

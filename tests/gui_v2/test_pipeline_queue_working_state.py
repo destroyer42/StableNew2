@@ -53,7 +53,6 @@ def ui(tk_root):
         list_vaes=lambda: [],
     )
     app._append_log = lambda *_: None
-    app._capture_stage_plan_for_tests = lambda *_: None
     app._spawn_tracked_thread = lambda *, target, args, **_: target(*args)
     app._ui_dispatch = lambda callback: callback()
     base = BaseGenerationPanelV2(tk_root, controller=app, samplers=["Euler", "Euler a"])

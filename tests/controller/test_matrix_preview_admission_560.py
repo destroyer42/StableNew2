@@ -175,9 +175,7 @@ def test_run_and_run_now_use_the_job_service_and_never_execute_directly(harness:
 def test_the_run_service_hands_the_accepted_preview_to_the_async_run_path(harness: Harness) -> None:
     preview = harness.accept_preview()
 
-    service = QueueRunSubmissionService(
-        append_log=lambda _m: None, capture_stage_plan_for_tests=lambda _c: None
-    )
+    service = QueueRunSubmissionService(append_log=lambda _m: None)
     records = service.accepted_preview_jobs(harness.app_state, harness.controller)
 
     assert records == preview
@@ -374,7 +372,6 @@ def test_app_controller_run_path_submits_the_accepted_preview_records() -> None:
     controller = make_test_app_controller()
     controller.app_state = state
     controller._append_log = lambda *_args, **_kwargs: None  # noqa: SLF001
-    controller._capture_stage_plan_for_tests = lambda _controller: None  # noqa: SLF001
     controller._ui_dispatch = lambda callback: callback()  # noqa: SLF001
     controller._run_submission_in_progress = True  # noqa: SLF001
     prepared = SimpleNamespace(

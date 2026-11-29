@@ -11,6 +11,7 @@ import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TextIO
 
 ROOT = Path(__file__).resolve().parents[2]
 PYTEST_CONFIG = ROOT / "pyproject.toml"
@@ -138,6 +139,21 @@ def _summary_line(output: str) -> str:
     return "pytest produced no output"
 
 
+def echo(stream: TextIO, text: str) -> None:
+    """Write pytest's output to ``stream`` even when the console cannot encode some of it.
+
+    A Windows console is cp1252, and the output is decoded with ``errors="replace"``, so a failing run can carry
+    characters (U+FFFD among them) the console cannot write; those are replaced instead of hiding the failures behind
+    a ``UnicodeEncodeError``.
+    """
+
+    try:
+        stream.write(text)
+    except UnicodeEncodeError:
+        encoding = getattr(stream, "encoding", None) or "ascii"
+        stream.write(text.encode(encoding, errors="replace").decode(encoding, errors="replace"))
+
+
 def run_pytest_gate(pytest_args: Sequence[str]) -> int:
     """Run pytest away from the repo and fail on any observed content change.
 
@@ -197,8 +213,8 @@ def run_pytest_gate(pytest_args: Sequence[str]) -> int:
     guarded_changed = _changed_paths(before.guarded, after.guarded)
     polluted = sorted(set(changed) | set(guarded_changed))
     if completed.returncode or polluted:
-        sys.stdout.write(completed.stdout)
-        sys.stderr.write(completed.stderr)
+        echo(sys.stdout, completed.stdout)
+        echo(sys.stderr, completed.stderr)
     if polluted:
         print("pytest changed repository contents:", file=sys.stderr)
         for path in polluted:

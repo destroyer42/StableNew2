@@ -200,6 +200,7 @@ class TestControllerQueueMethods:
 
         controller = make_test_app_controller()
         controller.job_service = mock_job_service
+        controller.pipeline_controller._job_service = mock_job_service  # the queue commands' owner
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()  # Add missing method
 
@@ -215,6 +216,7 @@ class TestControllerQueueMethods:
 
         controller = make_test_app_controller()
         controller.job_service = mock_job_service
+        controller.pipeline_controller._job_service = mock_job_service  # the queue commands' owner
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
 
@@ -230,6 +232,7 @@ class TestControllerQueueMethods:
 
         controller = make_test_app_controller()
         controller.job_service = mock_job_service
+        controller.pipeline_controller._job_service = mock_job_service  # the queue commands' owner
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
 
@@ -245,6 +248,7 @@ class TestControllerQueueMethods:
 
         controller = make_test_app_controller()
         controller.job_service = mock_job_service
+        controller.pipeline_controller._job_service = mock_job_service  # the queue commands' owner
         controller._append_log = MagicMock()
         controller._refresh_app_state_queue = MagicMock()
         controller._save_queue_state = MagicMock()

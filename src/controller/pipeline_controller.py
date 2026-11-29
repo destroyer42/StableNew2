@@ -26,6 +26,7 @@ from src.controller.job_execution_controller import JobExecutionController
 from src.controller.job_history_service import JobHistoryService
 from src.controller.job_lifecycle_logger import JobLifecycleLogger
 from src.controller.job_service import JobService
+from src.controller.pipeline_controller_services import queue_commands
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
@@ -1197,60 +1198,27 @@ class PipelineController(CorePipelineController):
             except Exception:
                 pass
 
+    # The operator queue commands: owned here (queue_commands); AppController forwards to them.
     def on_queue_move_up_v2(self, job_id: str) -> bool:
-        queue = getattr(self._job_service, "queue", None)
-        if queue and hasattr(queue, "move_up"):
-            try:
-                return bool(queue.move_up(job_id))
-            except Exception:
-                _logger.exception("on_queue_move_up_v2 failed", exc_info=True)
-        return False
+        return queue_commands.edit_job(self, "move_up", job_id)
 
     def on_queue_move_down_v2(self, job_id: str) -> bool:
-        queue = getattr(self._job_service, "queue", None)
-        if queue and hasattr(queue, "move_down"):
-            try:
-                return bool(queue.move_down(job_id))
-            except Exception:
-                _logger.exception("on_queue_move_down_v2 failed", exc_info=True)
-        return False
+        return queue_commands.edit_job(self, "move_down", job_id)
+
+    def on_queue_move_to_front_v2(self, job_id: str) -> bool:
+        return queue_commands.edit_job(self, "move_to_front", job_id)
+
+    def on_queue_move_to_back_v2(self, job_id: str) -> bool:
+        return queue_commands.edit_job(self, "move_to_back", job_id)
 
     def on_queue_remove_job_v2(self, job_id: str) -> bool:
-        queue = getattr(self._job_service, "job_queue", None)
-        if queue and hasattr(queue, "remove"):
-            try:
-                removed = queue.remove(job_id)
-                if removed is not None and self._app_state:
-                    self._refresh_app_state_queue()
-                return removed is not None
-            except Exception:
-                _logger.exception("on_queue_remove_job_v2 failed", exc_info=True)
-        return False
+        return queue_commands.edit_job(self, "remove", job_id)
 
-    def on_queue_clear_v2(self) -> None:
-        queue = getattr(self._job_service, "job_queue", None)
-        if queue and hasattr(queue, "clear"):
-            try:
-                queue.clear()
-            except Exception:
-                _logger.exception("on_queue_clear_v2 failed", exc_info=True)
+    def on_queue_clear_v2(self) -> int:
+        return queue_commands.clear_queue(self)
 
     def on_set_auto_run_v2(self, enabled: bool) -> None:
-        enabled = bool(enabled)
-        if self._app_state:
-            self._app_state.set_auto_run_queue(enabled)
-        if self._job_service:
-            self._sync_auto_run_setting(enabled)
-            set_auto_run_enabled = getattr(self._job_service, "set_auto_run_enabled", None)
-            if callable(set_auto_run_enabled):
-                set_auto_run_enabled(enabled, start_if_ready=True)
-            elif enabled:
-                self._job_service.run_next_now()
-        if self._job_controller and hasattr(self._job_controller, "set_auto_run_enabled"):
-            try:
-                self._job_controller.set_auto_run_enabled(enabled)
-            except Exception:
-                _logger.exception("Failed to sync auto-run to JobExecutionController", exc_info=True)
+        queue_commands.set_auto_run(self, enabled)
 
     def on_pause_queue_v2(self) -> None:
         if not self._job_service:
@@ -1282,20 +1250,16 @@ class PipelineController(CorePipelineController):
         return bool(self._job_service.run_next_now())
 
     def on_pause_job_v2(self) -> None:
-        self.on_pause_queue_v2()
+        queue_commands.pause_running_job(self, paused=True)
 
     def on_resume_job_v2(self) -> None:
-        self.on_resume_queue_v2()
+        queue_commands.pause_running_job(self, paused=False)
 
     def on_cancel_job_v2(self) -> None:
-        if not self._job_service:
-            return
-        self._job_service.cancel_current()
+        queue_commands.cancel_running_job(self, return_to_queue=False)
 
     def on_cancel_job_and_return_v2(self) -> None:
-        if not self._job_service:
-            return
-        self._job_service.cancel_current(return_to_queue=True)
+        queue_commands.cancel_running_job(self, return_to_queue=True)
 
     def _refresh_preview_jobs_from_state(self) -> None:
         """Refresh preview jobs so GUI panels display the latest normalized records."""

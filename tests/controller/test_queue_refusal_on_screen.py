@@ -124,9 +124,7 @@ def test_a_superseded_preview_run_is_refused_on_screen() -> None:
         state.invalidate_preview()
         return [object()]
 
-    service = QueueRunSubmissionService(
-        append_log=lambda _text: None, capture_stage_plan_for_tests=lambda _c: None
-    )
+    service = QueueRunSubmissionService(append_log=lambda _text: None)
 
     assert (
         service.accepted_preview_jobs(state, SimpleNamespace(get_preview_jobs=compile_fresh)) == []

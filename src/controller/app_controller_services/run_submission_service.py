@@ -37,14 +37,8 @@ def report_queue_refusal(app_state: Any, refusal: BaseException | str | None) ->
 class QueueRunSubmissionService:
     """Own the queue-backed run bridge used by AppController."""
 
-    def __init__(
-        self,
-        *,
-        append_log: Callable[[str], None],
-        capture_stage_plan_for_tests: Callable[[Any], None],
-    ) -> None:
+    def __init__(self, *, append_log: Callable[[str], None]) -> None:
         self._append_log = append_log
-        self._capture_stage_plan_for_tests = capture_stage_plan_for_tests
 
     def accepted_preview_jobs(self, app_state: Any, pipeline_controller: Any) -> list[Any]:
         """Run / Run Now admit the accepted Preview's frozen records, not a fresh (re-sampled) compile.
@@ -134,7 +128,6 @@ class QueueRunSubmissionService:
             )
             return False
         try:
-            self._capture_stage_plan_for_tests(pipeline_controller)
             self._append_log(
                 f"[controller] _start_run_v2 via PipelineController.start_pipeline "
                 f"(mode={mode}, source={source})"
