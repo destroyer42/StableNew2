@@ -186,6 +186,9 @@ def test_one_image_modes_queue_through_submit_video_workflow_job(env):
     tab = env.tab
     tab.set_source_image_path(make_image(env.tmp / "source.png"))
     tab._set_text_value(tab.prompt_text, "she turns and smiles")
+    # Smoothing needs a RIFE install, which hosted CI has none of (the conftest hides any local one); this test is
+    # about the Make bar's Queue route, so it queues without smoothing.
+    tab.smooth_var.set(False)
     tab.queue_workflow_button.invoke()
     assert len(env.service.calls) == 1, tab.status_var.get()
 
