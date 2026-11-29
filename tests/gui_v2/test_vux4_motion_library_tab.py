@@ -123,7 +123,9 @@ def test_the_library_is_a_motion_group_tab_and_no_saved_tab_id_moves() -> None:
     motion = nav.get_group("motion")
     assert motion is not None
     assert motion.tab_ids[:2] == ("video_workflow", TAB_ID)
-    assert nav.get_destination(TAB_ID).label == "Motion Library"
+    assert (
+        nav.get_destination(TAB_ID).label == "Library"
+    )  # under the Motion group button; the tab title is longer
     # Appended: every historic notebook index still names the tab it always did.
     assert nav.LEGACY_TAB_ORDER[: len(_BEFORE_VUX4)] == _BEFORE_VUX4
     assert nav.LEGACY_TAB_ORDER[-1] == TAB_ID

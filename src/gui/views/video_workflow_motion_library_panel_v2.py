@@ -331,6 +331,10 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
         self._chip_tags = wanted
         for tag in wanted:
             self._add_chip(tag, tag)
+        # Place the new chips with the clips they describe, not after the row's coalescing timer (on a slow host
+        # the timer had not fired when the clips were already shown).  Measure them first.
+        self.chip_row.update_idletasks()
+        self.chip_row.reflow()
 
     def _build_filters(self) -> None:
         self.filters = DisclosureSection(self, title="More filters")

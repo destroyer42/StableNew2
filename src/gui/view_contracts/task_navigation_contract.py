@@ -101,9 +101,11 @@ TASK_GROUPS: tuple[NavGroup, ...] = (
         "Motion",
         (
             NavDestination("video_workflow", "Video Workflow", "motion"),
-            NavDestination("motion_library", "Motion Library", "motion"),
+            # VUX-4: short labels so five Motion destinations fit the smallest supported window at 150% scaling
+            # (the bar sits under the "Motion" group button; the notebook titles keep their full names).
+            NavDestination("motion_library", "Library", "motion"),
             NavDestination("storyboard", "Storyboard", "motion"),
-            NavDestination("svd", "SVD Img2Vid", "motion"),
+            NavDestination("svd", "SVD", "motion"),
             NavDestination("movie_clips", "Movie Clips", "motion"),
         ),
     ),
