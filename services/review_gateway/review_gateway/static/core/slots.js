@@ -10,7 +10,8 @@ const NAMES = Object.freeze([
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
   "item.info", // render ({item, other}): the "More info" panel
-  "item.tools", // render ({item}): controls under the item
+  "item.tools", // render ({item, place?}): controls under the item; the triage asks for one place's ("rework", "clip"
+  // or "continue") on that workflow's sheet, and a contribution with nothing for that place gives nothing
   "item.view", // claim ({item, ...triage controls}): show this item another way
   "action.open", // claim ({why, item, action, extra, answer}): take over a phone action
   "delete.warn", // ask or claim ({items}): {text, confirm(proceed)} when a delete needs a warning

@@ -231,9 +231,10 @@ def picture_box(phone) -> dict[str, float]:
 
 
 def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, gateway) -> None:
-    """Owner, 2026-11-28: the picture must not get smaller or crowded. At 375 x 812 the picture has at least the room
-    it has today (the six tags, as on a phone without the lists); the chips are one full-width line under it, clear of
-    the choices and of Undo."""
+    """Owner, 2026-11-28: the picture must not get smaller or crowded; 2026-11-29: "Two thin rows can be devoted to the
+    new chips". At 375 x 812 the picture has at least the room it has without the lists (the six tags and the
+    workflows); the chips are two thin full-width lines under it, clear of the choices and of Undo
+    (``test_triage_space.py`` holds the three-quarters rule)."""
 
     for index in range(3):
         gateway.publish(f"n{index}", colour=index)
@@ -265,10 +266,10 @@ def test_the_chips_keep_the_picture_as_large_as_before_on_a_small_phone(phone, g
 
     row = phone.locator(".chiprow").bounding_box()
     assert row["width"] >= 375 - 1, "the full width"
-    assert row["height"] <= 48, "one short line"
-    boxes = [b.bounding_box() for b in phone.locator(".chiprow button").all()]
+    assert row["height"] <= 4 * 16 + 1, "two thin lines"
+    boxes = [b.bounding_box() for b in phone.locator(".chipline button").all()]
     middles = [box["y"] + box["height"] / 2 for box in boxes if box]
-    assert len(middles) > 5 and max(middles) - min(middles) <= 2, f"one row of chips: {middles}"
+    assert len(middles) > 4 and max(middles) - min(middles) <= 2, f"one line of chips: {middles}"
     choices = phone.locator(".actions").bounding_box()
     assert row["y"] + row["height"] <= choices["y"] + 1, "clear of Delete, Favorite and Keep"
     undo = phone.locator("#undo").bounding_box()
@@ -385,6 +386,8 @@ def test_rescue_keeps_it_in_rework_with_the_fix_and_queues_nothing(phone, gatewa
     phone.locator(".rescue").click()
     expect(phone.locator("#toast")).to_have_text("Kept for Fix hands")
     expect(phone.locator(".chiprow-title")).to_have_text("Kept → Rework · Fix hands")
+    expect(phone.locator(".sheet")).to_have_count(0)  # parked, not opened (owner decision D3)
+    expect(phone.locator(".chiprow").get_by_role("button", name="Fix ▸")).to_be_visible()
 
     ready(phone)
     swipe(phone, -220, 0)  # the second: Anatomy can only be fixed on the desk

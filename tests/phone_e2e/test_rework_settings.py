@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, open_action, pair, ready, wait_for
 
 LINE = "Denoise 0.31 → 0.55"
 
@@ -118,7 +118,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
 
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     first = unanswered(gateway, "prepare")
     assert "settings" not in first["action_request"]["params"]
     resolved = {
@@ -192,7 +192,7 @@ def test_changing_denoise_shows_the_pcs_new_summary_before_it_can_be_queued(phon
 
     # The next item is asked with the values last used; a PC that refuses them offers the way out.
     ready(phone)
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     third = unanswered(gateway, "prepare")
     assert third["action_request"]["params"]["settings"] == {"ad_denoise": 0.55}
     gateway.acknowledge(
@@ -220,7 +220,7 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     )
     gateway.stop()
 
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     section = phone.locator(".sheet details.adjust")
     section.locator("summary").click()
     denoise = phone.get_by_label("Denoise", exact=True)
@@ -258,7 +258,7 @@ def test_a_rework_made_offline_keeps_its_settings_and_sends_them_later(phone, ga
     expect(phone.get_by_text("Denoise 0.31 → 0.7")).to_be_visible()
     phone.goto(f"/#/triage/{RUN}")
     ready(phone)
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
     asked = unanswered(gateway, "prepare")
     assert (
         asked["action_request"]["params"]["settings"]

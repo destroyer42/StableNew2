@@ -74,12 +74,20 @@ class ActionRefused(Exception):
     """A request this PC cannot prepare or admit now; ``detail`` is one of the schema's closed codes.
 
     ``settings`` is the current descriptor set (``descriptors.setting_set``), for a phone whose own is stale.
+    ``result`` is what a prepare's refusal tells the phone beside its code (``receipt.result.<control>``).
     """
 
-    def __init__(self, detail: str, *, settings: Mapping[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        detail: str,
+        *,
+        settings: Mapping[str, Any] | None = None,
+        result: Mapping[str, Any] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.detail = detail if detail in DETAILS else "compile_failed"
         self.settings = settings
+        self.result = result
 
 
 class StillWorking(Exception):

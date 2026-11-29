@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import RUN, decisions, pair, release_held, wait_for
+from tests.phone_e2e.harness import RUN, decisions, open_action, pair, release_held, wait_for
 
 REVISION = "ab" * 32
 
@@ -70,7 +70,7 @@ def test_fix_face_shows_the_pcs_summary_as_text_then_queues_and_shows_the_receip
     gateway.publish("one")
     pair(phone, gateway, scopes=("review", "queue"))
     phone.get_by_role("button", name="Review all (1)").click()
-    phone.get_by_role("button", name="Fix face", exact=True).click()
+    open_action(phone, "Fix face")
 
     (prepared,) = wait_for(lambda: actions(gateway, "prepare"), what="the prepare request")
     gateway.acknowledge(prepared["record_id"], receipt={"action_summary": summary(gateway)})
