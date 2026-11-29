@@ -455,7 +455,10 @@ def test_a_changed_picture_refuses_the_whole_submission(env, tmp_path):
 def test_a_library_session_without_a_usable_id_is_left_out_of_the_section(env):
     env.store.save_session(
         display_name="legacy",
-        payload={"current_experiment": {"name": "legacy", "experiment_id": "legacy.one"}, "plan": []},
+        payload={
+            "current_experiment": {"name": "legacy", "experiment_id": "legacy.one"},
+            "plan": [],
+        },
         experiment_id="legacy.one",
     )
 
