@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from . import lane_policy
 from .contract import SCHEMA_VERSION, Contract
 from .errors import GatewayError
 
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS immich_upload (
     PRIMARY KEY (library_id, sha256)
 );
 CREATE INDEX IF NOT EXISTS immich_upload_due ON immich_upload (state, next_attempt_at);
+-- Keyed by album name: a run album is named exactly ``run_id``, and a Gallery album (REVIEW-LANES) by its name.
 CREATE TABLE IF NOT EXISTS immich_album (run_id TEXT PRIMARY KEY, album_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS immich_receipt (
     seq INTEGER PRIMARY KEY AUTOINCREMENT, record_id TEXT NOT NULL UNIQUE, receipt TEXT NOT NULL
@@ -76,7 +78,9 @@ def initialize(db: sqlite3.Connection) -> None:
 def reconcile(db: sqlite3.Connection, key: tuple[str, str], due: str) -> None:
     """Make the item's row match its decision in force: the newest decision not refused or replaced.
 
-    Action requests (RG-140) are never decisions, so they never start, change or cancel an upload.
+    Action requests (RG-140) are never decisions, so they never start, change or cancel an upload. A Keep in a lane
+    the PC's lists mark ``upload: "on_leave"`` is held (REVIEW-LANES D2): its row is ``cancelled`` while that Keep is
+    in force, so a later decision that moves the item, or a change to the lists, queues it again.
     """
 
     latest = db.execute(
@@ -89,6 +93,16 @@ def reconcile(db: sqlite3.Connection, key: tuple[str, str], due: str) -> None:
     if decision is None or decision["verdict"] != "keep":
         db.execute(
             "UPDATE immich_upload SET state = 'cancelled' WHERE library_id = ? AND sha256 = ?", key
+        )
+        return
+    if lane_policy.held(db, key, decision):
+        # An upload already made stays in Immich; one still owed waits for the item to leave the lane.
+        db.execute(
+            "INSERT INTO immich_upload (library_id, sha256, record_id, favorite, state, attempts,"
+            " next_attempt_at) VALUES (?, ?, ?, ?, 'cancelled', 0, ?)"
+            " ON CONFLICT (library_id, sha256) DO UPDATE SET record_id = excluded.record_id,"
+            " favorite = excluded.favorite, state = 'cancelled' WHERE immich_upload.state <> 'done'",
+            (*key, latest["record_id"], decision["favorite"], due),
         )
         return
     db.execute(
@@ -169,7 +183,11 @@ def remember_album(db: sqlite3.Connection, run_id: str, value: str | None) -> No
         db.execute("INSERT OR REPLACE INTO immich_album VALUES (?, ?)", (run_id, value))
 
 
-def succeed(db: sqlite3.Connection, contract: Contract, claimed: Claim, at: str) -> None:
+def succeed(
+    db: sqlite3.Connection, contract: Contract, claimed: Claim, at: str, lane_album: str = ""
+) -> None:
+    """``lane_album`` is the Gallery album the asset was also added to (REVIEW-LANES), if any."""
+
     row = db.execute(
         "SELECT asset_id, origin FROM immich_upload WHERE library_id = ? AND sha256 = ?",
         claimed.key,
@@ -183,6 +201,7 @@ def succeed(db: sqlite3.Connection, contract: Contract, claimed: Claim, at: str)
         immich_asset_id=row["asset_id"],
         album=claimed.run_id,
         favorite=claimed.favorite,
+        **({"lane_album": lane_album} if lane_album else {}),
     )
     # Anything decided while this was uploading keeps its own row state.
     db.execute(
@@ -207,10 +226,11 @@ def fail(
     now: datetime,
     stamp: str,
     later: Any,
+    lane_album: str = "",
 ) -> None:
     """Back this item off, and report it unless the failure may still pass quietly.
 
-    ``later(delay)`` is the stored form of ``now + delay``.
+    ``later(delay)`` is the stored form of ``now + delay``; ``lane_album`` names a Gallery album that was refused.
     """
 
     row = db.execute(
@@ -227,13 +247,19 @@ def fail(
         (attempts, later(timedelta(seconds=delay)), *claimed.key),
     )
     if not transient or attempts >= QUIET_ATTEMPTS:
-        report_failure(db, contract, claimed, code, stamp)
+        report_failure(db, contract, claimed, code, stamp, lane_album)
 
 
 def report_failure(
-    db: sqlite3.Connection, contract: Contract, claimed: Claim, code: str, at: str
+    db: sqlite3.Connection,
+    contract: Contract,
+    claimed: Claim,
+    code: str,
+    at: str,
+    lane_album: str = "",
 ) -> None:
-    _report(db, contract, claimed, at, status="failed", error_code=code[:64])
+    named = {"lane_album": lane_album} if lane_album else {}
+    _report(db, contract, claimed, at, status="failed", error_code=code[:64], **named)
 
 
 def _report(

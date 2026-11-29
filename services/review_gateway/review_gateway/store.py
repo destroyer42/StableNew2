@@ -21,7 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from . import catalog_sections, deferred, upload_queue
+from . import catalog_sections, deferred, lane_policy, upload_queue
 from .contract import SCHEMA_VERSION, Contract, ContractError
 from .errors import GatewayError
 from .media import MediaStore, MediaWriter
@@ -203,6 +203,7 @@ class Store:
             _migrate(db)
             deferred.initialize(db)
             upload_queue.initialize(db)
+            lane_policy.initialize(db)
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -950,7 +951,14 @@ class Store:
 
     def set_catalog_section(self, section: dict[str, Any]) -> None:
         with self.write() as db:
+            previous = catalog_sections.get(db, section["name"])
             catalog_sections.put(db, section, stamp(self.clock()))
+            # REVIEW-LANES: a lane's upload rule may have changed, so held and owed uploads follow the new lists.
+            if section["name"] == "review_lists" and (
+                previous is None or previous["revision"] != section["revision"]
+            ):
+                for key in lane_policy.unsettled(db):
+                    self._reconcile_upload(db, key)
 
     def catalog_section(self, name: str) -> dict[str, Any] | None:
         with self.connection() as db:
@@ -1292,23 +1300,31 @@ class Store:
     def retention(self) -> dict[str, int]:
         """Drop cached media for items whose latest decision the PC answered long enough ago.
 
-        Kept media also waits for Immich: nothing is purged while an upload is owed (RG-130).
+        Kept media also waits for Immich: nothing is purged while an upload is owed (RG-130). An item the PC's
+        ``lanes`` section lists in a lane that is not done is not purged either (REVIEW-LANES retention pin), and
+        once it leaves the lane its clock counts from the last time it was seen there.
         """
 
         now = self.clock()
         with self.write() as db:
+            pins = lane_policy.pinned(db)
+            lane_policy.note_pins(db, pins, stamp(now))
             rows = db.execute(
                 "SELECT item.library_id, item.sha256, outbox.record, outbox.status,"
-                " outbox.answered_at, owed.state AS upload"
+                " outbox.answered_at, owed.state AS upload, pin.seen_at AS pinned_at"
                 " FROM item JOIN outbox ON outbox.record_id = item.latest_record_id"
                 " LEFT JOIN immich_upload AS owed ON owed.library_id = item.library_id"
                 "  AND owed.sha256 = item.sha256"
+                " LEFT JOIN lane_pin AS pin ON pin.library_id = item.library_id"
+                "  AND pin.sha256 = item.sha256"
                 " WHERE item.purged_at IS NULL AND NOT EXISTS ("
                 "   SELECT 1 FROM outbox AS other WHERE other.library_id = item.library_id"
                 "   AND other.sha256 = item.sha256 AND other.status = 'pending')"
             ).fetchall()
             expired = []
             for row in rows:
+                if (row["library_id"], row["sha256"]) in pins:
+                    continue
                 verdict = None
                 if row["status"] != "refused":
                     verdict = json.loads(row["record"])["decision"]["verdict"]
@@ -1318,9 +1334,10 @@ class Store:
                     continue
                 discarded = verdict == "delete"
                 window = DISCARD_UNDO if discarded else KEEP_AFTER_ANSWER
-                if now - _instant(row["answered_at"]) >= window:
+                since = max(row["answered_at"], row["pinned_at"] or "")
+                if now - _instant(since) >= window:
                     expired.append((row["library_id"], row["sha256"]))
-            expired += self._stale_undecided(db, now)
+            expired += [key for key in self._stale_undecided(db, now) if key not in pins]
             # An original stays while a result made from it is still to be judged beside it.
             wanted = {
                 library_id
@@ -1336,6 +1353,7 @@ class Store:
                 "UPDATE item SET purged_at = ? WHERE library_id = ? AND sha256 = ?",
                 [(stamp(now), *key) for key in expired],
             )
+            lane_policy.forget_pins(db, expired)
             size = _cached_bytes(db)
             # If this stops before the commit, the same items are simply purged again next time.
             removed = self._release(db, expired)
@@ -1350,7 +1368,8 @@ class Store:
     def _stale_undecided(self, db: sqlite3.Connection, now: datetime) -> list[tuple[str, str]]:
         """Items nobody has decided, older than ``undecided_days``, with no request waiting for the PC (PHONE-FAST).
 
-        Any action request restarts the clock, so a rework's original outlives the wait for its result.
+        Any action request restarts the clock, so a rework's original outlives the wait for its result, and so does
+        being seen in a lane (REVIEW-LANES: an item decided on the desktop can be in one).
         """
 
         if not self.undecided_days:
@@ -1363,8 +1382,10 @@ class Store:
                 " AND latest_record_id IS NULL AND ready_at < ? AND NOT EXISTS ("
                 "   SELECT 1 FROM outbox WHERE outbox.library_id = item.library_id"
                 "   AND outbox.sha256 = item.sha256 AND (outbox.status = 'pending'"
-                "   OR COALESCE(outbox.answered_at, outbox.created_at) >= ?))",
-                (before, before),
+                "   OR COALESCE(outbox.answered_at, outbox.created_at) >= ?)) AND NOT EXISTS ("
+                "   SELECT 1 FROM lane_pin WHERE lane_pin.library_id = item.library_id"
+                "   AND lane_pin.sha256 = item.sha256 AND lane_pin.seen_at >= ?)",
+                (before, before, before),
             )
         ]
 
