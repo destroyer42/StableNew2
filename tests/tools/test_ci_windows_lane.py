@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "ci"))
 
+import run_collection_gate as gate  # noqa: E402
 import run_windows_lane as lane  # noqa: E402
 
 WORKFLOW = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
@@ -86,3 +87,16 @@ def test_on_windows_the_lane_targets_are_collectable() -> None:
         text=True,
     )
     assert result.returncode == 0, result.stdout[-800:]
+
+
+def test_a_failing_runs_output_reaches_a_cp1252_console() -> None:
+    # A failing lane echoes pytest's output; a character cp1252 cannot encode must not hide the failures.
+    import io
+
+    raw = io.BytesIO()
+    console = io.TextIOWrapper(raw, encoding="cp1252", errors="strict", newline="\n")
+
+    gate.echo(console, "FAILED tests/app/x.py - café � → done\n")
+    console.flush()
+
+    assert raw.getvalue().decode("cp1252") == "FAILED tests/app/x.py - café ? ? done\n"
