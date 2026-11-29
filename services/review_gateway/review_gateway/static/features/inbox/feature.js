@@ -2,7 +2,7 @@
 
 import { leaving } from "../../core/router.js";
 import { SECTIONS } from "../../core/text.js";
-import { renderGrid, showHome, showRun, showSection } from "./inbox.js";
+import { gridUndone, leaveGrid, renderGrid, showHome, showRun, showSection } from "./inbox.js";
 
 const home = (params, view) => showHome(view);
 const run = ({ run }, view) => showRun(decodeURIComponent(run), view);
@@ -19,5 +19,7 @@ export default {
   start({ bus, slots }) {
     slots.contribute("nav.tabs", () => ({ id: "review", label: "Review", order: 10, hash: "#/" }));
     bus.on("grid:wanted", renderGrid);
+    bus.on("route:start", leaveGrid); // REVIEW-LANES: a selection ends with its screen
+    bus.on("decision:undone", gridUndone);
   },
 };

@@ -7,8 +7,12 @@ import { el, show, toast } from "./dom.js";
 import { mediaUrl } from "./media.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
 
-// PHONE-FAST: the last decision stays on the phone this long, so it can be undone.
+// PHONE-FAST: the last decision stays on the phone this long, so it can be undone. REVIEW-LANES: a chip that edits it
+// starts the wait again, but never beyond HOLD_MAX_MS from the decision.
 const UNDO_MS = 8000;
+const HOLD_MAX_MS = 30000;
+// REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags.
+const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision"];
 
 export const QUEUE_KEY = "rg.unsent";
 export const REJECTED_KEY = "rg.rejected";
@@ -72,19 +76,25 @@ export function showBadges() {
   button.hidden = lost === 0;
 }
 
-export function queueDecision(item, verdict, favorite, tags, heldUntil = 0) {
+// The item's decision as a list entry says it: the review members only when they are there.
+export function decisionOf(entry) {
+  const decision = { verdict: entry.verdict, favorite: entry.favorite, tags: entry.tags || [] };
+  for (const name of REVIEW_FIELDS) if (entry[name] !== undefined) decision[name] = entry[name];
+  return decision;
+}
+
+// ``extra``: the REVIEW-LANES members (reasons, note, lane, lists_revision); a member left undefined is not sent.
+export function queueDecision(item, verdict, favorite, tags, heldUntil = 0, extra = {}) {
   const entry = {
     library_id: item.library_id,
     sha256: item.sha256,
-    verdict,
-    favorite,
-    tags,
+    ...decisionOf({ ...extra, verdict, favorite, tags }),
     idempotency_key: idempotencyKey(),
     ...(heldUntil ? { held_until: heldUntil } : {}),
   };
   changeList(REJECTED_KEY, (list) => list.filter((e) => isRequest(e) || key(e) !== key(item)));
   changeList(QUEUE_KEY, (list) => [...list, entry]);
-  item.decision = { verdict, favorite, tags };
+  item.decision = decisionOf(entry);
   item.state = "unsent";
   item.reason_code = null;
   noteDecided([item]);
@@ -96,23 +106,45 @@ export function queueDecision(item, verdict, favorite, tags, heldUntil = 0) {
 // The gateway has no "undecide", so the last decision (one item, or a compare's pair) is held on the phone for a few
 // seconds. The next decision, leaving the page or the time running out sends it.
 
-let undoable = null; // { keys, before, at, timer }
+let undoable = null; // { keys, before, at, started, timer }
 
-export function decideUndoably(choices) {
+// Each choice is [item, verdict, favorite, tags, extra?]. Returns the records' idempotency keys, in order; ``by`` is
+// passed on with "decision:held", so whoever decided can tell its own decision from another's.
+export function decideUndoably(choices, by = "") {
   releaseHeld();
-  const until = Date.now() + UNDO_MS;
+  const started = Date.now();
   const keys = [];
   const before = [];
-  for (const [item, verdict, favorite, tags] of choices) {
+  for (const [item, verdict, favorite, tags, extra] of choices) {
     const copies = [item, ...findItem(key(item))];
     before.push(...copies.map((copy) => [copy, copy.decision, copy.state, copy.reason_code]));
-    keys.push(queueDecision(item, verdict, favorite, tags, until));
+    keys.push(queueDecision(item, verdict, favorite, tags, started + UNDO_MS, extra));
     for (const copy of copies) Object.assign(copy, { decision: item.decision, state: item.state, reason_code: null });
   }
   const triage = currentTriage();
   const at = triage ? { runId: triage.runId, libraryId: triage.list[triage.index].library_id } : null;
-  undoable = { keys, before, at, timer: setTimeout(releaseHeld, UNDO_MS) };
+  undoable = { keys, before, at, started, timer: setTimeout(releaseHeld, UNDO_MS) };
   showUndo(true);
+  bus.emit("decision:held", keys, by);
+  return keys;
+}
+
+// REVIEW-LANES 3.1: a chip changes a decision still held for Undo in place: the same record and idempotency key, so
+// nothing more is sent. The hold starts again, up to HOLD_MAX_MS from the decision. False when it is no longer held.
+export function amendHeld(idempotency, change) {
+  const until = undoable ? Math.min(Date.now() + UNDO_MS, undoable.started + HOLD_MAX_MS) : 0;
+  const held = readList(QUEUE_KEY).find((e) => e.idempotency_key === idempotency && e.held_until > Date.now());
+  if (!undoable || !held || !undoable.keys.includes(idempotency) || until <= Date.now()) return false;
+  const amended = { ...held, ...decisionOf({ ...held, ...change }), held_until: until };
+  for (const name of REVIEW_FIELDS) if (name in change && change[name] === undefined) delete amended[name];
+  changeList(QUEUE_KEY, (list) =>
+    list.map((e) => (e.idempotency_key === idempotency ? amended : e.held_until ? { ...e, held_until: until } : e)),
+  );
+  for (const copy of findItem(key(held))) copy.decision = decisionOf(amended);
+  clearTimeout(undoable.timer);
+  undoable.timer = setTimeout(releaseHeld, until - Date.now());
+  bus.emit("items:changed");
+  return true;
 }
 
 export function releaseHeld() {
@@ -131,6 +163,7 @@ function undo() {
   undoable = null;
   showUndo(false);
   changeList(QUEUE_KEY, (list) => list.filter((entry) => !keys.includes(entry.idempotency_key)));
+  bus.emit("decision:undone", keys);
   for (const [copy, decision, state, reason] of before) {
     Object.assign(copy, { decision, state, reason_code: reason });
   }
