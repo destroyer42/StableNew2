@@ -1138,3 +1138,29 @@ def test_the_phone_app_address_is_checked_kept_and_forgotten(env):
 
     env.sync.forget()
     assert env.sync.phone_address() == ""
+
+
+def test_a_phone_keep_and_delete_of_a_clip_record_the_job_that_made_it(env, monkeypatch):
+    # DATA-HOLES: no video decision joined to a job. The row names the one the run manifest records, or the applier's
+    # repository-backed answer when it has one.
+    clips = [_clip(env, name, provenance="embedded", role="primary") for name in ("a.mp4", "b.mp4")]
+    (env.root / RUN / "manifests").mkdir()
+    for item in clips:
+        name = Path(item.path).name
+        (env.root / RUN / "manifests" / f"{Path(name).stem}.json").write_text(
+            json.dumps({"job_id": f"job-{Path(name).stem}", "video_path": name}), encoding="utf-8"
+        )
+    _publish_only(env, clips, monkeypatch)
+    monkeypatch.undo()
+    env.pair()
+    kept, deleted = (env.item(env.root / item.path) for item in clips)
+    env.gateway.decide(*kept, "keep", favorite=True)
+    env.sync.run_cycle()
+    env.applier._job_of_clip = lambda path: f"resolved-{path.stem}"
+    env.gateway.decide(*deleted, "delete")
+    env.sync.run_cycle()
+
+    jobs = {
+        Path(r["metadata"]["image_path"]).name: r["metadata"]["source_job_id"] for r in _rows(env)
+    }
+    assert jobs == {"a.mp4": "job-a", "b.mp4": "resolved-b"}

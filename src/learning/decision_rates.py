@@ -37,7 +37,12 @@ from pathlib import Path
 from statistics import NormalDist
 from typing import Any
 
-from src.learning.learning_record import REVIEW_PAIR_KEY, is_set_aside
+from src.learning.learning_record import (
+    JOB_LINK_KIND,
+    REVIEW_PAIR_KEY,
+    REWORK_RESULT_KIND,
+    is_set_aside,
+)
 from src.review.review_lists import NEEDS_FIX_TAG, REWORK_LANE, TAG_REASONS
 from src.utils.checkpoint_identity import checkpoint_key, checkpoint_stem
 
@@ -140,6 +145,22 @@ class ClipRow:
 
 
 @dataclass(frozen=True)
+class ReworkCounts:
+    """DATA-HOLES: finished re-works and what the owner decided about their results."""
+
+    #: Source pictures with at least one recorded result, and those of them that had a decision when re-worked.
+    sources: int = 0
+    decided_sources: int = 0
+    #: Re-work jobs that finished, and those that failed or were cancelled.
+    jobs: int = 0
+    failed: int = 0
+    #: Result images by their current decision.
+    kept: int = 0
+    deleted: int = 0
+    undecided: int = 0
+
+
+@dataclass(frozen=True)
 class Report:
     overall: Counts
     #: Current image decisions that found no job (no job id, or the job is not in the repository).
@@ -156,6 +177,7 @@ class Report:
     clips: tuple[ClipRow, ...] = ()
     #: Reason id -> label, for showing (``reason_labels``); an id without one is shown as it is.
     labels: Mapping[str, str] = field(default_factory=dict)
+    reworks: ReworkCounts = field(default_factory=ReworkCounts)
 
     @property
     def joined(self) -> int:
@@ -169,16 +191,23 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
     """The current Keep / Delete per image from evidence rows in append order.
 
     The last row for the bytes wins (Undo and Re-work remove the image from the count). A job id or batch stamp
-    recorded by an earlier row for the same bytes is kept when the latest row lacks it.
+    recorded by an earlier row for the same bytes is kept when the latest row lacks it. A ``review_job_link`` row
+    (DATA-HOLES backfill) names the job only when no decision row does.
     """
 
     latest: dict[str, Mapping[str, Any]] = {}
     job_ids: dict[str, str] = {}
     batches: dict[str, Mapping[str, Any]] = {}
     models: dict[str, str] = {}
+    linked: dict[str, str] = {}
     for row in rows:
         metadata = row.get("metadata") if isinstance(row, Mapping) else None
         if not isinstance(metadata, Mapping):
+            continue
+        if metadata.get("record_kind") == JOB_LINK_KIND:
+            digest = str(metadata.get("artifact_sha256") or "").strip().lower()
+            if digest and (job_id := str(metadata.get("source_job_id") or "").strip()):
+                linked[digest] = job_id
             continue
         if metadata.get("record_kind") != DISPOSITION_RECORD_KIND:
             continue
@@ -213,7 +242,7 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
             disposition=disposition,
             favorite=disposition == "retain" and metadata.get("review_favorite") is True,
             tags=tuple(str(tag) for tag in tags) if isinstance(tags, list) else (),
-            job_id=job_ids.get(digest, ""),
+            job_id=job_ids.get(digest) or linked.get(digest, ""),
             model=models.get(digest, ""),
             video=image_path.endswith(_VIDEO_SUFFIXES),
             batch=batches.get(digest),
@@ -284,7 +313,7 @@ def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decisio
             return
         with open(path, encoding="utf-8", errors="replace") as stream:
             for line in stream:
-                if DISPOSITION_RECORD_KIND not in line:
+                if DISPOSITION_RECORD_KIND not in line and JOB_LINK_KIND not in line:
                     continue
                 try:
                     row = json.loads(line)
@@ -294,6 +323,62 @@ def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decisio
                     yield row
 
     return current_decisions(rows())
+
+
+def read_rework_results(records_path: str | os.PathLike[str]) -> list[Mapping[str, Any]]:
+    """The ``review_rework_result`` rows' metadata, one per re-work job (the last row for a job wins)."""
+
+    path = Path(records_path)
+    found: dict[str, Mapping[str, Any]] = {}
+    if not path.is_file():
+        return []
+    with open(path, encoding="utf-8", errors="replace") as stream:
+        for line in stream:
+            if REWORK_RESULT_KIND not in line:
+                continue
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            metadata = _mapping(_mapping(row).get("metadata"))
+            if metadata.get("record_kind") == REWORK_RESULT_KIND:
+                found[str(metadata.get("rework_job_id") or "")] = metadata
+    return list(found.values())
+
+
+def rework_counts(
+    results: Iterable[Mapping[str, Any]], decisions: Sequence[Decision]
+) -> ReworkCounts:
+    """Re-work jobs and the current Keep / Delete of their result images (joined by the bytes)."""
+
+    current: dict[str, str] = {}
+    for decision in decisions:
+        for digest in (decision.digest, *decision.members):
+            current[digest] = decision.disposition
+    sources: set[str] = set()
+    decided: set[str] = set()
+    outputs: dict[str, str] = {}
+    jobs = failed = 0
+    for result in results:
+        digest = str(result.get("artifact_sha256") or "")
+        sources.add(digest)
+        if _mapping(result.get("source_decision")).get("disposition"):
+            decided.add(digest)
+        jobs += 1
+        failed += int(result.get("rework_status") != "completed")
+        listed = result.get("outputs")
+        for output in listed if isinstance(listed, list) else ():
+            if made := str(_mapping(output).get("artifact_sha256") or "").lower():
+                outputs[made] = current.get(made, "")
+    return ReworkCounts(
+        sources=len(sources),
+        decided_sources=len(decided),
+        jobs=jobs,
+        failed=failed,
+        kept=sum(value == "retain" for value in outputs.values()),
+        deleted=sum(value == "discard" for value in outputs.values()),
+        undecided=sum(value == "" for value in outputs.values()),
+    )
 
 
 # -- job facts ----------------------------------------------------------------------------------------------------
@@ -629,6 +714,7 @@ def build_report(
     *,
     published: Collection[str] | None = None,
     labels: Mapping[str, str] | None = None,
+    reworks: Iterable[Mapping[str, Any]] = (),
 ) -> Report:
     """Aggregate current decisions. ``facts`` is keyed by job id; ``published`` holds published image digests.
 
@@ -710,6 +796,7 @@ def build_report(
         ),
         clips=_clip_rows(decisions, facts),
         labels=dict(labels or {}),
+        reworks=rework_counts(reworks, decisions),
     )
 
 
@@ -747,7 +834,13 @@ def load_report(
     decisions = read_current_decisions(records_path)
     job_ids = sorted({d.job_id for d in decisions if d.job_id})
     facts = {job_id: job_facts(snapshot) for job_id, snapshot in read_snapshots(job_ids).items()}
-    return build_report(decisions, facts, published=published, labels=labels)
+    return build_report(
+        decisions,
+        facts,
+        published=published,
+        labels=labels,
+        reworks=read_rework_results(records_path),
+    )
 
 
 # -- text ---------------------------------------------------------------------------------------------------------
@@ -802,6 +895,12 @@ def summary_lines(report: Report) -> list[str]:
         lines.append(
             f"Kept into Rework (needed fixing): {overall.needed_fixing} of {overall.kept} keeps "
             f"({fixing_text(overall)}). They count as keeps."
+        )
+    if (made := report.reworks).jobs:
+        lines.append(
+            f"Re-works finished: {made.jobs} of {made.sources} pictures ({made.failed} failed or "
+            f"cancelled; {made.decided_sources} of the pictures had a decision first). Their results: "
+            f"kept {made.kept}, deleted {made.deleted}, not decided {made.undecided}."
         )
     return lines
 

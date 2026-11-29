@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.generation_profiles.startup import available_model_names
 from src.pipeline.config_merger_v2 import (
     ConfigMergerV2,
@@ -72,7 +73,10 @@ def describe_settings(
         value = pipeline.get(key) if key == "loop_count" else section.get(setting, config.get(key))
         default = value if type(value) in {str, int, float} else None
         if key in CATALOGS:
-            result[key] = {"default": default, "choices": option_names(resources, key)}
+            choices = option_names(resources, key)
+            if key == "model":  # DATA-HOLES: offered only; validation still accepts a stored choice
+                choices = visible_checkpoints(choices, keep=(str(default or ""),))
+            result[key] = {"default": default, "choices": choices}
         else:
             minimum, maximum, step = NUMBERS[key]
             result[key] = {"default": default, "min": minimum, "max": maximum, "step": step}

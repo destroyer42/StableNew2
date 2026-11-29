@@ -37,6 +37,8 @@ def world(tmp_path):
     stack = make_stack(tmp_path)
     explicit_out = image_file(tmp_path / "out" / "result_a.png", 1)
     plain_out = image_file(tmp_path / "out" / "result_b.png", 2)
+    for index in range(3):
+        image_file(tmp_path / f"s{index}.png", index)  # Queue refuses a source it cannot read
     admit(stack, [
         review_njr("v0", "vis", source=tmp_path / "s0.png", source_count=3, prompt="a nude portrait"),
         review_njr("v1", "vis", source=tmp_path / "s1.png", source_count=3, prompt="a mountain landscape"),
@@ -168,8 +170,9 @@ def test_the_real_tab_rerenders_when_the_global_mode_toggles(tk_root, tmp_path, 
     queue = JobQueue(repository=repository)
     service = JobService(queue, run_callable=lambda job: {"success": True},
                          watchdog_config=WatchdogConfig(enabled=False))
+    source = image_file(tmp_path / "x.png")
     admit(SimpleNamespace(service=service), [
-        review_njr("t0", "vis", source=tmp_path / "x.png", source_count=1, prompt="a nude portrait")])
+        review_njr("t0", "vis", source=source, source_count=1, prompt="a nude portrait")])
     app_state = AppStateV2()
     invoker = GuiInvoker(tk_root)
     controller = AppController(
@@ -251,7 +254,8 @@ def test_an_outputs_completion_that_lands_after_switching_to_sfw_hands_nothing_o
 
 def test_a_job_under_a_hidden_directory_is_hidden_even_with_a_clean_prompt_and_file_name(tmp_path):
     stack = make_stack(tmp_path)
-    admit(stack, [review_njr("d0", "vis", source=tmp_path / "nude" / "IMG1.png", source_count=1,
+    source = image_file(tmp_path / "nude" / "IMG1.png")
+    admit(stack, [review_njr("d0", "vis", source=source, source_count=1,
                              prompt="a mountain landscape")])
     mode = {"value": "sfw"}
     session, _, _ = _session(stack, mode)

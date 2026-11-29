@@ -144,6 +144,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `evidence_census.py`: Bounded operator census over the existing registry; no independent scanner/cache
 - `flux_variant.py`: FLUX family taxonomy from header-only structural evidence (PR-IMG-FLUX-130)
 - `gguf.py`: Bounded GGUF container inspection for the observational inventory (PR-IMG-MODELS-152)
+- `hidden_checkpoints.py`: DATA-HOLES: checkpoints that never worked are hidden from pickers, by a recorded list and one folder rule
 - `inventory_report.py`: Deterministic, bounded, redacted operator report over the observational inventory (PR-IMG-MODELS-152)
 - `lora_preview.py`: Bounded, read-only local adapter preview access
 - `observation.py`: Tier-1 observational inventory (PR-IMG-MODELS-152): bounded, cancellable, header-only, no hashing
@@ -885,6 +886,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
+- `source_image_check.py`: DATA-HOLES: a job is not queued when a source image it names cannot be read
 - `stage_artifact_writer.py`: One writer for a stage's output and its records (CODE-HEALTH slice 2)
 - `stage_models.py`: Stage models for the StableNew pipeline execution system
 - `stage_sequencer.py`: Stage sequencer for v2 pipeline
@@ -971,6 +973,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
+- `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts
 - `effective_prompt.py`: Per-stage prompt provenance of a Review image (PR-REVIEW-LIFECYCLE-621)
 - `findings.py`: Bounded, source-bound observations and advisory choices for guided Review
@@ -985,6 +988,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
+- `rework_results.py`: DATA-HOLES: what a re-work gave, recorded against the decision on the picture it was made from
 - `stage_groups.py`: REVIEW-LANES stage groups: one job's stage versions of one picture, reviewed together (design section 4.7)
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)

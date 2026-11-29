@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, cast
 
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
 from src.gui.view_contracts.edit_work_runner import build_edit_work_runner
 from src.gui.view_contracts.photo_baseline_save_contract import (
@@ -1011,7 +1012,10 @@ class PhotoOptimizeTabFrameV2(
                 getattr(self.app_state, "resources", {}) if self.app_state is not None else {}
             )
         model_values, model_map = self._normalize_dropdown_entries(
-            self._resource_entries(resource_map, "models")
+            visible_checkpoints(
+                self._resource_entries(resource_map, "models"),
+                keep=(str(self.model_var.get()),),
+            )
         )
         vae_values, vae_map = self._normalize_dropdown_entries(
             self._resource_entries(resource_map, "vaes"),

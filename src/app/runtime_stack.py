@@ -299,6 +299,15 @@ def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
     return read
 
 
+def _gateway_job_of_clip(app: Any) -> Any:
+    """DATA-HOLES: the job that made a clip a phone decision is about (the repository when there is one)."""
+
+    from src.review.clip_job import clip_source_job
+    from src.review.review_lineage import repository_of
+
+    return lambda path: clip_source_job(path, repository=repository_of(app))
+
+
 def build_review_gateway_sync(
     app: Any,
     *,
@@ -358,6 +367,7 @@ def build_review_gateway_sync(
         active_inputs=active,
         actions=_gateway_actions(app, ledger, root, records),
         batch_of_job=_gateway_batch_of_job(app, batch_identity),
+        job_of_clip=_gateway_job_of_clip(app),
     )
 
     def busy() -> bool:

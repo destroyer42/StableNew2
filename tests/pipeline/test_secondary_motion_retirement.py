@@ -12,6 +12,7 @@ from typing import Any
 from unittest.mock import Mock
 
 import pytest
+from PIL import Image
 
 from src.controller.job_service import JobService
 from src.pipeline.job_models_v2 import StageConfig
@@ -39,11 +40,16 @@ def _intent(**overrides: Any) -> dict[str, Any]:
     return {"enabled": True, "mode": "apply", "intent": "micro_sway", **overrides}
 
 
-def _svd_njr(*, intent: dict[str, Any] | None = None, stage_extra: dict[str, Any] | None = None):
+def _svd_njr(
+    *,
+    intent: dict[str, Any] | None = None,
+    stage_extra: dict[str, Any] | None = None,
+    source: str = "seed.png",
+):
     return make_pipeline_njr(
         job_id="svd-job",
         stage_chain=(StageConfig(stage_type="svd_native", enabled=True, extra=stage_extra or {}),),
-        input_image_paths=("seed.png",),
+        input_image_paths=(source,),
         start_stage="svd_native",
         intent_config={"secondary_motion": intent} if intent is not None else {},
     )
@@ -148,9 +154,11 @@ def test_job_service_refuses_an_enabled_request_and_admits_nothing() -> None:
     assert runner.started is False
 
 
-def test_job_service_still_admits_a_disabled_intent() -> None:
+def test_job_service_still_admits_a_disabled_intent(tmp_path: Path) -> None:
     service, _runner = _service()
-    record = _svd_njr(intent=_intent(enabled=False))
+    seed = tmp_path / "seed.png"
+    Image.new("RGB", (8, 8)).save(seed)  # Queue refuses a source it cannot read
+    record = _svd_njr(intent=_intent(enabled=False), source=str(seed))
     assert service.submit_njrs([record]) == [record.job_id]
 
 

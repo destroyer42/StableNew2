@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import ttk
 from typing import Any
 
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.gui.app_state_v2 import CurrentConfig
 from src.gui.help_text.stage_setting_help_v2 import TXT2IMG_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
@@ -733,7 +734,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         values = [self.USE_BASE_MODEL_LABEL]
         controller = getattr(self, "controller", None)
         if controller and hasattr(controller, "list_models"):
-            for entry in controller.list_models():
+            for entry in visible_checkpoints(controller.list_models()):
                 name = (
                     getattr(entry, "display_name", None)
                     or getattr(entry, "name", None)
@@ -1088,8 +1089,15 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
         self._update_hires_upscaler_options(resources.get("upscalers") or [])
         self._update_hires_model_options(resources.get("models") or [])
 
+    def _offered(self, entries: list[Any], variable: str) -> list[Any]:
+        """DATA-HOLES: the checkpoints a picker offers; the one it already shows stays."""
+
+        current = getattr(self, variable, None)
+        keep = (str(current.get()),) if current is not None else ()
+        return visible_checkpoints(entries, keep=keep)
+
     def _update_model_options(self, entries: list[Any]) -> None:
-        values, mapping = self._normalize_dropdown_entries(entries)
+        values, mapping = self._normalize_dropdown_entries(self._offered(entries, "model_var"))
         self._model_name_map = mapping
         self._set_combo_values(self.model_combo, self.model_var, values)
 
@@ -1125,7 +1133,9 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 if controller and hasattr(controller, "list_models")
                 else []
             )
-        values, mapping = self._normalize_dropdown_entries(resolved)
+        values, mapping = self._normalize_dropdown_entries(
+            self._offered(list(resolved), "refiner_model_var")
+        )
         if not values:
             fallback = "SDXL Refinement"
             values = [fallback]
@@ -1168,7 +1178,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
     def _update_hires_model_options(self, entries: list[Any]) -> None:
         """Update hires model dropdown with available models."""
         values = [self.USE_BASE_MODEL_LABEL]
-        for entry in entries:
+        for entry in self._offered(entries, "hires_model_var"):
             name = (
                 getattr(entry, "display_name", None) or getattr(entry, "name", None) or str(entry)
             )

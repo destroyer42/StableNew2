@@ -9,6 +9,12 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from tkinter import ttk
 from typing import Any
 
+from src.assets.hidden_checkpoints import (
+    hidden_reason,
+    load_hidden,
+    set_show_hidden,
+    visible_checkpoints,
+)
 from src.assets.picker_compatibility import picker_entry, picker_model_family, vae_catalog
 from src.config import app_config
 from src.gui.generation_profile_strip import GenerationProfileStrip
@@ -213,6 +219,17 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             help_text=BASE_GENERATION_SETTING_HELP["model"],
         )
         self._model_combo.bind("<<ComboboxSelected>>", self._on_model_chosen, add="+")
+        row_idx += 1
+
+        # DATA-HOLES: shown only when a checkpoint is hidden (it never worked or is in "Not Working").
+        self._show_hidden_var = tk.BooleanVar(value=load_hidden().show_hidden)
+        self._show_hidden_check = ttk.Checkbutton(
+            parent,
+            variable=self._show_hidden_var,
+            command=self._on_show_hidden_toggled,
+        )
+        self._show_hidden_check.grid(row=row_idx, column=1, columnspan=3, sticky="w", pady=(0, 4))
+        self._show_hidden_check.grid_remove()
         row_idx += 1
 
         self._profile_strip = GenerationProfileStrip(
@@ -593,6 +610,26 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             self._sync_enabled = sync_enabled
         self._update_current_config()
 
+    def _show_hidden_count(self, count: int) -> None:
+        check = getattr(self, "_show_hidden_check", None)
+        if check is None:
+            return
+        if not count:
+            check.grid_remove()
+            return
+        check.configure(text=f"Show hidden checkpoints ({count})")
+        check.grid()
+
+    def _on_show_hidden_toggled(self) -> None:
+        try:
+            set_show_hidden(self._show_hidden_var.get())
+        except OSError:
+            logger.warning("The hidden checkpoint setting could not be saved", exc_info=True)
+            self._show_hidden_var.set(load_hidden().show_hidden)
+            return
+        if models := self._picker_resources.get("models"):
+            self.apply_resource_update({"models": models})
+
     def _apply_resource_catalogs(self, resources: dict[str, list[Any]]) -> None:
         entries = resources.get("models")
         if entries:
@@ -600,11 +637,18 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             current = self.model_var.get()
             identity = self._normalize_model_name(current)
             mapping: dict[str, str] = {}
+            hidden_list = load_hidden()
+            hidden_count = 0
             for entry in entries:
                 evidence = getattr(entry, "picker", None)
                 if evidence is not None and evidence.excluded:
                     continue
                 internal = str(getattr(entry, "name", entry))
+                if hidden_reason(entry, hidden_list):
+                    hidden_count += 1
+                    # The checkpoint already selected stays offered, so a saved choice is not lost.
+                    if not hidden_list.show_hidden and internal != identity:
+                        continue
                 display = strip_webui_resource_suffix(getattr(entry, "display_name", internal))
                 if evidence is not None:
                     if evidence.refusal:
@@ -626,6 +670,7 @@ class BaseGenerationPanelV2(BaseStageCardV2):
                     name = str(getattr(entry, "name", entry))
                     matches = [display for display, internal in mapping.items() if name == internal]
             self._model_name_map = mapping
+            self._show_hidden_count(hidden_count)
             if self._model_combo is not None:
                 self._model_combo["values"] = tuple(mapping)
                 if len(matches) == 1:
@@ -1147,7 +1192,9 @@ class BaseGenerationPanelV2(BaseStageCardV2):
             values: list[str] = []
             mapping: dict[str, str] = {}
             try:
-                for item in controller.list_models() or []:
+                for item in visible_checkpoints(
+                    controller.list_models() or [], keep=(str(self.model_var.get()),)
+                ):
                     display = (
                         getattr(item, "display_name", None)
                         or getattr(item, "name", None)

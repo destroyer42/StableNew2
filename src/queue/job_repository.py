@@ -480,6 +480,24 @@ class JobRepository(JobHistoryStore):
         with self._lock:
             self._connection.close()
 
+    @classmethod
+    def open_read_only(cls, path: str | Path) -> JobRepository:
+        """An existing repository for lookups only: ``mode=ro``, so no schema change and no write (DATA-HOLES)."""
+
+        reader = cls.__new__(cls)
+        reader.path = Path(path)
+        reader._lock = ContentionLock("job_repository_reader")
+        reader._callbacks = []
+        reader._deferral = threading.local()
+        reader._connection = sqlite3.connect(
+            f"file:{reader.path.resolve().as_posix()}?mode=ro",
+            uri=True,
+            timeout=10.0,
+            check_same_thread=False,
+        )
+        reader._connection.row_factory = sqlite3.Row
+        return reader
+
     def __enter__(self) -> JobRepository:
         return self
 

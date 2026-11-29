@@ -17,6 +17,7 @@ from src.app.site_native_review import NativeImageReview
 from src.app.site_output_catalog import SiteOutputCatalog
 from src.app.site_pack_catalog import PreparePack, SitePackCatalog, pack_digest
 from src.app.site_phone_admission import PhonePreviewInput
+from src.assets.hidden_checkpoints import visible_checkpoints
 from src.contracts import PreviewRequest
 from src.controller.app_controller_services.pack_draft_service import (
     build_pack_config,
@@ -259,7 +260,8 @@ class PhonePreviewHost:
         def read() -> tuple[str, ...]:
             resources = getattr(app.app_state, "resources", None)
             entries = resources.get("models") if isinstance(resources, Mapping) else None
-            names = (str(getattr(entry, "name", entry) or "").strip() for entry in entries or ())
+            offered = visible_checkpoints(entries or ())
+            names = (str(getattr(entry, "name", entry) or "").strip() for entry in offered)
             return tuple(dict.fromkeys(name for name in names if name))
 
         return self._capture(read)
