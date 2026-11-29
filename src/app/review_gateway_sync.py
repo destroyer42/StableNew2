@@ -36,6 +36,7 @@ from src.app.review_gateway_client import (
     Transport,
 )
 from src.app.review_gateway_protocol import (
+    CLIP_REFUSALS,
     IN_PROGRESS,
     SCHEMA_VERSION,
     PairingOffer,
@@ -89,6 +90,8 @@ SECTIONS_FEATURE = "catalog_sections"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
+#: The gateway feature of the per-category Continue clip refusals (``CLIP_REFUSALS``).
+CLIP_REFUSALS_FEATURE = "clip_refusals"
 MAX_OUTBOX_PAGES = 200
 #: RG-160: the choice catalog is rebuilt this often, sent when it changed, and sent again this often so that a
 #: rebuilt gateway gets it back.
@@ -528,6 +531,12 @@ class ReviewGatewaySync:
     def _for_gateway(self, receipt: Any) -> Any:
         """``receipt`` without what this gateway's schema would refuse the whole acknowledgement for."""
 
+        if (
+            receipt
+            and CLIP_REFUSALS_FEATURE not in self._gateway_features
+            and receipt.get("detail") in CLIP_REFUSALS
+        ):
+            receipt = {**receipt, "detail": "provenance_unverified"}
         if receipt and CONTROL_FEATURE not in self._gateway_features:
             receipt = {
                 name: value

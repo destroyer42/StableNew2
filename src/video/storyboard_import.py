@@ -26,6 +26,7 @@ import math
 import os
 import re
 import shutil
+import sqlite3
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from fractions import Fraction
@@ -70,8 +71,16 @@ from src.video.workflow_source_preparation import (
 IMPORT_RECORD_NAME: Final = "import_record.json"
 IMPORT_RECORD_SCHEMA: Final = "stablenew.storyboard-import.v1"
 FRAMES_FOLDER: Final = "frames"
-#: How many of the newest completed jobs are searched for a recorded output path. Older clips import as external media.
+#: How many of the newest completed jobs are searched for a recorded output path, besides the jobs the file is named
+#: after (checked however old). A file named after no job that only an older job recorded imports as external media.
 KNOWN_CLIP_WINDOW: Final = 1000
+#: A job id, or the 12 or 8 characters of it that run folders and file names carry.
+_JOB_ID_TOKEN: Final = re.compile(
+    r"(?<![0-9a-f])(?:[0-9a-f]{32}|[0-9a-f]{12}|[0-9a-f]{8})(?![0-9a-f])"
+)
+_DATE_TOKEN: Final = re.compile(
+    r"20\d{6}"
+)  # a run's date, which looks like a job id's first 8 characters
 #: A file rate within this fraction of the workflow's rate (after keeping every Nth frame) may be relabelled, with consent.
 RETIME_TOLERANCE: Final = 0.002
 MAX_KEEP_EVERY: Final = 8
@@ -273,6 +282,9 @@ class KnownClip:
     status: Literal["none", "unique", "ambiguous"]
     job_ids: tuple[str, ...] = ()
     detail: str = ""
+    #: Why a published video has no job (``resolve_published_clip`` only; "" when a job it names finished but did not
+    #: record this file).
+    cause: Literal["", "unfinished", "unknown_job", "not_generated", "unreadable"] = ""
 
     @property
     def job_id(self) -> str | None:
@@ -299,10 +311,91 @@ def _recorded_paths(result: Any) -> list[str]:
     return found
 
 
+def _path_tokens(source: Path) -> tuple[str, ...]:
+    """The job ids, or parts of one, that the file name and its run folder carry."""
+
+    found = _JOB_ID_TOKEN.findall(f"{source.parent.name}/{source.name}".lower())
+    return tuple(dict.fromkeys(found))
+
+
+def _named_jobs(repository: Any, source: Path) -> dict[str, str]:
+    """``{job id: status}`` of the jobs ``source`` is named after, however old (primary-key lookups, no history read)."""
+
+    finder = getattr(repository, "job_statuses_by_id_prefix", None)
+    return dict(finder(_path_tokens(source))) if callable(finder) else {}
+
+
+def _named_outputs(repository: Any, source: Path, jobs: Mapping[str, str]) -> list[tuple[str, str]]:
+    """``(job, recorded path)`` of files with ``source``'s name recorded by the completed jobs among ``jobs``.
+
+    The name only finds candidates; what a job recorded is the caller's proof.
+    """
+
+    wanted = source.name.casefold()
+    return [
+        (job_id, text)
+        for job_id, status in jobs.items()
+        if status == JobStatus.COMPLETED.value
+        for text in _recorded_paths(getattr(read_job(repository, job_id), "result", None))
+        if re.split(r"[\\/]", text)[-1].casefold() == wanted  # either separator
+    ]
+
+
+def _identical(recorded: str, source: Path) -> bool:
+    """Whether the two files hold the same bytes (SHA-256; the size only rules a mismatch out early)."""
+
+    try:
+        if os.path.getsize(recorded) != source.stat().st_size:
+            return False
+        return sha256_of(Path(recorded)) == sha256_of(source)
+    except OSError:
+        return False
+
+
+def _known(matches: list[str], none_detail: str = "") -> KnownClip:
+    unique = tuple(dict.fromkeys(matches))
+    if not unique:
+        return KnownClip("none", detail=none_detail)
+    return KnownClip("unique" if len(unique) == 1 else "ambiguous", unique)
+
+
+def resolve_published_clip(path: str | Path, *, repository: Any) -> KnownClip:
+    """The job that made a published video (the phone's Continue clip).
+
+    Only the jobs the file or its run folder is named after are looked at, whatever their age (BUG-CONTINUE-CLIP: a
+    recent-jobs window lost clips as soon as an image batch was queued after them). The proof is that a completed one
+    recorded this very file or, for a copy the operator made (a curation folder), a byte-identical file of the same
+    name that is still on disk. Otherwise ``cause`` says why there is no job.
+    """
+
+    if not callable(getattr(repository, "job_statuses_by_id_prefix", None)):
+        return KnownClip("none", detail="The job history is not available.", cause="unreadable")
+    source = Path(path)
+    try:
+        named = _named_jobs(repository, source)
+        outputs = _named_outputs(repository, source, named)
+        proven = [job for job, text in outputs if _same_file(text, source)]
+        proven = proven or [job for job, text in outputs if _identical(text, source)]
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        return KnownClip(
+            "none", detail=f"The job history could not be read: {exc}", cause="unreadable"
+        )
+    if proven:
+        return _known(proven)
+    if named:
+        done = JobStatus.COMPLETED.value in named.values()
+        return KnownClip("none", cause="" if done else "unfinished")
+    ids = [token for token in _path_tokens(source) if not _DATE_TOKEN.fullmatch(token)]
+    return KnownClip("none", cause="unknown_job" if ids else "not_generated")
+
+
 def resolve_known_clip(
     path: str | Path, *, repository: Any, window: int = KNOWN_CLIP_WINDOW
 ) -> KnownClip:
-    """The completed job(s) whose recorded output is this very file (same resolved path, never a name match)."""
+    """The completed job(s) whose recorded output is this very file (same resolved path, never a name match).
+
+    Looked for among the jobs the file is named after, however old, and the newest ``window`` completed jobs.
+    """
 
     lister = getattr(repository, "list_recent_jobs", None)
     if not callable(lister):
@@ -310,9 +403,10 @@ def resolve_known_clip(
     source = Path(path)
     try:
         entries = list(lister(statuses={JobStatus.COMPLETED}, limit=window) or ())
-    except (OSError, ValueError, RuntimeError) as exc:
+        named = _named_outputs(repository, source, _named_jobs(repository, source))
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
         return KnownClip("none", detail=f"The job history could not be searched: {exc}")
-    matches: list[str] = []
+    matches = [job_id for job_id, text in named if _same_file(text, source)]
     for entry in entries:
         job_id = str(getattr(entry, "job_id", "") or "")
         result = getattr(entry, "result", None)
@@ -320,12 +414,10 @@ def resolve_known_clip(
             result = getattr(read_job(repository, job_id), "result", None)
         if job_id and any(_same_file(text, source) for text in _recorded_paths(result)):
             matches.append(job_id)
-    unique = tuple(dict.fromkeys(matches))
-    if not unique:
-        return KnownClip(
-            "none", detail=f"No StableNew job among the newest {window} recorded this file."
-        )
-    return KnownClip("unique" if len(unique) == 1 else "ambiguous", unique)
+    return _known(
+        matches,
+        f"No StableNew job it is named after, or among the newest {window}, recorded this file.",
+    )
 
 
 # ----------------------------------------------------------------------------------------- compatibility
@@ -869,6 +961,7 @@ __all__ = [
     "prepare_external_clip_root",
     "read_import_record",
     "resolve_known_clip",
+    "resolve_published_clip",
     "source_text",
     "suggest_title",
 ]
