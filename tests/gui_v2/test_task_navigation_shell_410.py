@@ -45,6 +45,7 @@ TAB_ATTRIBUTES = {
     "video_workflow": "video_workflow_tab",
     "storyboard": "storyboard_tab",
     "generate": "generate_tab",
+    "motion_library": "motion_library_tab",  # VUX-4, appended
 }
 
 # N6: PR-GUI-410's full navigation is the Advanced workspace; the Simple default is covered in
@@ -242,7 +243,7 @@ def test_native_keyboard_tab_cycling_still_works_and_updates_the_highlight(build
         assert window.task_navigation.selected_tab_id == tab_id
     # every tab, including the HOLD one, is reachable by cycling alone
     seen = {_current(window)}
-    for _ in range(10):
+    for _ in range(len(TAB_ATTRIBUTES)):
         root.tk.call("ttk::notebook::CycleTab", str(window.center_notebook), 1)
         _pump(window)
         seen.add(_current(window))
@@ -541,7 +542,7 @@ def test_a_tab_that_fails_to_be_added_is_not_registered_and_is_visibly_unavailab
         assert "review" not in window._tab_registry  # noqa: SLF001
         assert "cannot add review" in window.tab_failures()["review"]
         assert window.review_tab is not None  # the legacy attribute is still set
-        assert len(window.center_notebook.tabs()) == 10
+        assert len(window.center_notebook.tabs()) == len(nav.LEGACY_TAB_ORDER) - 1
         bar = window.task_navigation
         assert bar.destination_button("review").instate(["disabled"])
         assert not bar.destination_button("pipeline").instate(["disabled"])

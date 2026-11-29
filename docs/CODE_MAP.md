@@ -508,6 +508,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_batch_dialog.py`: Tk dialog for Batch Convert Motion (PR-VID-MOTION-356)
 - `motion_conversion_dialog.py`: Tk dialog for Convert Motion (PR-VID-MOTION-354)
 - `motion_harvest_dialog.py`: Tk workspace for Harvest Motion (PR-VID-MOTION-400)
+- `motion_library_tab_v2.py`: The Motion Library tab (VUX-4, decision D3): a Motion-group tab beside Video Workflow, SVD Img2Vid and Movie…
 - `movie_clips_tab_frame_v2.py`: Movie Clips tab frame for StableNew v2.6
 - `next_test_dialog.py`: Compact "What Should I Test Next?" dialog
 - `photo_optimize_editors.py`: Scoped Photo Optimize editing and review widgets; no store writes or queue authority
@@ -553,7 +554,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
 - `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
-- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Video Workflow "Motion Library" browser (PR-VID-MOTION-LIB-353)
+- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
 - `video_workflow_motion_prep_panel_v2.py`: Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210)
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
@@ -586,6 +587,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `media_inspector.py`: Shared local media controls, bounded inspection and safely recreated dock/detach renderers
 - `media_viewer_controls.py`: Detached media viewer controls (DETACH-VIEWER): Previous/Next, hover arrows and the host's own rating row
 - `mirrored_text_v2.py`: A word-wrapped, multi-line text field that mirrors a ``StringVar`` (Storyboard Continue prompts)
+- `motion_clip_grid_v2.py`: A scrolling grid of clip tiles for the Motion Library tab (VUX-4)
 - `openpose_picker_panel.py`: PromptPack OpenPose reference picker (PR-IMG-CNET-210)
 - `reference_map_browser.py`: Searchable reference-map list with a bounded thumbnail (PR-GUI-UX-550)
 - `reference_map_dialog.py`: The "Create map from image" dialog: thin Tk over ``ReferenceMapFlow`` (PR-IMG-CNET-230)

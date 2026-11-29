@@ -36,6 +36,7 @@ LEGACY_TAB_ORDER: tuple[str, ...] = (
     "video_workflow",
     "storyboard",
     "generate",  # N6: appended, so historic indices 0-9 keep their meaning
+    "motion_library",  # VUX-4: appended, so historic indices 0-10 keep their meaning
 )
 
 # The Advanced workspace's first tab: the Pipeline workspace is raised once the panels are attached. The Simple
@@ -100,8 +101,11 @@ TASK_GROUPS: tuple[NavGroup, ...] = (
         "Motion",
         (
             NavDestination("video_workflow", "Video Workflow", "motion"),
+            # VUX-4: short labels so five Motion destinations fit the smallest supported window at 150% scaling
+            # (the bar sits under the "Motion" group button; the notebook titles keep their full names).
+            NavDestination("motion_library", "Library", "motion"),
             NavDestination("storyboard", "Storyboard", "motion"),
-            NavDestination("svd", "SVD Img2Vid", "motion"),
+            NavDestination("svd", "SVD", "motion"),
             NavDestination("movie_clips", "Movie Clips", "motion"),
         ),
     ),
