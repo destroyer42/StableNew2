@@ -48,6 +48,7 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.learning import study_catalog
 from src.pipeline.prompt_pack_parser import PackRow
 from src.review import review_lists
 from src.utils.prompt_packs import PromptPackInfo
@@ -317,6 +318,94 @@ def queue_fixture(now: datetime) -> Section:
     return Section("queue", body)
 
 
+def learning_fixture() -> Section:
+    """PHONE-CONTROL P6: a sample Learning section (what a test may vary, one proposed test, two recent tests), so
+    Create > Learning tests has rows. Staging has no PC: a test asked for there waits unanswered."""
+
+    body = {
+        "model": "staging-model.safetensors",
+        "variables": [
+            {
+                "key": "cfg_scale",
+                "label": "CFG Scale",
+                "stage": "txt2img",
+                "kind": "number",
+                "min": 1.0,
+                "max": 30.0,
+                "step": 0.5,
+            },
+            {
+                "key": "steps",
+                "label": "Steps",
+                "stage": "txt2img",
+                "kind": "integer",
+                "min": 1,
+                "max": 150,
+                "step": 1,
+            },
+            {
+                "key": "sampler",
+                "label": "Sampler",
+                "stage": "txt2img",
+                "kind": "choice",
+                "choices": [
+                    {"id": name, "label": name} for name in ("Euler", "Euler a", "DPM++ 2M")
+                ],
+            },
+            {
+                "key": "scheduler",
+                "label": "Scheduler",
+                "stage": "txt2img",
+                "kind": "choice",
+                "choices": [{"id": name, "label": name} for name in ("Automatic", "Karras")],
+            },
+        ],
+        "limits": {"values": [2, 8], "images": [1, 4]},
+        "proposals": [
+            {
+                "id": "evidence800-" + "5" * 32,
+                "title": "Steps: 30, 50",
+                "why": "unknown: no reviewed claim for this checkpoint yet.",
+                "variable": "steps",
+                "values": ["30", "50"],
+                "job_count": 2,
+                "images": 12,
+            }
+        ],
+        "experiments": [
+            {
+                "id": "phone-" + "6" * 32,
+                "title": "Phone test: CFG Scale 5 vs 6.5 vs 8 on staging-model.safetensors",
+                "variable": "CFG Scale",
+                "values": ["5", "6.5", "8"],
+                "state": "review",
+                "outcome": "Awaiting ratings",
+                "images": 6,
+                "rated": 0,
+                "phone": True,
+                "rate": "stage-pairs",  # the seeded sitting, so Rate opens something
+            },
+            {
+                "id": "staging-desk-test",
+                "title": "Sampler sweep from the desk",
+                "variable": "Sampler",
+                "values": ["Euler", "DPM++ 2M"],
+                "state": "complete",
+                "outcome": "Inconclusive",
+                "images": 4,
+                "rated": 4,
+                "phone": False,
+                "rate": "",
+            },
+        ],
+        "objectives": [
+            {"id": objective.key, "label": objective.label}
+            for objective in study_catalog.OBJECTIVES
+        ],
+    }
+    return Section("learning", body)
+
+
 #: PHONE-CONTROL P3: the sample pack's rows (words, negative words, LoRAs kept as authored).
 _PACK_ROWS = (
     ("misty forest path, golden light, morning haze", "blurry, low quality", 0),
@@ -407,6 +496,11 @@ def seed(client: GatewayClient) -> int:
         "engines", envelope(engines_section(), datetime.now(UTC))
     ):
         print("published the video engines")
+    # PHONE-CONTROL P6: Create > Learning tests shows once the PC has published its learning section.
+    if "catalog_sections" in features and client.send_catalog_section(
+        "learning", envelope(learning_fixture(), datetime.now(UTC))
+    ):
+        print("published the learning tests")
     # PHONE-CONTROL P3: Create lists the sample pack once the PC has published its packs and the run's settings.
     if "catalog_sections" in features:
         sent = [

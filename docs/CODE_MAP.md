@@ -113,7 +113,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
-- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
+- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
@@ -736,6 +736,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_paths.py`: Canonical paths for learning data artifacts
 - `learning_plan.py`: Learning-mode plan data structures
 - `learning_profile_sidecar.py`: Model & LoRA Profile Sidecar support for learning runs
+- `learning_rating.py`: PHONE-CONTROL P6: the RG-170 result adapter ``learning_rating``, a phone test's blind scores as Learning rati…
 - `learning_record.py`: Learning record models and persistence helpers
 - `learning_record_builder.py`: Helper for constructing LearningRecord instances from pipeline runs
 - `learning_runner.py`: Learning runner stub implementation
@@ -757,6 +758,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `ordinary_snapshot.py`: The frozen snapshot of an ordinary (single-variable) Learning experiment
 - `output_scan_models.py`: Scan record models — the canonical normalized representation of one scanned image
 - `output_scanner.py`: OutputScanner — manifest-first artifact scanner
+- `phone_experiment.py`: PHONE-CONTROL P6 (CTL-LEARN): a Learning test from the phone, through Learning's own Preview and admission
 - `preference_evidence.py`: Read-only preference summary from saved Learning ratings
 - `preview_summary.py`: Structured, read-only summary of what a frozen Preview would submit
 - `probe_verdict.py`: Operator verdicts on compatibility probes (MEC-902) and the explicit classification they may lead to

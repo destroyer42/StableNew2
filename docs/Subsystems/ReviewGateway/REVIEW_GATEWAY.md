@@ -1345,3 +1345,60 @@ asked for there waits unanswered.
 
 **Not built.** "Save as a copy" of an edited pack (Q2's later slice); recipes on the pack screen arrive with P5 through
 the form's `form.tools` slot.
+
+## 22. Learning tests from the phone (PHONE-CONTROL P6)
+
+Built and tested hermetically and in a headless phone browser (375 x 812); not deployed, not tried on a phone, nothing
+generated. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 7 and W7. The
+Learning side is `docs/Subsystems/Learning/LEARNING.md` section 3.21.
+
+**Controls** (`src/app/phone_control/learning.py`; prepare and confirm, or a `queue` step that waits for the PC):
+
+| Control | Target | Params | What the PC does |
+|---|---|---|---|
+| `learning_experiment` | `{item}` | `variable` (`cfg_scale`, `steps`, `sampler`, `scheduler`), `values` (2 to 8), `images_per_value` (1 to 4) | **Test a setting** on the picture's own recorded txt2img recipe, the same seeds for every value |
+| `learning_proposal` | `{proposal}` | none | one of `EvidenceProposalPlanner`'s current proposals for the Learning baseline's checkpoint, as the catalog's Queue Selected |
+
+Both compile through `src/learning/phone_experiment.py` with the Model Evidence catalog's own compiler
+(`compile_qualification_state`) and are admitted through Learning's admission
+(`QualificationBatchService.admit_entry` and `submit_experiment_jobs`), reached through the Learning tab's service.
+The jobs keep the phone's identities: `admit_phone_records` derives them and checks for a receipt as always, then hands
+the records to that admission (`CompiledAction.submit`) instead of calling `submit_njrs` itself. The prepare freezes
+the test once (Build Preview) and saves the frozen draft in the Experiment Library; every later prepare and the confirm
+compile that draft, so the summary and the admission agree. The same test asked for again (same picture, variable,
+values and pictures) is that draft; once queued it is `no_change`.
+
+- A number is a sweep Learning can make (from, to and step, two decimals); uneven values are `setting_invalid`, values
+  outside Learning's bounds are moved to them and said so, and they are tested lowest first. A choice must be in the
+  PC's current list (`choice_unavailable`).
+- The picture's job must be proven by History (`provenance_unverified` otherwise) and start with txt2img
+  (`recipe_not_variable`); later stages (ADetailer, upscale) are left out and the summary says so. The seed is the
+  picture's own.
+- Model policy, the baseline and the frozen seed policy are Learning's own checks: a model Learning cannot test is
+  `compile_failed`. Without the Learning tab there is nothing to offer (`control_unavailable`).
+- `receipt.result.<control>` is `{experiment}`, the Experiment Library id.
+
+**The `learning` section** (`section_body_learning`, built every two minutes, sent when it changed): `model` (the
+Learning baseline's checkpoint), `variables` with Learning's bounds or the PC's current choices (a name with a slash is
+left out), `limits`, up to 20 runnable `proposals` (`{id, title, why, variable, values, job_count, images}`), the 20 most
+recent `experiments` with their lifecycle `state`, derived `outcome`, `images`, `rated`, `phone` and `rate` (the
+sitting's task id), and Learning's `objectives`. No path and no prompt text.
+
+**Rating.** Building the section also registers, once, an RG-170 `scores` sitting (`learn-<hash>`, section 9) for each
+phone test whose jobs have all ended: its pictures shuffled, Overall 1 to 5, the value each was made with only in the
+reveal key. Its adapter is `learning_rating` (`src/learning/learning_rating.py`): each score goes through
+`LearningController.record_rating` on the saved experiment, so it is an ordinary `learning_experiment_rating` (frozen
+snapshot by hash, executed configuration, seed read-back) that the Learning tab, recommendations and LEARN-JOIN read.
+All or nothing: a changed picture is `clip_changed`, a picture already rated with another score `already_rated`; the
+same scores again write nothing. The reveal shows each value's mean. The registration file format is unchanged.
+
+**Phone** (`static/features/learn/`): Create > **Learning tests** lists the proposed tests (with their "why") and the
+recent ones (state, rated count, outcome, **Rate**), and **Test a setting on a picture** picks a recent picture. A
+rework sheet's or the prompt editor's settings also offer **Test a setting** for their picture. The picture view gains no
+row (owner rule: controls never crowd the picture), which differs from the design's item-view button. The builder (S8)
+offers Vary, From / To / Step or the names to tick, and Pictures per value, with the picture and job counts; the PC's
+summary comes before **Queue**. With the gateway out of reach the test can **Wait for the PC** (a `queue` step).
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until then the Create
+card does not show. `python -m tools.review_gateway_stage seed` publishes a sample `learning` section whose phone test
+opens the seeded sitting.
