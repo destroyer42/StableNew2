@@ -13,6 +13,7 @@ from src.ai_assist.contracts import (
     MAX_ADVICE,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
     MAX_PHRASE_VALUES,
@@ -96,6 +97,7 @@ class FramingError(ValueError):
 #: still recognised by the validator (D5), but it is never invited to.
 _SUCCESS_PAYLOAD = {
     SuggestionKind.MOTION_PHRASE: "Put the movement in phrase.",
+    SuggestionKind.MOTION_IDEAS: "Put the phrases in phrases, each a different movement.",
     SuggestionKind.PROMPT_REWRITE: (
         "Write the revised prompts in positive and negative. If NEGATIVE_PROMPT is empty, return an empty negative. "
         "Only reproduce protected tokens that occur in the authored prompts."
@@ -130,6 +132,13 @@ _INSTRUCTIONS = {
         "movement and, if it helps, the camera's. Present tense, concrete and visible, fitting the picture and the "
         "prompt. Do not describe appearance, clothing or style. One line of at most "
         f"{MAX_MOTION_PHRASE_CHARS} characters, with no square or angle brackets."
+    ),
+    SuggestionKind.MOTION_IDEAS: (
+        f"A short video will start from the attached picture. Suggest 1 to {MAX_MOTION_IDEAS} different phrases, each "
+        "describing what could move: the subject's movement and, if it helps, the camera's. Make them clearly "
+        "different from each other (for example a small gesture, a larger action, a camera move). Present tense, "
+        "concrete and visible, fitting the picture and the prompt. Do not describe appearance, clothing or style. "
+        f"Each one line of at most {MAX_MOTION_PHRASE_CHARS} characters, with no square or angle brackets."
     ),
     SuggestionKind.PROMPT_REWRITE: (
         "Rewrite the positive and negative image prompts so they read more clearly for the stated target, keeping the "
@@ -582,6 +591,14 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
     elif request.kind is SuggestionKind.MOTION_PHRASE:
         properties["phrase"] = {"type": "string", "maxLength": MAX_MOTION_PHRASE_CHARS}
         required.append("phrase")
+    elif request.kind is SuggestionKind.MOTION_IDEAS:
+        properties["phrases"] = {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": MAX_MOTION_IDEAS,
+            "items": {"type": "string", "maxLength": MAX_MOTION_PHRASE_CHARS},
+        }
+        required.append("phrases")
     elif request.kind is SuggestionKind.REWORK_ADVICE:
         # The value is text: the runtime grammar has no number or boolean type, and the PC converts it per setting.
         properties["advice"] = {

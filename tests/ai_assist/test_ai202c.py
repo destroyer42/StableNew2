@@ -101,6 +101,12 @@ MOTION = AssistRequest(
     positive_text="a barn in a field",
     image_jpeg=bytes.fromhex("ffd8") + b"test",
 )
+IDEAS = AssistRequest(
+    request_id="s10",
+    kind=SuggestionKind.MOTION_IDEAS,
+    positive_text="a barn in a field",
+    image_jpeg=bytes.fromhex("ffd8") + b"test",
+)
 ADVICE = AssistRequest(
     request_id="s9",
     kind=SuggestionKind.REWORK_ADVICE,
@@ -112,7 +118,8 @@ ADVICE = AssistRequest(
     ),
 )
 REQUESTS = {
-    r.kind: r for r in (REWRITE, TARGET, WORKFLOW, PLAN, VARIETY, PROPOSAL, PHRASE, MOTION, ADVICE)
+    r.kind: r
+    for r in (REWRITE, TARGET, WORKFLOW, PLAN, VARIETY, PROPOSAL, PHRASE, MOTION, IDEAS, ADVICE)
 }
 
 #: One document the validator accepts for each kind (``changes`` omitted: it is the only optional field).
@@ -130,6 +137,12 @@ ACCEPTED: dict[SuggestionKind, dict[str, Any]] = {
         "status": "ok",
         "kind": "motion_phrase",
         "phrase": "the camera pushes in slowly",
+    },
+    SuggestionKind.MOTION_IDEAS: {
+        "schema": SUGGESTION_SCHEMA_ID,
+        "status": "ok",
+        "kind": "motion_ideas",
+        "phrases": ["the camera pushes in slowly", "leaves drift across the field"],
     },
     SuggestionKind.PROMPT_REWRITE: {
         "schema": SUGGESTION_SCHEMA_ID,
@@ -220,6 +233,7 @@ SCHEMA_STRICTER_THAN_VALIDATOR = {
     SuggestionKind.SLOT_PROPOSAL: set(),
     SuggestionKind.PHRASE_SLOT: set(),
     SuggestionKind.MOTION_PHRASE: set(),
+    SuggestionKind.MOTION_IDEAS: set(),
     SuggestionKind.REWORK_ADVICE: set(),
 }
 

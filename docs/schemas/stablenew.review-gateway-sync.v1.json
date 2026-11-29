@@ -3348,7 +3348,8 @@
           "enum": [
             "prompt_rewrite",
             "slot_proposal",
-            "rework_advice"
+            "rework_advice",
+            "motion_ideas"
           ]
         },
         "for": {
@@ -3600,7 +3601,8 @@
           "enum": [
             "prompt_rewrite",
             "slot_proposal",
-            "rework_advice"
+            "rework_advice",
+            "motion_ideas"
           ]
         },
         "for": {
@@ -4230,6 +4232,92 @@
       "description": "Reserved for P5: nothing is accepted until that package defines it.",
       "not": {}
     },
+    "section_body_motion_prompts": {
+      "description": "MOTION-PROMPTS: motion words to pick from in the clip sheets. saved are the operator's clip recipes that hold motion words (a star saves one through recipe_save, for make_video, values {motion}); kept are the motion phrases of clips that were kept or rated 4 or 5, best first (kept: clips with it that worked, tried: clips with it that were decided or rated, rating: their mean 1-5 rating). can_save is false on a PC without the recipe store. Picking one only fills a form.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "can_save",
+        "saved",
+        "kept"
+      ],
+      "properties": {
+        "can_save": {
+          "type": "boolean"
+        },
+        "saved": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "name",
+              "id",
+              "revision"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60,
+                "pattern": "^[^/\\\\]*$"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000
+              }
+            }
+          }
+        },
+        "kept": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "kept",
+              "tried"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "kept": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "tried": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "rating": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 5
+              }
+            }
+          }
+        }
+      }
+    },
     "section_body_learning": {
       "description": "Reserved for P6: nothing is accepted until that package defines it.",
       "not": {}
@@ -4736,7 +4824,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|queue|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|queue|motion_prompts|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
