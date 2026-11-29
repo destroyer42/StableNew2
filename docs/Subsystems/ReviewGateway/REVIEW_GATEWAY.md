@@ -182,7 +182,8 @@ Rules:
     (section 10); `item_info`, the manifest's `info` (section 3.7); `rework_settings`, the receipt's `settings`,
     the summary's `changes` and `settings_resolved`, the catalog's `actions` and `info.phone_settings` (section 12);
     `control_requests`, control records and the receipt's `result` and `job_ids_truncated`; `catalog_sections`, the
-    sections route (section 13).
+    sections route (section 13);
+    `clip_refusals`, the three Continue clip `detail` codes (section 7).
 
 13. Admin requests (LAUNCH-UPDATE-2) are outbox records of kind `admin_request` with no `target`, listed in the same
     pages. The PC leaves one unanswered while its update runs (it can take an hour to drain, then the app restarts),
@@ -482,10 +483,17 @@ per feature and the size caps.
 
 - **Continue clip** (V1-6, video items only, the one action a video has): the desktop's *Continue a clip*, from the
   clip's last generated frame, with the owner's optional words (else the clip's own prompt), its own length and a new
-  seed. The PC finds the job by its recorded output path and queues one take in the clip's Storyboard, creating it when
-  needed; preparing writes and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its
-  last frame, and the summary says so. It is never left waiting for an away PC (no `queue` step). Update the gateway
-  before the phone offers it. Code: `src/app/site_phone_continue.py`.
+  seed. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
+  lookups, however old the job, no history read). A completed one must have recorded this very file or, for a copy
+  such as a curation folder, a file of the same name with identical bytes (SHA-256) that is still on disk
+  (`resolve_published_clip`). It queues one take in the clip's Storyboard, creating it when needed; preparing writes
+  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, and the
+  summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
+  says why: `clip_job_unfinished` (its job did not finish), `clip_job_unknown` (a run that is not in the job history,
+  such as an evaluation), `clip_not_generated` (no job: an input or evaluation file, or one added by hand) or
+  `provenance_unverified` (its job finished but did not record this file). A gateway without the `clip_refusals`
+  feature is sent `provenance_unverified` for the first three. It is never left waiting for an away PC (no `queue`
+  step). Update the gateway before the phone offers it. Code: `src/app/site_phone_continue.py`.
 
 `rerun_clip` (N8) stays reserved and is refused (`invalid_record`). It will call V1's shared functions.
 
@@ -544,7 +552,7 @@ relay uses, into `JobService.submit_njrs`. Fixes go through `submit_reprocess_nj
 | `invalid_record` | An action reserved for a later slice; from a PC older than slice 2, any slice-2 action (the phone then asks for a PC update). |
 | `prepare_required` | The confirm names a prepare that is unknown, from another phone, for another item or action, or older than 30 minutes. |
 | `summary_changed` | The summary changed since the phone showed it. |
-| `action_unavailable` | The action cannot be prepared. `receipt.detail` gives a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others. Slice 2 adds `choice_unavailable` (the PC no longer lists that option), `no_change` (the image already has that checkpoint or ratio), `prompt_required` (no words and no recorded prompt), `size_unsupported` (the canvas would exceed 4,096 px) and `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
+| `action_unavailable` | The action cannot be prepared. `receipt.detail` gives a closed code: `adetailer_unavailable`, `detector_unavailable`, `model_family_refused`, `provenance_unverified`, `clip_job_unfinished`, `clip_job_unknown`, `clip_not_generated` (the last three: Continue clip, section 9), `recipe_not_variable`, `source_changed`, `not_an_image`, `compile_failed` and others. Slice 2 adds `choice_unavailable` (the PC no longer lists that option), `no_change` (the image already has that checkpoint or ratio), `prompt_required` (no words and no recorded prompt), `size_unsupported` (the canvas would exceed 4,096 px) and `video_unavailable` (no approved Make Video workflow). Compiler text never crosses. |
 | `admission_refused` | The job could not be admitted (for example `app_shutting_down`). |
 
 An unexpected compiler error is answered as `compile_failed`, so it never stalls the records behind it.
@@ -916,7 +924,7 @@ browser, not on a phone. The control routes and catalog sections it reads are P0
 
 **Tab bar** (`core/nav.js`): Review, Create, Queue, Rate and More, as links, hidden on the item screen, in the viewer
 and while pairing. Review and Rate come from their features through the `nav.tabs` slot. Create and Queue say "coming
-soon"; Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
+soon" (P8 replaced Queue's, section 15); Queue also has **Waiting for the PC** (`#/requests`) for a phone that may queue. More has Settings and, for a
 phone paired for it, **Update the PC…**. The home screen is unchanged and keeps its own buttons. "Back" from a screen
 opened from a tab's screen returns to that tab.
 
@@ -926,7 +934,7 @@ screen here and then renders that screen's slot itself.
 
 **Slots** added: `nav.tabs`, `create.cards`, `queue.rows`, `more.rows`, `form.tools` (`{target, descriptors, read,
 item, action}`) and `item.result` (`{item}`, under a compare). **Topics** added: `catalog:changed` (name),
-`form:apply` (`{target, values, note}`) and `queue:changed` (declared, not yet sent).
+`form:apply` (`{target, values, note}`) and `queue:changed` (sent by the Queue tab, section 15).
 
 **Settings form** (`core/controls.js`, a control per kind in `core/fields.js`): kinds `number`, `integer`, `choice`,
 `seed`, `text` (several lines above 400 characters), `toggle` (with "As the image has it" when the PC gives no value)
@@ -943,3 +951,43 @@ settings from the `settings` section when it has them, else from the choice cata
 **Requests** (`core/outbox.js`, `core/ask.js`): an outbox entry with `control` is posted to `/api/controls` with
 `{control, target, params, idempotency_key}` and may name no item. `core/ask.js` holds what was in `features/actions/`:
 send with resend, wait for the PC's answer, and draw its summary (no job line when `queue_position` is `none`).
+
+## 15. The Queue tab and `queue_op` (PHONE-CONTROL P8)
+
+Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 5.3; owner decision Q8). Hermetic and
+headless-browser tests only; not tried on a phone.
+
+**The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
+(`closing`, `gpu`, `backend`, `update` or empty), `running` (with `stopping`, `started_at` and, for a multi-stage job,
+`stage`), the first 50 waiting jobs in claim order with `queued_total`, and the last 20 finished or failed. A job is its
+id, a label (pack and row, or kind), a detail (stages and checkpoint file name), whether the phone queued it and, while
+waiting, its priority. No path and no prompt text. It is looked at every sync cycle while a phone has asked the gateway
+for something in the last ten minutes, else once a minute, and sent when it changed. A cancelled job the runner has not
+let go of is `stopping`, as the desktop shows it.
+
+**`queue_op`** (`src/app/phone_control/queue_ops.py`; prepare and confirm only):
+
+| `op` | `target` | What the PC calls |
+|---|---|---|
+| `cancel` (running) | `{job}` | `AppController.on_cancel_current_job` (the top-bar Stop); the prepare answers `result.queue_op.ask` |
+| `cancel` (waiting) | `{job}` | `job_service_queue_batch.remove_queued_jobs`, which never touches a started job |
+| `run_next` | `{job}` | `AppController.move_queue_job_to_front`: the front of the job's own priority |
+| `retry` (failed only) | `{job}` | a Replay, admitted through `admit_phone_records` into `JobService.submit_njrs` |
+| `pause`, `resume` | `{}` | `AppController.on_pause_queue_v2`, `on_resume_queue_v2` |
+
+Controller calls run on the GUI thread; one it does not take within 8 s is withdrawn (`app_busy`). The summary's
+identity holds the state the operation depends on, so a waiting job that started before the confirm gets a new summary
+(`summary_changed`) instead of being stopped unasked. Refusals use existing codes: `choice_unavailable` (the job is not
+there), `no_change`, `operation_unsupported`, `provenance_unverified`, `app_busy`, `app_shutting_down`.
+
+**`run_next` is not a priority change.** The design says "raise to HIGH"; the queue has no operation that changes a
+queued job's priority, so this moves the job to the front of its priority, behind any higher-priority work.
+
+**The phone** (`static/features/queue/`) takes over `#/queue`, reads the section every five seconds while the tab is
+open, shows waiting jobs 20 at a time, and then renders `queue.rows` (the waiting list). Cancelling the running job, and
+any operation with a warning, shows the PC's summary first; the others confirm themselves. Buttons are off while one
+operation is being asked and while the PC is away. Queue operations are not saved in the outbox.
+
+**Rollout.** Gateway first (it carries the page and the schema), then restart the app on the PC. Until the PC is
+updated the tab says the queue has not been sent. A PC updated first has its `queue` section refused by the older
+gateway and tries again; nothing else changes.

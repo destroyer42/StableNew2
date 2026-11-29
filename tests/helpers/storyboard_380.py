@@ -140,6 +140,16 @@ class FakeRepository:
     def get_job_model(self, job_id: str) -> FakeJob | None:
         return self.jobs.get(job_id)
 
+    def job_statuses_by_id_prefix(self, prefixes: Iterable[str]) -> dict[str, str]:
+        """Jobs whose id starts with one of ``prefixes``, as ``JobRepository`` answers it."""
+
+        wanted = tuple(prefix for prefix in prefixes if prefix)
+        return {
+            job.job_id: job.status.value
+            for job in self.jobs.values()
+            if job.job_id.startswith(wanted)
+        }
+
 
 def unsmoothed_mp4(repo: FakeRepository, job_id: str) -> Path:
     return repo.files[job_id]["unsmoothed"]

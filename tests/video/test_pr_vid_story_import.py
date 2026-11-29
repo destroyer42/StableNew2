@@ -559,6 +559,15 @@ def test_known_clip_without_its_frames_is_refused_and_media_import_is_a_separate
     )
 
 
+def test_a_clip_older_than_the_newest_thousand_jobs_is_still_recognised(tmp_path):
+    repo, job_id, _frames, clip = known_clip(tmp_path)
+    other = repo.jobs[job_id]
+    for number in range(1001):  # an image batch queued after the clip
+        newer = f"newer-{number:05d}"
+        repo.jobs[newer] = type(other)(newer, other.status, {"metadata": {}}, None)
+    assert resolve_known_clip(clip, repository=repo).job_id == job_id
+
+
 def test_only_completed_job_output_paths_count(tmp_path):
     repo, job_id, _frames, clip = known_clip(tmp_path)
 

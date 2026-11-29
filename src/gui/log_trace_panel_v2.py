@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import threading
 import time
 import tkinter as tk
 from collections.abc import Callable, Iterable
@@ -466,6 +467,8 @@ class LogTracePanelV2(ttk.Frame):
 
     def schedule_refresh_soon(self, delay_ms: int = 125) -> None:
         """Coalesce bursty refresh requests into a single near-term repaint."""
+        if threading.current_thread() is not threading.main_thread():
+            return  # Tk after() is main-thread only; the periodic refresh picks the lines up
         if self._deferred_refresh_id is not None:
             return
 

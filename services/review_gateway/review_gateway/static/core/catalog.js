@@ -73,6 +73,16 @@ const OTHER_LABELS = {
   queue_op: "Queue change",
 };
 
+// What these details mean for Continue clip, which is about a video and the job that made it.
+const CLIP_DETAILS = {
+  clip_job_unfinished: "The job that made this video did not finish on the PC, so there is nothing to continue from.",
+  clip_job_unknown: "This video is from a run that is not in the PC's job history (an evaluation or test run), so it cannot be continued.",
+  clip_not_generated: "No StableNew job made this video (it is an input or evaluation file, or was added by hand), so it cannot be continued.",
+  provenance_unverified: "The PC cannot match this video to what its job saved (it may have been edited or renamed), so it cannot be continued.",
+  source_changed: "The video changed on the PC.",
+  operation_unsupported: "This video cannot be continued: it is not from a video workflow that can be, or its job's saved clip is missing on the PC.",
+};
+
 export const actionLabel = (action) => ({ ...Object.fromEntries([...ACTIONS, ...CLIP_ACTIONS]), ...OTHER_LABELS })[action];
 
 export function refusalText(answer) {
@@ -80,8 +90,10 @@ export function refusalText(answer) {
   if (answer.reason_code === "invalid_record" && SLICE_TWO.has(answer.action)) {
     return "StableNew on the PC does not offer this action yet. Update it and try again.";
   }
+  const code = answer.receipt && answer.receipt.detail;
+  if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
   const reason = REASONS[answer.reason_code] || "no reason given";
-  const detail = answer.receipt && DETAILS[answer.receipt.detail];
+  const detail = DETAILS[code];
   // A control has no image for the reason to be about: its detail says it all.
   if (answer.control && detail) return `${detail}.`;
   return detail ? `${reason}: ${detail}.` : `${reason}.`;

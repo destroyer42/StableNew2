@@ -112,11 +112,12 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT), reserved: the ``prompt_edit`` action, and settings on ``prompt_tweak`` and ``m…
-- `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE), reserved: the ``queue_op`` control
+- `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
 - `registry.py`: Which module handles each control and extended action (design 5.3)
 - `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
+- `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 
 ## src/assets/
@@ -1143,6 +1144,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `svd_sequence_admission.py`: Freeze a native-SVD sequence plan (PR-VID-SEQ-330-CORE)
 - `svd_service.py`: Native Diffusers-backed Stable Video Diffusion service
 - `svd_target.py`: Source-aware target geometry policy for the native SVD XT path
+- `two_shot_plan.py`: The pure planner for two-shot driven clips (VIDEO-UX section 7.1, VUX-9a)
 - `video_artifact_helpers.py`: Generic helpers for normalizing workflow-video output bundles
 - `video_backend_registry.py`: Register video adapters, resolve them by backend or stage, and list task-compatible backends
 - `video_backend_types.py`: Define backend-neutral video capabilities, execution requests, results, and adapter interfaces
