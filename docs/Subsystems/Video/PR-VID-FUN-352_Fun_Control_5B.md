@@ -66,6 +66,10 @@ separate `experimental` version, so the picker offers it as the newest Fun Contr
   its frames verified against the planned resized source frames. Admission and dispatch accept it only when the
   original's geometry requires exactly that resize; any other non-lossless record is refused. Until 2026-11-29 the
   exact-motion check refused this record as "not lossless", so no driver over 832 px could run.
+  **Checked on the GPU 2026-11-29 (one job, code `e6920524`):** a 768x1344 walking driver (frames 0-49) was prepared to
+  474x832 (`fun-control-canny-max-832`, `lossless: false`, frames verified), admitted and completed on Fun Control 1.1.0:
+  49 frames at 480x832, 113 s, peak 11,498 MiB VRAM, free RAM low 18.1 GiB, no error or retry. This shows the path runs;
+  the clip is not rated. Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T182646Z_g_funcontrol_wide\`.
 
 ## Verified upstream and assets
 
