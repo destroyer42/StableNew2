@@ -172,6 +172,9 @@ def test_the_engines_section_is_the_shared_make_mode_table() -> None:
     ltx = engines[LTX_ID]
     assert ltx["attest"] == {"version": LTX25_ATTESTATION_VERSION, "text": LTX25_ATTESTATION_TEXT}
     assert ltx["experimental"] and not ltx["recommended"]
+    # LTX-2.5 silent is a standard picker choice (owner, 2026-11-28); the audio arm still needs "Show experimental".
+    assert not ltx["needs_show_experimental"]
+    assert engines["ltx25_distilled_i2v_audio_v1"]["needs_show_experimental"]
     assert engines[RECOMMENDED_ID]["attest"] is None
     assert engines[RECOMMENDED_ID]["length"]["fps"] == 16
     assert engines[RECOMMENDED_ID]["length"]["presets_frames"][-1] == 121
