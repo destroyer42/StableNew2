@@ -18,6 +18,7 @@ a failed claim leaving nothing to undo.
 from __future__ import annotations
 
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -44,11 +45,19 @@ TERMINAL = {JobStatus.COMPLETED, JobStatus.FAILED}
 
 def _captured_selects(repository: JobRepository, call) -> list[str]:
     statements: list[str] = []
-    repository._connection.set_trace_callback(statements.append)  # noqa: SLF001 - observe the SQL actually run
+    original = repository._reader  # noqa: SLF001 - the list reads run on their own read-only connection
+
+    @contextmanager
+    def traced():
+        with original() as connection:
+            connection.set_trace_callback(statements.append)  # observe the SQL actually run
+            yield connection
+
+    repository._reader = traced  # type: ignore[method-assign]  # noqa: SLF001
     try:
         call()
     finally:
-        repository._connection.set_trace_callback(None)  # noqa: SLF001
+        repository._reader = original  # type: ignore[method-assign]  # noqa: SLF001
     return [sql for sql in statements if sql.lstrip().upper().startswith("SELECT")]
 
 
@@ -88,8 +97,9 @@ def test_recent_terminal_history_walks_the_created_at_index(tmp_path: Path):
 
     assert len(selects) == 1
     plan = _plan(repository, selects[0])
-    assert "idx_jobs_created_at" in plan, plan
-    assert "idx_jobs_terminal" not in plan and "idx_jobs_runnable" not in plan, plan
+    assert "SCAN jobs USING COVERING INDEX idx_jobs_created_at" in plan, plan
+    # PERF-LOCKS: the status indexes only name the excluded rows, from the index alone.
+    assert "USING INDEX idx_jobs_terminal" not in plan and "USING INDEX idx_jobs_runnable" not in plan, plan
     repository.close()
 
 

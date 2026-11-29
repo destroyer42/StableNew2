@@ -142,8 +142,8 @@ calling, not because it is slow by itself.
 4. File reads still on Tk without a stall record: the Preview's effective-settings profile lines (only while that
    section is shown), the AI Preview dialog's remote status (only while open) and the profile reads inside an operator
    action (choosing a model, saving).
-5. `HistoryProjectionRefresh` held `job_repository` for up to 12 s in `list_recent_jobs`, delaying the queue worker's
-   claim. Not a UI stall.
+5. Fixed by PERF-LOCKS: `HistoryProjectionRefresh` held `job_repository` for up to 14.7 s in `list_recent_jobs`,
+   delaying the queue worker's claim. UI reads no longer take that lock (`QUEUE_AND_RUNTIME.md` 9.4).
 
 ## Related findings, not changed
 
