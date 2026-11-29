@@ -520,6 +520,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_tab_frame_v2.py`: Prompt Tab Frame v2.6 - Main prompt editing interface with matrix integration
 - `qualification_rating_card.py`: One image's existing overall/details rating controls in guided qualification review
 - `qualification_review_window.py`: Guided Compare & Rate over verified qualification pairs and existing image ratings
+- `review_lanes_v2.py`: REVIEW-LANES on the Review tab (design 6.1, 6.2): the lane filter, the lane view, Lane ▾ and the reasons afte…
+- `review_lists_window_v2.py`: REVIEW-LANES 5.3: the "Review reasons and lanes" window (opened from Settings and from the Review tab's lane…
 - `review_set_picker.py`: A small picker for Review's Open menu (Recent job and Batch)
 - `review_tab_frame_v2.py`: Present image selection, ratings, disposition, and reprocessing actions in Review
 - `stage_cards_panel.py`: Re-export the V2 stage cards panel at the existing GUI import path
@@ -959,10 +961,12 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `improvement_evidence.py`: Verify Review comparison evidence and prepare bounded judgments for the existing feedback writer
 - `inspection.py`: Bounded inspection and explicit Smart Review imports for the guided finding workspace
 - `output_info.py`: NAME-INFO: what "More info" says about one output, for the phone and the desktop Review
+- `review_desk_lanes.py`: REVIEW-LANES on the desktop (design 6.1, 6.2): what a Review decision says about reasons and lanes, and the l…
 - `review_evidence.py`: Non-mutating, digest-bound Review evidence (PR-REVIEW-EVIDENCE-620)
 - `review_lanes.py`: REVIEW-LANES: the lane index (a projection of the review decisions), each lane's state and the ``lanes`` sect…
 - `review_lineage.py`: Read-only lookup of the jobs derived from reviewed images (PR-REVIEW-LIFECYCLE-621)
 - `review_lists.py`: REVIEW-LANES: the reason, lane, album and rating lists, and what a review decision means against them
+- `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
