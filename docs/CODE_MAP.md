@@ -871,6 +871,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_config.py`: Run configuration model with prompt source tracking
 - `run_plan.py`: Derive the ordered stage execution plan from a normalized job record
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
+- `runtime_admission.py`: Whether a WebUI-family stage may start now, and what is done first (CODE-HEALTH slice 5)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
 - `stage_artifact_writer.py`: One writer for a stage's output and its records (CODE-HEALTH slice 2)

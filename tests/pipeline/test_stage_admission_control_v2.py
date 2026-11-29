@@ -25,8 +25,8 @@ def test_runtime_admission_observes_tree_risk_and_refuses_true_duplicate(monkeyp
     manager.get_launch_profile.return_value = "standard"
     manager.owns_process = True
     monkeypatch.setattr("src.pipeline.executor.get_global_webui_process_manager", lambda: manager)
-    state = pipeline._assess_runtime_state(stage_name="txt2img", pressure_assessment={"status": "normal"})
-    assert ("duplicate_process" in pipeline._runtime_cause_codes(state)) is independent
+    state = pipeline._runtime_admission.assess_runtime_state(stage_name="txt2img", pressure_assessment={"status": "normal"})
+    assert ("duplicate_process" in pipeline._runtime_admission.runtime_cause_codes(state)) is independent
     if independent:
         assert state["status"] == "poisoned"
         with pytest.raises(PipelineStageError, match="Runtime admission refused") as excinfo:
@@ -57,10 +57,10 @@ def test_duplicate_authority_blocks_restart_even_with_other_recovery_causes(
         {"code": "connection_dead", "severity": "poisoned", "message": "dead"},
     ]}
     initial = {"status": "poisoned", "runtime_causes": [duplicate_state["runtime_causes"][-1]]}
-    monkeypatch.setattr(pipeline, "_assess_runtime_state",
+    monkeypatch.setattr(pipeline._runtime_admission, "assess_runtime_state",
                         lambda **kwargs: initial if after_reprobe else duplicate_state)
     soft_recovery = Mock(return_value=(duplicate_state, [{"step": "reprobe", "status": "poisoned"}]))
-    monkeypatch.setattr(pipeline, "_attempt_runtime_soft_recovery", soft_recovery)
+    monkeypatch.setattr(pipeline._runtime_admission, "attempt_runtime_soft_recovery", soft_recovery)
     with pytest.raises(PipelineStageError, match="Runtime admission refused"):
         pipeline._ensure_runtime_admissible(stage_name="txt2img", pressure_assessment={"status": pressure})
     assert soft_recovery.call_count == int(after_reprobe)
@@ -81,10 +81,10 @@ def test_connection_dead_admission_still_restarts_owned_manager(monkeypatch):
     monkeypatch.setattr("src.pipeline.executor.collect_process_risk_snapshot", lambda: {"status": "normal"})
     dead = {"status": "poisoned", "runtime_causes": [
         {"code": "connection_dead", "severity": "poisoned", "message": "dead"}]}
-    monkeypatch.setattr(pipeline, "_attempt_runtime_soft_recovery", lambda **kwargs: (dead, []))
-    real_assess = pipeline._assess_runtime_state
+    monkeypatch.setattr(pipeline._runtime_admission, "attempt_runtime_soft_recovery", lambda **kwargs: (dead, []))
+    real_assess = pipeline._runtime_admission.assess_runtime_state
     states = iter([dead, real_assess(stage_name="txt2img")])
-    monkeypatch.setattr(pipeline, "_assess_runtime_state", lambda **kwargs: next(states))
+    monkeypatch.setattr(pipeline._runtime_admission, "assess_runtime_state", lambda **kwargs: next(states))
     result = pipeline._ensure_runtime_admissible(stage_name="txt2img")
     assert result["status"] == "healthy"
     manager.restart_webui.assert_called_once()
@@ -108,10 +108,10 @@ def test_runtime_admission_recovers_guarded_profile_for_heavy_stage(monkeypatch)
         },
     ]
 
-    monkeypatch.setattr(pipeline, "_assess_runtime_state", lambda **kwargs: states.pop(0))
+    monkeypatch.setattr(pipeline._runtime_admission, "assess_runtime_state", lambda **kwargs: states.pop(0))
     monkeypatch.setattr(
-        pipeline,
-        "_attempt_runtime_soft_recovery",
+        pipeline._runtime_admission,
+        "attempt_runtime_soft_recovery",
         lambda **kwargs: (
             {
                 "status": "degraded",
@@ -183,10 +183,10 @@ def test_runtime_admission_recovers_unsafe_txt2img_by_switching_to_guarded_profi
         },
     ]
 
-    monkeypatch.setattr(pipeline, "_assess_runtime_state", lambda **kwargs: states.pop(0))
+    monkeypatch.setattr(pipeline._runtime_admission, "assess_runtime_state", lambda **kwargs: states.pop(0))
     monkeypatch.setattr(
-        pipeline,
-        "_attempt_runtime_soft_recovery",
+        pipeline._runtime_admission,
+        "attempt_runtime_soft_recovery",
         lambda **kwargs: (
             {
                 "status": "poisoned",
@@ -230,8 +230,8 @@ def test_runtime_admission_refuses_unsafe_upscale_when_runtime_stays_poisoned(mo
     pipeline = Pipeline(client, Mock())
 
     monkeypatch.setattr(
-        pipeline,
-        "_assess_runtime_state",
+        pipeline._runtime_admission,
+        "assess_runtime_state",
         lambda **kwargs: {
             "status": "poisoned",
             "launch_profile": "standard",
@@ -256,8 +256,8 @@ def test_runtime_admission_does_not_restart_guarded_high_pressure_runtime_when_o
     pipeline = Pipeline(client, Mock())
 
     monkeypatch.setattr(
-        pipeline,
-        "_assess_runtime_state",
+        pipeline._runtime_admission,
+        "assess_runtime_state",
         lambda **kwargs: {
             "status": "degraded",
             "launch_profile": "sdxl_guarded",
@@ -300,7 +300,7 @@ def test_assess_runtime_state_marks_unsafe_pressure_as_degraded_for_every_stage(
         lambda: {"status": "normal"},
     )
 
-    runtime_state = pipeline._assess_runtime_state(
+    runtime_state = pipeline._runtime_admission.assess_runtime_state(
         stage_name=stage_name,
         pressure_assessment={"status": "unsafe"},
     )
@@ -324,8 +324,8 @@ def test_runtime_admission_uses_soft_recovery_for_stale_progress_before_restart(
     pipeline = Pipeline(client, Mock())
 
     monkeypatch.setattr(
-        pipeline,
-        "_assess_runtime_state",
+        pipeline._runtime_admission,
+        "assess_runtime_state",
         lambda **kwargs: {
             "status": "poisoned",
             "launch_profile": "sdxl_guarded",
@@ -340,8 +340,8 @@ def test_runtime_admission_uses_soft_recovery_for_stale_progress_before_restart(
         },
     )
     monkeypatch.setattr(
-        pipeline,
-        "_attempt_runtime_soft_recovery",
+        pipeline._runtime_admission,
+        "attempt_runtime_soft_recovery",
         lambda **kwargs: (
             {
                 "status": "healthy",
