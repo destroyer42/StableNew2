@@ -1,7 +1,8 @@
 # VUX-6: driver length modes (what a short driving video does)
 
 Package VUX-6 of the VIDEO-UX redesign (`VIDEO-UX_video_workflow_redesign.md`, PR #537). CPU-side only; the GPU check in
-section 4 has **not** been run. Standard, difficult bounded cross-file change. Owner decisions it follows (2026-11-28):
+section 4 ran on 2026-11-29 (section 5: all six clips completed; not yet rated). Standard, difficult bounded
+cross-file change. Owner decisions it follows (2026-11-28):
 D4 the default stays "clip as long as the driver"; D5 prompt-only shots before or after a driven shot are VUX-9; D8 a
 short GPU check when ready.
 
@@ -55,7 +56,7 @@ short GPU check when ready.
 - **Known gap for VUX-5 / VUX-7:** the Align Motion dialog sends no mode, so re-aligning a re-run of a looped job makes
   a default-mode aligned clip.
 
-## 4. GPU check plan (D8): not run; needs a quiet GPU window and the owner's go
+## 4. GPU check plan (D8): run 2026-11-29, results in section 5
 
 The question tests cannot answer: do the loop join, the turn-around, the still start and the slowed motion look
 acceptable on Animate-2?
@@ -93,3 +94,36 @@ recorded, not stops (owner rule 2026-11-28, `docs/Subsystems/Testing/TESTING_AND
 
 **Pass and what follows.** Each clip completes and the owner rates it on the phone. A mode the owner rejects is not
 offered by VUX-7 (or is offered with the observed weakness stated). Passing does not qualify or approve the workflow.
+
+## 5. GPU spot check (2026-11-29, overnight): six clips completed, not yet rated
+
+Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
+the waiting tests, runs, and evals." Run after the live queue finished, with StableNew, Forge and the live ComfyUI
+closed, by an operator harness (not committed) that calls the tab's own path: `prepare_motion_source` with
+`driver_length_mode` (and `driver_lead_in_s`), then `submit_video_workflow_job`, JobService, the SQLite queue and
+`PipelineRunner.run_once`. Code `3efd02c5`. `wan_animate2_drive_i2v_v1` 1.3.0 (CK attention, kept warm), source
+`subject_a` 480x832, seed 1129. Drivers: SFW Pexels stock (the seated wave clip 6248328; the treadmill run 6455341 for
+the loop), window 0-2.0 s, `fps_conversion: workflow_rate`, `cover: [480, 832]`. The length is what the tab picks
+when no duration is typed (`plan_driver_clip`). Record-only rules (`docs/Subsystems/Testing/TESTING_AND_CI.md`
+section 11d). The plan's four modes, plus `hold` and a `fit_driver` baseline.
+
+| Mode | Driver | Frames (24 fps) | Prepared plan | Wall s | Peak VRAM MiB | Free RAM low GiB |
+|---|---|---:|---|---:|---:|---:|
+| `fit_driver` (baseline) | wave | 45 | as before | 192.2 (cold) | 11,341 | 25.2 |
+| `hold` | wave | 81 | last pose repeats | 314.4 | 9,987 | 23.8 |
+| `loop` | treadmill | 81 | movement 48 frames, repeated | 315.8 | 11,906 | 24.0 |
+| `ping_pong` | wave | 81 | movement 48 frames, forward then back | 318.3 | 11,841 | 23.1 |
+| `slow` | wave | 81 | speed 0.593 | 314.2 | 10,403 | 23.4 |
+| `lead_in` 1.0 s | wave | 69 | 24 still frames, then the driver | 255.9 | 10,067 | 23.7 |
+
+- 6 of 6 completed. No out-of-memory error, device loss, `nvlddmkm` event, retry or stop. Each job froze its mode in
+  the prepared record (`settings.length_mode`) and each clip has the planned length.
+- A frame strip (agent check, not a rating) shows the lead-in clip still for about one second before the wave, the
+  loop repeating the run, and the slowed wave stretched over the clip. Whether the joins and the slowed motion look
+  acceptable is the owner's call.
+- **Rating:** sitting `overnight-driver-modes` (6 items: the prepared driver beside the result, a mode-specific line,
+  same person, keep). Not blind, because each item asks about its own mode. **Not rated** when recorded.
+- The free-RAM figures are on the host's new 48 GB of RAM.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T084425Z_b_vux6_modes\` (`evidence.json`, prepared
+records, telemetry).

@@ -37,9 +37,19 @@ export function suggest({ item, action, open = false }) {
   if (open && action) ask(item, action);
 }
 
-export function actionRow(item) {
-  const offered = item.kind === "image" ? ACTIONS : item.kind === "video" ? CLIP_ACTIONS : null;
-  if (!offered || !canQueue()) return null;
+// Owner, 2026-11-29: on the review screen each action is in its workflow's sheet (the "place" the triage asks for):
+// Rework holds the fixes and prompt changes, Make clip holds Make video, and a clip's Continue holds Continue clip.
+// Without a place (a compare) the row has them all, as before.
+const PLACED = {
+  rework: ["fix_face", "fix_hands", "fix_both", "more_like_this", "another_model", "aspect_ratio", "prompt_tweak"],
+  clip: ["make_video"],
+  continue: ["continue_clip"],
+};
+
+export function actionRow(item, place) {
+  const all = item.kind === "image" ? ACTIONS : item.kind === "video" ? CLIP_ACTIONS : [];
+  const offered = place ? all.filter(([action]) => (PLACED[place] || []).includes(action)) : all;
+  if (!offered.length || !canQueue()) return null;
   return el(
     "div",
     { class: "fixes", role: "group", "aria-label": "Ask the PC" },
@@ -204,7 +214,12 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     onclick: () => {
       const settings = adjust.read();
       remember(action, settings);
-      openAction(item, action, { ...extra, ...(choices ? { choice: choices.selected } : {}), settings });
+      openAction(item, action, {
+        ...extra,
+        ...(choices ? { choice: choices.selected } : {}),
+        settings,
+        assist: adjust.assist() || undefined, // PHONE-CONTROL P7: filled from an AI suggestion (left out if not)
+      });
     },
   });
   // After a reset the fields can match what the PC would do without this summary's settings: ask again then too.

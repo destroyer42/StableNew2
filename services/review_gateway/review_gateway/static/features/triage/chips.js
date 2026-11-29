@@ -1,7 +1,9 @@
 // REVIEW-LANES 3.1 to 3.4: the chip row for the item just decided. It stays until the next decision, Undo or ×, and
-// tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-28: the picture must not get smaller or
-// crowded, so the row is one line across the full width that scrolls sideways, in the place the six tags had (design
-// section 11 allows "one line, scrolling"). Why? + and Other… change what that one line shows; they add no line.
+// tapping a chip is optional and never holds up the next swipe. Owner, 2026-11-29: "Two thin rows can be devoted to
+// the new chips", and the picture gets three quarters of the screen. The first line says which item and where it went
+// (with the workflow's ▸ once its lane is chosen, and ×); the second holds the chips and scrolls sideways. Why? + and
+// Other… change what that line shows; they add no line. Choosing Rework, Make clip or Continue opens that workflow's
+// sheet (tools.js), where the item's actions now are.
 //
 // While the decision is still held for Undo, a chip edits that record in place (the same idempotency key; nothing more
 // is sent) and the hold starts again, up to 30 s. Afterwards a chip sends a new decision for the same item, which the
@@ -12,6 +14,7 @@ import { el, toast } from "../../core/dom.js";
 import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, rescueText } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { amendHeld, decideUndoably } from "../../core/outbox.js";
+import { PLACES, hasTools, openTools } from "./tools.js";
 
 const BY = "chips"; // how this row's own decisions are told apart from the next one
 const row = el("div", { class: "chiprow", role: "region", "aria-label": "Chips for the last decision", hidden: "" });
@@ -44,25 +47,33 @@ function draw() {
   const { item, lists, media, state } = shown;
   row.className = `chiprow ${state.verdict}`;
   const title = heading();
+  const place = state.verdict === "keep" && state.lane && hasTools(item, state.lane.id) ? state.lane.id : null;
   row.replaceChildren(
-    el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
-    el("span", { class: "chiprow-title", title, text: title }),
+    el("div", { class: "chiprow-head" }, [
+      el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
+      el("span", { class: "chiprow-title", title, text: title }),
+      place ? el("button", { type: "button", class: "chiprow-open", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
+      el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
+    ]),
     el("div", { class: "chipline" }, choiceNodes(lists, media, state, { change: send, rescue })),
-    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
   );
   row.hidden = false;
 }
 
-// The record now says what the chips say: edited while held, else decided again.
-function send() {
-  const { item, lists, state, key } = shown;
+// The record now says what the chips say: edited while held, else decided again. A lane with a workflow, just chosen,
+// opens its sheet; a rescue only parks the item there (owner decision D3).
+function send(state, { parking = false } = {}) {
+  const { item, lists, key } = shown;
+  const before = shown.lane;
   const favorite = state.verdict === "keep" && shown.favorite;
   const members = membersFor(lists, state);
   if (!amendHeld(key, { verdict: state.verdict, favorite, ...members })) {
     noteLeavingAlbum(item.decision?.lane, members.lane);
     [shown.key] = decideUndoably([[item, state.verdict, favorite, [], members]], BY);
   }
+  shown.lane = state.verdict === "keep" ? state.lane?.id : undefined;
   draw();
+  if (!parking && shown.lane && shown.lane !== before) openTools(item, shown.lane);
 }
 
 // Design 3.4 and owner decision D3: the held Delete becomes a Keep in the rescue's lane with its action preselected.
@@ -70,7 +81,7 @@ function send() {
 function rescue(found) {
   Object.assign(shown.state, { verdict: "keep", lane: { id: found.lane, ...(found.action ? { action: found.action } : {}) } });
   shown.favorite = false;
-  send();
+  send(shown.state, { parking: true });
   toast(`Kept for ${rescueText(shown.lists, found)}`);
 }
 

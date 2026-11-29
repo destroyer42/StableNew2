@@ -3351,6 +3351,11 @@
             "rework_advice"
           ]
         },
+        "for": {
+          "description": "P7: the descriptor set of the form the help is for (its target, such as another_model, prompt_edit or make_video). The AI may suggest only its settings.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
         "text": {
           "type": "string",
           "maxLength": 300
@@ -3587,10 +3592,83 @@
       "properties": {}
     },
     "control_result_assist": {
-      "description": "What the PC answers for assist beside the summary and job ids. Empty until its package lands.",
+      "description": "P7: the AI's suggestions for one form, each as that form's own setting keys and values, already checked by the PC like a phone request. Nothing is queued: the phone fills the form and the owner asks for it. On a refusal (assist_unavailable) only ask, for and unavailable, the closed reason.",
       "type": "object",
       "additionalProperties": false,
-      "properties": {}
+      "properties": {
+        "ask": {
+          "enum": [
+            "prompt_rewrite",
+            "slot_proposal",
+            "rework_advice"
+          ]
+        },
+        "for": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "suggestion_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        },
+        "said": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "suggestions": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "values",
+              "label",
+              "why"
+            ],
+            "properties": {
+              "values": {
+                "$ref": "#/$defs/settings_values"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "note": {
+                "enum": [
+                  "clamped"
+                ]
+              }
+            }
+          }
+        },
+        "by": {
+          "enum": [
+            "",
+            "local",
+            "remote"
+          ]
+        },
+        "preview": {
+          "type": "boolean"
+        },
+        "unavailable": {
+          "enum": [
+            "not_set_up",
+            "cannot_load",
+            "generating",
+            "busy",
+            "timed_out",
+            "no_answer",
+            "refused",
+            "nothing_usable"
+          ]
+        }
+      }
     },
     "control_result_queue_op": {
       "description": "P8: ask is true on a prepare that the phone shows and has confirmed by hand: cancelling the running job (owner decision Q8).",
