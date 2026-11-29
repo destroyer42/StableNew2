@@ -394,7 +394,11 @@ def test_the_registry_names_a_handler_for_every_control():
     assert isinstance(registry.CONTROLS, MappingProxyType)
 
 
-@pytest.mark.parametrize("control", sorted(CONTROLS))
+#: Controls whose package has landed; each has its own tests.
+LANDED = {"queue_op"}
+
+
+@pytest.mark.parametrize("control", sorted(CONTROLS - LANDED))
 def test_every_control_is_unavailable_until_its_package_lands(control):
     handler = registry.CONTROLS[control]
 

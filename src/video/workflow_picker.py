@@ -19,8 +19,9 @@ handoff keeps it:
 
 * ``default``: always offered (every approved workflow, and the experimental engines that are the only kind
   for a task, such as the driving-clip engines);
-* ``experimental_only``: unrated speed arms, superseded alternative arms and experimental options (LTX-2.5,
-  which also needs the per-job confirmation in ``licence_attestation.py``), offered only with Show experimental;
+* ``experimental_only``: unrated speed arms, superseded alternative arms and unrated options (LTX-2.5 with
+  audio), offered only with Show experimental. LTX-2.5 silent is ``default`` since the owner's decision of
+  2026-11-28; both LTX arms need the per-job confirmation in ``licence_attestation.py``;
 * ``retired``: never offered (Wan-Animate-2 prompt mode failed every run; the owner retired HunyuanVideo 1.5 on
   2026-11-28).  It stays registered, so stored jobs replay.
 """
@@ -72,9 +73,10 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
         "Stored jobs still replay.",
     ),
     "ltx25_distilled_i2v_v1": PickerTier(
-        TIER_EXPERIMENTAL_ONLY,
-        "Experimental option (owner, 2026-11-28): LTX-2.5 distilled, silent; screened once, not qualified. "
-        "Queueing needs the licence confirmation.",
+        TIER_DEFAULT,
+        "Standard option (owner, 2026-11-28): LTX-2.5 distilled, silent; offered without Show experimental but "
+        "never recommended or preselected (its governance stays experimental). Queueing needs the licence "
+        "confirmation.",
     ),
     "ltx25_distilled_i2v_audio_v1": PickerTier(
         TIER_EXPERIMENTAL_ONLY,

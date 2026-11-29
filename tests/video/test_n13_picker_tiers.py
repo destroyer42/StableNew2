@@ -23,7 +23,6 @@ RETIRED = {PROMPT_MODE} | HUNYUAN
 ARMS = {
     "wan22_i2v_a14b_4step_ck_v1",
     "wan22_i2v_a14b_svi",
-    "ltx25_distilled_i2v_v1",
     "ltx25_distilled_i2v_audio_v1",
 }
 ALWAYS = {
@@ -35,6 +34,7 @@ ALWAYS = {
     "wan22_ti2v_5b_i2v_720p_v1",
     "wan_animate2_drive_i2v_v1",
     "wan22_fun_control_5b_canny_i2v_v1",
+    "ltx25_distilled_i2v_v1",  # a standard option by the owner's decision of 2026-11-28; never recommended
 }
 
 
@@ -80,11 +80,18 @@ def test_every_hidden_entry_says_why(records) -> None:
         tier = picker.picker_tier(by_id[workflow_id])
         why = {
             "wan22_i2v_a14b_4step_ck_v1": "superseded",
-            "ltx25_distilled_i2v_v1": "experimental option",  # owner, 2026-11-28
         }.get(workflow_id, "unrated")
         assert tier.tier == picker.TIER_EXPERIMENTAL_ONLY and why in tier.reason.lower()
     for workflow_id in ALWAYS:
         assert picker.picker_tier(by_id[workflow_id]).tier == picker.TIER_DEFAULT
+    assert "standard option" in picker.picker_tier(by_id["ltx25_distilled_i2v_v1"]).reason.lower()
+
+
+def test_ltx_is_offered_but_never_recommended(records) -> None:
+    assert picker.recommended_workflow_id(records) != "ltx25_distilled_i2v_v1"
+    assert "ltx25_distilled_i2v_v1" not in {
+        str(record["workflow_id"]) for record in picker.approved_in_preference_order(records)
+    }
 
 
 def test_an_approved_workflow_is_never_hidden_even_if_listed(records) -> None:

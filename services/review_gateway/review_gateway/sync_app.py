@@ -42,6 +42,7 @@ PAGE_LIMIT = 500
 #: summary ``changes``, the catalog's ``actions`` and ``info.phone_settings``.
 #: ``control_requests`` (PHONE-CONTROL): control records and what their answers may carry (``result``,
 #: ``job_ids_truncated``, the new detail codes). ``catalog_sections``: the sections route.
+#: ``clip_refusals`` (BUG-CONTINUE-CLIP): the ``receipt.detail`` codes saying why a video has no job.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -55,6 +56,7 @@ FEATURES = (
     "rework_settings",
     "control_requests",
     "catalog_sections",
+    "clip_refusals",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

@@ -1451,6 +1451,18 @@ class JobRepository(JobHistoryStore):
             rows = self._connection.execute("SELECT job_id FROM jobs").fetchall()
         return {str(row["job_id"]) for row in rows}
 
+    def job_statuses_by_id_prefix(self, prefixes: Sequence[str]) -> dict[str, str]:
+        """``{job id: status}`` of the jobs whose id starts with one of ``prefixes`` (primary-key ranges, so instant)."""
+
+        sql = "SELECT job_id, status FROM jobs WHERE job_id >= ? AND job_id < ?"
+        found: dict[str, str] = {}
+        with self._lock:
+            for prefix in prefixes:
+                if prefix:
+                    rows = self._connection.execute(sql, (prefix, prefix + "\x7f"))
+                    found.update((str(row[0]), str(row[1])) for row in rows)
+        return found
+
     def get_artifact_references(self, job_id: str) -> list[str]:
         with self._lock:
             row = self._connection.execute(
