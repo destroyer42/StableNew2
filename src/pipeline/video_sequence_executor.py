@@ -109,6 +109,7 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "workflow_version",
             "video_execution.workflow_id",
             "video_execution.workflow_version",
+            "video_execution.experimental_opt_in",
         }
     ),
     STAGE_SVD_NATIVE: frozenset({"inference.seed", "inference.num_frames", "output.save_frames"}),
@@ -169,6 +170,9 @@ def segment_overrides(plan: SequencePlan, segment: SegmentSpec) -> dict[str, Any
         "video_execution": {
             "workflow_id": segment.workflow_id,
             "workflow_version": segment.workflow_version,
+            # The job's one recorded opt-in, which admission checked for every segment.  The stage config is segment
+            # 0's, so an approved segment 0 would otherwise hand a later experimental segment its ``False``.
+            "experimental_opt_in": plan.experimental_opt_in,
         },
     }
 
