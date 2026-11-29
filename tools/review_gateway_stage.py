@@ -7,8 +7,8 @@
 It talks to staging only: ``--target production`` is refused, and so are staging settings that share production's
 address, certificate or secret. The fixtures are generated here (the shapes of the PHONE-CORE browser tests' seeder):
 small one-colour images in several review sections, a named batch, a rework beside its original, a desk input, a video
-placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES) and a PC status. Nothing
-comes from the PC's library.
+placeholder that does not play, a rating set, a choice catalog, the review lists (REVIEW-LANES), a PC status, and the
+sample queue, video engines and sample pack with its run settings (PHONE-CONTROL). Nothing comes from the PC's library.
 
 ``reset`` deletes nothing itself: the sync API cannot wipe a gateway. It prints one line for the Proxmox host's shell,
 which does nothing unless that container's gateway is labelled as an environment other than production.
@@ -26,20 +26,31 @@ import sys
 import zlib
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from src.app import review_gateway_protocol as protocol
 from src.app import review_gateway_settings as rework_settings
-from src.app.phone_control.plan import Section
-from src.app.phone_control.sections import envelope
+from src.app.phone_control import run_pack
+from src.app.phone_control.plan import ControlContext, Section
+from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
+from src.app.phone_control.sections_packs import (
+    Pack,
+    pack_id,
+    pack_pages,
+    packs_section,
+    page_sections,
+)
 from src.app.review_gateway_client import (
     GatewayClient,
     GatewayError,
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.pipeline.prompt_pack_parser import PackRow
 from src.review import review_lists
+from src.utils.prompt_packs import PromptPackInfo
 from tools import review_gateway_targets as targets
 
 EXIT_OK = 0
@@ -306,6 +317,59 @@ def queue_fixture(now: datetime) -> Section:
     return Section("queue", body)
 
 
+#: PHONE-CONTROL P3: the sample pack's rows (words, negative words, LoRAs kept as authored).
+_PACK_ROWS = (
+    ("misty forest path, golden light, morning haze", "blurry, low quality", 0),
+    ("old oak tree in a meadow, low sun, long shadows", "", 1),
+    ("red door in a stone wall, ivy, soft daylight", "", 0),
+    ("mountain lake at dawn, mirror reflection", "people", 0),
+    ("lighthouse on a cliff, stormy sea, dramatic sky", "", 0),
+    ("snowy village street at dusk, warm windows", "", 1),
+)
+_PACK_NAME = "Staging pack"
+#: The backend lists a real PC would read from Forge; the run's form draws its choices from them.
+_PACK_RESOURCES = {
+    "models": ["Staging model.safetensors"],
+    "samplers": ["Euler", "Euler a", "DPM++ 2M"],
+    "schedulers": ["Automatic", "Karras"],
+    "vaes": ["Staging vae.safetensors"],
+}
+
+
+def pack_fixture() -> list[Section]:
+    """PHONE-CONTROL P3: one sample pack, its rows page and the settings with the run's set, as the PC publishes them.
+
+    Staging has no PC, so a run asked for there is never answered; the screens, the job count and the waiting request
+    can be checked.
+    """
+
+    rows = tuple(
+        PackRow(
+            embeddings=(),
+            quality_line=words,
+            subject_template="",
+            lora_tags=(("staging_detail", 0.6),) * loras,
+            negative_embeddings=(),
+            negative_phrases=tuple(part.strip() for part in negative.split(",") if part.strip()),
+        )
+        for words, negative, loras in _PACK_ROWS
+    )
+    digest = hashlib.sha256(repr(_PACK_ROWS).encode("utf-8")).hexdigest()
+    pack = Pack(
+        pack_id(_PACK_NAME),
+        _PACK_NAME,
+        PromptPackInfo(_PACK_NAME, Path("staging.json")),
+        digest,
+        rows,
+    )
+    pages = pack_pages(pack)
+    sets = settings_section(
+        ControlContext(), lambda: _PACK_RESOURCES["samplers"], handlers=()
+    ).body["sets"]
+    settings = Section("settings", {"sets": [*sets, run_pack.descriptor_set(_PACK_RESOURCES)]})
+    return [settings, packs_section([(pack, len(pages))]), *page_sections(pack, pages)]
+
+
 def seed(client: GatewayClient) -> int:
     """Publish the fixtures. Running it again is harmless: purged items stay purged until a ``reset``."""
 
@@ -343,6 +407,14 @@ def seed(client: GatewayClient) -> int:
         "engines", envelope(engines_section(), datetime.now(UTC))
     ):
         print("published the video engines")
+    # PHONE-CONTROL P3: Create lists the sample pack once the PC has published its packs and the run's settings.
+    if "catalog_sections" in features:
+        sent = [
+            client.send_catalog_section(section.name, envelope(section, datetime.now(UTC)))
+            for section in pack_fixture()
+        ]
+        if all(sent):
+            print("published a sample pack and the run's settings")
     return EXIT_OK
 
 
