@@ -103,7 +103,7 @@ class OutpaintCanvas:
 def assess_pressure(width: int, height: int, steps: int | None = None) -> Pressure:
     """The executor's stage-pressure bands for a plain img2img stage, without live GPU state.
 
-    Mirrors ``Pipeline._assess_stage_pressure`` (``high_pressure`` from 7.0, ``unsafe`` from 10.0 effective load); a
+    Mirrors ``RuntimeAdmission.assess_stage_pressure`` (``high_pressure`` from 7.0, ``unsafe`` from 10.0 effective load); a
     parity test keeps them identical.
     """
 
