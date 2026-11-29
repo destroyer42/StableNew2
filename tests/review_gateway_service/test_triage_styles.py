@@ -8,17 +8,28 @@ from __future__ import annotations
 from tests.review_gateway_service.test_feature_styles import selectors, styled
 
 OWN = {"hint", "tags", "viewer", "viewer-status", "viewer-close"}
+#: Owner, 2026-11-29: an item's actions are in its workflow's sheet, opened from the band's second line (older PC) or
+#: the chip row's button.
+TOOLS = {"toolline", "tool-sheet", "tool-sheet-head"}
 #: REVIEW-LANES LANES-C: the chip row is the triage's own; the chips in it are shared (core.css).
-CHIP_ROW = {"chiprow", "chiprow-title", "chiprow-close", "chipline", "chipslot"}
+CHIP_ROW = {
+    "chiprow",
+    "chiprow-head",
+    "chiprow-title",
+    "chiprow-open",
+    "chiprow-close",
+    "chipline",
+    "chipslot",
+}
 #: Named only as the row's context: where it sits, and what it holds or gives way to.
 CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"}
 
 
 def test_the_triage_stylesheet_has_the_rules_for_what_only_the_triage_draws() -> None:
     moved = set().union(*(styled(one) for one in selectors("features/triage/triage.css")))
-    assert moved == OWN | CHIP_ROW | CONTEXT | {
+    assert moved == OWN | TOOLS | CHIP_ROW | CONTEXT | {
         "keep",
         "delete",
         "favorite",
     }  # the hint's three colours
-    assert not [one for one in selectors("core/core.css") if styled(one) & (OWN | CHIP_ROW)]
+    assert not [one for one in selectors("core/core.css") if styled(one) & (OWN | TOOLS | CHIP_ROW)]
