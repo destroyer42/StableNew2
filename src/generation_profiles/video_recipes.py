@@ -9,6 +9,14 @@ A clip recipe holds the clip settings a phone sheet sends (engine id, length in 
 prompt, seed policy, smoothing) under the target it was saved for. Built-in motion presets stay built-in; a recipe
 only names one. Nothing here queues, compiles or validates against an engine list: the phone layer checks the values
 against the clip settings when it saves and when a recipe is used.
+
+Another feature (a motion-prompt picker, say) reads and writes here through ``GenerationProfileService.video_recipes``:
+``list_latest()``, ``load(id, revision)``, ``save(name, target, values, settings_version=1, recipe_id=None,
+provenance=...)`` and ``delete(id)``. A saved motion prompt is a clip recipe for ``make_video`` (or ``rerun_clip``)
+whose ``values`` hold ``motion`` and, optionally, ``preset``; keys are the clip sheets' own (``clip_sets``) and values
+are plain scalars. ``provenance`` is the caller's own small mapping (``surface``: ``phone`` or ``desktop`` decides the
+``recipes`` section's ``source``; other keys, such as where a prompt came from, are kept as written). Such a recipe
+appears in the phone's ``recipes`` section and fills the clip sheets like any other.
 """
 
 from __future__ import annotations

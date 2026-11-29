@@ -1234,6 +1234,9 @@ size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) 
 **clip recipe** (engine, length, motion preset, motion words, prompt, seed, smoothing) is a record beside them in the
 same store and layout, `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`), immutable per
 revision. Saving from the phone never changes what the desktop has selected. Clip recipes have no desktop picker yet.
+Another feature uses the same shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`, `save`,
+`delete`); a saved motion prompt is a clip recipe for `make_video` (or `rerun_clip`) whose values are `motion` and,
+optionally, `preset`, with its origin in its own `provenance` keys (`surface` sets the section's `source`).
 
 **`recipes` section** (`src/app/phone_control/sections_recipes.py`, `$defs/section_body_recipes`): up to 200,
 newest first, each `{id, revision, name, kind: image|clip, target, applies, values, settings_version, updated_at,
