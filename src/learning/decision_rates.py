@@ -15,6 +15,12 @@ Nothing here writes anything, and nothing here feeds ``RecommendationEngine``, p
 setting (Learning invariant 5: observational evidence is manual-only). The data is not controlled: packs, models and
 days are mixed, so a difference describes what was kept, not why.
 
+REVIEW-LANES (LANES-F) adds, from the same rows: the share of deletes that named each reason, the share of keeps that
+named each positive, and the share of keeps that went to the Rework lane ("needed fixing"; a Keep into Rework still
+counts as a keep). Each is compared with the rest of its group by the same rule as the keep rate. Reasons are read from
+``review_reasons``, else from an older phone's ``review_tags``. Clips get a count table of reasons by engine and
+workflow, with no significance rule.
+
 This module is Tk-free and does no I/O of its own beyond :func:`read_current_decisions`.
 """
 
@@ -32,6 +38,7 @@ from statistics import NormalDist
 from typing import Any
 
 from src.learning.learning_record import REVIEW_PAIR_KEY, is_set_aside
+from src.review.review_lists import NEEDS_FIX_TAG, REWORK_LANE, TAG_REASONS
 from src.utils.checkpoint_identity import checkpoint_key, checkpoint_stem
 
 DISPOSITION_RECORD_KIND = "review_disposition"
@@ -42,8 +49,11 @@ MIN_IMAGES_PER_SIDE = 30
 CONFIDENCE = 0.95
 NOT_ENOUGH = "not enough yet"
 UNKNOWN_MODEL = "(unknown model)"
+UNKNOWN_ENGINE = "(job not found)"
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".mov", ".gif")
 _GENERATION_STAGES = ("txt2img", "img2img")
+_VIDEO_STAGES = ("video_workflow", "svd_native", "animatediff")
+_REASON_ID = re.compile(r"[a-z][a-z0-9_]{1,31}")
 
 FACTOR_MODEL = "Model"
 FACTOR_BATCH = "Batch"
@@ -68,6 +78,9 @@ class Decision:
     model: str = ""
     video: bool = False
     batch: Mapping[str, Any] | None = None
+    #: REVIEW-LANES: the reason ids (a delete's reasons or a keep's positives) and a keep's lane.
+    reasons: tuple[str, ...] = ()
+    lane: str = ""
     #: REVIEW-LANES: the other images this unit covers (a stage pair's members, decided together).
     members: tuple[str, ...] = ()
 
@@ -82,6 +95,9 @@ class JobFacts:
     factors: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     batch_id: str = ""
     batch_name: str = ""
+    #: A clip's video engine and workflow (empty for a picture).
+    engine: str = ""
+    workflow: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,6 +106,14 @@ class Counts:
     deleted: int = 0
     favorites: int = 0
     tags: tuple[tuple[str, int], ...] = ()
+    #: Deletes that named at least one reason, and how often each reason was named.
+    reasoned_deletes: int = 0
+    delete_reasons: tuple[tuple[str, int], ...] = ()
+    #: Keeps that named at least one positive, and how often each was named.
+    reasoned_keeps: int = 0
+    keep_reasons: tuple[tuple[str, int], ...] = ()
+    #: Keeps that went to the Rework lane.
+    needed_fixing: int = 0
 
     @property
     def decided(self) -> int:
@@ -102,6 +126,17 @@ class OptionRow:
     counts: Counts
     #: What the comparison with the rest of the group shows, or ``NOT_ENOUGH``.
     difference: str = NOT_ENOUGH
+    #: REVIEW-LANES: the reason, positive and needed-fixing shares that differ from the rest, or ``NOT_ENOUGH``.
+    reasons: str = NOT_ENOUGH
+
+
+@dataclass(frozen=True)
+class ClipRow:
+    """One engine and workflow of the clip count table (no significance rule: clips are few)."""
+
+    engine: str
+    workflow: str
+    counts: Counts
 
 
 @dataclass(frozen=True)
@@ -117,6 +152,10 @@ class Report:
     #: model name -> factor -> rows.
     by_model: Mapping[str, Mapping[str, tuple[OptionRow, ...]]]
     batches: tuple[OptionRow, ...]
+    #: Current clip decisions by engine and workflow, most decided first.
+    clips: tuple[ClipRow, ...] = ()
+    #: Reason id -> label, for showing (``reason_labels``); an id without one is shown as it is.
+    labels: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def joined(self) -> int:
@@ -178,6 +217,8 @@ def current_decisions(rows: Iterable[Mapping[str, Any]]) -> list[Decision]:
             model=models.get(digest, ""),
             video=image_path.endswith(_VIDEO_SUFFIXES),
             batch=batches.get(digest),
+            reasons=decision_reasons(metadata),
+            lane=decision_lane(metadata) if disposition == "retain" else "",
         )
         if group:
             order = pair.get("order")
@@ -197,6 +238,7 @@ def _stage_unit(members: list[tuple[int, Decision]], set_aside: list[str]) -> De
     kept = [decision for decision in ordered if decision.disposition == "retain"]
     chosen = (kept or ordered)[-1]
     tags = tuple(dict.fromkeys(tag for decision in ordered for tag in decision.tags))
+    reasons = tuple(dict.fromkeys(reason for decision in ordered for reason in decision.reasons))
     covered = tuple(decision.digest for decision in ordered if decision is not chosen)
     return Decision(
         digest=chosen.digest,
@@ -207,8 +249,30 @@ def _stage_unit(members: list[tuple[int, Decision]], set_aside: list[str]) -> De
         model=chosen.model,
         video=chosen.video,
         batch=chosen.batch,
+        reasons=reasons,
+        lane=chosen.lane if kept else "",
         members=(*covered, *set_aside),
     )
+
+
+def decision_reasons(metadata: Mapping[str, Any]) -> tuple[str, ...]:
+    """The row's reason ids; an older phone's row has only its tags (REVIEW-LANES 4.2 mapping)."""
+
+    found = metadata.get("review_reasons")
+    if not isinstance(found, list):
+        tags = metadata.get("review_tags")
+        found = [TAG_REASONS.get(str(tag), "") for tag in tags] if isinstance(tags, list) else []
+    return tuple(dict.fromkeys(str(entry) for entry in found if _REASON_ID.fullmatch(str(entry))))
+
+
+def decision_lane(metadata: Mapping[str, Any]) -> str:
+    """A keep's lane id; an older phone's ``needs_fix`` tag meant Rework."""
+
+    lane = metadata.get("review_lane")
+    if isinstance(lane, Mapping) and _REASON_ID.fullmatch(str(lane.get("id") or "")):
+        return str(lane["id"])
+    tags = metadata.get("review_tags")
+    return REWORK_LANE if isinstance(tags, list) and NEEDS_FIX_TAG in tags else ""
 
 
 def read_current_decisions(records_path: str | os.PathLike[str]) -> list[Decision]:
@@ -318,13 +382,38 @@ def job_facts(snapshot: Mapping[str, Any]) -> JobFacts:
         add(FACTOR_PACK, str(source.get("display_name") or source.get("id") or ""))
 
     batch = _mapping(_mapping(provenance.get("metadata")).get("batch"))
+    engine, workflow = _video_engine(job)
     return JobFacts(
         model=checkpoint_key(model_name),
         model_name=model_name,
         factors=factors,
         batch_id=str(batch.get("batch_id") or "") if batch.get("name") else "",
         batch_name=str(batch.get("name") or ""),
+        engine=engine,
+        workflow=workflow,
     )
+
+
+def _video_engine(job: Mapping[str, Any]) -> tuple[str, str]:
+    """``(engine, workflow)`` of a clip's job: the video stage and its backend, and the workflow id."""
+
+    stages = job.get("stages")
+    listed = [_mapping(stage) for stage in stages] if isinstance(stages, list) else []
+    stage_type = next(
+        (str(stage["stage_type"]) for stage in listed if stage.get("stage_type") in _VIDEO_STAGES),
+        "",
+    )
+    config = _mapping(job.get("config")) or _mapping(_mapping(job.get("workload")).get("config"))
+    video = _mapping(config.get("video_workflow"))
+    if not stage_type and video:
+        stage_type = "video_workflow"
+    if not stage_type:
+        return "", ""
+    execution = _mapping(video.get("video_execution"))
+    backend = str(video.get("backend_id") or execution.get("backend_id") or "")
+    engine = f"{stage_type} / {backend}" if backend else stage_type
+    workflow = str(video.get("workflow_id") or "") if stage_type == "video_workflow" else stage_type
+    return engine, workflow
 
 
 # -- intervals ----------------------------------------------------------------------------------------------------
@@ -372,6 +461,70 @@ def _describe(option: Counts, rest: Counts, z: float) -> str:
     return "; ".join(parts) or NOT_ENOUGH
 
 
+#: The needed-fixing share's label, and the prefix that marks a keep positive's share.
+NEEDED_FIXING = "needed fixing"
+_KEEP_PREFIX = "+"
+_Share = tuple[str, tuple[int, int], tuple[int, int]]
+
+
+def _share_tests(option: Counts, rest: Counts) -> list[_Share]:
+    """``(name, option (named, of), rest (named, of))`` for every share both sides have enough images for.
+
+    A reason's share is of the deletes (or keeps) that named any reason, so an image without one changes nothing; the
+    needed-fixing share is of all keeps.
+    """
+
+    tests: list[_Share] = []
+    for prefix, mine, theirs, of_mine, of_theirs in (
+        (
+            "",
+            option.delete_reasons,
+            rest.delete_reasons,
+            option.reasoned_deletes,
+            rest.reasoned_deletes,
+        ),
+        (
+            _KEEP_PREFIX,
+            option.keep_reasons,
+            rest.keep_reasons,
+            option.reasoned_keeps,
+            rest.reasoned_keeps,
+        ),
+    ):
+        if of_mine < MIN_IMAGES_PER_SIDE or of_theirs < MIN_IMAGES_PER_SIDE:
+            continue
+        named, named_rest = dict(mine), dict(theirs)
+        for reason in sorted(set(named) | set(named_rest)):
+            tests.append(
+                (
+                    f"{prefix}{reason}",
+                    (named.get(reason, 0), of_mine),
+                    (named_rest.get(reason, 0), of_theirs),
+                )
+            )
+    if option.kept >= MIN_IMAGES_PER_SIDE and rest.kept >= MIN_IMAGES_PER_SIDE:
+        tests.append(
+            (NEEDED_FIXING, (option.needed_fixing, option.kept), (rest.needed_fixing, rest.kept))
+        )
+    return tests
+
+
+def _describe_shares(tests: Sequence[_Share], z: float, label: Callable[[str], str]) -> str:
+    parts = []
+    for name, mine, theirs in tests:
+        low, high = difference_interval(mine, theirs, z=z)
+        if low > 0 or high < 0:
+            delta = 100 * (mine[0] / mine[1] - theirs[0] / theirs[1])
+            if name == NEEDED_FIXING:
+                shown = name
+            elif name.startswith(_KEEP_PREFIX):
+                shown = f"{label(name.removeprefix(_KEEP_PREFIX))} (keep)"
+            else:
+                shown = label(name)
+            parts.append(f"{shown} {delta:+.0f} pts ({100 * low:+.0f} to {100 * high:+.0f})")
+    return "; ".join(parts) or NOT_ENOUGH
+
+
 # -- aggregation --------------------------------------------------------------------------------------------------
 
 
@@ -379,17 +532,48 @@ class _Tally:
     def __init__(self) -> None:
         self.kept = self.deleted = self.favorites = 0
         self.tags: Counter[str] = Counter()
+        self.reasoned_deletes = self.reasoned_keeps = self.needed_fixing = 0
+        self.delete_reasons: Counter[str] = Counter()
+        self.keep_reasons: Counter[str] = Counter()
 
     def add(self, decision: Decision) -> None:
+        reasons = set(decision.reasons)
         if decision.disposition == "retain":
             self.kept += 1
             self.favorites += int(decision.favorite)
+            self.needed_fixing += int(decision.lane == REWORK_LANE)
+            self.reasoned_keeps += int(bool(reasons))
+            self.keep_reasons.update(reasons)
         else:
             self.deleted += 1
+            self.reasoned_deletes += int(bool(reasons))
+            self.delete_reasons.update(reasons)
         self.tags.update(set(decision.tags))
 
     def counts(self) -> Counts:
-        return Counts(self.kept, self.deleted, self.favorites, tuple(self.tags.most_common()))
+        return Counts(
+            self.kept,
+            self.deleted,
+            self.favorites,
+            tuple(self.tags.most_common()),
+            self.reasoned_deletes,
+            _ordered(self.delete_reasons),
+            self.reasoned_keeps,
+            _ordered(self.keep_reasons),
+            self.needed_fixing,
+        )
+
+
+def _ordered(counter: Counter[str]) -> tuple[tuple[str, int], ...]:
+    return tuple(sorted(counter.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _minus(
+    whole: tuple[tuple[str, int], ...], part: tuple[tuple[str, int], ...]
+) -> tuple[tuple[str, int], ...]:
+    left = Counter(dict(whole))
+    left.subtract(dict(part))
+    return _ordered(+left)
 
 
 def _rest(population: Counts, option: Counts) -> Counts:
@@ -397,11 +581,23 @@ def _rest(population: Counts, option: Counts) -> Counts:
         population.kept - option.kept,
         population.deleted - option.deleted,
         population.favorites - option.favorites,
+        (),
+        population.reasoned_deletes - option.reasoned_deletes,
+        _minus(population.delete_reasons, option.delete_reasons),
+        population.reasoned_keeps - option.reasoned_keeps,
+        _minus(population.keep_reasons, option.keep_reasons),
+        population.needed_fixing - option.needed_fixing,
     )
 
 
-def _rows(population: _Tally, options: Mapping[str, _Tally]) -> tuple[OptionRow, ...]:
-    """Each option compared with the rest of its group, corrected for the number of comparisons made."""
+def _rows(
+    population: _Tally, options: Mapping[str, _Tally], label: Callable[[str], str] = str
+) -> tuple[OptionRow, ...]:
+    """Each option compared with the rest of its group, corrected for the number of comparisons made.
+
+    The keep and favourite rates are one family of tests and the reason shares another (REVIEW-LANES); each is
+    corrected for its own number of comparisons.
+    """
 
     total = population.counts()
     counted = {name: tally.counts() for name, tally in options.items()}
@@ -412,8 +608,15 @@ def _rows(population: _Tally, options: Mapping[str, _Tally]) -> tuple[OptionRow,
         and total.decided - counts.decided >= MIN_IMAGES_PER_SIDE
     )
     z = _z_for(2 * comparable)  # keep and favourite rate are both tested
+    shares = {name: _share_tests(counts, _rest(total, counts)) for name, counts in counted.items()}
+    z_shares = _z_for(sum(len(tests) for tests in shares.values()))
     return tuple(
-        OptionRow(name, counts, _describe(counts, _rest(total, counts), z))
+        OptionRow(
+            name,
+            counts,
+            _describe(counts, _rest(total, counts), z),
+            _describe_shares(shares[name], z_shares, label),
+        )
         for name, counts in sorted(
             counted.items(), key=lambda item: (-item[1].decided, item[0].lower())
         )
@@ -425,9 +628,14 @@ def build_report(
     facts: Mapping[str, JobFacts],
     *,
     published: Collection[str] | None = None,
+    labels: Mapping[str, str] | None = None,
 ) -> Report:
-    """Aggregate current decisions. ``facts`` is keyed by job id; ``published`` holds published image digests."""
+    """Aggregate current decisions. ``facts`` is keyed by job id; ``published`` holds published image digests.
 
+    ``labels`` names reason ids in the share descriptions (``reason_labels``); an id it lacks is shown as it is.
+    """
+
+    label = _labeller(labels)
     images = [decision for decision in decisions if not decision.video]
     overall = _Tally()
     unjoined = 0
@@ -476,13 +684,13 @@ def build_report(
             if factor in (FACTOR_LORA, FACTOR_EMBEDDING)
             else factor_population[(key, factor)]
         )
-        by_model.setdefault(names[key], {})[factor] = _rows(population, tallies)
+        by_model.setdefault(names[key], {})[factor] = _rows(population, tallies, label)
 
     batch_labels: dict[str, str] = {}
     for batch_id in batches:
         name = batch_names.get(batch_id) or batch_id
-        label = name if name not in batch_labels else f"{name} ({batch_id[:8]})"
-        batch_labels[label] = batch_id
+        shown = name if name not in batch_labels else f"{name} ({batch_id[:8]})"
+        batch_labels[shown] = batch_id
 
     undecided = None
     if published is not None:
@@ -495,12 +703,36 @@ def build_report(
         unjoined=unjoined,
         videos=len(decisions) - len(images),
         undecided=undecided,
-        models=_rows(model_population, {names[key]: tally for key, tally in models.items()}),
+        models=_rows(model_population, {names[key]: tally for key, tally in models.items()}, label),
         by_model=by_model,
         batches=_rows(
-            batch_population, {label: batches[bid] for label, bid in batch_labels.items()}
+            batch_population, {name: batches[bid] for name, bid in batch_labels.items()}, label
         ),
+        clips=_clip_rows(decisions, facts),
+        labels=dict(labels or {}),
     )
+
+
+def _clip_rows(decisions: Sequence[Decision], facts: Mapping[str, JobFacts]) -> tuple[ClipRow, ...]:
+    """Clip decisions counted by the engine and workflow of their job (``unknown`` when it is not found)."""
+
+    tallies: dict[tuple[str, str], _Tally] = {}
+    for decision in decisions:
+        if not decision.video:
+            continue
+        found = facts.get(decision.job_id)
+        engine = (found.engine if found else "") or UNKNOWN_ENGINE
+        workflow = (found.workflow if found else "") or "-"
+        tallies.setdefault((engine, workflow), _Tally()).add(decision)
+    rows = [
+        ClipRow(engine, workflow, tally.counts()) for (engine, workflow), tally in tallies.items()
+    ]
+    return tuple(sorted(rows, key=lambda row: (-row.counts.decided, row.engine, row.workflow)))
+
+
+def _labeller(labels: Mapping[str, str] | None) -> Callable[[str], str]:
+    known = dict(labels or {})
+    return lambda entry: known.get(entry) or entry
 
 
 def load_report(
@@ -508,13 +740,14 @@ def load_report(
     read_snapshots: Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]],
     *,
     published: Collection[str] | None = None,
+    labels: Mapping[str, str] | None = None,
 ) -> Report:
     """Decisions, joined by job id through ``read_snapshots``, aggregated. Blocking; call from a worker."""
 
     decisions = read_current_decisions(records_path)
-    job_ids = sorted({d.job_id for d in decisions if d.job_id and not d.video})
+    job_ids = sorted({d.job_id for d in decisions if d.job_id})
     facts = {job_id: job_facts(snapshot) for job_id, snapshot in read_snapshots(job_ids).items()}
-    return build_report(decisions, facts, published=published)
+    return build_report(decisions, facts, published=published, labels=labels)
 
 
 # -- text ---------------------------------------------------------------------------------------------------------
@@ -526,6 +759,19 @@ def percent(part: int, whole: int) -> str:
 
 def tag_text(counts: Counts) -> str:
     return ", ".join(f"{tag} {count}" for tag, count in counts.tags)
+
+
+def reason_text(
+    named: Sequence[tuple[str, int]], of: int, labels: Mapping[str, str] | None = None
+) -> str:
+    """``Hands 12 (40%), Face 5 (17%)``: each reason's count and share of the decisions that named one."""
+
+    label = _labeller(labels)
+    return ", ".join(f"{label(entry)} {count} ({percent(count, of)})" for entry, count in named)
+
+
+def fixing_text(counts: Counts) -> str:
+    return percent(counts.needed_fixing, counts.kept) if counts.kept else "-"
 
 
 def summary_lines(report: Report) -> list[str]:
@@ -542,4 +788,25 @@ def summary_lines(report: Report) -> list[str]:
         lines[-1] += f" Video decisions (not included): {report.videos}."
     if overall.tags:
         lines.append(f"Reason tags: {tag_text(overall)}.")
+    if overall.reasoned_deletes:
+        lines.append(
+            f"Delete reasons ({overall.reasoned_deletes} deletes named one): "
+            f"{reason_text(overall.delete_reasons, overall.reasoned_deletes, report.labels)}."
+        )
+    if overall.reasoned_keeps:
+        lines.append(
+            f"Keep reasons ({overall.reasoned_keeps} keeps named one): "
+            f"{reason_text(overall.keep_reasons, overall.reasoned_keeps, report.labels)}."
+        )
+    if overall.kept:
+        lines.append(
+            f"Kept into Rework (needed fixing): {overall.needed_fixing} of {overall.kept} keeps "
+            f"({fixing_text(overall)}). They count as keeps."
+        )
     return lines
+
+
+def reason_labels(lists: Any) -> dict[str, str]:
+    """``id -> label`` of every reason a ``ReviewLists`` has, hidden and retired ones included."""
+
+    return {str(entry.id): str(entry.label) for entry in getattr(lists, "reasons", ())}

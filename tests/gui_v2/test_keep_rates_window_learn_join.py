@@ -47,3 +47,30 @@ def test_window_says_when_the_report_cannot_be_read(tk_root) -> None:
     window = KeepRatesWindow(tk_root, fail)
     _wait(window, lambda: "could not be read" in window.summary_var.get())
     window.destroy()
+
+
+def test_window_shows_reason_columns_and_the_clip_count_table(tk_root) -> None:
+    from src.gui.views.keep_rates_window import CLIPS_NO_COMPARISON, FACTOR_CLIPS
+
+    facts = {
+        "j": JobFacts(model="alpha", model_name="Alpha"),
+        "c": JobFacts(engine="video_workflow / comfy", workflow="wan"),
+    }
+    decisions = [
+        Decision("a", "discard", job_id="j", reasons=("hands",)),
+        Decision("b", "retain", job_id="j", lane="rework"),
+        Decision("v", "discard", job_id="c", video=True, reasons=("jitter",)),
+    ]
+    report = build_report(decisions, facts, labels={"hands": "Hands", "jitter": "Jitter"})
+    window = KeepRatesWindow(tk_root, lambda: report)
+    _wait(window, lambda: "images decided" in window.summary_var.get())
+
+    values = window.tree.item(window.tree.get_children()[0])["values"]
+    assert values[3] == "100%" and values[4] == "Hands 1 (100%)"
+
+    window.factor_var.set(FACTOR_CLIPS)
+    window._factor_chosen()
+    row = window.tree.item(window.tree.get_children()[0])
+    assert row["text"] == "video_workflow / comfy · wan"
+    assert row["values"][4] == "Jitter 1 (100%)" and row["values"][-1] == CLIPS_NO_COMPARISON
+    window.destroy()

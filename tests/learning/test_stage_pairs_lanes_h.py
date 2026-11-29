@@ -203,3 +203,17 @@ def test_the_adetailer_profile_comes_from_the_snapshot():
         }
     }
     assert adetailer_profile(snapshot) == "face_yolov8n.pt"
+
+
+def test_a_stage_unit_keeps_its_members_reasons_and_the_kept_members_lane():
+    final, earlier = keep_final("p")
+    final["metadata"]["review_reasons"] = ["great_face"]
+    final["metadata"]["review_lane"] = {"id": "gallery", "album": None}
+    both = keep_both("q")
+    both[0]["metadata"]["review_reasons"] = ["great_light"]
+    both[1]["metadata"]["review_reasons"] = ["great_face"]
+
+    units = {d.digest: d for d in current_decisions([final, earlier, *both])}
+
+    assert units["p-final"].reasons == ("great_face",) and units["p-final"].lane == "gallery"
+    assert units["q-final"].reasons == ("great_light", "great_face")

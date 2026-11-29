@@ -1,6 +1,8 @@
 """LEARN-JOIN: one read-only window showing keep and favourite rates by recipe.
 
-It reads on a worker and shows; it changes no setting, record or job and offers no action that would.
+It reads on a worker and shows; it changes no setting, record or job and offers no action that would. REVIEW-LANES
+(LANES-F) adds the delete and keep reason shares, the share of keeps that needed fixing (went to Rework), and a Clips
+view counting clip decisions by engine and workflow.
 """
 
 from __future__ import annotations
@@ -17,11 +19,14 @@ from src.learning.decision_rates import (
     FACTOR_BATCH,
     FACTOR_MODEL,
     MIN_IMAGES_PER_SIDE,
+    ClipRow,
+    Counts,
     OptionRow,
     Report,
+    fixing_text,
     percent,
+    reason_text,
     summary_lines,
-    tag_text,
 )
 from src.utils.thread_registry import get_thread_registry
 
@@ -31,13 +36,21 @@ _COLUMNS = (
     ("decided", "Decided", 70),
     ("kept", "Kept", 60),
     ("favorites", "Favourite", 75),
-    ("tags", "Reason tags", 190),
-    ("difference", "Compared with the rest", 330),
+    ("fixing", "Needed fixing", 90),
+    ("delete_reasons", "Delete reasons", 190),
+    ("keep_reasons", "Keep reasons", 160),
+    ("difference", "Compared with the rest", 260),
+    ("reasons", "Reasons compared with the rest", 260),
 )
+#: The clip count table (REVIEW-LANES 7): counts only, with no comparison.
+FACTOR_CLIPS = "Clips"
+CLIPS_NO_COMPARISON = "counts only (clips are few)"
 _NOTE = (
     "Observed, not controlled: packs, models and days are mixed, so a difference shows what you kept, not why. "
     f"A difference appears only with at least {MIN_IMAGES_PER_SIDE} images on each side and a 95% interval "
     "(corrected for the number of options) that excludes zero; telling 85% from 80% takes about 900 each. "
+    "A reason's share is of the decisions that named any reason. A keep into Rework counts as a keep; "
+    "Needed fixing is the share of keeps that went there. "
     "Nothing here changes a setting or a recommendation."
 )
 
@@ -150,8 +163,8 @@ class KeepRatesWindow(tk.Toplevel):
         self._report = report
         self.summary_var.set("\n".join(summary_lines(report)))
         factors = sorted({factor for groups in report.by_model.values() for factor in groups})
-        self.factor_box.configure(values=[FACTOR_MODEL, *factors, FACTOR_BATCH])
-        if self.factor_var.get() not in (FACTOR_MODEL, FACTOR_BATCH, *factors):
+        self.factor_box.configure(values=[FACTOR_MODEL, *factors, FACTOR_BATCH, FACTOR_CLIPS])
+        if self.factor_var.get() not in (FACTOR_MODEL, FACTOR_BATCH, FACTOR_CLIPS, *factors):
             self.factor_var.set(FACTOR_MODEL)
         self._factor_chosen()
 
@@ -160,7 +173,7 @@ class KeepRatesWindow(tk.Toplevel):
         if report is None:
             return
         factor = self.factor_var.get()
-        if factor in (FACTOR_MODEL, FACTOR_BATCH):
+        if factor in (FACTOR_MODEL, FACTOR_BATCH, FACTOR_CLIPS):
             self.model_box.configure(state="disabled", values=[])
             self.model_var.set("")
         else:
@@ -184,22 +197,43 @@ class KeepRatesWindow(tk.Toplevel):
             return report.batches
         return report.by_model.get(self.model_var.get(), {}).get(factor, ())
 
+    def _values(self, counts: Counts, difference: str, reasons: str) -> tuple[Any, ...]:
+        labels = self._report.labels if self._report is not None else {}
+        return (
+            counts.decided,
+            percent(counts.kept, counts.decided),
+            percent(counts.favorites, counts.decided),
+            fixing_text(counts),
+            reason_text(counts.delete_reasons, counts.reasoned_deletes, labels),
+            reason_text(counts.keep_reasons, counts.reasoned_keeps, labels),
+            difference,
+            reasons,
+        )
+
+    def _clip_rows(self) -> tuple[ClipRow, ...]:
+        return self._report.clips if self._report is not None else ()
+
     def _model_chosen(self) -> None:
         self.tree.delete(*self.tree.get_children())
+        if self.factor_var.get() == FACTOR_CLIPS:
+            clips = self._clip_rows()
+            for clip in clips:
+                self.tree.insert(
+                    "",
+                    "end",
+                    text=f"{clip.engine} · {clip.workflow}",
+                    values=self._values(clip.counts, CLIPS_NO_COMPARISON, CLIPS_NO_COMPARISON),
+                )
+            if not clips and self._report is not None:
+                self.tree.insert("", "end", text="No decided clips yet.")
+            return
         rows = self._rows()
         for row in rows:
-            counts = row.counts
             self.tree.insert(
                 "",
                 "end",
                 text=row.option,
-                values=(
-                    counts.decided,
-                    percent(counts.kept, counts.decided),
-                    percent(counts.favorites, counts.decided),
-                    tag_text(counts),
-                    row.difference,
-                ),
+                values=self._values(row.counts, row.difference, row.reasons),
             )
         if not rows and self._report is not None:
             empty = (

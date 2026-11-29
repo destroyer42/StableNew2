@@ -755,6 +755,17 @@ options compared, excludes zero with at least 30 images on each side; otherwise 
 observational (invariant 5): it feeds no recommendation, proposal, publication, Apply or setting, writes nothing and is
 not stored. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`).
 
+**Reasons and lanes (REVIEW-LANES F).** The same rows also give, per option: the share of deletes with a reason that
+named each reason, the share of keeps with a positive that named each positive, and **Needed fixing**, the share of keeps
+that went to the Rework lane (a Keep into Rework still counts as a keep). Each share is compared with the rest of the
+group by the same Newcombe rule and 30-image floor, Bonferroni-corrected over every share tested in the group; otherwise
+the column reads "not enough yet". Reasons come from `review_reasons`, else from an older phone's `review_tags` (the
+REVIEW-LANES 4.2 mapping; `needs_fix` means Rework). Ids are shown under their label in the review lists, a retired one
+included; an id the lists no longer have is shown as it is. A **Clips** view counts clip decisions and their reasons by
+the engine and workflow of the clip's NJR, with no significance rule. Phone scores from a Rate-lane sitting are ordinary
+review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
+window.
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |
