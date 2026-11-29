@@ -986,6 +986,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
+- `rework_results.py`: DATA-HOLES: what a re-work gave, recorded against the decision on the picture it was made from
 - `stage_groups.py`: REVIEW-LANES stage groups: one job's stage versions of one picture, reviewed together (design section 4.7)
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)

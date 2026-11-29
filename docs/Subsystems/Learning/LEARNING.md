@@ -777,6 +777,14 @@ checkout: it appends one `review_job_link` row per provable clip, rewrites nothi
 changed, and a later run adds nothing. The keep-rates join uses a link only when no decision row names a job;
 no other Learning reader counts it.
 
+**Re-work results (DATA-HOLES).** A re-work (desktop Review or a phone fix) is a Review reprocess job naming its
+source picture's bytes. When it finishes (completed, failed or cancelled), `src/review/rework_results.py`, attached
+to the one `JobService` at composition, appends one `review_rework_result` row: the source digest, the decision those
+bytes had when the job was queued (none is recorded as none), the job, and each result image's digest. The report
+counts the re-works and the current Keep or Delete of their results. The backfill command above also records
+earlier re-works of decided pictures. A result row is not a rating and feeds no recommendation. A job that finishes
+while the app is closing may be missed; the backfill command records it.
+
 ### 3.21 Learning tests from the phone (PHONE-CONTROL P6)
 
 The phone starts ordinary Learning experiments; it adds no experiment store, compiler, runner, admission or rating

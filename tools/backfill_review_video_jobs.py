@@ -1,9 +1,9 @@
-"""One-time backfill (DATA-HOLES): name the job of video review decisions saved without one.
+"""One-time backfill (DATA-HOLES): the job of video review decisions, and the results of finished re-works.
 
-Reads the evidence file and the job repository (read-only). Without ``--apply`` it only prints what it would link.
-With ``--apply`` it appends one ``review_job_link`` row per proven clip; it never rewrites a row or touches a media
-file, and running it again links nothing new. Run it from the checkout the app runs from (recorded output paths are
-relative to it)::
+Reads the evidence file and the job repository (read-only). Without ``--apply`` it only prints what it would record.
+With ``--apply`` it appends one ``review_job_link`` row per proven clip and one ``review_rework_result`` row per
+finished re-work of a decided picture; it never rewrites a row or touches a media file, and running it again adds
+nothing. Run it from the checkout the app runs from (recorded output paths are relative to it)::
 
     python tools/backfill_review_video_jobs.py            # report only
     python tools/backfill_review_video_jobs.py --apply
@@ -24,6 +24,7 @@ if str(REPO_ROOT) not in sys.path:
 def main(argv: list[str] | None = None) -> int:
     from src.queue.job_repository import JobRepository
     from src.review.clip_job import apply_job_links, plan_job_links
+    from src.review.rework_results import record_missing_rework_results
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     parser.add_argument("--app-root", type=Path, default=REPO_ROOT, help="the app's checkout")
@@ -44,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
         repository = JobRepository.open_read_only(database)
         try:
             plan = plan_job_links(records, repository=repository)
+            reworks = record_missing_rework_results(records, repository, apply=args.apply)
         finally:
             repository.close()
         print(f"Clips with a decision: {plan.clips}; already joined: {plan.joined}.")
@@ -52,8 +54,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Left unknown ({reason}): {count}.")
         if args.apply:
             print(f"Appended {apply_job_links(records, plan)} link rows.")
-        else:
-            print("Report only; run again with --apply to record the links.")
+        verb = "Appended" if args.apply else "Provable now:"
+        print(f"{verb} {reworks} re-work result rows.")
+        if not args.apply:
+            print("Report only; run again with --apply to record them.")
     finally:
         os.chdir(previous)
     return 0
