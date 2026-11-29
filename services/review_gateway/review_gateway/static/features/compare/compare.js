@@ -18,7 +18,7 @@ const COMPARE_MODES = [
   ["slider", "Slider"],
 ];
 
-export function renderCompare({ item, step, advance, rerender, showStatus, doubleTaps, openViewer }) {
+export function renderCompare({ item, step, advance, rerender, showStatus, doubleTaps, openViewer, chips }) {
   const triage = currentTriage();
   const { list, index, runId } = triage;
   const original = item.compare;
@@ -39,7 +39,8 @@ export function renderCompare({ item, step, advance, rerender, showStatus, doubl
     el("figure", {}, [el("figcaption", { text: name }), images[position]]),
   );
   const divider = el("div", { class: "divider", "aria-hidden": "true" });
-  const stage = el("div", { class: "stage compare" }, [...figures, divider]);
+  // REVIEW-LANES: it holds the chip row of the decision before it, as the triage's own item does.
+  const stage = el("div", { class: "stage compare" }, [...figures, divider, chips ? chips() : null]);
   let mode = "side";
   let shown = 1;
   let split = 50; // the slider: the original left of it, the rework right of it
@@ -79,7 +80,8 @@ export function renderCompare({ item, step, advance, rerender, showStatus, doubl
   const taps = doubleTaps();
   let start = null;
   stage.addEventListener("pointerdown", (event) => {
-    start = event.isPrimary ? { x: event.clientX, y: event.clientY, target: event.target } : null;
+    const chip = event.target.closest(".chiprow"); // the chips are tapped, never swiped or slid
+    start = event.isPrimary && !chip ? { x: event.clientX, y: event.clientY, target: event.target } : null;
   });
   stage.addEventListener("pointermove", (event) => {
     if (start && mode === "slider" && Math.abs(event.clientX - start.x) >= 8) slide(across(event));
