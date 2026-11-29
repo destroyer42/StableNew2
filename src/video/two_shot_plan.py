@@ -44,6 +44,8 @@ from src.video.motion_source_plan import (
 from src.video.sequence_admission import SUPPORTED_REQUIRED_INPUTS
 from src.video.sequence_plan import (
     DEFAULT_OVERLAP_CARRY,
+    FPS_CONVERSION_FACTOR,
+    FPS_CONVERSION_RIFE_X4_NEAREST,
     MAX_SEQUENCE_SEGMENTS,
     MAX_SEQUENCE_TOTAL_FRAMES,
 )
@@ -67,9 +69,9 @@ CARRY_NATIVE_FRAMES: Final = "native_frames"
 CARRY_DECODED_VIDEO: Final = "decoded_video"
 
 JOIN_DIRECT: Final = "direct"
-#: RIFE x4, then the frame nearest in time to each output frame (VUX-9c).
-JOIN_RIFE_X4_NEAREST: Final = "rife_x4_nearest"
-_RIFE_FACTOR: Final = 4
+#: RIFE x4, then the frame nearest in time to each output frame: the sequence plan's declared conversion (VUX-9c).
+JOIN_RIFE_X4_NEAREST: Final = FPS_CONVERSION_RIFE_X4_NEAREST
+_RIFE_FACTOR: Final = FPS_CONVERSION_FACTOR
 
 #: These make the driven part as long as the movement (a lead-in adds its still start); the others fill what is asked.
 _BOUNDED_MODES: Final = (LENGTH_FIT_DRIVER, LENGTH_LEAD_IN)
