@@ -141,15 +141,16 @@ def test_heavy_but_not_unsafe_pressure_proceeds_degraded_on_an_unsupported_runti
     assert recorder.restarts == [] and _snapshot(manager) == before
 
 
-def test_unsafe_pressure_remains_fail_closed_when_the_guarded_profile_cannot_be_applied(monkeypatch):
-    """The repair must not weaken admission: unsafe upscale pressure is refused, never waved through."""
+def test_unsafe_pressure_warns_and_runs_when_the_guarded_profile_cannot_be_applied(monkeypatch):
+    """Warn, don't block (owner decision 2026-11-28): unsafe upscale pressure is a degraded warning; the stage runs."""
 
     manager, recorder = _manager(monkeypatch, identity="a1111_webui", command=QUALIFIED_A1111)
     before = _snapshot(manager)
 
-    with pytest.raises(PipelineStageError, match="Runtime admission refused before upscale"):
-        _pipeline()._ensure_runtime_admissible(stage_name="upscale", pressure_assessment={"status": "unsafe"})
+    state = _pipeline()._ensure_runtime_admissible(stage_name="upscale", pressure_assessment={"status": "unsafe"})
 
+    assert state["status"] == "degraded"
+    assert "unsafe_pressure" in [cause["code"] for cause in state["runtime_causes"]]
     assert recorder.restarts == [] and _snapshot(manager) == before
 
 

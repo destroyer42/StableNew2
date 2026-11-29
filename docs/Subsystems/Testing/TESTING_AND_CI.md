@@ -275,9 +275,10 @@ is there to find out whether the workload completes on this PC, even at maximum 
   earlier by a resource number is "re-run allowed".
 - Guards that existed only to keep the PC responsive (emergency RAM floors) are record-only too; if a run does freeze
   the PC, that is a finding to report, not something to prevent by a number.
-- Out of scope here: production job preflight (`src/video/workflow_readiness.py`, `src/video/workflow_preflight.py`,
-  `src/image_backends/comfy_image_readiness.py` and the other backend floors) still blocks or warns on real jobs; the
-  owner decides that separately. Each physical run still needs the owner's OK (`docs/runbooks/qual_system_840.md`).
+- Production now matches (owner decision 2026-11-28, "remove all RAM blocking effects, only warn and run anyway"):
+  every production VRAM and RAM check warns with the figure and the old threshold and runs the job, and a real
+  out-of-memory failure names the warning (`src/utils/memory_warnings.py`). Each physical run still needs the owner's
+  OK (`docs/runbooks/qual_system_840.md`).
 
 ## 12. Hermetic seams: fakes, helpers and autouse guards
 

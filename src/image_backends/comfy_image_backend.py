@@ -32,7 +32,7 @@ import shutil
 import tempfile
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -83,6 +83,7 @@ from src.services.runtime_transition_service import (
     RuntimeTransitionError,
 )
 from src.services.runtime_warm_hold import RuntimeWarmHold, WarmHoldClaim, get_runtime_warm_hold
+from src.utils.memory_warnings import append_memory_warning
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,18 @@ def _raise_cancelled(message: str) -> None:
     from src.controller.runtime_state import CancellationError
 
     raise CancellationError(message)
+
+
+def _name_memory_warning(exc: BaseException, evidence: Mapping[str, Any], request: Any) -> None:
+    """Warn, don't block: a failure after a low-memory warning names it (cancellations are left alone)."""
+
+    from src.controller.runtime_state import CancellationError
+
+    if isinstance(exc, CancellationError) or _cancelled(getattr(request, "cancel_token", None)):
+        return
+    floors = evidence.get("floors")
+    if isinstance(floors, Mapping):
+        append_memory_warning(exc, floors.get("warnings") or ())
 
 
 def _safe_component(value: Any, fallback: str) -> str:
@@ -277,7 +290,8 @@ class ComfyImageBackend:
         # on every exit path; an external or unowned ComfyUI is never stopped. The original error always propagates.
         try:
             result = self._execute_on_runtime(pipeline, request, profile, graph, plan, evidence)
-        except BaseException:
+        except BaseException as exc:
+            _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
         release = self._release_owned_runtime()
@@ -307,6 +321,7 @@ class ComfyImageBackend:
             )
         system_stats = client.get_system_stats()
         evidence["floors"] = evaluate_floors(profile, system_stats)
+        self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         job_part = _safe_component(request.job_id, "job")
         name_part = _safe_component(request.image_name, "txt2img")
@@ -432,7 +447,8 @@ class ComfyImageBackend:
                 evidence,
                 warm_runtime=claim.warm,
             )
-        except BaseException:
+        except BaseException as exc:
+            _name_memory_warning(exc, evidence, request)
             self._release_owned_runtime()
             raise
         release = self._hold_owned_runtime() or self._release_owned_runtime()
@@ -580,6 +596,7 @@ class ComfyImageBackend:
         system_stats = client.get_system_stats()
         # A warm-claimed runtime already holds this job's model, so "free VRAM" is lower by design (see evaluate_floors).
         evidence["floors"] = evaluate_floors(profile, system_stats, resident_model_ok=warm_runtime)
+        self._emit_memory_warning(pipeline, request, evidence["floors"]["warnings"])
         evidence["actual_runtime"] = _actual_runtime_identity(system_stats)
         prompt_id = str(uuid.uuid4())
         payload = {
@@ -840,6 +857,26 @@ class ComfyImageBackend:
                 client.delete_from_queue([prompt_id])
         except Exception as exc:  # noqa: BLE001 - cancellation must proceed even if ComfyUI is unreachable
             logger.warning("Could not ask ComfyUI to stop prompt %s: %s", prompt_id, exc)
+
+    @staticmethod
+    def _emit_memory_warning(
+        pipeline: Any, request: ImageExecutionRequest, warnings: Sequence[str]
+    ) -> None:
+        """Show a low-memory warning on the job's status line once, before dispatch (best effort)."""
+
+        emit = getattr(pipeline, "_emit_status_update", None)
+        if not warnings or not callable(emit) or not request.job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": request.job_id,
+                    "current_stage": "txt2img",
+                    "stage_detail": "Warning, running anyway: " + " ".join(warnings),
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug("Could not show the low-memory warning on the status line", exc_info=True)
 
     @staticmethod
     def _emit_liveness(

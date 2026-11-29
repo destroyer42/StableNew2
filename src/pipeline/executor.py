@@ -1475,13 +1475,12 @@ class Pipeline:
                     message="guarded WebUI launch profile not active for heavy workload",
                 )
             )
-        if pressure_status == "unsafe":
-            pressure_severity = "degraded" if stage_name == "txt2img" else "poisoned"
+        if pressure_status == "unsafe":  # warn, don't block (owner, 2026-11-28): the stage runs
             runtime_causes.append(
                 self._build_runtime_cause(
                     code="unsafe_pressure",
-                    severity=pressure_severity,
-                    message="stage pressure classified unsafe",
+                    severity="degraded",
+                    message="stage pressure classified unsafe; running anyway",
                     details={"pressure_assessment": dict(pressure_assessment or {})},
                 )
             )
@@ -1617,20 +1616,8 @@ class Pipeline:
                     "profile_override": "sdxl_guarded" if force_guarded_restart else None,
                 }
             ]
-            recovered_status = str(runtime_state.get("status") or "healthy")
-            if recovered_status == "healthy":
+            if str(runtime_state.get("status") or "healthy") in {"healthy", "degraded"}:
                 return runtime_state
-            if recovered_status == "degraded" and (
-                pressure_status != "unsafe" or stage_name == "txt2img"
-            ):
-                return runtime_state
-
-        if pressure_status == "unsafe" and stage_name in {"adetailer", "upscale"}:
-            raise self._build_runtime_admission_error(
-                stage_name=stage_name,
-                runtime_state=runtime_state,
-                pressure_assessment=pressure_assessment,
-            )
         if str(runtime_state.get("status") or "healthy") == "poisoned":
             raise self._build_runtime_admission_error(
                 stage_name=stage_name,

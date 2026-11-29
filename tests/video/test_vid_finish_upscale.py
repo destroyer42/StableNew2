@@ -180,10 +180,10 @@ def _stats(free_mib: float, held_mib: float = 0.0) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("free_mib", "held_mib", "ready"),
+    ("free_mib", "held_mib", "fits"),
     [(11000, 0, True), (2000, 8500, True), (9000, 0, False)],
 )
-def test_the_existing_vram_stop_rule_gates_the_pass(free_mib, held_mib, ready) -> None:
+def test_the_vram_threshold_warns_and_never_refuses_the_pass(free_mib, held_mib, fits) -> None:
     readiness = WorkflowResourceReadiness(
         ram_probe=lambda: 30.0, gpu_probe=lambda _index: (12282.0, float(free_mib))
     )
@@ -192,7 +192,8 @@ def test_the_existing_vram_stop_rule_gates_the_pass(free_mib, held_mib, ready) -
         upscale.upscale_readiness_spec(), system_stats=_stats(free_mib, held_mib)
     )
 
-    assert result.ready is ready
+    assert result.ready  # warn, don't block (owner decision 2026-11-28)
+    assert bool(result.vram_advisories) is not fits
     assert result.observations["vram_floor_mib"] == 10000
     # The estimate the floor was chosen from stays under it.
     assert upscale.ESTIMATED_PEAK_VRAM_MIB < 10000
