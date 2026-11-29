@@ -288,9 +288,15 @@ def _reconciled_tags(source: NormalizedJobRecord, positive: str, negative: str) 
 
 
 def compile_history_variation(
-    draft: HistoryVariationDraft, *, id_fn: Callable[[], str] | None = None
+    draft: HistoryVariationDraft,
+    *,
+    id_fn: Callable[[], str] | None = None,
+    metadata: Mapping[str, Any] | None = None,
 ) -> NormalizedJobRecord:
-    """Compile ``draft`` into one new immutable NJR; raises before producing anything that cannot be admitted."""
+    """Compile ``draft`` into one new immutable NJR; raises before producing anything that cannot be admitted.
+
+    ``metadata`` is what the surface that asked records about itself, over what the source carried.
+    """
 
     source, edits = draft.source, draft.edits
     reasons = variation_refusals(source)
@@ -355,6 +361,7 @@ def compile_history_variation(
     provenance_metadata = {
         k: v for k, v in source.extra_metadata.items() if k not in _STALE_PROVENANCE_KEYS
     }
+    provenance_metadata.update(metadata or {})
     provenance_metadata.update(parent_job_id=source.job_id, **{VARIATION_KEY: True})
     prompt_info = StagePromptInfo(
         original_prompt=edits.positive_prompt,

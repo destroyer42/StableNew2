@@ -180,9 +180,12 @@ def prepare_review_batch(
     model_override: str | None = None,
     config_overrides: Mapping[str, Any] | None = None,
     extra_metadata: Mapping[str, Any] | None = None,
+    clear_negative_prompt: bool = False,
 ) -> ReviewBatchPreview:
     """Compile every source with the existing builder; report every refusal before admission.
 
+    ``clear_negative_prompt`` runs every source with no negative prompt: an empty delta keeps the recorded one, so
+    this is the way to ask for none (PHONE-CONTROL P2).
     ``adetailer_passes`` sets which of the executor's ADetailer passes run, over whatever the source recorded
     (RG-140 phone fixes: face, hands or both on that exact image). ``model_override`` runs the re-work with that
     checkpoint instead of the recorded one, with the checkpoint's own VAE choice (RG-140 slice 2 "another model").
@@ -255,6 +258,7 @@ def prepare_review_batch(
             model = str(baseline.get("model") or "")
             prompt = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("prompt") or ""), prompt_delta, prompt_mode)
             negative = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("negative_prompt") or ""), negative_prompt_delta, negative_prompt_mode)
+            negative = "" if clear_negative_prompt else negative
             metadata = {"baseline_source": origin}
             source_meta = (source_metadata_by_image or {}).get(str(path)) or (source_metadata_by_image or {}).get(str(path.resolve()))
             if isinstance(source_meta, dict):
