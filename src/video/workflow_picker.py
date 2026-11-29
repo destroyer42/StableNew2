@@ -80,6 +80,14 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
         TIER_EXPERIMENTAL_ONLY,
         "Unrated candidate (LTX-2.5 distilled, with audio). Queueing needs the licence confirmation.",
     ),
+    # TIER_DEFAULT is what an unlisted experimental workflow gets: the only engine of its kind for a task (A14B
+    # start and end image, LTX-CONTROL-1 owner decision 2026-11-28) is offered without Show experimental.  Listed
+    # for its reason only.
+    "ltx25_distilled_flf_v1": PickerTier(
+        TIER_DEFAULT,
+        "Experimental, not qualified: LTX-2.5 start and end image, silent. Never recommended or preselected. "
+        "Queueing needs the licence confirmation.",
+    ),
 }
 
 
