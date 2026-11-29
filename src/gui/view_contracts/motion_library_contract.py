@@ -381,7 +381,7 @@ class MotionLibrarySession:
             ):
                 self._say(
                     "The selection or workflow changed while the clip was being verified; "
-                    "nothing was applied. Choose Use as Driving Video again."
+                    "nothing was applied. Choose Use in Video again."
                 )
             else:
                 handler = self._on_handoff

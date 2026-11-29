@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from PIL import Image
 
 from src.api.types import GenerateOutcome, GenerateResult
 from src.controller.job_service import JobService
@@ -254,7 +255,7 @@ def test_queue_img2img_cancel_persists_cancelled_and_skips_later_stage(
     )
 
     input_path = tmp_path / "input.png"
-    input_path.write_bytes(b"input")
+    Image.new("RGB", (8, 8)).save(input_path)  # Queue refuses a source it cannot read
     record = make_pipeline_njr(
         job_id="r2-img2img-cancel",
         positive_prompt="cancel active img2img",

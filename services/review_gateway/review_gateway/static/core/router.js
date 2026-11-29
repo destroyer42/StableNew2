@@ -70,7 +70,7 @@ export function leaving(runId, fromTriage = true) {
 
 const routes = new Map(); // pattern -> entry
 // A tab's own screen: "back" from a screen that names no other way returns to the one it was opened from.
-const TAB_ROOTS = new Set(["#/create", "#/queue", "#/rate", "#/more"]);
+const TAB_ROOTS = new Set(["#/lanes", "#/create", "#/queue", "#/rate", "#/more"]);
 let current = ""; // the address on screen
 let previous = ""; // and the one before it
 

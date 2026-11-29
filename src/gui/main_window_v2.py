@@ -57,6 +57,7 @@ from src.gui.view_contracts.workspace_mode_contract import (
 from src.gui.views.character_training_frame import CharacterTrainingFrame
 from src.gui.views.generate_tab_frame_v2 import GenerateTabFrameV2
 from src.gui.views.learning_tab_frame_v2 import LearningTabFrame
+from src.gui.views.motion_library_tab_v2 import MotionLibraryTabFrameV2
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.photo_optimize_tab_frame_v2 import PhotoOptimizeTabFrame
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
@@ -495,6 +496,23 @@ class MainWindowV2:
 
         self.generate_tab = self.add_tab("generate", "Generate", _make_generate)
 
+        # VUX-4 (D3): the Motion Library's own page in the Motion group. It hosts the library browser the Video
+        # Workflow tab used to show inline and asks that tab to do the work; appended last so the historic notebook
+        # indices keep their meaning.
+        def _make_motion_library(parent: tk.Misc) -> MotionLibraryTabFrameV2:
+            return MotionLibraryTabFrameV2(
+                parent,
+                video_tab=self.video_workflow_tab,
+                select_tab=self.select_tab,
+                app_state=self.app_state,
+            )
+
+        self.motion_library_tab = self.add_tab(
+            "motion_library",
+            self._support_tab_title("motion_library", "Motion Library"),
+            _make_motion_library,
+        )
+
         # PR-GUI-410: task-first navigation over the one notebook (the stored tab is restored after the panels attach)
         self.workspace_mode = workspace_mode_from_state(get_ui_state_store().load_state())
         self._install_task_navigation()
@@ -712,6 +730,11 @@ class MainWindowV2:
             optional = ZImageOptionalControlProjection(self.pipeline_tab, prompt_tab, self.sidebar_panel_v2)
             projection.add_listener(optional.apply)
             optional.apply(projection.last_projection)
+            from src.gui.sampling_lock_stage_projection import SamplingLockStageProjection
+
+            locked = SamplingLockStageProjection(self.pipeline_tab)
+            projection.add_listener(locked.apply)
+            locked.apply(projection.last_projection)
         except Exception:
             logger.debug("Prompt model-target wiring skipped", exc_info=True)
 
@@ -1479,6 +1502,7 @@ class MainWindowV2:
             getattr(self, "photo_optimize_tab", None),
             getattr(self, "movie_clips_tab", None),
             getattr(self, "video_workflow_tab", None),
+            getattr(self, "motion_library_tab", None),
             getattr(self, "generate_tab", None),
         ]
         pipeline_tab = getattr(self, "pipeline_tab", None)

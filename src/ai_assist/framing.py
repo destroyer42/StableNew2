@@ -10,6 +10,10 @@ from typing import Any
 
 from src.ai_assist.contracts import (
     CHANGE_CODES,
+    MAX_ADVICE,
+    MAX_ADVICE_VALUE_CHARS,
+    MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
     MAX_PHRASE_VALUES,
@@ -52,6 +56,9 @@ PROPOSAL_RESERVED_MARKERS = (*VARIETY_RESERVED_MARKERS, _EXISTING_SLOT_MARKER, _
 _PHRASE_MARKER = "PHRASE:"
 #: Every marker the phrase-to-slot data block uses (AI-230g). Authored text containing any of them is refused.
 PHRASE_RESERVED_MARKERS = (*PROPOSAL_RESERVED_MARKERS, _PHRASE_MARKER)
+_SETTING_MARKER = "SETTING:"
+#: Every marker the rework-advice data block uses (PHONE-CONTROL P7). Authored text containing any of them is refused.
+ADVICE_RESERVED_MARKERS = (*VARIETY_RESERVED_MARKERS, _SETTING_MARKER)
 FRAME_VERSION = "ai_assist.frame/3"
 #: Added for the single retry after a malformed answer (ASSIST-FIX). Same request, tighter wording.
 RETRY_INSTRUCTION = (
@@ -90,6 +97,7 @@ class FramingError(ValueError):
 #: still recognised by the validator (D5), but it is never invited to.
 _SUCCESS_PAYLOAD = {
     SuggestionKind.MOTION_PHRASE: "Put the movement in phrase.",
+    SuggestionKind.MOTION_IDEAS: "Put the phrases in phrases, each a different movement.",
     SuggestionKind.PROMPT_REWRITE: (
         "Write the revised prompts in positive and negative. If NEGATIVE_PROMPT is empty, return an empty negative. "
         "Only reproduce protected tokens that occur in the authored prompts."
@@ -112,6 +120,9 @@ _SUCCESS_PAYLOAD = {
         "Put the proposals in slots. Copy each slot name exactly into slot and put the new phrases in values. "
         "Follow the requested category for each value."
     ),
+    SuggestionKind.REWORK_ADVICE: (
+        "Put the suggestions in advice. Each needs key copied exactly from a SETTING line, value as text, and why."
+    ),
 }
 
 
@@ -121,6 +132,13 @@ _INSTRUCTIONS = {
         "movement and, if it helps, the camera's. Present tense, concrete and visible, fitting the picture and the "
         "prompt. Do not describe appearance, clothing or style. One line of at most "
         f"{MAX_MOTION_PHRASE_CHARS} characters, with no square or angle brackets."
+    ),
+    SuggestionKind.MOTION_IDEAS: (
+        f"A short video will start from the attached picture. Suggest 1 to {MAX_MOTION_IDEAS} different phrases, each "
+        "describing what could move: the subject's movement and, if it helps, the camera's. Make them clearly "
+        "different from each other (for example a small gesture, a larger action, a camera move). Present tense, "
+        "concrete and visible, fitting the picture and the prompt. Do not describe appearance, clothing or style. "
+        f"Each one line of at most {MAX_MOTION_PHRASE_CHARS} characters, with no square or angle brackets."
     ),
     SuggestionKind.PROMPT_REWRITE: (
         "Rewrite the positive and negative image prompts so they read more clearly for the stated target, keeping the "
@@ -233,6 +251,21 @@ def _phrase_instruction(request: AssistRequest) -> str:
     )
 
 
+def _advice_instruction(request: AssistRequest) -> str:
+    """Deterministic frame for a rework-advice request (PHONE-CONTROL P7)."""
+
+    return (
+        "The operator made a picture again with changed settings and did not get the effect they wanted. Suggest what "
+        f"to change next. Give 1 to {MAX_ADVICE} suggestions, each one setting listed after {_SETTING_MARKER} in the "
+        "data: key copied exactly as listed, a different key for each suggestion, value as text in that setting's form "
+        "(a number within its stated range, one of its listed choices exactly, on or off, or for a words setting a few "
+        f"plain words of at most {MAX_ADVICE_VALUE_CHARS} characters), and why: one plain sentence of at most "
+        f"{MAX_ADVICE_WHY_CHARS} characters saying what the change should do to the picture. If the operator said what "
+        f"they wanted after {_GOAL_MARKER}, aim at that. Prefer the setting most likely to give that effect. Do not "
+        "claim that you have verified the result. These are suggestions a person reviews before anything is made."
+    )
+
+
 #: Added to a plan request's prompt only when the operator has a usable model selected (AI-211, decision D21).
 PLAN_SELECTED_MODEL_RULE = (
     "Plan with the currently selected model unless the goal explicitly names a different allowed model. "
@@ -319,7 +352,36 @@ def _phrase_block(request: AssistRequest) -> list[str]:
     return [*lines, END_MARKER, ""]
 
 
+def _check_advice_text(label: str, text: str, *, single_line: bool) -> None:
+    for marker in ADVICE_RESERVED_MARKERS:
+        if marker in text:
+            raise FramingError(f"{label} contains a reserved marker")
+    if single_line and ("\n" in text or "\r" in text):
+        raise FramingError(f"{label} contains a line break")
+
+
+def _advice_block(request: AssistRequest) -> list[str]:
+    _check_advice_text("goal_text", request.goal_text, single_line=True)
+    _check_advice_text("positive_text", request.positive_text, single_line=False)
+    _check_advice_text("negative_text", request.negative_text, single_line=False)
+    lines = [
+        BEGIN_MARKER,
+        _GOAL_MARKER,
+        request.goal_text,
+        "POSITIVE_PROMPT:",
+        request.positive_text,
+        "NEGATIVE_PROMPT:",
+        request.negative_text,
+    ]
+    for key, line in request.setting_lines:
+        _check_advice_text("setting", line, single_line=True)
+        lines.append(f"{_SETTING_MARKER} {key} | {line}")
+    return [*lines, END_MARKER, ""]
+
+
 def _authored_block(request: AssistRequest) -> list[str]:
+    if request.kind is SuggestionKind.REWORK_ADVICE:
+        return _advice_block(request)
     if request.kind is SuggestionKind.PHRASE_SLOT:
         return _phrase_block(request)
     if request.kind is SuggestionKind.SLOT_PROPOSAL:
@@ -371,6 +433,8 @@ def render_prompt(request: AssistRequest, *, retry_reason: str = "") -> str:
         if request.kind is SuggestionKind.SLOT_PROPOSAL
         else _phrase_instruction(request)
         if request.kind is SuggestionKind.PHRASE_SLOT
+        else _advice_instruction(request)
+        if request.kind is SuggestionKind.REWORK_ADVICE
         else _INSTRUCTIONS[request.kind],
         f"Target policy: {request.target_policy_id or 'unspecified'}.",
         f"Schema id: {SUGGESTION_SCHEMA_ID}; kind: {request.kind.value}.",
@@ -527,6 +591,32 @@ def _answer_schema(request: AssistRequest) -> dict[str, Any]:
     elif request.kind is SuggestionKind.MOTION_PHRASE:
         properties["phrase"] = {"type": "string", "maxLength": MAX_MOTION_PHRASE_CHARS}
         required.append("phrase")
+    elif request.kind is SuggestionKind.MOTION_IDEAS:
+        properties["phrases"] = {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": MAX_MOTION_IDEAS,
+            "items": {"type": "string", "maxLength": MAX_MOTION_PHRASE_CHARS},
+        }
+        required.append("phrases")
+    elif request.kind is SuggestionKind.REWORK_ADVICE:
+        # The value is text: the runtime grammar has no number or boolean type, and the PC converts it per setting.
+        properties["advice"] = {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": min(MAX_ADVICE, len(request.setting_lines)),
+            "items": {
+                "type": "object",
+                "properties": {
+                    "key": {"enum": [key for key, _line in request.setting_lines]},
+                    "value": {"type": "string", "maxLength": MAX_ADVICE_VALUE_CHARS},
+                    "why": {"type": "string", "maxLength": MAX_ADVICE_WHY_CHARS},
+                },
+                "required": ["key", "value", "why"],
+                "additionalProperties": False,
+            },
+        }
+        required.append("advice")
     else:
         properties["workflow"] = {"enum": list(request.allowed_workflows)}
         required.append("workflow")
@@ -556,6 +646,7 @@ def build_json_schema(request: AssistRequest) -> dict[str, Any]:
 
 
 __all__ = [
+    "ADVICE_RESERVED_MARKERS",
     "BEGIN_MARKER",
     "END_MARKER",
     "FRAME_VERSION",

@@ -6,7 +6,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from pathlib import PureWindowsPath
 from threading import Lock
@@ -156,8 +156,12 @@ def admit_phone_records(
     policy: SubmissionPolicy,
     claim: Mapping[str, str] | None = None,
     provenance: Mapping[str, Any] | None = None,
+    submit: Callable[[Sequence[NormalizedJobRecord]], Sequence[str]] | None = None,
 ) -> list[str]:
     """Admit one phone request through ``JobService.submit_njrs`` exactly once (RG-100 invariant 6).
+
+    ``submit`` is the existing admission the jobs belong to when it is not a plain ``submit_njrs`` (PHONE-CONTROL
+    P6: Learning's ``submit_experiment_jobs``, which ends in ``submit_njrs``); it is given the phone-owned records.
 
     The warnings the phone showed are frozen into provenance as accepted on the phone (S12). The job ids are
     deterministic, so a request that was already admitted (a resent record, a restart between admission and its
@@ -179,7 +183,10 @@ def admit_phone_records(
         )
     ]
     try:
-        if reprocess:
+        if submit is not None:
+            if list(submit(derived)) != [record.job_id for record in derived]:
+                raise SiteOutputError("admission_refused")
+        elif reprocess:
             submit_reprocess_njrs(jobs, derived, surface=SURFACE_PHONE, policy=policy)
         else:
             jobs.submit_njrs(derived, policy)

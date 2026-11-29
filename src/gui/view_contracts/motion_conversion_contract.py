@@ -28,8 +28,8 @@ from src.video.motion_conversion.workbench import SourceFacts
 from src.video.motion_library.importer import ImportOutcome
 
 NEXT_STEP_TEXT = (
-    "Added to the Motion Library. Select it there, choose Use as Driving Video, then Prepare Motion Source "
-    "and Preview the job as usual."
+    "Added to the Motion Library. Select it there and choose Use in Video; the driving source is prepared "
+    "automatically. Then Preview the job as usual."
 )
 SKELETON_NOTE = "A skeleton render is a visual motion reference, not an OpenPose map."
 

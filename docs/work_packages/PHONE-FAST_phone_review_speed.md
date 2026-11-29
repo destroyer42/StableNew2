@@ -57,7 +57,9 @@ waits for a gateway that offers it.
 - The backfill window rolls: the last 3 days, or back to the last time the publisher had caught up if that is older;
   never further back than the first window.
 - When a job completes, its outputs publish at once, even while the next job runs. Older items keep the slow busy rate.
-  Nothing is transcoded while a job runs.
+  Nothing is transcoded while a job runs. A movie counts too (VIDEO-INDEX-LIVE): the Output Library probes the clips
+  the job's result names, and the new clips in their run folder, while the next job runs, so the movie is indexed and
+  published within seconds instead of after the queue goes idle.
 
 ### (c) Phone rendition
 

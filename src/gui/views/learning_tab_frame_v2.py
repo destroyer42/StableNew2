@@ -31,6 +31,7 @@ from src.gui.theme_v2 import (
 )
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_tokens import TOKENS
+from src.gui.view_contracts.edit_work_runner import build_edit_work_runner
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.pipeline_layout_contract import (
     get_three_pane_workspace_column_specs,
@@ -167,6 +168,7 @@ class LearningTabFrame(ttk.Frame):
             execution_controller=execution_controller,  # PR-LEARN-002: Pass execution controller
         )
         self.bind("<Destroy>", self._on_learning_destroy, add=True)
+        self._inbox_runner = build_edit_work_runner(self)
         from src.gui.controllers.model_evidence_proposals import compile_qualification_state
         from src.learning.qualification_batch import QualificationBatchService
 
@@ -1150,6 +1152,7 @@ class LearningTabFrame(ttk.Frame):
             after_id = getattr(self, "_summary_refresh_after_id", None)
             if after_id is not None:
                 self.after_cancel(after_id)
+            self._inbox_runner.close()
             execution = self.learning_controller.execution_controller
             close = getattr(execution, "close", None)
             if callable(close):
@@ -1782,8 +1785,24 @@ class LearningTabFrame(ttk.Frame):
             pass
 
     def _refresh_discovered_inbox(self) -> None:
-        handles = self.learning_controller.refresh_discovered_inbox()
-        self.discovered_inbox_panel.load_handles(handles)
+        self._load_inbox_off_thread(
+            "discovered", self.learning_controller.refresh_discovered_inbox, self.discovered_inbox_panel.load_handles
+        )
+
+    def _load_inbox_off_thread(self, key: str, read: Any, show: Any) -> None:
+        """Read an inbox's group files on a worker and show the newest result on the UI thread.
+
+        Each group's ``items.json`` is parsed and every item's file is checked, which froze this tab for seconds.
+        """
+
+        self._inbox_runner.submit(
+            f"learning-inbox:{key}",
+            read,
+            on_result=show,
+            on_error=lambda exc: _log.warning("Could not read the %s inbox: %s", key, exc),
+            name="LearningInboxRefresh",
+            purpose="Read discovered-review groups off the UI thread",
+        )
 
     def _on_discovered_open_group(self, group_id: str) -> None:
         experiment = self.learning_controller.load_discovered_group(group_id)
@@ -1905,8 +1924,9 @@ class LearningTabFrame(ttk.Frame):
     # ------------------------------------------------------------------
 
     def _refresh_staged_curation_inbox(self) -> None:
-        handles = self.learning_controller.list_staged_curation_handles()
-        self.staged_inbox_panel.load_handles(handles)
+        self._load_inbox_off_thread(
+            "staged", self.learning_controller.list_staged_curation_handles, self.staged_inbox_panel.load_handles
+        )
 
     def _on_staged_open_group(self, group_id: str) -> None:
         payload = self.learning_controller.load_staged_curation_group(group_id)

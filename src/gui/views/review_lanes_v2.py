@@ -577,6 +577,7 @@ class ReviewLaneTools:
             self._ports.batch_of_job(),
             self._ports.records_path(),
         )
+        repository = self._ports.repository()
         chosen = list(items)
 
         def work() -> tuple[int, ReviewLists, DeskLanes]:
@@ -589,6 +590,7 @@ class ReviewLaneTools:
                     action=choice.action,
                     album_id=choice.album,
                     batch_of_job=batch_of_job,
+                    repository=repository,
                 )
             lanes = read_desk_lanes(records) if records is not None else DeskLanes(available=False)
             return len(chosen), lists, lanes
@@ -633,7 +635,7 @@ class ReviewLaneTools:
                     known.detail or "no finished StableNew job is recorded for this clip"
                 )
             tree = service.create_from_clip(known.job_id, f"Storyboard {known.job_id[:8]}")
-            save_lane_move(writer, item, lists, lane_id=DONE_LANE)
+            save_lane_move(writer, item, lists, lane_id=DONE_LANE, repository=repository)
             lanes = read_desk_lanes(records) if records is not None else DeskLanes(available=False)
             return str(tree.storyboard_id), lanes
 

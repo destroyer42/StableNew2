@@ -234,7 +234,6 @@ def test_every_row_and_matrix_variant_has_independent_effective_prompts_and_evid
         ({"width": 576, "height": 1024}, {}, "width 576 conflicts"),
         ({}, {"images_per_prompt": 2}, "images_per_prompt"),
         ({}, {"img2img_enabled": True}, "img2img_enabled"),
-        ({}, {"adetailer_enabled": True}, "adetailer_enabled"),
         ({}, {"upscale_enabled": True}, "upscale_enabled"),
         ({"enable_hr": True}, {}, "enable_hr"),
         ({"seed": -2}, {}, "seed"),

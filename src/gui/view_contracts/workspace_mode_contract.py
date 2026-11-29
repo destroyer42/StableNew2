@@ -24,7 +24,8 @@ WORKSPACE_STATE_KEY = "workspace"
 
 #: Tabs the Simple workspace shows, by stable tab id; navigation order comes from the task groups.
 SIMPLE_TAB_IDS: frozenset[str] = frozenset(
-    {"generate", "review", "video_workflow", "storyboard", "learning"}
+    # VUX-4: the Motion Library left the Video Workflow tab for its own tab, so Simple keeps reaching it.
+    {"generate", "review", "video_workflow", "motion_library", "storyboard", "learning"}
 )
 #: Where Simple opens when the stored tab is not one it shows.
 SIMPLE_DEFAULT_TAB_ID = "generate"

@@ -6,6 +6,7 @@ There is deliberately no sync route here: the two listeners are two applications
 from __future__ import annotations
 
 import re
+import time
 from collections import deque
 from datetime import timedelta
 from pathlib import Path
@@ -29,6 +30,7 @@ from .static_files import STATIC_DIR, load_static
 from .store import SOURCES, Clock, Device, Store
 from .timing_routes import phone_timing_routes
 from .timing_store import TimingStore
+from .wakeups import ANSWER_WAIT_MAX, wait_seconds
 from .web import EXCEPTION_HANDLERS, read_json, refusal
 
 COOKIE = "rg_session"
@@ -229,7 +231,8 @@ def build_phone_app(
             for name, value in request.query_params.items()
             if name in SOURCES and _STAMP.fullmatch(value)
         }
-        return JSONResponse(await run_in_threadpool(store.sections, seen))
+        grouped = _groups_asked(request)
+        return JSONResponse(await run_in_threadpool(store.sections, seen, groups=grouped))
 
     async def run(request: Request) -> Response:
         await session(request)
@@ -327,10 +330,23 @@ def build_phone_app(
         record_id = request.path_params["record_id"]
         if not _UUID.fullmatch(record_id):
             raise GatewayError(404, "not_found")
-        found = await run_in_threadpool(store.action_record, device.device_id, record_id)
-        if found is None:
-            raise GatewayError(404, "not_found")
-        return JSONResponse(found)
+        # PHONE-LATENCY: ``wait=<seconds>`` holds a pending answer's read until the PC answers (or the wait ends).
+        # An older phone does not ask and is answered at once; an older gateway ignores the question.
+        wait = wait_seconds(request.query_params.get("wait"), ANSWER_WAIT_MAX)
+        deadline = time.monotonic() + wait
+        while True:
+            generation = store.answered.generation
+            found = await run_in_threadpool(store.action_record, device.device_id, record_id)
+            if found is None:
+                raise GatewayError(404, "not_found")
+            left = deadline - time.monotonic()
+            if found["state"] != "pending" or left <= 0:
+                return JSONResponse(found)
+            changed = await store.answered.wait(generation, left)
+            if not changed or store.answered.closed:
+                return JSONResponse(
+                    found
+                )  # the wait ended, too many wait, or the service stops: what there is
 
     # RG-160: what the phone may choose while the PC is away, its waiting requests, and cancel.
     async def catalog(request: Request) -> Response:

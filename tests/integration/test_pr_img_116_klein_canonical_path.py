@@ -14,6 +14,7 @@ import pytest
 import requests
 from PIL import Image
 
+import src.controller.job_service as job_service_module
 import src.image_backends.forge_webui_backend as forge_backend_module
 from src.api.forge_client import ForgeWebUIClient
 from src.image_backends.forge_klein_profile import (
@@ -24,6 +25,7 @@ from src.image_backends.forge_klein_profile import (
 )
 from src.image_backends.forge_klein_readiness import HostMemorySnapshot
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
+from src.pipeline.source_image_check import UnreadableSourceError
 from src.queue.job_model import JobStatus
 from tests.helpers.fake_webui_transport import FakeWebUITransport
 from tests.helpers.njr_factory import make_pipeline_njr, make_stage_config
@@ -544,9 +546,27 @@ def test_a_source_mutated_after_admission_fails_before_the_generation_post(tmp_p
     assert frozen != hashlib.sha256(source.read_bytes()).hexdigest()
 
 
-def test_a_missing_source_fails_before_the_generation_post(tmp_path: Path) -> None:
+def test_a_missing_source_is_refused_at_queue_before_any_request(tmp_path: Path) -> None:
     njr, source = _edit_njr(tmp_path)
     source.unlink()
+    transport = _transport()
+    with pytest.raises(UnreadableSourceError, match="the file does not exist"):
+        _run(njr, transport)
+    assert transport.calls == []
+
+
+def test_a_source_removed_after_admission_fails_before_the_generation_post(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    njr, source = _edit_njr(tmp_path)
+    admit = job_service_module.require_readable_sources
+
+    def admit_then_remove(records):
+        batch = admit(records)
+        source.unlink()  # gone while the job waits in the queue
+        return batch
+
+    monkeypatch.setattr(job_service_module, "require_readable_sources", admit_then_remove)
     transport = _transport()
     entry = _run(njr, transport)
     assert entry.status is JobStatus.FAILED

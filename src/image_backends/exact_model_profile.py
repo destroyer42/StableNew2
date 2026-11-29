@@ -43,8 +43,11 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     is_zimage_transformer_name,
+    latest_zimage_profile,
     validate_zimage_config,
     validate_zimage_njr,
+    zimage_chain_allowed,
+    zimage_profile_for_reference,
 )
 
 #: Profiles that run on the WebUI-family Forge backend (the Forge code paths are typed against exactly these).
@@ -62,7 +65,9 @@ def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
     if qwen is not None:
         return qwen.reference()
     return (
-        ZIMAGE_PROFILE_V1.reference() if is_zimage_transformer_name(name) else klein_reference(name)
+        latest_zimage_profile().reference()
+        if is_zimage_transformer_name(name)
+        else klein_reference(name)
     )
 
 
@@ -70,11 +75,12 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
     image = options.get("image") if isinstance(options, Mapping) else None
     reference = image.get("model_profile") if isinstance(image, Mapping) else None
     if isinstance(reference, Mapping) and reference.get("id") == ZIMAGE_PROFILE_V1.profile_id:
-        if type(reference.get("version")) is not int or reference != ZIMAGE_PROFILE_V1.reference():
+        found = zimage_profile_for_reference(reference)
+        if found is None:
             raise ZImageProfileError(
-                "Unsupported Z-Image profile reference; only immutable v1 is supported"
+                "Unsupported Z-Image profile reference; only immutable v1 and v2 are supported"
             )
-        return ZIMAGE_PROFILE_V1
+        return found
     if isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM4_PROFILE_V1.profile_id:
         if (
             type(reference.get("version")) is not int
@@ -178,8 +184,12 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             negative=str(intent.get("negative_prompt") or ""),
         )
         return "txt2img"
-    if intent["backend_id"] != profile.backend_id or tuple(intent["stage_names"]) != profile.modes:
-        raise ZImageProfileError("Z-Image supports only Forge txt2img")
+    if intent["backend_id"] != profile.backend_id or not zimage_chain_allowed(
+        profile, intent["stage_names"]
+    ):
+        raise ZImageProfileError(
+            "Z-Image supports only Forge txt2img, with ADetailer after it in v2"
+        )
     if intent.get("unsupported_features"):
         raise ZImageProfileError(
             "Z-Image unsupported features: " + "; ".join(intent["unsupported_features"])

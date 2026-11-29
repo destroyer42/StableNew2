@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from src.review import review_lanes
+from src.review.clip_job import clip_source_job
 from src.review.review_evidence import (
     DISPOSITION_SOURCE,
     REVIEW_ALBUM_DROPPED,
@@ -302,10 +303,12 @@ def save_lane_move(
     action: str = "",
     album_id: str = "",
     batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None,
+    repository: Any = None,
 ) -> Any:
     """A move (or Mark done) from the desktop lane view: one new Retain row with the new lane (design 4.3).
 
-    Blocking; raises ``OSError`` when the row was not confirmed saved (``save_disposition``).
+    Blocking; raises ``OSError`` when the row was not confirmed saved (``save_disposition``). A clip's row names the
+    job that made it (DATA-HOLES), looked up in ``repository`` when there is one.
     """
 
     path = item.path
@@ -317,6 +320,7 @@ def save_lane_move(
         artifact_sha256=item.entry.digest,
         source_job_id=job,
         batch_of_job=batch_of_job,
+        job_of_clip=lambda clip: clip_source_job(clip, repository=repository),
         metadata=keep_metadata(lists, path, lane_id=lane_id, action=action, album_id=album_id),
     )
 

@@ -10,8 +10,9 @@ key file that cannot say which arm every clip was, refuses the whole submission 
 is also checked at registration. Writing the same answers again changes nothing. This module has no Tk, network or GPU use.
 
 Adapters that write into another authority live in their own modules and are named here: ``review_scores``
-(REVIEW-LANES, ``src/review/review_scores.py``) writes a Rate-lane sitting as review ratings. They are imported when
-used, because they build on the types below.
+(REVIEW-LANES, ``src/review/review_scores.py``) writes a Rate-lane sitting as review ratings, and ``learning_rating``
+(PHONE-CONTROL P6, ``src/learning/learning_rating.py``) a phone Learning test's scores as Learning ratings. They are
+imported when used, because they build on the types below.
 """
 
 from __future__ import annotations
@@ -72,8 +73,11 @@ _ADAPTERS = {
     "answer_file": (set(KINDS), ("path",)),
     # REVIEW-LANES: the Learning records file and the sitting's item index (``src/review/review_scores.py``).
     "review_scores": ({"scores"}, ("records", "index")),
+    # PHONE-CONTROL P6: the Learning records file and the sitting's item index (``src/learning/learning_rating.py``).
+    "learning_rating": ({"scores"}, ("records", "index")),
 }
 REVIEW_SCORES = "review_scores"
+LEARNING_RATING = "learning_rating"
 _CRITERION_TYPES = {
     "pairs": {"choice"},
     "scores": {"score", "enum"},
@@ -285,6 +289,10 @@ def _check_files(spec: RatingSpec) -> None:
         from src.review import review_scores
 
         review_scores.check_registration(spec)
+    if spec.adapter == LEARNING_RATING:
+        from src.learning import learning_rating
+
+        learning_rating.check_registration(spec)
     for item in spec.items:
         for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]:
             _need(not value or spec.path(value).is_file(), f"missing file: {value}")
@@ -436,13 +444,18 @@ def check_key(spec: RatingSpec) -> None:
 
 
 def check_clip_identity(spec: RatingSpec) -> None:
-    """For ``ratings_csv``: every blind clip must still be the artifact its key entry names; for ``review_scores``,
-    every item the bytes it was registered for."""
+    """For ``ratings_csv``: every blind clip must still be the artifact its key entry names; for ``review_scores``
+    and ``learning_rating``, every item the bytes it was registered for."""
 
     if spec.adapter == REVIEW_SCORES:
         from src.review import review_scores
 
         review_scores.check_identity(spec)
+        return
+    if spec.adapter == LEARNING_RATING:
+        from src.learning import learning_rating
+
+        learning_rating.check_identity(spec)
         return
     if spec.adapter != "ratings_csv":
         return
@@ -487,6 +500,10 @@ def is_rated(spec: RatingSpec) -> bool:
         from src.review import review_scores
 
         return review_scores.is_rated(spec)
+    if spec.adapter == LEARNING_RATING:
+        from src.learning import learning_rating
+
+        return learning_rating.is_rated(spec)
     try:
         if spec.adapter == "answer_file":
             return spec.result_path("path").is_file()
@@ -681,6 +698,10 @@ def apply_answers(spec: RatingSpec, answers: Any) -> list[dict[str, Any]]:
             from src.review import review_scores
 
             review_scores.apply(spec, checked)
+        elif spec.adapter == LEARNING_RATING:
+            from src.learning import learning_rating
+
+            learning_rating.apply(spec, checked)
         elif spec.adapter == "answer_file":
             _apply_file(spec, checked)
         else:
@@ -827,6 +848,7 @@ def _reveal(
 
 
 __all__ = [
+    "LEARNING_RATING",
     "REVIEW_SCORES",
     "SCHEMA",
     "RatingConflict",

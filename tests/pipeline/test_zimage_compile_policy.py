@@ -6,8 +6,7 @@ from copy import deepcopy
 import pytest
 
 from src.gui.app_state_v2 import PackJobEntry
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as P
-from src.image_backends.forge_zimage_profile import ZImageProfileError
+from src.image_backends.forge_zimage_profile import ZImageProfileError, latest_zimage_profile
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.prompt_pack_job_builder import PromptPackNormalizedJobBuilder
 from tests.image_backends.test_forge_zimage_profile import config
@@ -45,7 +44,7 @@ def test_exact_native_pack_builds_and_preserves_user_bytes(tmp_path, monkeypatch
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
     records = builder.build_jobs([entry])
     assert len(records) == 1
-    assert records[0].backend_options["image"]["model_profile"] == P.reference()
+    assert records[0].backend_options["image"]["model_profile"] == latest_zimage_profile().reference()
     assert records[0].negative_prompt == "" and records[0].steps == 9
     assert path.read_bytes() == original
 

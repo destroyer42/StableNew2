@@ -1969,6 +1969,8 @@ class LearningController:
             self._resume_state_listeners.append(listener)
 
     def _notify_resume_state_changed(self, *, required: bool = False) -> None:
+        if getattr(self, "_restoring_session", False) and not required:
+            return
         failure = ""
         for listener in list(self._resume_state_listeners):
             try:
@@ -2092,7 +2094,13 @@ class LearningController:
         self.load_existing_ratings()
         reconcile = getattr(self.execution_controller, "reconcile", None)
         if callable(reconcile):
-            reconcile()
+            # Reconcile publishes every completed variant again; checkpoint the restored session once, at the end of
+            # this method, not once per variant (each checkpoint rewrites the session file on the UI thread).
+            self._restoring_session = True
+            try:
+                reconcile()
+            finally:
+                self._restoring_session = False
         self._update_plan_table()
 
         # Delegate workflow-state extraction to experiment_persistence (PR-047).

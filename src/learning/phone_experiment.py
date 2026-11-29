@@ -1,0 +1,529 @@
+"""PHONE-CONTROL P6 (CTL-LEARN): a Learning test from the phone, through Learning's own Preview and admission.
+
+No Tk. The desktop's Build Preview and Run, split in two:
+
+* ``prepare_picture_test`` (Test a setting on a picture) and ``prepare_proposal_test`` (a proposed next test from
+  ``EvidenceProposalPlanner``) freeze the experiment and compile its jobs with Learning's own compiler, the one the
+  Model Evidence catalog's Queue Selected uses (``compile_qualification_state``: an isolated ``LearningController``
+  running ``build_plan`` and ``_build_variant_njr``, which validates against ``ModelPolicy`` and freezes the
+  baseline, the prompt and the seed policy). Build Preview runs once: its frozen draft is saved in the Experiment
+  Library (as Queue Selected saves its drafts), and every later compile, the confirm's included, compiles that frozen
+  draft without freezing again, so the two agree on exactly what would run. Nothing is queued.
+* ``admit_test`` takes the compiled jobs (with the phone's own job identities) and admits them with
+  ``QualificationBatchService.admit_entry``: the exact ids written ahead into the saved session,
+  then ``LearningExecutionController.submit_experiment_jobs`` (``JobService.submit_njrs``), then confirmed against
+  the repository. The Learning tab, its completion tracking, restart reconciliation and ratings see it like any other
+  batch experiment. There is no second experiment store, compiler, runner or rating authority here.
+
+A picture test is a controlled-variable txt2img experiment whose baseline is the picture's own recorded recipe: its
+checkpoint, sampler, scheduler, steps, CFG, size and seed, and its recorded prompts. One variable changes; every value
+uses the same seeds. Its id is derived from the picture and the design, so asking for the same test again finds the
+one already made instead of making it twice.
+"""
+
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from src.gui.learning_state import LearningExperiment, LearningState
+from src.learning import baseline_authoring as authoring
+from src.learning.design_estimate import range_values
+from src.learning.evidence_autopilot import (
+    VARIABLES as PROPOSAL_VARIABLES,
+)
+from src.learning.evidence_autopilot import (
+    EvidenceProposalPlanner,
+    ProposalPlan,
+    ProposalPlanningContext,
+)
+from src.learning.evidence_proposals import ExperimentProposal
+from src.learning.experiment_execution import freeze_snapshot
+from src.learning.qualification_batch import PreparedExperiment, QualificationBatchService
+from src.learning.variable_metadata import get_variable_by_internal_name
+from src.pipeline.job_models_v2 import NormalizedJobRecord, WorkloadKind
+
+STAGE = "txt2img"
+#: Experiment ids of tests made from the phone; the rest of the id is a digest of the picture and the design.
+PHONE_PREFIX = "phone-"
+#: Written on the experiment so the PC can find its phone tests (and the rating sitting it registers when they end).
+PHONE_KEY = "phone_test"
+#: The variables a phone test may vary: Learning's qualification four (internal name -> baseline field).
+VARIABLES: Mapping[str, str] = dict(PROPOSAL_VARIABLES)
+#: Input bounds (design 7), not quotas: 8 values x 4 pictures is at most 32 images.
+MIN_VALUES, MAX_VALUES = 2, 8
+MIN_IMAGES, MAX_IMAGES = 1, 4
+MAX_PROMPT = 16000
+_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+class TestRefused(ValueError):
+    """A test that cannot be made; ``code`` is one of the phone protocol's closed detail codes."""
+
+    __test__ = False  # not a pytest class
+
+    def __init__(self, code: str, message: str = "") -> None:
+        super().__init__(message or code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class PictureRecipe:
+    """What a picture was made with, as a Learning txt2img baseline. ``extra_stages`` are left out of the test."""
+
+    baseline: Mapping[str, Any]
+    prompt: str
+    negative: str
+    model: str
+    seed: int
+    extra_stages: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PreparedTest:
+    """A frozen, compiled test and the revision of its saved Library draft (admission checks it is unchanged)."""
+
+    state: LearningState
+    records: tuple[NormalizedJobRecord, ...]
+    summary: Any  # PreviewSummary
+    saved_revision: str
+
+    @property
+    def experiment(self) -> LearningExperiment:
+        experiment = self.state.current_experiment
+        if experiment is None:
+            raise TestRefused("compile_failed")
+        return experiment
+
+    @property
+    def fingerprint(self) -> str:
+        """The compiled jobs without their ids: two compiles that would queue the same thing agree."""
+
+        bodies = [{**record.to_dict(), "job_id": ""} for record in self.records]
+        canonical = json.dumps(bodies, sort_keys=True, separators=(",", ":"), default=str)
+        return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+Freeze = Callable[
+    [LearningState, ProposalPlanningContext, bool], tuple[tuple[NormalizedJobRecord, ...], Any]
+]
+
+
+# -- what can vary -------------------------------------------------------------------------------------------------
+
+
+def variable_label(variable: str) -> str:
+    meta = get_variable_by_internal_name(variable)
+    return meta.display_name if meta is not None else variable
+
+
+def test_variables(resources: Mapping[str, Sequence[Any]]) -> list[dict[str, Any]]:
+    """What a phone test may vary, each with its Learning bounds or the PC's current choices (design 5.1)."""
+
+    found: list[dict[str, Any]] = []
+    for variable in VARIABLES:
+        meta = get_variable_by_internal_name(variable)
+        if meta is None:
+            continue
+        entry: dict[str, Any] = {"key": variable, "label": meta.display_name, "stage": STAGE}
+        if meta.value_type == "numeric":
+            integer = bool(meta.constraints.get("integer"))
+            entry.update(
+                kind="integer" if integer else "number",
+                min=meta.constraints["min"],
+                max=meta.constraints["max"],
+                step=meta.constraints.get("step", 1),
+            )
+        else:
+            names = authoring.resource_names(resources, str(meta.resource_key))
+            # A name that looks like a path is left out: the phone is never sent one.
+            plain = [name for name in names if "/" not in name and "\\" not in name][:200]
+            entry.update(kind="choice", choices=[{"id": name, "label": name} for name in plain])
+        found.append(entry)
+    return found
+
+
+def _number(value: Any) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        raise TestRefused("setting_invalid")
+    try:
+        number = Decimal(str(value))
+    except InvalidOperation as error:
+        raise TestRefused("setting_invalid") from error
+    if not number.is_finite():
+        raise TestRefused("setting_invalid")
+    return number
+
+
+def checked_values(
+    variable: str, values: Sequence[Any], resources: Mapping[str, Sequence[Any]]
+) -> tuple[list[Any], list[str]]:
+    """The values in the order a Learning sweep makes them, and the notes on what was changed (clamped, sorted).
+
+    Numbers must be an even range (Learning makes a numeric sweep from start, end and step); one outside Learning's
+    bounds is moved to the bound and noted (warn, don't block). A choice must be in the PC's current list.
+    """
+
+    meta = get_variable_by_internal_name(variable)
+    if variable not in VARIABLES or meta is None:
+        raise TestRefused("setting_unknown")
+    if not MIN_VALUES <= len(values) <= MAX_VALUES:
+        raise TestRefused("setting_invalid")
+    notes: list[str] = []
+    if meta.value_type != "numeric":
+        names = authoring.resource_names(resources, str(meta.resource_key))
+        chosen = [str(value) for value in values]
+        if len(set(chosen)) != len(chosen) or any(
+            not authoring.is_available(name, names) for name in chosen
+        ):
+            raise TestRefused("choice_unavailable")
+        return chosen, notes
+    low, high = _number(meta.constraints["min"]), _number(meta.constraints["max"])
+    numbers = []
+    for value in values:
+        number = _number(value)
+        if not low <= number <= high:
+            notes.append(f"{value} → {min(max(number, low), high)} (Learning's bounds)")
+            number = min(max(number, low), high)
+        numbers.append(number)
+    ordered = sorted(set(numbers))
+    if ordered != numbers:
+        notes.append("Values are tested from lowest to highest.")
+    if len(ordered) < MIN_VALUES:
+        raise TestRefused("no_change")
+    integer = bool(meta.constraints.get("integer"))
+    if integer and any(number != number.to_integral_value() for number in ordered):
+        raise TestRefused("setting_invalid")
+    step = ordered[1] - ordered[0]
+    shown = [float(number) for number in ordered]
+    # Learning sweeps a numeric setting as start, end and step (two decimals); other values cannot be represented.
+    if range_values(shown[0], shown[-1], float(step)) != shown:
+        raise TestRefused("setting_invalid", "uneven values")
+    return [int(number) if integer else float(number) for number in ordered], notes
+
+
+# -- a picture's recipe --------------------------------------------------------------------------------------------
+
+
+def picture_recipe(record: NormalizedJobRecord, *, seed: int | None = None) -> PictureRecipe:
+    """The txt2img baseline of the job that made a picture. ``seed`` is the picture's own (a multi-picture job's
+    seed is that of its first picture). Raises ``TestRefused`` for a picture that was not made by txt2img."""
+
+    if record.workload_kind is not WorkloadKind.IMAGE or not record.stages:
+        raise TestRefused("recipe_not_variable")
+    first = record.stages[0]
+    if first.stage_type != STAGE:
+        raise TestRefused("recipe_not_variable")
+    flat = record.config
+    picked = seed if seed is not None else record.seed
+    if isinstance(picked, bool) or not isinstance(picked, int) or not 0 <= picked < 2**32:
+        raise TestRefused("recipe_not_variable", "the seed was not recorded")
+
+    def pick(stage_value: Any, key: str) -> Any:
+        return stage_value if stage_value not in (None, "") else flat.get(key)
+
+    txt2img = {
+        "model": pick(first.model, "model") or record.base_model,
+        "vae": pick(first.vae, "vae") or "",
+        "sampler_name": pick(first.sampler_name, "sampler_name"),
+        "scheduler": pick(first.scheduler, "scheduler"),
+        "steps": pick(first.steps, "steps"),
+        "cfg_scale": pick(first.cfg_scale, "cfg_scale"),
+        "width": record.width or flat.get("width"),
+        "height": record.height or flat.get("height"),
+        "seed": picked,
+        "subseed_strength": 0.0,
+    }
+    if isinstance(flat.get("clip_skip"), int) and not isinstance(flat.get("clip_skip"), bool):
+        txt2img["clip_skip"] = flat["clip_skip"]
+    config: dict[str, Any] = {
+        "txt2img": {key: value for key, value in txt2img.items() if value not in (None, "")},
+        "backend_options": copy.deepcopy(dict(record.backend_options or {})),
+        "pipeline": {},
+    }
+    authoring.finalize_for_stage(config, STAGE)
+    prompt = str(record.positive_prompt or "")
+    negative = str(record.negative_prompt or "")
+    if not prompt.strip():
+        raise TestRefused("prompt_required")
+    if len(prompt) > MAX_PROMPT or len(negative) > MAX_PROMPT:
+        raise TestRefused("recipe_not_variable")
+    return PictureRecipe(
+        config,
+        prompt,
+        negative,
+        str(txt2img["model"] or ""),
+        picked,
+        tuple(stage.stage_type for stage in record.stages[1:]),
+    )
+
+
+def experiment_id_for(sha256: str, variable: str, values: Sequence[Any], images: int) -> str:
+    design = json.dumps(
+        {"sha256": sha256, "variable": variable, "values": list(values), "images": images},
+        sort_keys=True,
+    )
+    return PHONE_PREFIX + hashlib.sha256(design.encode()).hexdigest()[:32]
+
+
+def picture_payload(
+    recipe: PictureRecipe,
+    sha256: str,
+    variable: str,
+    values: Sequence[Any],
+    images: int,
+) -> dict[str, Any]:
+    """The Learning draft of a picture test, in the shape the Experiment Library saves (nothing is frozen yet)."""
+
+    if not MIN_IMAGES <= images <= MAX_IMAGES:
+        raise TestRefused("setting_invalid")
+    meta = get_variable_by_internal_name(variable)
+    if meta is None:
+        raise TestRefused("setting_unknown")
+    identity = experiment_id_for(sha256, variable, values, images)
+    shown = " vs ".join(str(value) for value in values)
+    metadata: dict[str, Any] = {
+        "study_type": "controlled_variable",
+        "prompt_source": "custom",
+        "selected_prompt_negative_text": recipe.negative,
+        PHONE_KEY: {"source_sha256": sha256, "surface": "phone"},
+    }
+    if meta.value_type == "numeric":
+        step = values[1] - values[0]
+        metadata.update(start_value=values[0], end_value=values[-1], step_value=step)
+    else:
+        metadata["selected_items"] = list(values)
+    authored = authoring.new_authoring(authoring.ORIGIN_LEARNING, source="phone_picture")
+    state = LearningState()
+    state.baseline_draft = {"config": copy.deepcopy(dict(recipe.baseline)), "authoring": authored}
+    state.current_experiment = LearningExperiment(
+        name=f"Phone test: {meta.display_name} {shown} on {recipe.model or 'the recorded model'}",
+        experiment_id=identity,
+        description=(
+            f"Does changing {meta.display_name} on this picture's recipe make a better picture? "
+            "Started from the phone; the baseline is the picture's own recorded recipe."
+        ),
+        baseline_config=copy.deepcopy(dict(recipe.baseline)),
+        baseline_authoring=copy.deepcopy(authored),
+        prompt_text=recipe.prompt,
+        stage=STAGE,
+        variable_under_test=meta.display_name,
+        values=list(values),
+        images_per_value=images,
+        metadata=metadata,
+    )
+    payload = state.to_dict()
+    payload.update(workflow_state="designing", learning_enabled=True, resume_schema_version=1)
+    return payload
+
+
+# -- prepare and admit ---------------------------------------------------------------------------------------------
+
+
+def _compiled(
+    freeze: Freeze, payload: Mapping[str, Any], context: ProposalPlanningContext, build: bool
+) -> tuple[LearningState, tuple[NormalizedJobRecord, ...], Any]:
+    state = LearningState.from_dict(copy.deepcopy(dict(payload)))
+    try:
+        records, summary = freeze(state, context, build)
+    except (ValueError, RuntimeError, KeyError, TypeError) as error:
+        raise TestRefused("compile_failed", str(error)) from error
+    if not records or len(records) != len(state.plan):
+        raise TestRefused("compile_failed")
+    return state, tuple(records), summary
+
+
+def _queued(saved: Mapping[str, Any]) -> bool:
+    return any(str(item.get("job_id") or "") for item in saved.get("plan") or [])
+
+
+def _is_frozen(saved: Mapping[str, Any]) -> bool:
+    experiment = saved.get("current_experiment") or {}
+    return bool(experiment.get("execution_snapshot_json")) and bool(saved.get("plan"))
+
+
+def _frozen(
+    service: QualificationBatchService,
+    context: ProposalPlanningContext,
+    identity: str,
+    draft: Callable[[], Mapping[str, Any]],
+) -> PreparedTest:
+    """The test as its saved, frozen draft compiles it now (``build=False``, as ``admit`` re-checks a batch).
+
+    Build Preview freezes a new snapshot (with its own time) each time, so it runs once: the first prepare freezes
+    the draft and saves it in the Experiment Library; every later prepare and the confirm compile that frozen draft,
+    so they agree on exactly what would run. A draft that already has jobs is ``no_change``.
+    """
+
+    store = service.store
+    with store.lock:
+        saved = store.load_session(identity)
+        if saved is not None and _queued(saved):
+            raise TestRefused("no_change", "this exact test was already queued")
+        if saved is None or not _is_frozen(saved):
+            payload = saved if saved is not None else draft()
+            state, _records, _summary = _compiled(service.freeze, payload, context, True)
+            experiment = state.current_experiment
+            if experiment is None or experiment.experiment_id != identity:
+                raise TestRefused("compile_failed")
+            frozen = {**copy.deepcopy(dict(payload)), **state.to_dict()}
+            store.save_session(
+                display_name=experiment.name,
+                payload=frozen,
+                experiment_id=identity,
+                create_only=saved is None,
+            )
+            saved = store.load_session(identity)
+            if saved is None:
+                raise TestRefused("compile_failed")
+    state, records, summary = _compiled(service.freeze, saved, context, False)
+    return PreparedTest(state, records, summary, freeze_snapshot(saved))
+
+
+def prepare_picture_test(
+    service: QualificationBatchService,
+    context: ProposalPlanningContext,
+    payload: Mapping[str, Any],
+) -> PreparedTest:
+    """Build Preview for a picture test: its frozen draft is saved in the Library and every job compiled; nothing
+    is queued. A test already admitted is refused ``no_change`` (asking again never makes it twice)."""
+
+    experiment = payload.get("current_experiment") or {}
+    identity = str(experiment.get("experiment_id") or "")
+    if not identity.startswith(PHONE_PREFIX) or not _ID.fullmatch(identity):
+        raise TestRefused("compile_failed")
+    saved = service.store.load_session(identity)
+    if saved is not None and (saved.get("current_experiment") or {}).get(
+        "values"
+    ) != experiment.get("values"):
+        raise TestRefused("compile_failed", "a different draft is saved under this id")
+    return _frozen(service, context, identity, lambda: payload)
+
+
+def planning_context(
+    model_name: str,
+    baseline: Mapping[str, Any],
+    resources: Mapping[str, Sequence[Any]],
+    *,
+    catalog: Any = None,
+    resolver: Any = None,
+) -> ProposalPlanningContext:
+    """The context the Model Evidence catalog plans and compiles in, for one checkpoint (its ``_context``)."""
+
+    from pathlib import PureWindowsPath
+
+    from src.generation_profiles.evidence_catalog import load_operator_catalog
+    from src.generation_profiles.identity import ModelIdentityResolver
+    from src.image_backends.image_backend_types import normalize_image_backend_options
+
+    name = PureWindowsPath(str(model_name or "")).name
+    if not name:
+        raise TestRefused("model_unavailable")
+    target = (resolver or ModelIdentityResolver()).resolve(name)
+    fixed = copy.deepcopy(dict(baseline))
+    fixed["backend_options"] = normalize_image_backend_options(
+        fixed.get("backend_options"), model_name=target.identity.display_name
+    )
+    return ProposalPlanningContext(
+        target,
+        catalog if catalog is not None else load_operator_catalog(),
+        fixed,
+        {key: list(value) for key, value in resources.items()},
+    )
+
+
+def runnable_proposals(
+    context: ProposalPlanningContext,
+) -> tuple[ProposalPlan, list[ExperimentProposal]]:
+    """The planner's current proposals for the Learning baseline's checkpoint, the ones that can run first."""
+
+    plan = EvidenceProposalPlanner().plan(context)
+    proposals = list(plan.proposals)
+    return plan, [proposal for proposal in proposals if proposal.runnable]
+
+
+def prepare_proposal_test(
+    service: QualificationBatchService,
+    context: ProposalPlanningContext,
+    proposal_id: str,
+    prompt: tuple[str, str, dict[str, Any]],
+) -> PreparedTest:
+    """Queue Selected's preflight for one proposal (``QualificationBatchService.prepare``): its draft is saved in the
+    Library, as the desktop does, and frozen; nothing is queued. One not in a fresh plan is ``choice_unavailable``."""
+
+    plan, runnable = runnable_proposals(context)
+    if proposal_id not in {proposal.proposal_id for proposal in runnable} or not _ID.fullmatch(
+        proposal_id
+    ):
+        raise TestRefused("choice_unavailable")
+    saved = service.store.load_session(proposal_id)
+    if saved is None or not _is_frozen(saved):
+        try:
+            batch = service.prepare(plan, (proposal_id,), context, prompt)
+        except (ValueError, RuntimeError, KeyError, TypeError) as error:
+            raise TestRefused("compile_failed", str(error)) from error
+        [entry] = batch.experiments
+        if not entry.records:
+            raise TestRefused("no_change", "this proposal already has jobs")
+    return _frozen(service, context, proposal_id, lambda: {})
+
+
+def admit_test(
+    service: QualificationBatchService,
+    prepared: PreparedTest,
+    records: Sequence[NormalizedJobRecord],
+    *,
+    mark: Mapping[str, Any] | None = None,
+) -> list[str]:
+    """Admit ``records``, the prepared jobs with the phone's job identities, through Learning's admission. Returns
+    the admitted ids; raises when none were. A Library draft changed since the prepare refuses it.
+
+    ``mark`` is written as the experiment's ``phone_test`` block when it has none (a proposal queued from the phone),
+    so the PC registers its rating sitting when it ends.
+    """
+
+    if len(records) != len(prepared.records):
+        raise TestRefused("compile_failed")
+    state = copy.deepcopy(prepared.state)
+    experiment = state.current_experiment
+    if experiment is None:
+        raise TestRefused("compile_failed")
+    if mark is not None:
+        experiment.metadata.setdefault(PHONE_KEY, dict(mark))
+    confirmed, stopped = service.admit_entry(
+        PreparedExperiment(state, tuple(records), prepared.saved_revision)
+    )
+    if not confirmed:
+        raise TestRefused("compile_failed", stopped or "not admitted")
+    return [record.job_id for record in records]
+
+
+__all__ = [
+    "MAX_IMAGES",
+    "MAX_VALUES",
+    "MIN_IMAGES",
+    "MIN_VALUES",
+    "PHONE_KEY",
+    "PHONE_PREFIX",
+    "PictureRecipe",
+    "PreparedTest",
+    "TestRefused",
+    "VARIABLES",
+    "admit_test",
+    "planning_context",
+    "checked_values",
+    "experiment_id_for",
+    "picture_payload",
+    "picture_recipe",
+    "prepare_picture_test",
+    "prepare_proposal_test",
+    "runnable_proposals",
+    "test_variables",
+    "variable_label",
+]

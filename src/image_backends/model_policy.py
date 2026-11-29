@@ -24,7 +24,7 @@ from __future__ import annotations
 import copy
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any
 
@@ -69,12 +69,17 @@ from src.image_backends.forge_klein_profile import (
 )
 from src.image_backends.forge_zimage_profile import (
     FIXED_CLIP_SKIP,
-    ZIMAGE_PROFILE_V1,
+    ZIMAGE_TURBO_LOCK,
+    SamplingLock,
     ZImageProfile,
     ZImageProfileError,
     apply_zimage_compile_policy,
     is_zimage_transformer_name,
+    latest_zimage_profile,
+    override_locked_values,
     project_shared_baseline,
+    turbo_lock_for,
+    turbo_lock_selected,
     validate_zimage_config,
     zimage_selected,
 )
@@ -189,6 +194,9 @@ class ControlPolicy:
     value: Any = None
     #: Restricted choices (geometry: qualified (width, height) pairs; the first is the default); empty = unrestricted.
     allowed: tuple[Any, ...] = ()
+    #: Why the value is fixed, when something other than the model's profile decides it (a sampling lock). Display only:
+    #: never part of a frozen Learning policy context.
+    reason: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +321,33 @@ def _features(default: FeaturePolicy, **overrides: FeaturePolicy) -> dict[str, F
     return {name: overrides.get(name, default) for name in FEATURES}
 
 
+def _locked_controls(lock: SamplingLock) -> dict[str, ControlPolicy]:
+    return {
+        control: ControlPolicy(ControlMode.FIXED, value, reason=lock.note)
+        for control, value in (
+            (CONTROL_SAMPLER, lock.sampler),
+            (CONTROL_SCHEDULER, lock.scheduler),
+            (CONTROL_STEPS, lock.steps),
+            (CONTROL_CFG, lock.cfg_scale),
+        )
+    }
+
+
+def _with_sampling_lock(policy: ModelPolicy, lock: SamplingLock) -> ModelPolicy:
+    """``policy`` with the locked sampling controls fixed and the negative channel off; nothing else changes.
+
+    Stages, evidence, backends and refusals are untouched, so admission of the checkpoint is exactly as before.
+    """
+
+    note = f"{lock.note[:1].upper()}{lock.note[1:]}: {lock.reason}"
+    return replace(
+        policy,
+        controls={**policy.controls, **_locked_controls(lock)},
+        features={**policy.features, "negative_prompt": _UNSUPPORTED},
+        note=f"{note}\n{policy.note}" if policy.note else note,
+    )
+
+
 # -- policies ---------------------------------------------------------------------------------------------------
 
 
@@ -335,27 +370,33 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
             allowed_backends=(profile.backend_id,),
             required_backend=profile.backend_id,
             profile_ref=profile.reference(),
-            stages=(STAGE_TXT2IMG,),
+            stages=(STAGE_TXT2IMG, STAGE_ADETAILER)
+            if "adetailer" in profile.modes
+            else (STAGE_TXT2IMG,),
             modes=profile.modes,
             controls=_controls(
-                sampler=ControlPolicy(fixed, profile.sampler),
-                scheduler=ControlPolicy(fixed, profile.scheduler),
-                steps=ControlPolicy(fixed, profile.steps),
-                cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+                **_locked_controls(ZIMAGE_TURBO_LOCK),
                 vae=ControlPolicy(fixed, ""),
                 geometry=ControlPolicy(fixed, (1024, 1024), allowed=profile.geometries),
             ),
-            features=_features(_UNSUPPORTED),
+            # ADetailer only after txt2img in the same job (v2): never a stage of its own, so not in Learning.
+            features=_features(
+                _UNSUPPORTED,
+                adetailer=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
+                if "adetailer" in profile.modes
+                else _UNSUPPORTED,
+            ),
             prompt_dialect=DIALECT_NATURAL_LANGUAGE,
             note=(
-                "Z-Image-Turbo FP8 limited support: exact three-file bundle, managed pinned Forge, txt2img only; "
+                "Z-Image-Turbo FP8 limited support: exact three-file bundle, managed pinned Forge, txt2img "
+                "(ADetailer may follow in the same job); "
                 "one 1024x1024 image, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
                 "PromptPack compilation adapts weighted prose and omits structured LoRAs, embeddings, negative prompts and the "
                 "global negative; PromptPack, generic Pipeline and Model Comparison compilation compose enabled global positive "
                 "terms into the prompt and replace inherited sampling, CLIP skip and prompt-optimizer settings with the "
                 "profile's own (manual prompts are validated, not adapted). "
                 "Saved packs are preserved; adaptation is recorded in the queued job. "
-                "Optional stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
+                "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
                 "One physical generation was observed; clean-shutdown qualification and repeated-run stability remain incomplete. "
                 "Below 32-GB-class total RAM it warns and runs anyway; available RAM/commit are observational, without floors."
             ),
@@ -640,6 +681,20 @@ def resolve_model_profile_for_policy(policy: ModelPolicy) -> ExactModelProfile |
 def resolve_model_policy(
     model_name: str | None, *, family_lookup: FamilyLookup | None = None
 ) -> ModelPolicy:
+    """The checkpoint's policy, with its family's sampling lock projected onto it (Z-Image Turbo)."""
+
+    policy = _resolve_checkpoint_policy(model_name, family_lookup=family_lookup)
+    lock = turbo_lock_for(model_name)
+    if (
+        lock is None or policy.profile_ref is not None
+    ):  # the exact profile states its fixed values itself
+        return policy
+    return _with_sampling_lock(policy, lock)
+
+
+def _resolve_checkpoint_policy(
+    model_name: str | None, *, family_lookup: FamilyLookup | None = None
+) -> ModelPolicy:
     """The policy for a selected checkpoint: exact qualified profile, else registry evidence, else unverified.
 
     The exact Klein identity (whole-name match, never a substring) is consulted before any family inference.
@@ -649,7 +704,7 @@ def resolve_model_policy(
     if is_klein_transformer_name(model_name):
         return policy_for_profile(latest_klein_profile())
     if is_zimage_transformer_name(model_name):
-        return policy_for_profile(ZIMAGE_PROFILE_V1)
+        return policy_for_profile(latest_zimage_profile())
     if is_ideogram4_model_name(model_name):
         return policy_for_profile(IDEOGRAM4_PROFILE_V1)
     qwen = qwen_image_profile_for_model(model_name, structural=False)
@@ -830,6 +885,9 @@ def normalize_profile_owned_values(
 
     if zimage_selected(config):
         return project_shared_baseline(config, changes)
+    lock = turbo_lock_selected(config)
+    if lock is not None:
+        override_locked_values(config, lock)
     return config
 
 
@@ -854,6 +912,11 @@ def apply_model_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     untouched). The per-profile rules live with the immutable profile and are unchanged.
     """
 
+    lock = turbo_lock_selected(config)
+    if (
+        lock is not None
+    ):  # before any profile validator: a conflicting locked value is replaced, never refused
+        override_locked_values(config, lock)
     if zimage_selected(config):
         return apply_zimage_compile_policy(config)
     if isinstance(resolve_model_profile(config.get("backend_options")), ZImageProfile):
@@ -882,7 +945,7 @@ class ModelPolicyResult:
     exists only after the evaluation passed, so a projection can never run before the refusals the evaluation raises.
 
     ``project_flat`` follows the payload's own checkpoint selection, exactly as the application it replaces did, and the
-    profile values it writes come from the exact profile itself (``ZIMAGE_PROFILE_V1``, ``latest_klein_profile()``).
+    profile values it writes come from the exact profile itself (``latest_zimage_profile()``, ``latest_klein_profile()``).
     A future model family adds its evaluation to ``apply_model_compile_policy`` and its projection here, in this module.
     """
 
@@ -932,15 +995,15 @@ def compile_model_policy(config: dict[str, Any]) -> ModelPolicyResult:
 
 
 def _project_zimage_flat(payload: dict[str, Any]) -> dict[str, Any]:
-    validate_zimage_config(payload)
-    p = ZIMAGE_PROFILE_V1
+    validate_zimage_config(payload, adetailer=True)
+    p = latest_zimage_profile()
     options = normalize_image_backend_options(
         payload.get("backend_options"), model_name=p.transformer.filename
     )
-    if resolve_image_backend_id(options) != p.backend_id or resolve_model_profile(options) is not p:
-        raise ZImageProfileError(
-            "Z-Image requires Forge and its exact v1 profile; no backend switch or profile upgrade"
-        )
+    if resolve_image_backend_id(options) != p.backend_id or not isinstance(
+        resolve_model_profile(options), ZImageProfile
+    ):
+        raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
     payload["backend_options"] = options
     stage = payload.setdefault("txt2img", {})
     defaults: dict[str, Any] = {

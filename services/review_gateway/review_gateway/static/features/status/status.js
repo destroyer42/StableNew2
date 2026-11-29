@@ -5,7 +5,7 @@ import { el, show, toast } from "../../core/dom.js";
 import { refresh, route } from "../../core/router.js";
 import { canUpdate, loadScopes } from "../../core/session.js";
 import { STATUS_STALE_MS } from "../../core/status.js";
-import { REASONS, ago, duration } from "../../core/text.js";
+import { REASONS, ago, since } from "../../core/text.js";
 
 // --- remote update (LAUNCH-UPDATE-2) ------------------------------------------------------------------------------
 // Only on a phone paired from the desktop's "Pair for remote update" offer. The phone sends the origin/main commit
@@ -58,23 +58,28 @@ function queueText(queue) {
   return `Queue: ${state || queue.state}${waiting}`;
 }
 
-// PHONE-FAST: every phone sees whether the PC is there, its queue, and a cache that has grown large.
-export function statusLines(status) {
-  if (!status) return [];
-  const lines = [];
+// PHONE-FAST: every phone sees whether the PC is there and its queue. PHONE-NAV (owner, 2026-11-29): that is one small
+// line in the header, under the title, on every screen, so it takes nothing from the body or the picture.
+export function headerLine(status) {
+  const node = document.getElementById("pc-line");
+  if (!node || !status) return;
   const pc = status.pc;
-  if (pc) {
-    const age = Date.parse(status.now) - Date.parse(pc.received_at);
-    const seen = age > STATUS_STALE_MS ? `PC last seen ${duration(age)} ago. ` : "";
-    lines.push(el("p", { class: "muted", text: `${seen}${queueText(pc)}` }));
-  }
-  if (status.cache.over) {
-    const gb = (bytes) => `${Math.round(bytes / 1024 ** 3)} GB`;
-    lines.push(
-      el("p", { class: "error", text: `The phone cache holds ${gb(status.cache.bytes)} (warning level ${gb(status.cache.warn_bytes)}).` }),
-    );
-  }
-  return lines;
+  const stamps = [pc?.received_at, status.pc_seen_at].filter(Boolean); // its status, or any other request of the PC's
+  const seenAt = stamps.sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+  const age = seenAt ? Date.parse(status.now) - Date.parse(seenAt) : Infinity;
+  const when = age < 60000 ? "just now" : `${since(age)} ago`;
+  const seen = seenAt ? `PC last seen ${when}` : "PC not seen yet";
+  node.textContent = pc ? `${seen} · ${queueText(pc)}` : seen;
+  node.classList.toggle("stale", age > STATUS_STALE_MS);
+  node.hidden = false;
+}
+
+// The home screen keeps what needs the owner: a cache that has grown large.
+export function statusLines(status) {
+  headerLine(status);
+  if (!status?.cache.over) return [];
+  const gb = (bytes) => `${Math.round(bytes / 1024 ** 3)} GB`;
+  return [el("p", { class: "error", text: `The phone cache holds ${gb(status.cache.bytes)} (warning level ${gb(status.cache.warn_bytes)}).` })];
 }
 
 function receiptText(update, reasonCode) {

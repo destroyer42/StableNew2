@@ -168,6 +168,7 @@ def test_navigation_ids_hold_state_and_unknown_ids():
         "review",
         "photo_optimize",
         "video_workflow",
+        "motion_library",  # VUX-4: the Motion Library's own tab
         "storyboard",
         "svd",
         "movie_clips",

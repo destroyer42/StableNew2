@@ -6,19 +6,28 @@ existing ``ThreadRegistry``; every widget read happens before the worker starts 
 update is marshalled back to the Tk thread through ``TkUiDispatcher``.  This module builds no
 payload, calls no backend and branches on no workflow or model.
 
-The compact source controls (one row) live in the tab header (never scrolled away) and the primary
-Preview / Queue buttons are packed into the header's action bar by this panel; the taller source
-table and preview text live in the scrolled body.
+The compact source controls are one row and the taller source table and preview text sit under it.  With
+``show_actions`` (the default) the panel packs its own Preview / Queue buttons into ``action_parent``; the Video
+Workflow tab turns them off (VUX-2) and calls :meth:`preview` and :meth:`queue` from its one Preview plan and Queue.
+
+VUX-3: in the Source card the strip is the "Several images" list: Add images…, Folder…, Clear, the count and small
+thumbnails (decoded on a worker, drawn only where ``media_allowed`` says the picture may be shown).  With
+``plan_only`` the panel is the one-picture **Preview plan** instead: no strip, no exclusions and its own session, so
+a preview never turns the form into a list.
 """
 
 from __future__ import annotations
 
+import base64
+import io
 import tkinter as tk
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, ttk
 from typing import Any
+
+from PIL import Image, ImageOps
 
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_for_jobs
 from src.gui.theme_v2 import style_text_widget
@@ -38,6 +47,9 @@ _IMAGE_FILETYPES = [
     ("Image files", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.tif"),
     ("All files", "*.*"),
 ]
+#: Thumbnails drawn under the list (the table lists every image); the rest are counted.
+THUMBNAIL_LIMIT = 12
+THUMBNAIL_EDGE = 56
 _STATUS_LABELS = {
     "pending": "not checked",
     "ready": "ready",
@@ -64,6 +76,11 @@ class WorkflowBatchPanel(ttk.Frame):
         on_mode_change: Callable[[bool], None] | None = None,
         on_status: Callable[[str], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
+        show_actions: bool = True,
+        on_refresh: Callable[[], None] | None = None,
+        media_allowed: Callable[[str], bool] | None = None,
+        thumb_runner: BackgroundWorkRunner | None = None,
+        plan_only: bool = False,
     ) -> None:
         super().__init__(master, style="Panel.TFrame")
         self._session = session
@@ -72,6 +89,14 @@ class WorkflowBatchPanel(ttk.Frame):
         self._on_mode_change = on_mode_change
         self._on_status = on_status
         self._runner = runner
+        self._show_actions = show_actions
+        self._on_refresh = on_refresh
+        self._media_allowed = media_allowed
+        self._thumb_runner = thumb_runner
+        self._plan_only = plan_only
+        self._thumb_key: tuple[Any, ...] | None = None
+        self._thumb_token = 0
+        self._thumb_photos: list[tk.PhotoImage] = []
         self._closed = False
         self._last_dir = ""
         self._mode_active: bool | None = None
@@ -87,15 +112,12 @@ class WorkflowBatchPanel(ttk.Frame):
         # Header strip: one row of controls (plus one summary line only while a batch exists).
         buttons = ttk.Frame(self, style="Panel.TFrame")
         buttons.grid(row=0, column=0, sticky="ew")
-        ttk.Label(buttons, text="Multiple images", style="Dark.TLabel").pack(
-            side="left", padx=(0, 8)
-        )
         self.select_images_button = ttk.Button(
-            buttons, text="Select Images...", style="Dark.TButton", command=self._on_select_images
+            buttons, text="Add images…", style="Dark.TButton", command=self._on_select_images
         )
         self.select_images_button.pack(side="left")
         self.select_folder_button = ttk.Button(
-            buttons, text="Select Folder...", style="Dark.TButton", command=self._on_select_folder
+            buttons, text="Folder…", style="Dark.TButton", command=self._on_select_folder
         )
         self.select_folder_button.pack(side="left", padx=(6, 0))
         self.recursive_check = ttk.Checkbutton(
@@ -106,18 +128,31 @@ class WorkflowBatchPanel(ttk.Frame):
         )
         self.recursive_check.pack(side="left", padx=(6, 0))
         self.clear_button = ttk.Button(
-            buttons, text="Clear Sources", style="Dark.TButton", command=self._on_clear
+            buttons, text="Clear", style="Dark.TButton", command=self._on_clear
         )
         self.clear_button.pack(side="left", padx=(6, 0))
+        self.count_var = tk.StringVar(value="")
+        ttk.Label(buttons, textvariable=self.count_var, style="Dark.TLabel").pack(
+            side="left", padx=(12, 0)
+        )
         self.source_label = ttk.Label(
             self, textvariable=self.source_var, style="Muted.TLabel", justify="left"
         )
         self.source_label.grid(row=1, column=0, sticky="ew", pady=(2, 0))
         self.source_label.grid_remove()
         bind_wraplength(self.source_label)
+        # VUX-3: small thumbnails of the listed pictures (the table under them lists every one).
+        self.thumbs_frame = ttk.Frame(self, style="Panel.TFrame")
+        self.thumbs_frame.grid(row=2, column=0, sticky="ew", pady=(4, 0))
+        self.thumbs_frame.grid_remove()
+        self.thumb_labels: list[ttk.Label] = []
 
         # Details (in the scrolled body): source table, exclusion actions and the preview text.
-        self.details = ttk.LabelFrame(details_parent, text="Batch sources and preview", padding=8)
+        self.details = ttk.LabelFrame(
+            details_parent,
+            text="Plan preview" if plan_only else "Images and their preview",
+            padding=8,
+        )
         self.details.columnconfigure(0, weight=1)
         self.tree = ttk.Treeview(
             self.details,
@@ -149,6 +184,8 @@ class WorkflowBatchPanel(ttk.Frame):
             command=self._on_exclude_blocked,
         )
         self.exclude_blocked_button.pack(side="left", padx=(6, 0))
+        if plan_only:
+            exclusions.grid_remove()  # one picture: nothing to exclude
         self.preview_text = tk.Text(self.details, height=10, wrap="word", state="disabled")
         style_text_widget(self.preview_text, elevated=True)
         self.preview_text.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
@@ -184,6 +221,8 @@ class WorkflowBatchPanel(ttk.Frame):
         active = session.active
         busy = session.busy is not None
         self.source_var.set(session.source_text)
+        count = session.count
+        self.count_var.set("" if not active else ("1 image" if count == 1 else f"{count} images"))
         status = session.status_text
         self.message_var.set(status)
         if status and status != self._last_status and self._on_status is not None:
@@ -210,10 +249,29 @@ class WorkflowBatchPanel(ttk.Frame):
                 self.details.grid_remove()
         self._render_rows()
         self._render_preview()
+        self._sync_thumbnails()
         self._sync_action_buttons(active, busy)
+        if self._on_refresh is not None:
+            self._on_refresh()
+
+    @property
+    def queue_ready(self) -> bool:
+        """Whether the previewed plan can be queued now (it is still valid and no step is running)."""
+
+        return bool(self._session.preview_valid and not self._session.busy)
+
+    def preview(self) -> None:
+        """Preview every source (the owner's Preview plan); the same worker as this panel's own button."""
+
+        self._on_preview()
+
+    def queue(self) -> None:
+        """Queue the previewed batch (the owner's one Queue); the same path as this panel's own button."""
+
+        self._on_queue()
 
     def _sync_action_buttons(self, active: bool, busy: bool) -> None:
-        if active:
+        if active and self._show_actions:
             if not self.preview_button.winfo_ismapped():
                 options: dict[str, Any] = {"side": "left", "padx": (8, 0)}
                 if self._action_before is not None:
@@ -283,7 +341,7 @@ class WorkflowBatchPanel(ttk.Frame):
                 lines.extend(f"* {text}" for text in view.notes)
         elif self._session.active:
             lines.append(
-                f"Press Preview Batch to check every source (1 to {MAX_BATCH_SOURCES}). "
+                f"Press Preview plan to check every image (1 to {MAX_BATCH_SOURCES}). "
                 "Preview prepares StableNew-owned source images and freezes seeds; it does not queue."
             )
         self.preview_text.configure(state="normal")
@@ -303,12 +361,109 @@ class WorkflowBatchPanel(ttk.Frame):
             self.refresh()
 
     def preview_single_source(self, path: str) -> None:
-        """Freeze one reference through the same worker and plan used for multiple sources."""
+        """Freeze one reference through the same worker and plan used for multiple sources.
+
+        The tab gives this its own ``plan_only`` panel and session (VUX-3), so previewing one picture never turns
+        the form's image list on."""
         if self._session.busy:
             return
         self._session.choose_files([path])
         self.refresh()
         self._on_preview()
+
+    def dismiss(self) -> None:
+        """Drop what this panel shows (the plan it previewed no longer describes the form)."""
+
+        if self._session.busy or not self._session.active:
+            return
+        self._session.clear()
+        self.refresh()
+
+    # ------------------------------------------------------------------ thumbnails (VUX-3)
+
+    def _sync_thumbnails(self) -> None:
+        if self._plan_only:
+            return
+        paths = tuple(str(source.path) for source in self._session.sources)
+        shown = tuple(
+            path
+            for path in paths[:THUMBNAIL_LIMIT]
+            if self._media_allowed is None or self._media_allowed(path)
+        )
+        key = (paths, shown)
+        if key == self._thumb_key:
+            return
+        self._thumb_key = key
+        self._thumb_token += 1
+        token = self._thumb_token
+        self._render_thumbnails((), len(paths))
+        if not shown:
+            return
+        self._thumbnail_runner().start(
+            f"VideoBatch-Thumbs-{id(self)}",
+            lambda: WorkOutcome(value=thumbnail_pngs(shown)),
+            lambda outcome: self._deliver(
+                lambda: self._finish_thumbnails(token, outcome, len(paths))
+            ),
+        )
+
+    def refresh_thumbnails(self) -> None:
+        """Show media or the content policy changed: draw the thumbnails again under the new rule."""
+
+        self._thumb_key = None
+        self._sync_thumbnails()
+
+    def _finish_thumbnails(self, token: int, outcome: WorkOutcome, total: int) -> None:
+        if token != self._thumb_token:
+            return  # a newer list replaced the one these thumbnails were made for
+        pngs = outcome.value if isinstance(outcome.value, tuple) else ()
+        self._render_thumbnails(pngs, total)
+
+    def _render_thumbnails(self, pngs: Sequence[bytes | None], total: int) -> None:
+        for label in self.thumb_labels:
+            label.destroy()
+        self.thumb_labels = []
+        self._thumb_photos = []
+        for png in pngs:
+            photo = None
+            if png:
+                try:
+                    photo = tk.PhotoImage(master=self, data=base64.b64encode(png).decode("ascii"))
+                except tk.TclError:
+                    photo = None
+            if photo is None:
+                continue
+            self._thumb_photos.append(photo)  # a PhotoImage with no Python reference is collected
+            label = ttk.Label(self.thumbs_frame, image=photo, style="Dark.TLabel")
+            label.pack(side="left", padx=(0, 4))
+            self.thumb_labels.append(label)
+        more = total - len(self.thumb_labels)
+        if total and more > 0:
+            label = ttk.Label(
+                self.thumbs_frame,
+                text=f"+{more} more" if self.thumb_labels else f"{total} listed",
+                style="Muted.TLabel",
+            )
+            label.pack(side="left")
+            self.thumb_labels.append(label)
+        if self.thumb_labels:
+            self.thumbs_frame.grid()
+        else:
+            self.thumbs_frame.grid_remove()
+
+    def _thumbnail_runner(self) -> BackgroundWorkRunner:
+        if self._thumb_runner is None:
+            dispatcher = tk_dispatcher_for(self)
+            self._thumb_runner = BackgroundWorkRunner(
+                spawn=lambda name, target: get_thread_registry().spawn(
+                    target=target,
+                    name=name,
+                    daemon=False,
+                    purpose="Decode small thumbnails of the Video Workflow image list without blocking Tk",
+                ),
+                dispatch=dispatcher.invoke,
+            )
+        return self._thumb_runner
 
     # ------------------------------------------------------------------ selection handlers
 
@@ -450,4 +605,22 @@ class WorkflowBatchPanel(ttk.Frame):
             self._on_queued(job_ids)  # also on refusal: queue state is re-read, never assumed
 
 
-__all__ = ["WorkflowBatchPanel"]
+def thumbnail_pngs(paths: Sequence[str], *, edge: int = THUMBNAIL_EDGE) -> tuple[bytes | None, ...]:
+    """Worker thread: a small PNG of each picture (``None`` for one that cannot be read)."""
+
+    out: list[bytes | None] = []
+    for path in paths:
+        try:
+            with Image.open(path) as image:
+                image.draft("RGB", (edge * 2, edge * 2))
+                thumb = ImageOps.exif_transpose(image).convert("RGB")
+                thumb.thumbnail((edge, edge))
+                buffer = io.BytesIO()
+                thumb.save(buffer, format="PNG")
+                out.append(buffer.getvalue())
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            out.append(None)
+    return tuple(out)
+
+
+__all__ = ["THUMBNAIL_LIMIT", "WorkflowBatchPanel", "thumbnail_pngs"]

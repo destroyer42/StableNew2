@@ -51,6 +51,7 @@ from src.generation_profiles.startup import (
     plan_startup_restore,
 )
 from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
+from src.generation_profiles.video_recipes import VideoRecipeShelf
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,12 @@ class GenerationProfileService:
     @property
     def store(self) -> GenerationProfileStore:
         return self._store
+
+    @property
+    def video_recipes(self) -> VideoRecipeShelf:
+        """PHONE-CONTROL P5: the clip recipes kept beside the Custom profiles, in the same store."""
+
+        return VideoRecipeShelf(self._store)
 
     # ------------------------------------------------------------------ catalog
 
@@ -400,10 +407,15 @@ class GenerationProfileService:
         working: Mapping[str, Any],
         *,
         update_ref: ProfileRef | None = None,
+        phone_values: Mapping[str, Any] | None = None,
+        provenance: Mapping[str, Any] | None = None,
+        select: bool = True,
     ) -> GenerationProfile:
         """Save the working Base Generation values as a Custom profile (new, or the next revision of ``update_ref``).
 
         Values the executable policy owns are not recorded, so a Custom profile can never claim to override them.
+        PHONE-CONTROL P5: a phone recipe passes its other values and provenance, and ``select=False`` so that saving
+        from the phone never changes what the desktop has selected.
         """
 
         resolved = self.resolve(model_name)
@@ -427,8 +439,11 @@ class GenerationProfileService:
             values,
             profile_id=profile_id,
             unavailable=dict.fromkeys(owned, "Owned by this model's executable profile."),
+            phone_values=phone_values,
+            provenance=provenance,
         )
-        self._selected[resolved.identity.key] = profile.ref
+        if select:
+            self._selected[resolved.identity.key] = profile.ref
         return profile
 
     def delete_custom(self, profile_id: str) -> bool:

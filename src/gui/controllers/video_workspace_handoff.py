@@ -19,6 +19,31 @@ def _select_tab(main_window: Any, tab: Any) -> None:
             pass
 
 
+def _origin_of(main_window: Any, workflow_tab: Any) -> str:
+    """Where a hand-over starts ("from Review"): the tab showing before the Video Workflow tab is selected (VUX-3)."""
+
+    notebook = getattr(main_window, "center_notebook", None)
+    if notebook is None:
+        return ""
+    try:
+        # Read-only: "current" names the showing tab without selecting anything (select() is left to _select_tab).
+        if notebook.index("current") == notebook.index(workflow_tab):
+            return ""
+        text = notebook.tab("current", "text")
+    except (TclError, AttributeError, TypeError, ValueError):
+        return ""
+    text = text.strip() if isinstance(text, str) else ""
+    return f"from {text}" if text else ""
+
+
+def _note_origin(workflow_tab: Any, origin: str) -> None:
+    """The Source card shows where its picture came from; a tab without the card is told nothing."""
+
+    note = getattr(workflow_tab, "note_source_origin", None)
+    if origin and callable(note):
+        note(origin)
+
+
 def _apply_make_video_defaults(workflow_tab: Any) -> None:
     """Make Video preselects the recommended approved workflow (the tab keeps an approved choice)."""
 
@@ -54,11 +79,13 @@ def route_image_to_video_workflow(
     setter = getattr(workflow_tab, "set_source_image_path", None)
     if not callable(setter):
         raise RuntimeError("Video Workflow tab does not support source handoff")
+    origin = _origin_of(main_window, workflow_tab)
     _select_tab(main_window, workflow_tab)
     if lineage:
         setter(str(image_path), status_message=status_message, lineage=dict(lineage))
     else:
         setter(str(image_path), status_message=status_message)
+    _note_origin(workflow_tab, origin)
     _apply_make_video_defaults(workflow_tab)
     return str(image_path)
 
@@ -176,8 +203,10 @@ def route_bundle_to_video_workflow(
     setter = getattr(workflow_tab, "set_source_bundle", None)
     if not callable(setter):
         raise RuntimeError("Video Workflow tab does not support bundle handoff")
+    origin = _origin_of(main_window, workflow_tab)
     _select_tab(main_window, workflow_tab)
     setter(dict(bundle), status_message=status_message)
+    _note_origin(workflow_tab, origin and f"{origin} (a clip)")
     _apply_make_video_defaults(workflow_tab)
     return extract_source_image_for_handoff(bundle)
 

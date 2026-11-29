@@ -338,17 +338,16 @@ def panel_env(tk_root, tmp_path, monkeypatch):
 
 def test_the_panel_lists_thumbnails_previews_and_hands_off_a_selected_clip(panel_env) -> None:
     panel, root = panel_env.panel, panel_env.root
-    assert panel.tree.get_children() == ()  # nothing is read until a refresh is requested
+    assert panel.clip_grid.ids() == ()  # nothing is read until a refresh is requested
     panel.request_refresh()
-    assert _pump_until(root, lambda: len(panel.tree.get_children()) == 3)
-    first = panel.tree.get_children()[0]
-    assert panel.tree.item(first, "values")[0] == "dance"
+    assert _pump_until(root, lambda: len(panel.clip_grid.ids()) == 3)
+    first = panel.clip_grid.ids()[0]
+    assert panel.clip_grid.name_of(first) == "dance"
     # Thumbnails decode on a worker (STARTUP-STALL), so the picture arrives after the rows.
-    assert _pump_until(root, lambda: bool(panel.tree.item(first, "image")))
+    assert _pump_until(root, lambda: bool(panel.clip_grid.image_of(first)))
     assert str(panel.use_button.cget("state")) == "disabled"
 
-    panel.tree.selection_set(panel_env.ids["walk forward"])
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    panel.clip_grid.select(panel_env.ids["walk forward"])
     assert _pump_until(root, lambda: str(panel.use_button.cget("state")) == "normal")
     assert _pump_until(root, lambda: len(panel.frames_frame.winfo_children()) == 3)
     text = panel.detail_text.get("1.0", "end")
@@ -365,29 +364,28 @@ def test_the_panel_lists_thumbnails_previews_and_hands_off_a_selected_clip(panel
 def test_the_panel_search_box_filters_without_reading_files(panel_env) -> None:
     panel, root = panel_env.panel, panel_env.root
     panel.request_refresh()
-    assert _pump_until(root, lambda: len(panel.tree.get_children()) == 3)
+    assert _pump_until(root, lambda: len(panel.clip_grid.ids()) == 3)
     panel.search_var.set("dog")
-    assert _pump_until(root, lambda: panel.tree.get_children() == (panel_env.ids["dog run"],))
+    assert _pump_until(root, lambda: panel.clip_grid.ids() == (panel_env.ids["dog run"],))
     panel.search_var.set("")
     panel.filter_vars["review"].set("Reviewed")
-    assert _pump_until(root, lambda: panel.tree.get_children() == ())
+    assert _pump_until(root, lambda: panel.clip_grid.ids() == ())
     assert panel.build_query().review == "reviewed"
 
 
 def test_keyboard_return_on_a_row_uses_the_clip_and_every_control_takes_focus(panel_env) -> None:
     panel, root = panel_env.panel, panel_env.root
     panel.request_refresh()
-    assert _pump_until(root, lambda: len(panel.tree.get_children()) == 3)
-    panel.tree.selection_set(panel_env.ids["dance"])
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    assert _pump_until(root, lambda: len(panel.clip_grid.ids()) == 3)
+    panel.clip_grid.select(panel_env.ids["dance"])
     assert _pump_until(root, lambda: str(panel.use_button.cget("state")) == "normal")
-    panel.tree.focus_force()
+    panel.clip_grid.focus_force()
     root.update()
-    panel.tree.event_generate("<Return>")
+    panel.clip_grid.event_generate("<Return>")
     assert _pump_until(root, lambda: bool(panel_env.handoffs))
     for widget in (
         panel.search_entry,
-        panel.tree,
+        panel.clip_grid,
         panel.use_button,
         panel.detail_text,
         panel.filters.toggle_button,
@@ -405,18 +403,18 @@ def test_every_action_is_reachable_on_a_narrow_layout(
     request.addfinalizer(lambda: root.tk.call("tk", "scaling", base))
     root.geometry(f"{width}x900")
     panel.request_refresh()
-    assert _pump_until(root, lambda: len(panel.tree.get_children()) == 3)
-    panel.tree.selection_set(panel_env.ids["dance"])
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    assert _pump_until(root, lambda: len(panel.clip_grid.ids()) == 3)
+    panel.clip_grid.select(panel_env.ids["dance"])
     panel.filters.set_expanded(True)
-    panel.editor.set_expanded(True)
+    panel.details_section.set_expanded(True)
     root.update()
     root.update_idletasks()
     limit = root.winfo_rootx() + root.winfo_width()
     for widget in (
         panel.choose_button, panel.import_file_button, panel.import_folder_button, panel.refresh_button,
-        panel.copy_check, panel.use_button, panel.relink_button, panel.open_button, panel.reveal_button,
-        panel.save_button, panel.search_entry, panel.tree,
+        panel.harvest_source_button, panel.history_button, panel.use_button, panel.harvest_button,
+        panel.relink_button, panel.open_button, panel.reveal_button, panel.condition_button,
+        panel.save_button, panel.search_entry, panel.clip_grid, *panel.chip_buttons.values(),
         *panel.filter_combos.values(),
     ):  # fmt: skip
         assert widget.winfo_ismapped(), widget
@@ -444,10 +442,9 @@ def test_destroying_the_panel_mid_work_is_clean(panel_env) -> None:
 def test_the_panel_saves_manual_tags_and_review_status(panel_env) -> None:
     panel, root = panel_env.panel, panel_env.root
     panel.request_refresh()
-    assert _pump_until(root, lambda: len(panel.tree.get_children()) == 3)
+    assert _pump_until(root, lambda: len(panel.clip_grid.ids()) == 3)
     asset_id = panel_env.ids["dog run"]
-    panel.tree.selection_set(asset_id)
-    panel.tree.event_generate("<<TreeviewSelect>>")
+    panel.clip_grid.select(asset_id)
     assert _pump_until(root, lambda: panel.edit_vars["display_name"].get() == "dog run")
 
     panel.edit_vars["tags"].set("Quadruped, Trot")
@@ -670,8 +667,8 @@ def test_thumbnails_are_decoded_off_the_tk_thread(panel_env, monkeypatch) -> Non
     panel.request_refresh()
 
     def all_rows_pictured() -> bool:
-        rows = panel.tree.get_children()
-        return len(rows) == 3 and all(panel.tree.item(row, "image") for row in rows)
+        rows = panel.clip_grid.ids()
+        return len(rows) == 3 and all(panel.clip_grid.image_of(row) for row in rows)
 
     assert _pump_until(root, all_rows_pictured)
     assert opened_on and threading.get_ident() not in opened_on

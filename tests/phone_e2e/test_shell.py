@@ -1,4 +1,6 @@
-"""PHONE-CONTROL P0b (CTL-SHELL) in a real browser: the bottom tab bar, the five tabs' screens and their routes."""
+"""PHONE-CONTROL P0b (CTL-SHELL) in a real browser: the bottom tab bar, the five tabs' screens and their routes.
+
+PHONE-NAV (owner, 2026-11-29): Lanes has the tab next to Review, and Rate is a row under More."""
 
 from __future__ import annotations
 
@@ -8,7 +10,7 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import LOAD, RUN, pair, ready
 
-TABS = ["Review", "Create", "Queue", "Rate", "More"]
+TABS = ["Review", "Lanes", "Create", "Queue", "More"]
 HEAD = "a" * 40
 MAIN = "b" * 40
 
@@ -28,9 +30,9 @@ def test_the_tab_bar_holds_five_tabs_and_marks_the_one_shown(phone, gateway) -> 
     expect(phone.locator("#tabs a")).to_have_text(TABS)
     current(phone, "Review")
     for name, title, address in (
+        ("Lanes", "Lanes", "#/lanes"),
         ("Create", "Create", "#/create"),
         ("Queue", "Queue", "#/queue"),
-        ("Rate", "To rate", "#/rate"),
         ("More", "More", "#/more"),
         ("Review", "Review", "#/"),
     ):
@@ -52,6 +54,10 @@ def test_screens_below_a_tab_keep_it_marked(phone, gateway) -> None:
     current(phone, "More")
     phone.evaluate("location.hash = '#/requests'")
     current(phone, "Queue")
+    phone.evaluate("location.hash = '#/lanes/rework'")
+    current(phone, "Lanes")
+    phone.evaluate("location.hash = '#/rate'")
+    current(phone, "More")
 
 
 def test_create_says_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -> None:

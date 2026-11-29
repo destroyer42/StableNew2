@@ -63,6 +63,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
 - `live_update_service.py`: The running app's side of a live update (LAUNCH-UPDATE-1): switch, rate limit, drain, hand-off and receipt
+- `motion_prompts.py`: The one motion-prompt source of a running app, shared by the desktop Video Workflow tab and the phone (MOTION…
 - `optional_dependency_probes.py`: Report optional Comfy workflow and SVD postprocessing capabilities from dependency evidence
 - `review_gateway_actions.py`: Phone actions from the review gateway (RG-140 slices 1 and 2): prepare a summary, then admit what it showed
 - `review_gateway_apply.py`: Validate and apply review gateway outbox records on the PC (RG-120)
@@ -107,22 +108,25 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/app/phone_control/
 
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
-- `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST), reserved: the ``assist`` control
+- `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
-- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN), reserved: the ``learning_experiment`` and ``learning_proposal`` controls
+- `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
+- `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
-- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES), reserved: the ``recipe_save`` and ``recipe_delete`` controls
+- `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section
 - `registry.py`: Which module handles each control and extended action (design 5.3)
-- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS), reserved: the ``run_pack`` control and its settings set
+- `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
+- `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
+- `sections_recipes.py`: The ``recipes`` catalog section (PHONE-CONTROL P5, design 5.1 and 6): the PC's saved recipes, for the phone
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 
 ## src/assets/
@@ -140,6 +144,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `evidence_census.py`: Bounded operator census over the existing registry; no independent scanner/cache
 - `flux_variant.py`: FLUX family taxonomy from header-only structural evidence (PR-IMG-FLUX-130)
 - `gguf.py`: Bounded GGUF container inspection for the observational inventory (PR-IMG-MODELS-152)
+- `hidden_checkpoints.py`: DATA-HOLES: checkpoints that never worked are hidden from pickers, by a recorded list and one folder rule
 - `inventory_report.py`: Deterministic, bounded, redacted operator report over the observational inventory (PR-IMG-MODELS-152)
 - `lora_preview.py`: Bounded, read-only local adapter preview access
 - `observation.py`: Tier-1 observational inventory (PR-IMG-MODELS-152): bounded, cancellable, header-only, no hashing
@@ -297,6 +302,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `service.py`: Tk-free session service for generation-settings profiles (PR-IMG-PROFILE-630)
 - `startup.py`: Startup defaults: the operator's saved starting configuration, and how it is restored (PR-IMG-PROFILE-630)
 - `store.py`: Application-owned, versioned store for generation-settings profiles, favorites and startup defaults (PR-IMG-P…
+- `video_recipes.py`: Clip recipes beside the Custom generation profiles (PHONE-CONTROL P5, design section 6)
 
 ## src/gui/
 
@@ -355,6 +361,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `randomizer_panel_v2.py`: Randomizer panel for GUI v2 - Full plan builder UI
 - `review_batch_dialog.py`: Transient whole-selection review; confirmation admits the exact prepared NJRs
 - `review_gateway_dialog.py`: Desktop settings for the phone review gateway (RG-120): address, pinned certificate, sync secret, pairing, de…
+- `sampling_lock_stage_projection.py`: Shows a model's sampling lock on the img2img, ADetailer and upscale stage cards (Z-Image Turbo)
 - `scrolling.py`: Scrolling helpers for V2 GUI widgets
 - `settings_actions_presenter.py`: Toolkit-neutral behavior behind the Pipeline sidebar's load / apply actions (PR-GUI-UX-520)
 - `sidebar_panel_v2.py`: Present Pipeline working settings, PromptPack selection, base generation values, and run controls
@@ -506,6 +513,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_batch_dialog.py`: Tk dialog for Batch Convert Motion (PR-VID-MOTION-356)
 - `motion_conversion_dialog.py`: Tk dialog for Convert Motion (PR-VID-MOTION-354)
 - `motion_harvest_dialog.py`: Tk workspace for Harvest Motion (PR-VID-MOTION-400)
+- `motion_library_tab_v2.py`: The Motion Library tab (VUX-4, decision D3): a Motion-group tab beside Video Workflow, SVD Img2Vid and Movie…
 - `movie_clips_tab_frame_v2.py`: Movie Clips tab frame for StableNew v2.6
 - `next_test_dialog.py`: Compact "What Should I Test Next?" dialog
 - `photo_optimize_editors.py`: Scoped Photo Optimize editing and review widgets; no store writes or queue authority
@@ -536,6 +544,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_eval_motion_review_window.py`: Tk window for reviewing a controlled-motion eval run (PR-VID-MOTION-410)
 - `video_eval_panel_v2.py`: Video Workflow tab: queue an eval suite and build its contact sheet (PR-VID-EVAL-320)
 - `video_experiment_review_window.py`: Tk window for comparing and rating the clips of one Video Workflow experiment (PR-VID-QUALITY-211)
+- `video_workflow_align_card_v2.py`: The inline "Line up the movement" card of the Video Workflow tab (VUX-5; design 4.6)
 - `video_workflow_alignment_host.py`: Owns the one Align Motion session, workspace window and status row of the Video Workflow tab (PR-VID-MOTION-4…
 - `video_workflow_batch_panel_v2.py`: Tk rendering of the Video Workflow multi-source batch section (PR-VID-BATCH-200)
 - `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
@@ -549,18 +558,21 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_layout_v2.py`: Layout scaffolding for the Video Workflow tab (VID-UX-384)
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
+- `video_workflow_motion_ideas_v2.py`: Motion ideas beside the Video Workflow tab's Motion field (MOTION-PROMPTS)
 - `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
-- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Video Workflow "Motion Library" browser (PR-VID-MOTION-LIB-353)
+- `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
 - `video_workflow_motion_prep_panel_v2.py`: Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210)
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
 - `video_workflow_recent_outputs_panel_v2.py`: Tk rendering of the Video Workflow "Recent outputs" section (PR-VID-UX-314)
 - `video_workflow_rerun_host.py`: Re-run with tweaks for the Video Workflow tab (V1-2): read a finished job off the Tk thread, then fill the fo…
+- `video_workflow_run_summary_v2.py`: The Run summary bar of the Video Workflow tab: what will run, and the one Queue (VIDEO-UX, VUX-2)
 - `video_workflow_runtime_strip_v2.py`: Tk rendering of the Video Workflow "Runtime readiness" strip (PR-VID-UX-311)
 - `video_workflow_sections_v2.py`: Section builders for the Video Workflow tab's left pane (VID-UX-384)
 - `video_workflow_sequence_panel_v2.py`: Tk rendering of the Video Workflow "Multi-shot sequence" section (PR-VID-SEQ-331A)
+- `video_workflow_source_card_v2.py`: The Source card of the Video Workflow tab (VIDEO-UX, VUX-3)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
-- `video_workflow_task_panel_v2.py`: Task selector and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360)
+- `video_workflow_task_panel_v2.py`: The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2)
 
 ## src/gui/widgets/
 
@@ -581,6 +593,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `media_inspector.py`: Shared local media controls, bounded inspection and safely recreated dock/detach renderers
 - `media_viewer_controls.py`: Detached media viewer controls (DETACH-VIEWER): Previous/Next, hover arrows and the host's own rating row
 - `mirrored_text_v2.py`: A word-wrapped, multi-line text field that mirrors a ``StringVar`` (Storyboard Continue prompts)
+- `motion_clip_grid_v2.py`: A scrolling grid of clip tiles for the Motion Library tab (VUX-4)
 - `openpose_picker_panel.py`: PromptPack OpenPose reference picker (PR-IMG-CNET-210)
 - `reference_map_browser.py`: Searchable reference-map list with a bounded thumbnail (PR-GUI-UX-550)
 - `reference_map_dialog.py`: The "Create map from image" dialog: thin Tk over ``ReferenceMapFlow`` (PR-IMG-CNET-230)
@@ -734,6 +747,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_paths.py`: Canonical paths for learning data artifacts
 - `learning_plan.py`: Learning-mode plan data structures
 - `learning_profile_sidecar.py`: Model & LoRA Profile Sidecar support for learning runs
+- `learning_rating.py`: PHONE-CONTROL P6: the RG-170 result adapter ``learning_rating``, a phone test's blind scores as Learning rati…
 - `learning_record.py`: Learning record models and persistence helpers
 - `learning_record_builder.py`: Helper for constructing LearningRecord instances from pipeline runs
 - `learning_runner.py`: Learning runner stub implementation
@@ -755,6 +769,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `ordinary_snapshot.py`: The frozen snapshot of an ordinary (single-variable) Learning experiment
 - `output_scan_models.py`: Scan record models — the canonical normalized representation of one scanned image
 - `output_scanner.py`: OutputScanner — manifest-first artifact scanner
+- `phone_experiment.py`: PHONE-CONTROL P6 (CTL-LEARN): a Learning test from the phone, through Learning's own Preview and admission
 - `preference_evidence.py`: Read-only preference summary from saved Learning ratings
 - `preview_summary.py`: Structured, read-only summary of what a frozen Preview would submit
 - `probe_verdict.py`: Operator verdicts on compatibility probes (MEC-902) and the explicit classification they may lead to
@@ -871,8 +886,10 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_config.py`: Run configuration model with prompt source tracking
 - `run_plan.py`: Derive the ordered stage execution plan from a normalized job record
 - `run_stage_handlers.py`: Per-stage execution handlers for ``PipelineRunner.run_njr`` (roadmap P4-1)
+- `sampling_lock.py`: Applies a model family's sampling lock to the parts of one fresh job (owner rule, 2026-11-29)
 - `secondary_motion_retirement.py`: Secondary-motion retirement policy: one predicate, one error, one stable message (owner decision D8)
 - `site_create_settings.py`: Typed txt2img overrides and safe catalog projection for Site-created drafts
+- `source_image_check.py`: DATA-HOLES: a job is not queued when a source image it names cannot be read
 - `stage_artifact_writer.py`: One writer for a stage's output and its records (CODE-HEALTH slice 2)
 - `stage_models.py`: Stage models for the StableNew pipeline execution system
 - `stage_sequencer.py`: Stage sequencer for v2 pipeline
@@ -959,6 +976,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
+- `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts
 - `effective_prompt.py`: Per-stage prompt provenance of a Review image (PR-REVIEW-LIFECYCLE-621)
 - `findings.py`: Bounded, source-bound observations and advisory choices for guided Review
@@ -973,6 +991,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_lists_editor.py`: REVIEW-LANES 5.3: the owner's edits to the review reasons, lanes and albums, as a draft of the overlay
 - `review_metadata_service.py`: Portable review metadata stamping for reviewed image artifacts
 - `review_scores.py`: REVIEW-LANES (LANES-F): the RG-170 result adapter ``review_scores``, a Rate-lane sitting's answers as review…
+- `rework_results.py`: DATA-HOLES: what a re-work gave, recorded against the decision on the picture it was made from
 - `stage_groups.py`: REVIEW-LANES stage groups: one job's stage versions of one picture, reviewed together (design section 4.7)
 - `workflow_adapter.py`: Non-render review workflow logic for Review tab
 - `workspace_io.py`: Worker-side file work for the Review workspace (PR-GUI-UX-580)
@@ -1083,6 +1102,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/video/
 
 - `__init__.py`: Video utilities package for StableNew v2.6
+- `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
 - `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client
@@ -1112,6 +1132,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_alignment_support.py`: Which registered workflows can honestly be offered spatial alignment (PR-VID-MOTION-420)
 - `motion_intent.py`: The task-first motion intent layer (V1, ``docs/work_packages/V1_motion_controls.md`` sections 5.3, 5.4, 5.9 a…
 - `motion_presets.py`: Versioned motion presets for the task-first Video Workflow (V1, ``docs/work_packages/V1_motion_controls.md``…
+- `motion_prompt_ideas.py`: Motion prompts to pick from: one shared list for the desktop Video Workflow tab and the phone (MOTION-PROMPTS)
 - `motion_rerun.py`: Re-run with tweaks: the intent snapshot of a finished clip and the typed tweak vocabulary (V1-2, section 5.9…
 - `motion_source_plan.py`: Which driving-video frames a workflow consumes, as a pure plan (PR-VID-MOTION-210)
 - `motion_source_preparation.py`: Produce the exact driving-video frames a workflow will consume (PR-VID-MOTION-210)

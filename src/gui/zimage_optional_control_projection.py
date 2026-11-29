@@ -23,7 +23,7 @@ class ZImageOptionalControlProjection:
     def _roots(self) -> list[Any]:
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)
         txt = getattr(cards, "txt2img_card", None)
-        return [getattr(cards, name + "_card", None) for name in ("img2img", "adetailer", "upscale")] + [
+        return [getattr(cards, name + "_card", None) for name in ("img2img", "upscale")] + [
             getattr(txt, "_refiner_frame", None), getattr(txt, "_hires_frame", None),
             getattr(self.prompt_tab, "lora_picker", None),
             getattr(self.prompt_tab, "negative_editor", None),
@@ -51,7 +51,11 @@ class ZImageOptionalControlProjection:
         roots = self._roots()
         control = getattr(txt, "_setting_controls", {}).get("clip_skip")
         roots.append(control)
-        variables = {str(v) for name, v in getattr(self.sidebar, "stage_states", {}).items() if name != "txt2img"}
+        variables = {
+            str(v)
+            for name, v in getattr(self.sidebar, "stage_states", {}).items()
+            if name not in {"txt2img", "adetailer"}  # Z-Image v2 runs ADetailer after txt2img
+        }
         # PR-IMG-MODELS-159: global positive terms are composed into the positive prompt at compile time, so that toggle
         # stays operable; the global negative has no channel for this profile and its toggle stays locked.
         variables.add(str(getattr(self.sidebar, "global_negative_enabled_var", "")))

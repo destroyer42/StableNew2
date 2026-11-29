@@ -202,6 +202,7 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
                 ),
                 claim=admission_claim(compiled),
                 provenance=compiled.provenance,
+                submit=compiled.submit,
             )
 
         if compiled.build is None:
@@ -298,6 +299,15 @@ def _gateway_batch_of_job(app: Any, identity: Any) -> Any:
     return read
 
 
+def _gateway_job_of_clip(app: Any) -> Any:
+    """DATA-HOLES: the job that made a clip a phone decision is about (the repository when there is one)."""
+
+    from src.review.clip_job import clip_source_job
+    from src.review.review_lineage import repository_of
+
+    return lambda path: clip_source_job(path, repository=repository_of(app))
+
+
 def build_review_gateway_sync(
     app: Any,
     *,
@@ -332,6 +342,7 @@ def build_review_gateway_sync(
     from src.learning.learning_paths import get_learning_records_path
     from src.review.archive import active_input_paths, configured_output_root, job_queue_of
     from src.review.review_lineage import repository_of
+    from src.video.storyboard_import import recorded_output_paths
 
     root = configured_output_root(getattr(app, "_config_manager", None))
     try:
@@ -356,6 +367,7 @@ def build_review_gateway_sync(
         active_inputs=active,
         actions=_gateway_actions(app, ledger, root, records),
         batch_of_job=_gateway_batch_of_job(app, batch_identity),
+        job_of_clip=_gateway_job_of_clip(app),
     )
 
     def busy() -> bool:
@@ -411,10 +423,16 @@ def build_review_gateway_sync(
     # RG-170: sittings registered beside the ledger are published to the phone; submitted ratings come back.
     sync.attach_rating_tasks(RatingTaskSync(ledger.path.parent / "rating_tasks", ledger))
     # PHONE-FAST: a finished job's outputs reach the phone without waiting for the busy-queue rate.
+    # VIDEO-INDEX-LIVE: the handler names the files the job's result records, so its movie is probed (on the Output
+    # index thread) while the next job runs. It reads only the in-memory result: nothing here touches a file.
     jobs = getattr(app, "job_service", None)
     register = getattr(jobs, "register_completion_handler", None)
     if callable(register):
-        register(lambda _job, _result: sync.notify_job_completed())
+
+        def completed(job: Any, _result: Any) -> None:
+            sync.notify_job_completed(recorded_output_paths(getattr(job, "result", None)))
+
+        register(completed)
     return sync
 
 

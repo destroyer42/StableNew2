@@ -23,7 +23,27 @@
    "matrix_name": null,
    "matrix_prompt_mode": null,
    "matrix_slot_values": {},
-   "metadata": {},
+   "metadata": {
+    "sampling_lock": {
+     "contract": "sampling_lock/1",
+     "lock": {
+      "id": "z_image_turbo_sampling",
+      "version": 1
+     },
+     "negative_prompt_dropped": false,
+     "note": "locked by the Z-Image Turbo profile",
+     "overridden": [],
+     "stages": [
+      "txt2img"
+     ],
+     "values": {
+      "cfg_scale": 1.0,
+      "sampler_name": "Euler",
+      "scheduler": "Beta",
+      "steps": 9
+     }
+    }
+   },
    "negative_embeddings": [],
    "pack_usage": [],
    "positive_embeddings": [],
@@ -59,7 +79,7 @@
     "extra": {},
     "model": "zImageTurboQuantized_fp8ScaledE4m3fnKJ.safetensors",
     "sampler_name": "Euler",
-    "scheduler": null,
+    "scheduler": "Beta",
     "stage_type": "txt2img",
     "steps": 9,
     "vae": null

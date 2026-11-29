@@ -1,0 +1,141 @@
+// The PC's recipes as this phone keeps them (the "recipes" catalog section), and asking the PC to save or delete
+// one. A recipe is the PC's: an image recipe is a Custom profile of the desktop's model picker, a clip recipe sits
+// beside them. The phone only shows, fills forms from and asks; the PC checks every value again.
+
+import { idempotencyKey } from "../../core/api.js";
+import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { refreshSection, refusalText, section, settingsFor } from "../../core/catalog.js";
+import { el } from "../../core/dom.js";
+import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
+
+// What a screen calls each form a recipe can be for (the PC's names).
+export const FORMS = {
+  another_model: "Rework",
+  aspect_ratio: "Aspect ratio",
+  prompt_edit_rework: "Edit prompt (rework)",
+  fix_face: "Fix face",
+  fix_hands: "Fix hands",
+  fix_both: "Fix face and hands",
+  txt2img: "New pictures",
+  prompt_edit: "Edit prompt",
+  run_pack: "Run a pack",
+  make_video: "Make a clip",
+  rerun_clip: "Again with changes",
+  continue_clip: "Continue clip",
+};
+const CLIP_FORMS = new Set(["make_video", "rerun_clip", "continue_clip"]);
+export const isClipForm = (target) => CLIP_FORMS.has(target);
+// Never saved: a tick is given for one ask.
+const NEVER = new Set(["licence_attestation", "attestation_version"]);
+
+export const allRecipes = () => {
+  const found = section("recipes")?.body?.recipes;
+  return Array.isArray(found) ? found : [];
+};
+export const recipeById = (id) => allRecipes().find((recipe) => recipe.id === id) || null;
+export const sync = (now = false) => refreshSection("recipes", now ? 0 : 60000);
+
+// The PC sends its recipes on a sync cycle after it applied a save or delete, so the first look may still find the
+// list from before. Look again a few times until it shows ``result``; each change is "catalog:changed", which the
+// forms' Recipes lists are drawn again on. Nothing waits for it.
+const FOLLOW_MS = 2500;
+const FOLLOW_TRIES = 16; // 40 s: an older PC sends its recipes at most every 30 s
+const showsResult = (control, result) => {
+  const id = result?.recipe?.id;
+  if (!id) return true;
+  const found = recipeById(id);
+  return control === "recipe_delete" ? !found : Boolean(found && found.revision >= result.recipe.revision);
+};
+async function follow(control, result) {
+  for (let tried = 0; tried < FOLLOW_TRIES && !showsResult(control, result); tried += 1) {
+    await new Promise((resolve) => setTimeout(resolve, FOLLOW_MS));
+    await sync(true);
+  }
+}
+
+// A checkpoint as the PC compares it: before any "[hash]", its last part, without the weights extension.
+export const modelKey = (name) =>
+  String(name || "")
+    .split(" [")[0]
+    .trim()
+    .split(/[\\/]/)
+    .pop()
+    .replace(/\.(safetensors|ckpt|pt|pth|gguf|bin)$/i, "")
+    .toLowerCase();
+
+// The recipes that can fill ``target``'s form: for a picture, those of its model (all of them when it names none).
+export function recipesFor(target, item) {
+  const model = item && item.kind !== "video" ? modelKey(item.display?.model) : "";
+  return allRecipes().filter(
+    (recipe) =>
+      Array.isArray(recipe.applies) &&
+      recipe.applies.includes(target) &&
+      (recipe.kind === "clip" || !model || !recipe.model_label || modelKey(recipe.model_label) === model),
+  );
+}
+
+export const forLine = (recipe) =>
+  [FORMS[recipe.target] || recipe.target, recipe.model_label, recipe.source === "desktop" ? "from the desktop" : ""]
+    .filter(Boolean)
+    .join(" · ");
+
+// The values as their form's labels say them: "Denoise 0.45 · Steps 30". ``descriptors`` are the form's, when drawn.
+export function valuesLine(target, values, descriptors) {
+  const specs = (descriptors || settingsFor(target))?.settings || [];
+  const label = (key) => specs.find((spec) => spec.key === key)?.label || key.replace(/_/g, " ");
+  const shown = (value) => (value === true ? "on" : value === false ? "off" : String(value));
+  return Object.entries(values || {})
+    .map(([key, value]) => `${label(key)} ${shown(value).slice(0, 40)}`)
+    .join(" · ");
+}
+
+// What a form holds now, for saving: a tick never.
+export const saveable = (values) => Object.fromEntries(Object.entries(values || {}).filter(([key]) => !NEVER.has(key)));
+
+const button = (text, onclick, primary = false) =>
+  el("button", { type: "button", class: primary ? "primary" : "", text, onclick });
+
+// One control in two steps, drawn into ``place``: the PC's summary, then the button that confirms it. ``done(result)``
+// after the PC applied it. With no answer the request can be left for the PC (a ``queue`` step in the outbox).
+export async function askPc(place, { control, target, params, confirmText, done, later = true }) {
+  const status = el("p", { class: "muted", text: "Asking the PC…" });
+  place.replaceChildren(status);
+  const alive = () => document.body.contains(place);
+  const leave = () => {
+    changeList(QUEUE_KEY, (list) => [
+      ...list,
+      { control, target, params: { step: "queue", ...params }, idempotency_key: idempotencyKey() },
+    ]);
+    flush();
+    place.replaceChildren(el("p", { class: "muted", text: "Saved here; the PC does it when it is back." }));
+  };
+  const exchange = async (body) => {
+    const { record_id: recordId } = await sendRequest({ control, target, params: body, idempotency_key: idempotencyKey() });
+    const timer = later && body.step === "prepare" && setTimeout(() => alive() && place.append(button("Do it when the PC is back", leave)), 10000);
+    const answer = await waitFor(recordId, alive);
+    clearTimeout(timer);
+    return { recordId, answer };
+  };
+  try {
+    const { recordId, answer } = await exchange({ step: "prepare", ...params });
+    if (!answer || !alive()) return;
+    if (answer.state === "pending") return status.replaceChildren("The PC has not answered yet. It may be off.");
+    const summary = answer.receipt?.action_summary;
+    if (answer.state !== "applied" || !summary) return place.replaceChildren(el("p", { class: "error", text: `Not possible: ${refusalText(answer)}` }));
+    const go = button(confirmText, async (event) => {
+      event.currentTarget.disabled = true;
+      const confirmed = await exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision });
+      if (!alive() || !confirmed.answer) return;
+      const result = confirmed.answer.receipt?.result?.[control];
+      if (confirmed.answer.state !== "applied" || !result) {
+        return place.replaceChildren(el("p", { class: "error", text: `Not done: ${refusalText(confirmed.answer)}` }));
+      }
+      await sync(true);
+      done(result);
+      void follow(control, result);
+    }, true);
+    place.replaceChildren(...summaryView(summary).filter(Boolean), el("div", { class: "sheet-actions" }, [go]));
+  } catch (error) {
+    if (alive()) place.replaceChildren(el("p", { class: "error", text: `Not sent: ${error.code || "no connection"}.` }));
+  }
+}

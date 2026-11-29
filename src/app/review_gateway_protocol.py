@@ -172,11 +172,11 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
         {"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}
     ),
-    "recipe_save": frozenset({"name", "for", "values", "settings_version"}),
+    "recipe_save": frozenset({"name", "for", "values", "settings_version", "item"}),
     "recipe_delete": frozenset(),
     "learning_experiment": frozenset({"variable", "values", "images_per_value"}),
     "learning_proposal": frozenset(),
-    "assist": frozenset({"ask", "text", "row", "settings"}),
+    "assist": frozenset({"ask", "for", "text", "row", "settings"}),
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
 }
@@ -204,9 +204,10 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op"}),
 }
-#: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES.
+#: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES;
+#: ``motion_prompts`` is MOTION-PROMPTS.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|queue|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"settings|engines|packs|recipes|learning|queue|motion_prompts|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")

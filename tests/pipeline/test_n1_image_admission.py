@@ -37,9 +37,11 @@ def test_a_stage_the_backend_cannot_run_is_refused_at_queue() -> None:
 
 
 def test_adetailer_with_an_exact_profile_model_is_refused_at_queue() -> None:
-    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
+    from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
 
-    model = ZIMAGE_PROFILE_V1.transformer.filename
+    model = (
+        KLEIN_PROFILE_V1.transformer.filename
+    )  # Z-Image v2 now runs ADetailer; Klein still does not
     chain = (
         make_stage_config("txt2img", model=model),
         make_stage_config("adetailer", model=model, extra={"adetailer_model": "face_yolov8n.pt"}),

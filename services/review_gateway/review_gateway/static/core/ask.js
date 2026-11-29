@@ -9,6 +9,9 @@ import { el } from "./dom.js";
 
 const POLL_MS = 1000;
 const WAIT_MS = 10 * 60 * 1000;
+// PHONE-LATENCY: the gateway holds a pending answer's read up to this long and answers the moment the PC does. An
+// older gateway answers at once, and the read is then repeated every POLL_MS as before.
+const HELD_S = 20;
 
 // One request at a time per sheet; the same idempotency key is resent until the gateway answers. A control request
 // (PHONE-CONTROL 5.3) has its own route; its answer is read back as an action's is.
@@ -29,14 +32,16 @@ export function waitFor(recordId, alive) {
   return new Promise((resolve, reject) => {
     const tick = async () => {
       if (!alive()) return resolve(null);
+      const asked = Date.now();
       try {
-        const answer = await api(`/api/actions/${recordId}`);
+        const answer = await api(`/api/actions/${recordId}?wait=${HELD_S}`);
         if (answer.state !== "pending") return resolve(answer);
       } catch (error) {
         if (error.status === 401 || error.status === 403 || error.status === 404) return reject(error);
       }
       if (Date.now() - started > WAIT_MS) return resolve({ state: "pending" });
-      setTimeout(tick, POLL_MS);
+      // A read the gateway held has already waited: the next one follows at once.
+      setTimeout(tick, Date.now() - asked >= POLL_MS ? 0 : POLL_MS);
     };
     tick();
   });

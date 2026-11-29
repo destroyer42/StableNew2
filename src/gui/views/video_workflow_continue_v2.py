@@ -139,7 +139,8 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
     if not tab.select_task(TASK_CONTINUE, pinned_workflow_id=clip.workflow_id):
         return
     with tab._pins.applying():
-        tab.source_image_var.set(opening.last_frame)
+        # VUX-3: the Source card's writer; its badge then says which frame of the clip will run.
+        tab._write_source(opening.last_frame, origin=f"last frame of job {clip.job_id[:8]}")
         tab.prompt_text.delete("1.0", "end")
         tab.prompt_text.insert("1.0", clip.prompt)
         tab.motion_intent_panel.phrase_var.set(clip.motion_phrase)
@@ -153,7 +154,8 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
         where = "its Storyboard" if clip.storyboard_id else "a new Storyboard"
         text = (
             f"Continues job {clip.job_id[:8]} with {clip.workflow_label}, in {where}. "
-            "The clip's engine, size and negative prompt are kept."
+            "The clip's engine, size and negative prompt are kept. "
+            "The result joins this clip's Storyboard."
         )
     else:
         text = f"{clip.reason} It cannot be continued in a Storyboard."

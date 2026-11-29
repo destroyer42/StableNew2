@@ -10,6 +10,7 @@ prompt that classifies as NSFW is shown redacted and is not editable, so redacte
 from __future__ import annotations
 
 import tkinter as tk
+from collections.abc import Callable
 from dataclasses import replace
 from tkinter import ttk
 from typing import Any
@@ -21,6 +22,7 @@ from src.pipeline.history_variation_compiler import (
     inherited_settings_summary,
     summarize_variation_changes,
     validate_edits,
+    variation_lock,
 )
 
 #: Values the compile-time validation rejects, used when a field cannot be parsed so a stale value is never admitted.
@@ -205,6 +207,7 @@ class HistoryVariationPanelV2(ttk.Frame):
             REDACTED_TEXT if hidden else edits.negative_prompt,
             editable=negative_editable,
         )
+        lock = variation_lock(draft.source)
         self.negative_note_var.set(
             "Hidden in SFW mode; switch to NSFW view to edit prompts."
             if hidden
@@ -212,11 +215,15 @@ class HistoryVariationPanelV2(ttk.Frame):
                 ""
                 if draft.negative_editable
                 else "The frozen model profile does not accept a negative prompt."
+                if lock is None
+                else f"Not sent: {lock.note}."
             )
         )
         self.seed_var.set(str(edits.seed))
-        self.steps_var.set(str(edits.steps))
-        self.cfg_var.set(f"{edits.cfg_scale:g}")
+        self.steps_var.set(str(edits.steps if lock is None else lock.steps))
+        self.cfg_var.set(f"{(edits.cfg_scale if lock is None else lock.cfg_scale):g}")
+        for entry in (self.steps_entry, self.cfg_entry):
+            entry.configure(state="normal" if lock is None else "readonly")
 
     def _update_status(self, draft: HistoryVariationDraft) -> None:
         changes = summarize_variation_changes(draft) if not self._parse_errors else ()
@@ -244,11 +251,14 @@ class HistoryVariationPanelV2(ttk.Frame):
             changes["positive_prompt"] = self.positive_text.get("1.0", "end-1c")
             if draft.negative_editable:
                 changes["negative_prompt"] = self.negative_text.get("1.0", "end-1c")
-        for name, var, parse, invalid, label in (
+        fields: list[tuple[str, tk.StringVar, Callable[[str], Any], float, str]] = [
             ("seed", self.seed_var, int, _INVALID_SEED, "Seed must be a whole number."),
             ("steps", self.steps_var, int, _INVALID_STEPS, "Steps must be a whole number."),
             ("cfg_scale", self.cfg_var, float, _INVALID_CFG, "CFG must be a number."),
-        ):
+        ]
+        if variation_lock(draft.source) is not None:
+            del fields[1:]  # the locked fields only show what the compile will use
+        for name, var, parse, invalid, label in fields:
             try:
                 changes[name] = parse(var.get().strip())
             except ValueError:

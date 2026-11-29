@@ -1,0 +1,11 @@
+/* PHONE-CONTROL P7: AI help under a settings form. It sits in the sheet below the form, never over a picture. */
+.form-tools .assist { flex-basis: 100%; min-width: 0; }
+.assist-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.25rem 0; }
+.assist-panel:empty { display: none; }
+.assist-panel { margin: 0.25rem 0 0.5rem; }
+.assist-words { display: flex; flex-direction: column; gap: 0.25rem; }
+.assist-words textarea { width: 100%; box-sizing: border-box; font: inherit; }
+.assist-suggestion { border-left: 3px solid currentColor; padding: 0.25rem 0 0.25rem 0.6rem; margin: 0.5rem 0; }
+.assist-suggestion p { margin: 0.15rem 0; overflow-wrap: anywhere; }
+.assist-change { font-weight: 600; }
+.assist-apply { display: flex; justify-content: flex-end; }

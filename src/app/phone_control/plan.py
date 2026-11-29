@@ -64,18 +64,30 @@ class CompiledAction:
     result: Mapping[str, Any] | None = None
     #: The ``phone_control`` provenance block; ``GatewayActions`` writes it, admission records it on each job.
     provenance: Mapping[str, Any] | None = None
+    #: P6: the existing admission these jobs belong to (Learning's ``submit_experiment_jobs``). Admission still
+    #: derives the phone's job identities and checks for a receipt first, then calls this with the phone-owned
+    #: records instead of ``JobService.submit_njrs``; it returns the admitted ids. ``None``: ``submit_njrs``.
+    submit: Callable[[Sequence[NormalizedJobRecord]], Sequence[str]] | None = None
 
 
 class ActionRefused(Exception):
     """A request this PC cannot prepare or admit now; ``detail`` is one of the schema's closed codes.
 
     ``settings`` is the current descriptor set (``descriptors.setting_set``), for a phone whose own is stale.
+    ``result`` is what a prepare's refusal tells the phone beside its code (``receipt.result.<control>``).
     """
 
-    def __init__(self, detail: str, *, settings: Mapping[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        detail: str,
+        *,
+        settings: Mapping[str, Any] | None = None,
+        result: Mapping[str, Any] | None = None,
+    ) -> None:
         super().__init__(detail)
         self.detail = detail if detail in DETAILS else "compile_failed"
         self.settings = settings
+        self.result = result
 
 
 class StillWorking(Exception):
@@ -93,10 +105,12 @@ class Section:
 
 @dataclass(frozen=True)
 class SectionSource:
-    """Builds sections for the sync worker, at most every ``build_every`` seconds."""
+    """Builds sections for the sync worker, at most every ``build_every`` seconds, or at once when ``due()`` says
+    what it shows has changed (a control just wrote it)."""
 
     build: Callable[[], Iterable[Section]]
     build_every: float = 15.0
+    due: Callable[[], bool] | None = None
 
 
 @dataclass(frozen=True)

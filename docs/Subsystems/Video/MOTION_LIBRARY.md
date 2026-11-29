@@ -10,19 +10,33 @@ unproven question (Wan-Animate-2 is experimental; see `VIDEO_PIPELINE.md` sectio
 
 ## 1. Operator workflow
 
-1. **Choose the library folder** (Video Workflow tab, Motion Library, *Choose library folder...*). It must be an absolute folder
-   outside any Git working tree. Nothing is created until you pick one; the pointer is remembered in
+The library has its own tab, **Motion Library**, in the Motion group beside Video Workflow (VIDEO-UX VUX-4, decision D3). Until
+VUX-4 it sat inline in the Video Workflow tab behind *Show Motion Library*; that toggle is gone. The tab hosts the same browser,
+session and index; there is no second store.
+
+1. **Choose the library folder** (*Library folder...* at the end of the toolbar). It must be an absolute folder outside any Git
+   working tree. Nothing is created until you pick one; the pointer is remembered in
    `%LOCALAPPDATA%\StableNew\motion_library.json`, never in the repository or `presets/`.
-2. **Import** with *Import video...* (one file), *Import folder...* (the files directly inside one folder, at most 200, not
-   recursive), or **Add to Motion Library** on a finished clip under Recent outputs (keeps the originating job and artifact).
-3. **Find** a clip: text search plus filters for tags, source, subject count / human, framing, viewpoint or camera movement,
-   intensity, loop suitability, reviewed, visual quality, harvested-only, cadence, "requested motion achieved" and a duration or
-   frame range. Rows show a thumbnail, name, length, source and review.
-4. **Preview**: selecting a row opens a bounded preview (playback, start / middle / end frames, original fps and size,
-   provenance, notes) using the shared Media Inspector, so the content-visibility (SFW / NSFW) policy applies unchanged.
-5. **Harvest Motion...** (section 7) cuts the exact frames you want out of a clip, or out of any video, into a new reusable clip.
-6. **Use as Driving Video** fills the form's driving-video field and nothing else. Then use *Prepare Motion Source* if you want
-   a trimmed or retimed window, preview the job, and queue it yourself.
+2. **Get clips in** from the toolbar: *Import video...* (one file), *Import a folder...* (the files directly inside one folder,
+   at most 200, not recursive), *From History...* (a finished clip; the same details and controller call as **Add to Motion
+   Library** under the Video tab's Recent outputs, which keeps the originating job and artifact), and *Cut a clip from a
+   video...* (section 7, on any video file). *Import as*, *Tags* and *Copy into library* are asked in the import dialog. Blender
+   conversions (section 4.1 and 4.2) sit in the detail pane under *Create from an animation file (Blender)...*.
+3. **Find** a clip: a thumbnail grid, a search box, one row of tag chips (*All* plus the most-used tags) and **More filters** for
+   source, subject, framing, viewpoint, camera movement, intensity, loop suitability, review, visual quality, cadence, the
+   duration and frame ranges, and the good-for-driving, harvested-only and "requested motion achieved" checks. Each tile shows
+   the thumbnail (decoded on a worker), the length and the name.
+4. **Preview and describe**: selecting a tile shows a slim detail pane: the playing preview (the shared Media Inspector, so the
+   content-visibility (SFW / NSFW) policy applies unchanged), the length, rate and size, **Name**, **Tags** and **Notes** (the
+   quality notes), and whether the file is ready. *Details and checks* holds the other 22 fields of the old *Edit details*, the
+   start / middle / end frames, provenance, prepared and harvested lineage, the fingerprint, *Relink file...*, *Open*, *Reveal*
+   and the experimental *Preview Conditioning...*. *Save details* saves every field.
+5. **Cut a shorter clip...** (section 7) cuts the exact frames you want out of the selected clip into a new reusable clip.
+6. **Use in Video** goes through the same handoff as the old *Use as Driving Video* (section 3): it re-hashes the clip, checks it
+   against the engine *Follow a driving video* would use, switches the Video Workflow tab to *Follow a driving video*, fills its
+   driving-video field and nothing else, and brings that tab to the front. **Preparation is automatic** (V1-3): the Video tab
+   prepares the driving source for the engine and length by itself, so there is no *Prepare Motion Source* step to run by hand;
+   its window editor stays under *Adjust window* for a trimmed or retimed window. Then preview the job and queue it yourself.
 
 Every action above is explicit. Importing, tagging, searching and previewing never queue a job, start a runtime, use the GPU,
 make an HTTP request or download anything.
@@ -45,13 +59,15 @@ make an HTTP request or download anything.
   *Relink file...*, which accepts a candidate only if it hashes to the recorded SHA-256 (otherwise import it as a new clip).
   The previous location stays as an alias.
 - **Not supported yet.** Removing a clip from the catalog, editing the hash, and bulk re-verification. Hand-edit nothing in
-  `library.json`; use *Edit details* for annotations.
+  `library.json`; use the detail pane and *Details and checks* for annotations.
 
 ## 3. What the handoff verifies
 
-On *Use as Driving Video* the session re-hashes the file and checks the **selected workflow**'s declared contract: it must accept
+On *Use in Video* (until VUX-4 *Use as Driving Video*) the session re-hashes the file and checks the **selected workflow**'s declared contract: it must accept
 a driving video, and the clip's fps and frame count are compared with what that workflow consumes. A refusal names the workflow;
-the library never picks another one. Advisories (for example "shorter than the shortest length offered") are display-only.
+the library never picks another one. The workflow checked is the one *Follow a driving video* would use: the Video tab's own
+choice when it is already in that mode, otherwise the engine that mode would pick (the operator's earlier pick for it, else the
+recommended one), which is the engine the tab then switches to. Advisories (for example "shorter than the shortest length offered") are display-only.
 Only the driving-video field is filled. The clip's identity (`asset_id` + SHA-256) rides with the form as
 `motion_library_asset` and is included on a submission only while the field still holds that path. Changing the field, the
 workflow or the clip invalidates the binding and any earlier preview; a stale binding fails closed.
@@ -66,7 +82,7 @@ authoritative for what is consumed). A mismatch refuses the job. The identity is
 The library accepts **rendered video files only** (`.mp4 .webm .mov .mkv`). There is no scraping and no downloader.
 
 - **Owner-recorded, stock or other source.** Obtain the clip yourself under terms you are entitled to use, save it locally,
-  import it, and fill *Source*, *Source reference*, *Source URL (text only)* and *Usage terms* in Edit details. The URL is a note; it is
+  import it, and fill *Source*, *Source reference*, *Source URL (text only)* and *Usage terms* in *Details and checks*. The URL is a note; it is
   never fetched. Do not commit third-party media to Git.
 - **Mocap or animation files (FBX, BVH).** The library itself still accepts rendered video only. **Convert Motion**
   (PR-VID-MOTION-354, section 4.1) renders such a file to an MP4 with a Blender you installed yourself, then adds the result to
@@ -147,7 +163,8 @@ Operator procedure: `docs/runbooks/motion_conversion.md`. Design record and limi
 | Library root pointer | `config.py` |
 | Controller commands | `src/controller/video_motion_library_controller.py` (mixin on `VideoWorkflowController`) |
 | Toolkit-neutral session | `src/gui/view_contracts/motion_library_contract.py` |
-| Tk browser | `src/gui/views/video_workflow_motion_library_panel_v2.py` |
+| Tk browser (grid, chips, detail pane) | `src/gui/views/video_workflow_motion_library_panel_v2.py`, `src/gui/widgets/motion_clip_grid_v2.py` |
+| Motion Library tab (VUX-4), From History picker | `src/gui/views/motion_library_tab_v2.py` (registered in `main_window_v2.py`; tab id `motion_library`) |
 | Derivation record (PR-VID-MOTION-354) | `src/video/motion_library/derivation.py` |
 | Conversion engine (scan, plan, Blender child, publication, archive extraction, conditioning preview) | `src/video/motion_conversion/` |
 | Convert Motion session / dialog / controller seam | `src/gui/view_contracts/motion_conversion_contract.py`, `src/gui/views/motion_conversion_dialog.py`, `src/controller/video_motion_conversion_controller.py` |
@@ -156,6 +173,7 @@ Operator procedure: `docs/runbooks/motion_conversion.md`. Design record and limi
 | Harvested motion assets (PR-VID-MOTION-400) | section 7.9 |
 
 Tests: `tests/video/test_pr_vid_motion_354_*.py`, `tests/controller/test_pr_vid_motion_354_conversion_controller.py`,
+`tests/gui_v2/test_vux4_motion_library_tab.py` (the tab, Use in Video, From History, tab ids),
 `tests/gui_v2/test_pr_vid_motion_354_convert_dialog.py`, `tests/video/test_pr_vid_motion_356_*.py`, `tests/gui_v2/test_pr_vid_motion_356_batch_dialog.py` (a fake Blender that obeys the real command-line contract; no Blender is
 needed), and `tests/video/test_pr_vid_motion_lib_353_catalog.py`, `..._handoff.py`, `tests/gui_v2/test_pr_vid_motion_lib_353_panel.py`
 (temp directories, a fake inspector, real Tk, a KB-sized clip from CPU-only FFmpeg where a real probe is needed and skipped
@@ -179,7 +197,7 @@ clip. It is an offline asset operation: it builds no NJR, queues nothing, starts
 | **Harvested motion asset** | A Motion Library clip holding exactly the chosen frames. Workflow-independent: it carries no generation length and no engine. | Its own SHA-256 plus a `HarvestRecord`. |
 | **Prepared driving source** | The 210 *Prepare Motion Source* output for one workflow, version and length. | The 210 contract, unchanged. |
 
-A harvested asset is applied through the existing **Use as Driving Video**. Harvesting never changes the selected workflow,
+A harvested asset is applied through the existing **Use in Video**. Harvesting never changes the selected workflow,
 never turns on an experimental opt-in and never weakens a qualification or Fun Control block; whether a workflow can use the
 clip is still decided by that workflow's own checks.
 
@@ -248,7 +266,7 @@ Entry points (each hands over one exact file plus a claim, and never submits any
 | Video Workflow, Recent outputs | **Harvest Motion...** on the selected clip; claims the clip's job (verified by History and SHA-256). |
 | Job History | **Harvest Motion** (button and menu) on a completed job with a recorded video file; claims the job. |
 | Movie Clips | **Harvest Motion...** on one selected video in the clip list; path-based (the list names files, not jobs). |
-| Motion Library | **Harvest Motion...** on a verified clip; to start from a video that is not in the library, import it first. |
+| Motion Library tab | **Cut a shorter clip...** on a verified clip; **Cut a clip from a video...** on any video file (path-based); *Cut a clip from it...* in *From History...* (claims the job). |
 | Storyboard | **Harvest Motion...** in *Export cut* for an encoded take, through the same guard as *Send to Movie Clips*; path-based (the stitched cut is a derived file). |
 
 *Add to Motion Library* on Recent outputs is unchanged. A video the current content filter hides is neither opened nor previewed
@@ -257,7 +275,7 @@ refused with a readable reason.
 
 ### 7.6 Classification
 
-*Edit details* and the workspace share one field list: name, motion label, direction, subject kind and count, framing,
+The detail pane (with *Details and checks*) and the workspace share one field list: name, motion label, direction, subject kind and count, framing,
 viewpoint, camera movement, intensity, start and end pose, loop, review status, **visual quality**, **requested motion
 achieved** (not judged, yes or no), **good for motion driving**, known defects, reuse conditions, tags, source and usage terms,
 and notes. These are **separate operator opinions**. None of them is evidence that the motion transfers to another subject, and
@@ -266,7 +284,7 @@ cadence, visual quality, harvested-only and achieved-only. There is no AI metada
 
 ### 7.7 Applying a harvested asset
 
-Use as Driving Video fills the driving-video field exactly as for any clip. The binding `{asset_id, sha256}` is unchanged and a
+Use in Video fills the driving-video field exactly as for any clip. The binding `{asset_id, sha256}` is unchanged and a
 harvested asset adds an optional, provenance-only `derived_from` (`original_sha256`, `start_frame`, `end_frame`, `cadence`; no path)
 recorded under `extra_metadata["video_workflow"]["motion_library_asset"]`. It decides nothing at admission: a swapped or changed
 file still fails closed on the asset hash.

@@ -12,7 +12,7 @@ import re
 import sqlite3
 import stat
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -53,6 +53,14 @@ _IMAGE_TYPES = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}
 _ID = re.compile(r"[a-f0-9]{32}")
 _DIGEST = re.compile(r"[a-f0-9]{64}")
 _RATING_RECEIPTS = "site_rating_receipts"
+# VIDEO-INDEX-LIVE: while a job runs, the clips a finished job names are probed (FFprobe, CPU only, below normal
+# priority, 3 s cap) one at a time, at most this often, at most this many per finished job (its named files and the
+# new clips in its run folder), and for this long after the job finished. Other videos wait for an idle queue.
+_URGENT_PROBE_SECONDS = 1.0
+_URGENT_PROBES_PER_JOB = 12
+_URGENT_BUDGET_LIMIT = 48
+_URGENT_SECONDS = 600.0
+_URGENT_LIMIT = 64
 _GALLERY_WRITE_LOCK = Lock()
 logger = logging.getLogger(__name__)
 
@@ -435,16 +443,108 @@ class OutputLibrary:
         item = LibraryItem(path.relative_to(self.root).as_posix(), mime, version)
         return item.row(sidecar, enriched=False)
 
+    def prioritize(self, paths: Iterable[str | os.PathLike[str]]) -> int:
+        """VIDEO-INDEX-LIVE: probe these files (a finished job's declared outputs) while the next job runs.
+
+        New clips in a named file's run folder (a sequence's segments, the movie beside the one named) are probed
+        too, but never a whole route folder. Any thread: nothing is read here, the index worker probes them a few
+        at a time. Returns how many files inside the Output folder were taken.
+        """
+
+        root = os.path.normpath(str(self.root))
+        prefix = os.path.normcase(root).rstrip(os.sep) + os.sep
+        keys: list[str] = []
+        folders: list[str] = []
+        for raw in paths:
+            try:
+                text = os.path.normpath(os.fspath(raw))
+            except TypeError:
+                continue
+            if not os.path.isabs(text) or not os.path.normcase(text).startswith(prefix):
+                continue
+            relative = Path(text[len(prefix) :]).as_posix()
+            keys.append(key_for(relative))
+            folder = Path(relative).parent.as_posix()
+            if "/" in folder:  # under a route folder (``movie_clips/<run>``), not the route itself
+                folders.append(folder)
+        if not keys:
+            return 0
+        expires = monotonic() + _URGENT_SECONDS
+        store = self.store
+        with store.worker_lock:
+            for table, names in ((store.urgent_keys, keys), (store.urgent_folders, folders)):
+                for name in names:
+                    table.pop(name, None)
+                    table[name] = expires
+                while len(table) > _URGENT_LIMIT:
+                    table.pop(next(iter(table)))
+            store.urgent_budget = min(
+                _URGENT_BUDGET_LIMIT, store.urgent_budget + _URGENT_PROBES_PER_JOB
+            )
+            store.wake.set()
+        return len(keys)
+
+    def _enrich_urgent(self, cancel: Event, ensure_active: Callable[[], None]) -> bool:
+        """While a job runs, probe one clip a finished job named (or one new clip in its run folder); True if probed."""
+
+        store = self.store
+        now = monotonic()
+        with store.worker_lock:
+            for table in (store.urgent_keys, store.urgent_folders):
+                for name in [name for name, expires in table.items() if expires <= now]:
+                    table.pop(name)
+            if not store.urgent_keys and not store.urgent_folders:
+                store.urgent_budget = 0
+            if store.urgent_budget <= 0 or now < store.next_urgent_probe:
+                return False
+            keys = json.dumps(list(store.urgent_keys))
+            folders = json.dumps(list(store.urgent_folders))
+        with store.connection() as db:
+            row = db.execute(
+                "SELECT * FROM media WHERE enriched = 0 AND kind = 'video'"
+                " AND (key IN (SELECT value FROM json_each(?)) OR folder IN (SELECT value FROM json_each(?)))"
+                " ORDER BY key IN (SELECT value FROM json_each(?)) DESC, timestamp DESC, key LIMIT 1",
+                (keys, folders, keys),
+            ).fetchone()
+        if row is None:
+            return False  # not listed yet (still settling), or every clip is read
+        ensure_active()
+        basic = LibraryItem.from_row(row)
+        item = basic
+        if 0 < basic.version[2] <= site_library_video.VIDEO_LIMIT:
+            if not store.previews.lock.acquire(blocking=False):
+                return False  # a poster is being made; the clip is tried again on a later pass
+            try:
+                item = self._metadata(self.path_for(basic), basic, cancel=cancel)
+                self.path_for(basic)
+            except (OSError, SiteOutputError):
+                item = basic
+            finally:
+                store.previews.lock.release()
+        if cancel.is_set():
+            return True
+        ensure_active()
+        with store.connection() as db:
+            store.write_rows(db, [item.row(row["sidecar"], enriched=True)])
+        with store.worker_lock:
+            store.urgent_keys.pop(str(row["key"]), None)
+            store.urgent_budget -= 1
+            store.next_urgent_probe = monotonic() + _URGENT_PROBE_SECONDS
+        return True
+
     def _enrich(self, cancel: Event, ensure_active: Callable[[], None]) -> bool:
+        idle = self.preview_idle()
+        # Videos wait for an idle queue, except the clips a job just finished (VIDEO-INDEX-LIVE).
+        urgent = not idle and self._enrich_urgent(cancel, ensure_active)
         with self.store.connection() as db:
             pending = list(
                 db.execute(
                     "SELECT * FROM media WHERE enriched = 0 AND (? OR kind = 'image') ORDER BY timestamp DESC, key LIMIT 128",
-                    (self.preview_idle(),),
+                    (idle,),
                 )
             )
         if not pending:
-            return False
+            return urgent
         deadline = monotonic() + 0.10
         enriched = []
         for row in pending:
@@ -474,7 +574,7 @@ class OutputLibrary:
             ensure_active()
             with self.store.connection() as db:
                 self.store.write_rows(db, enriched)
-        return len(pending) == 128 or len(enriched) < len(pending)
+        return urgent or len(pending) == 128 or len(enriched) < len(pending)
 
     def _metadata(
         self, path: Path, basic: LibraryItem, *, cancel: Event | None = None
