@@ -16,6 +16,7 @@ from typing import Any
 from PIL import Image
 
 from src.controller.app_controller import AppController
+from src.controller.app_controller_services.video_actions import VideoActions
 from src.controller.ports.ui_dispatcher import ImmediateUiDispatcher
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.video_workflow_controller import VideoWorkflowController
@@ -95,6 +96,7 @@ class HandoffApp:
         )
         self.app_state = SimpleNamespace(history_items=list(history_items or []))
         self.log: list[str] = []
+        self._video_actions = VideoActions(self)  # the borrowed forwards reach it (slice 6)
 
     def _append_log(self, message: str) -> None:
         self.log.append(message)

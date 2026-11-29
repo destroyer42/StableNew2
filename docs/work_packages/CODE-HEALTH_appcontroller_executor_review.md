@@ -3,7 +3,7 @@
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
 (section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slices 2 (section 15),
-3 (section 16), 4 (section 17) and 5 (section 18); slices 6-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
+3 (section 16), 4 (section 17), 5 (section 18) and 6 (section 19); slices 7-8 are not. Sections 3-7 describe the code as it was reviewed, before any of them.
 
 Execution class: Architectural assessment (read-only). Model: Claude Code, Opus 5.5, high effort, with two read-only
 search subagents for caller and test mapping. This is a single-model assessment with explicit self-critique
@@ -582,6 +582,42 @@ soft recovery on the collaborator (`pipeline._runtime_admission`), where they li
    recommendation and `outpaint_canvas`), the last kept equal by a parity test.
 3. The model-drift check moved with E7 as section 7 grouped it, though it is not admission; it could later join
    model sync.
+
+## 19. Slice 6: the video actions facade (2026-11-29)
+
+Same branch. Execution class: Standard. Model: Claude Code, Opus 5.5. Behaviour-preserving. Not verified on the live
+app or a GPU.
+
+`src/controller/app_controller_services/video_actions.py` (new) holds A15 moved unchanged: Movie Clips submission, the
+SVD entry points (models, defaults, capabilities, single and folder submission, cache clearing, recent history),
+character training (defaults and the inline NJR compile, unchanged: it still goes through `compile_training_intent`
+and `JobService.submit_njrs`), the Video Workflow entry points, the history-to-SVD / Video Workflow / Movie Clips
+handoffs, the latest-output lookups and "open in file browser". `VideoActions` holds no state: it reads the
+controller at call time, and its actions reach each other through the controller's forwards, so a test or caller
+that replaces one on the controller is honoured as before. `AppController` keeps a one-line forward for each of the
+24 public methods, with the same signature, until the video tabs call the facade themselves (a follow-up). What other
+controller code also uses stays on the controller: `output_dir`, `_get_svd_controller`,
+`get_video_workflow_controller`, `_require_main_window` and `_get_history_entry_by_job_id`.
+
+| File | Before | After |
+|---|---|---|
+| `src/controller/app_controller.py` (ceiling) | 4,115 | 3,892 |
+| `src/controller/app_controller_services/video_actions.py` | - | 394 |
+
+The controller lost 223 lines against section 7's estimate of about 250; the forwards cost about 100. Ruff BLE001 (63 -> 59), S110 (27 -> 26), S112 (3 -> 2) and mypy (76 -> 57) were lowered for `app_controller.py`; the four moved broad handlers state their reason and the moved returns gained `cast`s, with no behaviour change.
+
+**Tests that pin it:** the existing SVD, Video Workflow, Movie Clips, history-media and handoff tests (unchanged
+apart from `tests/helpers/make_video_313.py`, whose stand-in borrows the controller's forwards and now also gets the
+facade), and `tests/controller/test_code_health_slice6_video_actions.py`: every facade action has a forward with the
+same signature that passes its arguments and returns the result, and an action replaced on the controller is used
+inside the facade.
+
+**Found, not fixed:**
+
+1. `submit_character_training_job` still compiles its NJR inline in a GUI-facing facade rather than in a training
+   submission service beside the SVD and Movie Clips ones.
+2. `send_image_to_svd` still selects the SVD tab through `main_window.center_notebook` directly instead of the
+   presentation actions the Video Workflow and Movie Clips handoffs use.
 
 ## Model and effort for the slices
 
