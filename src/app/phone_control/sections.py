@@ -132,7 +132,10 @@ class SectionPublisher:
 
     def step(self, client: Any, now: float) -> None:
         for index, source in enumerate(self._sources):
-            if source.feature and source.feature not in getattr(client, "features", ()):
+            features = getattr(client, "features", ())
+            if (source.feature and source.feature not in features) or (
+                source.without and source.without in features
+            ):
                 continue
             early = source.due is not None and source.due()
             if not early and now - self._built.get(index, float("-inf")) < source.build_every:

@@ -1,11 +1,14 @@
 // The triage stream: one item at a time, swipes, reason tags (or, with the PC's lists, the chip row) and the three
 // choices. Owner, 2026-11-29: the picture has at least three quarters of the screen under the header; the band under
 // it is two thin lines, the item's actions are in their workflow's sheet (tools.js), and the choices are at the bottom.
+// LANE-FREE: with a PC that takes a hold, the band's first line is the lanes of the item on screen, decided or not, and
+// its second the chips of the decision before it.
 
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
-import { groupDecided, isStageGroup } from "../../core/groups.js";
-import { TAGS, refreshLists, reviewLists } from "../../core/lists.js";
+import { groupDecided, isStageGroup, memberHeld, membersOf } from "../../core/groups.js";
+import { chooseLane, holdLists, keepMembers, standing, waitsText } from "../../core/lanefree.js";
+import { TAGS, laneChips, laneText, mediaOf, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
 import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
 import { leaving } from "../../core/router.js";
@@ -14,7 +17,7 @@ import { slots } from "../../core/slots.js";
 import { currentFilter, currentTriage, key, loadRun, needsReview, setTriage } from "../../core/store.js";
 import { REASONS, isStream, runName } from "../../core/text.js";
 import { chipRow, showChips } from "./chips.js";
-import { toolLine } from "./tools.js";
+import { PLACES, hasTools, openTools, toolLine } from "./tools.js";
 import { doubleTaps, openViewer } from "./viewer.js";
 
 // --- triage -------------------------------------------------------------------------------------------------------
@@ -36,7 +39,17 @@ export async function showTriage(runId, libraryId, view) {
   renderItem();
 }
 
+// "In Rework · not decided", and what became of the record; a hold that was not taken says why.
+function heldText(member) {
+  if (member.state === "refused" || member.state === "rejected") return `Lane${progress(member)}`;
+  const lists = reviewLists();
+  const where = lists && member.decision.lane ? laneText(lists, member.decision.lane, mediaOf(member)) : "a lane";
+  return `In ${where} · not decided${member.state === "applied" ? "" : progress(member)}`;
+}
+
 function statusText(item) {
+  const held = membersOf(item).find(memberHeld);
+  if (held) return heldText(held);
   if (item.state === "rework") return "Sent for rework";
   if (isStageGroup(item)) {
     // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
@@ -49,6 +62,7 @@ function statusText(item) {
     if (!item.compare) return "Not decided";
     return item.compare.desk ? "Reprocess result: which is better?" : "Rework result: which is better?";
   }
+  if (item.decision.verdict === "hold") return heldText(item);
   const choice = item.decision.favorite ? "Favorite" : item.decision.verdict === "keep" ? "Keep" : "Delete";
   return `${choice}${progress(item)}`;
 }
@@ -68,6 +82,36 @@ export function updateTriageStatus() {
   const item = triage.list[triage.index];
   node.textContent = statusText(item) + slots.render("item.status", { item }).join("");
   node.className = item.state === "refused" || item.state === "rejected" ? "refused" : "";
+  const line = document.querySelector(".triage .laneline");
+  const lists = line && holdLists();
+  if (lists) drawLanes(line, lists, item);
+}
+
+// LANE-FREE: the lanes of the item on screen. Choosing one stays on the item; its workflow's ▸ (first, so it is in
+// sight) opens what that lane can do. A deleted item has no lane to give.
+function drawLanes(line, lists, item) {
+  const now = standing(lists, item);
+  if (now.verdict === "delete") {
+    line.replaceChildren(el("span", { class: "muted", text: "Deleted · Keep it to give it a lane" }));
+    return;
+  }
+  const current = now.lane?.id;
+  const left = line.scrollLeft;
+  const tools =
+    current && hasTools(item, current)
+      ? el("button", { type: "button", class: "chiprow-open", text: PLACES[current].open, onclick: () => openTools(item, current) })
+      : null;
+  const pick = (lane) => {
+    const triage = currentTriage();
+    if (!triage || triage.list[triage.index] !== item || Date.now() < triage.lockedUntil) return;
+    if (!triage.ready) return toast("Still loading");
+    if (lane.id === current && !lane.album && hasTools(item, current)) return openTools(item, current);
+    if (!chooseLane(item, lane)) return;
+    updateTriageStatus();
+    openTools(item, lane.id);
+  };
+  line.replaceChildren(...[tools, laneChips(lists, mediaOf(item), current, pick)].filter(Boolean));
+  line.scrollLeft = left;
 }
 
 function attachSwipe(stage, media, info, item) {
@@ -163,6 +207,7 @@ export function renderItem() {
   );
   const action = (className, text, label, onclick) =>
     el("button", { type: "button", class: className, text, "aria-label": label, onclick });
+  const lanes = !tags && holdLists() ? el("div", { class: "laneline" }) : null;
   const choices = [
     action("delete", "Delete", "Delete", () => decide("delete", false)),
     action("favorite", "★ Favorite", "Favorite", () => decide("keep", true)),
@@ -204,7 +249,7 @@ export function renderItem() {
         el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
       stage,
-      el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [chipRow()]),
+      el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [lanes, chipRow()].filter(Boolean)),
       el("div", { class: "actions" }, [
         previous,
         ...choices,
@@ -236,10 +281,14 @@ function decide(verdict, favorite, confirmed = false) {
   if (warning) return warning.confirm(() => decide(verdict, favorite, true));
   const lists = reviewLists();
   const tags = lists ? [] : [...triage.tags].filter((tag) => !(verdict === "delete" && tag === "needs_fix"));
-  const [held] = decideUndoably([[item, verdict, favorite, tags]], "triage");
-  if (lists) showChips(item, verdict, favorite, held, lists);
+  const hold = holdLists();
+  const stays = hold && verdict === "keep" ? keepMembers(hold, item) : {}; // LANE-FREE: a Keep leaves it in its lane
+  const [held] = decideUndoably([[item, verdict, favorite, tags, stays]], "triage");
+  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane);
   if (navigator.vibrate) navigator.vibrate(15);
-  toast(favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted");
+  const done = favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted";
+  const waits = stays.lane ? waitsText(hold, stays.lane) : "";
+  toast(waits ? `${done} · ${waits}` : done);
   advance();
 }
 

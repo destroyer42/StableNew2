@@ -33,6 +33,7 @@ LABELS: Final[Mapping[str, str]] = {
     "prompt": "Prompt",
     "seed": "Seed",
     "smooth": "Smooth playback",
+    "helpers": "Helpers",
     "more_motion": "More motion",
     "less_motion": "Less motion",
 }

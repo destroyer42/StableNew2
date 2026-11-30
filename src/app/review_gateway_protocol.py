@@ -43,7 +43,7 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 GIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 RECORD_KINDS = frozenset({"decision", "action_request", "admin_request", "control_request"})
-VERDICTS = frozenset({"keep", "delete"})
+VERDICTS = frozenset({"keep", "delete", "hold"})
 TAGS = frozenset({"face", "hands", "anatomy", "artifact", "prompt_miss", "needs_fix"})
 #: REVIEW-LANES: which member of a stage pair a decision is about; ``superseded`` is only a Delete.
 PAIR_ROLES = frozenset({"chosen", "superseded", "both", "neither"})
@@ -83,6 +83,8 @@ ADMISSION_REFUSED = "admission_refused"
 SUMMARY_CHANGED = "summary_changed"
 ACTION_UNAVAILABLE = "action_unavailable"
 PREPARE_REQUIRED = "prepare_required"
+#: LANE-FREE: a hold for an item that already has a Keep or a Delete.
+ALREADY_DECIDED = "already_decided"
 #: LAUNCH-UPDATE reason codes, acknowledged to an admin phone (``src/app/live_update.py`` and the updater script),
 #: plus ``request_expired`` and ``update_unavailable`` from the remote hand-off (``src/app/live_update_remote.py``).
 UPDATE_REASONS = frozenset(
@@ -137,6 +139,7 @@ REASON_CODES = frozenset(
         SUMMARY_CHANGED,
         ACTION_UNAVAILABLE,
         PREPARE_REQUIRED,
+        ALREADY_DECIDED,
     }
     | UPDATE_REASONS
 )
@@ -1107,6 +1110,8 @@ def _info(values: Mapping[str, Any]) -> dict[str, Any]:
     name = values.get("file_name")
     if isinstance(name, str) and DESCRIPTIVE_NAME.fullmatch(name):
         shown["file_name"] = name
+    if helpers := _info_helpers(values.get("helpers")):
+        shown["helpers"] = helpers
     made = values.get("made_at")
     if isinstance(made, str):
         try:
@@ -1114,6 +1119,32 @@ def _info(values: Mapping[str, Any]) -> dict[str, Any]:
         except ProtocolError:
             pass
     return shown
+
+
+_HELPER_ID = re.compile(r"[a-z0-9._-]{1,40}")
+_MAX_INFO_HELPERS = 4
+
+
+def _info_helpers(value: Any) -> list[dict[str, Any]]:
+    """PHONE-HELPERS: ``info.helpers``; a slot that is not an id with two strengths from 0 to 1 is left out."""
+
+    shown = []
+    for slot in value[:_MAX_INFO_HELPERS] if isinstance(value, list) else ():
+        if not isinstance(slot, Mapping):
+            continue
+        helper, high, low = slot.get("id"), slot.get("high"), slot.get("low")
+        if (
+            isinstance(helper, str)
+            and _HELPER_ID.fullmatch(helper)
+            and _is_strength(high)
+            and _is_strength(low)
+        ):
+            shown.append({"id": helper, "high": high, "low": low})
+    return shown
+
+
+def _is_strength(value: Any) -> bool:
+    return type(value) in (int, float) and 0 <= value <= 1
 
 
 _DISPLAY_LIMITS = {"model": 200, "prompt_excerpt": 512, "job_id": 64, "workflow": 120}

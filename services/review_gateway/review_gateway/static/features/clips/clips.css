@@ -6,6 +6,9 @@
 .sheet-body .clip-tick input { width: 1.5rem; height: 1.5rem; flex: none; margin: 0; }
 .clip-variants summary { cursor: pointer; padding: 0.4rem 0; font-weight: 600; }
 .clip-values .clip-tick { margin: 0.25rem 0; }
+.clip-helper-strengths { display: flex; gap: 1rem; }
+.clip-helper-strengths label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
+.setting .clip-helper-strengths select { width: auto; margin: 0 0 0.4rem; }
 
 .clip-again { display: flex; justify-content: center; padding: 0 0.5rem; }
 .clip-again button { font-size: 0.85rem; padding: 0.35rem 0.7rem; }

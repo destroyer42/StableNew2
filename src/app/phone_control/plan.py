@@ -116,6 +116,8 @@ class SectionSource:
     due: Callable[[], bool] | None = None
     #: A gateway feature this source's sections need: nothing is built for a gateway that does not list it.
     feature: str = ""
+    #: The reverse: nothing is built for a gateway that lists it (another source publishes the section there).
+    without: str = ""
 
 
 @dataclass(frozen=True)

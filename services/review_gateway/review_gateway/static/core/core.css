@@ -178,8 +178,13 @@ body:has(.triage) #tabs { display: none; }
   background: var(--bg);
 }
 .status { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.1rem 0.75rem; font-size: 0.85rem; }
-.status button { padding: 0.1rem 0.6rem; }
+.status button { flex: none; padding: 0.1rem 0.6rem; }
+/* One row whatever it says and however wide the phone's font is: a long status is cut short and never squeezes a
+   button's label onto a second line, which would take the room from the picture. A refusal's reason has two lines. */
+.status > * { white-space: nowrap; }
+.status > [role="status"] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .status .refused { color: #ff8a84; }
+.status > .refused { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.15; }
 .stage {
   position: relative;
   flex: 1;
@@ -291,5 +296,21 @@ body:has(.triage) #undo {
 .chips button { padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
 .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 .rescue { margin-top: 0.3rem; padding: 0.3rem 0.8rem; border-radius: 1rem; border-color: var(--keep); font-weight: 600; }
+/* LANE-FREE: the on-screen item's lanes one line under its picture: the triage's band and a lane item's screen: shared. */
+.laneline {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  flex: none;
+  padding: 0 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  font-size: 0.85rem;
+}
+.laneline .chips { display: contents; }
+.laneline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+.laneline > .muted { margin: 0 auto; }
 .note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
 .note-line input { flex: 1; min-width: 0; }

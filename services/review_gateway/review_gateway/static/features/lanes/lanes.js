@@ -94,7 +94,8 @@ function itemText(model, lane, item) {
   const what = item.reasons.map((id) => reasonText(model.lists, id));
   const doing = item.action === "desk" ? "on the desk" : item.action ? actionLabel(item.action) || item.action : item.album;
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState === "started" ? "started" : "";
-  return [what.join(", "), doing, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
+  const held = item.held ? "not decided" : "";
+  return [what.join(", "), doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
 }
 
 function itemRow(model, lane, item) {
@@ -160,15 +161,18 @@ function selectBar(model, lane) {
     choosing = null;
     toast(text);
   };
-  const button = (text, onclick) => {
+  const button = (text, onclick, none = false) => {
     const node = el("button", { type: "button", text, onclick });
-    node.disabled = count === 0 || many;
+    node.disabled = count === 0 || many || none;
     return node;
   };
+  const decided = items.filter((item) => !item.held); // LANE-FREE: Mark done is a Keep, never made for a held item
   return el("div", { class: "lane-selectbar" }, [
     el("span", { class: "muted", text: many ? `At most ${MAX_AT_ONCE} at once` : `${count} selected` }),
     button("Move to…", () => moveSheet(model.lists, media, items, done(`${plural(count, "item")} moved`))),
-    lane.system ? null : button("Mark done", () => (decideMany(model.lists, items, { id: DONE }), done(`${plural(count, "item")} done`)())),
+    lane.system
+      ? null
+      : button("Mark done", () => (decideMany(model.lists, decided, { id: DONE }), done(`${plural(decided.length, "item")} done`)()), !decided.length),
     button("Delete", () => deleteSheet(media, items, done(`${plural(count, "item")} deleted`))),
   ]);
 }

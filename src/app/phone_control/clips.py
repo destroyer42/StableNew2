@@ -9,7 +9,9 @@ form the desktop would submit, for the existing Video Workflow NJR builder:
 * **rerun_clip**: V1's tweak vocabulary on the finished clip's own intent (``src/video/motion_rerun.py``);
 * **continue_clip**: V1-6's continuation, with a length.
 
-The settings and their check are ``clip_sets``, the summary and grouping ``clip_assembly``.
+The settings and their check are ``clip_sets``, the summary and grouping ``clip_assembly``; the Wan2.2 helper LoRA
+choice of Make Video and "Again with changes" is ``clip_helpers`` (a continuation is a Storyboard take, which
+takes none).
 
 Variants are compiled together, share the seed, are admitted by one call and carry one named batch, so the phone's
 inbox shows them as one group. An LTX-2.5 clip needs the owner's tick on the current sentence
@@ -20,9 +22,11 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Final
 
+from src.app.phone_control import clip_helpers
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
@@ -102,6 +106,7 @@ from src.video.motion_rerun import (
 )
 from src.video.rife_runtime import find_rife_executable
 from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_tasks import (
     FIELD_ENGINE,
@@ -240,6 +245,7 @@ def _make_video(
         if engine is None:
             raise ActionRefused("setting_invalid")
         policy = engine.policy
+        asked, slots = clip_helpers.split(asked)
         values, clamped = checked(
             "make_video",
             make_video_set(
@@ -261,6 +267,13 @@ def _make_video(
         if not prompt:
             raise ActionRefused("prompt_required")
         form, frames, phrase = _animate_form(catalog.records, engine, values, clip_seed, prompt)
+        helpers = (
+            []
+            if slots is None
+            else clip_helpers.checked("make_video", engine.spec, slots, SETTINGS_VERSION)
+        )
+        if helpers:
+            form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
         built, require_current = build_phone_clip(
             context.output_root,
             path,
@@ -271,6 +284,9 @@ def _make_video(
         )
         record, sentence, version = attested(built.njr, engine.workflow_id)
         shown, was = _make_shown(default, engine, values, frames, clamped)
+        if helpers:
+            values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
+            was["helpers"] = (clip_helpers.NO_HELPER, "")
         identity = (
             "make_video",
             engine.workflow_id,
@@ -282,6 +298,7 @@ def _make_video(
             "" if explicit is None else str(explicit),
             version,
             digest,
+            *((str(helpers),) if helpers else ()),
         )
         opted = engine.record.get("experimental")
         clips.append(
@@ -388,6 +405,7 @@ def _rerun_clip(
     clips: list[Clip] = []
     for position, asked in enumerate(wanted_arms):
         rest = {key: value for key, value in asked.items() if key != "seed"}
+        rest, slots = clip_helpers.split(rest)
         values, clamped = checked(
             "rerun_clip",
             [item for item in rerun_set() if item["key"] != "seed"],
@@ -402,6 +420,14 @@ def _rerun_clip(
         try:
             tweaks = parse_tweaks({**values, "seed": tweak})
             tweaked, _notes = apply_tweaks(parent, tweaks, policy)
+            # The phone's choice, else the parent's own; either way the desktop's validator says whether it runs.
+            helpers = clip_helpers.checked(
+                "rerun_clip",
+                spec,
+                parent.helper_loras if slots is None else slots,
+                SETTINGS_VERSION,
+            )
+            tweaked = replace(tweaked, helper_loras=tuple(helper_slots(helpers)))
             driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
             if driver is not None and driver.action != DRIVER_REUSE:
                 # Preparing a driving video again is the desktop's job; so is saying why it cannot be.
@@ -429,6 +455,10 @@ def _rerun_clip(
         )
         record, sentence, version = attested(built.njr, parent.workflow_id)
         shown, was = _rerun_shown(parent, tweaked, values, policy, clamped)
+        helper_text = clip_helpers.text(helpers)
+        if slots is not None and helper_text != clip_helpers.text(parent.helper_loras):
+            values["helpers"] = shown["helpers"] = helper_text
+            was["helpers"] = (clip_helpers.text(parent.helper_loras), "")
         length = (
             ""
             if built.frame_count is None or policy is None
@@ -446,6 +476,7 @@ def _rerun_clip(
             "same" if same else "" if chosen is None else str(chosen),
             version,
             digest,
+            *((str(helpers),) if helpers else ()),
         )
         clips.append(
             Clip(
@@ -463,6 +494,9 @@ def _rerun_clip(
         )
     distinct(clips)
     tail = [] if vary in ("motion", "prompt") else [f"Prompt: “{_prompt_of(clips[0].record)}”"]
+    kept = clips[0].record.config["video_workflow"].get(HELPER_LORAS_KEY)
+    if kept and "helpers" not in clips[0].shown:  # carried from the parent: say what runs
+        tail.insert(0, f"Helpers: {clip_helpers.text(kept)}")
     return assemble(clips, vary, tail)
 
 
@@ -516,6 +550,10 @@ def _continue_clip(
     root = context.output_root
     if root is None:
         raise ActionRefused("video_unavailable")
+    if clip_helpers.split(dict(options.settings))[1] is not None:
+        raise clip_helpers.refusal(
+            "continue_clip", "Continue clip takes no helper LoRAs.", SETTINGS_VERSION
+        )
     found = setting_set(
         "continue_clip",
         [length_entry(0.5, DURATION_MAX_SECONDS)],
@@ -589,7 +627,13 @@ class ClipHandler(ControlHandler):
         return published_sets()
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        return (SectionSource(lambda: (engines_section(),), build_every=60.0),)
+        feature = clip_helpers.HELPERS_FEATURE
+        return (
+            SectionSource(lambda: (engines_section(),), build_every=60.0, without=feature),
+            SectionSource(
+                lambda: (engines_section(helpers=True),), build_every=60.0, feature=feature
+            ),
+        )
 
     def compile_action(
         self,

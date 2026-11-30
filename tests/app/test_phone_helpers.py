@@ -1,0 +1,399 @@
+"""PHONE-HELPERS on the PC: the helper LoRA catalog, Make Video and "Again with changes" with helpers, the refusals'
+reasons, and the finished clip's ``info.helpers``.
+
+The composed path of ``test_phone_control_clips``: real handler registry, builders and catalog, ``admit_phone_records``
+into a real ``JobService``, with a runner that must never be called. No Comfy, GPU, FFmpeg, network or helper file.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from threading import Event
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+from src.app.phone_control import clips
+from src.app.phone_control.plan import ControlContext
+from src.app.phone_control.sections import SectionPublisher
+from src.app.phone_control.sections_engines import engine_catalog, engines_section
+from src.app.review_gateway_protocol import ItemRef, MediaVariant, acknowledgement, item_manifest
+from src.app.review_gateway_publish import GatewayPublisher, job_info_reader
+from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.pipeline.njr_core_v26 import thaw_json
+from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
+from src.video.motion_intent import length_policy
+from src.video.motion_rerun import RERUN_LINEAGE_FIELD, intent_snapshot, rerun_submission_form
+from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+from src.video.wan_helper_loras import helper_lora_projection, resolve_helper_loras
+from src.video.workflow_frame_count import frame_count_policy
+from tests.app.test_phone_control_clips import LTX_ID, STANDARD_ID, TICK, Env, stage
+from tests.helpers.make_video_313 import RECOMMENDED_ID
+from tests.helpers.review_gateway_fakes import validate_def
+
+DR = "dr34ml4y-i2v-v2"
+GENERAL = "general-nsfw-v008a"
+K3NK = "k3nk-4llinone-v1"
+TWO = {
+    "helper_1": GENERAL,
+    "helper_1_high": 0.7,
+    "helper_1_low": 0.5,
+    "helper_2": DR,
+    "helper_2_high": 0.4,
+    "helper_2_low": 0,
+}
+TWO_SLOTS = [
+    {"helper": GENERAL, "high": 0.7, "low": 0.5},
+    {"helper": DR, "high": 0.4, "low": 0.0},
+]
+REGISTRY = DefaultWorkflowRegistryPort()
+
+
+@pytest.fixture(autouse=True)
+def _no_rife(monkeypatch):
+    monkeypatch.setattr(clips, "find_rife_executable", lambda *_args: None)
+
+
+@pytest.fixture
+def env(tmp_path):
+    environment = Env(tmp_path)
+    yield environment
+    environment.close()
+
+
+def helpers_of(job: Any) -> list[dict[str, Any]] | None:
+    found = stage(job).get("helper_loras")
+    return None if found is None else thaw_json(found)
+
+
+def desktop_record(job: Any, slots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """What the desktop's validator freezes for these slots on the job's workflow."""
+
+    spec = REGISTRY.get(stage(job)["workflow_id"], stage(job)["workflow_version"])
+    # The tab's rows hold text.
+    typed = [{key: str(value) for key, value in slot.items()} for slot in slots]
+    return resolve_helper_loras(spec, typed)
+
+
+def refusal(outcome: Any) -> str:
+    assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", "setting_invalid"), (
+        outcome.receipt
+    )
+    # The answer, hint and all, is one the contract takes.
+    answer = acknowledgement(
+        "0" * 8 + "-0000-4000-8000-" + "0" * 12,
+        outcome.outcome,
+        reason_code=outcome.reason,
+        receipt=outcome.receipt,
+    )
+    validate_def(answer, "acknowledgement")
+    return outcome.receipt["settings"]["hint"]
+
+
+# -- the catalog ------------------------------------------------------------------------------------------------------
+
+
+def test_the_engines_section_publishes_the_catalog_only_when_asked() -> None:
+    plain, offered = engines_section().body, engines_section(helpers=True).body
+    validate_def(dict(plain), "section_body_engines")
+    validate_def(dict(offered), "section_body_engines")
+
+    assert "helper_loras" not in plain
+    assert all("helpers" not in entry for entry in plain["engines"])
+    # The desktop form's own bounds, names and defaults.
+    projection = helper_lora_projection(engine_catalog().default.spec)
+    catalog = offered["helper_loras"]
+    assert {key: catalog[key] for key in projection} == projection
+    assert catalog["step"] == 0.1
+    assert f"{RECOMMENDED_ID} 1.1.0" in catalog["workflows"]
+    takes = {entry["id"]: entry["helpers"] for entry in offered["engines"]}
+    assert takes[RECOMMENDED_ID] and takes[STANDARD_ID]
+    assert not takes[LTX_ID]
+
+
+@pytest.mark.parametrize(
+    ("features", "offered"),
+    [(("catalog_sections",), False), (("catalog_sections", "clip_helpers"), True)],
+)
+def test_only_a_gateway_that_takes_them_is_sent_the_helper_members(features, offered) -> None:
+    sent: list[dict[str, Any]] = []
+    client = SimpleNamespace(
+        features=frozenset(features),
+        send_catalog_section=lambda _name, payload: sent.append(payload) or True,
+    )
+
+    SectionPublisher(clips.HANDLER.section_sources(ControlContext())).step(client, 0.0)
+
+    [payload] = sent  # one engines document, of one kind or the other
+    assert ("helper_loras" in payload["body"]) is offered
+
+
+# -- Make Video -------------------------------------------------------------------------------------------------------
+
+
+def test_make_video_carries_the_helpers_as_the_desktop_would(env) -> None:
+    summary, answer = env.queue("make_video", settings={"seed": 42, **TWO})
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    ((chosen,),) = env.submitted
+    env.submitted.clear()
+    env.queue("make_video", settings={"seed": 42})
+    ((plain,),) = env.submitted
+
+    record = desktop_record(chosen, TWO_SLOTS)
+    assert helpers_of(chosen) == record
+    assert thaw_json(chosen.extra_metadata)["video_workflow"]["helper_loras"] == record
+    assert helpers_of(plain) is None
+    assert set(stage(chosen)) - set(stage(plain)) == {"helper_loras"}, "nothing else changes"
+    [change] = [item for item in summary["changes"] if item["key"] == "helpers"]
+    assert change["to"] == "WAN General NSFW v0.08a 0.7/0.5 + DR34ML4Y I2V v2 0.4/0"
+    assert change["from"] == "none"
+    assert chosen.provenance.metadata[PHONE_CONTROL_KEY]["settings"]["helpers"] == change["to"]
+
+
+def test_a_helper_without_strengths_gets_the_catalog_default(env) -> None:
+    _summary, answer = env.queue("make_video", settings={"helper_1": K3NK})
+
+    assert answer.outcome == "applied", answer.receipt
+    ((job,),) = env.submitted
+    [slot] = helpers_of(job)
+    assert (slot["helper"], slot["high"], slot["low"]) == (K3NK, 0.6, 0.6)
+
+
+def test_no_helper_chosen_is_todays_clip(env) -> None:
+    summary, answer = env.queue("make_video", settings={"helper_1": "none"})
+
+    assert answer.outcome == "applied", answer.receipt
+    ((job,),) = env.submitted
+    assert helpers_of(job) is None
+    assert not summary.get("changes")
+
+
+@pytest.mark.parametrize(
+    ("settings", "why"),
+    [
+        ({"helper_1": DR, "helper_1_high": 1.2}, "between 0.2 and 1"),
+        ({"helper_1": DR, "helper_1_low": 0.1}, "between 0.2 and 1"),
+        ({"helper_1": DR, "helper_1_high": 0, "helper_1_low": 0}, "both strengths at 0"),
+        ({"helper_1": DR, "helper_2": DR}, "chosen twice"),
+        (
+            {"helper_1": GENERAL, "helper_1_high": 1.0, "helper_2": DR, "helper_2_high": 0.6},
+            "the limit is 1.5",
+        ),
+        ({"helper_1": "someone-else"}, "not a pinned helper"),
+        ({"helper_1": DR, "helper_1_high": "0.5"}, "must be a number"),
+        ({"helper_1": DR, "helper_1_high": True}, "must be a number"),
+        ({"workflow_id": LTX_ID, "helper_1": DR, **TICK}, "does not take helper LoRAs"),
+    ],
+)
+def test_a_refused_choice_says_why_and_queues_nothing(env, settings, why) -> None:
+    _record, outcome = env.ask("make_video", settings=settings)
+
+    assert why in refusal(outcome)
+    assert env.submitted == []
+
+
+def test_a_third_slot_is_not_a_setting(env) -> None:
+    _record, outcome = env.ask("make_video", settings={"helper_3": DR})
+
+    assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", "setting_unknown")
+
+
+def test_every_variant_carries_the_same_helpers(env) -> None:
+    summary, answer = env.queue(
+        "make_video", settings=TWO, variants={"key": "duration_seconds", "values": [2, 3]}
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    assert len(jobs) == 2
+    assert [helpers_of(job) for job in jobs] == [desktop_record(jobs[0], TWO_SLOTS)] * 2
+    assert [item["key"] for item in summary["changes"]] == ["helpers"]
+
+
+def test_an_engine_variant_that_takes_none_is_refused_with_the_reason(env) -> None:
+    _record, outcome = env.ask(
+        "make_video",
+        settings={"helper_1": DR, **TICK},
+        variants={"key": "workflow_id", "values": [RECOMMENDED_ID, LTX_ID]},
+    )
+
+    assert "does not take helper LoRAs" in refusal(outcome)
+    assert env.submitted == []
+
+
+def test_continue_takes_no_helpers(env) -> None:
+    _parent, clip = finished(env)
+
+    _record, outcome = env.ask("continue_clip", path=clip, settings={"helper_1": DR})
+
+    assert refusal(outcome) == "Continue clip takes no helper LoRAs."
+
+
+# -- Again with changes -----------------------------------------------------------------------------------------------
+
+
+def finished(env: Env, settings: dict[str, Any] | None = None) -> tuple[Any, Path]:
+    env.queue("make_video", settings={"seed": 5, "motion": "she waves", **(settings or {})})
+    ((parent,),) = env.submitted
+    env.submitted.clear()
+    clip = env.finish(parent)
+    env.complete(parent, clip)
+    return parent, clip
+
+
+def desktop_rerun(env: Env, parent: Any, slots: list[dict[str, Any]] | None) -> Any:
+    """The desktop's re-run of ``parent`` with the same seed, its helper rows replaced when ``slots`` is given."""
+
+    snapshot = intent_snapshot(parent)
+    spec = REGISTRY.get(snapshot.workflow_id, snapshot.workflow_version)
+    policy = length_policy(frame_count_policy(spec))
+    form = rerun_submission_form(snapshot, snapshot, policy)
+    if slots is not None:
+        form["helper_loras"] = slots
+    form.pop(RERUN_LINEAGE_FIELD)
+    builder = VideoWorkflowNjrBuilder(
+        workflow_registry=REGISTRY, output_dir_provider=lambda: str(env.root)
+    )
+    return builder.build_job(form, builder.freeze_inputs(snapshot.source_image_path, form)).njr
+
+
+def test_again_keeps_the_clips_helpers_and_says_so(env) -> None:
+    parent, clip = finished(env, TWO)
+
+    summary, answer = env.queue("rerun_clip", path=clip, settings={"seed": "keep"})
+
+    assert answer.outcome == "applied", answer.receipt
+    ((job,),) = env.submitted
+    assert helpers_of(job) == helpers_of(parent)
+    assert stage(job) == stage(desktop_rerun(env, parent, None))
+    assert "Helpers: WAN General NSFW v0.08a 0.7/0.5 + DR34ML4Y I2V v2 0.4/0" in summary["lines"]
+
+
+def test_again_with_other_helpers_is_the_desktops_edit(env) -> None:
+    parent, clip = finished(env, TWO)
+    other = [{"helper": K3NK, "high": 0.8, "low": 0.3}]
+
+    summary, answer = env.queue(
+        "rerun_clip",
+        path=clip,
+        settings={"seed": "keep", "helper_1": K3NK, "helper_1_high": 0.8, "helper_1_low": 0.3},
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    ((job,),) = env.submitted
+    assert helpers_of(job) == desktop_record(job, other)
+    assert stage(job) == stage(desktop_rerun(env, parent, other))
+    [change] = [item for item in summary["changes"] if item["key"] == "helpers"]
+    assert change["from"].startswith("WAN General")
+    assert change["to"] == "K3NK 4llinOne Helper v1.0 0.8/0.3"
+    assert "helper_loras" in job.source.metadata["history_variation"]["edited_fields"]
+
+
+def test_again_can_remove_or_add_helpers(env) -> None:
+    _parent, clip = finished(env, TWO)
+    _summary, answer = env.queue("rerun_clip", path=clip, settings={"helper_1": "none"})
+    assert answer.outcome == "applied", answer.receipt
+    ((removed,),) = env.submitted
+    assert helpers_of(removed) is None
+    env.submitted.clear()
+
+    clean = env.finish(removed, name="plain.mp4")
+    env.complete(removed, clean)
+    _summary, answer = env.queue("rerun_clip", path=clean, settings={"helper_1": DR})
+    assert answer.outcome == "applied", answer.receipt
+    ((added,),) = env.submitted
+    assert [slot["helper"] for slot in helpers_of(added)] == [DR]
+
+
+def test_again_refuses_a_choice_with_the_reason(env) -> None:
+    _parent, clip = finished(env)
+
+    _record, outcome = env.ask("rerun_clip", path=clip, settings={"helper_1": DR, "helper_2": DR})
+
+    assert "chosen twice" in refusal(outcome)
+    assert env.submitted == []
+
+
+def test_again_variants_all_carry_the_helpers(env) -> None:
+    parent, clip = finished(env, TWO)
+
+    _summary, answer = env.queue(
+        "rerun_clip", path=clip, variants={"key": "preset", "values": ["subtle", "dance"]}
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    (jobs,) = env.submitted
+    assert [helpers_of(job) for job in jobs] == [helpers_of(parent)] * 2
+
+
+# -- what the finished clip says, for the Again sheet's pre-fill -------------------------------------------------------
+
+
+def describe(env: Env, clip: Path) -> dict[str, Any]:
+    item = SimpleNamespace(
+        kind="video", effective_time=1_780_000_000_000_000, model="", workflow="", seed=None
+    )
+    return dict(job_info_reader(env.repository, lambda _job: None)(clip, item))
+
+
+def manifest_info(info: dict[str, Any]) -> dict[str, Any]:
+    media = MediaVariant("ab" * 32, 10, "video/mp4")
+    manifest = item_manifest(
+        item=ItemRef("lib-12345678", "ab" * 32),
+        kind="video",
+        run_id="20261130_101500_portraits",
+        created_at=datetime(2026, 11, 30, tzinfo=UTC),
+        media={"thumb_320": media, "original": media},
+        info=info,
+    )
+    validate_def(manifest, "item_manifest")
+    return manifest["info"]
+
+
+def test_a_helper_clip_says_its_slots_for_the_again_sheet(env) -> None:
+    _parent, clip = finished(env, TWO)
+
+    info = describe(env, clip)
+
+    expected = [
+        {"id": GENERAL, "high": 0.7, "low": 0.5},
+        {"id": DR, "high": 0.4, "low": 0.0},
+    ]
+    assert info["helpers"] == expected
+    assert manifest_info(info)["helpers"] == expected
+
+
+def test_a_clip_without_helpers_says_nothing_about_them(env) -> None:
+    _parent, clip = finished(env)
+
+    assert "helpers" not in describe(env, clip)
+
+
+def test_a_malformed_slot_is_left_out_of_the_manifest() -> None:
+    info = manifest_info(
+        {
+            "seed": "7",
+            "helpers": [
+                {"id": DR, "high": 0.5, "low": 0.5},
+                {"id": "C:\\models\\x", "high": 0.5, "low": 0.5},
+                {"id": GENERAL, "high": 4, "low": 0.5},
+                "text",
+            ],
+        }
+    )
+
+    assert info["helpers"] == [{"id": DR, "high": 0.5, "low": 0.5}]
+
+
+@pytest.mark.parametrize(("features", "sent"), [((), False), (("clip_helpers",), True)])
+def test_the_slots_go_only_to_a_gateway_that_takes_them(features, sent) -> None:
+    publisher = SimpleNamespace(
+        _info_of=lambda _path, _item: {"helpers": [{"id": DR, "high": 0.5, "low": 0.5}]}
+    )
+    client = SimpleNamespace(features=frozenset({"item_info", *features}))
+
+    info = GatewayPublisher._info(publisher, client, Path("clip.mp4"), Event())
+
+    assert ("helpers" in info) is sent

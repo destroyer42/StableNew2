@@ -64,6 +64,7 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
         return ""
     phrases: list[str] = []
     settings: list[str] = []
+    sizes: list[str] = []  # named with their values and shown first, so a cut-off line never hides the swap
     for operation in operations:
         if not isinstance(operation, Mapping):
             continue
@@ -72,7 +73,9 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
             details = operation.get("details")
             details = details if isinstance(details, Mapping) else {}
             name = str(details.get("setting") or "")
-            if details.get("cleared"):
+            if name == "size":
+                sizes.append(f"size {details.get('from')} \u2192 {details.get('to')}")
+            elif details.get("cleared"):
                 phrase = _CLEARED_PHRASES.get(name)
                 if phrase and phrase not in phrases:
                     phrases.append(phrase)
@@ -84,6 +87,7 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
             phrases.append(phrase)
     if settings:
         phrases.append("profile values set: " + ", ".join(dict.fromkeys(settings)))
+    phrases[:0] = dict.fromkeys(sizes)
     if not phrases:
         return ""
     shown = phrases[:_MAX_PHRASES]

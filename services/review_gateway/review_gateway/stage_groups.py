@@ -11,6 +11,8 @@ older phone keeps seeing separate items. In a grouped list:
 * the review stream lists an entry while any member is still to review, and the run list counts an entry once.
 
 A group decision arrives as one ordinary decision record per member, so nothing here touches the outbox. Pure: no I/O.
+
+LANE-FREE: while a member is held in a lane (verdict ``hold``) its group waits there and is not to review.
 """
 
 from __future__ import annotations
@@ -117,8 +119,23 @@ def is_todo(entry: Mapping[str, Any]) -> bool:
 
     group = entry.get("group")
     if group and group["kind"] == STAGE:
-        return any(member["state"] in TODO for member in group["members"])
+        return to_review(
+            [(m["state"], m["decision"], m.get("reason_code")) for m in group["members"]]
+        )
     return entry["state"] in TODO
+
+
+Outcome = tuple[str, "Mapping[str, Any] | None", "str | None"]
+
+
+def _held(outcomes: Sequence[Outcome]) -> bool:
+    return any(d and d["verdict"] == "hold" and state != "refused" for state, d, _r in outcomes)
+
+
+def to_review(outcomes: Sequence[Outcome]) -> bool:
+    """Whether a unit with these members' ``(state, decision, reason)`` is still to review."""
+
+    return not _held(outcomes) and any(state in TODO for state, _d, _r in outcomes)
 
 
 def units(rows: Sequence[sqlite3.Row]) -> list[list[sqlite3.Row]]:
@@ -144,9 +161,13 @@ def unit_outcome(
     state_of: Callable[[sqlite3.Row], tuple[str, dict[str, Any] | None, str | None]],
 ) -> tuple[str, dict[str, Any] | None]:
     """``(state, decision)`` of one unit: the first state any member is in, and a decision when every member has
-    one that stands: Keep (a favourite if any is) when any member is kept, else Delete."""
+    one that stands: Keep (a favourite if any is) when any member is kept, else Delete. A unit with a held member is
+    held, in that member's state."""
 
     outcomes = [state_of(row) for row in rows]
+    if _held(outcomes):
+        state = next(s for s, d, _r in outcomes if d and d["verdict"] == "hold" and s != "refused")
+        return state, {"verdict": "hold", "favorite": False}
     states = {state for state, _decision, _reason in outcomes}
     state = next((name for name in _UNIT_STATES if name in states), outcomes[0][0])
     standing = [decision for found, decision, _r in outcomes if decision and found != "refused"]
@@ -161,6 +182,7 @@ def unit_outcome(
 __all__ = [
     "PARENT",
     "STAGE",
+    "to_review",
     "group_items",
     "is_todo",
     "member_of",

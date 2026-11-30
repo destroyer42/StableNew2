@@ -15,6 +15,11 @@ export const membersOf = (item) => (isStageGroup(item) ? item.group.members : [i
 export const finalOf = (item) => membersOf(item).at(-1);
 export const memberNeedsReview = (item) => TODO.includes(item.state);
 
+// LANE-FREE: waiting in a lane, not decided (a refused or unsaved hold is to review again). A group with a held member
+// waits with it.
+export const memberHeld = (item) => item.decision?.verdict === "hold" && !["refused", "rejected"].includes(item.state);
+export const isHeld = (item) => membersOf(item).some(memberHeld);
+
 // "txt2img", "+ADetailer", "+Upscale": each member's stage, from its place in the job's stage path.
 export function stageLabels(item) {
   const path = String(item.group?.stage_path || "").split("+");
@@ -52,6 +57,7 @@ export function groupChoices(entry, how, { left = 0, favorite = false, keep = {}
 // is) when any member is kept, else Delete. Any other item's own decision.
 export function unitDecision(entry) {
   if (!isStageGroup(entry)) return entry.decision;
+  if (isHeld(entry)) return { verdict: "hold", favorite: false };
   const decisions = membersOf(entry).map((member) => member.decision);
   if (decisions.some((decision) => !decision)) return null;
   const kept = decisions.filter((decision) => decision.verdict === "keep");

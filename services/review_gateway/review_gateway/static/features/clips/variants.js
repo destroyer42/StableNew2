@@ -2,6 +2,8 @@
 // and Delete are the usual decisions, and review moves on once every clip of the group has one.
 
 import { el, show, toast } from "../../core/dom.js";
+import { isHeld } from "../../core/groups.js";
+import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
 import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
@@ -21,8 +23,12 @@ const groupOf = (list, item) => list.filter((other) => isVariant(other) && other
 // What differs: the first of the settings the PC recorded for this clip.
 const labelOf = (clip, position) => clip.info?.phone_settings?.split(" · ")[0] || `Clip ${position + 1}`;
 
+// LANE-FREE: a held clip is not decided, so it still takes Keep and Delete.
+const decidable = (clip) => needsReview(clip) || isHeld(clip);
+
 const decisionText = (clip) => {
   if (needsReview(clip)) return "";
+  if (isHeld(clip)) return "In a lane, not decided";
   if (!clip.decision) return "Reviewed";
   return clip.decision.verdict === "keep" ? "Kept" : "Deleted";
 };
@@ -47,7 +53,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
 
   const decide = (chosen, verdict, confirmed = false) => {
     if (currentTriage() !== triage || Date.now() < triage.lockedUntil) return;
-    const open = chosen.filter(needsReview);
+    const open = chosen.filter(decidable);
     if (!open.length) return;
     if (open.some((clip) => !loaded.has(clip))) return toast("Still loading");
     const warning = verdict === "delete" && !confirmed && slots.claim("delete.warn", { items: open });
@@ -55,7 +61,9 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
     decideUndoably(
       open.map((clip) => {
         const tags = clip.decision ? clip.decision.tags : [];
-        return [clip, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix")];
+        const hold = verdict === "keep" && isHeld(clip) ? holdLists() : null;
+        const stays = hold ? keepMembers(hold, clip) : {};
+        return [clip, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"), stays];
       }),
     );
     if (navigator.vibrate) navigator.vibrate(15);
@@ -72,7 +80,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
     const drop = button("Delete", `Delete ${label}`, () => decide([clip], "delete"), "delete");
     const allow = () => {
       loaded.add(clip);
-      keep.disabled = drop.disabled = !needsReview(clip);
+      keep.disabled = drop.disabled = !decidable(clip);
     };
     keep.disabled = drop.disabled = true;
     video.addEventListener("loadedmetadata", allow, { once: true });
@@ -82,7 +90,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
       el("figcaption", { text: label }),
       video,
       el("p", { class: "muted variant-state", text: decisionText(clip) }),
-      el("div", { class: "variant-actions" }, [drop, keep]),
+      el("div", { class: "variant-actions" }, [drop, holdLists() ? button("Lane ▾", `Lane for ${label}`, () => laneSheet(clip, `Lane for ${label}`, rerender)) : null, keep].filter(Boolean)),
     ]);
   });
   const stage = el("div", { class: "variants" }, figures);

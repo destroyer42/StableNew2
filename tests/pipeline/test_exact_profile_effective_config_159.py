@@ -84,7 +84,7 @@ def test_the_generic_builder_composes_once_records_evidence_and_still_refuses_un
     metadata = record.provenance.to_dict()["metadata"]["effective_configuration"]
     assert metadata["global_positive"] == "composed"
     assert any(change["setting"] == "clip_skip" for change in metadata["normalized"])
-    for bad in ({"prompt": "A teapot <lora:adapter:1>"}, {"width": 576}):
+    for bad in ({"prompt": "A teapot <lora:adapter:1>"}, {"batch_size": 2}):
         with pytest.raises(ZImageProfileError):
             JobBuilderV2(time_fn=lambda: 1, id_fn=lambda: "gen").build_jobs(base_config=frozen(**bad))
 

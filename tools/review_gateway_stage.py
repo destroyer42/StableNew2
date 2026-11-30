@@ -99,6 +99,7 @@ _LANE_ITEMS = (
     ("rate", "", (), review_lanes.WAITING),
     ("inbox", "", (), review_lanes.WAITING),
 )
+_HELD_LANE_ITEMS = (1, 9)  # LANE-FREE: a Rework and a Later item that are not decided yet
 
 
 def png(width: int, height: int, colour: tuple[int, int, int]) -> bytes:
@@ -277,7 +278,7 @@ def lane_fixture_items() -> list[tuple[dict[str, Any], dict[str, bytes]]]:
 
 
 def lanes_sections(
-    refs: Sequence[Mapping[str, str]], now: datetime
+    refs: Sequence[Mapping[str, str]], now: datetime, features: frozenset[str] = frozenset()
 ) -> list[tuple[str, dict[str, Any]]]:
     """REVIEW-LANES LANES-D: the ``lanes`` section a PC would publish with the fixture items in lanes (Rework with
     waiting, started and finished items and one on the desk only, Make clip, Rate and Later), built by the PC's own
@@ -314,6 +315,7 @@ def lanes_sections(
                 record_id="",
                 reasons=reasons,
                 image_path="",
+                held="lane_hold" in features and number in _HELD_LANE_ITEMS,
             )
         )
         states[digest] = state
@@ -407,12 +409,15 @@ def choice_catalog(features: frozenset[str] = frozenset()) -> dict[str, Any]:
     return catalog
 
 
-def review_lists_section() -> dict[str, Any]:
+def review_lists_section(features: frozenset[str] = frozenset()) -> dict[str, Any]:
     """REVIEW-LANES: the PC's default reason and lane lists with one fixture album, as the PC publishes them."""
 
     album = review_lists.Album(review_lists.album_id(_ALBUM), _ALBUM)
     lists = dataclasses.replace(review_lists.default_lists(), albums=(album,))
     body, truncated = lists.body()
+    if "lane_hold" in features:
+        # LANE-FREE: lane chips that decide nothing, as from a PC that takes a hold.
+        body["lane_hold"] = True
     return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
 
 
@@ -741,14 +746,14 @@ def seed(client: GatewayClient) -> int:
         print("published the choice catalog")
     # A real PC publishes these too, every ten minutes; the seed's copy is the same defaults.
     lanes = {"catalog_sections", "review_lanes"} <= features
-    if lanes and client.send_catalog_section("review_lists", review_lists_section()):
+    if lanes and client.send_catalog_section("review_lists", review_lists_section(features)):
         print("published the review lists")
     if lanes:
         lane_items = lane_fixture_items()
         for manifest, blobs in lane_items:
             publish(client, manifest, blobs)
         sections = lanes_sections(
-            [manifest["item"] for manifest, _blobs in lane_items], datetime.now(UTC)
+            [manifest["item"] for manifest, _blobs in lane_items], datetime.now(UTC), features
         )
         if all(client.send_catalog_section(name, payload) for name, payload in sections):
             print(f"published {len(lane_items)} lane items and the lanes")
