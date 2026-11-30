@@ -1,6 +1,7 @@
 # LEARN-LOOP: closing Learning's loop (design)
 
-Status: PROPOSED design, read-only assessment, 2026-11-30. No code changed. Owner item 4 ("close or add to learning").
+Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 implemented; LOOP-2 to LOOP-5b not started.
+The assessment below is the read-only one of 2026-11-30. Owner item 4 ("close or add to learning").
 Base: `main` at `5d039c7f`, read in worktree `learn-loop-design-a119c4`. Workflow: `docs/ai/workflows/DESIGN_REVIEW.md`.
 Assessor: Claude Code, Opus 5.5. One model did this assessment. Section 6 is self-critique, not an independent review.
 
@@ -22,8 +23,8 @@ Assessor: Claude Code, Opus 5.5. One model did this assessment. Section 6 is sel
   - The phone shows both. A test runs through the existing phone Learning test path (P6) and comes back as a blind
     sitting.
   - Nothing changes without one owner tap, and there is no new queue, runner, store or history authority.
-- **Packages.** Five: LOOP-1 to LOOP-5 (section 7). LOOP-5 depends on the answer to OD-3.
-- **Owner decisions.** Four (section 8). OD-3 is given as four evidence-backed options (section 9).
+- **Packages.** Five: LOOP-1 to LOOP-5 (section 7). LOOP-5 follows the answer to OD-3.
+- **Owner decisions.** Four (section 8), all answered. OD-3 was answered B + D + A (section 9).
 
 ## 1. Decision and criteria
 
@@ -275,8 +276,14 @@ are expectations to check against the measured line (`docs/AI_MODEL_SELECTION.md
 | **LOOP-4 Sitting outcomes** | The `record-outcome` command and the `blind_sitting_outcome` kind (video under its own key); the digest lists them; the journal links "default changed by PR <n>" | `tools/review_gateway_rating.py`, `src/video/video_eval_rating_task.py` (read answers and keys), `src/learning/learning_digest.py` (input); TESTING note | tests per adapter (`answer_file`, `pairwise_csv`, `ranking_csv`, `ratings_csv`); a missing or mismatched key is refused; idempotent per task; the engine ignores the kind; the video reader isolation test (`test_video_quality_review_211.py` pattern) | LOOP-1; informed by UNBLIND | Sonnet 5.5 Medium / GPT-6.1 Sol Medium | ~4M cache-read, ~40k output |
 | **LOOP-5 Rating where the owner rates** (gated on OD-3) | 5a: every finished ordinary or controlled experiment (not only phone tests) registers one blind `learning_rating` sitting, and the 66 open experiments get a one-tap "close all finished as insufficient evidence". 5b: LoRA weight as a phone test variable (the most-varied production factor, §2.1) | `src/app/phone_control/learning.py`, `src/learning/phone_experiment.py`, `lora_variant.py`; LEARNING §3.21 | sitting registered once per experiment; a changed picture refuses; LoRA weight readback proves the executed prompt (invariant 7); bulk close writes only `closure` blocks | LOOP-3; OD-3 answer | Sonnet 5.5 High / GPT-6.1 Sol High | ~7M cache-read, ~80k output |
 
-**Order.** LOOP-1, then LOOP-2, then LOOP-3. LOOP-4 can run in parallel after LOOP-1, since it touches different files.
-LOOP-5 waits for OD-3. LOOP-1 and LOOP-4 both touch `learning_digest.py`, so LOOP-4 adds its input after LOOP-1 lands.
+**Order (owner decisions of 2026-11-30).**
+
+1. **LOOP-1**, then **LOOP-2**. The visible change comes first; LOOP-2's desktop panes stay minimal.
+2. Then **LOOP-3** (phone).
+3. Then **LOOP-5a**: small pairwise sittings of 16 pictures or fewer, and bulk-closing stale experiments.
+4. **LOOP-4** may run in parallel after LOOP-1, since it touches different files. Both touch `learning_digest.py`,
+   so LOOP-4 adds its input after LOOP-1 lands.
+5. **LOOP-5b** (LoRA weight as a phone test variable) comes after 5a.
 
 **Acceptance for the whole loop.** In hermetic tests, with no GPU:
 
@@ -299,12 +306,12 @@ LOOP-5 waits for OD-3. LOOP-1 and LOOP-4 both touch `learning_digest.py`, so LOO
 
 ## 8. Owner decisions
 
-| ID | Decision | Recommended | Blocks |
-|---|---|---|---|
-| OD-L1 | May What You Keep feed **proposals** (never settings), which reverses the LEARN-JOIN exclusion? | Yes, but only as `test_this` / `prompt_note`; observational data never makes a default | LOOP-1 |
-| OD-L2 | May one tap make a controlled Learning finding a model's recipe (its favourite), with Undo? This is the first time Learning would change a default | Yes, phone or desktop, recorded and reversible | LOOP-2, LOOP-3 |
-| OD-L3 | Should blind-sitting outcomes be recorded in Learning as evidence, even though they feed no recommendation? | Yes | LOOP-4 |
-| OD-3 | Why did rating stop? (section 9) | The owner chooses | LOOP-5 |
+| ID | Decision | Recommended | Blocks | Owner, 2026-11-30 |
+|---|---|---|---|---|
+| OD-L1 | May What You Keep feed **proposals** (never settings), which reverses the LEARN-JOIN exclusion? | Yes, but only as `test_this` / `prompt_note`; observational data never makes a default | LOOP-1 | **Yes**: phone decisions may feed proposals, only as `test_this` or `prompt_note`, never a default |
+| OD-L2 | May one tap make a controlled Learning finding a model's recipe (its favourite), with Undo? This is the first time Learning would change a default | Yes, phone or desktop, recorded and reversible | LOOP-2, LOOP-3 | **Yes**: one tap may set the favourite, with Undo. Built in LOOP-2 |
+| OD-L3 | Should blind-sitting outcomes be recorded in Learning as evidence, even though they feed no recommendation? | Yes | LOOP-4 | **Yes**: recorded as Learning evidence (LOOP-4) |
+| OD-3 | Why did rating stop? (section 9) | The owner chooses | LOOP-5 | **B + D + A** (section 9) |
 
 ## 9. OD-3: why rating stopped (options for the owner)
 
@@ -324,6 +331,12 @@ So rating did not stop. *Desktop star rating of Learning experiments* stopped.
 | **D. Rating was too slow or looked broken** | 996 Learning jobs across about 59 experiments meant many pictures per experiment, each with stars and subscores. Until 2026-11-07 (`fix/learn-evidence-consistency`, PR #261), a refresh failure after a saved rating showed "Error saving rating" and stopped Save & Next (LEARNING §3.3) | Keep proposals to the 2 × 6 pilot size or smaller and use pairwise picks. Bulk-close stale experiments (LOOP-5a). No extra work on the desktop rating flow beyond what already landed |
 
 A and C can both be true. If the owner picks both, the order is LOOP-1 → LOOP-3 → LOOP-5 (5b first) → LOOP-2 → LOOP-4.
+
+**Owner answer, 2026-11-30: B + D + A.** In the owner's words: "It didn't ever result in any tangible benefit.
+Seemed like the functionality was broken, so no ROI. It's easier to do ratings on the phone now."
+
+C was not chosen. The resulting order is in section 7. What it asks of the digest (LOOP-1): a suggested test is at
+most 16 pictures, and every card says what accepting would change.
 
 ## 10. Risks
 

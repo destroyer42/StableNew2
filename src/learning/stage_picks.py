@@ -15,7 +15,8 @@ The share is ``earlier / (earlier + final)``. Each option is compared with the r
 Rows written before stage pairs, where each stage image was decided on its own, are left as they are: such a job is
 counted once in ``separate_jobs``, by its final's decision, and never as a pick.
 
-Read-only and observational, like ``decision_rates``: nothing here writes or feeds a recommendation, score or proposal.
+Read-only and observational, like ``decision_rates``: nothing here writes or feeds a recommendation or score. The
+LOOP-1 digest (``learning_digest``) lists a difference as a finding; it makes no proposal from it.
 Tk-free; no I/O beyond :func:`read_stage_picks`.
 """
 

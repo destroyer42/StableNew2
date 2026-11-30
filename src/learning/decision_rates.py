@@ -11,9 +11,11 @@ only when every member is (Neither). A version set aside for another (``supersed
 counted as a Delete. Rows written before stage pairs, where the owner decided each stage image on its own, are left as
 they are (``src/learning/stage_picks.py`` reports how many such jobs there are).
 
-Nothing here writes anything, and nothing here feeds ``RecommendationEngine``, proposals, publication, Apply or any
-setting (Learning invariant 5: observational evidence is manual-only). The data is not controlled: packs, models and
-days are mixed, so a difference describes what was kept, not why.
+Nothing here writes anything, and nothing here feeds ``RecommendationEngine``, publication, Apply or any setting
+(Learning invariant 5: observational evidence is manual-only). The data is not controlled: packs, models and days are
+mixed, so a difference describes what was kept, not why. One reader may turn a difference into a **proposal** (owner
+decision OD-L1, 2026-11-30): ``src/learning/learning_digest.py``, and only as "test this" or "prompt note", never a
+default. :func:`matched_model_rows` gives it the models compared within the same batch and PromptPack row.
 
 REVIEW-LANES (LANES-F) adds, from the same rows: the share of deletes that named each reason, the share of keeps that
 named each positive, and the share of keeps that went to the Rework lane ("needed fixing"; a Keep into Rework still
@@ -103,6 +105,8 @@ class JobFacts:
     #: A clip's video engine and workflow (empty for a picture).
     engine: str = ""
     workflow: str = ""
+    #: LOOP-1: the PromptPack and row the job was compiled from (empty when it has none).
+    pack_row: str = ""
 
 
 @dataclass(frozen=True)
@@ -125,6 +129,10 @@ class Counts:
         return self.kept + self.deleted
 
 
+#: The rates that differ and which way: ``(("kept", -1), ("favourites", 1))``.
+Signals = tuple[tuple[str, int], ...]
+
+
 @dataclass(frozen=True)
 class OptionRow:
     option: str
@@ -133,6 +141,8 @@ class OptionRow:
     difference: str = NOT_ENOUGH
     #: REVIEW-LANES: the reason, positive and needed-fixing shares that differ from the rest, or ``NOT_ENOUGH``.
     reasons: str = NOT_ENOUGH
+    #: LOOP-1: ``difference`` as data (empty when it is ``NOT_ENOUGH``).
+    signals: Signals = ()
 
 
 @dataclass(frozen=True)
@@ -463,8 +473,12 @@ def job_facts(snapshot: Mapping[str, Any]) -> JobFacts:
     add(FACTOR_SAMPLER, f"{sampler} / {scheduler}" if sampler and scheduler else sampler)
     add(FACTOR_STEPS, _number(stage.get("steps")))
     add(FACTOR_CFG, _number(stage.get("cfg_scale")))
+    pack_row = ""
     if source.get("kind") == "prompt_pack":
         add(FACTOR_PACK, str(source.get("display_name") or source.get("id") or ""))
+        row = source.get("row_index")
+        if source.get("id") and type(row) is int:
+            pack_row = f"{source['id']}#{row}"
 
     batch = _mapping(_mapping(provenance.get("metadata")).get("batch"))
     engine, workflow = _video_engine(job)
@@ -476,6 +490,7 @@ def job_facts(snapshot: Mapping[str, Any]) -> JobFacts:
         batch_name=str(batch.get("name") or ""),
         engine=engine,
         workflow=workflow,
+        pack_row=pack_row,
     )
 
 
@@ -531,10 +546,17 @@ def _z_for(comparisons: int) -> float:
     return NormalDist().inv_cdf(1 - (1 - CONFIDENCE) / (2 * max(1, comparisons)))
 
 
-def _describe(option: Counts, rest: Counts, z: float) -> str:
-    if option.decided < MIN_IMAGES_PER_SIDE or rest.decided < MIN_IMAGES_PER_SIDE:
-        return NOT_ENOUGH
+def enough_to_compare(option: Counts, rest: Counts) -> bool:
+    return option.decided >= MIN_IMAGES_PER_SIDE and rest.decided >= MIN_IMAGES_PER_SIDE
+
+
+def _compare(option: Counts, rest: Counts, z: float) -> tuple[str, Signals]:
+    """The keep and favourite rates whose difference interval excludes zero, as text and as data."""
+
+    if not enough_to_compare(option, rest):
+        return NOT_ENOUGH, ()
     parts = []
+    signals = []
     for label, mine, theirs in (
         ("kept", option.kept, rest.kept),
         ("favourites", option.favorites, rest.favorites),
@@ -543,7 +565,8 @@ def _describe(option: Counts, rest: Counts, z: float) -> str:
         if low > 0 or high < 0:
             delta = 100 * (mine / option.decided - theirs / rest.decided)
             parts.append(f"{label} {delta:+.0f} pts ({100 * low:+.0f} to {100 * high:+.0f})")
-    return "; ".join(parts) or NOT_ENOUGH
+            signals.append((label, 1 if delta > 0 else -1))
+    return "; ".join(parts) or NOT_ENOUGH, tuple(signals)
 
 
 #: The needed-fixing share's label, and the prefix that marks a keep positive's share.
@@ -687,25 +710,26 @@ def _rows(
     total = population.counts()
     counted = {name: tally.counts() for name, tally in options.items()}
     comparable = sum(
-        1
-        for counts in counted.values()
-        if counts.decided >= MIN_IMAGES_PER_SIDE
-        and total.decided - counts.decided >= MIN_IMAGES_PER_SIDE
+        1 for counts in counted.values() if enough_to_compare(counts, _rest(total, counts))
     )
     z = _z_for(2 * comparable)  # keep and favourite rate are both tested
     shares = {name: _share_tests(counts, _rest(total, counts)) for name, counts in counted.items()}
     z_shares = _z_for(sum(len(tests) for tests in shares.values()))
-    return tuple(
-        OptionRow(
-            name,
-            counts,
-            _describe(counts, _rest(total, counts), z),
-            _describe_shares(shares[name], z_shares, label),
+    rows = []
+    for name, counts in sorted(
+        counted.items(), key=lambda item: (-item[1].decided, item[0].lower())
+    ):
+        difference, signals = _compare(counts, _rest(total, counts), z)
+        rows.append(
+            OptionRow(
+                name,
+                counts,
+                difference,
+                _describe_shares(shares[name], z_shares, label),
+                signals,
+            )
         )
-        for name, counts in sorted(
-            counted.items(), key=lambda item: (-item[1].decided, item[0].lower())
-        )
-    )
+    return tuple(rows)
 
 
 def build_report(
@@ -797,6 +821,61 @@ def build_report(
         clips=_clip_rows(decisions, facts),
         labels=dict(labels or {}),
         reworks=rework_counts(reworks, decisions),
+    )
+
+
+@dataclass(frozen=True)
+class MatchedModelRow:
+    """One model against the others on the same batch and PromptPack row (LOOP-1)."""
+
+    option: str
+    #: This model's decisions on the pack rows another model also has decisions on.
+    counts: Counts
+    #: The other models' decisions on those same pack rows.
+    rest: Counts
+    difference: str = NOT_ENOUGH
+    signals: Signals = ()
+
+
+def matched_model_rows(
+    decisions: Sequence[Decision], facts: Mapping[str, JobFacts]
+) -> tuple[MatchedModelRow, ...]:
+    """The model rows within matched packs x models batches: same batch and same PromptPack row, and each model
+    counted only where a rival also appears. A model with no matched picture has no row.
+
+    This removes a difference that comes from which packs each model was queued with. It does not weight the pack
+    rows, so very unequal numbers of decided pictures per row can still shift a rate.
+    """
+
+    cells: dict[tuple[str, str], dict[str, list[Decision]]] = {}
+    names: dict[str, str] = {}
+    for decision in decisions:
+        found = facts.get(decision.job_id)
+        if decision.video or found is None:
+            continue
+        key = found.model or checkpoint_key(decision.model)
+        names.setdefault(key, found.model_name or checkpoint_stem(decision.model) or UNKNOWN_MODEL)
+        batch_id = found.batch_id or str(_mapping(decision.batch).get("batch_id") or "")
+        if key and batch_id and found.pack_row:
+            cells.setdefault((batch_id, found.pack_row), {}).setdefault(key, []).append(decision)
+
+    mine: dict[str, _Tally] = {}
+    theirs: dict[str, _Tally] = {}
+    for cell in cells.values():
+        if len(cell) < 2:
+            continue
+        for key in cell:
+            for other, listed in cell.items():
+                tally = (mine if other == key else theirs).setdefault(key, _Tally())
+                for decision in listed:
+                    tally.add(decision)
+    pairs = {key: (mine[key].counts(), theirs[key].counts()) for key in mine}
+    z = _z_for(2 * sum(enough_to_compare(option, rest) for option, rest in pairs.values()))
+    return tuple(
+        MatchedModelRow(names[key], option, rest, *_compare(option, rest, z))
+        for key, (option, rest) in sorted(
+            pairs.items(), key=lambda item: (-item[1][0].decided, names[item[0]].lower())
+        )
     )
 
 

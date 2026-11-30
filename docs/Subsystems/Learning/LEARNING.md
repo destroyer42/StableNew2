@@ -45,6 +45,7 @@ Compile first, then admit once: `ExperimentAdmissionService.compile_all` builds 
 | Execution tracking and recovery | `execution_controller.py` (`LearningExecutionController`: sole job-to-variant callback owner, admission integrity, serialized restore/completion); `experiment_reconciliation.py` (exact repository lookup, immutable Learning identity/snapshot checks, evidence and status projections) |
 | Study eligibility (LEARN-NAV-871; pure, no Tk) | `study_eligibility.py` (`eligible_studies`, `EligibleStudies`, `StudyEligibility`, `describe`: each study available or unavailable for the Learning baseline's model with the study's own refusal, plus the testable variables; delegates to each descriptor's `target_check_ref`, adds no rule); section 3.18 |
 | Study catalog and outcome (LEARN-OUTCOME-870) | `study_catalog.py` (one frozen `StudyDescriptor` per study: objective, evidence class, eligibility/target-check/conclusion/exclusion references, objective group and navigation tier, rating record kind, feeds-recommendations flag, plus `OBJECTIVES`; data and references only); `experiment_outcome.py` (`derive_outcome`, `closure_blocker`, `build_closure`, `close_experiment`, `reopen_experiment`: a pure derivation that delegates to each study's own rule, plus the operator's closure); section 3.17 |
+| Digest and proposals (LEARN-LOOP LOOP-1; read-only) | `learning_digest.py` (`build_digest`, `load_digest`, `Digest`, `Proposal`, `DigestFinding`); `decision_rates.matched_model_rows`; section 3.22 |
 | Evidence intelligence (AI-LEARN-830; read-only) | `evidence_intelligence.py` (`assess`, `load_sources`), `intelligence_contracts.py` (finding/action/report values), `intelligence_sources.py` (tolerant rating-log and experiment loaders), `intelligence_findings.py`, `preference_evidence.py`, `next_actions.py` (classification and ranking), `ai_evidence_summary.py` (bounded AI-facing summary); section 3.16 |
 | Evidence records and ratings | `learning_record.py` (`LearningRecord`, `LearningRecordWriter`, `extract_rating_detail`); `rating_schema.py`; `learning_record_builder.py` (record from a pipeline run result); `learning_profile_sidecar.py` |
 | Recommendations | `recommendation_engine.py` (`RecommendationEngine.recommend`, `RecommendationSet`, evidence tiers); `staged_recommendations.py` (`build_derived_recommendation_patch`, `apply_derived_recommendation_patch`); `model_profiles.py` (style priors, not `ModelPolicy`; the name-substring GUI defaults and `model_defaults_resolver.py` were removed. Generation recommendations now live in `src/generation_profiles/`, whose `GenerationProfileStore.publish_learning_profile` is the narrow seam a later Learning package uses to publish immutable Learning profile revisions) |
@@ -754,8 +755,8 @@ included. The window also says how many decisions did not join and how many publ
 
 A difference is shown only when a Newcombe 95% interval against the rest of the group, Bonferroni-corrected for the
 options compared, excludes zero with at least 30 images on each side; otherwise it reads "not enough yet". The report is
-observational (invariant 5): it feeds no recommendation, proposal, publication, Apply or setting, writes nothing and is
-not stored. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`).
+observational (invariant 5): it feeds no recommendation, publication, Apply or setting, writes nothing and is not
+stored. The Learning digest (section 3.22) may turn a difference into a proposal to test or a note, never a default. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`).
 
 **Reasons and lanes (REVIEW-LANES F).** The same rows also give, per option: the share of deletes with a reason that
 named each reason, the share of keeps with a positive that named each positive, and **Needed fixing**, the share of keeps
@@ -815,6 +816,45 @@ authority. `src/learning/phone_experiment.py` is Tk-free and uses what the Model
 
 Not offered from the phone: other stages (img2img denoise, ADetailer, upscale), LoRA strength, prompt slots and the
 other study types. Contract and phone screens: `docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20.
+
+### 3.22 Learning digest and proposals (LEARN-LOOP LOOP-1)
+
+`src/learning/learning_digest.py` composes the readers that already exist into **findings** and ranked **proposals**.
+It is derived and never stored. It writes nothing, adds no evidence rule or threshold, submits no job, changes no
+setting and calls no backend or model. `build_digest` is pure; `load_digest` (worker thread only) reads the evidence
+file, job snapshots through an injected read-only reader, saved experiments, and the publication rule and favourites
+through an injected `ProfilePublicationService`. A next-action set per model is injected too. No screen or caller uses
+it yet: showing, accepting and the journal are LOOP-2 and LOOP-3 (design:
+[`LEARN-LOOP`](../../work_packages/LEARN-LOOP_closing_the_loop_design.md) section 6).
+
+**Evidence classes** are never pooled: `observational` (what you keep, stage picks), `controlled` (publication findings
+and experiment outcomes), `envelope` (Model Comparison, Prompt x Model Matrix) and `video`. Each finding carries a
+source fingerprint and a limitation. Envelope and video findings are listed and propose nothing.
+
+| Proposal | Comes from |
+|---|---|
+| `finish_or_close` | One card for all experiments whose jobs have ended and that are not closed (`closure_blocker`, `derive_outcome` through `library_outcomes`); unrated ones first |
+| `make_default` | Controlled evidence only: findings that `ProfilePublicationService.evaluate` says are publishable, or published before, that are not already the model's favourite |
+| `test_this` | A model keep or favourite difference with no controlled recipe finding for the model; or a Sampler, Steps or CFG difference within a model whose setting has no controlled finding |
+| `prompt_note` | A difference on a LoRA, embedding, prompt slot or PromptPack |
+
+Observational evidence gives only `test_this` or `prompt_note`, never a default (owner decision OD-L1, 2026-11-30). A
+reason-share difference alone is a finding without a card, and so is a stage-pick difference (no existing test covers
+it).
+
+**Matched models** (`decision_rates.matched_model_rows`): the same batch and PromptPack row, each model counted only
+where a rival also appears. A model difference that is gone when enough matched pictures exist "depends on what was
+queued" and makes no test card; with fewer than 30 matched pictures on a side it says it could not be checked, and the
+card stays. The match does not weight pack rows, so very unequal numbers of decided pictures per row can still shift a
+rate.
+
+**Ranking:** finish or close, make default, test, note; then the most-used model, then the cheapest known test. Three
+cards, the rest behind More. A suggested experiment from the next-action set is named only when it is at most 16
+pictures (owner decision OD-3). A proposal's id is stable for its kind, model and factor; its fingerprint follows what
+the card claims (the options that differ and which way, or the controlled evidence digest), not every new decision.
+
+Limitation: "jobs have ended" is read from the saved sessions, so a session saved while its jobs were still queued
+counts as unfinished until it is opened.
 
 ## 4. Data and persistence
 
@@ -889,7 +929,7 @@ Because both layers stay in the compiler, the invariant "randomization never hap
 2. Compile all, then admit once. No partial experiment may enter the queue. Run reads the frozen snapshot, not live GUI state, and never the live Pipeline: the Learning baseline is copied from the Pipeline only by an explicit action or the one-time first-display seed (section 3.9).
 3. The NJR and frozen snapshot are immutable. Learning never mutates a historical artifact, NJR, PromptPack or prior job; Apply affects only the current draft intent or a derived job.
 4. `ModelPolicy` is the only source of model/profile applicability. Learning must not detect families by name or duplicate LoRA compatibility rules; fixed/restricted controls are not variables.
-5. Evidence is gated: controlled data may recommend only the field the frozen experiment varied; `experiment_strong` needs two distinct values and three controlled ratings in one durable experiment, each sample counted once at its latest rating; observational evidence is manual-only (N1b observed-execution counts decide study eligibility only, section 3.19); insufficient evidence returns no recommendation. The best-rated value wins; confidence only breaks ties.
+5. Evidence is gated: controlled data may recommend only the field the frozen experiment varied; `experiment_strong` needs two distinct values and three controlled ratings in one durable experiment, each sample counted once at its latest rating; observational evidence is manual-only (N1b observed-execution counts decide study eligibility only, section 3.19; the section 3.22 digest may propose a test or a note from Keep decisions, never a default); insufficient evidence returns no recommendation. The best-rated value wins; confidence only breaks ties.
 6. Model Comparison ratings never feed ordinary recommendations or automatic Model selection; they claim preference under each frozen envelope, not causality.
 6b. LoRA Composition ratings are experiment-local: record kind `learning_experiment_rating` with `study_type` `lora_composition`, excluded from `RecommendationEngine`, Apply and profile publication. Preview refuses (never deduplicates or truncates) any design whose only difference is not the one designated LoRA position, and readback proves the whole expected LoRA set or the variant is uncontrolled.
 6d. One eligibility rule for every recommendation entry point: `controlled_studies.reports_setting_recommendations`. For an experiment-local study (`LOCAL_ONLY_STUDIES`), both `get_recommendations_for_current_prompt` and `update_recommendations`/`refresh_recommendations` decline to query the engine, and the review panel replaces any shown recommendations with `LOCAL_STUDY_RECOMMENDATION_NOTICE` and disables Apply. Before `fix/learn-evidence-consistency` the refresh path had no guard and could show recommendations the getter and Apply refused.
@@ -921,6 +961,7 @@ Configuration is `pyproject.toml` only; run focused tests first, then `python to
 | Evidence consistency (`fix/learn-evidence-consistency`) | `tests/learning_v2/test_learning_evidence_consistency.py` (rating revisions, quality-first ranking in engine and publication, integer Steps, saved-vs-refresh warning, one recommendation eligibility rule), `tests/learning_v2/test_library_status.py` (Library projection over a temp `JobRepository`, real Tk background update), additions to `tests/gui_v2/test_learning_rating_flow_590.py` and `tests/gui_v2/test_learning_recovery_260.py` | Temp records and repository; fake JobService; no backend |
 | Objective chooser and study eligibility (LEARN-NAV-871) | `tests/learning_v2/test_study_eligibility_871.py` (verdict and message parity with each study's own target check for registry SDXL, unverified generic, exact-profile and unknown-family policies; the owner grouping as catalog data; toolkit neutrality); `tests/gui_v2/test_learning_objective_chooser_871.py` (real Tk: selector and shortcut buttons gone, every entry opens its existing frame, reasons shown, saved sessions of each study type reopen on their entry, staleness unchanged, Model Evidence details block) |
 | Study catalog, outcome and closure (LEARN-OUTCOME-870) | `tests/learning_v2/test_study_catalog_870.py` (one descriptor per study literal, parity with `LOCAL_ONLY_STUDIES` and the engine's exclusions), `test_experiment_outcome_870.py` (table-driven outcome per study, engine-threshold and 2 x 6 pilot parity, closure semantics), `test_experiment_closure_870.py` (store-level closure: only the block is written, restart, ordinary saves, no `JobService` or repository change, next actions for every study), `tests/gui_v2/test_learning_outcome_870.py` (real Tk: outcome line, Close/Reopen with injected confirmation, Library filter and Outcome column) | Temp store/records roots, a temp `JobRepository`, injected confirmation (a live messagebox hangs tests); no backend |
+| Digest and proposals (LEARN-LOOP LOOP-1) | `tests/learning_v2/test_learning_digest_loop1.py` (table-driven: observational data gives only tests and notes, controlled data gives make-default, matching removes a pack-mix artefact, ranking, fingerprints, video and envelope exclusion, loading writes nothing) | Synthetic decisions; temp records, store and `JobRepository`; injected publication service; no backend |
 | Curation | `tests/curation/` | In-memory models |
 | Video experiment review evidence | `tests/learning/test_video_quality_review_211.py`, `test_video_review_service_211.py` | Temp record files and a temp `JobRepository`; no `data/learning` |
 | Review metadata and sidecars | `tests/review/` | Temp image dirs |
