@@ -894,7 +894,7 @@ So two-shot clips run at 480x832 or 832x480 in v1, not at the full-picture sizes
 | **VUX-9c Frame-rate join and seam blend** (CPU) | **Per-segment fps** in the plan (the plan rate stays the output rate). Assembly converts a 16 fps segment to 24 fps: RIFE ×4 (64 fps; RIFE does only ×2 and ×4 today), then time-exact nearest-frame sampling to 24 fps. Since an A14B length is 4n+1, its last frame falls at 4n/16 s = 6n/24 s, exactly on the 24 fps grid, so the hand-off frame is kept exactly. Without RIFE it falls back to nearest-frame resampling, with a judder warning. Admission allows mixed fps only with this declared conversion. **Seam blend:** an optional crossfade of N frames (default 0, so hard cuts as today) for the prompt-then-driven seam. | `src/video/sequence_assembly.py`, `src/video/video_interpolation.py`, `src/video/sequence_plan.py` (fps field), `src/video/sequence_admission.py` | 9b | synthetic frame fixtures: 81 frames at 16 fps → 121 at 24 fps, last frame identical; frame totals re-checked; the blend leaves the frame count unchanged; refusals without a declared conversion | medium; 1 session | after 9b; parallel with 9d |
 | **VUX-9d `continue_motion` for continuity** (spike, then a graph version) | **Spike (CPU, read-only):** read the pinned `WanAnimate2ToVideo` source in the managed ComfyUI 0.38.0. It should establish how `continue_motion` ("Previous motion sequence, for clip extension", last frame used; PR-VID-192) shifts driver consumption and the `TrimVideoLatent` trim. **If usable:** a new experimental version of `wan_animate2_drive_i2v_v1` (for example 1.4.0) with `reference_image` = **the original source** (an identity anchor for every segment) and `continue_motion` = the previous segment's tail frames, plus a new verified consumption rule in `driving_frame_consumption.py` and its overlap rule. Older versions are unchanged. | `src/video/workflow_catalog_wan_animate2.py`, `src/video/driving_frame_consumption.py`, the spike note in `docs/Subsystems/Video/` | 9b | catalog graph tests; consumption-rule tests on recorded vectors; the old versions verify unchanged | medium, with an unknown in the spike; 1 session | spike **now** (read-only); the version after 9b |
 | **VUX-9e GPU campaign** (owner OK per stage) | See below. | evidence outside the repo | 9b (Stage A); 9c and 9d (Stage B) | — | owner time | after 9b |
-| **VUX-9f The card option** (GUI) | Enables "Prompt-only before or after" and lengths over 3.4 s in the Driving video card: order, "driver starts at", the prompt shot's words and engine, and the timeline from 9a. The Run summary reads, for example, `TI2V-5B → Animate-2 ⚠ · 6.8 s · prompt 3.4 s then driver 'dance'`. Only the pairings and orders that passed Stage A are offered. | `video_workflow_driver_card_v2.py`, `video_workflow_run_summary_v2.py`, `src/video/make_modes.py` (descriptor keys `two_shot.order`, `two_shot.prompt_engine`, `two_shot.prompt`) | VUX-7, 9b, the Stage A verdict | card tests; the facade is called with the 9a plan | small; part of 1 session | last |
+| **VUX-9f The card option** (GUI) | Enables "Prompt-only before or after" and lengths over 3.4 s in the Driving video card: order, "driver starts at", the prompt shot's words and engine, and the timeline from 9a. The Run summary reads, for example, `TI2V-5B → Animate-2 ⚠ · 6.8 s · prompt 3.4 s then driver 'dance'`. Only the pairings and orders that passed Stage A are offered. **VUX-9f done (2026-11-29):** "driven, then prompt" only (Animate-2 1.3.0 then TI2V-5B 1.3.0); see the note under 7.1. | `video_workflow_driver_card_v2.py`, `video_workflow_run_summary_v2.py`, `src/video/make_modes.py` (descriptor keys `two_shot.order`, `two_shot.prompt_engine`, `two_shot.prompt`) | VUX-7, 9b, the Stage A verdict | card tests; the facade is called with the 9a plan | small; part of 1 session | last |
 
 **VUX-9a built (2026-11-28): `src/video/two_shot_plan.py`**, pure and not wired. Where it settles or corrects the
 plan above, for VUX-9b, 9c and 9f:
@@ -949,6 +949,30 @@ above, for 9e and 9f:
   shot). The facade's `seam_blend_frames` applies it after every seam that is not pinned; the card (9f) chooses N.
 - **Stage B (9e) needs** RIFE found on the PC (the join then records `method: rife_x4_nearest` and the model) and the owner's OK. The
   A14B 1.0.0 → Animate-2 arm builds through `build_two_shot_njr` like Stage A, with `seam_blend_frames` 0 and, say, 6 to compare.
+
+**VUX-9f built (2026-11-29): the card option**, tested with a scripted preparation and a recording job service (not
+seen in the running app; no GPU run). Where it differs from the row above:
+
+- **Offered:** "driven, then prompt" only, Animate-2 Driving Video 1.3.0 then TI2V-5B 480p 1.3.0
+  (`two_shot_plan.OFFERED_PAIRINGS`). The owner's Stage A rating kept both of those clips with no visible join; that
+  is two clips, offered by the owner's decision (the 3-of-4 rule below assumed four per order).
+  *Prompt, then driven* showed a slight join and a jump (Animate-2 takes the carried frame only as a reference), so it
+  is not offered, not even disabled. A later package can add it with its own GPU check (`continue_motion`, VUX-9d, or
+  the seam blend, VUX-9c); it then also needs "driver starts at". Driven-then-driven windows (a driver over 3.4 s)
+  have not run, so the driven shot is never split; a longer clip comes from the prompt shot alone.
+- **Card:** a tick box under "When the driver runs out", also shown when the driver covers the clip. It holds the
+  prompt shot's words (empty: the clip's own), engine and length (default 2.0 s), with the 9a plan's timeline. It is
+  hidden for other engines and for Several images. It is not saved with the form: leaving the task, a restore or a
+  re-run turns it off.
+- **Queue:** `submit_two_shot_job` (`video_sequence_controller.py`) hands the 9a plan to `build_two_shot_njr` and
+  submits the one NJR. The driven shot uses the card's current preparation record (alignment included) rather than
+  preparing again. Loop, trim and upscale stop Queue, as for any sequence.
+- **Run summary:** `Animate-2 ⚠ → TI2V-5B · 6.7 s · driver 'dance' then prompt 3.4 s` (6.7 s: the prompt shot's first
+  frame is the carried one and is dropped).
+- **Descriptor keys:** `two_shot.order`, `two_shot.prompt_engine`, `two_shot.prompt`. The prompt shot's length has no
+  shared key yet, and the phone does not offer the option.
+- **Not carried into the two-shot job** (the VUX-9b facade and sequence build take neither): the Motion Library asset
+  binding and the source's parent-job lineage.
 
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 

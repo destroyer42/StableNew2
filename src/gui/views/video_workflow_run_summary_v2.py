@@ -19,6 +19,7 @@ from tkinter import ttk
 from typing import Any, Final
 
 from src.gui.tooltip import attach_tooltip
+from src.gui.view_contracts.video_driver_card_contract import TwoShotView
 from src.gui.view_contracts.video_runtime_readiness_contract import (
     STATE_ERROR,
     STATE_IDLE,
@@ -64,6 +65,25 @@ def queue_route(task_id: str, *, several_images: bool, variants: bool = False) -
     if variants:
         return ROUTE_VARIANTS
     return ROUTE_SINGLE
+
+
+def two_shot_summary(
+    view: TwoShotView, *, driver_name: str, driven_experimental: bool
+) -> tuple[str, str, str]:
+    """The engine, length and driver parts of a two-shot clip (VUX-9f), for example ``Animate-2 → TI2V-5B``,
+    ``6.7 s`` and ``driver 'dance' then prompt 3.4 s``.  Without a plan (refused) the lengths are left out."""
+
+    assert view.pairing is not None
+    mark = " ⚠" if driven_experimental else ""
+    engines = f"{view.pairing.driven_label}{mark} → {view.pairing.prompt_label}"
+    driver = f"driver '{driver_name}'" if driver_name else "no driving video"
+    if view.plan is None:
+        return engines, "", driver
+    return (
+        engines,
+        f"{view.plan.total_seconds:.1f} s",
+        f"{driver} then prompt {view.prompt_seconds:.1f} s",
+    )
 
 
 def runtime_chip_text(view: RuntimeReadinessView | None) -> str:
@@ -192,4 +212,5 @@ __all__ = [
     "RunSummaryBar",
     "queue_route",
     "runtime_chip_text",
+    "two_shot_summary",
 ]

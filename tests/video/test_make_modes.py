@@ -103,6 +103,9 @@ def test_descriptor_vocabulary_is_the_designs_and_all_of_it_is_used() -> None:
         "driver.length_mode",
         "driver.start_s",
         "driver.lead_in_s",
+        "two_shot.order",
+        "two_shot.prompt_engine",
+        "two_shot.prompt",
         "align.move_x_pct",
         "align.move_y_pct",
         "align.size_pct",
@@ -117,6 +120,7 @@ def test_descriptor_keys_per_mode() -> None:
     common |= {"finish.upscale", "seed"}
     driver = {"driver.asset_id", "driver.length_mode", "driver.start_s", "driver.lead_in_s"}
     driver |= {"align.move_x_pct", "align.move_y_pct", "align.size_pct", "align.mirror"}
+    driver |= {"two_shot.order", "two_shot.prompt_engine", "two_shot.prompt"}  # VUX-9f
     sized = {"duration_seconds", "aspect", "workflow_id"}
     assert {mode.task_id: set(mode.descriptor_keys) for mode in mm.MAKE_MODES} == {
         "animate": common | sized | {"motion", "preset"},
@@ -193,6 +197,10 @@ EXPECTED = {
                 ("driver_start", "Start the driver from (s)", "advanced"),
                 ("driver_end", "Stop the driver at (s)", "advanced"),
                 ("motion_timing", "Motion timing", "advanced"),
+                ("two_shot_order", "Add a prompt-only shot after", "shown"),
+                ("two_shot_engine", "Prompt shot engine", "shown"),
+                ("two_shot_prompt", "Prompt shot words", "shown"),
+                ("two_shot_length", "Prompt shot length", "shown"),
             ],
         ),
         (

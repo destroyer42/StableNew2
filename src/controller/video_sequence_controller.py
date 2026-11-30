@@ -7,6 +7,7 @@ A mixin so ``VideoWorkflowController`` keeps one surface while its own module st
   ``SequencePlan`` (refusing anything illegal before an NJR exists) and builds ONE NJR that carries it.
 * ``resume_sequence`` builds a NEW NJR with parent lineage from a failed, cancelled or interrupted sequence's ledger, after
   re-verifying the checkpoint; it never touches the parent job.
+* ``submit_two_shot_job`` builds the two-shot driven clip of a VUX-9a plan through ``two_shot_clip`` (VUX-9f).
 * ``replay_sequence`` builds a NEW NJR that recomputes every segment (a full replay, nothing reused).
 """
 
@@ -17,6 +18,7 @@ from functools import partial
 from typing import Any
 
 from src.controller.submission_policy_v26 import SubmissionPolicy
+from src.controller.two_shot_clip import build_two_shot_njr
 from src.video.licence_attestation import ATTESTATION_KEY, with_attestation
 from src.video.sequence_history import read_ledger_progress
 from src.video.sequence_job_build import build_sequence_njr
@@ -32,7 +34,16 @@ from src.video.sequence_resume import (
 from src.video.sequence_shots import build_sequence_intent
 from src.video.storyboard import StoryboardDraft, StoryboardError
 from src.video.storyboard_readiness import verify_images
+from src.video.two_shot_plan import (
+    SHOT_DRIVEN,
+    OfferedPairing,
+    ShotEngine,
+    TwoShotPlan,
+    shot_engine,
+)
 from src.video.video_workflow_njr_builder import (
+    MOTION_SOURCE_BLOCKED_FIELD,
+    PREPARED_MOTION_SOURCE_FIELD,
     FrozenVideoInputs,
     VideoWorkflowBuild,
     VideoWorkflowNjrBuilder,
@@ -126,6 +137,59 @@ class VideoSequenceControllerMixin:
         job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
         if not job_ids:
             raise RuntimeError("Failed to enqueue the video sequence job")
+        return str(job_ids[0])
+
+    def two_shot_engines(self, pairing: OfferedPairing) -> tuple[ShotEngine, ShotEngine]:
+        """The driven and prompt engines of an offered pairing, as the VUX-9a planner takes them."""
+
+        def engine(workflow_id: str, version: str) -> ShotEngine:
+            spec = self._workflow_registry.get(workflow_id, version)
+            # A catalog target for the planner's same-size rule; admission freezes the size from the source picture.
+            size = spec.backend_defaults["source_preparation"]["portrait_target"]
+            return shot_engine(spec, (size["width"], size["height"]))
+
+        return (
+            engine(pairing.driven_id, pairing.driven_version),
+            engine(pairing.prompt_id, pairing.prompt_version),
+        )
+
+    def submit_two_shot_job(
+        self,
+        *,
+        source_image_path: str,
+        form_data: Mapping[str, Any],
+        plan: TwoShotPlan,
+        prompt_shot_prompt: str | None = None,
+    ) -> str:
+        """Queue the two-shot clip ``plan`` as ONE sequence job (VUX-9f).
+
+        ``form_data`` is the Make Video form of the driven shot: the driver and its current preparation record, which
+        is that shot's clip (a plan with more than one driven shot is refused here)."""
+
+        # The two-shot form is rebuilt per shot, which would drop a preparation's blocker: refuse it first.
+        blocked = str(form_data.get(MOTION_SOURCE_BLOCKED_FIELD) or "").strip()
+        if blocked:
+            raise ValueError(blocked)
+        driver = str(form_data.get("pose_video_path") or "").strip()
+        if not driver:
+            raise ValueError("Choose a driving video first.")
+        driven = [shot.index for shot in plan.shots if shot.kind == SHOT_DRIVEN]
+        if len(driven) != 1:
+            raise ValueError("A two-shot clip from the form has exactly one driven shot.")
+        built = build_two_shot_njr(
+            njr_builder=self._njr_builder,
+            registry=self._workflow_registry,
+            plan=plan,
+            source_image_path=source_image_path,
+            form_data=form_data,
+            driver_path=driver,
+            prepared={driven[0]: form_data.get(PREPARED_MOTION_SOURCE_FIELD)},
+            prompt_shot_prompt=prompt_shot_prompt,
+        )
+        njr = with_attestation(built.njr, form_data.get(ATTESTATION_KEY))
+        job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
+        if not job_ids:
+            raise RuntimeError("Failed to enqueue the two-shot clip job")
         return str(job_ids[0])
 
     def _sequence_parent(
