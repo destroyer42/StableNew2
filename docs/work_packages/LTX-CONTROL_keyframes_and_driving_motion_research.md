@@ -356,7 +356,7 @@ character (`stablenew.source-labels.v1`, rating `sfw`, labelled by the owner; tw
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T083139Z_a_ltx_flf\` (p1-p3) and
 `...\20261129T084047Z_a_ltx_flf\` (p4).
 
-## 10. LTX-CONTROL-2 stage 0 (2026-11-29, overnight): the download and one canny clip; not yet rated
+## 10. LTX-CONTROL-2 stage 0 (2026-11-29, overnight): the download and one canny clip; rated, LTX preferred
 
 Owner authorization 2026-11-29 (about 00:35): "When the queue finishes, I authorize you to close StableNew and run all
 the waiting tests, runs, and evals." The orchestrator's brief named this stage (download and one clip). StableNew, Forge
@@ -394,13 +394,20 @@ losslessly. The licence confirmation (`ltx25-non-explicit-1` wording) is recorde
   retry.
 - **Whether it follows the driver's motion is the owner's call** (stage 0's second stop rule): blind sitting
   `overnight-canny-drive`, one A/B pair, each clip shown beside the walking driver. The two clips differ in length
-  (5 s and 2 s), so the blinding is partial. **Not rated** when recorded. Agent observations are held back until the
-  rating (blind).
+  (5 s and 2 s), so the blinding is partial.
+- **Owner rating (sheet written 2026-11-29, unblinded 2026-11-30): LTX-2.5 canny preferred on all four points** (looks
+  like the source, stable, detail, overall: LTX 4, Fun Control 0, same 0), one pair, no note.
+- **Agent observation, sealed until the rating** (frame strips, not a rating): LTX follows the driver's silhouette
+  closely, but the start picture's armour and cape dissolve within about 15 frames into a figure dressed like the driver;
+  Fun Control also follows the walk and loses the costume (denim jacket, red trousers) with a smeared background. So
+  "looks like the source" going to LTX is a relative choice; identity transfer with a costume unlike the driver's clothes
+  is the likely weak point of canny driving.
 - **Fun Control with a large driver:** the first comparison preparation was refused at admission because Fun Control
   resizes a driver longer than 832 px on its long edge and then refuses the resized copy as not lossless. A copy
   pre-scaled to 476x832 was used. The same pre-scaling was needed in MOTION-354; it is recorded here as a follow-up,
   not changed.
-- **Only if the owner rates it worth building** does the LTX-CONTROL-2 CPU package start (section 6).
+- **Only if the owner rates it worth building** does the LTX-CONTROL-2 CPU package start (section 6). The sitting asked
+  which clip was better, not whether to build it, so that decision is still open.
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T095641Z_e_ltx_canny_stage0\` (`graph.json`,
 `evidence.json`, telemetry, the clip and its Canny edges) and `...\20261129T100931Z_e_funcontrol_canny\`.

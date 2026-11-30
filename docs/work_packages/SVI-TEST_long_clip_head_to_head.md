@@ -1,6 +1,6 @@
 # SVI-TEST: long-clip head-to-head (plain A14B, SVI 2.0, LTX-2.5)
 
-Status: **run 2026-11-28, unrated.** Docs only: no source, schema, test or catalog change. The owner asked "Are long
+Status: **run and rated 2026-11-28: SVI ranked last (section 7).** Docs only: no source, schema, test or catalog change. The owner asked "Are long
 clip adapters being used?"; the experimental SVI workflow had run once and had never been rated.
 
 ## 1. Question and arms
@@ -84,8 +84,7 @@ ComfyUI. Peak VRAM is the whole card (about 1,100 MiB in use before a job).
 - Every segment and assembled clip decoded cleanly at its declared size. The plain arm's jobs record a verified CK
   launch; the other arms record none.
 
-Not measured: quality. The owner's blind ranking decides. The agent only checked sampled frames for validity; any
-technical observation from that check is held outside this document until the sitting is rated, to keep the blind.
+Quality is the owner's blind ranking (section 7).
 
 ## 5. What went wrong in the run (harness and agent, not the engines)
 
@@ -112,13 +111,46 @@ so no manifest of the three LTX sequence jobs records the confirmation. The job 
 
 ## 6. Rating and evidence
 
-Sitting `svi-long-clips` (RG-170, kind ranking, 3 items of 3 clips; registered 2026-11-28, not yet sent): per case the
+Sitting `svi-long-clips` (RG-170, kind ranking, 3 items of 3 clips; registered 2026-11-28, rated on the phone): per case the
 clips are shuffled as A, B, C and ranked on same person
 throughout, details kept (object or accessory), clean joins, motion natural and overall pick. Clip metadata is stripped.
-Blinding is partial: LTX is sharper and runs at 24 fps. It reaches the phone when StableNew next runs. A scratch copy
-of the folder was answered once to check the sheet is written and the reveal built; the real sheet is untouched.
+Blinding is partial: LTX is sharper and runs at 24 fps. Before the owner rated it, a scratch copy of the folder was
+answered once to check the sheet is written and the reveal built.
 
 Reading it: nothing is promoted by this screen. Three pictures with one seed each is a screen, not a qualification.
 
 Evidence: `%USERPROFILE%\Videos\StableNewAcceptance\SVI-TEST\` (suites, harness, shim, run folders with
 `evidence.json`, per-job telemetry and ComfyUI logs, and `blind\`).
+
+## 7. Owner ranking (unblinded 2026-11-30)
+
+Blind phone sitting `svi-long-clips`, sheet written 2026-11-28 22:48 local, unblinded with `blind/ranking_key.json`.
+Times each arm was ranked 1st / 2nd / 3rd over the three cases:
+
+| Point | plain_ck | svi | ltx |
+|---|---|---|---|
+| Same person throughout | 1 / 0 / 2 | 2 / 1 / 0 | 0 / 2 / 1 |
+| Details kept | 2 / 0 / 1 | 1 / 0 / 2 | 0 / 3 / 0 |
+| Clean joins | 2 / 1 / 0 | 0 / 0 / 3 | 1 / 2 / 0 |
+| Motion natural | 2 / 1 / 0 | 0 / 0 / 3 | 1 / 2 / 0 |
+| **Overall pick** | **2 / 1 / 0** | **0 / 0 / 3** | **1 / 2 / 0** |
+
+- **Overall:** plain A14B won `shield` and `spin_crouch`, LTX won `turnaround`; SVI was last in all three. (Sitting items
+  p01, p02, p03 are `shield`, `spin_crouch`, `turnaround`.)
+- **Identity:** SVI ranked first on "same person" twice (`shield`, `turnaround`). On `shield` the owner noted it kept
+  identity because it did not do the motion. The notes say LTX lost identity in all three cases and plain A14B lost it
+  on `shield` and `turnaround`; on `spin_crouch` plain A14B kept it.
+- **Ghosting:** the owner noted translucent or superimposed images in all three SVI clips (on `turnaround`: "fighting
+  ghosts ... phasing in and out").
+- **What it changes:** neither the adapter nor LTX clearly beat plain A14B with exact-frame carry. The default stays;
+  SVI stays experimental and is not recommended for long clips. Retiring the SVI versions is an owner decision, not
+  taken. The document defines no promotion rule; three pictures with one seed each is a screen (section 6).
+
+**Agent observation sealed until the rating** (nine sampled frames per clip, not watched in motion), which matches the
+owner's notes: all three SVI clips showed a see-through copy of the subject near the source pose over the generated
+figure, strongest mid-clip; plain A14B and LTX did not in the sampled frames. Ruled out: the dispatched SVI graph matches
+the WAN-BENCH-373 active-SVI graph (19/19 nodes), the installed derived LoRAs match their SHA-256 pins, no SVI key was
+reported unloaded, and assembly blends nothing. Untested hypothesis: the reference pad (segment 0's source, in every
+segment) bleeds through when the subject moves far from the source pose; the bench clip that looked clean barely moved.
+Also untested: the Kijai fp16 adapters (1.1.0), CFG 1.0 (1.2.0), and more steps without lightx2v. Any further SVI run
+needs its own approval.
