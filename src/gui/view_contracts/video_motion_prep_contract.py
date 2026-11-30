@@ -400,9 +400,9 @@ class MotionPreparationSession:
             can_clear=state != STATE_IDLE,
             stale=stale,
             fps_label=(
-                f"Convert to {inputs.output_fps} fps (nearest frame)"
+                f"Real speed converts to {inputs.output_fps} fps."
                 if inputs.output_fps
-                else "Convert to the workflow's frame rate (nearest frame)"
+                else "Real speed converts to the engine's rate."
             ),
         )
 
