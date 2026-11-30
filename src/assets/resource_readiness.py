@@ -221,7 +221,9 @@ def _capability(resource: CatalogResource) -> dict[str, Any]:
         from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
 
         admitted = {pin[2] for pin in ZIMAGE_V3_LORA_FILES}
-        if not all(spec.pinned_digests and spec.pinned_digests <= admitted for spec in resource.files):
+        if not all(
+            spec.pinned_digests and spec.pinned_digests <= admitted for spec in resource.files
+        ):
             policy = UNSUPPORTED
             reasons = ["digest_not_pinned_by_profile"]
     elif policy == "supported_now":

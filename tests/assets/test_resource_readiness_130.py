@@ -670,7 +670,9 @@ def test_checked_in_catalog_is_valid_and_states_what_was_verified() -> None:
         assert resource_.source["revision_status"] == "pinned"
         if resource_.placement_root == "lora":  # Civitai model version ids, not Hub commits
             assert resource_.source["url"].startswith("https://civitai.com/models/")
-            assert resource_.source["url"].endswith(f"modelVersionId={resource_.source['revision']}")
+            assert resource_.source["url"].endswith(
+                f"modelVersionId={resource_.source['revision']}"
+            )
         else:
             assert resource_.source["url"].startswith("https://huggingface.co/")
             assert len(resource_.source["revision"]) == 40

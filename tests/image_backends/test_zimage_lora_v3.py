@@ -138,6 +138,17 @@ def test_anything_else_is_refused_with_a_reason_and_nothing_is_dropped_or_clampe
         validate_zimage_njr(record(f"{BASE} {extra}"))
 
 
+def test_the_limit_is_a_field_and_the_bounds_apply_to_each_lora():
+    two = replace(ZIMAGE_PROFILE_V3, max_loras=2)  # not published: the owner has not asked for two
+    validate_zimage_config({}, prompt=f"{BASE} {tag()} {tag(SECOND, 0.4)}", profile=two)
+    for extra, reason in (
+        (f"{tag()} {tag(SECOND, 1.2)}", "strength 1.2 is outside"),
+        (f"{tag()} {tag()}", "more than once"),
+    ):
+        with pytest.raises(ZImageProfileError, match=reason):
+            validate_zimage_config({}, prompt=f"{BASE} {extra}", profile=two)
+
+
 def test_a_prompt_that_is_only_the_tag_is_refused():
     with pytest.raises(ZImageProfileError, match="natural-language"):
         validate_zimage_njr(record(tag()))
@@ -159,9 +170,7 @@ def test_v1_and_v2_keep_refusing_loras(profile):
 
 def test_the_full_weights_file_has_no_lora_slot():
     with pytest.raises(ZImageProfileError, match="adapter/embedding tokens"):
-        validate_zimage_config(
-            {}, prompt=f"{BASE} {tag()}", profile=ZIMAGE_BF16_PROFILE_V1
-        )
+        validate_zimage_config({}, prompt=f"{BASE} {tag()}", profile=ZIMAGE_BF16_PROFILE_V1)
 
 
 def test_a_declared_lora_that_is_not_in_the_prompt_is_refused():
@@ -236,7 +245,11 @@ def test_forge_must_serve_the_pinned_bytes_under_that_name(tmp_path):
 def test_the_policy_states_one_lora_and_assesses_it_by_the_pins():
     policy = resolve_model_policy(MODEL)
     assert policy.feature("lora").limit == 1
-    assert not resolve_model_policy(ZIMAGE_BF16_PROFILE_V1.transformer.filename).feature("lora").supported
+    assert (
+        not resolve_model_policy(ZIMAGE_BF16_PROFILE_V1.transformer.filename)
+        .feature("lora")
+        .supported
+    )
     ok = assess_lora_selection(policy, [(FIRST, 0.8)], None)
     assert not ok.blocked and ok.statuses == {FIRST: "compatible"}
     for selection in ([("adapter", 0.8)], [(FIRST, 0.8), (SECOND, 0.8)], [(FIRST, 1.5)]):
@@ -249,7 +262,10 @@ def test_the_policy_states_one_lora_and_assesses_it_by_the_pins():
         ([(FIRST, 0.8)], [FIRST]),
         ([(FIRST, 0.8), (SECOND, 0.8)], [FIRST, SECOND]),  # not trimmed: admission refuses two
         ([(FIRST, 1.5)], [FIRST]),  # not dropped or clamped: admission refuses the strength
-        ([("adapter", 0.8), (FIRST, 0.8)], [FIRST]),  # another model's adapter is omitted, on record
+        (
+            [("adapter", 0.8), (FIRST, 0.8)],
+            [FIRST],
+        ),  # another model's adapter is omitted, on record
     ],
 )
 def test_pack_adaptation_never_trims_or_clamps_a_pinned_lora(loras, kept):

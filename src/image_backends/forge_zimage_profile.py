@@ -279,6 +279,9 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
     problems: list[str] = []
     if len(tags) > profile.max_loras:
         problems.append(f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}")
+    names = [tag.name for tag in tags]
+    for name in sorted({name for name in names if names.count(name) > 1}):  # a repeat would stack past the bound
+        problems.append(f"LoRA '{name}' is requested more than once")
     pinned = [asset.logical_name for asset in profile.loras]
     low, high = profile.lora_strength_range
     for tag in tags:
