@@ -105,8 +105,8 @@ top of its own, different, speed pair), <https://civitai.com/models/1307155>, <h
 
 ## 6. Files for the owner to download
 
-Signed in to Civitai, into `C:\Users\rob\qual\incoming-wan-lora\`, keeping the file names. All three helpers are
-2.6 GB; any subset works (a helper whose files are not installed is refused with a reason).
+Signed in to Civitai, into a local incoming folder, keeping the file names. All three helpers are 2.6 GB; any subset
+works (a helper whose files are not installed is refused with a reason).
 
 | File | Download page |
 | --- | --- |
