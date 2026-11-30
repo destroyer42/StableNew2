@@ -746,8 +746,8 @@ of a model can show a warning that a later Preview no longer shows.
 
 ### 3.20 What you keep: decision rates (LEARN-JOIN)
 
-**What You Keep** on the Learning header (Simple and Advanced) opens a read-only window of keep and favourite rates with
-reason-tag counts: by model; per model by prompt slot value, LoRA and strength, embedding and strength, sampler, steps,
+**What You Keep** on the Learning header (Simple and Advanced) opens a window whose first pane is a read-only table of
+keep and favourite rates with reason-tag counts (its Suggestions and What changed panes are section 3.23): by model; per model by prompt slot value, LoRA and strength, embedding and strength, sampler, steps,
 CFG and PromptPack; and by named batch. `src/learning/decision_rates.py` takes each image's current Keep or Delete
 (last disposition row for its bytes, desktop or phone; Re-work and Undo do not count), joins it by `source_job_id` to the
 job's NJR (`JobRepository.read_snapshots_for_jobs`, `mode=ro`, primary-key chunks) and aggregates. Videos are not
@@ -823,8 +823,8 @@ other study types. Contract and phone screens: `docs/Subsystems/ReviewGateway/RE
 It is derived and never stored. It writes nothing, adds no evidence rule or threshold, submits no job, changes no
 setting and calls no backend or model. `build_digest` is pure; `load_digest` (worker thread only) reads the evidence
 file, job snapshots through an injected read-only reader, saved experiments, and the publication rule and favourites
-through an injected `ProfilePublicationService`. A next-action set per model is injected too. No screen or caller uses
-it yet: showing, accepting and the journal are LOOP-2 and LOOP-3 (design:
+through an injected `ProfilePublicationService`. A next-action set per model is injected too (nothing builds one yet).
+The desktop shows and accepts proposals (section 3.23); the phone is LOOP-3 (design:
 [`LEARN-LOOP`](../../work_packages/LEARN-LOOP_closing_the_loop_design.md) section 6).
 
 **Evidence classes** are never pooled: `observational` (what you keep, stage picks), `controlled` (publication findings
@@ -856,6 +856,41 @@ the card claims (the options that differ and which way, or the controlled eviden
 Limitation: "jobs have ended" is read from the saved sessions, so a session saved while its jobs were still queued
 counts as unfinished until it is opened.
 
+### 3.23 Accept, Undo and the What changed journal (LEARN-LOOP LOOP-2)
+
+The What You Keep window has two more panes when the app's generation-profile service is available:
+**Suggestions** (three cards, More) and **What changed**. `src/gui/controllers/learning_loop_loader.py` reads and
+acts on a worker; `LearningController` gains nothing.
+
+| Card | Desktop actions |
+|---|---|
+| `make_default` | Accept (confirmed), Not now, Never |
+| `prompt_note` | Noted, Not now, Never |
+| `test_this`, `finish_or_close` | Not now, Never; the card says where to do it (preparing a test from a card is not built) |
+
+**Accept** (`src/learning/proposal_decisions.py`, owner decision OD-L2) derives the digest again and refuses a card
+whose fingerprint or previous favourite changed. A `make_default` publishes the Learning profile through
+`ProfilePublicationService.publish` only when no published revision carries the findings, then
+`set_favorite` for that one model, and appends one `learning_proposal_decision` row with the profile revision and the
+previous favourite. A favourite follows its lineage's newest revision, so a lineage whose newest revision has other
+settings is refused. **If the row cannot be appended, the previous favourite is put back and the window says nothing
+was accepted.** **Undo** puts the previous favourite back (also "none") and appends an `undone` row; it applies to a
+model's latest change that is not yet undone, only while the favourite is still the one that change set, and deletes
+no revision. **Not now** hides a card until its fingerprint changes; **Never** hides it for that model and factor.
+
+**The journal** (`src/learning/learning_journal.py`) is derived from those rows and the profile revisions: the date,
+the model, the new recipe, the controlled finding and its rating count, and the **keep rate since**. That compares
+the current Keep / Delete decisions (LEARN-JOIN rule, videos excluded) of the model's jobs created before the change
+with those of later jobs that used the recipe, until the next change to the model. A job used it when a packs x
+models batch **recorded** that profile revision (`provenance.metadata.batch.cell.recipe`, with nothing replaced by
+the PromptPack), or, for a job that records no profile, when every recipe setting **matches** the job's own. No other
+job path records the applied profile. The entry says how many jobs were counted each way, and reads "not enough
+yet" below 30 decided images on either side. It is an observation, not a test, and feeds nothing.
+
+**Where a recipe reaches** (checked in LOOP-2, shown on the card and the entry): the Pipeline tab's model list and
+packs x models batches with recipes on; a PromptPack's own saved settings still win. A phone pack run does not read
+a favourite; it uses the Pipeline tab's current settings.
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |
@@ -866,6 +901,7 @@ counts as unfinished until it is opened.
 | Tab session, last experiment, learning toggle | `state/ui_state.json` key `learning` (`get_ui_state_store`) | `LearningTabFrame._persist_learning_session_state` | Yes (errors swallowed) |
 | Run metadata, per-run feedback | `runs/<run_id>/run_metadata.json`, `feedback.json` | `write_run_metadata` (async worker or sync); `record_feedback` (no callers in `src`) | Yes |
 | Review stamps (explicit export only; legacy files may carry them) | Embedded in a PNG or a sidecar next to the image | `ReviewMetadataService.stamp_review_metadata` via `write_rating_into_file` | Per service |
+| Acts on Learning proposals: `learning_proposal_decision` rows in the evidence file (section 3.23). The recommendation engine and analytics skip them; the journal is derived from them and never stored | the evidence file above | `proposal_decisions` through `LearningRecordWriter.append_record`; a failed append is shown and the favourite is put back | As evidence records |
 | Analytics export | caller-chosen path | `LearningAnalytics.export_to_json`/`export_to_csv` | No (`json.dump` direct) |
 | Frozen experiment snapshot of an admitted job (LEARN-SNAPSHOT-914), one row per experiment | `experiment_snapshots(sha256, snapshot_json, created_at)` inside the job repository (`state/jobs.sqlite3`); NJRs and new ratings carry only `frozen_experiment.snapshot_sha256` with `snapshot_storage: "job_repository"` | `JobRepository.record_job_submissions(..., experiment_snapshots=)` (insert-or-ignore, hash verified) through `JobService.submit_njrs`; read only through `src/utils/experiment_snapshot_ref.py` `resolve_experiment_snapshot` | Yes (the admitting SQLite transaction) |
 
@@ -944,6 +980,8 @@ Because both layers stay in the compiler, the invariant "randomization never hap
 12. Protected actions need explicit owner approval (`AGENTS.md` section 5).
 13. The outcome is derived; closure records an operator act, not a conclusion. `derive_outcome` adds no threshold or evidence rule and persists nothing; the `closure` block is written only by `LearningExperimentStore.set_closure`, never touches jobs, the repository, ratings, drafts or associations, and is never called a finding. Owner decision of 2026-11-15: an experiment may be closed with unrated images and is then shown as insufficient evidence, closed by operator (section 3.17).
 14. Navigation adds no rule. The objective chooser and `study_eligibility` only call each study's existing target check and show its text; an unavailable study stays selectable, no study type is retired, and `study_type` literals, frozen snapshots and Preview staleness are unchanged. Owner decision OD-2 of 2026-11-16 fixes the grouping (section 3.18).
+15. Only the owner's confirmed act changes a recipe from Learning, only from controlled evidence, and it is recorded and
+    reversible (section 3.23). An act that cannot be recorded is not reported as done.
 
 ## 8. How to test
 
@@ -962,6 +1000,7 @@ Configuration is `pyproject.toml` only; run focused tests first, then `python to
 | Objective chooser and study eligibility (LEARN-NAV-871) | `tests/learning_v2/test_study_eligibility_871.py` (verdict and message parity with each study's own target check for registry SDXL, unverified generic, exact-profile and unknown-family policies; the owner grouping as catalog data; toolkit neutrality); `tests/gui_v2/test_learning_objective_chooser_871.py` (real Tk: selector and shortcut buttons gone, every entry opens its existing frame, reasons shown, saved sessions of each study type reopen on their entry, staleness unchanged, Model Evidence details block) |
 | Study catalog, outcome and closure (LEARN-OUTCOME-870) | `tests/learning_v2/test_study_catalog_870.py` (one descriptor per study literal, parity with `LOCAL_ONLY_STUDIES` and the engine's exclusions), `test_experiment_outcome_870.py` (table-driven outcome per study, engine-threshold and 2 x 6 pilot parity, closure semantics), `test_experiment_closure_870.py` (store-level closure: only the block is written, restart, ordinary saves, no `JobService` or repository change, next actions for every study), `tests/gui_v2/test_learning_outcome_870.py` (real Tk: outcome line, Close/Reopen with injected confirmation, Library filter and Outcome column) | Temp store/records roots, a temp `JobRepository`, injected confirmation (a live messagebox hangs tests); no backend |
 | Digest and proposals (LEARN-LOOP LOOP-1) | `tests/learning_v2/test_learning_digest_loop1.py` (table-driven: observational data gives only tests and notes, controlled data gives make-default, matching removes a pack-mix artefact, ranking, fingerprints, video and envelope exclusion, loading writes nothing) | Synthetic decisions; temp records, store and `JobRepository`; injected publication service; no backend |
+| Accept, Undo and journal (LEARN-LOOP LOOP-2) | `tests/learning_v2/test_learning_loop_accept_loop2.py` (accept to `plan_for_model`, Undo, failed append, stale card, keep rate under the 30 floor, what a batch records, phone runs read no favourite, engine and analytics unchanged, no queue import), `tests/gui_v2/test_learning_loop_panes_loop2.py` (real Tk panes with injected confirmation) | Temp records, profile store and `JobRepository`; no backend |
 | Curation | `tests/curation/` | In-memory models |
 | Video experiment review evidence | `tests/learning/test_video_quality_review_211.py`, `test_video_review_service_211.py` | Temp record files and a temp `JobRepository`; no `data/learning` |
 | Review metadata and sidecars | `tests/review/` | Temp image dirs |

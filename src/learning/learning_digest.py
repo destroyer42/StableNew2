@@ -137,7 +137,9 @@ class Proposal:
     targets: tuple[str, ...] = ()
     #: The next-action set's suggested experiment (AI-LEARN-830), when one fits.
     action_id: str = ""
-    #: ``make_default``: the model identity, the settings, and the profile to favourite (``None``: publish first).
+    #: ``make_default``: the checkpoint name the controlled evidence was evaluated under, the model identity, the
+    #: settings, and the profile to favourite (``None``: publish first).
+    model_name: str = ""
     identity_key: str = ""
     settings: tuple[tuple[str, Any], ...] = ()
     profile: ProfileRef | None = None
@@ -523,6 +525,7 @@ def _make_default(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
                 evidence_class=CLASS_CONTROLLED,
                 limitation=CONTROLLED_LIMITATION,
                 uses=uses.get(key, 0),
+                model_name=evidence.model_name,
                 identity_key=publication.model.key,
                 settings=tuple(sorted(settings.items())),
                 profile=profile.ref if profile else None,

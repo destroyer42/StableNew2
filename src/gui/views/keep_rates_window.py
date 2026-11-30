@@ -1,8 +1,9 @@
-"""LEARN-JOIN: one read-only window showing keep and favourite rates by recipe.
+"""LEARN-JOIN: the "What you keep" window - keep and favourite rates by recipe, and LEARN-LOOP's two panes.
 
-It reads on a worker and shows; it changes no setting, record or job and offers no action that would. REVIEW-LANES
-(LANES-F) adds the delete and keep reason shares, the share of keeps that needed fixing (went to Rework), and a Clips
-view counting clip decisions by engine and workflow.
+The rates table reads on a worker and shows; it changes no setting, record or job and offers no action that would.
+REVIEW-LANES (LANES-F) adds the delete and keep reason shares, the share of keeps that needed fixing (went to Rework),
+and a Clips view counting clip decisions by engine and workflow. LEARN-LOOP LOOP-2 adds the Suggestions and What changed
+panes (``learning_loop_panes``), which own the only actions in this window.
 """
 
 from __future__ import annotations
@@ -14,7 +15,9 @@ from collections.abc import Callable
 from tkinter import ttk
 from typing import Any
 
+from src.gui.controllers.learning_loop_loader import LearningLoop
 from src.gui.theme_v2 import apply_toplevel_theme
+from src.gui.views.learning_loop_panes import Confirm, LoopPanes
 from src.learning.decision_rates import (
     FACTOR_BATCH,
     FACTOR_MODEL,
@@ -51,14 +54,25 @@ _NOTE = (
     "(corrected for the number of options) that excludes zero; telling 85% from 80% takes about 900 each. "
     "A reason's share is of the decisions that named any reason. A keep into Rework counts as a keep; "
     "Needed fixing is the share of keeps that went there. "
-    "Nothing here changes a setting or a recommendation."
+    "This table changes no setting and no recommendation."
 )
 
 
 class KeepRatesWindow(tk.Toplevel):
-    """``load`` is blocking and returns a :class:`Report`; it runs on a worker."""
+    """``load`` is blocking and returns a :class:`Report`; it runs on a worker.
 
-    def __init__(self, master: tk.Misc, load: Callable[[], Report]) -> None:
+    With ``loop`` the window also has the Suggestions and What changed panes.
+    """
+
+    def __init__(
+        self,
+        master: tk.Misc,
+        load: Callable[[], Report],
+        *,
+        loop: LearningLoop | None = None,
+        confirm: Confirm | None = None,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
         super().__init__(master)
         self.title("What you keep")
         self.geometry(
@@ -70,15 +84,23 @@ class KeepRatesWindow(tk.Toplevel):
         self._results: queue.Queue[tuple[Report | None, str]] = queue.Queue()
         self._poll_id: str | None = None
         self._loading = False
+        self.loop_panes: LoopPanes | None = None
 
-        top = ttk.Frame(self, padding=8)
+        body: tk.Misc = self
+        if loop is not None:
+            self.notebook = ttk.Notebook(self)
+            self.notebook.pack(fill="both", expand=True)
+            body = ttk.Frame(self.notebook)
+            self.notebook.add(body, text="What you keep")
+
+        top = ttk.Frame(body, padding=8)
         top.pack(fill="x")
         self.summary_var = tk.StringVar(value="Reading your decisions...")
         ttk.Label(top, textvariable=self.summary_var, wraplength=1060, justify="left").pack(
             anchor="w"
         )
 
-        picker = ttk.Frame(self, padding=(8, 0))
+        picker = ttk.Frame(body, padding=(8, 0))
         picker.pack(fill="x")
         ttk.Label(picker, text="Show").pack(side="left")
         self.factor_var = tk.StringVar(value=FACTOR_MODEL)
@@ -97,7 +119,7 @@ class KeepRatesWindow(tk.Toplevel):
         self.factor_box.bind("<<ComboboxSelected>>", lambda _event: self._factor_chosen())
         self.model_box.bind("<<ComboboxSelected>>", lambda _event: self._model_chosen())
 
-        table = ttk.Frame(self, padding=8)
+        table = ttk.Frame(body, padding=8)
         table.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(table, columns=[key for key, _title, _width in _COLUMNS])
         self.tree.heading("#0", text="Option")
@@ -110,15 +132,21 @@ class KeepRatesWindow(tk.Toplevel):
         self.tree.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
 
-        ttk.Label(self, text=_NOTE, wraplength=1060, justify="left", padding=(8, 0, 8, 8)).pack(
+        ttk.Label(body, text=_NOTE, wraplength=1060, justify="left", padding=(8, 0, 8, 8)).pack(
             anchor="w", fill="x"
         )
         self.bind("<Destroy>", self._on_destroy, add="+")
+        if loop is not None:
+            self.loop_panes = LoopPanes(
+                self.notebook, loop, confirm=confirm, on_changed=on_changed
+            )
         self.reload()
 
     # -- loading ------------------------------------------------------------------------------------------------
 
     def reload(self) -> None:
+        if self.loop_panes is not None:
+            self.loop_panes.reload()
         if self._loading:
             return
         self._loading = True
@@ -248,7 +276,10 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
     """Open (or raise) the window for the Learning tab ``owner``."""
 
     from src.gui.controllers.keep_rates_loader import load_keep_rates
-    from src.learning.learning_paths import get_learning_records_path
+    from src.learning.learning_paths import (
+        get_learning_experiments_root,
+        get_learning_records_path,
+    )
     from src.review.review_lineage import repository_of
     from src.state.workspace_paths import workspace_paths
 
@@ -263,6 +294,24 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
     )
     repository = repository_of(getattr(owner, "app_controller", None))
     database = getattr(repository, "path", None) or workspace_paths.job_repository()
-    window = KeepRatesWindow(owner, lambda: load_keep_rates(records, database))
+    # The Pipeline tab's profile service is the default authority; without it the window stays a report.
+    profiles = getattr(getattr(owner, "app_controller", None), "generation_profiles", None)
+    loop = None
+    if profiles is not None:
+        learning = getattr(owner, "learning_controller", None)
+        loop = LearningLoop(
+            records,
+            database,
+            profiles=profiles.service,
+            experiments_root=get_learning_experiments_root(create=False),
+            snapshot_lookup=getattr(learning, "lookup_experiment_snapshot", None),
+            catalogs=profiles.catalogs,
+        )
+    window = KeepRatesWindow(
+        owner,
+        lambda: load_keep_rates(records, database),
+        loop=loop,
+        on_changed=getattr(profiles, "notify_changed", None),
+    )
     owner._keep_rates_window = window
     return window

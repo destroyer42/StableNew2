@@ -1,6 +1,7 @@
 # LEARN-LOOP: closing Learning's loop (design)
 
-Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 implemented; LOOP-2 to LOOP-5b not started.
+Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 and LOOP-2 implemented; LOOP-3 to LOOP-5b not
+started.
 The assessment below is the read-only one of 2026-11-30. Owner item 4 ("close or add to learning").
 Base: `main` at `5d039c7f`, read in worktree `learn-loop-design-a119c4`. Workflow: `docs/ai/workflows/DESIGN_REVIEW.md`.
 Assessor: Claude Code, Opus 5.5. One model did this assessment. Section 6 is self-critique, not an independent review.
@@ -211,6 +212,11 @@ rule, which puts finishing unrated work before new generation. At most 3 cards s
     If not, join by model plus date plus equal recipe settings, and say so in the entry.
   - Blind-sitting entries (LOOP-4) appear in the same journal. Those defaults change by PR, and the journal records
     that link.
+  - **Verified in LOOP-2.** Only a packs x models batch stores the applied profile revision in the NJR
+    (`provenance.metadata.batch.cell.recipe`). Picking a model in the Pipeline tab, Add to Job and phone runs store no
+    profile, so the journal joins on the recorded ref where there is one and otherwise on model, date and equal
+    settings, and says how many of each.
+  - A fourth decision value, `undone`, marks the Undo row.
 
 ### 6.3 Surfaces
 
@@ -259,6 +265,8 @@ not waited on here, decide whether any existing adapter output needs a one-off i
    desktop pack settings plus a named recipe (`run_pack.py` docstring). Whether a phone pack run uses the model's
    favourite without being told needs a check in LOOP-2. If it does not, the journal must say "desktop and batches
    only".
+   **Checked in LOOP-2:** it does not. A phone pack run compiles from the Pipeline tab's working settings and never
+   reads a favourite; the journal and the card say so.
 4. **Contract change.** The LEARN-JOIN exclusion (F5) blocks this design, which is why OD-L1 exists. The
    recommendation engine's treatment is still unchanged.
 

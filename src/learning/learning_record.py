@@ -70,6 +70,9 @@ JOB_LINK_KIND = "review_job_link"
 #: DATA-HOLES: what a finished re-work gave, bound to its source picture's bytes (``src/review/rework_results.py``).
 #: Not a decision or a rating.
 REWORK_RESULT_KIND = "review_rework_result"
+#: LEARN-LOOP LOOP-2: the owner's act on a digest proposal (``src/learning/proposal_decisions.py``). Not a rating and not
+#: evidence about any picture; the recommendation engine and analytics skip it.
+PROPOSAL_DECISION_KIND = "learning_proposal_decision"
 
 
 def is_set_aside(metadata: Any) -> bool:

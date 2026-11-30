@@ -15,7 +15,8 @@ Nothing here writes anything, and nothing here feeds ``RecommendationEngine``, p
 (Learning invariant 5: observational evidence is manual-only). The data is not controlled: packs, models and days are
 mixed, so a difference describes what was kept, not why. One reader may turn a difference into a **proposal** (owner
 decision OD-L1, 2026-11-30): ``src/learning/learning_digest.py``, and only as "test this" or "prompt note", never a
-default. :func:`matched_model_rows` gives it the models compared within the same batch and PromptPack row.
+default. :func:`matched_model_rows` gives it the models compared within the same batch and PromptPack row. The LOOP-2
+journal (``learning_journal``) also counts these decisions before and after an accepted recipe change, as a report.
 
 REVIEW-LANES (LANES-F) adds, from the same rows: the share of deletes that named each reason, the share of keeps that
 named each positive, and the share of keeps that went to the Rework lane ("needed fixing"; a Keep into Rework still
