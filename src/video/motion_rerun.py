@@ -54,6 +54,7 @@ from src.video.motion_source_plan import (
     DRIVER_LENGTH_MODE_FIELD,
     LENGTH_FIT_DRIVER,
 )
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, helper_slots
 
 STAGE_VIDEO_WORKFLOW: Final = "video_workflow"
 TASK_ANIMATE: Final = "animate"
@@ -90,6 +91,7 @@ _COMPARED_FIELDS: Final[tuple[str, ...]] = (
     "operator_controls",
     "interpolation",
     "finishing",
+    HELPER_LORAS_KEY,
     "pose_video_path",
     DRIVER_LENGTH_MODE_FIELD,
     DRIVER_LEAD_IN_FIELD,
@@ -168,6 +170,8 @@ class IntentSnapshot:
     end_image_path: str = ""
     #: VID-FINISH: the loop, trim and upscale the job asked for, in the form's terms.
     finishing: Mapping[str, Any] = field(default_factory=dict)
+    #: WAN-LORA: the helper LoRA slots the job ran, in the form's terms.
+    helper_loras: tuple[Mapping[str, Any], ...] = ()
 
     @property
     def duration_seconds(self) -> float | None:
@@ -257,6 +261,7 @@ def intent_snapshot(njr: Any) -> IntentSnapshot:
         smoothing=bool(_mapping(stage.get("interpolation")).get("enabled")),
         operator_controls=dict(controls),
         finishing=_form_finishing(stage.get(FINISHING_KEY)),
+        helper_loras=tuple(helper_slots(stage.get(HELPER_LORAS_KEY))),
         driver=driver,
         experimental_opt_in=execution.get("experimental_opt_in") is True,
         has_provenance=bool(record),
@@ -558,6 +563,8 @@ def rerun_form_state(snapshot: IntentSnapshot) -> dict[str, Any]:
         form["operator_controls"] = dict(snapshot.operator_controls)
     if snapshot.finishing:
         form[FINISHING_KEY] = dict(snapshot.finishing)
+    if snapshot.helper_loras:
+        form[HELPER_LORAS_KEY] = [dict(slot) for slot in snapshot.helper_loras]
     if snapshot.driver is not None:
         form["pose_video_path"] = snapshot.driver.path
         form.update(snapshot.driver.length_fields)
@@ -591,6 +598,11 @@ def _comparable(form: Mapping[str, Any], name: str) -> Any:
             )  # an invalid edit differs from the parent; the builder says what is wrong
     if name == "operator_controls":
         return {key: _control_value(item) for key, item in _mapping(value).items()}
+    if name == HELPER_LORAS_KEY:
+        return [
+            {key: _control_value(item) for key, item in slot.items()}
+            for slot in helper_slots(value)
+        ]
     if name == "motion_preset":
         return str(value or NO_PRESET_ID)
     if name == DRIVER_LENGTH_MODE_FIELD:

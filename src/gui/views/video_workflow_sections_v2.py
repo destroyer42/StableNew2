@@ -20,6 +20,7 @@ from src.gui.theme_v2 import style_text_widget
 from src.gui.tooltip import attach_tooltip
 from src.gui.views.video_workflow_controls_panel_v2 import WorkflowControlsPanel
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
+from src.gui.views.video_workflow_helper_loras_v2 import HelperLorasPanel
 from src.gui.views.video_workflow_motion_intent_v2 import MotionIntentPanel
 from src.gui.widgets.action_explainer_panel_v2 import ActionExplainerPanel
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -230,8 +231,12 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
     )
     tab.workflow_controls_panel.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.workflow_controls_panel.grid_remove()
+    # WAN-LORA: up to two pinned helper LoRAs; shown only for a workflow that takes them.
+    tab.helper_loras_panel = HelperLorasPanel(adv, on_change=tab._refresh_workspace_summary)
+    tab.helper_loras_panel.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.helper_loras_panel.grid_remove()
     svd_row = ttk.Frame(adv, style="Panel.TFrame")
-    svd_row.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    svd_row.grid(row=9, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     svd_row.grid_remove()  # D7: SVD keeps its own tab
     tab.use_svd_row = svd_row
     tab.use_svd_button = ttk.Button(

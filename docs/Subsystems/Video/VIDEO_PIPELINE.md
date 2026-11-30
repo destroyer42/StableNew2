@@ -195,6 +195,13 @@ A finished experiment is reviewed, not re-run: `src/video/video_review_group.py`
 
 Fun Control's exact-prepared policy additionally freezes reference hashes, a graph digest, the model manifest and resource-policy identity. It requires a concrete seed and an accepted, ordered-frame-verified motion record at 24 FPS. Preview Frozen Plan uses the existing one-source batch worker and remains available while hardware is unqualified; Queue and canonical JobService admission refuse the 1.0.0 resource policy and enforce the 1.1.0 trial floor. Admission and execution share normalized neutral-intent workflow identity. Readiness explains explicit preparation without predicting automatic raw-clip trimming, padding or speed changes. Local size/hash verification and hash-verified upload snapshots apply to this declared policy; older workflows retain their existing contracts.
 
+**A14B helper LoRAs (WAN-LORA).** Up to two pinned helper LoRAs may be added to the two-expert 4-step graphs listed in
+`src/video/wan_helper_loras.py` (the Make Video default among them), after the fixed lightx2v pair. This is an additive
+option declared beside the specs: published specs are unchanged and a job without `helper_loras` compiles the same
+graph. The choice is frozen with each file's SHA-256, the compiler chains the loaders, and the backend hashes every
+same-named file in the ComfyUI LoRA folders before any runtime starts. Single clips only. Pins, bounds and refusals:
+`docs/work_packages/WAN-LORA_helper_slots.md`.
+
 ### 4.4 Execution (`ComfyWorkflowVideoBackend.execute`)
 
 Order: registry governance check (an unknown/disabled/un-opted-in workflow never starts a runtime) -> frame-count legality -> `_verify_required_launch_flags` (the configured `comfy_command` must contain the spec's flags; an external runtime's flags cannot be proven, so it is refused) -> `RuntimeTransitionCoordinator.prepare_for(RUNTIME_COMFY)` -> `_ensure_runtime_ready` (managed launch or an already-healthy endpoint) -> `/object_info` -> `ComfyDependencyProbe.probe_workflow` (stock nodes, model files, custom nodes) -> `WorkflowResourceReadiness.evaluate` when the spec declares `resource_readiness` (fails closed if the driver figure cannot be read) -> `WorkflowCompiler.compile` -> `queue_prompt` -> `_wait_for_history_entry` (liveness reported every 5 s through `_prompt_is_live`) -> `_localize_comfy_outputs` (downloads `/view` outputs into the run dir; only `type: output` files count) -> `_write_manifest` (`<run>/manifests/<stem>.json`: compiled workflow, dependency probe, queue response, history entry, control record, actual runtime identity) -> optional secondary-motion re-encode.

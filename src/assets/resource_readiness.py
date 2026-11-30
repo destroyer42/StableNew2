@@ -226,6 +226,20 @@ def _capability(resource: CatalogResource) -> dict[str, Any]:
         ):
             policy = UNSUPPORTED
             reasons = ["digest_not_pinned_by_profile"]
+    elif declared.id == "video.wan_helper_lora":
+        from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
+
+        admitted = {
+            item.sha256
+            for helper in WAN_HELPER_LORAS
+            for item in (helper.high, helper.low)
+            if item is not None
+        }
+        if not all(
+            spec.pinned_digests and spec.pinned_digests <= admitted for spec in resource.files
+        ):
+            policy = UNSUPPORTED
+            reasons = ["digest_not_pinned_by_workflow"]
     elif policy == "supported_now":
         policy = NEEDS_INTEGRATION  # only an existing, named product policy can make a catalog entry supported
         reasons = ["no_product_policy_for_capability"]

@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -73,6 +74,7 @@ from src.video.video_workflow_intent import (
     mid_anchor_list,
     parse_seed_input,
 )
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, resolve_helper_loras
 from src.video.workflow_controls import resolve_operator_controls
 from src.video.workflow_frame_count import (
     approximate_seconds,
@@ -363,6 +365,7 @@ class VideoWorkflowNjrBuilder:
             if frame_count_policy(spec) is not None:
                 parse_frame_count(spec, form_data.get("frame_count"))
             resolve_operator_controls(spec, form_data)
+            resolve_helper_loras(spec, form_data.get(HELPER_LORAS_KEY))
         except ValueError as exc:
             return False, str(exc)
 
@@ -858,6 +861,14 @@ class VideoWorkflowNjrBuilder:
         frozen_controls = resolve_operator_controls(spec, form_data)
         if frozen_controls is not None:
             workflow_config["operator_controls"] = frozen_controls
+        # WAN-LORA: the pinned helper LoRAs, frozen with their file identity.  Absent, the job is unchanged.
+        helpers = resolve_helper_loras(spec, form_data.get(HELPER_LORAS_KEY))
+        if helpers is not None:
+            if sequence_plan is not None:
+                raise ValueError(
+                    "Helper LoRAs apply to single clips. Remove them to queue a sequence. Nothing was queued."
+                )
+            workflow_config[HELPER_LORAS_KEY] = helpers
         # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
         # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so
         # the queued job and any replay smooth the same way.
@@ -941,6 +952,8 @@ class VideoWorkflowNjrBuilder:
             extra_metadata["video_workflow"]["interpolation"] = dict(frozen_interpolation)
         if frozen_controls is not None:
             extra_metadata["video_workflow"]["operator_controls"] = dict(frozen_controls)
+        if helpers is not None:
+            extra_metadata["video_workflow"][HELPER_LORAS_KEY] = deepcopy(helpers)
         if finishing is not None:
             extra_metadata["video_workflow"][FINISHING_KEY] = dict(finishing)
         if driving_provenance is not None:

@@ -1,0 +1,292 @@
+"""Up to two pinned helper LoRAs on the Wan2.2 I2V-A14B 4-step graphs (WAN-LORA).
+
+An additive option, declared beside the catalog specs so every published version stays byte-identical: a job without
+helpers compiles exactly the graph it always did.  A slot is ``{"helper": id, "high": strength, "low": strength}``;
+0 means that half is not used.  The choice is validated and frozen (with each file's name, size and SHA-256) at
+admission, validated again by the compiler, and the files ComfyUI would serve are hashed before dispatch.  Anything
+outside the policy is refused with a reason; nothing is dropped or clamped.
+
+Per expert the chain is: base expert, lightx2v 4-step LoRA (fixed at 1.0), helper 1, helper 2, then whatever consumed
+the speed LoRA.  For plain LoRAs ComfyUI adds the weight deltas, so the order does not change the result.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from copy import deepcopy
+from pathlib import Path
+from typing import Any, Final
+
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS, WanHelperFile, WanHelperLora
+from src.video.motion_source_preparation import sha256_file
+from src.video.workflow_catalog_wan_a14b import (
+    WAN_A14B_CK_LAUNCH_ID,
+    WAN_A14B_FLF_ID,
+    WAN_A14B_FLF_VERSION,
+    WAN_A14B_FULL_PICTURE_CK_VERSION,
+    WAN_A14B_FULL_PICTURE_ID,
+    WAN_A14B_FULL_PICTURE_STANDARD_ID,
+    WAN_A14B_HIGH_LORA,
+    WAN_A14B_ID,
+    WAN_A14B_LOW_LORA,
+    WAN_A14B_VERSION,
+)
+
+#: The form key a submission carries its slots under, and the stage-config / metadata key they are frozen as.
+HELPER_LORAS_KEY: Final = "helper_loras"
+MAX_HELPER_SLOTS: Final = 2
+HELPER_STRENGTH_MIN: Final = 0.2
+HELPER_STRENGTH_MAX: Final = 1.0
+#: Per expert: the two slots' strengths together.
+HELPER_COMBINED_MAX: Final = 1.5
+HALVES: Final = ("high", "low")
+_SPEED_LORA: Final = {"high": WAN_A14B_HIGH_LORA, "low": WAN_A14B_LOW_LORA}
+#: Helper loader node ids, apart from every id the A14B templates use.
+_NODE_BASE: Final = {"high": 100, "low": 200}
+_LOADER: Final = "LoraLoaderModelOnly"
+#: The two-expert lightx2v graphs that take helpers.  The speed arms and the SVI workflow do not.
+HELPER_WORKFLOWS: Final = frozenset(
+    {
+        (WAN_A14B_ID, WAN_A14B_VERSION),
+        (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_VERSION),
+        (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_VERSION),
+        (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_FULL_PICTURE_CK_VERSION),
+        (WAN_A14B_FULL_PICTURE_STANDARD_ID, WAN_A14B_VERSION),
+        (WAN_A14B_FLF_ID, WAN_A14B_FLF_VERSION),
+    }
+)
+
+
+def helper_by_id(helper_id: Any) -> WanHelperLora | None:
+    return next((item for item in WAN_HELPER_LORAS if item.helper_id == helper_id), None)
+
+
+def accepts_helper_loras(spec: Any) -> bool:
+    identity = (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
+    return identity in HELPER_WORKFLOWS
+
+
+def helper_lora_projection(spec: Any) -> dict[str, Any] | None:
+    """What an operator form needs to offer the slots, or None for a workflow without them."""
+
+    if not accepts_helper_loras(spec):
+        return None
+    return {
+        "slots": MAX_HELPER_SLOTS,
+        "minimum": HELPER_STRENGTH_MIN,
+        "maximum": HELPER_STRENGTH_MAX,
+        "combined_maximum": HELPER_COMBINED_MAX,
+        "helpers": [
+            {
+                "id": item.helper_id,
+                "label": item.label,
+                "default": item.default_strength,
+                "halves": [half for half in HALVES if getattr(item, half) is not None],
+            }
+            for item in WAN_HELPER_LORAS
+        ],
+    }
+
+
+def _strength(helper: WanHelperLora, half: str, raw: Any) -> float:
+    present = getattr(helper, half) is not None
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return helper.default_strength if present else 0.0
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise ValueError(f"{helper.label}: the {half}-noise strength must be a number.") from exc
+    if value == 0:
+        return 0.0
+    if not present:
+        raise ValueError(
+            f"{helper.label} has no {half}-noise file; set its {half}-noise strength to 0."
+        )
+    if not math.isfinite(value) or not HELPER_STRENGTH_MIN <= value <= HELPER_STRENGTH_MAX:
+        raise ValueError(
+            f"{helper.label}: the {half}-noise strength must be 0 (not used) or between "
+            f"{HELPER_STRENGTH_MIN:g} and {HELPER_STRENGTH_MAX:g}."
+        )
+    return value
+
+
+def _file_record(item: WanHelperFile) -> dict[str, Any]:
+    return {"name": item.name, "size_bytes": item.size_bytes, "sha256": item.sha256}
+
+
+def resolve_helper_loras(spec: Any, raw: Any) -> list[dict[str, Any]] | None:
+    """Validate the operator's slots and return the frozen record, or None when no helper was chosen."""
+
+    if raw is None or raw == "" or (isinstance(raw, Sequence) and not len(raw)):
+        return None
+    name = str(getattr(spec, "display_name", None) or getattr(spec, "workflow_id", "workflow"))
+    if not accepts_helper_loras(spec):
+        raise ValueError(f"'{name}' does not take helper LoRAs.")
+    if not isinstance(raw, (list, tuple)) or not all(isinstance(slot, Mapping) for slot in raw):
+        raise ValueError("Helper LoRAs must be a list of slots.")
+    if len(raw) > MAX_HELPER_SLOTS:
+        raise ValueError(f"At most {MAX_HELPER_SLOTS} helper LoRAs can be added.")
+    frozen: list[dict[str, Any]] = []
+    totals = dict.fromkeys(HALVES, 0.0)
+    for slot in raw:
+        unknown = sorted(set(slot) - {"helper", "files", *HALVES})
+        if unknown:
+            raise ValueError(f"Unknown helper LoRA setting: {', '.join(unknown)}.")
+        helper = helper_by_id(slot.get("helper"))
+        if helper is None:
+            raise ValueError(f"'{slot.get('helper')}' is not a pinned helper LoRA.")
+        if any(entry["helper"] == helper.helper_id for entry in frozen):
+            raise ValueError(f"{helper.label} is chosen twice.")
+        strengths = {half: _strength(helper, half, slot.get(half)) for half in HALVES}
+        if not any(strengths.values()):
+            raise ValueError(f"{helper.label} has both strengths at 0; remove it instead.")
+        for half in HALVES:
+            totals[half] += strengths[half]
+        frozen.append(
+            {
+                "helper": helper.helper_id,
+                **strengths,
+                "files": {
+                    half: _file_record(getattr(helper, half)) for half in HALVES if strengths[half]
+                },
+            }
+        )
+    for half, total in totals.items():
+        if total > HELPER_COMBINED_MAX + 1e-9:
+            raise ValueError(
+                f"The helpers' {half}-noise strengths add to {total:g}; the limit is "
+                f"{HELPER_COMBINED_MAX:g}."
+            )
+    return frozen
+
+
+def verified_record(spec: Any, frozen: Any) -> list[dict[str, Any]]:
+    """The frozen record of a queued job, refused if it no longer matches the pins it was made from."""
+
+    resolved = resolve_helper_loras(spec, frozen) or []
+    if [dict(slot) for slot in frozen or ()] != resolved:
+        raise ValueError(
+            "This job's helper LoRA record does not match the pinned files; make the clip again."
+        )
+    return resolved
+
+
+def helper_slots(frozen: Any) -> list[dict[str, Any]]:
+    """A frozen record back in the form's own terms (what a re-run restores)."""
+
+    return [
+        {"helper": slot.get("helper"), **{half: slot.get(half) for half in HALVES}}
+        for slot in (frozen or ())
+        if isinstance(slot, Mapping)
+    ]
+
+
+def apply_helper_loras(spec: Any, graph: Mapping[str, Any], frozen: Any) -> dict[str, Any]:
+    """The compiled graph with one stock ``LoraLoaderModelOnly`` per used half, chained after the speed LoRA."""
+
+    record = verified_record(spec, frozen)
+    result = deepcopy(dict(graph))
+    for half in HALVES:
+        used = [slot for slot in record if slot[half]]
+        if not used:
+            continue
+        speed = [
+            node_id
+            for node_id, node in result.items()
+            if node.get("class_type") == _LOADER
+            and node.get("inputs", {}).get("lora_name") == _SPEED_LORA[half]
+        ]
+        if len(speed) != 1 or result[speed[0]]["inputs"].get("strength_model") != 1.0:
+            raise ValueError(
+                f"The graph has no single {half}-noise lightx2v LoRA at 1.0 to put helpers after."
+            )
+        consumers = [
+            (node_id, key)
+            for node_id, node in result.items()
+            for key, value in node.get("inputs", {}).items()
+            if value == [speed[0], 0]
+        ]
+        tail = speed[0]
+        for position, slot in enumerate(used, start=1):
+            node_id = str(_NODE_BASE[half] + position)
+            if node_id in result:
+                raise ValueError(f"Helper node id {node_id} is already used by the graph.")
+            result[node_id] = {
+                "class_type": _LOADER,
+                "inputs": {
+                    "model": [tail, 0],
+                    "lora_name": slot["files"][half]["name"],
+                    "strength_model": slot[half],
+                },
+            }
+            tail = node_id
+        for node_id, key in consumers:
+            result[node_id]["inputs"][key] = [tail, 0]
+    return result
+
+
+def helper_file_issues(frozen: Any, folders: Sequence[Path]) -> tuple[str, ...]:
+    """Why the files ComfyUI would serve are not the pinned ones (empty when they all are).
+
+    Every same-named file in every configured LoRA folder must hold the pinned bytes, so whichever one ComfyUI picks
+    is the pinned one."""
+
+    issues: list[str] = []
+    for slot in frozen or ():
+        for item in slot.get("files", {}).values():
+            filename = item["name"]
+            found = list(dict.fromkeys(root / filename for root in folders))
+            found = [path for path in found if path.is_file()]
+            if not found:
+                issues.append(
+                    f"Helper LoRA missing: {filename} (put it in a ComfyUI 'loras' folder; no automatic download)."
+                )
+            for path in found:
+                try:
+                    if path.stat().st_size != item["size_bytes"]:
+                        issues.append(f"Helper LoRA size differs from the pinned file: {path}")
+                    elif sha256_file(path) != item["sha256"]:
+                        issues.append(f"Helper LoRA SHA-256 differs from the pinned file: {path}")
+                except OSError as exc:
+                    issues.append(f"Helper LoRA could not be verified: {path}: {exc}")
+    return tuple(issues)
+
+
+def unlisted_helper_files(frozen: Any, object_info: Mapping[str, Any]) -> tuple[str, ...]:
+    """Pinned file names the running ComfyUI does not offer to ``LoraLoaderModelOnly``."""
+
+    if not frozen:
+        return ()
+    loader = (object_info or {}).get(_LOADER) or {}
+    entry = ((loader.get("input") or {}).get("required") or {}).get("lora_name") or []
+    offered: Any = entry[0] if entry else []
+    if offered == "COMBO" and len(entry) > 1:
+        offered = (entry[1] or {}).get("options") or []
+    names = set(offered) if isinstance(offered, (list, tuple)) else set()
+    return tuple(
+        item["name"]
+        for slot in frozen
+        for item in slot.get("files", {}).values()
+        if item["name"] not in names
+    )
+
+
+__all__ = [
+    "HELPER_COMBINED_MAX",
+    "HELPER_LORAS_KEY",
+    "HELPER_STRENGTH_MAX",
+    "HELPER_STRENGTH_MIN",
+    "HELPER_WORKFLOWS",
+    "MAX_HELPER_SLOTS",
+    "accepts_helper_loras",
+    "apply_helper_loras",
+    "helper_by_id",
+    "helper_file_issues",
+    "helper_lora_projection",
+    "helper_slots",
+    "resolve_helper_loras",
+    "unlisted_helper_files",
+    "verified_record",
+]
