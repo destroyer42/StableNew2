@@ -37,6 +37,7 @@ from src.app.phone_control import sections_recipes as recipe_sections
 from src.app.phone_control.plan import ControlContext, Section
 from src.app.phone_control.sections import envelope, settings_section
 from src.app.phone_control.sections_engines import engines_section
+from src.app.phone_control.sections_learned import learned_section
 from src.app.phone_control.sections_packs import (
     Pack,
     pack_id,
@@ -50,7 +51,12 @@ from src.app.review_gateway_client import (
     GatewayUnauthorized,
     GatewayUnavailable,
 )
+from src.gui.controllers.learning_loop_loader import LoopView
+from src.learning import decision_rates as rates
+from src.learning import learning_digest as digest_kinds
+from src.learning import proposal_decisions as acts
 from src.learning import study_catalog
+from src.learning.learning_journal import JournalEntry, KeepSince
 from src.pipeline.prompt_pack_parser import PackRow
 from src.review import review_lanes, review_lists
 from src.utils.prompt_packs import PromptPackInfo
@@ -639,6 +645,86 @@ def recipes_fixture() -> Section:
     return Section("recipes", body)
 
 
+def learned_fixture() -> Section:
+    """LEARN-LOOP LOOP-3: sample Learned cards (a make-default, a test and a prompt note) and one change, built by the
+    PC's own section code. Staging has no PC: an act asked for there waits unanswered. The test card names the
+    fixtures' model, so its picture picker has pictures."""
+
+    def card(kind: str, number: int, title: str, **fields: Any) -> digest_kinds.Proposal:
+        return digest_kinds.Proposal(
+            proposal_id=f"prp-{number:016x}",
+            kind=kind,
+            title=title,
+            fingerprint=f"{number:024x}",
+            model="staging-fixture",
+            **fields,
+        )
+
+    proposals = (
+        card(
+            digest_kinds.KIND_MAKE_DEFAULT,
+            1,
+            "Use steps=40 for staging-fixture",
+            factor="recipe",
+            reasons=(
+                "steps=40: 24 saved controlled ratings in 2 experiments across 3 tested values.",
+            ),
+            changes=(
+                "Makes the published Learning profile the recipe for staging-fixture. The current favourite is "
+                "kept for Undo."
+            ),
+            evidence="24 controlled ratings in 2 experiment(s)",
+            evidence_class=digest_kinds.CLASS_CONTROLLED,
+            limitation="A sample for staging; no rating was made.",
+        ),
+        card(
+            digest_kinds.KIND_TEST_THIS,
+            2,
+            "Test CFG Scale on staging-fixture",
+            factor=rates.FACTOR_CFG,
+            reasons=("staging-fixture, CFG 7: kept 91% of 120; more often than the others.",),
+            changes="Prepares a CFG Scale test of at most 16 pictures.",
+            evidence="320 of your Keep and Delete decisions",
+            evidence_class=digest_kinds.CLASS_OBSERVATIONAL,
+            limitation=digest_kinds.OBSERVED_LIMITATION,
+        ),
+        card(
+            digest_kinds.KIND_PROMPT_NOTE,
+            3,
+            "Embedding makes a difference on staging-fixture",
+            factor="Embedding",
+            reasons=(
+                "staging-fixture, Embedding sample: kept 62% of 80; less often than the others.",
+            ),
+            changes="Records that you noted it. No PromptPack or setting changes.",
+            evidence="80 of your Keep and Delete decisions",
+            evidence_class=digest_kinds.CLASS_OBSERVATIONAL,
+            limitation=digest_kinds.OBSERVED_LIMITATION,
+        ),
+    )
+    accepted = "00000000-0000-4000-8000-000000000001"
+    change = JournalEntry(
+        accepted,
+        "2026-11-29T12:00:00",
+        "staging-fixture",
+        "On 2026-11-29, staging-fixture's recipe became Learned scheduler=Karras.",
+        "Because of a controlled finding, 18 saved ratings in 2 experiment(s).",
+        KeepSince(
+            rates.Counts(kept=40, deleted=8), rates.Counts(kept=5, deleted=1), matched_jobs=2
+        ),
+        undoable=True,
+    )
+    row = acts.ProposalDecision(
+        decision_id=accepted,
+        timestamp="2026-11-29T12:00:00",
+        proposal_id=f"prp-{4:016x}",
+        evidence_fingerprint="",
+        kind=digest_kinds.KIND_MAKE_DEFAULT,
+        decision=acts.ACCEPTED,
+    )
+    return learned_section(LoopView(proposals, 1, (change,)), (row,))
+
+
 def seed(client: GatewayClient) -> int:
     """Publish the fixtures. Running it again is harmless: purged items stay purged until a ``reset``."""
 
@@ -690,6 +776,11 @@ def seed(client: GatewayClient) -> int:
         "learning", envelope(learning_fixture(), datetime.now(UTC))
     ):
         print("published the learning tests")
+    # LEARN-LOOP LOOP-3: the Learned row on Review home and under More.
+    if {"catalog_sections", "learning_loop"} <= features and client.send_catalog_section(
+        "learned", envelope(learned_fixture(), datetime.now(UTC))
+    ):
+        print("published the Learned cards")
     # PHONE-CONTROL P3: Create lists the sample pack once the PC has published its packs and the run's settings.
     if "catalog_sections" in features:
         sent = [

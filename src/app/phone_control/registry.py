@@ -11,6 +11,7 @@ from src.app.phone_control import (
     assist,
     clips,
     lane_ops,
+    learned,
     learning,
     prompt_edit,
     queue_ops,
@@ -29,6 +30,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "assist": assist.HANDLER,
         "queue_op": queue_ops.HANDLER,
         "lane_op": lane_ops.HANDLER,
+        "learned": learned.HANDLER,
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) always.

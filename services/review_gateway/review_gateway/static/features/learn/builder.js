@@ -1,6 +1,7 @@
 // "Test a setting on this picture" (PHONE-CONTROL S8): one setting the PC's "learning" section offers, 2 to 8 values,
 // 1 to 4 pictures per value, on the picture's own recipe with the same seeds for every value. A number is a sweep
 // from, to and step (how Learning makes one); a choice is the names ticked. The PC checks everything again.
+// ``chosen.card`` (LOOP-3): a Learned card's "Test it", named in the request and at most 16 pictures.
 
 import { section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
@@ -8,6 +9,7 @@ import { mediaUrl } from "../../core/media.js";
 import { askTest } from "./ask.js";
 
 const learning = () => section("learning")?.body || null;
+const CARD_PICTURES = 16; // the PC's own bound for a suggested test
 
 // The PC's own rule (design_estimate.range_values): every value from its index, two decimals.
 export function sweep(from, to, step) {
@@ -125,9 +127,14 @@ export function openTest(item, refusal = "", chosen = {}) {
     if (values.length < limits.values[0] || values.length > limits.values[1]) {
       return (error.textContent = `Choose ${limits.values[0]} to ${limits.values[1]} values.`);
     }
+    const card = chosen.card;
+    if (card && values.length * Number(images.value) > CARD_PICTURES) {
+      return (error.textContent = `A suggested test is at most ${CARD_PICTURES} pictures.`);
+    }
     error.textContent = "";
     const params = { variable: vary.value, values, images_per_value: Number(images.value) };
-    const again = (text) => openTest(item, text || "", { variable: vary.value, images: Number(images.value) });
+    if (card) params.card = { id: card.id, revision: card.revision };
+    const again = (text) => openTest(item, text || "", { variable: vary.value, images: Number(images.value), card });
     askTest(
       "Test a setting",
       { control: "learning_experiment", target: { item: { library_id: item.library_id, sha256: item.sha256 } }, params },
@@ -137,6 +144,7 @@ export function openTest(item, refusal = "", chosen = {}) {
 
   sheet(
     el("h2", { text: "Test a setting on this picture" }),
+    chosen.card ? el("p", { class: "muted", text: `For: ${chosen.card.title}` }) : null,
     el("div", { class: "learn-source" }, [
       el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }),
       el("p", { class: "muted", text: "Its own recipe and seed; only the setting you choose changes, with the same seeds for every value." }),

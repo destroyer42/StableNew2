@@ -891,6 +891,11 @@ yet" below 30 decided images on either side. It is an observation, not a test, a
 packs x models batches with recipes on; a PromptPack's own saved settings still win. A phone pack run does not read
 a favourite; it uses the Pipeline tab's current settings.
 
+**On the phone** (LEARN-LOOP LOOP-3): the same cards, acts and journal are the **Learned** screen
+(`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 31; `src/app/phone_control/learned.py`,
+`sections_learned.py`). Decision rows from it carry channel `phone` and the gateway receipt id. There a `test_this`
+card does prepare a test: **Test it** is the phone's Learning test (P6) naming the card.
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |
@@ -1001,6 +1006,7 @@ Configuration is `pyproject.toml` only; run focused tests first, then `python to
 | Study catalog, outcome and closure (LEARN-OUTCOME-870) | `tests/learning_v2/test_study_catalog_870.py` (one descriptor per study literal, parity with `LOCAL_ONLY_STUDIES` and the engine's exclusions), `test_experiment_outcome_870.py` (table-driven outcome per study, engine-threshold and 2 x 6 pilot parity, closure semantics), `test_experiment_closure_870.py` (store-level closure: only the block is written, restart, ordinary saves, no `JobService` or repository change, next actions for every study), `tests/gui_v2/test_learning_outcome_870.py` (real Tk: outcome line, Close/Reopen with injected confirmation, Library filter and Outcome column) | Temp store/records roots, a temp `JobRepository`, injected confirmation (a live messagebox hangs tests); no backend |
 | Digest and proposals (LEARN-LOOP LOOP-1) | `tests/learning_v2/test_learning_digest_loop1.py` (table-driven: observational data gives only tests and notes, controlled data gives make-default, matching removes a pack-mix artefact, ranking, fingerprints, video and envelope exclusion, loading writes nothing) | Synthetic decisions; temp records, store and `JobRepository`; injected publication service; no backend |
 | Accept, Undo and journal (LEARN-LOOP LOOP-2) | `tests/learning_v2/test_learning_loop_accept_loop2.py` (accept to `plan_for_model`, Undo, failed append, stale card, keep rate under the 30 floor, what a batch records, phone runs read no favourite, engine and analytics unchanged, no queue import), `tests/gui_v2/test_learning_loop_panes_loop2.py` (real Tk panes with injected confirmation) | Temp records, profile store and `JobRepository`; no backend |
+| Phone Learned section (LEARN-LOOP LOOP-3) | `tests/app/test_phone_control_learned.py`, `tests/review_gateway_service/test_learned_section.py`, `tests/phone_e2e/test_learned.py` | The P6 phone rig with temp records and profiles; the browser file needs Playwright |
 | Curation | `tests/curation/` | In-memory models |
 | Video experiment review evidence | `tests/learning/test_video_quality_review_211.py`, `test_video_review_service_211.py` | Temp record files and a temp `JobRepository`; no `data/learning` |
 | Review metadata and sidecars | `tests/review/` | Temp image dirs |

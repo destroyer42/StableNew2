@@ -131,6 +131,8 @@ class Proposal:
     factor: str = ""
     #: Decisions on the model, for ranking by use.
     uses: int = 0
+    #: The evidence count in plain words, as the card says it.
+    evidence: str = ""
     #: Pictures the suggested test would make; ``None`` when that is not known yet.
     images: int | None = None
     #: ``test_this`` / ``prompt_note``: the options that differ. ``finish_or_close``: the experiment ids.
@@ -234,6 +236,16 @@ def _counts(counts: rates.Counts) -> list[int]:
     return [counts.kept, counts.deleted, counts.favorites]
 
 
+def _decisions_text(decided: int) -> str:
+    return f"{decided} of your Keep and Delete decisions"
+
+
+def _ratings_text(samples: Any, experiments: Any) -> str:
+    if not samples or not experiments:
+        return "saved controlled ratings"
+    return f"{samples} controlled ratings in {experiments} experiment(s)"
+
+
 def _share(counts: rates.Counts) -> str:
     return f"kept {rates.percent(counts.kept, counts.decided)} of {counts.decided}"
 
@@ -324,6 +336,7 @@ def _model_level(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propos
                 evidence_class=CLASS_OBSERVATIONAL,
                 limitation=OBSERVED_LIMITATION,
                 uses=row.counts.decided,
+                evidence=_decisions_text(row.counts.decided),
                 images=images,
                 action_id=action.action_id if action else "",
                 finding_ids=(finding.finding_id,),
@@ -372,6 +385,7 @@ def _factor_level(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
                 "evidence_class": CLASS_OBSERVATIONAL,
                 "limitation": OBSERVED_LIMITATION,
                 "uses": uses.get(model, 0),
+                "evidence": _decisions_text(sum(row.counts.decided for row, _ in differing)),
                 "targets": tuple(row.option for row, _ in differing),
                 "finding_ids": tuple(ids),
             }
@@ -493,6 +507,7 @@ def _make_default(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
             profile = publication.already_published()
             claim: Any = [publication.evidence_digest, sorted(settings.items())]
             reasons = tuple(item.rationale for item in publication.findings)
+            counted = _ratings_text(publication.sample_count, publication.experiment_count)
         else:
             # Not publishable now, but findings were published before: the latest of those revisions.
             profile = max(
@@ -505,6 +520,10 @@ def _make_default(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
             settings = dict(profile.settings)
             claim = [profile.profile_id, profile.revision]
             reasons = tuple(note.rationale for note in profile.evidence)
+            counted = _ratings_text(
+                profile.provenance.get("sample_count"),
+                profile.provenance.get("experiment_count"),
+            )
         if current is not None and dict(current.settings) == settings:
             continue  # the recipe already says this
         shown = ", ".join(f"{name}={value}" for name, value in sorted(settings.items()))
@@ -525,6 +544,7 @@ def _make_default(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propo
                 evidence_class=CLASS_CONTROLLED,
                 limitation=CONTROLLED_LIMITATION,
                 uses=uses.get(key, 0),
+                evidence=counted,
                 model_name=evidence.model_name,
                 identity_key=publication.model.key,
                 settings=tuple(sorted(settings.items())),
@@ -589,6 +609,7 @@ def _experiments(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propos
             ),
             evidence_class=CLASS_CONTROLLED,
             limitation=FINISH_LIMITATION,
+            evidence=f"{len(open_work)} open experiment(s)",
             images=0,
             targets=tuple(e.experiment_id for e in open_work),
         )

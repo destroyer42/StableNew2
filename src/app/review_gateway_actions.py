@@ -498,7 +498,7 @@ class GatewayActions:
             {"settings": _receipt_settings(refusal.settings)} if refusal.settings else {}
         )
         if refusal.result and name:
-            current["result"] = {name: dict(refusal.result)}  # P7: why the AI could not answer
+            current["result"] = {name: dict(refusal.result)}  # P7, LOOP-3: why, in the PC's words
         return _refused(ACTION_UNAVAILABLE, detail=refusal.detail, **current)
 
     def _prepare(
@@ -537,6 +537,9 @@ class GatewayActions:
     ) -> ActionOutcome:
         """RG-160: compile against what is true now and admit at once."""
 
+        done = self._done_before(ask, record.record_id.replace("-", ""))
+        if done is not None:
+            return done
         if ask.name == "prompt_tweak" and not ask.options.text:
             return _refused(ACTION_UNAVAILABLE, detail="prompt_required")
         try:
@@ -544,7 +547,7 @@ class GatewayActions:
         except ActionRefused as refusal:
             if refusal.detail in _PASSING:
                 return ActionOutcome(IN_PROGRESS)
-            return self._refusal(refusal)
+            return self._refusal(refusal, ask.name)
         provenance = compiled.provenance
         if provenance is not None:
             provenance = {**provenance, "deferred": True}
@@ -592,6 +595,12 @@ class GatewayActions:
             return ActionOutcome("duplicate", receipt=json.loads(prepared["receipt"] or "{}"))
         if prepared["revision"] != revision:
             return _refused(SUMMARY_CHANGED)
+        done = self._done_before(ask, str(prepared["record_id"]).replace("-", ""))
+        if done is not None:
+            self._ledger.mark_prepare_admitted(
+                str(prepared["record_id"]), record.record_id, done.receipt
+            )
+            return done
         if control is None:
             ask = replace(
                 ask,
@@ -603,7 +612,7 @@ class GatewayActions:
         try:
             compiled, summary = self._compile(ask, now)
         except ActionRefused as refusal:
-            return self._refusal(refusal)
+            return self._refusal(refusal, ask.name)
         if summary.revision != prepared["revision"]:
             # The phone shows this one instead; confirming this record admits it (it acts as a prepare).
             self._remember(record, ask, summary, now)
@@ -619,6 +628,24 @@ class GatewayActions:
                 str(prepared["record_id"]), record.record_id, outcome.receipt
             )
         return outcome
+
+    def _done_before(self, ask: _Ask, receipt_id: str) -> ActionOutcome | None:
+        """A control that queues nothing and already ran under this receipt (a restart before it was answered)."""
+
+        if ask.control is None:
+            return None
+        try:
+            done = self._controls[ask.name].done_before(self._context, receipt_id)
+        except ActionRefused:
+            return None
+        except Exception as error:  # noqa: BLE001 - compiling then says what is wrong
+            log.warning("An earlier receipt could not be looked up (%s)", type(error).__name__)
+            return None
+        return (
+            None
+            if done is None
+            else ActionOutcome("applied", receipt={"result": {ask.name: dict(done)}})
+        )
 
     def _admit_compiled(
         self,
@@ -645,7 +672,8 @@ class GatewayActions:
                     summary.queue_position == "next",
                 )
         except ActionRefused as refusal:
-            return _refused(ADMISSION_REFUSED, detail=refusal.detail)
+            why = {"result": {ask.name: dict(refusal.result)}} if refusal.result else {}
+            return _refused(ADMISSION_REFUSED, detail=refusal.detail, **why)
         except (SiteOutputError, ValueError, OSError) as error:
             log.info("A phone action was not admitted (%s)", detail_of(error))
             return _refused(ADMISSION_REFUSED, detail=detail_of(error))
@@ -654,6 +682,11 @@ class GatewayActions:
             return _refused(ADMISSION_REFUSED, detail="compile_failed")
         if ask.control is None and ask.name in REWORK_ACTIONS:
             self._ledger.remember_rework(job_ids, ask.library_id, ask.sha256)
+        if compiled.after_admit is not None:
+            try:
+                compiled.after_admit(receipt_id, job_ids)
+            except Exception as error:  # noqa: BLE001 - the jobs are admitted; only the note is missing
+                log.warning("An admitted phone request was not noted (%s)", type(error).__name__)
         receipt = {
             **(_jobs_receipt(job_ids) if compiled.apply is None else {}),
             **({"result": {ask.name: result}} if result else {}),
