@@ -73,9 +73,9 @@ def test_another_checkpoint_still_reworks_a_zimage_picture(tmp_path, image, monk
 
 @pytest.mark.parametrize("taken", [True, False])
 def test_only_a_gateway_that_takes_it_is_told_what_a_picture_cannot_do(
-    env,
+    env,  # noqa: F811
     monkeypatch,
-    taken,  # noqa: F811
+    taken,
 ) -> None:
     env.gateway.features = ["catalog_sections", "review_lanes"]
     if taken:
