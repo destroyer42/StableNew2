@@ -109,7 +109,11 @@ function answered() {
 const pendingCount = () =>
   (latest ? latest.requests.filter((e) => e.state === "pending").length : 0) + unsent().length;
 
-const rowText = () => (pendingCount() ? `Waiting for the PC (${pendingCount()}) ›` : "Waiting for the PC ›");
+// PHONE-STUCK: with nothing waiting, what is left is named as answered, never "from PC" beside a waiting list.
+function rowText() {
+  if (pendingCount()) return `Waiting for the PC (${pendingCount()}) ›`;
+  return answered().length ? `Answered by the PC (${answered().length}) ›` : "Waiting for the PC ›";
+}
 
 // PHONE-CONTROL: the way to the waiting list from the Queue tab. What is already waiting is shown even when the
 // phone cannot ask what it may do.
@@ -125,7 +129,7 @@ function badge() {
   if (!button) return;
   const pending = pendingCount();
   const replies = answered().length;
-  button.textContent = pending ? `${pending} waiting for PC` : `${replies} from PC`;
+  button.textContent = pending ? `${pending} waiting for PC` : `${replies} answered`;
   button.hidden = !pending && !replies;
 }
 

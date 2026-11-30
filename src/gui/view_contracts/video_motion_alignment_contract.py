@@ -83,6 +83,8 @@ _KEY_LABELS = (
     "frame-rate conversion",
     "driving video file",
     "source image file",
+    "driver length mode",
+    "driver lead-in",
 )
 _ROOT_CHOICES = ("unknown", "none", "small", "large")
 
@@ -106,6 +108,9 @@ class AlignInputs:
     clip_stat: tuple[int, int] | None = None
     source_stat: tuple[int, int] | None = None
     library_asset_id: str = ""
+    #: VUX-6/7: the driver card's length mode, which the aligned preparation runs too.
+    length_mode: str = "fit_driver"
+    driver_lead_in_s: float | None = None
 
     def key(self) -> tuple[Any, ...]:
         return (
@@ -119,6 +124,8 @@ class AlignInputs:
             bool(self.convert),
             self.clip_stat,
             self.source_stat,
+            self.length_mode,
+            self.driver_lead_in_s,
         )
 
 
@@ -481,6 +488,16 @@ class MotionAlignmentSession:
             "end": float(end) if end else None,
             "unit": "seconds",
             "fps_conversion": "workflow_rate" if inputs.convert else "none",
+            **(
+                {}
+                if inputs.length_mode == "fit_driver"
+                else {"driver_length_mode": inputs.length_mode}
+            ),
+            **(
+                {}
+                if inputs.driver_lead_in_s is None
+                else {"driver_lead_in_s": inputs.driver_lead_in_s}
+            ),
         }
 
     def reload(self) -> None:

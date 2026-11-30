@@ -22,6 +22,8 @@ from src.video.motion_library.models import (
 class SearchQuery:
     text: str = ""
     tags: tuple[str, ...] = ()
+    #: At least one of these (a Movement chip's ``library_tags``); ``tags`` needs all of them.
+    any_tags: tuple[str, ...] = ()
     source_categories: tuple[str, ...] = ()
     subject_kind: str = ""
     subject_count: int | None = None
@@ -80,6 +82,9 @@ def matches(asset: MotionAsset, query: SearchQuery) -> bool:
         wanted = normalize_tag(tag)
         if wanted and wanted not in asset.tags:
             return False
+    any_wanted = {normalize_tag(tag) for tag in query.any_tags} - {""}
+    if any_wanted and not any_wanted.intersection(asset.tags):
+        return False
     if query.source_categories and asset.source_category not in query.source_categories:
         return False
     for wanted, actual in (

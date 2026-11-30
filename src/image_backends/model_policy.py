@@ -72,16 +72,17 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_TURBO_LOCK,
     SamplingLock,
     ZImageProfile,
-    ZImageProfileError,
     apply_zimage_compile_policy,
     is_zimage_transformer_name,
     latest_zimage_profile,
     override_locked_values,
     project_shared_baseline,
+    require_zimage_options,
     turbo_lock_for,
     turbo_lock_selected,
     validate_zimage_config,
     zimage_selected,
+    zimage_selected_profile,
 )
 from src.image_backends.image_backend_types import (
     A1111_IMAGE_BACKEND_ID,
@@ -388,7 +389,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
             ),
             prompt_dialect=DIALECT_NATURAL_LANGUAGE,
             note=(
-                "Z-Image-Turbo FP8 limited support: exact three-file bundle, managed pinned Forge, txt2img "
+                f"Limited support for {profile.transformer.filename}: exact three-file bundle, managed pinned Forge, "
+                "txt2img "
                 "(ADetailer may follow in the same job); "
                 "one 1024x1024 image, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
                 "PromptPack compilation adapts weighted prose and omits structured LoRAs, embeddings, negative prompts and the "
@@ -397,8 +399,13 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 "profile's own (manual prompts are validated, not adapted). "
                 "Saved packs are preserved; adaptation is recorded in the queued job. "
                 "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
-                "One physical generation was observed; clean-shutdown qualification and repeated-run stability remain incomplete. "
-                "Below 32-GB-class total RAM it warns and runs anyway; available RAM/commit are observational, without floors."
+                + (
+                    "No GPU qualification of this file yet. "
+                    if profile.qualification_status == "not_gpu_qualified"
+                    else "One physical generation was observed; clean-shutdown qualification and repeated-run stability "
+                    "remain incomplete. "
+                )
+                + "Below 32-GB-class total RAM it warns and runs anyway; available RAM/commit are observational, without floors."
             ),
         )
     lora = (
@@ -704,7 +711,7 @@ def _resolve_checkpoint_policy(
     if is_klein_transformer_name(model_name):
         return policy_for_profile(latest_klein_profile())
     if is_zimage_transformer_name(model_name):
-        return policy_for_profile(latest_zimage_profile())
+        return policy_for_profile(latest_zimage_profile(model_name))
     if is_ideogram4_model_name(model_name):
         return policy_for_profile(IDEOGRAM4_PROFILE_V1)
     qwen = qwen_image_profile_for_model(model_name, structural=False)
@@ -945,7 +952,7 @@ class ModelPolicyResult:
     exists only after the evaluation passed, so a projection can never run before the refusals the evaluation raises.
 
     ``project_flat`` follows the payload's own checkpoint selection, exactly as the application it replaces did, and the
-    profile values it writes come from the exact profile itself (``latest_zimage_profile()``, ``latest_klein_profile()``).
+    profile values it writes come from the exact profile itself (``zimage_selected_profile()``, ``latest_klein_profile()``).
     A future model family adds its evaluation to ``apply_model_compile_policy`` and its projection here, in this module.
     """
 
@@ -995,15 +1002,13 @@ def compile_model_policy(config: dict[str, Any]) -> ModelPolicyResult:
 
 
 def _project_zimage_flat(payload: dict[str, Any]) -> dict[str, Any]:
-    validate_zimage_config(payload, adetailer=True)
-    p = latest_zimage_profile()
+    p = zimage_selected_profile(payload)
+    assert p is not None  # the caller projects only a Z-Image selection
+    validate_zimage_config(payload, adetailer=True, profile=p)
     options = normalize_image_backend_options(
         payload.get("backend_options"), model_name=p.transformer.filename
     )
-    if resolve_image_backend_id(options) != p.backend_id or not isinstance(
-        resolve_model_profile(options), ZImageProfile
-    ):
-        raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
+    require_zimage_options(p, resolve_image_backend_id(options), resolve_model_profile(options))
     payload["backend_options"] = options
     stage = payload.setdefault("txt2img", {})
     defaults: dict[str, Any] = {

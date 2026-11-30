@@ -88,7 +88,17 @@ result round-tripped equal, 0 mismatches in 29,534 jobs):
 | last 14 days (15,725 jobs) | 596 MB a week | 128 MB (21.5%) |
 | last 28 days (29,534 jobs) | 592 MB a week | 136 MB (23.0%) |
 
-## 3. Repository cleanup plan (NOT RUN)
+## 3. Repository cleanup plan (run 2026-11-29)
+
+**Result, 2026-11-29:**
+- The pack went from 19.43 GiB in 43 packs to 2.05 GiB in 1.
+- `fsck --connectivity-only` reported no errors.
+- The 7 stash hashes are identical before and after.
+- 10 dead worktree records were pruned.
+- 243 dropped commits are kept as `refs/keep-space/dropped/*`, all except the 8 weight commits.
+- The December 2025 snapshot zip was not exported.
+- The state before is in `Documents\keep-space-git-before.txt`, outside the repository.
+
 
 Measured 2026-11-28 (git 2.52.0.windows.1). `StableNew-main` is a **linked worktree** of `StableNew`, so there is one
 object store, not two.
@@ -180,5 +190,4 @@ The `refs/keep-space/*` refs can be deleted later, when nothing dropped is wante
 
 - No backfill, prune or deletion of existing job rows (open owner decision 9 in `STATUS.md`).
 - The remaining repeated blocks in the table above.
-- The cleanup in section 3.
 - A real frame sweep of the live output folder, and any check in the live app.

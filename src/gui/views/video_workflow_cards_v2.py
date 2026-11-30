@@ -25,10 +25,10 @@ from src.gui.view_contracts.video_sequence_contract import SequenceSession
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
 from src.gui.views.video_workflow_align_card_v2 import AlignCard
 from src.gui.views.video_workflow_alignment_host import AlignmentHost
+from src.gui.views.video_workflow_driver_card_v2 import build_driver_row, build_driver_tools
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_media_pane_v2 import VideoWorkflowMediaPane
-from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
 from src.gui.views.video_workflow_rate_review_v2 import (
     OPEN_OPERATOR_SITE_EVENT,
     RateReviewSection,
@@ -39,7 +39,6 @@ from src.gui.views.video_workflow_source_card_v2 import (
     build_end_image_row,
     build_source_card,
 )
-from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.video.make_modes import MakeCard
 
 #: Every card the Create form can show, in screen order (``make_modes`` ids).  "Try variants" arrives with VUX-8;
@@ -126,69 +125,11 @@ def build_prompt_card(tab: Any, body: tk.Misc) -> None:
 
 
 # ---------------------------------------------------------------- Driving video
+# VUX-7: the Driving video card (preview, picker, "When the driver runs out", Advanced) is built by
+# ``video_workflow_driver_card_v2``; its builders are re-exported here under their VUX-2 names.
 
 
-def build_driver_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """V1-3: the driving video entry; shown for the follow-a-driver task only."""
-
-    clip = ttk.Frame(parent, style="Panel.TFrame")
-    clip.grid(row=row, column=0, columnspan=4, sticky="ew")
-    clip.columnconfigure(0, weight=1)
-    clip.grid_remove()
-    tab.follow_clip_frame = clip
-    tab.pose_video_frame = ttk.Frame(clip, style="Panel.TFrame")
-    tab.pose_video_frame.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-    label = ttk.Label(tab.pose_video_frame, text="Driving video", style="Dark.TLabel")
-    label.pack(side="left", padx=(0, 6))
-    tab.pose_video_entry = ttk.Entry(
-        tab.pose_video_frame, textvariable=tab.pose_video_var, style="Dark.TEntry", width=34
-    )
-    tab.pose_video_entry.pack(side="left", fill="x", expand=True)
-    tab.pose_video_entry.bind("<KeyRelease>", tab._on_driver_typed, add="+")
-    tab.pose_video_entry.bind("<<Paste>>", tab._on_driver_typed, add="+")
-    for sequence in ("<Return>", "<FocusOut>"):
-        tab.pose_video_entry.bind(sequence, tab._on_driver_entered, add="+")
-    ttk.Button(
-        tab.pose_video_frame,
-        text="Browse...",
-        style="Dark.TButton",
-        command=tab._on_browse_pose_video,
-    ).pack(side="left", padx=(6, 0))
-    tab._attach_setting_help(
-        "pose_video", VIDEO_WORKFLOW_SETTING_HELP["pose_video"], label, tab.pose_video_entry
-    )
-
-
-def build_driver_tools(tab: Any, parent: tk.Misc, *, row: int) -> None:
-    """The driving-clip tools: the preparation window and the inline Motion Library (VUX-4 moves the library)."""
-
-    inputs = ttk.Frame(parent, style="Panel.TFrame")
-    inputs.grid(row=row, column=0, columnspan=4, sticky="ew")
-    inputs.columnconfigure(0, weight=1)
-    # A permanent empty row keeps the stack shrinking when everything else in it is hidden.
-    ttk.Frame(inputs, style="Panel.TFrame", height=0).grid(row=3, column=0, sticky="ew")
-    tools = ttk.Frame(inputs, style="Panel.TFrame")
-    tools.grid(row=2, column=0, sticky="ew")
-    tools.columnconfigure(0, weight=1)
-    tools.grid_remove()
-    tab.follow_clip_tools = tools
-    # V1-3: preparation happens by itself; the window editor is folded away (alignment has its own card).
-    tab.driver_tools_section = DisclosureSection(tools, title="Adjust window")
-    tab.driver_tools_section.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-    adjust = tab.driver_tools_section.body
-    adjust.columnconfigure(0, weight=1)
-    # PR-VID-MOTION-210: exact preparation of the driving clip for this workflow.
-    tab.motion_prep_panel = WorkflowMotionPreparationPanel(
-        adjust,
-        session=tab._motion_prep_session,
-        read_form=tab._read_motion_prep_form,
-        on_change=tab._on_motion_prep_changed,
-    )
-    tab.motion_prep_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-    tab.motion_prep_panel.grid_remove()
-    # VUX-4: the Motion Library moved to its own tab (motion_library_tab_v2.py); the controller its calls use, and
-    # Recent outputs', is still resolved here, when the driver card is built.
-    tab._recent_controller = tab._experiment_controller()
+# ---------------------------------------------------------------- Line up the movement
 
 
 def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:

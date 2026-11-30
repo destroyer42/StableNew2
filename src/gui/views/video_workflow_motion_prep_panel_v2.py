@@ -1,4 +1,8 @@
-"""Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210).
+"""Tk rendering of "Prepare Motion Source" (PR-VID-MOTION-210), folded into the Driving video card (VUX-7).
+
+It is the card's Advanced part: the window inside the driver's own video, Motion timing, the Prepare buttons and
+what was prepared.  It also holds the driver length choice the card makes (VUX-6), so the preparation, the
+submission and a re-run all read one value.
 
 Presentation only: every rule (what a result means, what the form carries, staleness, blocking)
 lives in ``MotionPreparationSession``.  Preparing decodes video with FFmpeg, so it runs on a worker
@@ -20,6 +24,8 @@ from typing import Any
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_prep_contract import (
+    PREPARED_FIELD,
+    STATE_IDLE,
     MotionPreparationSession,
     MotionPrepView,
     PreparationWork,
@@ -33,13 +39,15 @@ from src.video.motion_source_preparation import PreparationOutcome
 _FORM_READ_ERRORS = (tk.TclError, AttributeError, KeyError, TypeError, ValueError)
 _THUMB_CELL_WIDTH = 176  # a 160 px preview plus its gutter
 _INTRO = (
-    "Optional. Cut the driving video to exactly the frames this workflow will use: choose where the "
-    "window starts, and whether to convert the clip to the workflow's frame rate. The result is a "
+    "Where the used part of the driving video starts and stops, in the video's own time. The result is a "
     "lossless copy that is frozen into the job; the original is never changed."
 )
+#: Motion timing: each label, and what the preparation's ``convert`` option is for it.
+MOTION_TIMING = (("Real speed (recommended)", True), ("Frame for frame", False))
+_DEFAULT_LENGTH = "fit_driver"
 
 
-class WorkflowMotionPreparationPanel(ttk.LabelFrame):
+class WorkflowMotionPreparationPanel(ttk.Frame):
     """Prepare / preview / use a driving-video window; hidden when the workflow takes no clip."""
 
     def __init__(
@@ -51,7 +59,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         on_change: Callable[[], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
     ) -> None:
-        super().__init__(master, text="Prepare Motion Source (optional)", padding=8)
+        super().__init__(master, style="Panel.TFrame", padding=(0, 4))
         self._session = session
         self._read_form = read_form
         self._on_change = on_change
@@ -62,7 +70,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         self._last_view: MotionPrepView | None = None
         #: V1-3: the frame a large driver is scaled down to cover, set by the driver panel.
         self.cover: tuple[int, int] | None = None
-        #: VUX-6: the driver length mode a re-run restored, for that clip only (no control here: VUX-7).
+        #: VUX-6: the driver length mode of one clip (the card's choice, or a re-run's), by that clip's path.
         self._length: tuple[str, Mapping[str, Any]] | None = None
         #: V1-3: told when the operator (not the driver panel) edits the window, prepares or drops it.
         self.on_operator_edit: Callable[[], None] | None = None
@@ -81,28 +89,39 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         self.start_var = tk.StringVar(value="0")
         self.end_var = tk.StringVar(value="")
         self.convert_var = tk.BooleanVar(value=False)
-        ttk.Label(options, text="Start (s)", style="Dark.TLabel").pack(side="left", padx=(0, 4))
+        ttk.Label(options, text="Start the driver from (s)", style="Dark.TLabel").pack(
+            side="left", padx=(0, 4)
+        )
         self.start_entry = ttk.Entry(
             options, textvariable=self.start_var, style="Dark.TEntry", width=8
         )
         self.start_entry.pack(side="left", padx=(0, 12))
-        ttk.Label(options, text="End (s, optional)", style="Dark.TLabel").pack(
+        ttk.Label(options, text="Stop at (s, optional)", style="Dark.TLabel").pack(
             side="left", padx=(0, 4)
         )
         self.end_entry = ttk.Entry(options, textvariable=self.end_var, style="Dark.TEntry", width=8)
-        self.end_entry.pack(side="left", padx=(0, 12))
-        self.convert_check = ttk.Checkbutton(
-            options,
-            text="Convert to the workflow's frame rate",
-            variable=self.convert_var,
-            style="Dark.TCheckbutton",
-        )
-        self.convert_check.pack(side="left")
+        self.end_entry.pack(side="left")
+        timing = ttk.Frame(self, style="Panel.TFrame")
+        timing.grid(row=2, column=0, sticky="w", pady=(6, 0))
+        ttk.Label(timing, text="Motion timing", style="Dark.TLabel").pack(side="left", padx=(0, 6))
+        self.timing_buttons: list[ttk.Radiobutton] = []
+        for timing_label, convert in MOTION_TIMING:
+            button = ttk.Radiobutton(
+                timing,
+                text=timing_label,
+                value=convert,
+                variable=self.convert_var,
+                style="Dark.TRadiobutton",
+            )
+            button.pack(side="left", padx=(0, 8))
+            self.timing_buttons.append(button)
+        self.timing_var = tk.StringVar(value="")
+        ttk.Label(timing, textvariable=self.timing_var, style="Muted.TLabel").pack(side="left")
         for variable in (self.start_var, self.end_var, self.convert_var):
             variable.trace_add("write", lambda *_args: self._on_edit())
 
         buttons = ttk.Frame(self, style="Panel.TFrame")
-        buttons.grid(row=2, column=0, sticky="w", pady=(6, 0))
+        buttons.grid(row=3, column=0, sticky="w", pady=(6, 0))
         self.prepare_button = ttk.Button(
             buttons, text="Prepare Motion Source", style="Dark.TButton", command=self._on_prepare
         )
@@ -120,15 +139,15 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         self.using_var = tk.StringVar(value="")
         self.detail_var = tk.StringVar(value="")
         for row, variable, style in (
-            (3, self.status_var, "Dark.TLabel"),
-            (4, self.using_var, "Muted.TLabel"),
-            (5, self.detail_var, "Dark.TLabel"),
+            (4, self.status_var, "Dark.TLabel"),
+            (5, self.using_var, "Muted.TLabel"),
+            (6, self.detail_var, "Dark.TLabel"),
         ):
             label = ttk.Label(self, textvariable=variable, style=style, justify="left")
             label.grid(row=row, column=0, sticky="ew", pady=(6, 0))
             bind_wraplength(label)
         self.frames_frame = ttk.Frame(self, style="Panel.TFrame")
-        self.frames_frame.grid(row=6, column=0, sticky="ew", pady=(6, 0))
+        self.frames_frame.grid(row=7, column=0, sticky="ew", pady=(6, 0))
         self.frames_frame.bind("<Configure>", lambda _e: self._layout_frames(), add="+")
         self.refresh()
 
@@ -136,9 +155,7 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
 
     def _inputs(self) -> PrepInputs:
         form = dict(self._read_form())
-        length: Mapping[str, Any] = {}
-        if self._length is not None and self._length[0] == str(form.get("clip_path") or ""):
-            length = self._length[1]
+        length = self._length_of(str(form.get("clip_path") or ""))
         return PrepInputs(
             available=bool(form.get("available")),
             unavailable_reason=str(form.get("unavailable_reason") or ""),
@@ -151,9 +168,48 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
             end_text=self.end_var.get(),
             convert=bool(self.convert_var.get()),
             cover=self.cover,
-            length_mode=str(length.get("driver_length_mode") or "fit_driver"),
+            length_mode=str(length.get("driver_length_mode") or _DEFAULT_LENGTH),
             driver_lead_in_s=length.get("driver_lead_in_s"),
         )
+
+    # ------------------------------------------------------------------ driver length (VUX-6, chosen on the card)
+
+    def _length_of(self, clip: str) -> Mapping[str, Any]:
+        return self._length[1] if self._length is not None and self._length[0] == clip else {}
+
+    def length_choice(self, clip: str) -> tuple[str, float | None]:
+        """The length mode (and lead-in) that applies to ``clip``; the default for any other clip."""
+
+        length = self._length_of(str(clip or ""))
+        return (
+            str(length.get("driver_length_mode") or _DEFAULT_LENGTH),
+            length.get("driver_lead_in_s"),
+        )
+
+    def set_length_choice(self, clip: str, mode: str, lead_in_s: float | None = None) -> None:
+        """Keep the card's choice for ``clip``.  Preparing it is the driver host's step."""
+
+        if mode == _DEFAULT_LENGTH or not clip:
+            self._length = None
+        else:
+            length: dict[str, Any] = {"driver_length_mode": mode}
+            if lead_in_s is not None:
+                length["driver_lead_in_s"] = lead_in_s
+            self._length = (str(clip), length)
+        self.refresh()
+
+    def prepared_plan(self) -> Mapping[str, Any] | None:
+        """The frame plan of a current (not stale) preparation, from its record; no file is read."""
+
+        record = self._session.submission_fields().get(PREPARED_FIELD)
+        plan = record.get("plan") if isinstance(record, Mapping) else None
+        return plan if isinstance(plan, Mapping) else None
+
+    @property
+    def holds_a_window(self) -> bool:
+        """Whether a preparation (or an attempt) exists whose window fields should be kept."""
+
+        return self._session.state != STATE_IDLE
 
     def _adopt_form(self) -> bool:
         """Hand the session the current form; False when it could not be read."""
@@ -191,18 +247,21 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         if not self._automatic_writes and self.on_operator_edit is not None:
             self.on_operator_edit()
 
-    def prepare_automatically(self, *, convert: bool = True, start: str | None = None) -> None:
+    def prepare_automatically(
+        self, *, convert: bool = True, start: str | None = None, keep_window: bool = False
+    ) -> None:
         """V1-3: prepare from the start time shown, to the planned length, at the workflow's rate (``convert``),
-        replacing any run for older inputs.  The driver panel calls this; it is not an operator edit."""
+        replacing any run for older inputs.  The driver panel calls this; it is not an operator edit.
+        ``keep_window`` leaves start, stop and Motion timing as they are (VUX-7: a length choice)."""
 
         if self._closed:
             return
-        self._length = None  # a driver chosen afresh is fitted to the clip
         with self._automatic():
-            if start is not None:
-                self.start_var.set(start)
-            self.end_var.set("")
-            self.convert_var.set(convert)
+            if not keep_window:
+                if start is not None:
+                    self.start_var.set(start)
+                self.end_var.set("")
+                self.convert_var.set(convert)
             self._session.clear()
             self._start_preparation()
         if self._on_change is not None:
@@ -342,13 +401,15 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
             detail.append("")
             detail.extend(view.explanation_lines)
         self.detail_var.set("\n".join(detail))
-        self.convert_check.configure(text=view.fps_label)
+        self.timing_var.set(view.fps_label)
         self.prepare_button.configure(state="normal" if view.can_prepare else "disabled")
         self.cancel_button.configure(state="normal" if view.can_cancel else "disabled")
         self.clear_button.configure(state="normal" if view.can_clear else "disabled")
         entry_state = "normal" if view.available and view.state != "running" else "disabled"
-        for widget in (self.start_entry, self.end_entry, self.convert_check):
-            widget.configure(state=entry_state)
+        for entry in (self.start_entry, self.end_entry):
+            entry.configure(state=entry_state)
+        for button in self.timing_buttons:
+            button.configure(state=entry_state)
         self._render_frames(view)
 
     def _photo(self, png: bytes | None) -> tk.PhotoImage | None:
@@ -401,4 +462,4 @@ class WorkflowMotionPreparationPanel(ttk.LabelFrame):
         return self._last_view
 
 
-__all__ = ["WorkflowMotionPreparationPanel"]
+__all__ = ["MOTION_TIMING", "WorkflowMotionPreparationPanel"]

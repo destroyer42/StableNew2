@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
+from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_IDS
 
 
 class ZImageOptionalControlProjection:
@@ -30,7 +30,7 @@ class ZImageOptionalControlProjection:
         ]
 
     def apply(self, projection: Any) -> None:
-        active = projection.policy.policy_id == ZIMAGE_PROFILE_V1.profile_id
+        active = projection.policy.policy_id in ZIMAGE_PROFILE_IDS
         if active == self._active:
             return
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)

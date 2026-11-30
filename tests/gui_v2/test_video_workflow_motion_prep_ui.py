@@ -603,7 +603,7 @@ def test_preparation_runs_off_the_tk_thread_and_renders_on_it(tk_root, tmp_path,
 
 @pytest.mark.gui
 def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_path, monkeypatch):
-    """VUX-6: the tab has no control for the mode yet (VUX-7), so a re-run must carry it through."""
+    """VUX-6: a re-run carries the driver length mode through; VUX-7: the driver card shows it."""
 
     from src.video.motion_rerun import (
         DriverBinding,
@@ -653,6 +653,8 @@ def test_a_re_run_that_prepares_again_keeps_the_driver_length_mode(tk_root, tmp_
 
     assert requests[-1]["driver_length_mode"] == "lead_in"
     assert requests[-1]["driver_lead_in_s"] == 0.5
+    assert tab.driver_card.mode_var.get() == "lead_in"
+    assert tab.driver_card.lead_in_var.get() == "0.5"
 
     other = tmp_path / "other.mp4"
     other.write_bytes(b"another clip")

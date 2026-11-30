@@ -1,6 +1,6 @@
-"""PR-IMG-MODELS-155: one immutable Z-Image bundle; pure intent and wire contracts.
+"""PR-IMG-MODELS-155: immutable Z-Image bundles; pure intent and wire contracts.
 
-One observed generation, not full hardware qualification. No experimental coordinator,
+Two transformer files (FP8 and full precision) with one encoder, VAE and envelope. Not full hardware qualification. No experimental coordinator,
 runtime ownership, profile registry, I/O or GPU work lives here.
 """
 
@@ -16,7 +16,7 @@ from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError
 
 
 class ZImageProfileError(KleinProfileError):
-    """Immutable Z-Image intent is outside its limited v1 envelope."""
+    """Immutable Z-Image intent is outside its limited envelope."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +50,7 @@ class ZImageProfile:
     modes: tuple[str, ...] = ("txt2img",)
     min_total_ram_bytes: int = 32_000_000_000
     max_loras: int = 0
+    qualification_status: str = "one_generation_observed; INSTRUMENTATION_GAP"
 
     @property
     def modules(self) -> tuple[KleinAsset, KleinAsset]:
@@ -69,16 +70,44 @@ ZIMAGE_PROFILE_V1 = ZImageProfile()
 ZIMAGE_PROFILE_V2 = replace(ZIMAGE_PROFILE_V1, version=2, modes=("txt2img", "adetailer"))
 
 
-def latest_zimage_profile() -> ZImageProfile:
-    """The version fresh work freezes."""
+#: The full-precision (BF16) Turbo transformer (2026-11-29): v2's encoder, VAE, envelope and modes over a different file,
+#: so a different profile id; a reference never moves a job from one transformer to the other.
+ZIMAGE_BF16_PROFILE_V1 = replace(
+    ZIMAGE_PROFILE_V2,
+    profile_id="z_image_turbo_bf16",
+    version=1,
+    display_name="Z-Image-Turbo full precision (limited support)",
+    transformer=KleinAsset(
+        "transformer", "zImageTurbo_turbo.safetensors", 12_309_866_400,
+        "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
+        "Stable-diffusion", "", "",
+    ),
+    qualification_status="not_gpu_qualified",
+)
+#: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
+ZIMAGE_PROFILES = (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2, ZIMAGE_BF16_PROFILE_V1)
+ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
-    return ZIMAGE_PROFILE_V2
+
+def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
+    """The version fresh work on exactly this transformer file freezes; ``None`` for every other name."""
+
+    if not name:
+        return None
+    key = _model_key(str(name))
+    return next((p for p in reversed(ZIMAGE_PROFILES) if _model_key(p.transformer.filename) == key), None)
+
+
+def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
+    """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
+
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V2
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
     """The published version a persisted ``{"id", "version"}`` reference names, exactly; otherwise ``None``."""
 
-    for profile in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2):
+    for profile in ZIMAGE_PROFILES:
         if reference == profile.reference() and type(reference.get("version")) is int:
             return profile
     return None
@@ -206,7 +235,11 @@ SAMPLING_OPTIONS = MappingProxyType({
 
 
 def is_zimage_transformer_name(name: str | None) -> bool:
-    return bool(name) and _model_key(str(name)) == _model_key(ZIMAGE_PROFILE_V1.transformer.filename)
+    return zimage_profile_for_model(name) is not None
+
+
+def _is_transformer_of(profile: ZImageProfile, name: str | None) -> bool:
+    return bool(name) and _model_key(str(name)) == _model_key(profile.transformer.filename)
 
 
 def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
@@ -214,20 +247,32 @@ def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
     return (config, stage) if isinstance(stage, Mapping) else (config,)
 
 
+def zimage_selected_profile(config: Mapping[str, Any]) -> ZImageProfile | None:
+    """The profile of the exact transformer a configuration selects, if any (the first one it names)."""
+
+    for section in _sections(config):
+        for key in ("model", "model_name", "base_model", "sd_model_checkpoint"):
+            profile = zimage_profile_for_model(str(section.get(key) or ""))
+            if profile is not None:
+                return profile
+    return None
+
+
 def zimage_selected(config: Mapping[str, Any]) -> bool:
-    return any(is_zimage_transformer_name(str(section.get(key) or ""))
-               for section in _sections(config)
-               for key in ("model", "model_name", "base_model", "sd_model_checkpoint"))
+    return zimage_selected_profile(config) is not None
 
 
 def validate_zimage_config(
-    config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False
+    config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False,
+    profile: ZImageProfile | None = None,
 ) -> None:
-    """Reject every represented conflict before projection/adaptation; missing values get v1 defaults.
+    """Reject every represented conflict before projection/adaptation; missing values get the profile's defaults.
 
-    ``adetailer`` admits the v2 ADetailer stage after txt2img (its own settings: ``validate_zimage_adetailer``).
+    ``adetailer`` admits the ADetailer stage after txt2img (its own settings: ``validate_zimage_adetailer``).
+    ``profile`` names the one transformer the configuration may name; without it, that is the one it selects itself,
+    so a configuration naming both exact files is refused either way.
     """
-    p = ZIMAGE_PROFILE_V1
+    p = profile or zimage_selected_profile(config) or ZIMAGE_PROFILE_V1
     allowed_stage = {"adetailer_enabled", "adetailer"} if adetailer else set()
     chains = {("txt2img",), ("txt2img", "adetailer")} if adetailer else {("txt2img",)}
     problems: list[str] = []
@@ -247,9 +292,9 @@ def validate_zimage_config(
             if value is not None and value != expected:
                 problems.append(f"{key} {value!r} conflicts with fixed {expected!r}")
         for key in ("model", "model_name", "base_model", "sd_model_checkpoint"):
-            if section.get(key) and not is_zimage_transformer_name(str(section[key])):
+            if section.get(key) and not _is_transformer_of(p, str(section[key])):
                 problems.append(f"conflicting checkpoint {section[key]}")
-        if section.get("sd_model") and not is_zimage_transformer_name(str(section["sd_model"])):
+        if section.get("sd_model") and not _is_transformer_of(p, str(section["sd_model"])):
             problems.append("conflicting effective checkpoint")
         for key in ("seed_resize_from_h", "seed_resize_from_w"):
             if section.get(key) not in (None, -1, 0):
@@ -297,18 +342,18 @@ def validate_zimage_config(
         raise ZImageProfileError(f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems)))
 
 
-def validate_zimage_adetailer(stage: Mapping[str, Any]) -> None:
-    """The v2 ADetailer stage: this checkpoint, the locked recipe, no adapter tokens and no ControlNet.
+def validate_zimage_adetailer(stage: Mapping[str, Any], profile: ZImageProfile = ZIMAGE_PROFILE_V2) -> None:
+    """The ADetailer stage: this checkpoint, the locked recipe, no adapter tokens and no ControlNet.
 
     Denoise, detection, mask and prompt wording are the owner's.
     """
-    p = ZIMAGE_PROFILE_V1
+    p = profile
     problems: list[str] = []
     selection = stage.get("adetailer_checkpoint_selection")
     chosen = selection.get("checkpoint") if isinstance(selection, Mapping) else None
     for name in (chosen, stage.get("model"), stage.get("adetailer_checkpoint_model"), stage.get("sd_model_checkpoint")):
-        if str(name or "").strip() not in {"", "None", "Inherit Base Generation"} and not is_zimage_transformer_name(
-            str(name)
+        if str(name or "").strip() not in {"", "None", "Inherit Base Generation"} and not _is_transformer_of(
+            p, str(name)
         ):
             problems.append(f"ADetailer must use the job's checkpoint, not {name}")
     fixed = {"sampler_name": p.sampler, "scheduler": p.scheduler, "steps": p.steps, "cfg_scale": p.cfg_scale}
@@ -330,10 +375,10 @@ def validate_zimage_adetailer(stage: Mapping[str, Any]) -> None:
 
 
 def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
-    if not zimage_selected(config):
+    p = zimage_selected_profile(config)
+    if p is None:
         return config
-    validate_zimage_config(config, adetailer=True)
-    p = latest_zimage_profile()
+    validate_zimage_config(config, adetailer=True, profile=p)
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
         resolve_image_backend_id,
@@ -342,8 +387,7 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     options = normalize_image_backend_options(config.get("backend_options"), model_name=p.transformer.filename)
     from src.image_backends.exact_model_profile import resolve_model_profile
 
-    if resolve_image_backend_id(options) != p.backend_id or not isinstance(resolve_model_profile(options), ZImageProfile):
-        raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
+    require_zimage_options(p, resolve_image_backend_id(options), resolve_model_profile(options))
     config["backend_options"] = options
     stage = config.setdefault("txt2img", {})
     defaults = {"model": p.transformer.filename, "sampler": p.sampler, "sampler_name": p.sampler,
@@ -362,6 +406,18 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     pipeline.update(apply_global_positive_txt2img=False, apply_global_negative_txt2img=False)
     config["pipeline"] = pipeline
     return config
+
+
+def require_zimage_options(selected: ZImageProfile, backend_id: str, frozen: Any) -> None:
+    """Fresh work stays on Forge, and its frozen profile reference is the selected transformer's own."""
+
+    if backend_id != selected.backend_id or not isinstance(frozen, ZImageProfile):
+        raise ZImageProfileError("Z-Image requires Forge and its exact profile; no backend switch")
+    if frozen.transformer != selected.transformer:
+        raise ZImageProfileError(
+            f"{selected.transformer.filename} cannot run under the frozen {frozen.profile_id} profile; "
+            "rebuild the job for the selected checkpoint"
+        )
 
 
 _BASELINE_VAE_KEYS = ("vae", "sd_vae", "vae_name")
@@ -434,19 +490,22 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     """Pure compiler/admission check; persisted/replayed work must already carry the profile's values."""
     from src.image_backends.image_backend_types import resolve_image_backend_id
 
-    p = ZIMAGE_PROFILE_V1  # the values v1 and v2 share
     options = njr.backend_options
     reference = (options.get("image") or {}).get("model_profile")
-    if not is_zimage_transformer_name(njr.base_model) and not (isinstance(reference, Mapping) and reference.get("id") == p.profile_id):
+    if not is_zimage_transformer_name(njr.base_model) and not (
+        isinstance(reference, Mapping) and reference.get("id") in ZIMAGE_PROFILE_IDS
+    ):
         return
     stages = stage_names if stage_names is not None else [s.stage_type for s in njr.stage_chain if s.enabled]
     profile = zimage_profile_for_reference(reference)
-    if profile is None or resolve_image_backend_id(options) != p.backend_id or not zimage_chain_allowed(profile, stages):
+    if profile is None or resolve_image_backend_id(options) != profile.backend_id or not zimage_chain_allowed(profile, stages):
         raise ZImageProfileError(
             "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2; no other stage)"
         )
     detailed = "adetailer" in stages
-    validate_zimage_config(njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed)
+    validate_zimage_config(
+        njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed, profile=profile
+    )
     from src.image_backends.exact_model_profile import validate_profile_intent
 
     validate_profile_intent(profile, backend_id=resolve_image_backend_id(options), stage_names=stages,
@@ -455,16 +514,16 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
                            negative_prompt=njr.negative_prompt)
     validate_zimage_config({"model": njr.base_model, "sampler_name": njr.sampler_name, "scheduler": njr.scheduler,
                             "steps": njr.steps, "cfg_scale": njr.cfg_scale, "width": njr.width, "height": njr.height,
-                            "seed": njr.seed, "images_per_prompt": njr.images_per_prompt})
+                            "seed": njr.seed, "images_per_prompt": njr.images_per_prompt}, profile=profile)
     if not str(njr.positive_prompt or "").strip() or njr.input_image_paths or njr.lora_tags or njr.positive_embeddings or njr.negative_embeddings:
         raise ZImageProfileError("Z-Image requires a positive natural-language prompt and no input images/LoRA/embeddings")
     for stage in njr.stage_chain:
         if stage.enabled and stage.stage_type == "adetailer":
-            validate_zimage_adetailer(dict(stage.extra or {}))
+            validate_zimage_adetailer(dict(stage.extra or {}), profile)
         elif stage.enabled:
-            validate_zimage_config(stage.extra or {})
+            validate_zimage_config(stage.extra or {}, profile=profile)
             validate_zimage_config({k: getattr(stage, k, None) for k in
-                                   ("model", "sampler_name", "scheduler", "steps", "cfg_scale")})
+                                   ("model", "sampler_name", "scheduler", "steps", "cfg_scale")}, profile=profile)
 
 
 def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, Any], *, prompt: str) -> dict[str, Any]:
@@ -477,8 +536,11 @@ def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, An
             raise ZImageProfileError("Z-Image cannot dispatch without its exact frozen profile")
         return payload
     # v2 admits ADetailer after txt2img; the executor's config still carries that stage's switch here.
-    validate_zimage_config(config, prompt=prompt, adetailer="adetailer" in profile.modes)
-    validate_zimage_config(payload, prompt=str(payload.get("prompt") or ""), negative=str(payload.get("negative_prompt") or ""))
+    validate_zimage_config(config, prompt=prompt, adetailer="adetailer" in profile.modes, profile=profile)
+    validate_zimage_config(
+        payload, prompt=str(payload.get("prompt") or ""), negative=str(payload.get("negative_prompt") or ""),
+        profile=profile,
+    )
     if payload.get("prompt") != prompt:
         raise ZImageProfileError("Z-Image prompt changed after admission")
     if "shift" in payload:
@@ -504,7 +566,7 @@ def verify_zimage_dispatch_state(config: Mapping[str, Any], client: Any) -> dict
     for key, expected in SAMPLING_OPTIONS.items():
         if key not in options or options[key] != expected:
             raise ZImageProfileError(f"Z-Image requires pinned sampling option {key}={expected!r}")
-    if not is_zimage_transformer_name(str(options.get("sd_model_checkpoint") or "")):
+    if not _is_transformer_of(p, str(options.get("sd_model_checkpoint") or "")):
         raise ZImageProfileError("Z-Image checkpoint selection drifted before dispatch")
     modules = options.get("forge_additional_modules")
     if not isinstance(modules, list) or sorted(_model_key(str(x)) for x in modules) != sorted(_model_key(a.filename) for a in p.modules):

@@ -130,7 +130,7 @@ section 9). Errors are `{"error": "<code>"}`.
 | `POST /sync/v1/items` | `item_manifest` | `{"status":"ready"\|"incomplete"\|"purged","missing":[sha256,...]}` |
 | `HEAD /sync/v1/media/{sha256}` | - | 200 stored, 404 not |
 | `PUT /sync/v1/media/{sha256}` | raw bytes | 201 stored, 200 already stored |
-| `GET /sync/v1/outbox?cursor=&limit=&wait=` | - | `outbox_page` (limit default 200, max 500); `wait` holds the first page (section 26) |
+| `GET /sync/v1/outbox?cursor=&limit=&wait=` | - | `outbox_page` (limit default 200, max 500); `wait` holds the first page (section 27) |
 | `POST /sync/v1/acknowledgements` | `acknowledgement` | `{"status":"recorded"\|"already_acknowledged"}`; 404 `unknown_record` |
 | `POST /sync/v1/pairing-offers` | `pairing_offer` | `{"status":"accepted"}`; 409 `offer_conflict`; 422 `offer_expired` |
 | `POST /sync/v1/device-revocations` | `device_revocation` | `{"status":"revoked"\|"unknown_device"}` |
@@ -1667,6 +1667,23 @@ Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and deriv
 
 **Order of deployment.** Either side may go first. An older phone page omits `smooth` when unticked, so against a
 newer PC it gets smoothing until the gateway is updated.
+
+## 29. Answered requests are not waiting (PHONE-STUCK)
+
+**Why.** On 2026-11-29 four **Make clip** requests made while the PC was away were reported as never reaching it. The PC
+had taken all four, made the clips and published them. The phone showed them under **Waiting for the PC**, each reading
+"Queued, 1 job", beside a header reading "4 from PC": an answered request stays listed for 7 days or until dismissed
+(section 10), and nothing set it apart from one that waits.
+
+- The header reads **N waiting for PC** while anything waits, otherwise **N answered**. The Queue tab's row follows it.
+- `#/requests` lists what waits first. What the PC has answered (applied, refused or cancelled) follows under
+  **Answered by the PC (N)**. With nothing waiting the page is titled **Answered by the PC** and says so.
+- An applied request reads **The PC queued N job(s)**, or **Done on the PC** when it queues nothing.
+
+Phone page only: no wire, gateway store or PC change.
+
+**The reader's log.** "Review gateway outbox read paused: offline" was written at every close of the app, because the
+stop cuts the held read. It is no longer written for a stop.
 
 ## 30. Every Rework picture opens the Rework sheet (REWORK-ACTIONS)
 
