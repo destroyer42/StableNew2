@@ -12,7 +12,7 @@ from src.gui.model_policy_panel_projection import ModelPolicyPanelProjection
 from src.gui.sampling_lock_stage_projection import SamplingLockStageProjection
 from tests.gui_v2.test_zimage_policy_projection import Var, Widget
 
-TURBO = "zImageTurbo_turbo.safetensors"
+TURBO = "zImageTurbo_finetune.safetensors"  # a Turbo checkpoint without an exact profile
 
 
 def _panel():

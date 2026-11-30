@@ -10,7 +10,11 @@ import requests
 from PIL import Image, ImageDraw
 
 from src.image_backends.forge_klein_readiness import HostMemorySnapshot
-from src.image_backends.forge_zimage_profile import SAMPLING_OPTIONS, ZIMAGE_PROFILE_V2
+from src.image_backends.forge_zimage_profile import (
+    SAMPLING_OPTIONS,
+    ZIMAGE_BF16_PROFILE_V1,
+    ZIMAGE_PROFILE_V2,
+)
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as P
 from src.pipeline.adetailer_localized import encode_png
 from src.pipeline.cli_njr_builder import build_cli_njr
@@ -34,7 +38,7 @@ def _no_physical_assets(monkeypatch):
     monkeypatch.setattr("src.image_backends.forge_webui_backend.read_host_memory", lambda: HostMemorySnapshot(34_000_000_000, 1, 0))
     monkeypatch.setattr("src.image_backends.forge_webui_backend.verify_zimage_assets", lambda profile, **kw: {
         "forge": {"revision": P.forge_revision},
-        **{a.role: {"name": a.filename, "sha256": a.sha256, "verified": "sha256"} for a in P.assets},
+        **{a.role: {"name": a.filename, "sha256": a.sha256, "verified": "sha256"} for a in profile.assets},
     })
 
 
@@ -259,8 +263,8 @@ class _FaceTransport(FakeWebUITransport):
         })
 
 
-def face_transport():
-    t = _FaceTransport(flavor="forge", checkpoint=P.transformer.filename, seed=424254,
+def face_transport(model=P.transformer.filename):
+    t = _FaceTransport(flavor="forge", checkpoint=model, seed=424254,
                        modules=[{"model_name": a.filename, "filename": "/data/" + a.filename} for a in P.modules])
     t.options.update(SAMPLING_OPTIONS)
     return t
@@ -279,7 +283,7 @@ def face_njr(profile=ZIMAGE_PROFILE_V2, **adetailer):
     record = build_cli_njr(
         prompt=EXACT_PROMPT, batch_size=1, run_name="zimage-face",
         config={
-            "txt2img": {"model": P.transformer.filename, "seed": 424254},
+            "txt2img": {"model": profile.transformer.filename, "seed": 424254},
             "backend_options": {"image": {"backend_id": P.backend_id, "model_profile": profile.reference()}},
             "pipeline": {"adetailer_enabled": True},
             "adetailer": {"enabled": True, "adetailer_model": "face_yolov8n.pt", **adetailer},
@@ -290,9 +294,11 @@ def face_njr(profile=ZIMAGE_PROFILE_V2, **adetailer):
 
 @pytest.mark.usefixtures("canonical_context")
 @pytest.mark.parametrize("adetailer,labels", [({}, ["face"]), (OWNERS, ["face", "hands"])], ids=["arm-c", "owners"])
-def test_a_v2_job_runs_txt2img_then_adetailer_under_the_locked_recipe(tmp_path, adetailer, labels):
-    t = face_transport()
-    record = face_njr(**adetailer)
+@pytest.mark.parametrize("profile", [ZIMAGE_PROFILE_V2, ZIMAGE_BF16_PROFILE_V1], ids=["fp8", "full"])
+def test_a_job_runs_txt2img_then_adetailer_under_the_locked_recipe(tmp_path, profile, adetailer, labels):
+    model = profile.transformer.filename
+    t = face_transport(model)
+    record = face_njr(profile, **adetailer)
     assert record.stage_chain_labels == ["txt2img", "adetailer"]
     entry = run_njr_via_queue(record, _client(t), artifact_root=tmp_path)
     assert entry.status is JobStatus.COMPLETED, entry.error_message
@@ -312,10 +318,12 @@ def test_a_v2_job_runs_txt2img_then_adetailer_under_the_locked_recipe(tmp_path, 
         assert args["ad_negative_prompt"] == ""
     modules = sorted(a.filename for a in P.modules)
     assert sorted(str(x).rsplit("/", 1)[-1] for x in t.options["forge_additional_modules"]) == modules
-    assert t.options["sd_model_checkpoint"].startswith(P.transformer.filename.rsplit(".", 1)[0])
+    assert t.options["sd_model_checkpoint"].startswith(model.rsplit(".", 1)[0])
     assert [v["stage"] for v in entry.result["variants"]] == ["txt2img", "adetailer"]
     detailed = entry.result["variants"][1]
-    assert detailed["image_backend_metadata"]["zimage_profile"]["model_profile"] == ZIMAGE_PROFILE_V2.reference()
+    evidence = detailed["image_backend_metadata"]["zimage_profile"]
+    assert evidence["model_profile"] == profile.reference() and evidence["transformer"]["name"] == model
+    assert evidence["qualification_status"] == profile.qualification_status
     manifest = json.loads(Path(detailed["artifact"]["manifest_path"]).read_text(encoding="utf-8"))
     assert manifest["stage"] == "adetailer"
 

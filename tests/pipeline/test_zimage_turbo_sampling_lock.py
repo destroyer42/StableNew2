@@ -22,7 +22,7 @@ from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, lock_manifest_block, lock_summary
 
-TURBO = "zImageTurbo_turbo.safetensors"
+TURBO = "zImageTurbo_finetune.safetensors"  # a Turbo checkpoint without an exact profile
 EXACT = ZIMAGE_PROFILE_V1.transformer.filename
 SDXL = "juggernautXL.safetensors"
 #: The wrong recipe a pipeline or preset passed through in 39 of 300 jobs.

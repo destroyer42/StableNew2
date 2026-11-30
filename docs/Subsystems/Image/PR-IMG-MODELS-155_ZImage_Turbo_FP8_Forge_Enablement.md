@@ -186,3 +186,17 @@ app's pinned Forge launch profile, with its own queue and output folder; StableN
   (read from the code and the file header; the arm was not dispatched).
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T183454Z_h_zimage_anatomy\` (prompts in `evidence.json`).
+
+## Full-precision weights: `z_image_turbo_bf16` v1 (2026-11-29, task ZIMAGE-FULL)
+
+The owner asked to run the full-precision Turbo transformer and compare it with FP8.
+
+- `zImageTurbo_turbo.safetensors` (12,309,866,400 bytes, BF16, 453 tensors, transformer only; the same key layout as
+  the FP8 file without its quantization tensors) now has its own exact profile, `z_image_turbo_bf16` v1: the FP8
+  profile v2's text encoder, VAE, envelope, modes (txt2img, optionally ADetailer after it) and sampling lock.
+- FP8 v1/v2 references and stored jobs keep their meaning; no reference selects the other file.
+- Loading: no new Forge setting. Read from the pinned Forge source, not yet observed: `Automatic` storage dtype keeps
+  BF16, and Forge's memory management offloads what does not fit in 12 GB VRAM.
+- Tests: `tests/image_backends/test_zimage_full_precision.py`; the txt2img + ADetailer end-to-end cases in
+  `tests/integration/test_pr_img_155_zimage_canonical_path.py` run for both files.
+- **Not run on the GPU yet.**
