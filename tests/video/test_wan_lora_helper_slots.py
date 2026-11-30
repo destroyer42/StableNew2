@@ -232,6 +232,7 @@ def _helper_request(tmp_path: Path) -> Any:
 NAMES = ["tiny_high.safetensors", "tiny_low.safetensors"]
 
 
+@pytest.mark.usefixtures("_no_encode")
 def test_a_verified_helper_job_runs_and_records_the_files_it_used(tmp_path, tiny) -> None:
     backend, client, loras = _backend(tmp_path, NAMES)
     (loras / NAMES[0]).write_bytes(tiny["high"])
