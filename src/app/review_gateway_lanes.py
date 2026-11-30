@@ -18,6 +18,7 @@ from src.app.phone_control.plan import Section, SectionSource
 from src.app.phone_control.sections import MAX_SECTION_BYTES, SectionPublisher
 from src.app.review_gateway_protocol import utc_now
 from src.pipeline.reprocess_config import extract_reprocess_baseline
+from src.review.clip_review import FEATURE as CLIP_RATINGS_FEATURE
 from src.review.correction_advice import unavailable_rework
 from src.review.review_lanes import (
     DONE,
@@ -76,6 +77,8 @@ class LedgerLaneFacts:
         self._outputs_of_job = outputs_of_job
         #: The gateway takes ``unavailable`` on a lane item (an older one's schema refuses the whole section).
         self.list_unavailable = False
+        #: CLIP-REVIEW: the gateway takes ``clip_ratings``, so ``review_lists`` may say this PC takes them.
+        self.clip_ratings = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
 
     def unavailable(self, entry: LaneEntry, ref: tuple[str, str]) -> Mapping[str, Any] | None:
@@ -169,6 +172,8 @@ def lane_section_sources(
 
     def review_lists_section() -> tuple[Section, ...]:
         body, truncated = lists().body()
+        if facts.clip_ratings:
+            body["clip_ratings"] = True
         return (Section("review_lists", body, truncated),)
 
     def lanes_sections() -> tuple[Section, ...]:
@@ -199,6 +204,7 @@ class LaneSections(SectionPublisher):
 
     def step(self, client: Any, now: float) -> None:
         self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
+        self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
         super().step(client, now)
 
 

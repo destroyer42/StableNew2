@@ -7,6 +7,8 @@ PHONE-CONTROL adds ``control_request``: an item-less request about opaque ids, e
 members; what they mean is checked by the control's own handler.
 REVIEW-LANES adds reason ids, a note, a lane and a stage pair to a decision, checked for shape only: what they mean
 is ``src/review/review_lists.py``'s business, and an unknown id never refuses a record.
+CLIP-REVIEW adds ``clip_review`` to a decision; its values are closed sets (``src/review/clip_review.py``), so an
+unknown one refuses the record.
 
 Pure functions and frozen records; no I/O, no logging of payload text.
 """
@@ -24,6 +26,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from src.pipeline.output_naming import DESCRIPTIVE_NAME
+from src.review.clip_review import ClipReview, parse_clip_review
 from src.review.review_lists import ALBUM_ID, ENTRY_ID, MAX_ALBUM_NAME, MAX_NOTE, LaneRequest
 
 SCHEMA_VERSION = "stablenew.review-gateway-sync.v1"
@@ -397,6 +400,8 @@ class Decision:
     lane: LaneRequest | None = None
     lists_revision: str = ""
     pair: PairRef | None = None
+    #: CLIP-REVIEW: how a finished clip was rated.
+    clip_review: ClipReview | None = None
 
 
 @dataclass(frozen=True)
@@ -555,7 +560,7 @@ def _decision(value: Any) -> Decision:
     body = _object(
         value,
         {"verdict", "favorite"},
-        {"tags", "reasons", "note", "lane", "lists_revision", "pair"},
+        {"tags", "reasons", "note", "lane", "lists_revision", "pair", "clip_review"},
     )
     tags_value = body.get("tags", [])
     if not isinstance(tags_value, list) or len(tags_value) > 6:
@@ -571,6 +576,12 @@ def _decision(value: Any) -> Decision:
     if "pair" in body:
         found = _object(body["pair"], {"group", "role"})
         pair = PairRef(_text(found["group"], _GROUP_ID), _choice(found["role"], PAIR_ROLES))
+    clip_review = None
+    if "clip_review" in body:
+        try:
+            clip_review = parse_clip_review(body["clip_review"])
+        except ValueError as error:
+            raise _fail() from error
     return Decision(
         _choice(body["verdict"], VERDICTS),
         _bool(body["favorite"]),
@@ -580,6 +591,7 @@ def _decision(value: Any) -> Decision:
         _lane(body["lane"]) if "lane" in body else None,
         _text(body["lists_revision"], SHA256) if "lists_revision" in body else "",
         pair,
+        clip_review,
     )
 
 

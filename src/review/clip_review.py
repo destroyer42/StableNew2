@@ -1,0 +1,372 @@
+"""CLIP-REVIEW (CR-1): what the owner rated about one finished clip, and the Learning rows that keep it.
+
+Design: ``docs/work_packages/CLIP-REVIEW_design.md`` section 5. The ratings arrive inside an ordinary Keep or Delete as
+``decision.clip_review``. The PC checks them against closed sets and appends a ``video_clip_review`` row beside the
+unchanged ``review_disposition`` row, through ``LearningRecordWriter``, to the one ``learning_records.jsonl``.
+
+The rows are isolated from image Learning the way ``src/learning/video_quality_review.py`` rows are: a kind
+``RecommendationEngine`` ignores, everything under ``metadata.clip_review``, and none of the keys image readers use
+(``user_rating``, ``image_path``, a top-level ``artifact_sha256``, ``source_job_id``). They are observational (rated
+while seeing the model, ``blind`` is false) and set no default.
+
+A row is keyed by ``(job_id, artifact_sha256)``. A later decision appends a higher ``revision``; reading takes the
+latest valid one and older lines stay. Unset categories are absent, never "good". ``decision_record_id`` is the outbox
+record the ratings came in, which is also what the disposition row's ``review_gateway_receipt`` names; a record already
+written appends nothing again.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+import uuid
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from src.learning.learning_record import LearningRecord, LearningRecordWriter, evidence_file_lock
+
+log = logging.getLogger(__name__)
+
+RECORD_KIND = "video_clip_review"
+REVIEW_KEY = "clip_review"
+#: The gateway feature that takes ``decision.clip_review``; also the member of the ``review_lists`` section by which
+#: this PC tells a phone that it takes them (an older PC refuses a decision carrying a member it does not know).
+FEATURE = "clip_ratings"
+WIRE_VERSION = 1
+MAX_GROUP_SIZE = 6
+
+GOOD_BAD = frozenset({"good", "bad"})
+#: The wire's Action answers in the existing video vocabulary (``video_quality_review.ACTION_OUTCOMES``).
+ACTION_OUTCOME_OF: Mapping[str, str] = {
+    "yes": "achieved",
+    "partly": "partially_achieved",
+    "no": "not_achieved",
+}
+#: The closed value set of each category on the wire.
+CATEGORY_VALUES: Mapping[str, frozenset[str]] = {
+    "motion": GOOD_BAD,
+    "action": frozenset(ACTION_OUTCOME_OF),
+    "prompt": GOOD_BAD,
+    "identity": GOOD_BAD,
+}
+#: Design 5.3: the Delete reason a category marked bad stands for. Action has none.
+REASON_OF_BAD: Mapping[str, str] = {
+    "motion": "bad_motion",
+    "prompt": "prompt",
+    "identity": "identity_drift",
+}
+
+_MEMBERS = frozenset({"v", "group", "best", "group_size", *CATEGORY_VALUES})
+_GROUP = re.compile(r"[0-9a-f]{16}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
+
+#: ``job_id -> (engine, workflow_id)``.
+VideoOfJob = Callable[[str], tuple[str, str]]
+
+
+@dataclass(frozen=True)
+class ClipReview:
+    """A checked ``decision.clip_review``. Anything the owner did not set is empty or ``None``."""
+
+    #: ``(category, wire value)`` of the categories that were set, in the order of ``CATEGORY_VALUES``.
+    ratings: tuple[tuple[str, str], ...] = ()
+    group: str = ""
+    best: bool | None = None
+    group_size: int | None = None
+
+    @property
+    def says_something(self) -> bool:
+        """Whether there is anything to record besides the version."""
+
+        return bool(self.ratings or self.group) or (self.best, self.group_size) != (None, None)
+
+    def categories(self) -> dict[str, str]:
+        """The set categories as stored: Action in the video vocabulary, the others ``good`` or ``bad``."""
+
+        return {
+            name: ACTION_OUTCOME_OF[value] if name == "action" else value
+            for name, value in self.ratings
+        }
+
+    def delete_reasons(self) -> tuple[str, ...]:
+        return tuple(
+            REASON_OF_BAD[name]
+            for name, value in self.ratings
+            if value == "bad" and name in REASON_OF_BAD
+        )
+
+
+def _one_of(value: Any, allowed: frozenset[str]) -> bool:
+    return isinstance(value, str) and value in allowed
+
+
+def _group_size(value: Any) -> bool:
+    return type(value) is int and 1 <= value <= MAX_GROUP_SIZE
+
+
+def _group_id(value: Any) -> bool:
+    return isinstance(value, str) and _GROUP.fullmatch(value) is not None
+
+
+def parse_clip_review(value: Any) -> ClipReview:
+    """The wire member, checked. Raises ``ValueError`` for anything outside the closed sets."""
+
+    if not isinstance(value, dict) or not set(value) <= _MEMBERS:
+        raise ValueError("clip_review")
+    if type(value.get("v")) is not int or value["v"] != WIRE_VERSION:
+        raise ValueError("clip_review version")
+    ratings = []
+    for name, allowed in CATEGORY_VALUES.items():
+        if name in value:
+            if not _one_of(value[name], allowed):
+                raise ValueError(f"clip_review {name}")
+            ratings.append((name, value[name]))
+    if "group" in value and not _group_id(value["group"]):
+        raise ValueError("clip_review group")
+    if "best" in value and type(value["best"]) is not bool:
+        raise ValueError("clip_review best")
+    if "group_size" in value and not _group_size(value["group_size"]):
+        raise ValueError("clip_review group_size")
+    return ClipReview(
+        tuple(ratings), value.get("group", ""), value.get("best"), value.get("group_size")
+    )
+
+
+@dataclass(frozen=True)
+class SavedClipRating:
+    """One valid stored row; ``categories`` is in the stored vocabulary."""
+
+    job_id: str
+    artifact_sha256: str
+    revision: int
+    decision_record_id: str
+    categories: Mapping[str, str] = field(default_factory=dict)
+    engine: str = ""
+    workflow_id: str = ""
+    group: str = ""
+    best: bool | None = None
+    group_size: int | None = None
+
+    def said(self) -> tuple[Any, ...]:
+        return (dict(self.categories), self.group, self.best, self.group_size)
+
+
+_STORED_VALUES: Mapping[str, frozenset[str]] = {
+    **CATEGORY_VALUES,
+    "action": frozenset(ACTION_OUTCOME_OF.values()),
+}
+
+
+def _saved(payload: Any) -> SavedClipRating | None:
+    """A stored payload, or ``None`` when it is not a valid one (an earlier valid revision then stands)."""
+
+    if not isinstance(payload, dict):
+        return None
+    names = ("job_id", "artifact_sha256", "engine", "workflow_id", "decision_record_id")
+    if not all(isinstance(payload.get(name), str) for name in names):
+        return None
+    texts: dict[str, str] = {name: payload[name] for name in names}
+    categories = payload.get("categories")
+    revision = payload.get("revision")
+    if (
+        not _SHA256.fullmatch(texts["artifact_sha256"])
+        or type(revision) is not int
+        or revision < 1
+        or payload.get("blind") is not False
+        or not isinstance(categories, dict)
+        or not all(
+            name in _STORED_VALUES and _one_of(value, _STORED_VALUES[name])
+            for name, value in categories.items()
+        )
+        or ("group" in payload and not _group_id(payload["group"]))
+        or ("best" in payload and type(payload["best"]) is not bool)
+        or ("group_size" in payload and not _group_size(payload["group_size"]))
+    ):
+        return None
+    return SavedClipRating(
+        job_id=texts["job_id"],
+        artifact_sha256=texts["artifact_sha256"],
+        engine=texts["engine"],
+        workflow_id=texts["workflow_id"],
+        decision_record_id=texts["decision_record_id"],
+        revision=revision,
+        categories=dict(categories),
+        group=payload.get("group", ""),
+        best=payload.get("best"),
+        group_size=payload.get("group_size"),
+    )
+
+
+def _stored(records_path: Path) -> Iterator[SavedClipRating]:
+    """Every valid row, in file order. An unreadable file raises ``OSError``; a missing one is empty."""
+
+    try:
+        handle = open(records_path, encoding="utf-8", errors="replace")  # noqa: SIM115 - closed below
+    except FileNotFoundError:
+        return
+    with handle:
+        for line in handle:
+            if RECORD_KIND not in line:
+                continue  # cheap prefilter: most lines are large image records that are never parsed
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                continue
+            metadata = row.get("metadata") if isinstance(row, dict) else None
+            if not isinstance(metadata, dict) or metadata.get("record_kind") != RECORD_KIND:
+                continue
+            found = _saved(metadata.get(REVIEW_KEY))
+            if found is not None:
+                yield found
+
+
+def _of_bytes(records_path: Path, artifact_sha256: str) -> list[SavedClipRating]:
+    return [row for row in _stored(records_path) if row.artifact_sha256 == artifact_sha256]
+
+
+def _latest(rows: list[SavedClipRating]) -> SavedClipRating | None:
+    """The highest revision; of equal ones the later line."""
+
+    return max(reversed(rows), key=lambda row: row.revision, default=None)
+
+
+def read_clip_reviews(records_path: str | Path) -> dict[tuple[str, str], SavedClipRating]:
+    """The current rating of each rated clip, by ``(job_id, artifact_sha256)``: its latest valid revision.
+
+    A row saved while the clip's job was unknown is replaced by a later one that names it, so a clip counts once.
+    """
+
+    found: dict[tuple[str, str], SavedClipRating] = {}
+    for row in _stored(Path(records_path)):
+        key = (row.job_id, row.artifact_sha256)
+        current = found.get(key)
+        if current is None or row.revision >= current.revision:
+            found[key] = row
+    for job_id, digest in [key for key in found if key[0]]:
+        unnamed = found.get(("", digest))
+        if unnamed is not None and found[(job_id, digest)].revision > unnamed.revision:
+            del found[("", digest)]
+    return found
+
+
+def says_what_is_current(
+    records_path: str | Path, artifact_sha256: str, review: ClipReview
+) -> bool:
+    """Whether the current rating of these bytes already says exactly this."""
+
+    current = _latest(_of_bytes(Path(records_path), artifact_sha256))
+    return current is not None and current.said() == (
+        review.categories(),
+        review.group,
+        review.best,
+        review.group_size,
+    )
+
+
+def _video(video_of_job: VideoOfJob | None, job_id: str) -> tuple[str, str]:
+    """Best effort: ratings are never held back because the job could not be read."""
+
+    if video_of_job is None or not job_id:
+        return "", ""
+    try:
+        return video_of_job(job_id)
+    except Exception as error:  # noqa: BLE001 - CR-5 shows such a row as an unknown engine
+        log.debug("A rated clip's job could not be read (%s)", type(error).__name__)
+        return "", ""
+
+
+def save_clip_review(
+    writer: LearningRecordWriter,
+    review: ClipReview,
+    *,
+    job_id: str,
+    artifact_sha256: str,
+    decision_record_id: str,
+    video_of_job: VideoOfJob | None = None,
+) -> SavedClipRating | None:
+    """Append the clip's next revision. ``None`` when there is nothing to record or this record is already saved.
+
+    Raises ``OSError`` when the file cannot be read or the row was not confirmed saved.
+    """
+
+    if not review.says_something:
+        return None
+    if not _SHA256.fullmatch(artifact_sha256):
+        raise ValueError("A clip rating needs the SHA-256 of the clip's bytes.")
+    # Revision and append under the evidence file's lock, so two saves cannot take the same number.
+    with evidence_file_lock(writer.records_path):
+        rows = _of_bytes(writer.records_path, artifact_sha256)
+        if any(row.decision_record_id == decision_record_id for row in rows):
+            return None
+        latest = _latest(rows)
+        if not job_id and latest is not None:
+            job_id = latest.job_id
+        engine, workflow_id = _video(video_of_job, job_id)
+        payload: dict[str, Any] = {
+            "job_id": job_id,
+            "artifact_sha256": artifact_sha256,
+            "engine": engine,
+            "workflow_id": workflow_id,
+            "categories": review.categories(),
+            "blind": False,
+            "decision_record_id": decision_record_id,
+            "revision": latest.revision + 1 if latest is not None else 1,
+        }
+        if review.group:
+            payload["group"] = review.group
+        if review.best is not None:
+            payload["best"] = review.best
+        if review.group_size is not None:
+            payload["group_size"] = review.group_size
+        record = LearningRecord.from_pipeline_context(
+            base_config={},
+            variant_configs=[],
+            randomizer_mode=RECORD_KIND,
+            metadata={"record_kind": RECORD_KIND, REVIEW_KEY: payload},
+        )
+        record.run_id = f"clip-review-{uuid.uuid4().hex}"
+        if not writer.append_record(record):
+            raise OSError("The clip rating was not confirmed saved.")
+    return _saved(payload)
+
+
+def video_of_job_reader(repository: Callable[[], Any]) -> VideoOfJob:
+    """``(engine, workflow_id)`` of a job, looked up by id, as the keep-rates clip table names them."""
+
+    def read(job_id: str) -> tuple[str, str]:
+        from src.learning.decision_rates import job_facts
+        from src.queue.job_repository import JobRepository
+
+        path = getattr(repository(), "path", None)
+        if path is None:
+            return "", ""
+        snapshot = JobRepository.read_snapshots_for_jobs(path, [job_id]).get(job_id)
+        if snapshot is None:
+            return "", ""
+        facts = job_facts(snapshot)
+        return facts.engine, facts.workflow
+
+    return read
+
+
+__all__ = [
+    "ACTION_OUTCOME_OF",
+    "CATEGORY_VALUES",
+    "FEATURE",
+    "MAX_GROUP_SIZE",
+    "REASON_OF_BAD",
+    "RECORD_KIND",
+    "REVIEW_KEY",
+    "WIRE_VERSION",
+    "ClipReview",
+    "SavedClipRating",
+    "VideoOfJob",
+    "parse_clip_review",
+    "read_clip_reviews",
+    "save_clip_review",
+    "says_what_is_current",
+    "video_of_job_reader",
+]

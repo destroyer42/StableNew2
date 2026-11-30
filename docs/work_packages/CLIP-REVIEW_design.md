@@ -1,6 +1,6 @@
 # CLIP-REVIEW: reviewing finished clips on the phone (design)
 
-Status: design only, not implemented. Implementation waits for the owner decisions in section 11.
+Status: design accepted; CR-1 in progress.
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `51624274`). Nothing was run
 against the app, ComfyUI or the GPU. One model wrote it; section 10 is self-critique, not an independent review.
 
@@ -294,14 +294,15 @@ The orchestrator assigns the `REVIEW_GATEWAY.md` section number. Deploy the gate
 
 | ID | Question | Recommendation |
 |---|---|---|
-| **OD-C1** | Rating scale: good/bad chips (action yes/partly/no), or 1-5 per category? | **Chips.** One tap, matches the owner's "no stars"; 1-5 stays available in a blind sitting |
-| **OD-C2** | Which categories? | **Motion, Action, Prompt, Same person**, plus Best and Keep. No more; anything else is a reason chip |
-| **OD-C3** | Do "Again with changes" results join the original in one group? | **Yes**, same source image only; continuations never |
-| **OD-C4** | Do clips sent to Again or Frame upload to Immich? | **Again: hold until it leaves the lane** (as Rework does). Frame, Harvest, Continue: upload as any Keep |
-| **OD-C5** | May non-blind clip evidence produce proposals? | **Not at first.** Show counts only; later at most "rate these blind" |
-| **OD-C6** | Does every clip open the new screen, or only the Review clips stream? | **Every clip**, so there is one way to decide one |
-| **OD-C7** | May "Best, delete rest" delete without a per-clip confirm? | **Yes**: it archives, shows one Undo, and the button names what it does |
-| **OD-C8** | Which dispositions ship? | **Delete, Keep, ★, Continue, Again, Frame, Harvest, Storyboard, Later.** Not yet: smooth, loop or upscale a finished clip from the phone (a separate job type to design) |
+| **OD-C1** | Rating scale: good/bad chips (action yes/partly/no), or 1-5 per category? | **Chips.** One tap, matches the owner's "no stars"; 1-5 stays available in a blind sitting. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C2** | Which categories? | **Motion, Action, Prompt, Same person**, plus Best and Keep. No more; anything else is a reason chip. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C3** | Do "Again with changes" results join the original in one group? | **Yes**, same source image only; continuations never. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C4** | Do clips sent to Again or Frame upload to Immich? | **Again: hold until it leaves the lane** (as Rework does). Frame, Harvest, Continue: upload as any Keep. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C5** | May non-blind clip evidence produce proposals? | **Not at first.** Show counts only; later at most "rate these blind". **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C6** | Does every clip open the new screen, or only the Review clips stream? | **Every clip**, so there is one way to decide one. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C7** | May "Best, delete rest" delete without a per-clip confirm? | **Yes**: it archives, shows one Undo, and the button names what it does. **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C8** | Which dispositions ship? | **Delete, Keep, ★, Continue, Again, Frame, Harvest, Storyboard, Later.** Not yet: smooth, loop or upscale a finished clip from the phone (a separate job type to design). **Accepted by the owner 2026-11-30, as recommended.** |
+| **OD-C9** (accepted 2026-11-30) | A lane can be chosen for any item, decided or not, without a Keep/Delete/★ first; the lane action applies to the item on screen. Delivered by a separate package LANE-FREE, which changes REVIEW-LANES' 'a lane rides on a Keep' rule. | **Accepted by the owner 2026-11-30.** |
 
 ## 12. Authorization and stop conditions
 

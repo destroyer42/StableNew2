@@ -308,6 +308,15 @@ def _gateway_job_of_clip(app: Any) -> Any:
     return lambda path: clip_source_job(path, repository=repository_of(app))
 
 
+def _gateway_video_of_job(app: Any) -> Any:
+    """CLIP-REVIEW: the engine and workflow of the job that made a rated clip."""
+
+    from src.review.clip_review import video_of_job_reader
+    from src.review.review_lineage import repository_of
+
+    return video_of_job_reader(lambda: repository_of(app))
+
+
 def build_review_gateway_sync(
     app: Any,
     *,
@@ -368,6 +377,7 @@ def build_review_gateway_sync(
         actions=_gateway_actions(app, ledger, root, records),
         batch_of_job=_gateway_batch_of_job(app, batch_identity),
         job_of_clip=_gateway_job_of_clip(app),
+        video_of_job=_gateway_video_of_job(app),
     )
 
     def busy() -> bool:
