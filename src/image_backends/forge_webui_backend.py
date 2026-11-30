@@ -1033,8 +1033,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         )
         if isinstance(profile, ZImageProfile):
             size = (request.width, request.height)
-            admitted = None not in size and zimage_size_allowed(profile, *size)
-            width, height = size if admitted else profile.geometries[0]
+            size_ok = None not in size and zimage_size_allowed(profile, *size)
+            width, height = size if size_ok else profile.geometries[0]
             projected.update(
                 backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
                 width=width, height=height, clip_skip=1,
