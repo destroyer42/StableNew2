@@ -187,48 +187,23 @@ def test_new_filters_narrow_the_list_without_reading_files(library_env) -> None:
 # ------------------------------------------------------------------------------ Recent outputs
 
 
-def test_recent_outputs_offers_harvest_motion_for_the_selected_clip(tk_root, tmp_path) -> None:
+def test_recent_outputs_leaves_harvesting_to_the_motion_library(tk_root, tmp_path) -> None:
     clip = write_clip(tmp_path / "done.mp4", b"finished clip")
-    output = RecentVideoOutput(
-        job_id="job-done",
-        video_path=str(clip),
-        completed_at=None,
-        bundle={"primary_path": str(clip)},
-        visibility_subject={"name": "done"},
-    )
-    harvested: list[RecentVideoOutput] = []
-    panel = WorkflowRecentOutputsPanel(
-        tk_root, list_outputs=lambda: [output], harvest_motion=harvested.append
-    )
+    output = RecentVideoOutput(job_id="job-done", video_path=str(clip), completed_at=None)
+    panel = WorkflowRecentOutputsPanel(tk_root, list_outputs=lambda: [output])
     try:
-        assert str(panel.harvest_button.cget("state")) == "disabled"
+        assert not hasattr(panel, "harvest_button")  # VUX-8: "Cut a clip" is in the Motion Library
+        labels = [
+            panel.more_menu.entrycget(index, "label")
+            for index in range(int(panel.more_menu.index("end")) + 1)
+        ]
+        assert "Add to Motion Library" in labels and not any("Harvest" in item for item in labels)
+        assert str(panel.play_button.cget("state")) == "disabled"
         panel.request_refresh()
         assert _pump_until(tk_root, lambda: bool(panel.tree.get_children()))
         panel.tree.selection_set("job-done")
         panel.tree.event_generate("<<TreeviewSelect>>")
-        assert _pump_until(tk_root, lambda: str(panel.harvest_button.cget("state")) == "normal")
-
-        panel.harvest_button.invoke()
-
-        assert harvested == [output]
-        assert (
-            str(panel.library_button.cget("text")) == "Add to Motion Library"
-        )  # that action stays
-    finally:
-        panel.destroy()
-
-
-def test_recent_outputs_without_a_harvest_owner_never_enables_the_button(tk_root, tmp_path) -> None:
-    clip = write_clip(tmp_path / "done.mp4", b"finished clip")
-    output = RecentVideoOutput(job_id="job-x", video_path=str(clip), completed_at=None)
-    panel = WorkflowRecentOutputsPanel(tk_root, list_outputs=lambda: [output])
-    try:
-        panel.request_refresh()
-        assert _pump_until(tk_root, lambda: bool(panel.tree.get_children()))
-        panel.tree.selection_set("job-x")
-        panel.tree.event_generate("<<TreeviewSelect>>")
-        assert _pump_until(tk_root, lambda: str(panel.open_button.cget("state")) == "normal")
-        assert str(panel.harvest_button.cget("state")) == "disabled"
+        assert _pump_until(tk_root, lambda: str(panel.play_button.cget("state")) == "normal")
     finally:
         panel.destroy()
 

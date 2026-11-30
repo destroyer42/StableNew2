@@ -63,6 +63,8 @@ class ClipContinuation:
     parent_id: str
     #: The clip's generated frames in order when they are on disk, else empty (then only the last frame is offered).
     frame_paths: tuple[str, ...]
+    #: That Storyboard's title, for the Run summary line.
+    storyboard_title: str = ""
 
     @property
     def takes_storyboard(self) -> bool:
@@ -165,6 +167,7 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         storyboard_id=storyboard_id,
         parent_id=parent_id,
         frame_paths=frames,
+        storyboard_title="" if found is None else str(found[0].title or ""),
     )
 
 

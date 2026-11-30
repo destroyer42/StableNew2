@@ -2,7 +2,7 @@
 
 ``docs/work_packages/VIDEO-UX_video_workflow_redesign.md`` section 4.9.  The bar sticks to the bottom of the Create
 view.  Its first line says what Queue will submit and holds the only **Preview plan** and **Queue** buttons, the
-ComfyUI chip (runtime readiness, which opens today's panel) and the source readiness chip; the second line is the
+ComfyUI chip (runtime readiness, which opens today's panel), the source readiness chip and **Why?**; the second line is the
 block or warning that applies, then the status; the third names the source; under them is the inline "Queued … View
 in queue" notice.
 
@@ -19,7 +19,13 @@ from tkinter import ttk
 from typing import Any, Final
 
 from src.gui.tooltip import attach_tooltip
-from src.gui.view_contracts.video_driver_card_contract import TwoShotView
+from src.gui.view_contracts.video_driver_card_contract import (
+    SEGMENT_AGAIN,
+    SEGMENT_DRIVER,
+    SEGMENT_STILL,
+    DriverLengthView,
+    TwoShotView,
+)
 from src.gui.view_contracts.video_runtime_readiness_contract import (
     STATE_ERROR,
     STATE_IDLE,
@@ -28,6 +34,14 @@ from src.gui.view_contracts.video_runtime_readiness_contract import (
 )
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.submission_notice_v2 import SubmissionNotice
+from src.video.motion_source_plan import (
+    LENGTH_FIT_DRIVER,
+    LENGTH_HOLD,
+    LENGTH_LEAD_IN,
+    LENGTH_LOOP,
+    LENGTH_PING_PONG,
+    LENGTH_SLOW,
+)
 from src.video.workflow_tasks import TASK_CONTINUE, TASK_SEQUENCE
 
 #: Prompt-only, Follow a driving video, Start & end image: ``submit_video_workflow_job``.
@@ -38,7 +52,7 @@ ROUTE_BATCH: Final = "batch"
 ROUTE_CONTINUE: Final = "continue"
 #: Multi-shot: the sequence panel's submission (the old "Queue Sequence").
 ROUTE_SEQUENCE: Final = "sequence"
-#: Try variants on: the experiment submission (the old "Queue Experiment"; the card arrives with VUX-8).
+#: Try variants on: the experiment submission (the old "Queue Experiment").
 ROUTE_VARIANTS: Final = "variants"
 
 QUEUE_LABEL: Final = "Queue"
@@ -86,6 +100,50 @@ def two_shot_summary(
     )
 
 
+_ASPECTS: Final = ((1, 1), (3, 4), (4, 3), (2, 3), (3, 2), (4, 5), (5, 4), (9, 16), (16, 9))
+
+
+def seconds_text(seconds: float) -> str:
+    """``5 s`` or ``3.4 s``, as the summary line writes a length."""
+
+    return f"{round(seconds, 1):g} s"
+
+
+def aspect_label(width: int, height: int) -> str:
+    """``3:4`` for a size within 3 % of a common shape, else ``W×H``."""
+
+    if width <= 0 or height <= 0:
+        return ""
+    for across, down in _ASPECTS:
+        if abs((width / height) / (across / down) - 1) <= 0.03:
+            return f"{across}:{down}"
+    return f"{width}×{height}"
+
+
+def driver_summary(name: str, view: DriverLengthView | None, *, mirrored: bool) -> list[str]:
+    """The driving video's parts: ``driver 'walk' looped ×2`` and ``mirrored``."""
+
+    if not name:
+        return []
+    text = f"driver '{name}'"
+    mode = view.selected if view is not None else LENGTH_FIT_DRIVER
+    timeline = view.timeline if view is not None else None
+    segments = timeline.segments if timeline is not None else ()
+    if mode == LENGTH_LOOP:
+        passes = sum(1 for part in segments if part.kind in (SEGMENT_DRIVER, SEGMENT_AGAIN))
+        text += f" looped ×{passes}" if passes > 1 else " looped"
+    elif mode == LENGTH_PING_PONG:
+        text += " back and forth"
+    elif mode == LENGTH_HOLD:
+        text += " held"
+    elif mode == LENGTH_SLOW:
+        text += " slowed"
+    elif mode == LENGTH_LEAD_IN and timeline is not None and timeline.fps:
+        still = sum(part.frames for part in segments if part.kind == SEGMENT_STILL)
+        text += f" starts at {seconds_text(still / timeline.fps)}"
+    return [text, "mirrored"] if mirrored else [text]
+
+
 def runtime_chip_text(view: RuntimeReadinessView | None) -> str:
     """The ComfyUI chip's words for a readiness view; empty while nothing is selected (the chip then hides)."""
 
@@ -114,6 +172,8 @@ class RunSummaryBar(ttk.Frame):
         on_preview: Callable[[], None],
         on_runtime_chip: Callable[[], None],
         on_readiness_chip: Callable[[], None],
+        reasons_var: tk.StringVar,
+        on_why: Callable[[], None],
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", padding=8, **kwargs)
@@ -127,6 +187,10 @@ class RunSummaryBar(ttk.Frame):
         actions = ttk.Frame(self, style="Panel.TFrame")
         actions.grid(row=0, column=1, sticky="e", padx=(8, 0))
         self.actions = actions
+        # VUX-8: each automatic choice and its reason, from the line that says what will run.
+        self.why_button = ttk.Button(actions, text="Why?", style="Dark.TButton", command=on_why)
+        self.why_button.pack(side="left", padx=(0, 8))
+        attach_tooltip(self.why_button, "Show each automatic choice and why it was made.")
         self.runtime_chip = ttk.Button(
             actions, text="", style="Dark.TButton", command=on_runtime_chip
         )
@@ -169,6 +233,12 @@ class RunSummaryBar(ttk.Frame):
         # accepted job is acknowledged with a "View in queue" action instead of a blocking dialog.
         self.submission_notice = SubmissionNotice(self)
         self.submission_notice.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        self.reasons_label = ttk.Label(
+            self, textvariable=reasons_var, style="Muted.TLabel", justify="left"
+        )
+        self.reasons_label.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+        bind_wraplength(self.reasons_label)
+        self.reasons_label.grid_remove()
 
     def set_summary(self, text: str) -> None:
         self.summary_var.set(text)
@@ -210,7 +280,10 @@ __all__ = [
     "ROUTE_SINGLE",
     "ROUTE_VARIANTS",
     "RunSummaryBar",
+    "aspect_label",
+    "driver_summary",
     "queue_route",
     "runtime_chip_text",
+    "seconds_text",
     "two_shot_summary",
 ]

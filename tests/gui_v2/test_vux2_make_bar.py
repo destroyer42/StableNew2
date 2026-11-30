@@ -103,9 +103,7 @@ def test_each_mode_shows_exactly_the_cards_make_modes_lists(env, mode):
     assert tab.select_task(mode), mode
     listed = [card.card_id for card in cards_for(mode, _record(tab))]
     assert set(listed) - set(CARD_ORDER) <= NOT_A_FORM_CARD
-    expected = tuple(
-        card_id for card_id in CARD_ORDER if card_id in listed and card_id != "try_variants"
-    )
+    expected = tuple(card_id for card_id in CARD_ORDER if card_id in listed)
     assert tab.visible_card_ids() == expected
     for card_id, frame in tab._cards.cards.items():
         assert bool(frame.winfo_manager()) is (card_id in expected), card_id
@@ -246,7 +244,7 @@ def test_queue_and_the_run_summary_show_only_in_create(env):
 def test_the_run_summary_names_the_engine_length_and_seed(env):
     tab = env.tab
     summary = tab._run_summary.summary_var.get()
-    assert tab.workflow_label_var.get() in summary
+    assert summary.startswith("A14B CK")
     assert "new seed" in summary or "seed " in summary
 
 

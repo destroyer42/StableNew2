@@ -1,4 +1,4 @@
-"""VID-FINISH: the per-clip finishing options in the Video Workflow tab's Advanced section.
+"""VID-FINISH: the per-clip finishing options in the Video Workflow tab's Finish fold.
 
 Presentation only: it holds the operator's choice and hands it to the form as plain values. Everything is off by
 default and is not saved with the form, so a new session never loops, trims or upscales a clip by itself.
@@ -11,16 +11,13 @@ from collections.abc import Callable, Mapping
 from tkinter import ttk
 from typing import Any
 
-from src.video.clip_finishing import LOOP_CROSSFADE, LOOP_OFF, LOOP_PING_PONG
+from src.video.clip_finishing import LOOP_OFF, LOOP_PING_PONG
+from src.video.make_modes import FINISH_LOOP_CHOICES
 
-_LOOP_LABELS = {
-    LOOP_OFF: "No loop",
-    LOOP_PING_PONG: "Ping-pong (forward, back)",
-    LOOP_CROSSFADE: "Crossfade end into start",
-}
+_LOOP_LABELS = dict(FINISH_LOOP_CHOICES)
 _NOTE = (
-    "Off by default. Trim and loop apply after smoothing; the untrimmed clip is kept. The upscale runs before "
-    "smoothing and needs model files StableNew does not download: Queue says what is missing."
+    "Off by default. Trim and loop happen after smoothing, and the clip before them is kept. The upscale happens "
+    "before smoothing and needs model files StableNew does not download: Queue says what is missing."
 )
 
 
@@ -42,15 +39,15 @@ class FinishOptionsPanel(ttk.Frame):
             values=list(_LOOP_LABELS.values()),
             state="readonly",
             style="Dark.TCombobox",
-            width=24,
+            width=16,
         )
         self.loop_combo.pack(side="left")
-        ttk.Label(row, text="Trim from (s)", style="Dark.TLabel").pack(side="left", padx=(12, 6))
+        ttk.Label(row, text="Trim start (s)", style="Dark.TLabel").pack(side="left", padx=(12, 6))
         self.trim_start_entry = ttk.Entry(
             row, textvariable=self.trim_start_var, style="Dark.TEntry", width=6
         )
         self.trim_start_entry.pack(side="left")
-        ttk.Label(row, text="to (s)", style="Dark.TLabel").pack(side="left", padx=6)
+        ttk.Label(row, text="Trim end (s)", style="Dark.TLabel").pack(side="left", padx=6)
         self.trim_end_entry = ttk.Entry(
             row, textvariable=self.trim_end_var, style="Dark.TEntry", width=6
         )
@@ -58,7 +55,7 @@ class FinishOptionsPanel(ttk.Frame):
 
         self.upscale_check = ttk.Checkbutton(
             self,
-            text="Upscale 2x with SeedVR2 (experimental, unrated)",
+            text="Upscale ×2 (experimental, about 10 min more)",
             variable=self.upscale_var,
             style="Dark.TCheckbutton",
         )
@@ -111,10 +108,10 @@ class FinishOptionsPanel(ttk.Frame):
             parts.append("trimmed")
         if self._loop_mode() != LOOP_OFF:
             parts.append(
-                "ping-pong loop" if self._loop_mode() == LOOP_PING_PONG else "crossfade loop"
+                "back-and-forth loop" if self._loop_mode() == LOOP_PING_PONG else "crossfade loop"
             )
         if self.upscale_selected():
-            parts.append("upscaled 2x (experimental)")
+            parts.append("upscaled ×2 (experimental)")
         return parts
 
 

@@ -419,7 +419,7 @@ def test_animate2_shows_only_real_controls_and_hides_the_inert_motion_selector(t
     assert (values["pose_end_percent"], values["reference_image_strength"]) == ("1", "1")
     assert values["pose_prompt"] == ""
 
-    panel._texts["pose_prompt"].insert("1.0", "she waves")
+    tab.motion_intent_panel.phrase_var.set("she waves")  # VUX-8: the Motion words
     panel._vars["pose_strength"].set("1.8")
     state = tab.get_video_workflow_state(for_submission=True)
     assert state["operator_controls"]["pose_prompt"] == "she waves"

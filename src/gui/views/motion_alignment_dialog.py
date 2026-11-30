@@ -243,9 +243,9 @@ class MotionAlignmentDialog(tk.Toplevel):
 
         manual = ttk.LabelFrame(right, text="Position and size (target-frame pixels)", padding=6)
         manual.grid(row=0, column=0, sticky="ew")
-        self.scale_entry = self._entry(manual, 0, "Scale (uniform)", self.scale_var)
-        self.tx_entry = self._entry(manual, 1, "Shift right (+) / left (-)", self.tx_var)
-        self.ty_entry = self._entry(manual, 2, "Shift down (+) / up (-)", self.ty_var)
+        self.scale_entry = self._entry(manual, 0, "Size", self.scale_var)
+        self.tx_entry = self._entry(manual, 1, "Move right (- is left)", self.tx_var)
+        self.ty_entry = self._entry(manual, 2, "Move down (- is up)", self.ty_var)
         nudge = ttk.Frame(manual)
         nudge.grid(row=0, column=2, rowspan=3, padx=(10, 0))
         for text, dx, dy, row, column in (

@@ -94,10 +94,7 @@ def test_a_missing_launch_configuration_shows_fix_setup_and_it_opens_engine_sett
     strip = tab.runtime_readiness_strip
 
     assert strip.last_view.repair_available
-    assert (
-        _shown(strip.fix_setup_button)
-        and strip.fix_setup_button.cget("text") == "Fix ComfyUI Setup"
-    )
+    assert _shown(strip.fix_setup_button) and strip.fix_setup_button.cget("text") == "Fix"
     assert tab.queue_workflow_button.instate(["disabled"])
 
     strip.fix_setup_button.invoke()

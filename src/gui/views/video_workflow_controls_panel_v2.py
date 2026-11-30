@@ -6,6 +6,10 @@ operator sees the real value, and reports raw operator text back.  Validation, t
 empty text control and freezing into the immutable job stay in ``VideoWorkflowController`` /
 ``src.video.workflow_controls``.  With no declared controls the panel is hidden, so nothing implies
 a setting will be honoured when it will not.
+
+VUX-8: each control shows its plain name and a one-line hint, a step fraction is shown as 0-100 and
+reported as the engine's 0-1, and a control may be *bound* to a field elsewhere on the form (the
+Motion words), so the same value is not shown twice.
 """
 
 from __future__ import annotations
@@ -17,6 +21,12 @@ from typing import Any
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.tooltip import attach_tooltip
+from src.gui.view_contracts.video_control_copy import (
+    control_hint,
+    control_name,
+    to_engine,
+    to_shown,
+)
 
 
 def _format_default(value: Any) -> str:
@@ -34,7 +44,7 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         master: tk.Misc,
         *,
         on_change: Callable[[], None] | None = None,
-        title: str = "Workflow Controls",
+        title: str = "Engine settings",
     ) -> None:
         super().__init__(master, text=title, padding=8)
         self._on_change = on_change
@@ -44,9 +54,16 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         self._controls: list[dict[str, Any]] = []
         self._vars: dict[str, tk.StringVar] = {}
         self._texts: dict[str, tk.Text] = {}
+        #: Controls whose field lives elsewhere on the form (VUX-8: the Motion words).
+        self._bound: dict[str, tk.StringVar] = {}
         self.columnconfigure(1, weight=1)
 
     # ------------------------------------------------------------------ structure
+
+    def bind_control(self, name: str, variable: tk.StringVar) -> None:
+        """Read and write ``name`` through ``variable`` instead of a row of this panel (call before ``apply``)."""
+
+        self._bound[name] = variable
 
     @property
     def control_names(self) -> list[str]:
@@ -63,42 +80,49 @@ class WorkflowControlsPanel(ttk.LabelFrame):
         self._controls = declared
         self._vars = {}
         self._texts = {}
-        if not declared:
+        shown = [control for control in declared if control["name"] not in self._bound]
+        for index, control in enumerate(shown):
+            self._build_row(2 * index, control)
+        if not shown:
             self.grid_remove()
             return
-        for row, control in enumerate(declared):
-            self._build_row(row, control)
         self.grid()
 
     def _build_row(self, row: int, control: dict[str, Any]) -> None:
         name = control["name"]
-        label = ttk.Label(self, text=control["label"], style="Dark.TLabel")
+        label = ttk.Label(self, text=control_name(control), style="Dark.TLabel")
         help_text = str(control.get("help") or "")
         widget: tk.Widget
         if control["kind"] == "text":
-            label.grid(row=row, column=0, sticky="nw", padx=(0, 8), pady=(0, 6))
+            label.grid(row=row, column=0, sticky="nw", padx=(0, 8))
             text_widget = tk.Text(self, height=3, wrap="word")
             style_text_widget(text_widget, elevated=True)
-            text_widget.grid(row=row, column=1, columnspan=2, sticky="nsew", pady=(0, 6))
+            text_widget.grid(row=row, column=1, columnspan=2, sticky="nsew")
             text_widget.bind("<KeyRelease>", lambda _e: self._changed(name), add="+")
             self._texts[name] = text_widget
             widget = text_widget
         else:
-            label.grid(row=row, column=0, sticky="w", padx=(0, 8), pady=(0, 6))
-            variable = tk.StringVar(value=_format_default(control["default"]))
+            label.grid(row=row, column=0, sticky="w", padx=(0, 8))
+            default = to_shown(name, _format_default(control["default"]))
+            variable = tk.StringVar(value=default)
             variable.trace_add("write", lambda *_a: self._changed(name))
             widget = ttk.Entry(self, textvariable=variable, style="Dark.TEntry", width=12)
-            widget.grid(row=row, column=1, sticky="w", pady=(0, 6))
+            widget.grid(row=row, column=1, sticky="w")
             self._vars[name] = variable
             ttk.Label(
                 self,
                 text=(
-                    f"default {_format_default(control['default'])} "
-                    f"(range {_format_default(control['minimum'])} to "
-                    f"{_format_default(control['maximum'])})"
+                    f"default {default} "
+                    f"(range {to_shown(name, _format_default(control['minimum']))} to "
+                    f"{to_shown(name, _format_default(control['maximum']))})"
                 ),
                 style="Muted.TLabel",
-            ).grid(row=row, column=2, sticky="w", padx=(8, 0), pady=(0, 6))
+            ).grid(row=row, column=2, sticky="w", padx=(8, 0))
+        hint = control_hint(control)
+        if hint:
+            ttk.Label(self, text=hint, style="Muted.TLabel", wraplength=420, justify="left").grid(
+                row=row + 1, column=1, columnspan=2, sticky="w", pady=(0, 6)
+            )
         if help_text:
             attach_tooltip(label, help_text)
             attach_tooltip(widget, help_text)
@@ -106,19 +130,21 @@ class WorkflowControlsPanel(ttk.LabelFrame):
     # ------------------------------------------------------------------ state
 
     def get_values(self) -> dict[str, str]:
-        """Raw operator text for every shown control (empty text/number means 'use the default')."""
+        """The engine value of every declared control (empty text/number means 'use the default')."""
 
         values: dict[str, str] = {}
         for control in self._controls:
             name = control["name"]
-            if control["kind"] == "text":
+            if name in self._bound:
+                values[name] = self._bound[name].get().strip()
+            elif control["kind"] == "text":
                 values[name] = self._texts[name].get("1.0", "end").strip()
             else:
-                values[name] = self._vars[name].get().strip()
+                values[name] = to_engine(name, self._vars[name].get())
         return values
 
     def set_values(self, values: Mapping[str, Any] | None) -> None:
-        """Restore saved values for the shown controls; unknown/missing names are ignored."""
+        """Restore saved engine values for the declared controls; unknown/missing names are ignored."""
 
         if not isinstance(values, Mapping):
             return
@@ -128,27 +154,28 @@ class WorkflowControlsPanel(ttk.LabelFrame):
                 name = control["name"]
                 if name not in values or values[name] is None:
                     continue
-                if control["kind"] == "text":
+                if name in self._bound:
+                    self._bound[name].set(str(values[name]))
+                elif control["kind"] == "text":
                     widget = self._texts[name]
                     widget.delete("1.0", "end")
                     widget.insert("1.0", str(values[name]))
                 else:
-                    self._vars[name].set(str(values[name]))
+                    self._vars[name].set(to_shown(name, values[name]))
         finally:
             self._writing -= 1
 
     def summary_parts(self) -> list[str]:
         """Effective-settings fragments; a number that differs from its default is marked."""
 
+        values = self.get_values()
         parts: list[str] = []
         for control in self._controls:
             name = control["name"]
             if control["kind"] == "text":
-                text = self._texts[name].get("1.0", "end").strip()
-                parts.append(f"{name}={'custom' if text else 'same as prompt'}")
+                parts.append(f"{name}={'custom' if values[name] else 'same as prompt'}")
                 continue
-            text = self._vars[name].get().strip()
-            shown = text or _format_default(control["default"])
+            shown = values[name] or _format_default(control["default"])
             is_default = False
             try:
                 is_default = float(shown) == float(control["default"])

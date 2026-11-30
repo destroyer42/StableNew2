@@ -1,4 +1,4 @@
-"""Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1).
+"""Motion words, Movement chips, one Reset and the length of the Video Workflow tab (V1-1, VUX-8).
 
 Presentation only: the rows hold Tk variables and report the operator's choices through callbacks; the tab resolves
 them with the pure ``src.video.motion_intent`` / ``src.video.motion_presets`` functions, writes the result into its
@@ -14,17 +14,19 @@ from typing import Any
 
 from src.gui.tooltip import attach_tooltip
 from src.gui.views.video_workflow_motion_ideas_v2 import IDEAS_HELP, STAR_HELP
+from src.gui.views.video_workflow_task_panel_v2 import MAKE_BAR_STYLE, configure_make_bar_style
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.video.motion_presets import NO_PRESET_LABEL, preset_labels
 
 PHRASE_HELP = (
-    "Words added to the end of your prompt to describe the movement. A preset fills this in; you can edit it, "
-    "and the text that is sent is shown below."
+    "Words that describe the movement. A Movement chip fills this in; you can edit it, and the text that is sent "
+    "is shown below."
 )
 PRESET_HELP = (
-    "A starting point for the movement: it sets the duration and the motion words. Presets are untested "
+    "A starting point for the movement: it sets the length and the motion words. These are untested "
     "wording; values beyond the engine's defaults were observed once, not qualified."
 )
+RESET_HELP = "Forget your edits to the settings and take the suggested ones again."
 SUGGEST_HELP = (
     "Ask AI Assist for a motion phrase from the source image and prompt. A reduced copy of the image and the prompt "
     "are sent to your AI worker over its SSH tunnel. Undo restores the previous text."
@@ -36,19 +38,22 @@ DURATION_HELP = (
 
 
 class MotionIntentPanel(ttk.Frame):
-    """Three rows: Motion (the phrase), Preset (with its status and Reset to preset) and Duration."""
+    """Motion words (with Suggest and Undo), the Movement chips, the one Reset and the length row.
+
+    The length row is built into ``duration_master`` (the Length and size card) when one is given."""
 
     def __init__(
         self,
         master: tk.Misc,
         *,
         on_preset: Callable[[str], None],
-        on_reset_preset: Callable[[], None],
+        on_reset: Callable[[], None],
         on_duration: Callable[[str], None],
         on_suggest: Callable[[], None],
         on_undo_suggestion: Callable[[], None],
         on_ideas: Callable[[], None] = lambda: None,
         on_star: Callable[[], None] = lambda: None,
+        duration_master: tk.Misc | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
@@ -58,12 +63,13 @@ class MotionIntentPanel(ttk.Frame):
         self.phrase_var = tk.StringVar(master=self, value="")
         self.preset_var = tk.StringVar(master=self, value=NO_PRESET_LABEL)
         self.preset_status_var = tk.StringVar(master=self, value="")
+        self.phrase_hint_var = tk.StringVar(master=self, value="")
         self.composed_var = tk.StringVar(master=self, value="")
         self.duration_var = tk.StringVar(master=self, value="")
         self.duration_line_var = tk.StringVar(master=self, value="")
         self.duration_advisory_var = tk.StringVar(master=self, value="")
 
-        self.phrase_label = ttk.Label(self, text="Motion", style="Dark.TLabel")
+        self.phrase_label = ttk.Label(self, text="Motion words", style="Dark.TLabel")
         self.phrase_label.grid(row=0, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
         self.phrase_entry = ttk.Entry(self, textvariable=self.phrase_var, style="Dark.TEntry")
         self.phrase_entry.grid(row=0, column=1, columnspan=2, sticky="ew", pady=(0, 4))
@@ -92,44 +98,60 @@ class MotionIntentPanel(ttk.Frame):
         attach_tooltip(self.star_button, STAR_HELP)
         attach_tooltip(self.phrase_entry, PHRASE_HELP)
         attach_tooltip(self.phrase_label, PHRASE_HELP)
+        self.phrase_hint_label = ttk.Label(
+            self, textvariable=self.phrase_hint_var, style="Muted.TLabel", justify="left"
+        )
+        self.phrase_hint_label.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(0, 4))
+        bind_wraplength(self.phrase_hint_label)
+        self.phrase_hint_label.grid_remove()
         self.composed_label = ttk.Label(
             self, textvariable=self.composed_var, style="Muted.TLabel", justify="left"
         )
-        self.composed_label.grid(row=1, column=1, columnspan=3, sticky="ew", pady=(0, 4))
+        self.composed_label.grid(row=2, column=1, columnspan=3, sticky="ew", pady=(0, 4))
         bind_wraplength(self.composed_label)
 
-        self.preset_label = ttk.Label(self, text="Preset", style="Dark.TLabel")
-        self.preset_label.grid(row=2, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
+        self.preset_label = ttk.Label(self, text="Movement", style="Dark.TLabel")
+        self.preset_label.grid(row=3, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
         preset_row = ttk.Frame(self, style="Panel.TFrame")
-        preset_row.grid(row=2, column=1, columnspan=3, sticky="ew", pady=(0, 4))
-        preset_row.columnconfigure(1, weight=1)
+        preset_row.grid(row=3, column=1, columnspan=3, sticky="ew", pady=(0, 4))
         self.preset_row = preset_row
-        self.preset_combo = ttk.Combobox(
-            preset_row,
-            textvariable=self.preset_var,
-            values=list(preset_labels()),
-            state="readonly",
-            style="Dark.TCombobox",
-            width=14,
-        )
-        self.preset_combo.grid(row=0, column=0, sticky="w")
-        self.preset_combo.bind("<<ComboboxSelected>>", self._preset_chosen, add="+")
-        attach_tooltip(self.preset_combo, PRESET_HELP)
-        self.preset_status_label = ttk.Label(
-            preset_row, textvariable=self.preset_status_var, style="Muted.TLabel", justify="left"
-        )
-        self.preset_status_label.grid(row=0, column=1, sticky="ew", padx=(8, 0))
-        bind_wraplength(self.preset_status_label)
-        self.reset_preset_button = ttk.Button(
-            preset_row, text="Reset to preset", style="Dark.TButton", command=on_reset_preset
-        )
-        self.reset_preset_button.grid(row=0, column=2, sticky="e", padx=(8, 0))
-        self.reset_preset_button.grid_remove()
+        configure_make_bar_style(ttk.Style(self))
+        self.preset_chips: dict[str, ttk.Radiobutton] = {}
+        for column, label in enumerate(preset_labels()):
+            chip = ttk.Radiobutton(
+                preset_row,
+                text=label,
+                value=label,
+                variable=self.preset_var,
+                style=MAKE_BAR_STYLE,
+                command=self._preset_chosen,
+            )
+            chip.grid(row=0, column=column, sticky="w", padx=(0, 4))
+            attach_tooltip(chip, PRESET_HELP)
+            self.preset_chips[label] = chip
 
-        self.duration_label = ttk.Label(self, text="Duration", style="Dark.TLabel")
-        self.duration_label.grid(row=3, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
-        duration_row = ttk.Frame(self, style="Panel.TFrame")
-        duration_row.grid(row=3, column=1, columnspan=3, sticky="ew", pady=(0, 4))
+        # The one Reset (design 4.7): beside what the chosen movement is, in every mode that has something to reset.
+        status_row = ttk.Frame(self, style="Panel.TFrame")
+        status_row.grid(row=4, column=1, columnspan=3, sticky="ew")
+        status_row.columnconfigure(0, weight=1)
+        self.preset_status_label = ttk.Label(
+            status_row, textvariable=self.preset_status_var, style="Muted.TLabel", justify="left"
+        )
+        self.preset_status_label.grid(row=0, column=0, sticky="ew")
+        bind_wraplength(self.preset_status_label)
+        self.reset_button = ttk.Button(
+            status_row, text="Reset", style="Dark.TButton", command=on_reset
+        )
+        self.reset_button.grid(row=0, column=1, sticky="e", padx=(8, 0), pady=(0, 4))
+        attach_tooltip(self.reset_button, RESET_HELP)
+        self.reset_button.grid_remove()
+
+        length_master: tk.Misc = self if duration_master is None else duration_master
+        length_row = 5 if duration_master is None else 0
+        self.duration_label = ttk.Label(length_master, text="Length", style="Dark.TLabel")
+        self.duration_label.grid(row=length_row, column=0, sticky="w", padx=(0, 8), pady=(0, 4))
+        duration_row = ttk.Frame(length_master, style="Panel.TFrame")
+        duration_row.grid(row=length_row, column=1, columnspan=3, sticky="ew", pady=(0, 4))
         duration_row.columnconfigure(1, weight=1)
         self.duration_row = duration_row
         self.duration_combo = ttk.Combobox(
@@ -171,21 +193,23 @@ class MotionIntentPanel(ttk.Frame):
         self._duration_entered()
 
     def choose_preset(self, label: str) -> None:
-        """Pick ``label`` in the preset list, as the operator would."""
+        """Pick ``label`` among the Movement chips, as the operator would."""
 
         self.preset_var.set(label)
         self._preset_chosen()
 
     # ------------------------------------------------------------------ what the tab shows
 
-    def show_mode(self, *, phrase: bool, preset: bool, sends: bool = False) -> None:
-        """The Motion row belongs to prompt-only motion; the Preset row to it and to following a driver.  The
-        "Sends:" line shows with the presets, or alone (``sends``)."""
+    def show_mode(self, *, phrase: bool, preset: bool, sends: bool = False, hint: str = "") -> None:
+        """Show the Motion words (with ``hint`` under them) and the Movement chips.  The "Sends:" line shows with
+        the chips, or alone (``sends``).  The Reset row is always there: :meth:`show_reset` decides."""
 
+        self.phrase_hint_var.set(hint)
         rows: Sequence[tuple[bool, Sequence[tk.Widget]]] = (
             (phrase, (self.phrase_label, self.phrase_entry, self.suggest_row)),
+            (phrase and bool(hint), (self.phrase_hint_label,)),
             (preset or sends, (self.composed_label,)),
-            (preset, (self.preset_label, self.preset_row)),
+            (preset, (self.preset_label, self.preset_row, self.preset_status_label)),
         )
         for shown, widgets in rows:
             for widget in widgets:
@@ -216,13 +240,15 @@ class MotionIntentPanel(ttk.Frame):
         self.duration_line_var.set(line)
         self.duration_advisory_var.set(advisory)
 
-    def set_preset(self, label: str, status: str, *, modified: bool) -> None:
+    def set_preset(self, label: str, status: str) -> None:
         self.preset_var.set(label)
         self.preset_status_var.set(status)
-        if modified:
-            self.reset_preset_button.grid()
+
+    def show_reset(self, shown: bool) -> None:
+        if shown:
+            self.reset_button.grid()
         else:
-            self.reset_preset_button.grid_remove()
+            self.reset_button.grid_remove()
 
     def set_composed(self, text: str) -> None:
         self.composed_var.set(f"Sends: {text}" if text else "")

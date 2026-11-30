@@ -2,8 +2,8 @@
 
 Each card of the redesign (``docs/work_packages/VIDEO-UX_video_workflow_redesign.md`` section 4) is built by one
 function here, so a later package edits its own card instead of the tab file: the Source rows (VUX-3), the driving
-video tools (VUX-4, VUX-7), the line-up row (VUX-5), the prompt (VUX-8), the shots, the media column and the Evaluate
-view.  Every function builds into the parent it is given and attaches the same attributes to ``tab`` that the tab
+video tools (VUX-4, VUX-7), the line-up row (VUX-5), the prompt and Try variants (VUX-8), the shots, the media
+column and the Evaluate view.  Every function builds into the parent it is given and attaches the same attributes to ``tab`` that the tab
 always had.
 
 :class:`CardContainer` holds the Create form's cards and shows exactly the ones ``make_modes.cards_for`` lists for the
@@ -41,8 +41,8 @@ from src.gui.views.video_workflow_source_card_v2 import (
 )
 from src.video.make_modes import MakeCard
 
-#: Every card the Create form can show, in screen order (``make_modes`` ids).  "Try variants" arrives with VUX-8;
-#: the "run" card is the Run summary bar under the form.
+#: Every card the Create form can show, in screen order (``make_modes`` ids); the "run" card is the Run summary
+#: bar under the form.
 CARD_ORDER: Final[tuple[str, ...]] = (
     "source",
     "driver_video",
@@ -175,6 +175,28 @@ def build_shots_card(tab: Any, body: tk.Misc) -> None:
     tab.sequence_panel.refresh_lengths()
 
 
+# ---------------------------------------------------------------- Try variants
+
+
+def build_variants_card(tab: Any, body: tk.Misc) -> None:
+    """The Try variants card (VUX-8, decision D1): today's one-control comparison, moved from Evaluate to Create.
+    The one Queue and Preview plan of the Run summary act on it, so it has no buttons of its own for them."""
+
+    tab.experiment_panel = WorkflowExperimentPanel(
+        body,
+        session=tab._experiment_session,
+        read_form=lambda: (
+            tab.source_image_var.get().strip(),
+            tab.get_video_workflow_state(for_submission=True),
+        ),
+        on_queued=tab._on_experiment_queued,
+        on_review=tab._on_open_experiment_review,
+        on_change=tab._refresh_queue_gate,
+        show_actions=False,
+    )
+    tab.experiment_panel.grid(row=0, column=0, columnspan=4, sticky="ew")
+
+
 # ---------------------------------------------------------------- media column and Evaluate
 
 
@@ -196,7 +218,6 @@ def build_media_column(tab: Any, right: ttk.Frame) -> None:
             "send_to_movie": tab._send_output_to_movie,
             "add_to_library": tab._add_output_to_library,
             "on_library_changed": tab._refresh_motion_library,
-            "harvest_motion": tab._harvest_recent_output,
             "continue_in_storyboard": tab._continue_output_in_storyboard,
             "continue_clip": lambda output: tab.open_continue(output.job_id),
             "rerun_with_tweaks": lambda output: tab.open_rerun(output.job_id),
@@ -208,24 +229,10 @@ def build_media_column(tab: Any, right: ttk.Frame) -> None:
 
 
 def build_evaluate_view(tab: Any, view: VideoWorkflowEvaluateView) -> None:
-    """The Evaluate view: the eval kit, then one-control comparisons (VID-UX-384)."""
+    """The Evaluate view: the eval kit and Rate & review (VID-UX-384)."""
 
     # Kept as an attribute for the VID-UX-360 contract; it is the Evaluate container now.
     tab.compare_section = view
-    tab.experiment_panel = WorkflowExperimentPanel(
-        view.experiment_host,
-        session=tab._experiment_session,
-        read_form=lambda: (
-            tab.source_image_var.get().strip(),
-            tab.get_video_workflow_state(for_submission=True),
-        ),
-        on_queued=tab._on_experiment_queued,
-        on_review=tab._on_open_experiment_review,
-    )
-    tab.experiment_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
-    tab.experiment_panel.grid_remove()
-    view.adopt_experiment_panel(tab.experiment_panel)
-
     tab.eval_panel = VideoEvalPanel(
         view.eval_host,
         get_controller=tab._experiment_controller,
@@ -263,4 +270,5 @@ __all__ = [
     "build_prompt_card",
     "build_shots_card",
     "build_source_card",
+    "build_variants_card",
 ]

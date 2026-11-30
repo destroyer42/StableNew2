@@ -926,6 +926,13 @@ class MotionAlignmentSession:
             applied.message = "Cancelling..."
         self._notify()
 
+    @property
+    def applied_mirror(self) -> bool:
+        """Whether the alignment Queue would use mirrors the driver (VUX-8's summary line)."""
+
+        applied = self._applied
+        return bool(applied is not None and applied.intent is not None and applied.intent.mirror)
+
     def discard(self) -> None:
         """Return to ordinary preparation: the applied alignment (and any running preparation) is dropped."""
 

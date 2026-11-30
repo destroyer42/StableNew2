@@ -93,7 +93,7 @@ def test_a_preset_sets_duration_and_phrase_and_the_preview_is_what_is_sent(env):
     assert panel.phrase_var.get() == walk.prompt_only.motion_phrase
     assert _frames(tab) == 81
     assert "untested" in panel.preset_status_var.get()
-    assert "Walk" in tab.suggested_line.summary_var.get()
+    assert "Walk" in tab._run_summary.summary_var.get()
     composed = f"{PROMPT}, {walk.prompt_only.motion_phrase}"
     assert panel.composed_var.get() == f"Sends: {composed}"
     tab.seed_var.set("3")
@@ -138,20 +138,20 @@ def test_retyping_the_same_length_is_not_an_edit(env):
     assert _frames(tab) == 81 and FIELD_LENGTH not in tab._pins.pinned
 
 
-def test_edited_fields_survive_a_preset_change_and_reset_to_preset_restores_it(env):
+def test_edited_fields_survive_a_preset_change_and_reset_restores_it(env):
     tab = env.tab
     panel = tab.motion_intent_panel
     panel.enter_duration("3")
     panel.choose_preset("Dance")
     assert _frames(tab) == 49  # the operator's length is kept
     assert panel.phrase_var.get() == preset_by_id("dance").prompt_only.motion_phrase
-    assert "Dance (modified)" in tab.suggested_line.summary_var.get()
-    assert panel.preset_status_var.get().startswith("Modified.")
-    assert panel.reset_preset_button.winfo_manager()
-    panel.reset_preset_button.invoke()
+    assert "Dance (changed)" in tab._run_summary.summary_var.get()
+    assert panel.preset_status_var.get().startswith("Dance (changed).")
+    assert panel.reset_button.winfo_manager()
+    panel.reset_button.invoke()
     assert _frames(tab) == 121
-    assert "(modified)" not in tab.suggested_line.summary_var.get()
-    assert not panel.reset_preset_button.winfo_manager()
+    assert "(changed)" not in tab._run_summary.summary_var.get()
+    assert not panel.reset_button.winfo_manager()
 
 
 def test_an_edited_phrase_is_pinned(env):
@@ -187,7 +187,8 @@ def test_other_tasks_neither_show_nor_send_the_phrase(env):
     tab.motion_intent_panel.choose_preset("Walk")
     assert tab.select_task("follow_clip")
     panel = tab.motion_intent_panel
-    assert not panel.phrase_entry.winfo_manager()
+    # VUX-8: the field now holds the driver engine's own prompt, never the prompt-only words.
+    assert panel.phrase_hint_var.get().startswith("Describes only the movement.")
     assert panel.preset_row.winfo_manager()  # V1-3: following a driver offers the presets too
     form = tab.get_video_workflow_state(for_submission=True)
     assert form["prompt"] == PROMPT  # the phrase is never added to a driven clip's prompt

@@ -130,7 +130,7 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         show_queue_button: bool = True,
         **kwargs: Any,
     ) -> None:
-        super().__init__(master, title="Multi-shot sequence", **kwargs)
+        super().__init__(master, title="Multi-shot", **kwargs)
         self._session = session
         self._base_read_form = read_form
         self._base_frame_counts = frame_counts

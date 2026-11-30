@@ -279,8 +279,9 @@ def test_recent_video_controls_and_detach_return_fit_the_compact_viewport(tk_roo
                 assert unit.winfo_rootx() + unit.winfo_width() <= right + 1
                 assert top <= unit.winfo_rooty()
                 assert unit.winfo_rooty() + unit.winfo_height() <= bottom + 1
-            for control in (panel.refresh_button, panel.open_button, panel.reveal_button,
-                            panel.movie_button, panel.preview.detach_button):
+            # VUX-8: Open, Reveal and Send to Movie Clips are entries of More, so More is the control to reach.
+            for control in (panel.refresh_button, panel.play_button, panel.more_button,
+                            panel.preview.detach_button):
                 # Exercise the production FocusIn router, starting with the panel scrolled away.
                 tk_root.focus_force()
                 viewport.yview_moveto(0.0)

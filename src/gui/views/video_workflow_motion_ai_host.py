@@ -46,6 +46,7 @@ class MotionAiHost:
         on_busy: Callable[[bool], None],
         on_undo_available: Callable[[bool], None],
         runner: BackgroundWorkRunner | None = None,
+        pin_field: Callable[[], str] = lambda: FIELD_MOTION_PHRASE,
     ) -> None:
         self._widget = widget
         self._ai = ai
@@ -57,6 +58,8 @@ class MotionAiHost:
         self._on_busy = on_busy
         self._on_undo_available = on_undo_available
         self._runner = runner
+        #: Which pin the Motion words hold now (VUX-8: Animate's prompt while following a driver).
+        self._pin_field = pin_field
         #: ``(text applied, text before, whether the field was pinned before)``
         self._undo: tuple[str, str, bool] | None = None
 
@@ -98,7 +101,7 @@ class MotionAiHost:
             return
         self._phrase_var.set(before)
         if not was_pinned:
-            self._pins.pinned.discard(FIELD_MOTION_PHRASE)
+            self._pins.pinned.discard(self._pin_field())
         self._on_status("Motion suggestion undone.")
 
     # ------------------------------------------------------------------ internals
@@ -169,7 +172,7 @@ class MotionAiHost:
         self._undo = (
             suggestion.motion_phrase,
             form.phrase,
-            FIELD_MOTION_PHRASE in self._pins.pinned,
+            self._pin_field() in self._pins.pinned,
         )
         self._phrase_var.set(suggestion.motion_phrase)
         self._on_undo_available(True)

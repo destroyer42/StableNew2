@@ -103,6 +103,33 @@ class WorkflowChoice:
     picker_tier: str = TIER_DEFAULT
 
 
+#: VUX-8 (design 4.9): the engine as the Run summary line names it, by workflow id.
+_SHORT_NAMES: Mapping[str, str] = {
+    "wan22_i2v_a14b_4step_full_picture_v1": "A14B CK",
+    "wan22_i2v_a14b_4step_full_picture_standard_v1": "A14B standard",
+    "wan22_i2v_a14b_4step_v1": "A14B 4-step",
+    "wan22_i2v_a14b_4step_ck_v1": "A14B CK 480p",
+    "wan22_i2v_a14b_svi": "A14B SVI",
+    "wan22_i2v_a14b_flf_v1": "A14B start/end",
+    "wan22_ti2v_5b_i2v_v1": "TI2V-5B",
+    "wan22_ti2v_5b_i2v_720p_v1": "TI2V-5B 720p",
+    "wan_animate2_drive_i2v_v1": "Animate-2",
+    "wan_animate2_prompt_i2v_v1": "Animate-2 prompt",
+    "wan22_fun_control_5b_canny_i2v_v1": "Fun Control",
+    "ltx25_distilled_i2v_v1": "LTX-2.5",
+    "ltx25_distilled_i2v_audio_v1": "LTX-2.5 audio",
+    "ltx25_distilled_flf_v1": "LTX-2.5 start/end",
+    "hunyuan_video15_i2v_480p_8step_v1": "HunyuanVideo 8-step",
+    "hunyuan_video15_i2v_480p_12step_v1": "HunyuanVideo 12-step",
+}
+
+
+def short_engine_name(workflow_id: str, label: str = "") -> str:
+    """The short name of an engine; an unlisted one keeps its own label (or id)."""
+
+    return _SHORT_NAMES.get(workflow_id) or label or workflow_id
+
+
 def _is_approved(record: Mapping[str, Any]) -> bool:
     return str(record.get("governance_state") or "") == WORKFLOW_GOVERNANCE_APPROVED
 

@@ -14,7 +14,6 @@ import pytest
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.gui.views.video_workflow_task_panel_v2 import (
     PinTracker,
-    SuggestedSettingsLine,
     WorkflowTaskSelector,
 )
 from tests.helpers.make_video_313 import ANIMATE2_ID, RECOMMENDED_ID, TI2V_ID, make_app, make_window
@@ -97,24 +96,6 @@ def test_unavailable_task_is_disabled_with_its_reason(tk_root):
     assert str(sel.buttons["follow_clip"].cget("state")) != "disabled"
 
 
-def test_summary_line_joins_and_drops_empty_parts(tk_root):
-    line = SuggestedSettingsLine(tk_root, on_change=lambda: None, on_reset=lambda: None)
-    line.set_summary(["Engine X", "", "3.4 s", "smoothed"])
-    assert line.summary_var.get() == "Engine X · 3.4 s · smoothed"
-    line.set_notes(["one", "", "two"])
-    assert line.notes_var.get() == "one\ntwo"
-
-
-def test_summary_line_buttons_call_back(tk_root):
-    calls: list[str] = []
-    line = SuggestedSettingsLine(
-        tk_root, on_change=lambda: calls.append("change"), on_reset=lambda: calls.append("reset")
-    )
-    line.change_button.invoke()
-    line.reset_button.invoke()
-    assert calls == ["change", "reset"]
-
-
 def test_pin_tracker_pins_operator_writes_only(tk_root):
     var = tk.StringVar(master=tk_root)
     pins = PinTracker()
@@ -145,7 +126,7 @@ def test_default_task_hides_everything_it_does_not_need(env):
     for widget in (tab.follow_clip_frame, tab.sequence_panel):
         assert not widget.winfo_manager()
     # VUX-2: whole cards that do not apply are off the grid; the image list belongs to Prompt-only (D2).
-    assert tab.visible_card_ids() == ("source", "what_happens", "length_size")
+    assert tab.visible_card_ids() == ("source", "what_happens", "length_size", "try_variants")
     # VUX-3 (D2): the One image | Several images switch replaces the always-shown strip; the list waits behind it.
     assert tab.source_mode_switch.winfo_manager() and not tab.batch_panel.winfo_manager()
     assert tab.motion_library_panel is None  # VUX-4: the library has its own tab
@@ -159,16 +140,14 @@ def test_default_task_hides_everything_it_does_not_need(env):
 
 
 def test_summary_line_names_the_engine_and_what_was_set(env):
-    summary = env.tab.suggested_line.summary_var.get()
-    assert "smoothed" in summary and "random seed" in summary
-    assert env.tab.workflow_label_var.get() in summary
+    summary = env.tab._run_summary.summary_var.get()
+    assert "smoothed" in summary and "new seed" in summary
+    assert summary.startswith("A14B CK")
 
 
-def test_change_opens_the_advanced_settings(env):
-    assert str(env.tab.suggested_line.change_button.cget("text")) == "Change"
-    env.tab.suggested_line.change_button.invoke()
+def test_advanced_opens_to_show_the_engine(env):
+    env.tab.advanced_section.toggle_button.invoke()
     assert env.tab.advanced_section.is_expanded()
-    assert str(env.tab.suggested_line.change_button.cget("text")) == "Hide advanced"
     assert env.tab.workflow_combo.winfo_manager()
 
 
@@ -222,7 +201,7 @@ def test_operator_edits_survive_a_task_switch(env):
 def test_reset_to_suggested_clears_pins(env):
     env.tab.smooth_var.set(False)
     env.tab.seed_var.set("7")
-    env.tab.suggested_line.reset_button.invoke()
+    env.tab.motion_intent_panel.reset_button.invoke()
     assert env.tab.smooth_var.get() is True
     assert env.tab.seed_var.get() == ""
 
@@ -270,7 +249,7 @@ def test_smoothing_stays_on_and_is_warned_when_rife_is_missing(env_no_rife):
     assert tab.smooth_var.get() is True
     state = tab.get_video_workflow_state(for_submission=True)
     assert state["interpolation"] == {"enabled": True}
-    assert "not smoothed: RIFE not found" in tab.suggested_line.summary_var.get()
+    assert "not smoothed: RIFE not found" in tab._run_summary.summary_var.get()
 
 
 def test_pinned_smoothing_without_rife_is_warned_not_flipped(env_no_rife):
@@ -280,7 +259,7 @@ def test_pinned_smoothing_without_rife_is_warned_not_flipped(env_no_rife):
     tab.select_task("batch")
     tab.select_task("animate")
     assert tab.smooth_var.get() is True
-    assert "saved without smoothing" in tab.suggested_line.notes_var.get()
+    assert "saved without smoothing" in tab.settings_notes_var.get()
 
 
 def test_submitted_form_carries_no_task_and_the_same_fields(env):
@@ -305,7 +284,7 @@ def test_default_task_fits_the_minimum_window(env):
     env.root.geometry("1280x680")
     env.tab.pack(fill="both", expand=True)
     env.root.update()
-    line = env.tab.suggested_line
+    line = env.tab._run_summary.why_button
     assert line.winfo_ismapped()
     assert line.winfo_rooty() + line.winfo_height() <= env.root.winfo_rooty() + 680
     env.root.withdraw()
@@ -325,7 +304,7 @@ def test_state_round_trip_keeps_task_and_pins_everything(env):
     env.tab.smooth_var.set(False)
     saved = env.tab.get_video_workflow_state()
     assert saved["task"] == "follow_clip"
-    env.tab.suggested_line.reset_button.invoke()
+    env.tab.motion_intent_panel.reset_button.invoke()
     env.tab.select_task("animate")
     assert env.tab.smooth_var.get() is True
     env.tab.restore_video_workflow_state(saved)
@@ -464,7 +443,7 @@ def test_the_operators_engine_choice_survives_a_task_round_trip(env):
     assert tab.workflow_var.get() != PROMPT_ENGINE_ID
     assert tab.select_task("animate")
     assert tab.workflow_var.get() == PROMPT_ENGINE_ID
-    tab.suggested_line.reset_button.invoke()
+    tab.motion_intent_panel.reset_button.invoke()
     assert tab.workflow_var.get() == RECOMMENDED_ID
     assert tab.select_task("follow_clip") and tab.select_task("animate")
     assert tab.workflow_var.get() == RECOMMENDED_ID
