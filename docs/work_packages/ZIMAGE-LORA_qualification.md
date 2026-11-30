@@ -1,4 +1,4 @@
-# ZIMAGE-LORA: one pinned LoRA slot for the locked Z-Image Turbo profile
+# ZIMAGE-LORA: pinned LoRAs for the locked Z-Image Turbo profile
 
 Status (2026-11-29): profile v3 is implemented and tested without a GPU. **The two LoRA files are not downloaded and no
 GPU run has happened**, so no sitting is registered.
@@ -6,7 +6,8 @@ GPU run has happened**, so no sitting is registered.
 ## Goal
 
 Let the owner correct a subject Z-Image Turbo renders poorly (male anatomy, adult fictional subjects) with a LoRA,
-without loosening the rest of the locked recipe, and compare two candidates blind.
+without loosening the rest of the locked recipe, and compare two candidates, and both together, blind. (The task began
+with one LoRA slot; the owner asked on 2026-11-29 for an arm with both.)
 
 ## 1. Does Forge Neo apply LoRAs to Z-Image?
 
@@ -63,20 +64,23 @@ worked around. Download them signed in to Civitai:
 - <https://civitai.com/models/667086?modelVersionId=2904324>
 - <https://civitai.com/models/2182401?modelVersionId=2518730>
 
-Then check each SHA-256 against the table, check that it is a real safetensors file, and put it in the A1111 WebUI's
-`models/Lora` folder under the filename above. Accept no `.ckpt`, `.pt` or pickle file. Neither name collides with a
-file already there.
+Save them under the filenames above to an empty staging folder outside the model library. Then each SHA-256 is checked
+against the table and the file against the safetensors header format, and only then is it moved into the A1111 WebUI's
+`models/Lora` folder. Accept no `.ckpt`, `.pt` or pickle file. Neither name collides with a file already there.
 
 ## 4. Profile v3
 
-- `ZIMAGE_PROFILE_V3` is v2 plus `max_loras = 1`, the two pinned files and a strength range of 0.4 to 1.0 (both
-  authors' recommendations fall inside it). Fresh FP8 work freezes v3; stored v1 and v2 work is unchanged; the BF16
+- `ZIMAGE_PROFILE_V3` is v2 plus `max_loras = 2`, the two pinned files, a strength range of 0.4 to 1.0 for each (both
+  authors' recommendations fall inside it) and a combined limit of 1.4. The limit is the strongest pair the sitting
+  looks at (0.8 + 0.6); neither author states one for stacking. Fresh FP8 work freezes v3; stored v1 and v2 work is unchanged; the BF16
   profile has no slot.
 - Unchanged: CFG 1, 9 steps, Euler, Beta, shift 9, no negative prompt, the pinned encoder and VAE, the optional face
   ADetailer.
-- The LoRA travels in the job prompt as `<lora:NAME:STRENGTH>`, through the existing compile, NJR and runner path.
-- Refused with a reason: an unpinned name, two tags, a strength out of range, a LoRA on v1, v2 or BF16, and a served
-  file whose name, size or SHA-256 differs.
+- Each LoRA travels in the job prompt as `<lora:NAME:STRENGTH>`, through the existing compile, NJR and runner path.
+- Refused with a reason: an unpinned name, a repeated name, a third tag, a strength out of range, two strengths over
+  the combined limit, a LoRA on v1, v2 or BF16, and a served file whose name, size or SHA-256 differs. Nothing is
+  dropped or clamped.
+- The result records one evidence entry per LoRA (`zimage_profile.loras`).
 - PromptPack compile keeps its existing rule of omitting another model's unpinned structured LoRA and recording
   `lora_dropped_incompatible`, so SDXL packs retargeted to Z-Image still compile. A pinned LoRA is never trimmed or
   clamped.
@@ -93,12 +97,13 @@ Waits for the downloads and the orchestrator's "go".
 
 - Prompts: about ten prompts with male subjects from the owner's Z-Image prompt pack, read as data; say so if fewer.
 - Arms with the same seeds and prompts: A = v2 with no LoRA (freeze v2 explicitly, since fresh work now freezes v3);
-  B = v3 with NSFW MASTER at 0.8; C = v3 with the alternative at 0.6.
+  B = v3 with NSFW MASTER at 0.8; C = v3 with the alternative at 0.6; D = v3 with both, at 0.8 and 0.6.
 - Headless, the app's Forge data dir on port 7871; never probe a running Forge or ComfyUI; stop the Forge it starts.
 - Record seconds per image and peak VRAM and RAM; no soft resource stops.
 - Check the Forge log for the LoRA line, and that the pairs differ (pixel diff and a look), before registering.
-- Blind pair sittings `zimage-lora-nsfwmaster` (A vs B) and `zimage-lora-zpenis` (A vs C): anatomy correctness,
-  same-prompt fidelity, keep; randomised sides, metadata stripped; evidence outside the repository.
+- Blind pair sittings `zimage-lora-nsfwmaster` (A vs B), `zimage-lora-zpenis` (A vs C) and `zimage-lora-both`
+  (A vs D): anatomy correctness, same-prompt fidelity, keep; randomised sides, metadata stripped; evidence outside the
+  repository.
 
-A passing run would qualify only what it observes: txt2img at 1024x1024 with one LoRA. LoRA plus ADetailer is not part
-of it.
+A passing run would qualify only what it observes: txt2img at 1024x1024 with the LoRA sets of arms B to D. LoRA plus
+ADetailer is not part of it.

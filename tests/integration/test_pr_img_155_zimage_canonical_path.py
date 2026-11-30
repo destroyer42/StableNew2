@@ -337,15 +337,15 @@ def test_a_v1_job_with_adetailer_is_refused_before_any_generation(tmp_path):
     assert t.generation_calls == []
 
 
-# --- profile v3: one pinned LoRA -------------------------------------------------------------------------------------
+# --- profile v3: pinned LoRAs ----------------------------------------------------------------------------------------
 
 LORA = ZIMAGE_PROFILE_V3.loras[1]
 LORA_PROMPT = f"{EXACT_PROMPT} <lora:{LORA.logical_name}:0.6>"
 
 
-def lora_njr(*, adetailer: bool = False):
+def lora_njr(*, adetailer: bool = False, prompt: str = LORA_PROMPT):
     return build_cli_njr(
-        prompt=LORA_PROMPT, batch_size=1, run_name="zimage-lora",
+        prompt=prompt, batch_size=1, run_name="zimage-lora",
         config={
             "txt2img": {"model": ZIMAGE_PROFILE_V3.transformer.filename, "seed": 424254},
             "backend_options": {"image": {"backend_id": P.backend_id, "model_profile": ZIMAGE_PROFILE_V3.reference()}},
@@ -381,8 +381,36 @@ def test_a_pinned_lora_reaches_forge_in_the_prompt_and_is_recorded(tmp_path, mon
     for variant in entry.result["variants"]:
         evidence = variant["image_backend_metadata"]["zimage_profile"]
         assert evidence["model_profile"] == ZIMAGE_PROFILE_V3.reference()
-        assert (evidence["lora"]["name"], evidence["lora"]["requested_weight"]) == (LORA.logical_name, 0.6)
-        assert evidence["lora"]["sha256"] == LORA.sha256
+        [block] = evidence["loras"]
+        assert (block["name"], block["requested_weight"]) == (LORA.logical_name, 0.6)
+        assert block["sha256"] == LORA.sha256
+
+
+BOTH = ZIMAGE_PROFILE_V3.loras
+BOTH_PROMPT = f"{EXACT_PROMPT} <lora:{BOTH[0].logical_name}:0.8> <lora:{BOTH[1].logical_name}:0.6>"
+
+
+@pytest.mark.usefixtures("canonical_context")
+@pytest.mark.parametrize("rejected", [None, BOTH[1].logical_name], ids=["applied", "second-not-applied"])
+def test_two_pinned_loras_are_both_sent_recorded_and_checked(tmp_path, monkeypatch, rejected):
+    _served(monkeypatch)
+    monkeypatch.setattr(
+        "src.image_backends.forge_webui_backend.ForgeWebUIImageBackend._lora_log_observation",
+        staticmethod(lambda tag: {"consumed": tag.name != rejected}),
+    )
+    t = face_transport()
+    entry = run_njr_via_queue(lora_njr(prompt=BOTH_PROMPT), _client(t), artifact_root=tmp_path)
+    if rejected:
+        assert entry.status is JobStatus.FAILED
+        assert f"did not apply the LoRA '{rejected}'" in entry.error_message
+        return
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert t.generation_calls[0][2]["prompt"] == BOTH_PROMPT
+    blocks = entry.result["variants"][0]["image_backend_metadata"]["zimage_profile"]["loras"]
+    assert [(b["name"], b["requested_weight"], b["sha256"]) for b in blocks] == [
+        (BOTH[0].logical_name, 0.8, BOTH[0].sha256),
+        (BOTH[1].logical_name, 0.6, BOTH[1].sha256),
+    ]
 
 
 @pytest.mark.usefixtures("canonical_context")

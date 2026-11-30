@@ -182,7 +182,7 @@ class ForgeUnqualifiedModelError(ForgeUnsupportedIntentError):
 def _zimage_lora_selection(
     profile: ZImageProfile, prompt: str
 ) -> tuple[tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
-    """The admitted Z-Image LoRA of a prompt, in the evidence shape every profile LoRA uses (v3 pins; none before)."""
+    """The admitted Z-Image LoRAs of a prompt, in the evidence shape every profile LoRA uses (v3 pins; none before)."""
 
     if not profile.max_loras:
         return (), ()
@@ -1100,13 +1100,15 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         mode = (
             MODE_SINGLE_REFERENCE_EDIT if request.stage_name == "img2img" else request.stage_name
         )
-        lora_block = self._lora_block(lora_state, identity)
-        if lora_block is not None and lora_block["observation"].get("consumed") is False:
-            raise KleinProfileError(
-                f"Forge did not apply the LoRA '{lora_block['name']}' to this model "
-                f"({lora_block['observation'].get('line', 'adapter keys did not match')}); the generated image "
-                "does not reflect the requested LoRA, so the job is failed rather than recorded as a LoRA result."
-            )
+        lora_blocks = self._lora_blocks(lora_state, identity)
+        for block in lora_blocks:
+            if block["observation"].get("consumed") is False:
+                raise KleinProfileError(
+                    f"Forge did not apply the LoRA '{block['name']}' to this model "
+                    f"({block['observation'].get('line', 'adapter keys did not match')}); the generated image "
+                    "does not reflect the requested LoRA, so the job is failed rather than recorded as a LoRA result."
+                )
+        lora_block = lora_blocks[0] if lora_blocks else None  # Klein admits one
         if isinstance(profile, ZImageProfile):
             evidence = {
                 "model_profile": profile.reference(), "family": "z_image", "backend_id": profile.backend_id,
@@ -1122,8 +1124,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 "job_id": request.job_id,
                 "effective_request": result.raw_result.get("config"),
             }
-            if lora_block is not None:
-                evidence["lora"] = lora_block
+            if lora_blocks:
+                evidence["loras"] = lora_blocks
         elif isinstance(profile, Flux1Profile):
             evidence = flux1_provenance(profile, model_name=str(request.selected_model or ""))
         else:
@@ -1142,29 +1144,30 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         result.backend_metadata[key] = evidence
         return result
 
-    def _lora_block(
+    def _lora_blocks(
         self,
         lora_state: tuple[tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]],
         identity: dict[str, Any] | None,
-    ) -> dict[str, Any] | None:
-        """Machine-path-free LoRA evidence: logical name, weight, SHA-256, compatibility decision, observation."""
+    ) -> list[dict[str, Any]]:
+        """Machine-path-free LoRA evidence per tag: logical name, weight, SHA-256, decision, observation."""
 
         decisions, tags = lora_state
-        if not tags:
-            return None
-        tag, decision = tags[0], decisions[0]
-        return {
-            "name": tag.name,
-            "requested_weight": tag.weight,
-            "sha256": decision.sha256,
-            "compatibility": {
-                "status": decision.status.value,
-                "evidence_source": decision.evidence_source,
-                "evidence_raw_value": decision.evidence_raw_value,
-            },
-            "served": ((identity or {}).get("lora_served") or {}).get(tag.name),
-            "observation": self._lora_log_observation(tag),
-        }
+        served = (identity or {}).get("lora_served") or {}
+        return [
+            {
+                "name": tag.name,
+                "requested_weight": tag.weight,
+                "sha256": decision.sha256,
+                "compatibility": {
+                    "status": decision.status.value,
+                    "evidence_source": decision.evidence_source,
+                    "evidence_raw_value": decision.evidence_raw_value,
+                },
+                "served": served.get(tag.name),
+                "observation": self._lora_log_observation(tag),
+            }
+            for tag, decision in zip(tags, decisions, strict=True)
+        ]
 
     @staticmethod
     def _emit_memory_warning(

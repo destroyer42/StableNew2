@@ -57,6 +57,8 @@ class ZImageProfile:
     loras: tuple[KleinAsset, ...] = ()
     #: Inclusive strength bounds of a LoRA tag.
     lora_strength_range: tuple[float, float] = (0.4, 1.0)
+    #: The most the strengths of all requested LoRAs may add up to (it matters only when two are admitted).
+    lora_combined_strength_max: float = 1.4
     qualification_status: str = "one_generation_observed; INSTRUMENTATION_GAP"
 
     @property
@@ -91,12 +93,13 @@ ZIMAGE_BF16_PROFILE_V1 = replace(
     ),
     qualification_status="not_gpu_qualified",
 )
-#: v3 (2026-11-29): v2 plus one LoRA, given as a ``<lora:name:strength>`` tag in the prompt, from these two Z-Image Turbo
-#: adapters only. Everything else of v2 stays fixed. A different file is a new version, never an edit of this one.
+#: v3 (2026-11-29): v2 plus one or both of these two Z-Image Turbo LoRAs, given as ``<lora:name:strength>`` tags in the
+#: prompt, each 0.4 to 1.0 and at most 1.4 together. Everything else of v2 stays fixed. A different file is a new
+#: version, never an edit of this one.
 ZIMAGE_PROFILE_V3 = replace(
     ZIMAGE_PROFILE_V2,
     version=3,
-    max_loras=1,
+    max_loras=2,
     loras=tuple(
         KleinAsset("lora", name, size, sha256, "Lora", f"civitai:{model}", version)
         for name, size, sha256, model, version in ZIMAGE_V3_LORA_FILES
@@ -289,6 +292,11 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
             problems.append(f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})")
         if not low <= tag.weight <= high:
             problems.append(f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}")
+    total = round(sum(tag.weight for tag in tags), 6)  # 0.8 + 0.6 is 1.4, not 1.4000000000000001
+    if len(tags) > 1 and total > profile.lora_combined_strength_max:
+        problems.append(
+            f"LoRA strengths add up to {total:g}, over the combined limit of {profile.lora_combined_strength_max:g}"
+        )
     return problems
 
 

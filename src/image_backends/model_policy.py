@@ -327,8 +327,11 @@ def _zimage_lora_note(profile: ZImageProfile) -> str:
     if not profile.max_loras:
         return ""
     low, high = profile.lora_strength_range
-    names = " or ".join(asset.logical_name for asset in profile.loras)
-    return f"One LoRA tag is admitted: {names}, strength {low:g} to {high:g}; anything else is refused. "
+    names = " and ".join(asset.logical_name for asset in profile.loras)
+    return (
+        f"Up to {profile.max_loras} LoRA tags are admitted: {names}, each at strength {low:g} to {high:g} and "
+        f"{profile.lora_combined_strength_max:g} together; anything else is refused. "
+    )
 
 
 def _locked_controls(lock: SamplingLock) -> dict[str, ControlPolicy]:

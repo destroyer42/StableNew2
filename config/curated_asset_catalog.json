@@ -788,7 +788,7 @@
         "reason_codes": [
           "pinned_by_zimage_profile"
         ],
-        "basis": "The Z-Image-Turbo FP8 profile v3 admits exactly this file (by SHA-256) as its one LoRA slot, at strength 0.4 to 1.0."
+        "basis": "The Z-Image-Turbo FP8 profile v3 admits this file (by SHA-256) as one of at most two LoRAs, at strength 0.4 to 1.0 each and 1.4 together."
       },
       "source": {
         "publisher_repo": "civitai:667086",
@@ -843,7 +843,7 @@
         "reason_codes": [
           "pinned_by_zimage_profile"
         ],
-        "basis": "The Z-Image-Turbo FP8 profile v3 admits exactly this file (by SHA-256) as its one LoRA slot, at strength 0.4 to 1.0."
+        "basis": "The Z-Image-Turbo FP8 profile v3 admits this file (by SHA-256) as one of at most two LoRAs, at strength 0.4 to 1.0 each and 1.4 together."
       },
       "source": {
         "publisher_repo": "civitai:2182401",

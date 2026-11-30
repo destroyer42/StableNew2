@@ -1,4 +1,4 @@
-"""ZIMAGE-LORA: Z-Image-Turbo FP8 profile v3 admits exactly one pinned LoRA; v1 and v2 admit none."""
+"""ZIMAGE-LORA: Z-Image-Turbo FP8 profile v3 admits one or two pinned LoRAs; v1 and v2 admit none."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def record(prompt: str, *, profile=None, adetailer: bool = False):
     return build_cli_njr(prompt=prompt, config=config, batch_size=1)
 
 
-def test_v3_is_v2_plus_one_pinned_slot_and_older_versions_are_unchanged():
+def test_v3_is_v2_plus_two_pinned_slots_and_older_versions_are_unchanged():
     assert latest_zimage_profile(MODEL) is ZIMAGE_PROFILE_V3
     assert ZIMAGE_PROFILE_V3.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 3}
     unchanged = replace(
@@ -84,7 +84,8 @@ def test_v3_is_v2_plus_one_pinned_slot_and_older_versions_are_unchanged():
     assert unchanged == ZIMAGE_PROFILE_V2
     for old in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2, ZIMAGE_BF16_PROFILE_V1):
         assert (old.max_loras, old.loras) == (0, ())
-    assert (ZIMAGE_PROFILE_V3.max_loras, ZIMAGE_PROFILE_V3.lora_strength_range) == (1, (0.4, 1.0))
+    limits = ZIMAGE_PROFILE_V3.max_loras, ZIMAGE_PROFILE_V3.lora_strength_range
+    assert limits == (2, (0.4, 1.0)) and ZIMAGE_PROFILE_V3.lora_combined_strength_max == 1.4
 
 
 def test_the_profile_pins_are_exactly_the_catalog_pins():
@@ -121,8 +122,10 @@ def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, stren
     [
         (tag("adapter"), "LoRA 'adapter' is not pinned"),
         (tag(FIRST.lower()), "is not pinned"),  # Forge resolves names case-sensitively
-        (f"{tag()} {tag(SECOND)}", "2 LoRAs are requested"),
-        (f"{tag()} {tag()}", "2 LoRAs are requested"),
+        (f"{tag()} {tag(SECOND)}", "add up to 1.6, over the combined limit of 1.4"),
+        (f"{tag()} {tag(SECOND, 0.61)}", "add up to 1.41"),
+        (f"{tag()} {tag(strength=0.4)}", "more than once"),
+        (f"{tag(strength=0.4)} {tag(SECOND, 0.4)} {tag('adapter', 0.4)}", "3 LoRAs are requested"),
         (tag(strength=0.39), "strength 0.39 is outside 0.4 to 1"),
         (tag(strength=1.01), "strength 1.01 is outside 0.4 to 1"),
         (f"<lora:{FIRST}>", "adapter/embedding tokens"),
@@ -138,15 +141,21 @@ def test_anything_else_is_refused_with_a_reason_and_nothing_is_dropped_or_clampe
         validate_zimage_njr(record(f"{BASE} {extra}"))
 
 
-def test_the_limit_is_a_field_and_the_bounds_apply_to_each_lora():
-    two = replace(ZIMAGE_PROFILE_V3, max_loras=2)  # not published: the owner has not asked for two
-    validate_zimage_config({}, prompt=f"{BASE} {tag()} {tag(SECOND, 0.4)}", profile=two)
-    for extra, reason in (
-        (f"{tag()} {tag(SECOND, 1.2)}", "strength 1.2 is outside"),
-        (f"{tag()} {tag()}", "more than once"),
-    ):
-        with pytest.raises(ZImageProfileError, match=reason):
-            validate_zimage_config({}, prompt=f"{BASE} {extra}", profile=two)
+@pytest.mark.parametrize(
+    "pair", [(0.8, 0.6), (1.0, 0.4), (0.4, 1.0)], ids=["planned", "high-low", "low-high"]
+)
+def test_two_pinned_loras_within_each_and_the_combined_limit_pass_admission(pair):
+    prompt = f"{BASE} {tag(FIRST, pair[0])} {tag(SECOND, pair[1])}"
+    job = record(prompt)
+    assert (
+        tag(FIRST, pair[0]) in job.positive_prompt and tag(SECOND, pair[1]) in job.positive_prompt
+    )
+    validate_zimage_njr(job)
+
+
+def test_each_of_two_loras_is_held_to_the_bounds():
+    with pytest.raises(ZImageProfileError, match="strength 0.3 is outside"):
+        validate_zimage_njr(record(f"{BASE} {tag(FIRST, 0.8)} {tag(SECOND, 0.3)}"))
 
 
 def test_a_prompt_that_is_only_the_tag_is_refused():
@@ -242,9 +251,9 @@ def test_forge_must_serve_the_pinned_bytes_under_that_name(tmp_path):
         verify_zimage_loras(profile, ("tiny",), client=_client(entry))
 
 
-def test_the_policy_states_one_lora_and_assesses_it_by_the_pins():
+def test_the_policy_states_two_loras_and_assesses_it_by_the_pins():
     policy = resolve_model_policy(MODEL)
-    assert policy.feature("lora").limit == 1
+    assert policy.feature("lora").limit == 2
     assert (
         not resolve_model_policy(ZIMAGE_BF16_PROFILE_V1.transformer.filename)
         .feature("lora")
@@ -252,6 +261,7 @@ def test_the_policy_states_one_lora_and_assesses_it_by_the_pins():
     )
     ok = assess_lora_selection(policy, [(FIRST, 0.8)], None)
     assert not ok.blocked and ok.statuses == {FIRST: "compatible"}
+    assert not assess_lora_selection(policy, [(FIRST, 0.8), (SECOND, 0.6)], None).blocked
     for selection in ([("adapter", 0.8)], [(FIRST, 0.8), (SECOND, 0.8)], [(FIRST, 1.5)]):
         assert assess_lora_selection(policy, selection, None).blocked
 
