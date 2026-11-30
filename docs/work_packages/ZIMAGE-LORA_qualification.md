@@ -1,7 +1,7 @@
 # ZIMAGE-LORA: pinned LoRAs for the locked Z-Image Turbo profile
 
-Status (2026-11-29): profile v3 is implemented and tested without a GPU. **The two LoRA files are not downloaded and no
-GPU run has happened**, so no sitting is registered.
+Status (2026-11-29): profile v3 is implemented and tested without a GPU, and both LoRA files are installed and verified.
+**No GPU run has happened**, so no sitting is registered.
 
 ## Goal
 
@@ -56,24 +56,25 @@ correction), and two narrower single-viewpoint or single-state LoRAs.
 
 The public Z-Image base model (`Tongyi-MAI/Z-Image`, Apache-2.0) is not installed and not needed.
 
-## 3. Downloads: blocked, owner action
+## 3. Downloads: done
 
-Both files answered HTTP 401, "The creator of this asset requires you to be logged in to download it". That was not
-worked around. Download them signed in to Civitai:
+Anonymous downloads answered HTTP 401, "The creator of this asset requires you to be logged in to download it". That was
+not worked around: the owner downloaded both files signed in, into an empty staging folder outside the model library.
+Both matched the size and SHA-256 above and have complete safetensors structure (header, contiguous tensor data, no
+trailing bytes), and were then moved into the A1111 WebUI's `models/Lora` folder. All tensor keys are
+`diffusion_model.layers.*` LoRA pairs (540 and 480 tensors), the generic form the pinned Forge maps.
+
+Sources:
 
 - <https://civitai.com/models/667086?modelVersionId=2904324>
 - <https://civitai.com/models/2182401?modelVersionId=2518730>
-
-Save them under the filenames above to an empty staging folder outside the model library. Then each SHA-256 is checked
-against the table and the file against the safetensors header format, and only then is it moved into the A1111 WebUI's
-`models/Lora` folder. Accept no `.ckpt`, `.pt` or pickle file. Neither name collides with a file already there.
 
 ## 4. Profile v3
 
 - `ZIMAGE_PROFILE_V3` is v2 plus `max_loras = 2`, the two pinned files, a strength range of 0.4 to 1.0 for each (both
   authors' recommendations fall inside it) and a combined limit of 1.4. The limit is the strongest pair the sitting
-  looks at (0.8 + 0.6); neither author states one for stacking. Fresh FP8 work freezes v3; stored v1 and v2 work is unchanged; the BF16
-  profile has no slot.
+  looks at (0.8 + 0.6); neither author states one for stacking. Fresh FP8 work freezes v3; stored v1 and v2 work is
+  unchanged; the BF16 profile has no slot.
 - Unchanged: CFG 1, 9 steps, Euler, Beta, shift 9, no negative prompt, the pinned encoder and VAE, the optional face
   ADetailer.
 - Each LoRA travels in the job prompt as `<lora:NAME:STRENGTH>`, through the existing compile, NJR and runner path.
@@ -93,7 +94,7 @@ and the canonical-path cases in `tests/integration/test_pr_img_155_zimage_canoni
 
 ## 5. GPU qualification (not run)
 
-Waits for the downloads and the orchestrator's "go".
+Waits for the orchestrator's "go".
 
 - Prompts: about ten prompts with male subjects from the owner's Z-Image prompt pack, read as data; say so if fewer.
 - Arms with the same seeds and prompts: A = v2 with no LoRA (freeze v2 explicitly, since fresh work now freezes v3);
