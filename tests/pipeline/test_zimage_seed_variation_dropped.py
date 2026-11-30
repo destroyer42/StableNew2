@@ -41,26 +41,37 @@ def _captured_entry(tmp_path, monkeypatch, *, from_stage_cards: bool):
     draft = PackDraftConfig(
         base_config={},
         global_prompt_policy={
-            "positive_enabled": False, "positive_text": "", "negative_enabled": False, "negative_text": "",
+            "positive_enabled": False,
+            "positive_text": "",
+            "negative_enabled": False,
+            "negative_text": "",
         },
         stage_overrides=overrides,
     )
-    entry.config_snapshot = build_pack_config(draft, pack_config, {"txt2img": True}, {"enabled": False})
-    assert entry.config_snapshot["txt2img"]["subseed_strength"] == 0.5  # Add to Job accepts it unchanged
+    entry.config_snapshot = build_pack_config(
+        draft, pack_config, {"txt2img": True}, {"enabled": False}
+    )
+    assert (
+        entry.config_snapshot["txt2img"]["subseed_strength"] == 0.5
+    )  # Add to Job accepts it unchanged
     return builder, entry
 
 
 @pytest.mark.parametrize("from_stage_cards", [True, False])
-def test_draft_with_variation_compiles_submits_and_passes_admission(tmp_path, monkeypatch, from_stage_cards):
+def test_draft_with_variation_compiles_submits_and_passes_admission(
+    tmp_path, monkeypatch, from_stage_cards
+):
     builder, entry = _captured_entry(tmp_path, monkeypatch, from_stage_cards=from_stage_cards)
     captured = copy.deepcopy(entry.config_snapshot)
 
-    record, = builder.build_jobs([entry])  # the Preview compile
+    (record,) = builder.build_jobs([entry])  # the Preview compile
 
     assert record.config["subseed"] == -1 and record.config["subseed_strength"] == 0.0
     assert record.config.get("seed_resize_from_h") in (None, -1, 0)
     assert record.config.get("seed_resize_from_w") in (None, -1, 0)
-    assert entry.config_snapshot == captured  # the draft keeps the operator's value; only the job differs
+    assert (
+        entry.config_snapshot == captured
+    )  # the draft keeps the operator's value; only the job differs
 
     queued: list = []
     controller = SimpleNamespace(
@@ -68,11 +79,14 @@ def test_draft_with_variation_compiles_submits_and_passes_admission(tmp_path, mo
         _submit_normalized_jobs=lambda records, **_: queued.extend(records) or len(records),
     )
     assert PipelineController.submit_preview_jobs_to_queue(controller, records=[record]) == 1
-    ForgeWebUIImageBackend().validate_njr_intent(queued[0], ["txt2img"])  # the authority at run time
+    ForgeWebUIImageBackend().validate_njr_intent(
+        queued[0], ["txt2img"]
+    )  # the authority at run time
 
     manifest = record.provenance.metadata["prompt_adaptation"]
     changed = {
-        op["details"]["setting"]: op["details"] for op in manifest["operations"]
+        op["details"]["setting"]: op["details"]
+        for op in manifest["operations"]
         if op["code"] == "profile_value_normalized"
     }
     assert changed["subseed_strength"] == {"setting": "subseed_strength", "from": 0.5, "to": 0.0}
@@ -86,18 +100,30 @@ def test_generic_builder_preparation_drops_variation_and_records_it():
     data = profile_config(subseed_strength=0.3, seed_resize_from_w=768)
     effective = prepare_effective_config(data)
 
-    assert effective.config["subseed_strength"] == 0.0 and effective.config["seed_resize_from_w"] == -1
+    assert (
+        effective.config["subseed_strength"] == 0.0 and effective.config["seed_resize_from_w"] == -1
+    )
     assert effective.config["seed"] == 42  # the main seed is the operator's
-    assert {change["setting"] for change in effective.normalizations} == {"subseed_strength", "seed_resize_from_w"}
+    assert {change["setting"] for change in effective.normalizations} == {
+        "subseed_strength",
+        "seed_resize_from_w",
+    }
 
 
 def test_settings_that_are_already_off_are_not_reported():
-    data = profile_config(subseed=-1, subseed_strength=0, seed_resize_from_h=0, seed_resize_from_w=-1)
+    data = profile_config(
+        subseed=-1, subseed_strength=0, seed_resize_from_h=0, seed_resize_from_w=-1
+    )
     assert prepare_effective_config(data).normalizations == ()
 
 
 def test_other_models_keep_their_variation():
-    data = {"model": "sdxl.safetensors", "subseed": 77, "subseed_strength": 0.5, "seed_resize_from_h": 512}
+    data = {
+        "model": "sdxl.safetensors",
+        "subseed": 77,
+        "subseed_strength": 0.5,
+        "seed_resize_from_h": 512,
+    }
     assert prepare_effective_config(dict(data)).config == data
 
 
