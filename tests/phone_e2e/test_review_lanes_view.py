@@ -148,9 +148,8 @@ def test_review_home_counts_the_lanes_and_a_lane_lists_waiting_started_and_finis
     expect(rows(phone, "Waiting")).to_have_count(3)
     expect(rows(phone, "Waiting").first).to_contain_text("Hands · Fix hands")
     expect(rows(phone, "Waiting").nth(2)).to_contain_text("Anatomy · on the desk")
-    expect(rows(phone, "Waiting").nth(2).get_by_role("button")).to_have_count(
-        0
-    )  # no phone fix on the desk
+    # Every Rework picture has Fix, one marked "on the desk" too (it opens the whole Rework sheet).
+    expect(rows(phone, "Waiting").nth(2).get_by_role("button", name="Fix ▸")).to_be_visible()
     expect(rows(phone, "Started")).to_have_count(1)
     finished = phone.locator("details.lane-group")
     expect(finished.locator("summary")).to_have_text("Finished this week (1)")
@@ -211,17 +210,24 @@ def test_mark_done_sends_a_keep_into_the_done_lane(phone, gateway) -> None:
 def test_fix_opens_the_action_sheet_from_the_row_and_from_the_item_screen(phone, gateway) -> None:
     refs = start(phone, gateway)
     open_rework(phone)
+    sheet = phone.locator("#sheet")
     rows(phone, "Waiting").first.get_by_role("button", name="Fix ▸").click()
+    # The row opens the whole Rework sheet, the lane's suggestion marked; nothing is asked yet.
+    expect(sheet.get_by_role("button", name="Fix hands")).to_have_class("primary")
+    expect(sheet.get_by_role("button", name="Edit prompt")).to_be_visible()
+    assert requests(gateway, "prepare") == []
+    sheet.get_by_role("button", name="Fix hands").click()
     (prepared,) = wait_for(lambda: requests(gateway, "prepare"), what="the prepare request")
     assert prepared["action_request"]["action"] == "fix_hands"
     assert prepared["target"] == refs["n0"]
     phone.locator("#sheet").click(position={"x": 5, "y": 5})  # a tap outside the sheet closes it
 
     rows(phone, "Waiting").nth(1).click()
-    # Owner, 2026-11-29: per-item actions live in their sheets, so the item screen has no row of them, only the
-    # lane's own action among its choices.
+    # Owner, 2026-11-29: per-item actions live in their sheets, so the item screen has no row of them, only
+    # Rework ▸ among its choices.
     expect(phone.locator(".fixes")).to_have_count(0)
-    phone.locator(".lane-actions").get_by_role("button", name="Fix face ▸").click()
+    phone.locator(".lane-actions").get_by_role("button", name="Rework ▸").click()
+    sheet.get_by_role("button", name="Fix face").click()
     wait_for(
         lambda: [
             r for r in requests(gateway, "prepare") if r["action_request"]["action"] == "fix_face"
@@ -380,3 +386,68 @@ def test_the_lane_item_gives_the_picture_three_quarters_of_the_screen(phone, gat
         "Undo stays in its strip below the choices"
     )
     assert box["y"] + box["height"] <= 812, "on screen"
+
+
+REWORK_ACTIONS = (
+    "Fix face",
+    "Fix hands",
+    "Fix both",
+    "More like this",
+    "Another model",
+    "Aspect ratio",
+    "Tweak prompt",
+    "Edit prompt",
+)
+Z_IMAGE_REFUSED = ("Fix face", "Fix hands", "Fix both", "Aspect ratio", "Tweak prompt")
+
+
+def test_every_rework_picture_opens_the_rework_sheet_and_greys_what_its_model_cannot_do(
+    phone, gateway
+) -> None:
+    """Bug REWORK-ACTIONS (owner, 2026-11-29): a kept picture sent to Rework with no action, or "on the desk",
+    offered only Move to…, Mark done and Delete. An SDXL picture has every action; a Z-Image one shows what it cannot
+    do disabled, with one line saying why. The picture keeps three quarters of the screen."""
+
+    sdxl, desk, zimage = (
+        gateway.publish(name, colour=index) for index, name in enumerate(["s0", "d0", "z0"])
+    )
+    refused = ["fix_face", "fix_hands", "fix_both", "aspect_ratio", "prompt_tweak"]
+    listed = [
+        entry(gateway, sdxl),
+        entry(gateway, desk, action="desk", reasons=["anatomy"]),
+        entry(gateway, zimage, unavailable={"family": "z_image", "actions": refused}),
+    ]
+    publish_lanes(gateway, {"lanes": [lane("rework", listed)], "not_on_phone": {}})
+    publish_lists(gateway)
+    pair(phone, gateway, scopes=("review", "queue"))
+    wait_for(
+        lambda: phone.evaluate("Boolean(localStorage.getItem('rg.section.lanes'))"),
+        what="the lanes on the phone",
+        page=phone,
+    )
+    phone.set_viewport_size({"width": 375, "height": 812})
+    sheet = phone.locator("#sheet")
+    for ref, blocked in ((sdxl, ()), (desk, ()), (zimage, Z_IMAGE_REFUSED)):
+        phone.goto("/#/lanes/rework")
+        expect(rows(phone, "Waiting")).to_have_count(3)
+        expect(phone.locator(".lane-fix")).to_have_count(3)
+        phone.goto(f"/#/lanes/rework/{ref['library_id']}")
+        choices = phone.locator(".lane-actions button")
+        expect(choices).to_have_count(4)
+        expect(phone.locator(".lane-view .stage img")).to_be_visible()
+        picture = phone.locator(".lane-view .stage img").bounding_box()
+        header = phone.locator("#bar").bounding_box()
+        assert picture and header
+        assert picture["height"] >= 0.75 * (812 - header["y"] - header["height"]), (picture, header)
+        assert len({round(b.bounding_box()["y"]) for b in choices.all()}) == 1, "one row"
+        phone.locator(".lane-actions").get_by_role("button", name="Rework ▸").click()
+        for name in REWORK_ACTIONS:
+            button = sheet.get_by_role("button", name=name, exact=True)
+            expect(button).to_be_disabled() if name in blocked else expect(button).to_be_enabled()
+        why = sheet.locator(".unavailable-why")
+        if blocked:
+            expect(why).to_have_text("Greyed: Z-Image can't rework an existing picture yet.")
+        else:
+            expect(why).to_have_count(0)
+        sheet.get_by_role("button", name="Close").click()
+    assert requests(gateway, "prepare") == []

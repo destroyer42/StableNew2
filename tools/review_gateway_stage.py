@@ -324,6 +324,15 @@ def lanes_sections(
         published_of=lambda entry: published.get(entry.digest),
         now=now,
         budget=60 * 1024,
+        # The second Rework picture stands for a Z-Image one, so staging shows the greyed actions and their reason.
+        unavailable_of=lambda entry, _ref: (
+            {
+                "family": "z_image",
+                "actions": ["fix_face", "fix_hands", "fix_both", "aspect_ratio", "prompt_tweak"],
+            }
+            if entry.library_id == "stage-lane-02"
+            else None
+        ),
     )
     return [
         (name, envelope(Section(name, body, truncated), now)) for name, body, truncated in documents

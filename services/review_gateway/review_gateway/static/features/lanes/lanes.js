@@ -98,15 +98,18 @@ function itemText(model, lane, item) {
 }
 
 function itemRow(model, lane, item) {
-  const action = item.laneState === "waiting" ? suggestion(lane, item) : "";
-  const fix = action
+  // Every picture in Rework has Fix ▸ (its whole sheet); the other lanes ask their one suggested action.
+  const reworkable = lane.id === "rework" && item.media === "image" && item.laneState !== "done";
+  const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
+  const fix = reworkable || action
     ? el("button", {
         type: "button",
         class: "lane-fix",
-        text: lane.id === "rework" ? "Fix ▸" : `${actionLabel(action)} ▸`,
+        text: reworkable ? "Fix ▸" : `${actionLabel(action)} ▸`,
         onclick: (event) => {
           event.stopPropagation();
-          bus.emit("item:suggest", { item, action, open: true });
+          if (reworkable) bus.emit("item:tools", { item, place: "rework" });
+          else bus.emit("item:suggest", { item, action, open: true });
         },
       })
     : null;

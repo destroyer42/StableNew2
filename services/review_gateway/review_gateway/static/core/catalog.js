@@ -85,6 +85,15 @@ const CLIP_DETAILS = {
 
 export const actionLabel = (action) => ({ ...Object.fromEntries([...ACTIONS, ...CLIP_ACTIONS]), ...OTHER_LABELS })[action];
 
+const FAMILIES = { z_image: "Z-Image", flux: "FLUX", flux1: "FLUX", flux2_klein: "FLUX Klein", qwen_image: "Qwen-Image", ideogram4: "Ideogram" };
+
+// Why some Rework actions are greyed for a picture: {family, actions} as the PC's lanes section names them.
+export function unavailableText({ family, actions }) {
+  const model = FAMILIES[family] || "This picture's model";
+  const what = actions.includes("prompt_tweak") ? "rework an existing picture" : "run face or hands fixes";
+  return `Greyed: ${model} can't ${what} yet.`;
+}
+
 export function refusalText(answer) {
   // A PC from before RG-140 slice 2 knows only the first four actions: it refuses the others as invalid.
   if (answer.reason_code === "invalid_record" && SLICE_TWO.has(answer.action)) {
