@@ -117,6 +117,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
+- `learning_source.py`: The picture a phone Learning test starts from: the txt2img job under it, looked up by job id in History
 - `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
@@ -786,6 +787,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `output_scan_models.py`: Scan record models — the canonical normalized representation of one scanned image
 - `output_scanner.py`: OutputScanner — manifest-first artifact scanner
 - `phone_experiment.py`: PHONE-CONTROL P6 (CTL-LEARN): a Learning test from the phone, through Learning's own Preview and admission
+- `phone_source.py`: What a job's recorded result says about one of its pictures, for a phone Learning test
 - `preference_evidence.py`: Read-only preference summary from saved Learning ratings
 - `preview_summary.py`: Structured, read-only summary of what a frozen Preview would submit
 - `probe_verdict.py`: Operator verdicts on compatibility probes (MEC-902) and the explicit classification they may lead to

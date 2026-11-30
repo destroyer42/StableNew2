@@ -45,6 +45,7 @@ from src.learning.evidence_autopilot import (
 )
 from src.learning.evidence_proposals import ExperimentProposal
 from src.learning.experiment_execution import freeze_snapshot
+from src.learning.phone_source import Trace
 from src.learning.qualification_batch import PreparedExperiment, QualificationBatchService
 from src.learning.variable_metadata import get_variable_by_internal_name
 from src.pipeline.job_models_v2 import NormalizedJobRecord, WorkloadKind
@@ -64,13 +65,15 @@ _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 class TestRefused(ValueError):
-    """A test that cannot be made; ``code`` is one of the phone protocol's closed detail codes."""
+    """A test that cannot be made; ``code`` is one of the phone protocol's closed detail codes and ``why`` the
+    plain words the phone shows ("" for the code's own wording)."""
 
     __test__ = False  # not a pytest class
 
-    def __init__(self, code: str, message: str = "") -> None:
+    def __init__(self, code: str, message: str = "", *, why: str = "") -> None:
         super().__init__(message or code)
         self.code = code
+        self.why = why
 
 
 @dataclass(frozen=True)
@@ -211,19 +214,35 @@ def checked_values(
 # -- a picture's recipe --------------------------------------------------------------------------------------------
 
 
-def picture_recipe(record: NormalizedJobRecord, *, seed: int | None = None) -> PictureRecipe:
-    """The txt2img baseline of the job that made a picture. ``seed`` is the picture's own (a multi-picture job's
-    seed is that of its first picture). Raises ``TestRefused`` for a picture that was not made by txt2img."""
+def picture_recipe(
+    record: NormalizedJobRecord, *, seed: int | None = None, run: Trace | None = None
+) -> PictureRecipe:
+    """The txt2img baseline of the job that made a picture.
+
+    ``run`` is the job's recorded result followed back from the picture (``phone_source.trace``): the seed, variation
+    seed and settings its txt2img picture was really made with come first. ``seed`` is the seed in that picture's own
+    metadata, then the queued job's (a multi-picture job's is that of its first picture). Raises ``TestRefused`` for a
+    picture that was not made by txt2img."""
 
     if record.workload_kind is not WorkloadKind.IMAGE or not record.stages:
-        raise TestRefused("recipe_not_variable")
+        raise TestRefused("recipe_not_variable", why="That is not a still picture's job.")
     first = record.stages[0]
     if first.stage_type != STAGE:
-        raise TestRefused("recipe_not_variable")
+        raise TestRefused(
+            "recipe_not_variable",
+            why="That picture was not made by txt2img, so there is no txt2img recipe to test. Pick another.",
+        )
     flat = record.config
-    picked = seed if seed is not None else record.seed
+    made = run.txt2img if run is not None else None
+    recorded = made.seed if made is not None else None
+    picked = recorded if recorded is not None else seed if seed is not None else record.seed
     if isinstance(picked, bool) or not isinstance(picked, int) or not 0 <= picked < 2**32:
-        raise TestRefused("recipe_not_variable", "the seed was not recorded")
+        raise TestRefused(
+            "recipe_not_variable",
+            "the seed was not recorded",
+            why="The PC did not record the seed this picture was made with, so a test cannot start from it. "
+            "Pick another picture.",
+        )
 
     def pick(stage_value: Any, key: str) -> Any:
         return stage_value if stage_value not in (None, "") else flat.get(key)
@@ -242,6 +261,16 @@ def picture_recipe(record: NormalizedJobRecord, *, seed: int | None = None) -> P
     }
     if isinstance(flat.get("clip_skip"), int) and not isinstance(flat.get("clip_skip"), bool):
         txt2img["clip_skip"] = flat["clip_skip"]
+    if made is not None:
+        txt2img.update(made.settings)
+        # A variation seed is part of what the picture is: kept when the one used is recorded.
+        strength: Any = (
+            made.subseed_strength
+            if made.subseed_strength is not None
+            else flat.get("subseed_strength")
+        )
+        if made.subseed is not None and isinstance(strength, int | float) and strength > 0:
+            txt2img.update(subseed=made.subseed, subseed_strength=float(strength))
     config: dict[str, Any] = {
         "txt2img": {key: value for key, value in txt2img.items() if value not in (None, "")},
         "backend_options": copy.deepcopy(dict(record.backend_options or {})),
@@ -251,16 +280,21 @@ def picture_recipe(record: NormalizedJobRecord, *, seed: int | None = None) -> P
     prompt = str(record.positive_prompt or "")
     negative = str(record.negative_prompt or "")
     if not prompt.strip():
-        raise TestRefused("prompt_required")
+        raise TestRefused("prompt_required", why="That picture's job has no prompt to test with.")
     if len(prompt) > MAX_PROMPT or len(negative) > MAX_PROMPT:
-        raise TestRefused("recipe_not_variable")
+        raise TestRefused(
+            "recipe_not_variable", why="That picture's prompt is too long for a Learning test."
+        )
+    ran = (run.stages if run is not None else ()) or tuple(
+        stage.stage_type for stage in record.stages if stage.enabled
+    )
     return PictureRecipe(
         config,
         prompt,
         negative,
         str(txt2img["model"] or ""),
         picked,
-        tuple(stage.stage_type for stage in record.stages[1:]),
+        (*(made.extras if made else ()), *(stage for stage in ran if stage != STAGE)),
     )
 
 

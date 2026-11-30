@@ -12,7 +12,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, release_held, wait_for
 from tests.phone_e2e.test_learning_tests import (
     body as learning_body,
 )
@@ -22,6 +22,7 @@ from tests.phone_e2e.test_learning_tests import (
     publish_learning,
     summary,
 )
+from tests.phone_e2e.test_stage_pairs import group_ready, publish_group, records, review_all
 
 CHANGE = "00000000-0000-4000-8000-000000000001"
 
@@ -286,3 +287,57 @@ def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway)
     room = 812 - (bar["y"] + bar["height"])
     assert after["height"] >= 0.75 * room, f"{after['height']} of {room} px under the header"
     no_sideways_scroll(phone)
+
+
+def test_test_it_offers_the_kept_stage_of_each_picture_and_never_a_deleted_one(
+    phone, gateway
+) -> None:
+    kept_final = publish_group(gateway, "la")
+    kept_base = publish_group(gateway, "lb", colour=2)
+    publish_group(gateway, "lc", colour=4)
+    publish_learning(gateway, learning_body())
+    publish_learned(gateway, learned_body([card(2, "test_this")]))
+    paired(phone, gateway)
+    review_all(phone, 3)
+    for choice in ("Keep final", "Keep txt2img", "Neither"):
+        group_ready(phone)
+        phone.get_by_role("button", name=choice, exact=True).click()
+    release_held(phone)
+    records(gateway, 6)
+
+    phone.goto("/#/learned/test/prp-" + "0" * 15 + "2")
+
+    tiles = phone.locator(".learn-pick")
+    expect(tiles).to_have_count(2)  # neither of the third was kept: its files are gone from the PC
+    expect(tiles.locator("span")).to_have_text(["Kept +ADetailer", "Kept"])
+    expect(phone.get_by_text("Deleted pictures are not shown.")).to_be_visible()
+    no_sideways_scroll(phone)
+
+    phone.get_by_role("button", name="Test with picture 2").click()
+    phone.get_by_role("button", name="Ask the PC").click()
+    base = latest(gateway, "learning_experiment", "prepare", phone)
+    assert base["control_request"]["target"] == {"item": kept_base[0]}
+    # The file left the PC's folder after the phone listed it: the refusal says so.
+    gateway.acknowledge(base["record_id"], outcome="refused", reason_code="unknown_item")
+    expect(
+        phone.get_by_text(
+            "Not possible: That picture is no longer in the PC's output folder "
+            "(it was deleted or moved). Pick another picture."
+        )
+    ).to_be_visible()
+    phone.get_by_role("button", name="Cancel").click()
+
+    phone.get_by_role("button", name="Test with picture 1").click()
+    phone.get_by_role("button", name="Ask the PC").click()
+    final = latest(
+        gateway, "learning_experiment", "prepare", phone
+    )  # the answered one has left the list
+    assert final["control_request"]["target"] == {"item": kept_final[1]}
+    why = "The PC did not record the seed this picture was made with."
+    gateway.acknowledge(
+        final["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "recipe_not_variable", "result": {"learning_experiment": {"why": why}}},
+    )
+    expect(phone.get_by_text(f"Not possible: {why}")).to_be_visible()

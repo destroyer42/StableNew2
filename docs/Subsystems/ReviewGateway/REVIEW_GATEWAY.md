@@ -1381,12 +1381,21 @@ values and pictures) is that draft; once queued it is `no_change`.
 - A number is a sweep Learning can make (from, to and step, two decimals); uneven values are `setting_invalid`, values
   outside Learning's bounds are moved to them and said so, and they are tested lowest first. A choice must be in the
   PC's current list (`choice_unavailable`).
-- The picture's job must be proven by History (`provenance_unverified` otherwise) and start with txt2img
-  (`recipe_not_variable`); later stages (ADetailer, upscale) are left out and the summary says so. The seed is the
-  picture's own.
+- The picture's job must be proven by History (`provenance_unverified` otherwise), looked up by the job id the
+  picture carries. A picture of any later stage can be picked: the test varies the txt2img stage under it, and the
+  summary says which stage was picked and which are not repeated (`src/app/phone_control/learning_source.py`).
+- A picture a later job made from an earlier one (a fix or rework) is followed back, wherever each earlier picture now
+  is (the output folder or its discard archive), to the txt2img job that began it. With none to be found it is
+  `recipe_not_variable`.
+- The seed, variation seed and sent settings (sampler, scheduler, steps, CFG, size) are the ones the job's recorded
+  result says that txt2img picture was made with (`src/learning/phone_source.py`); the queued record is not enough (a
+  pack job is queued with seed -1). The variation seed is kept when one was used and recorded.
+- Every refusal of a picture carries plain words in `receipt.result.learning_experiment.why`.
+- The phone's pickers offer, of a job's stage versions, the kept one (else the latest not deleted), kept pictures
+  first. A deleted picture is not offered: its file has left the output folder (`unknown_item` if asked anyway).
 - Model policy, the baseline and the frozen seed policy are Learning's own checks: a model Learning cannot test is
   `compile_failed`. Without the Learning tab there is nothing to offer (`control_unavailable`).
-- `receipt.result.<control>` is `{experiment}`, the Experiment Library id.
+- `receipt.result.<control>` is `{experiment}`, the Experiment Library id (a refusal's is `{why}`).
 
 **The `learning` section** (`section_body_learning`, built every two minutes, sent when it changed): `model` (the
 Learning baseline's checkpoint), `variables` with Learning's bounds or the PC's current choices (a name with a slash is
