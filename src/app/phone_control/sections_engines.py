@@ -3,6 +3,9 @@
 Which engines they are comes from the Make-mode table the desktop shares (``src/video/make_modes.py``, VUX-1): the
 Prompt-only motion mode's engines, kept to those the phone can fill (an image, words, a seed, a size and a length).
 Engines that need a driving video or an end image are not offered, nor are retired ones. No path crosses.
+
+PHONE-HELPERS: for a gateway that lists ``clip_helpers`` the section also says which engines take Wan2.2 helper LoRAs
+and publishes their catalog (``clip_helpers.catalog``); an older gateway's schema would refuse those members.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
+from src.app.phone_control import clip_helpers
 from src.app.phone_control.plan import Section
 from src.app.site_phone_video import phone_specs
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
@@ -20,6 +24,7 @@ from src.video.licence_attestation import declared_attestation
 from src.video.make_modes import build_mode_catalog, phone_supports
 from src.video.motion_intent import LengthPolicy, duration_options, length_policy
 from src.video.motion_presets import PRESETS
+from src.video.wan_helper_loras import accepts_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
 from src.video.workflow_tasks import TASK_ANIMATE
@@ -147,9 +152,17 @@ def engine_catalog(registry: Any = None) -> EngineCatalog:
     return _default_catalog() if registry is None else _build(registry)
 
 
-def engines_section(registry: Any = None) -> Section:
+def engines_section(registry: Any = None, *, helpers: bool = False) -> Section:
+    """``helpers``: for a gateway that takes the helper LoRA members."""
+
     catalog = engine_catalog(registry)
-    return Section("engines", {"engines": [dict(item.entry) for item in catalog.engines]})
+    entries = [dict(item.entry) for item in catalog.engines]
+    found = clip_helpers.catalog([item.spec for item in catalog.engines]) if helpers else None
+    if found is None:
+        return Section("engines", {"engines": entries})
+    for entry, item in zip(entries, catalog.engines, strict=True):
+        entry["helpers"] = accepts_helper_loras(item.spec)
+    return Section("engines", {"engines": entries, "helper_loras": found})
 
 
 __all__ = ["MAX_ENGINES", "Engine", "EngineCatalog", "engine_catalog", "engines_section"]

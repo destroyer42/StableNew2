@@ -7,12 +7,15 @@ import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
 import { chipRow, cleanLine, field, seedControl, selectBox, tickBox, variantPicker, wordsInput } from "./form.js";
+import { helperPicker } from "./helpers.js";
 
 const SETTINGS_VERSION = 1; // the version of the clip sets these keys are from
 const MAX_VARIANTS = 4;
 const SHORT = [["2", "2 s"], ["3", "3 s"], ["5", "5 s"]];
 
 const engines = () => section("engines")?.body?.engines || [];
+// PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
+const helperCatalog = () => section("engines")?.body?.helper_loras;
 const seconds = (engine, index) => engine.length.presets_frames[index] / engine.length.fps;
 const lengthText = (engine, index) => `${engine.length.presets_s[index].toFixed(1)} s`;
 const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
@@ -131,6 +134,8 @@ function makeSheet(item) {
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
+  const helpers = helperPicker(helperCatalog());
+  const noHelpers = el("p", { class: "muted", role: "status", text: "No helpers: not every chosen engine takes them." });
   const listed = () => all.filter((engine) => showAll.input.checked || !engine.needs_show_experimental);
   const choices = (key) => {
     if (key === "workflow_id") return listed().map((engine) => [engine.id, engine.label]);
@@ -175,6 +180,11 @@ function makeSheet(item) {
     // Every engine that would run needs its confirmation shown, the varied ones included.
     const running = tries.key() === "workflow_id" ? tries.values().map((id) => all.find((e) => e.id === id)) : [engine];
     attest.need(running.find((candidate) => candidate && candidate.attest)?.attest);
+    // Every clip of a group carries the same helpers, so every engine that would run must take them.
+    const taking = (running.length ? running : [engine]).filter((candidate) => candidate?.helpers).length;
+    const allTake = taking === (running.length || 1);
+    helpers.show(allTake);
+    noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
     total.textContent = count(tries.key() ? Math.max(tries.values().length, 1) : 1);
   }
   showAll.input.addEventListener("change", () => {
@@ -202,7 +212,8 @@ function makeSheet(item) {
     if (!smooth.input.checked) settings.smooth = false;
     return settings;
   };
-  const read = () => ready(values(), tries, attest);
+  // Helpers are sent with the request, not kept in a recipe.
+  const read = () => ready({ ...values(), ...helpers.settings() }, tries, attest);
   const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
   // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
   const apply = (wanted) => {
@@ -235,10 +246,12 @@ function makeSheet(item) {
     field("Prompt", prompt),
     field("Seed", ...seed.nodes),
     smooth.node,
+    helpers.node,
+    noHelpers,
     tries.node,
     attest.node,
     total,
-  ];
+  ].filter(Boolean);
   const choose = (select, value) => {
     if ([...select.options].some((option) => option.value === value)) select.value = value;
   };
@@ -267,6 +280,11 @@ function againSheet(item) {
   const seed = seedControl("Seed", true, () => {});
   const total = el("p", { class: "muted", text: count(1) });
   const attest = confirmation();
+  // The source clip's workflow must take helpers; the PC says which do, and what this clip ran.
+  const catalog = helperCatalog();
+  const was = item.info?.helpers?.length ? item.info.helpers : null;
+  const takes = Boolean(was || catalog?.workflows.includes(item.info?.model_name));
+  const helpers = helperPicker(takes ? catalog : null, { keep: true, was });
   const choices = (key) => (key === "preset" ? offered : SHORT.map(([value, text]) => [Number(value), text]));
   const tries = variantPicker(
     [
@@ -294,7 +312,7 @@ function againSheet(item) {
     if (step.value() && (preset.value || tries.key() === "preset")) {
       return { problem: "Choose a motion preset or a motion step, not both." };
     }
-    return ready(values(), tries, attest);
+    return ready({ ...values(), ...helpers.settings() }, tries, attest);
   };
   const apply = (wanted) => {
     if (typeof wanted.preset === "string" && [...preset.options].some((o) => o.value === wanted.preset)) preset.value = wanted.preset;
@@ -313,10 +331,11 @@ function againSheet(item) {
     field("Motion words", motion),
     field("Prompt", prompt),
     field("Seed", ...seed.nodes),
+    helpers.node,
     tries.node,
     attest.node,
     total,
-  ];
+  ].filter(Boolean);
   const suggested = {
     preset: (value) => {
       if ([...preset.options].some((option) => option.value === value)) preset.value = value;

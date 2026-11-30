@@ -1,0 +1,117 @@
+"""PHONE-HELPERS: the phone's Wan2.2 helper LoRA choice (WAN-LORA), beside the clip settings.
+
+The request carries it as flat settings: ``helper_1`` and ``helper_2`` (a pinned helper's id, or ``none``), each with
+``helper_N_high`` and ``helper_N_low`` strengths. With none of them the clip is as before (no helper on a new clip; the
+parent's on "Again with changes"); with any of them they say the whole choice. This module only turns them into the
+form's own slots; the desktop's validator (``src/video/wan_helper_loras.py``) decides what is allowed, and a refusal
+says why in its words. Which helpers exist and which workflows take them is published in the ``engines`` section.
+Pure; no I/O.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any, Final
+
+from src.app.phone_control.descriptors import setting_set
+from src.app.phone_control.plan import ActionRefused
+from src.video.wan_helper_loras import (
+    HALVES,
+    HELPER_WORKFLOWS,
+    MAX_HELPER_SLOTS,
+    helper_by_id,
+    helper_lora_projection,
+    resolve_helper_loras,
+)
+
+#: The gateway part that takes the catalog in the ``engines`` section and ``info.helpers``.
+HELPERS_FEATURE: Final = "clip_helpers"
+#: The step the phone's strength controls move in.
+STRENGTH_STEP: Final = 0.1
+NO_HELPER: Final = "none"
+_SLOT_KEYS: Final = tuple(f"helper_{n}" for n in range(1, MAX_HELPER_SLOTS + 1))
+KEYS: Final = frozenset(
+    key for slot in _SLOT_KEYS for key in (slot, *(f"{slot}_{half}" for half in HALVES))
+)
+
+
+def catalog(specs: Sequence[Any]) -> dict[str, Any] | None:
+    """What the ``engines`` section publishes: the desktop form's projection, the step, and every workflow version
+    that takes helpers (a finished clip may have run one the phone does not offer for a new clip)."""
+
+    found = next(filter(None, (helper_lora_projection(spec) for spec in specs)), None)
+    if found is None:
+        return None
+    return {
+        **found,
+        "step": STRENGTH_STEP,
+        "workflows": [f"{workflow} {version}" for workflow, version in sorted(HELPER_WORKFLOWS)],
+    }
+
+
+def split(asked: Mapping[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]] | None]:
+    """``(the other settings, the form's slots)``; ``None`` slots when the phone said nothing about helpers."""
+
+    rest = {key: value for key, value in asked.items() if key not in KEYS}
+    given = {key: value for key, value in asked.items() if key in KEYS}
+    if not given:
+        return rest, None
+    slots = []
+    for slot in _SLOT_KEYS:
+        helper = given.get(slot, NO_HELPER)
+        strengths = {half: given[f"{slot}_{half}"] for half in HALVES if f"{slot}_{half}" in given}
+        if helper != NO_HELPER:
+            slots.append({"helper": helper, **strengths})
+    return rest, slots
+
+
+def refusal(action: str, why: str, version: int) -> ActionRefused:
+    """``setting_invalid`` with the validator's own words, shown by the phone."""
+
+    return ActionRefused(
+        "setting_invalid",
+        settings=setting_set(action, [], version=version, action=action, hint=why[:200]),
+    )
+
+
+def checked(
+    action: str, spec: Any, slots: Sequence[Mapping[str, Any]], version: int
+) -> list[dict[str, Any]]:
+    """The frozen record the builder will make of ``slots`` (empty for none), or a refusal saying why."""
+
+    for slot in slots:
+        # A number from the phone is compared as the number it is: ``True`` or text is not a strength.
+        if any(
+            isinstance(slot[half], bool) or not isinstance(slot[half], int | float)
+            for half in HALVES
+            if half in slot
+        ):
+            raise refusal(action, "A helper strength must be a number.", version)
+    try:
+        return resolve_helper_loras(spec, list(slots)) or []
+    except ValueError as wrong:
+        raise refusal(action, str(wrong), version) from wrong
+
+
+def text(record: Sequence[Mapping[str, Any]]) -> str:
+    """How a summary reads a frozen record: ``Name 0.9/0.6 + Name 0.6/0`` (high/low), or ``none``."""
+
+    parts = []
+    for slot in record:
+        helper = helper_by_id(slot.get("helper"))
+        name = helper.label if helper is not None else str(slot.get("helper"))
+        parts.append(f"{name} {slot.get('high') or 0:g}/{slot.get('low') or 0:g}")
+    return " + ".join(parts) or NO_HELPER
+
+
+__all__ = [
+    "HELPERS_FEATURE",
+    "KEYS",
+    "NO_HELPER",
+    "STRENGTH_STEP",
+    "catalog",
+    "checked",
+    "refusal",
+    "split",
+    "text",
+]

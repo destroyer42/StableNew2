@@ -104,6 +104,8 @@ export function refusalText(answer) {
   if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
   const why = answer.receipt?.result?.[answer.control]?.why; // LOOP-3: the PC's own words
   if (why) return why;
+  // PHONE-HELPERS: a refused setting may say why in the PC's words.
+  if (code === "setting_invalid" && answer.receipt.settings?.hint) return answer.receipt.settings.hint;
   const reason = REASONS[answer.reason_code] || "no reason given";
   const detail = DETAILS[code];
   // A control has no image for the reason to be about: its detail says it all.

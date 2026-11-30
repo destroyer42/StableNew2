@@ -54,6 +54,8 @@ PAGE_LIMIT = 500
 #: ``card``.
 #: ``clip_ratings`` (CLIP-REVIEW): a decision may carry ``clip_review``, and the ``review_lists`` section may say
 #: the PC takes it.
+#: ``clip_helpers`` (PHONE-HELPERS): the ``engines`` section may say which engines take helper LoRAs and publish their
+#: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -74,6 +76,7 @@ FEATURES = (
     "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
     "learning_loop",
     "clip_ratings",
+    "clip_helpers",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

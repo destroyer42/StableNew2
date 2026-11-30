@@ -455,6 +455,8 @@ class GatewayPublisher:
             info.pop("file_name", None)
         if "rework_settings" not in client.features:  # PHONE-REWORK-KNOBS, likewise
             info.pop("phone_settings", None)
+        if "clip_helpers" not in client.features:  # PHONE-HELPERS, likewise
+            info.pop("helpers", None)
         return info
 
     def _stage(self, path: Path) -> StageFacts | None:
