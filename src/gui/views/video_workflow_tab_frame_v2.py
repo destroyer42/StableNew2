@@ -190,6 +190,11 @@ from src.video.motion_rerun import (
     rerun_edits,
     rerun_lineage,
 )
+from src.video.motion_source_plan import (
+    DRIVER_LEAD_IN_FIELD,
+    DRIVER_LENGTH_MODE_FIELD,
+    LENGTH_FIT_DRIVER,
+)
 from src.video.recent_video_outputs import RecentVideoOutput
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.workflow_frame_count import frame_count_advisory
@@ -1404,6 +1409,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             state["interpolation"] = {"enabled": True}
         if bool(visible.get("pose_video", False)):
             state["pose_video_path"] = self.pose_video_var.get().strip()
+            # VUX-7: the driver card's length mode (only when it is not the default).  A submission
+            # naming it is refused unless the prepared clip was made that way.
+            state.update(self._driver_length_fields())
             if for_submission:
                 # The prepared record, or a blocker while a preparation is running/failed/stale.
                 state.update(self.motion_prep_panel.submission_fields())
@@ -2346,6 +2354,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             status = "Choose a driving video: the clip follows its movement."
         options = [WHOLE_MOVEMENT_LABEL, *(option.label for option in duration_options(policy))]
         self.motion_intent_panel.set_duration(self._duration_shown, "", status, options)
+        card = getattr(self, "driver_card", None)
+        if card is not None:
+            card.refresh()  # VUX-7: the choices and timeline follow the length
 
     def _on_duration_entered(self, text: str) -> None:
         """The operator chose or typed a duration: the nearest legal length becomes their (pinned) length."""
@@ -2568,6 +2579,15 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         ):  # the driver's length is the form adapting, not an operator edit
             self._select_frame_count(frames)
 
+    def _driver_length_fields(self) -> dict[str, Any]:
+        mode, lead_in_s = self.motion_prep_panel.length_choice(self.pose_video_var.get().strip())
+        if mode == LENGTH_FIT_DRIVER:
+            return {}
+        fields: dict[str, Any] = {DRIVER_LENGTH_MODE_FIELD: mode}
+        if lead_in_s is not None:
+            fields[DRIVER_LEAD_IN_FIELD] = lead_in_s
+        return fields
+
     def _driver_block_reason(self) -> str:
         host = getattr(self, "_driver_host", None)
         return "" if host is None else host.block_reason()
@@ -2703,6 +2723,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self.motion_prep_panel.adopt_record(driver.prepared, driver.reason)
             elif driver.prepared is not None:
                 message += " The aligned driving clip is reused while the length stays the same."
+            self._sync_duration()  # VUX-7: the card shows the restored length choice
         self.status_var.set(message)
 
     def _rerun_submission_fields(self, state: Mapping[str, Any]) -> dict[str, Any]:
@@ -3242,6 +3263,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             clip_stat=stat(str(form["clip_path"])) if form["clip_path"] else None,
             source_stat=stat(source) if source else None,
             library_asset_id=str((binding or {}).get("asset_id") or ""),
+            length_mode=panel.length_choice(str(form["clip_path"]))[0],
+            driver_lead_in_s=panel.length_choice(str(form["clip_path"]))[1],
         )
 
     def _read_motion_prep_form(self) -> dict[str, Any]:

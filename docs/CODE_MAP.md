@@ -468,6 +468,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `storyboard_tree_contract.py`: Tk-free state of the Storyboard tab (PR-VID-STORY-380, spec 7.2)
 - `task_navigation_contract.py`: Task-first navigation contract (PR-GUI-410)
 - `video_batch_contract.py`: Toolkit-neutral state for the Video Workflow multi-source batch section (PR-VID-BATCH-200)
+- `video_driver_card_contract.py`: Toolkit-neutral view of the Driving video card (VIDEO-UX VUX-7, design section 4.5)
 - `video_eval_motion_contract.py`: Toolkit-neutral helpers for authoring a case's driving-motion reference in the eval editor (PR-VID-MOTION-410)
 - `video_eval_motion_review_contract.py`: Toolkit-neutral state of the Motion Review window for a controlled-motion eval run (PR-VID-MOTION-410)
 - `video_experiment_contract.py`: Toolkit-neutral state for the Video Workflow "Compare one control" section (PR-VID-194)
@@ -551,7 +552,9 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_cards_v2.py`: Card builders for the Video Workflow tab (VIDEO-UX, VUX-2)
 - `video_workflow_continue_v2.py`: The "Continue a clip" rows of the Video Workflow tab and their off-Tk work (V1-6)
 - `video_workflow_controls_panel_v2.py`: Renders the operator controls a video workflow declares (PR-VID-192)
+- `video_workflow_driver_card_v2.py`: The Driving video card of the Video Workflow tab (VIDEO-UX VUX-7, design section 4.5)
 - `video_workflow_driver_host_v2.py`: The driver clip of the "Follow a driving video" task (V1-3): read it, fit the length, prepare it
+- `video_workflow_driver_library_picker_v2.py`: The Driving video card's "Pick from Library..." window (VIDEO-UX VUX-7, design section 4.5)
 - `video_workflow_evaluate_view_v2.py`: Evaluate view container for the Video Workflow tab (VID-UX-384)
 - `video_workflow_experiment_panel_v2.py`: Tk rendering of the Video Workflow "Compare one control" section (PR-VID-194)
 - `video_workflow_finish_panel_v2.py`: VID-FINISH: the per-clip finishing options in the Video Workflow tab's Advanced section
@@ -562,7 +565,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_motion_ideas_v2.py`: Motion ideas beside the Video Workflow tab's Motion field (MOTION-PROMPTS)
 - `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
 - `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
-- `video_workflow_motion_prep_panel_v2.py`: Tk rendering of the Video Workflow "Prepare Motion Source" panel (PR-VID-MOTION-210)
+- `video_workflow_motion_prep_panel_v2.py`: Tk rendering of "Prepare Motion Source" (PR-VID-MOTION-210), folded into the Driving video card (VUX-7)
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
 - `video_workflow_recent_outputs_panel_v2.py`: Tk rendering of the Video Workflow "Recent outputs" section (PR-VID-UX-314)

@@ -1,0 +1,394 @@
+"""Toolkit-neutral view of the Driving video card (VIDEO-UX VUX-7, design section 4.5).
+
+What a driver shorter than the clip does, and the timeline of it.  The timeline is never drawn from a guess about the
+words: it is the VUX-6 frame plan itself, either the one frozen in the current prepared record or, before there is one,
+the plan :func:`predict_frame_plan` builds with the same pure functions the preparation uses
+(``motion_source_plan.build_frame_plan``).  Nothing here reads Tk, a file or a workflow id, queues or builds a job.
+
+The visible words avoid "frame": the follow-a-driver task talks in seconds (V1-3).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any, Final
+
+from src.video.motion_intent import LengthPolicy, frames_for_duration
+from src.video.motion_source_plan import (
+    FPS_CONVERSION_NONE,
+    FPS_CONVERSION_WORKFLOW_RATE,
+    LENGTH_FIT_DRIVER,
+    LENGTH_HOLD,
+    LENGTH_LEAD_IN,
+    LENGTH_LOOP,
+    LENGTH_MODE_LABELS,
+    LENGTH_MODES,
+    LENGTH_PING_PONG,
+    LENGTH_SLOW,
+    SLOW_MIN_SPEED,
+    FramePlan,
+    MotionSourceContract,
+    MotionSourceSettings,
+    build_frame_plan,
+    frame_from_seconds,
+    last_source_frame_needed,
+    source_rate,
+)
+
+SEGMENT_STILL: Final = "still"
+SEGMENT_DRIVER: Final = "driver"
+SEGMENT_AGAIN: Final = "again"
+SEGMENT_HELD: Final = "held"
+SEGMENT_LABELS: Final = {
+    SEGMENT_STILL: "still",
+    SEGMENT_DRIVER: "driver",
+    SEGMENT_AGAIN: "driver again",
+    SEGMENT_HELD: "held pose",
+}
+#: What the lead-in box starts with.
+DEFAULT_LEAD_IN_S: Final = 0.8
+NOT_OFFERED_TEXT: Final = (
+    "This engine takes the driver exactly as prepared, so the clip is as long as the driver."
+)
+
+
+@dataclass(frozen=True)
+class Segment:
+    """A run of the clip that does one thing; ``frames`` are output frames."""
+
+    kind: str
+    frames: int
+
+
+@dataclass(frozen=True)
+class DriverTimeline:
+    segments: tuple[Segment, ...]
+    fps: int
+
+    @property
+    def frames(self) -> int:
+        return sum(segment.frames for segment in self.segments)
+
+    @property
+    def seconds(self) -> float:
+        return self.frames / self.fps if self.fps else 0.0
+
+
+@dataclass(frozen=True)
+class LengthChoice:
+    mode: str
+    label: str
+
+
+@dataclass(frozen=True)
+class DriverLengthView:
+    """What the card shows under the driver.  ``show_choices`` is False when there is nothing to decide."""
+
+    show_choices: bool = False
+    headline: str = ""
+    choices: tuple[LengthChoice, ...] = ()
+    selected: str = LENGTH_FIT_DRIVER
+    timeline: DriverTimeline | None = None
+    note: str = ""
+    #: The engine's longest driven clip, always shown; ``limit_message`` only when more was asked for.
+    limit_line: str = ""
+    limit_message: str = ""
+
+
+def engine_offers_length_modes(record: Mapping[str, Any]) -> bool:
+    """Whether the engine record can run a length mode other than the default (VUX-6's admission rule)."""
+
+    readiness = record.get("motion_readiness") or {}
+    consumption = readiness.get("driving_frame_consumption") or {}
+    return bool(
+        readiness.get("accepts_driving_video")
+        and consumption.get("verified")
+        and not consumption.get("requires_prepared_source")
+    )
+
+
+def limit_line(policy: LengthPolicy | None) -> str:
+    if policy is None:
+        return ""
+    return f"A driven clip can be at most {policy.seconds(policy.maximum):.1f} s."
+
+
+def limit_message(requested_seconds: float | None, policy: LengthPolicy | None) -> str:
+    """Said when a longer clip was asked for than the engine can drive (empty otherwise)."""
+
+    if policy is None or requested_seconds is None:
+        return ""
+    longest = policy.seconds(policy.maximum)
+    if requested_seconds <= max(longest, policy.maximum / policy.fps) + 1e-9:
+        return ""
+    return (
+        f"A driven clip can be at most {longest:.1f} s. For longer, use Continue a clip (prompt-only) after it, "
+        "or Multi-shot."
+    )
+
+
+def window_seconds(
+    facts: Any,
+    *,
+    movement_seconds: float | None,
+    start_s: float,
+    end_s: float | None,
+) -> float | None:
+    """The driver's usable movement from ``start_s`` (to ``end_s``, when the operator set one)."""
+
+    if movement_seconds is None or facts is None:
+        return None
+    last = movement_seconds if end_s is None else min(movement_seconds, end_s)
+    return max(0.0, last - start_s)
+
+
+def predict_frame_plan(
+    facts: Any,
+    *,
+    frames: int,
+    fps: int,
+    start_s: float = 0.0,
+    end_s: float | None = None,
+    convert: bool = True,
+    length_mode: str = LENGTH_FIT_DRIVER,
+    driver_lead_in_s: float | None = None,
+) -> FramePlan | None:
+    """The plan the preparation will build for these inputs, or ``None`` when the clip does not say enough.
+
+    Raises ``ValueError`` (the preparation's own words) for a window or lead-in it would refuse."""
+
+    rate: Fraction | None = None if facts is None else source_rate(facts)
+    count = None if facts is None else facts.frame_count
+    if rate is None or not count or frames < 1 or fps < 1:
+        return None
+    settings = MotionSourceSettings(
+        start_frame=frame_from_seconds(start_s, rate),
+        end_frame=None if end_s is None else frame_from_seconds(end_s, rate),
+        fps_conversion=FPS_CONVERSION_WORKFLOW_RATE if convert else FPS_CONVERSION_NONE,
+        length_mode=length_mode,
+        driver_lead_in_s=driver_lead_in_s,
+    )
+    contract = MotionSourceContract("", "", frames, fps, "", "")
+    last = last_source_frame_needed(settings, contract, rate)
+    available = min(last, count - 1) - settings.start_frame + 1
+    if available < 1:
+        return None
+    return build_frame_plan(settings, contract, rate=rate, available_frames=available)
+
+
+def timeline_segments(
+    total: int, *, length_mode: str, lead_in: int = 0, movement: int | None = None, held: int = 0
+) -> tuple[Segment, ...]:
+    """Group a plan's output frames into what the legend names, in order.
+
+    The counts are the plan's own (``lead_in_frames``, ``movement_frames``, ``held_frames``).  A loop's and a
+    ping-pong's later passes are cut at each join, so every pass is its own block."""
+
+    cuts: set[int] = {total}
+    again_from = total
+    if lead_in:
+        cuts.add(lead_in)
+    if movement and length_mode in (LENGTH_LOOP, LENGTH_PING_PONG):
+        again_from = movement
+        if length_mode == LENGTH_LOOP:
+            cuts.update(range(movement, total, movement))
+        else:
+            back = max(0, movement - 2)  # the return pass drops both ends
+            position = 0
+            while position < total:
+                cuts.add(min(position + movement, total))
+                cuts.add(min(position + movement + back, total))
+                position += max(1, movement + back)
+    held_from = total - held
+    if held:
+        cuts.add(held_from)
+    segments: list[Segment] = []
+    start = 0
+    for end in sorted(cut for cut in cuts if 0 < cut <= total):
+        if start < lead_in:
+            kind = SEGMENT_STILL
+        elif start >= held_from:
+            kind = SEGMENT_HELD
+        elif start >= again_from:
+            kind = SEGMENT_AGAIN
+        else:
+            kind = SEGMENT_DRIVER
+        segments.append(Segment(kind, end - start))
+        start = end
+    return tuple(segments)
+
+
+def timeline_from_record(plan: Mapping[str, Any], *, length_mode: str) -> DriverTimeline | None:
+    """The timeline of the frame plan a prepared record froze (``record["plan"]``)."""
+
+    indices = plan.get("source_indices") or ()
+    try:
+        fps = int(plan.get("output_fps") or 0)
+    except (TypeError, ValueError):
+        return None
+    if not indices or fps < 1:
+        return None
+    return DriverTimeline(
+        timeline_segments(
+            len(indices),
+            length_mode=length_mode,
+            lead_in=int(plan.get("lead_in_frames") or 0),
+            movement=plan.get("movement_frames"),
+            held=int(plan.get("held_frames") or 0),
+        ),
+        fps,
+    )
+
+
+def timeline_from_plan(plan: FramePlan) -> DriverTimeline:
+    return DriverTimeline(
+        timeline_segments(
+            plan.output_frames,
+            length_mode=plan.settings.length_mode,
+            lead_in=plan.lead_in_frames,
+            movement=plan.movement_frames,
+            held=plan.held_frames,
+        ),
+        plan.output_fps,
+    )
+
+
+def _wanted_frames(requested_seconds: float | None, policy: LengthPolicy) -> int:
+    """The length asked for: the engine's longest when the whole movement was asked."""
+
+    if requested_seconds is None:
+        return policy.maximum
+    return frames_for_duration(requested_seconds, policy).frames
+
+
+@dataclass(frozen=True)
+class DriverLengthInputs:
+    """What the card knows now (read on the Tk thread)."""
+
+    facts: Any = None
+    #: Seconds of usable movement inside the window; ``None`` when the clip does not say.
+    window_s: float | None = None
+    policy: LengthPolicy | None = None
+    requested_seconds: float | None = None
+    #: The length of the clip as the form holds it now.
+    frames: int | None = None
+    start_s: float = 0.0
+    end_s: float | None = None
+    convert: bool = True
+    length_mode: str = LENGTH_FIT_DRIVER
+    driver_lead_in_s: float | None = None
+    offered: bool = True
+    #: ``record["plan"]`` of a current preparation: what is actually frozen.
+    prepared_plan: Mapping[str, Any] | None = None
+
+
+def _predict(inputs: DriverLengthInputs, frames: int, mode: str) -> FramePlan | None:
+    assert inputs.policy is not None
+    try:
+        return predict_frame_plan(
+            inputs.facts,
+            frames=frames,
+            fps=inputs.policy.fps,
+            start_s=inputs.start_s,
+            end_s=inputs.end_s,
+            convert=inputs.convert,
+            length_mode=mode,
+            driver_lead_in_s=inputs.driver_lead_in_s if mode == LENGTH_LEAD_IN else None,
+        )
+    except ValueError:
+        return None  # the preparation refuses it, in its own words
+
+
+def _runs_out(inputs: DriverLengthInputs, wanted: int) -> bool:
+    assert inputs.policy is not None
+    plan = _predict(inputs, wanted, LENGTH_HOLD)
+    if plan is not None:
+        return plan.held_frames > 0
+    if inputs.window_s is None:
+        return False
+    return inputs.window_s * inputs.policy.fps < wanted - 0.5
+
+
+def _label(mode: str, inputs: DriverLengthInputs, wanted: int) -> str:
+    label = LENGTH_MODE_LABELS[mode]
+    policy, window = inputs.policy, inputs.window_s
+    if policy is None or window is None:
+        return label
+    if mode == LENGTH_FIT_DRIVER:
+        fitted = frames_for_duration(wanted / policy.fps, policy, window=window)
+        return f"{label} ({fitted.seconds:.1f} s)"
+    if mode == LENGTH_SLOW:
+        plan = _predict(inputs, wanted, LENGTH_SLOW)
+        if plan is None or plan.speed is None:
+            return label
+        if plan.speed == SLOW_MIN_SPEED and plan.held_frames:
+            return f"{label} (50% speed, then holds)"
+        return f"{label} (about {float(plan.speed):.0%} speed)"
+    return label
+
+
+def driver_length_view(inputs: DriverLengthInputs) -> DriverLengthView:
+    """The headline, the choices, which one is chosen and the timeline of the chosen plan."""
+
+    policy = inputs.policy
+    if policy is None:
+        return DriverLengthView()
+    mode = inputs.length_mode if inputs.length_mode in LENGTH_MODES else LENGTH_FIT_DRIVER
+    wanted = _wanted_frames(inputs.requested_seconds, policy)
+    longest, too_long = limit_line(policy), limit_message(inputs.requested_seconds, policy)
+    short = _runs_out(inputs, wanted)
+    timeline = None
+    if inputs.prepared_plan is not None:
+        timeline = timeline_from_record(inputs.prepared_plan, length_mode=mode)
+    if timeline is None and inputs.frames:
+        plan = _predict(inputs, inputs.frames, mode)
+        timeline = None if plan is None else timeline_from_plan(plan)
+    if not inputs.offered:
+        return DriverLengthView(
+            timeline=timeline,
+            note=NOT_OFFERED_TEXT if short else "",
+            limit_line=longest,
+            limit_message=too_long,
+        )
+    show = short or mode != LENGTH_FIT_DRIVER
+    headline = ""
+    if show and inputs.window_s is not None:
+        headline = f"The clip is {policy.seconds(wanted):.1f} s; the driver has {inputs.window_s:.1f} s of movement."
+    return DriverLengthView(
+        show_choices=show,
+        headline=headline,
+        choices=tuple(LengthChoice(name, _label(name, inputs, wanted)) for name in LENGTH_MODES)
+        if show
+        else (),
+        selected=mode,
+        timeline=timeline if show else None,
+        limit_line=longest,
+        limit_message=too_long,
+    )
+
+
+__all__ = [
+    "DEFAULT_LEAD_IN_S",
+    "NOT_OFFERED_TEXT",
+    "SEGMENT_AGAIN",
+    "SEGMENT_DRIVER",
+    "SEGMENT_HELD",
+    "SEGMENT_LABELS",
+    "SEGMENT_STILL",
+    "DriverLengthInputs",
+    "DriverLengthView",
+    "DriverTimeline",
+    "LengthChoice",
+    "Segment",
+    "driver_length_view",
+    "engine_offers_length_modes",
+    "limit_line",
+    "limit_message",
+    "predict_frame_plan",
+    "timeline_from_plan",
+    "timeline_from_record",
+    "timeline_segments",
+    "window_seconds",
+]

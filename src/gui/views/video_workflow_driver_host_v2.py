@@ -4,24 +4,36 @@ Presentation glue over the Tk-free ``src.video.driver_intent`` functions and the
 The clip (and the source image's orientation) is read on a worker owned by the ``ThreadRegistry``; the result returns to
 the Tk thread through ``TkUiDispatcher`` and is dropped when the operator chose something else meanwhile.  The window is
 trimmed by the existing preparation, started here and re-started when the driver, the length or the engine changes; once
-the operator edits that window by hand (under Advanced) it is left alone.  Nothing here queues or builds a job.
+the operator edits that window by hand (under Advanced) it is left alone.  The card's "When the driver runs out" choice
+(VUX-7, VUX-6's length modes) is applied here: it plans the length, prepares again with the window as it is, and
+:meth:`DriverClipHost.length_view` says what the card draws.  Nothing here queues or builds a job.
 """
 
 from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from PIL import Image
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.video_driver_card_contract import (
+    DriverLengthInputs,
+    DriverLengthView,
+    driver_length_view,
+    engine_offers_length_modes,
+    limit_line,
+    limit_message,
+    window_seconds,
+)
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.utils.thread_registry import get_thread_registry
 from src.video.driver_intent import DriverPlan, driver_seconds, plan_driver_clip, working_cover
 from src.video.motion_intent import length_policy
+from src.video.motion_source_plan import LENGTH_FIT_DRIVER, LENGTH_LEAD_IN
 
 READING = "Reading the driving video..."
 PREPARING = "Preparing the driving video..."
@@ -96,6 +108,12 @@ class DriverClipHost:
         self._applying = False  # applying a plan writes the form, which asks to replan
         self.requested_seconds: float | None = None  # None: the whole movement
         self.manual_window = False
+        #: A length choice keeps the window fields as they are (a re-run's, or the operator's).
+        self._keep_window = False
+        self._length_chosen = (
+            False  # the next preparation is the card's choice, even over a hand-set window
+        )
+        self._length_problem = ""
         prep_panel.on_operator_edit = self._window_edited
 
     # ------------------------------------------------------------------ operator choices
@@ -115,6 +133,7 @@ class DriverClipHost:
         if clip != self._clip:
             self._clip, self._reading, self._plan, self._prepared_key = clip, None, None, None
             self._new_clip, self.manual_window = True, False
+            self._forget_length()  # a driver chosen afresh is fitted to the clip (D4)
         self.replan()
 
     def engage(self) -> None:
@@ -130,7 +149,33 @@ class DriverClipHost:
         """The operator chose a duration (``None``: the whole movement)."""
 
         self.requested_seconds = seconds
+        self._keep_window = False
         self.engage()
+
+    def set_length(self, mode: str, lead_in_s: float | None = None) -> None:
+        """The card's "When the driver runs out" choice for the clip in the form: plan and prepare again."""
+
+        inputs = self._read_inputs()
+        clip = inputs.clip_path.strip()
+        if not inputs.active or not clip:
+            return
+        if mode != LENGTH_LEAD_IN:
+            lead_in_s = None
+        if (mode, lead_in_s) == self._prep_panel.length_choice(clip):
+            return
+        if self.manual_window or self._prep_panel.holds_a_window:
+            self._keep_window = True
+        self._prep_panel.set_length_choice(clip, mode, lead_in_s)
+        self._length_chosen, self._length_problem, self._prepared_key = True, "", None
+        if clip == self._clip:
+            self.replan()
+        else:
+            self.engage()
+        self._on_change()
+
+    def _forget_length(self) -> None:
+        self._keep_window, self._length_chosen, self._length_problem = False, False, ""
+        self._prep_panel.set_length_choice("", LENGTH_FIT_DRIVER)
 
     def release(self) -> None:
         """The task no longer follows a driver."""
@@ -139,6 +184,7 @@ class DriverClipHost:
         self._clip, self._reading, self._pending = "", None, None
         self._plan, self._prepared_key, self.requested_seconds = None, None, None
         self.manual_window = False
+        self._forget_length()
 
     def _window_edited(self) -> None:
         self.manual_window = True
@@ -155,6 +201,8 @@ class DriverClipHost:
             return ""
         if self._pending is not None:
             return READING
+        if self._length_problem:
+            return self._length_problem
         view = self._prep_panel.last_view
         if view is not None and view.state == "running":
             return PREPARING
@@ -167,6 +215,8 @@ class DriverClipHost:
             return ""
         if self._pending is not None:
             return READING
+        if self._length_problem:
+            return self._length_problem
         if self._plan is None:
             return ""
         parts = [self._plan.line]
@@ -199,6 +249,7 @@ class DriverClipHost:
         if self._applying:
             return
         inputs = self._read_inputs()
+        self._drop_unsupported_length(inputs)
         if not inputs.active or not self._clip or inputs.clip_path.strip() != self._clip:
             return
         key = (self._clip, inputs.source_path.strip())
@@ -213,25 +264,64 @@ class DriverClipHost:
         finally:
             self._applying = False
 
+    def _drop_unsupported_length(self, inputs: DriverInputs) -> None:
+        """Another engine that takes the driver as prepared: the choice goes, as the card then offers none (a
+        re-run's mode on a clip this host has not read included)."""
+
+        clip = inputs.clip_path.strip()
+        if not inputs.active or not clip or not inputs.record:
+            return
+        if self._prep_panel.length_choice(clip)[0] == LENGTH_FIT_DRIVER:
+            return
+        if not engine_offers_length_modes(inputs.record):
+            self._forget_length()
+
     def _apply(self, inputs: DriverInputs, reading: _Reading) -> None:
         record = inputs.record
         policy = length_policy(record.get("frame_count"))
         if policy is None:
             return
+        mode, lead_in_s = self._prep_panel.length_choice(self._clip)
+        start, end, _convert = self._window_inputs(reading.facts)
         window = driver_seconds(reading.facts)
-        start = 0.0 if self._new_clip else _seconds(self._prep_panel.start_var.get())
         if window is not None:
-            window = max(0.0, window - start)
-        self._plan = plan_driver_clip(self.requested_seconds, policy, window)
+            window = window_seconds(
+                reading.facts, movement_seconds=window, start_s=start, end_s=end
+            )
+        try:
+            self._plan = plan_driver_clip(
+                self.requested_seconds,
+                policy,
+                window,
+                length_mode=mode,
+                driver_lead_in_s=lead_in_s,
+            )
+        except ValueError as exc:  # a lead-in this clip is too short for
+            self._length_problem, self._prepared_key = str(exc), None
+            self._prep_panel.drop()  # nothing prepared for another choice may travel
+            self._on_change()
+            return
+        self._length_problem = ""
         self._apply_frames(self._plan.frames)
         self._prepare(inputs, reading, self._plan)
         self._on_change()
 
+    def _window_inputs(self, facts: Any) -> tuple[float, float | None, bool]:
+        """The start, stop and "real speed" the preparation runs with."""
+
+        start = 0.0 if self._new_clip else _seconds(self._prep_panel.start_var.get())
+        if not (self.manual_window or self._keep_window):
+            return start, None, _can_convert(facts)
+        end = _seconds(self._prep_panel.end_var.get())
+        return start, end if end > start else None, bool(self._prep_panel.convert_var.get())
+
     def _prepare(self, inputs: DriverInputs, reading: _Reading, plan: DriverPlan) -> None:
-        if self.manual_window or reading.facts is None:
-            if reading.facts is None:
+        if reading.facts is None:
+            if not self.manual_window:
                 self._prepared_key = None
                 self._prep_panel.drop()  # nothing of an earlier driver may travel with this one
+            return
+        if self.manual_window and not self._length_chosen:
             return
         readiness = inputs.record.get("motion_readiness") or {}
         consumption = readiness.get("driving_frame_consumption") or {}
@@ -242,6 +332,7 @@ class DriverClipHost:
             "" if inputs.batch else reading.orientation,
         )
         convert = _can_convert(reading.facts)
+        keep = self.manual_window or self._keep_window
         key = (
             self._clip,
             inputs.record.get("workflow_id"),
@@ -249,14 +340,65 @@ class DriverClipHost:
             plan.frames,
             cover,
             convert,
+            plan.length_mode,
+            plan.driver_lead_in_s,
+            self._window_inputs(reading.facts) if keep else None,
         )
         if key == self._prepared_key:
             return
         self._prepared_key = key
+        self._length_chosen = False
         self._prep_panel.cover = cover
         start = "0" if self._new_clip else None
         self._new_clip = False
-        self._prep_panel.prepare_automatically(convert=convert, start=start)
+        self._prep_panel.prepare_automatically(convert=convert, start=start, keep_window=keep)
+
+    # ------------------------------------------------------------------ what the card draws (VUX-7)
+
+    def length_view(self) -> DriverLengthView:
+        """The choices, the chosen one and its timeline for the clip in the form."""
+
+        inputs = self._read_inputs()
+        if not inputs.active:
+            return DriverLengthView()
+        policy = length_policy(inputs.record.get("frame_count"))
+        clip = inputs.clip_path.strip()
+        if not clip or policy is None:
+            return DriverLengthView(
+                limit_line=limit_line(policy),
+                limit_message=limit_message(self.requested_seconds, policy),
+            )
+        reading = self._reading
+        current = clip == self._clip and reading is not None and reading.clip == clip
+        facts = reading.facts if current and reading is not None else None
+        start, end, convert = self._window_inputs(facts)
+        mode, lead_in_s = self._prep_panel.length_choice(clip)
+        movement = driver_seconds(facts)
+        view = driver_length_view(
+            DriverLengthInputs(
+                facts=facts,
+                window_s=window_seconds(facts, movement_seconds=movement, start_s=start, end_s=end),
+                policy=policy,
+                requested_seconds=self.requested_seconds,
+                frames=self._plan.frames if current and self._plan is not None else None,
+                start_s=start,
+                end_s=end,
+                convert=convert,
+                length_mode=mode,
+                driver_lead_in_s=lead_in_s,
+                offered=engine_offers_length_modes(inputs.record),
+                prepared_plan=self._prep_panel.prepared_plan(),
+            )
+        )
+        if self._length_problem:
+            return replace(view, note=self._length_problem, timeline=None)
+        return view
+
+    @property
+    def facts(self) -> Any:
+        """What the read of the current clip found (``None`` before it, or when it could not be read)."""
+
+        return None if self._reading is None else self._reading.facts
 
     # ------------------------------------------------------------------ off-thread reading
 
