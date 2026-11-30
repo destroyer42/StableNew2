@@ -365,8 +365,12 @@ def _recipe(created: str, steps: int, **fields: Any) -> journal.JobRecipe:
 @pytest.mark.parametrize(
     ("before", "since", "expected"),
     [
-        pytest.param(29, 40, "not enough yet (40 decided images since, 29 before", id="before short"),
-        pytest.param(40, 29, "not enough yet (29 decided images since, 40 before", id="since short"),
+        pytest.param(
+            29, 40, "not enough yet (40 decided images since, 29 before", id="before short"
+        ),
+        pytest.param(
+            40, 29, "not enough yet (29 decided images since, 40 before", id="since short"
+        ),
         pytest.param(0, 0, "not enough yet (0 decided images since, 0 before", id="nothing yet"),
         pytest.param(30, 30, "kept 100% of 30; before, 100% of 30", id="at the floor"),
     ],

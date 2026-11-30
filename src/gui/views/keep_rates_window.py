@@ -137,9 +137,7 @@ class KeepRatesWindow(tk.Toplevel):
         )
         self.bind("<Destroy>", self._on_destroy, add="+")
         if loop is not None:
-            self.loop_panes = LoopPanes(
-                self.notebook, loop, confirm=confirm, on_changed=on_changed
-            )
+            self.loop_panes = LoopPanes(self.notebook, loop, confirm=confirm, on_changed=on_changed)
         self.reload()
 
     # -- loading ------------------------------------------------------------------------------------------------

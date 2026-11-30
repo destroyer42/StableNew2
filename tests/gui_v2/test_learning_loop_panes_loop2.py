@@ -115,7 +115,9 @@ def test_the_window_has_the_two_panes_and_shows_three_cards_then_more(tk_root) -
     assert panes.more_button.cget("text") == "More (2)"
     assert "2 card(s) you put aside" in panes.status_var.get()
     detail = panes.suggestion_detail_var.get()
-    assert "Accepting: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
+    assert (
+        "Accepting: Makes it the recipe." in detail and "Phone pack runs do not read it" in detail
+    )
     assert "not enough yet" in panes.journal_detail_var.get()
 
     panes.more_button.invoke()

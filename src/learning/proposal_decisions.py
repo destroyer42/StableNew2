@@ -54,7 +54,9 @@ DECISIONS = (ACCEPTED, NOT_NOW, NEVER, UNDONE)
 CHANNEL_DESKTOP = "desktop"
 CHANNEL_PHONE = "phone"
 
-STALE = "The evidence or the favourite changed since this card was shown. Nothing was changed; refresh."
+STALE = (
+    "The evidence or the favourite changed since this card was shown. Nothing was changed; refresh."
+)
 
 
 class DecisionRefused(RuntimeError):
@@ -494,9 +496,7 @@ def undo(
     if previous is None:
         message = f"Undone: {accepted.model} has no favourite again."
     elif profiles.get(previous) is None:
-        message = (
-            f"Undone: {accepted.model}'s previous favourite is back, but that profile can no longer be read."
-        )
+        message = f"Undone: {accepted.model}'s previous favourite is back, but that profile can no longer be read."
     else:
         message = f"Undone: {accepted.model}'s previous favourite is back."
     return Outcome(row, message)

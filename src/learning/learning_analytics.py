@@ -239,11 +239,15 @@ class LearningAnalytics:
                     except json.JSONDecodeError:
                         continue
                     metadata = record.get("metadata") if isinstance(record, dict) else None
-                    if isinstance(metadata, dict) and metadata.get("record_kind") in (
-                        "review_disposition",
-                        "review_job_link",  # DATA-HOLES: names a decided clip's job, not a rating
-                        "review_rework_result",  # DATA-HOLES: a re-work's outputs, not a rating
-                        "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
+                    if (
+                        isinstance(metadata, dict)
+                        and metadata.get("record_kind")
+                        in (
+                            "review_disposition",
+                            "review_job_link",  # DATA-HOLES: names a decided clip's job, not a rating
+                            "review_rework_result",  # DATA-HOLES: a re-work's outputs, not a rating
+                            "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
+                        )
                     ):
                         # PR-REVIEW-LEARN-622: a Review Retain / Discard carries a soft score for the recommendation
                         # engine, which counts each image once. It is not a rating, and a superseded or undone

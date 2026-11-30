@@ -225,7 +225,9 @@ def _because(profile: GenerationProfile) -> str:
     return f"Because of a controlled finding{count}. {notes}".strip()
 
 
-def _name(ref: ProfileRef | None, load_profile: Callable[[ProfileRef], GenerationProfile | None]) -> str:
+def _name(
+    ref: ProfileRef | None, load_profile: Callable[[ProfileRef], GenerationProfile | None]
+) -> str:
     if ref is None:
         return "no favourite"
     profile = load_profile(ref)
