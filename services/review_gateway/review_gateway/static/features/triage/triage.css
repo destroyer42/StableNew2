@@ -82,6 +82,12 @@ body:has(.selectbar) > .chiprow { display: none; }
 .chipline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; }
 .chipline .note-line { flex: 1; padding: 0; }
 .chipline .rescue { margin: 0; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+/* LANE-FREE: the decision before the item on screen, on one line under that item's lanes (core.css). */
+.chiprow.one { flex-direction: row; align-items: center; gap: 0.4rem; height: 2rem; background: var(--card); }
+.chiprow.one > img { width: 1.5rem; height: 1.5rem; flex: none; object-fit: cover; border-radius: 0.25rem; }
+.chiprow.one > .chiprow-title { flex: 0 1 auto; max-width: 40%; }
+.chiprow.one > .chipline { align-self: stretch; }
+.stage > .chiprow.one { background: rgb(16 18 22 / 0.92); }
 .toolline { display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: 2rem; padding: 0 0.5rem; }
 .toolline button { padding: 0.15rem 0.9rem; font-size: 0.85rem; border-color: var(--accent); }
 

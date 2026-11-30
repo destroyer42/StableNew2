@@ -50,6 +50,9 @@ DISPOSITION_SOURCE = "review_tab_disposition"
 DISPOSITIONS = ("retain", "discard", "rework")
 #: Written by Undo: the latest row for the bytes then says "no decision", so the image is to be reviewed again.
 DISPOSITION_CLEARED = "cleared"
+#: LANE-FREE: a lane chosen without deciding. Not in ``DISPOSITIONS``, so a reader of decisions sees none; the row
+#: carries ``review_lane``, no settings and no score.
+DISPOSITION_HOLD = "hold"
 # ``DISPOSITION_SOFT_SCORES`` (retain 4.0, discard 2.0; owner decision 2026-11-17) lives in ``learning_record`` so the
 # recommendation engine applies the same table. Re-work is not scored: it says the image needs more work, not whether
 # its settings were good.
@@ -345,13 +348,13 @@ def build_disposition_record(
     """Build a Retain / Discard / Re-work record bound to the image bytes (nothing is written or moved).
 
     A Retain or Discard also carries the generation settings read from those bytes and a soft ``user_rating``
-    (``DISPOSITION_SOFT_SCORES``), which makes it observational Learning evidence. Re-work and the clearing row carry
-    neither. ``known_settings`` are the settings already recorded for the same bytes; they are used only when the file
+    (``DISPOSITION_SOFT_SCORES``), which makes it observational Learning evidence. Re-work, a hold and the clearing row
+    carry neither. ``known_settings`` are the settings already recorded for the same bytes; they are used only when the file
     cannot supply them, so a decision never depends on the file still being at ``image_path``.
     """
 
     value = str(disposition or "").strip().lower()
-    if value not in (*DISPOSITIONS, DISPOSITION_CLEARED):
+    if value not in (*DISPOSITIONS, DISPOSITION_CLEARED, DISPOSITION_HOLD):
         raise ValueError(f"disposition must be one of {', '.join(DISPOSITIONS)}")
     path_text = str(image_path or "").strip()
     if not path_text:
@@ -1173,6 +1176,7 @@ def write_rating_into_file(
 __all__ = [
     "DISPOSITIONS",
     "DISPOSITION_CLEARED",
+    "DISPOSITION_HOLD",
     "DISPOSITION_KIND",
     "DISPOSITION_SOFT_SCORES",
     "DISPOSITION_SOURCE",

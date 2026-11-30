@@ -114,12 +114,22 @@ function toggled(state, id) {
   return on ? state.reasons.filter((other) => other !== id) : [...state.reasons, id];
 }
 
+// LANE-FREE: the lanes as chips for one item, ``current`` pressed. ``pick`` gets the lane member ({id, album?}); a lane
+// with albums asks which one first.
+export function laneChips(lists, media, current, pick, cancel = closeSheet) {
+  const lanes = lanesFor(lists, media).map((lane) => (takesAlbum(lane) ? { ...lane, label: `${lane.label} ▾` } : lane));
+  return chipGroup("Lane for this item", lanes, (id) => id === current, (id) => {
+    if (!takesAlbum(laneOf(lists, id))) return pick({ id });
+    pickAlbum(lists, (album) => pick(album ? { id, album: albumMember(album) } : { id }), cancel);
+  });
+}
+
 // The chips for one decision's ``state`` ({verdict, reasons, note, lane, why, noting}): one group at a time, so the
 // chip row stays one line. Why? + swaps the lanes for the Keep reasons; Other… swaps the reasons for a line of text
 // until Done. Each tap changes the state and calls
 // ``change(state)``; ``rescue(found)`` is offered only where the caller passes it, and ``cancel`` is what backing
-// out of the album picker does.
-export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet }) {
+// out of the album picker does. ``withLanes: false`` leaves a Keep only its Why? (LANE-FREE: the lanes are the item's).
+export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet, withLanes = true }) {
   const set = (values) => change(Object.assign(state, values));
   if (state.verdict === "delete") {
     const found = rescue && rescueFor(lists, state.reasons, media);
@@ -143,11 +153,13 @@ export function choiceNodes(lists, media, state, { change, rescue = null, cancel
     if (takesAlbum(lane)) return pickAlbum(lists, chosen, cancel);
     set({ lane: state.lane?.id === id ? null : { id } });
   };
-  const why = el("button", { type: "button", "aria-pressed": String(state.why), text: state.why ? "‹ Lanes" : "Why? +", onclick: () => set({ why: !state.why }) });
+  const back = withLanes ? "‹ Lanes" : "‹ Back";
+  const why = el("button", { type: "button", "aria-pressed": String(state.why), text: state.why ? back : "Why? +", onclick: () => set({ why: !state.why }) });
   if (state.why) {
     const kept = reasonsFor(lists, media, "keep");
     return [el("div", { class: "chips" }, [why]), chipGroup("Why it was kept", kept, (id) => state.reasons.includes(id), (id) => set({ reasons: toggled(state, id) }))];
   }
+  if (!withLanes) return [el("div", { class: "chips" }, [why])];
   const pressed = (id) => (state.lane ? state.lane.id === id : id === fallback);
   return [chipGroup("Where it goes", lanes, pressed, pick), el("div", { class: "chips" }, [why])];
 }

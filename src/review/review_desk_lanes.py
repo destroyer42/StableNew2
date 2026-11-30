@@ -20,14 +20,17 @@ from typing import Any
 from src.review import review_lanes
 from src.review.clip_job import clip_source_job
 from src.review.review_evidence import (
+    DISPOSITION_HOLD,
     DISPOSITION_SOURCE,
     REVIEW_ALBUM_DROPPED,
+    REVIEW_FAVORITE,
     REVIEW_LANE,
     REVIEW_LANE_DROPPED,
     REVIEW_REASON_NOTE,
     REVIEW_REASONS,
     REVIEW_REASONS_DROPPED,
     image_source_job,
+    lookup_disposition,
     normalize_digest,
     save_disposition,
 )
@@ -287,7 +290,7 @@ def usage_counts(records_path: Path) -> tuple[dict[str, int], dict[str, int]]:
         for reason in dict.fromkeys(map(str, metadata.get(REVIEW_REASONS) or ())):
             reasons[reason] = reasons.get(reason, 0) + 1
         lane = metadata.get(REVIEW_LANE)
-        if metadata.get("review_disposition") == "retain" and isinstance(lane, dict):
+        if metadata.get("review_disposition") in ("retain", "hold") and isinstance(lane, dict):
             name = str(lane.get("id") or "")
             if name:
                 lanes[name] = lanes.get(name, 0) + 1
@@ -307,21 +310,31 @@ def save_lane_move(
 ) -> Any:
     """A move (or Mark done) from the desktop lane view: one new Retain row with the new lane (design 4.3).
 
+    LANE-FREE: moving a held item decides nothing, so it stays a ``hold`` row unless a decision has arrived since the
+    lanes were read.
+
     Blocking; raises ``OSError`` when the row was not confirmed saved (``save_disposition``). A clip's row names the
     job that made it (DATA-HOLES), looked up in ``repository`` when there is one.
     """
 
     path = item.path
     job = image_source_job(path) if media_of(str(path)) == IMAGE and path.is_file() else ""
+    disposition = "retain"
+    if item.entry.held:
+        if not lookup_disposition(writer.records_path, path, item.entry.digest).disposition:
+            disposition = DISPOSITION_HOLD
+    metadata = keep_metadata(lists, path, lane_id=lane_id, action=action, album_id=album_id)
+    if item.entry.favorite and disposition == "retain":
+        metadata[REVIEW_FAVORITE] = True  # a move does not take the Favourite back
     return save_disposition(
         writer,
         image_path=path,
-        disposition="retain",
+        disposition=disposition,
         artifact_sha256=item.entry.digest,
         source_job_id=job,
         batch_of_job=batch_of_job,
         job_of_clip=lambda clip: clip_source_job(clip, repository=repository),
-        metadata=keep_metadata(lists, path, lane_id=lane_id, action=action, album_id=album_id),
+        metadata=metadata,
     )
 
 

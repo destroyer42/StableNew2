@@ -33,6 +33,7 @@
 .tile.delete { border-color: var(--delete); }
 .tile.delete img { opacity: 0.45; }
 .tile.favorite { border-color: var(--favorite); }
+.tile.hold { border: 3px dashed var(--accent); } /* LANE-FREE: in a lane, not decided */
 .badge.play { top: 0.2rem; left: 0.2rem; }
 .badge.state { bottom: 0.2rem; right: 0.2rem; }
 .badge.versions { bottom: 0.2rem; left: 0.2rem; font-size: 0.7rem; } /* LANES-I: a stage group's versions */

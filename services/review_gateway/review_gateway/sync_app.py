@@ -54,6 +54,8 @@ PAGE_LIMIT = 500
 #: ``card``.
 #: ``clip_ratings`` (CLIP-REVIEW): a decision may carry ``clip_review``, and the ``review_lists`` section may say
 #: the PC takes it.
+#: ``lane_hold`` (LANE-FREE): a decision may be ``hold`` (a lane without a Keep or a Delete), the ``review_lists``
+#: section may say the PC takes it, and a lane item may be ``held``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -74,6 +76,7 @@ FEATURES = (
     "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
     "learning_loop",
     "clip_ratings",
+    "lane_hold",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

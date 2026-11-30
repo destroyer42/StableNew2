@@ -468,7 +468,7 @@ class Store:
         for unit in stage_groups.units(rows) if groups else [[row] for row in rows]:
             source = unit[-1]["source"] or "other"
             count = counts.setdefault(source, {"total": 0, "unreviewed": 0, "new": 0})
-            todo = any(_item_state(row, reworked)[0] in ("undecided", "refused") for row in unit)
+            todo = stage_groups.to_review([_item_state(row, reworked) for row in unit])
             count["total"] += 1
             count["unreviewed"] += todo
             since = seen.get(source)
@@ -521,7 +521,9 @@ class Store:
                 state, decision, _reason = _item_state(row, reworked)
             run["total"] += 1
             run[state] += 1
-            if decision is not None and state != "refused":
+            if decision is not None and state != "refused" and decision["verdict"] == "hold":
+                run["held"] = run.get("held", 0) + 1  # LANE-FREE: listed only when there are some
+            elif decision is not None and state != "refused":
                 run[decision["verdict"]] += 1
                 run["favorite"] += decision["favorite"]
             if len(run["covers"]) < 4:
@@ -744,7 +746,12 @@ class Store:
             self.contract.validate("outbox_record", record)
         except ContractError as error:
             raise GatewayError(422, "invalid_record") from error
-        if decision["verdict"] == "delete":
+        if decision["verdict"] == "hold":
+            # LANE-FREE: a lane, and nothing that says how the item was judged.
+            judged = ("favorite", "tags", "reasons", "note", "pair", "clip_review")
+            if "lane" not in decision or any(decision.get(name) for name in judged):
+                raise GatewayError(422, "invalid_record")
+        elif decision["verdict"] == "delete":
             if decision["favorite"]:
                 raise GatewayError(422, "favorite_with_delete")
             if "needs_fix" in decision.get("tags", []) or "lane" in decision:
@@ -786,6 +793,8 @@ class Store:
             ).fetchone()
             if item is None:
                 raise GatewayError(404, "unknown_item")
+            if decision["verdict"] == "hold" and _decided(db, key):
+                raise GatewayError(409, "already_decided")
             # A record the PC has never seen can simply be replaced by the newer choice.
             db.execute(
                 "UPDATE outbox SET status = 'superseded' WHERE record_id = ?"
@@ -1395,6 +1404,11 @@ class Store:
                 verdict = None
                 if row["status"] != "refused":
                     verdict = json.loads(row["record"])["decision"]["verdict"]
+                if verdict == "hold":
+                    # LANE-FREE: still undecided, so it keeps the undecided clock (0: for ever), not an answer's.
+                    seen = _instant(max(row["answered_at"], row["pinned_at"] or ""))
+                    if not self.undecided_days or now - seen < timedelta(days=self.undecided_days):
+                        continue
                 if row["upload"] in ("queued", "failed") or (
                     verdict == "keep" and row["upload"] != "done"
                 ):
@@ -1455,6 +1469,17 @@ class Store:
                 (before, before, before),
             )
         ]
+
+
+def _decided(db: sqlite3.Connection, key: tuple[str, str]) -> bool:
+    """Whether the decision in force (the newest not refused or replaced) is a Keep or a Delete."""
+
+    row = db.execute(
+        "SELECT record FROM outbox WHERE library_id = ? AND sha256 = ? AND kind = 'decision'"
+        " AND status IN ('pending','applied','duplicate') ORDER BY seq DESC LIMIT 1",
+        key,
+    ).fetchone()
+    return row is not None and json.loads(row["record"])["decision"]["verdict"] != "hold"
 
 
 def _todo(item: dict[str, Any]) -> bool:

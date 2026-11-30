@@ -1,5 +1,6 @@
 // REVIEW-LANES 3.5 and 4.3: one lane item on its own screen, and the decisions a lane makes. A move is a Keep with the
-// new lane; Mark done is a Keep into the system lane "done"; Delete is an ordinary Delete with reasons. Each is one
+// new lane; Mark done is a Keep into the system lane "done"; Delete is an ordinary Delete with reasons. LANE-FREE: a
+// held item (in its lane, not decided) is moved by another hold, and has Delete, ★ and Keep here instead. Each is one
 // decideUndoably call, so one Undo takes back a whole selection. Owner, 2026-11-29: the picture gets at least 75% of the
 // screen below the header; per-item actions live in their own sheets (the lane's suggested one opens its sheet), and
 // the choices are one row at the bottom, clear of Undo. A Rework picture's row opens the whole Rework sheet.
@@ -7,7 +8,8 @@
 import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
-import { choiceNodes, decisionSheet, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
+import { chooseLane, defaultLane, holdLists, keepMembers, waitsText } from "../../core/lanefree.js";
+import { choiceNodes, decisionSheet, laneChips, laneText, membersFor, noteLeavingAlbum } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { slots } from "../../core/slots.js";
@@ -20,13 +22,17 @@ const MAX_REASONS = 8;
 // chosen, so a move never loses why it was kept or rescued.
 export function decideMany(lists, items, lane, chosen = {}) {
   const choices = items.map((item) => {
+    if (item.held) {
+      if (item.album) noteLeavingAlbum({ album: { name: item.album } }, lane);
+      return [item, "hold", false, [], { lane: lane || { id: defaultLane(lists, item) }, lists_revision: lists.revision }];
+    }
     const members = membersFor(lists, { verdict: "keep", reasons: chosen.reasons || [], note: chosen.note || "", lane });
     if (!members.reasons && item.reasons.length) {
       members.reasons = item.reasons.slice(0, MAX_REASONS);
       members.lists_revision = lists.revision;
     }
     if (item.album) noteLeavingAlbum({ album: { name: item.album } }, members.lane);
-    return [item, "keep", false, [], members];
+    return [item, "keep", Boolean(item.favorite), [], members];
   });
   return decideUndoably(choices, BY);
 }
@@ -90,7 +96,7 @@ function mediaOf(item) {
 function statusText(model, lane, item) {
   const where = laneText(model.lists, { id: lane.id, ...(item.action ? { action: item.action } : {}) }, item.media);
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState;
-  return `${where} · ${state}`;
+  return `${where} · ${item.held ? "not decided · " : ""}${state}`;
 }
 
 export async function showLaneItem(id, libraryId, view) {
@@ -109,18 +115,42 @@ export async function showLaneItem(id, libraryId, view) {
   const reworkable = lane.id === "rework" && item.media === "image";
   const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
   const button = (text, onclick, className = "") => el("button", { type: "button", class: className, text, onclick });
+  const hold = holdLists();
+  const keep = (favorite) => () => {
+    const stays = keepMembers(hold, item);
+    decideUndoably([[item, "keep", favorite, [], stays]], BY);
+    const waits = waitsText(hold, stays.lane);
+    back(`${favorite ? "★ Favorite" : "Kept"}${waits ? ` · ${waits}` : ""}`)();
+  };
+  const choices = item.held && hold
+    ? [
+        button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
+        button("★ Favorite", keep(true), "favorite"),
+        button("Keep", keep(false), "keep"),
+      ]
+    : [
+        button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),
+        lane.system || item.held ? null : button("Mark done", () => (decideMany(model.lists, [item], { id: DONE }), back("Done")())),
+        button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
+      ];
+  // Choosing another lane stays on this item, now in that lane, and opens what the lane can do.
+  const pick = (chosen) => {
+    if (chosen.id === lane.id && !chosen.album) return bus.emit("item:tools", { item, place: chosen.id });
+    if (!chooseLane(item, chosen)) return;
+    history.replaceState(null, "", `#/lanes/${chosen.id}/${item.library_id}`);
+    showLaneItem(chosen.id, libraryId, view).then(() => bus.emit("item:tools", { item, place: chosen.id }));
+  };
   show(
     lane.label,
     true,
     el("div", { class: "triage lane-view" }, [
       el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item) })]),
       el("div", { class: "stage" }, [mediaOf(item)]),
+      hold ? el("div", { class: "laneline" }, [laneChips(hold, item.media, lane.id, pick)]) : null,
       el("div", { class: "actions lane-actions" }, [
         reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
         action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
-        button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),
-        lane.system ? null : button("Mark done", () => (decideMany(model.lists, [item], { id: DONE }), back("Done")())),
-        button("Delete", () => deleteSheet(item.media, [item], back("Deleted")), "delete"),
+        ...choices,
       ]),
     ]),
   );

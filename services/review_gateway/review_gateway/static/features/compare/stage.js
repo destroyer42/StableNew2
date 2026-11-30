@@ -4,7 +4,8 @@
 // action row the triage's Delete, Favorite and Keep have, so the picture keeps the room it has today.
 
 import { el, toast } from "../../core/dom.js";
-import { groupChoices, membersOf, stageLabels } from "../../core/groups.js";
+import { groupChoices, memberHeld, membersOf, stageLabels } from "../../core/groups.js";
+import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { reviewLists } from "../../core/lists.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { slots } from "../../core/slots.js";
@@ -67,7 +68,11 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
   if (!triage.ready) return toast("Still loading");
   const favorite = how === "favorite";
   const kind = favorite ? "final" : how;
-  const choices = groupChoices(item, kind, { left, favorite });
+  // LANE-FREE: a final held in a lane stays in it when the final is kept.
+  const hold = holdLists();
+  const final = membersOf(item).at(-1);
+  const keep = hold && kind === "final" && memberHeld(final) ? keepMembers(hold, final) : {};
+  const choices = groupChoices(item, kind, { left, favorite, keep });
   const dropped = choices.filter((choice) => choice[1] === "delete").map(([member]) => member);
   // Setting an earlier version aside is not a Delete the owner has to be warned about; Neither is.
   const warning = kind === "neither" && !confirmed && slots.claim("delete.warn", { items: dropped });
@@ -82,7 +87,7 @@ function decideGroup({ item, advance, showChips }, how, left, confirmed = false)
       favorite: chosen,
       pair: extra.pair,
     }));
-    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists);
+    showChips(item, kind === "neither" ? "delete" : "keep", favorite, targets, lists, keep.lane);
   }
   if (navigator.vibrate) navigator.vibrate(15);
   toast(favorite ? "★ Kept the final" : TOASTS[kind]);

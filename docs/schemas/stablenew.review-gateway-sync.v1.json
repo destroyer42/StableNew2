@@ -423,9 +423,11 @@
       ],
       "properties": {
         "verdict": {
+          "description": "hold (LANE-FREE): a lane without a decision; it needs lane and nothing else. Sent only when review_lists lists lane_hold.",
           "enum": [
             "keep",
-            "delete"
+            "delete",
+            "hold"
           ]
         },
         "favorite": {
@@ -1525,6 +1527,7 @@
             "summary_changed",
             "action_unavailable",
             "prepare_required",
+            "already_decided",
             "invalid_request",
             "remote_update_disabled",
             "update_unavailable",
@@ -5668,6 +5671,10 @@
             }
           }
         },
+        "lane_hold": {
+          "description": "LANE-FREE: this PC takes verdict hold. Sent only to a gateway whose health lists lane_hold.",
+          "const": true
+        },
         "clip_ratings": {
           "description": "CLIP-REVIEW: this PC takes decision.clip_review. Sent only to a gateway whose health lists clip_ratings.",
           "const": true
@@ -6005,6 +6012,14 @@
         },
         "since": {
           "$ref": "#/$defs/timestamp"
+        },
+        "held": {
+          "description": "LANE-FREE: in the lane without a Keep or a Delete.",
+          "const": true
+        },
+        "favorite": {
+          "description": "LANE-FREE: kept as a Favourite, which a move keeps. Only to a gateway listing 'lane_hold'.",
+          "const": true
         },
         "action": {
           "$ref": "#/$defs/review_id"

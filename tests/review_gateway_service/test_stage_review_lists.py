@@ -94,6 +94,26 @@ def test_the_seed_puts_lane_items_into_a_valid_lanes_section_for_the_lanes_view(
     assert [name for name, _payload in newer.sections].count("lanes") == 1
 
 
+def test_the_seed_offers_lane_hold_only_to_a_gateway_that_takes_it() -> None:
+    """LANE-FREE: staging has the free lane chips and two lane items that are not decided yet."""
+
+    from tools.review_gateway_stage import seed
+
+    def published(features: set[str]) -> tuple[bool, int]:
+        client = _Client(features)
+        seed(client)  # type: ignore[arg-type]
+        sections = dict(client.sections)
+        contract = Contract(SCHEMA_PATH)
+        contract.validate("section_body_review_lists", sections["review_lists"]["body"])
+        contract.validate("section_body_lanes", sections["lanes"]["body"])
+        items = [item for lane in sections["lanes"]["body"]["lanes"] for item in lane["items"]]
+        held = sum(1 for item in items if item.get("held"))
+        return sections["review_lists"]["body"].get("lane_hold", False), held
+
+    assert published({"catalog_sections", "review_lanes"}) == (False, 0)
+    assert published({"catalog_sections", "review_lanes", "lane_hold"}) == (True, 2)
+
+
 def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
     """LANES-I: the owner's staging check needs a two-stage and a three-stage group, each labelled as LANES-H does."""
 

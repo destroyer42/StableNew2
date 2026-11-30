@@ -23,6 +23,7 @@ export const NOT_SAVED = {
   idempotency_conflict: "it clashed with an earlier request",
   not_an_image: "only images can be fixed",
   too_many_pending: "too many requests from this phone are waiting",
+  already_decided: "it is already kept or deleted",
 };
 
 // --- decisions not yet accepted by the gateway --------------------------------------------------------------------
@@ -281,7 +282,7 @@ export function showRejected() {
   const rows = readList(REJECTED_KEY).map((entry) => {
     const choice = isRequest(entry)
       ? actionLabel(entry.control || entry.action)
-      : entry.favorite ? "Favorite" : entry.verdict === "keep" ? "Keep" : "Delete";
+      : entry.favorite ? "Favorite" : entry.verdict === "keep" ? "Keep" : entry.verdict === "hold" ? "Lane" : "Delete";
     const item = entry.library_id ? entry : entry.target?.item;
     return el("section", { class: "run" }, [
       el("h2", { text: `${choice} was not saved` }),
