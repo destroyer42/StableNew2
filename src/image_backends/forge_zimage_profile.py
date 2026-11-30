@@ -1,7 +1,8 @@
 """PR-IMG-MODELS-155: immutable Z-Image bundles; pure intent and wire contracts.
 
-Two transformer files (FP8 and full precision) with one encoder, VAE and envelope. Not full hardware qualification. No experimental coordinator,
-runtime ownership, profile registry, I/O or GPU work lives here.
+Two transformer files (FP8 and full precision) with one encoder, VAE and envelope; FP8 v3 adds one slot for a pinned
+LoRA. Not full hardware qualification. No experimental coordinator, runtime ownership, profile registry, I/O or GPU work
+lives here.
 """
 
 from __future__ import annotations
@@ -12,6 +13,8 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
 
+from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
+from src.image_backends.forge_klein_lora import LoraTag
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError, _model_key
 
 
@@ -50,6 +53,10 @@ class ZImageProfile:
     modes: tuple[str, ...] = ("txt2img",)
     min_total_ram_bytes: int = 32_000_000_000
     max_loras: int = 0
+    #: The only LoRA files this version admits (name, size, SHA-256); the same pins as the curated asset catalog.
+    loras: tuple[KleinAsset, ...] = ()
+    #: Inclusive strength bounds of a LoRA tag.
+    lora_strength_range: tuple[float, float] = (0.4, 1.0)
     qualification_status: str = "one_generation_observed; INSTRUMENTATION_GAP"
 
     @property
@@ -84,8 +91,20 @@ ZIMAGE_BF16_PROFILE_V1 = replace(
     ),
     qualification_status="not_gpu_qualified",
 )
+#: v3 (2026-11-29): v2 plus one LoRA, given as a ``<lora:name:strength>`` tag in the prompt, from these two Z-Image Turbo
+#: adapters only. Everything else of v2 stays fixed. A different file is a new version, never an edit of this one.
+ZIMAGE_PROFILE_V3 = replace(
+    ZIMAGE_PROFILE_V2,
+    version=3,
+    max_loras=1,
+    loras=tuple(
+        KleinAsset("lora", name, size, sha256, "Lora", f"civitai:{model}", version)
+        for name, size, sha256, model, version in ZIMAGE_V3_LORA_FILES
+    ),
+    qualification_status="one_generation_observed; INSTRUMENTATION_GAP; lora_not_gpu_qualified",
+)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
-ZIMAGE_PROFILES = (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2, ZIMAGE_BF16_PROFILE_V1)
+ZIMAGE_PROFILES = (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2, ZIMAGE_PROFILE_V3, ZIMAGE_BF16_PROFILE_V1)
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
 
@@ -101,7 +120,7 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V2
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V3
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -114,7 +133,7 @@ def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
 
 
 def zimage_chain_allowed(profile: ZImageProfile, stages: Any) -> bool:
-    """txt2img alone, or (v2) txt2img followed by ADetailer. ADetailer alone is not a qualified mode."""
+    """txt2img alone, or (v2 on) txt2img followed by ADetailer. ADetailer alone is not a qualified mode."""
 
     chain = tuple(stages)
     return chain == ("txt2img",) or (chain == ("txt2img", "adetailer") and "adetailer" in profile.modes)
@@ -242,6 +261,34 @@ def _is_transformer_of(profile: ZImageProfile, name: str | None) -> bool:
     return bool(name) and _model_key(str(name)) == _model_key(profile.transformer.filename)
 
 
+#: The one tag spelling Forge applies; any other ``<...>`` token stays in the text and is refused with it.
+_LORA_TAG = re.compile(r"<lora:([^<>:]+):([0-9]*\.?[0-9]+)>")
+
+
+def split_zimage_loras(prompt: str) -> tuple[tuple[LoraTag, ...], str]:
+    """The ``<lora:name:strength>`` tags of a prompt, and the text without them."""
+
+    text = str(prompt or "")
+    tags = tuple(LoraTag(match[1], float(match[2])) for match in _LORA_TAG.finditer(text))
+    return tags, _LORA_TAG.sub(" ", text)
+
+
+def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
+    """Why ``profile`` refuses these LoRA tags (empty when it admits them). Nothing is dropped or clamped."""
+
+    problems: list[str] = []
+    if len(tags) > profile.max_loras:
+        problems.append(f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}")
+    pinned = [asset.logical_name for asset in profile.loras]
+    low, high = profile.lora_strength_range
+    for tag in tags:
+        if tag.name not in pinned:
+            problems.append(f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})")
+        if not low <= tag.weight <= high:
+            problems.append(f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}")
+    return problems
+
+
 def _sections(config: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
     stage = config.get("txt2img")
     return (config, stage) if isinstance(stage, Mapping) else (config,)
@@ -336,8 +383,12 @@ def validate_zimage_config(
     if negative.strip():
         problems.append("negative prompt is unsupported")
     text = prompt or str(config.get("prompt") or _sections(config)[-1].get("prompt") or "")
-    if text and (not text.strip() or len(text) > 10_000 or re.search(r"<|>|\([^)]*:\s*[\d.]+\)|\[|\]|embedding:", text, re.I)):
-        problems.append("use a natural-language positive prompt without weighted syntax or adapter/embedding tokens")
+    if text:
+        if p.max_loras:  # v3: the pinned LoRA tag is judged on its own; the rest of the prompt as before
+            tags, text = split_zimage_loras(text)
+            problems.extend(zimage_lora_problems(p, tags))
+        if not text.strip() or len(text) > 10_000 or re.search(r"<|>|\([^)]*:\s*[\d.]+\)|\[|\]|embedding:", text, re.I):
+            problems.append("use a natural-language positive prompt without weighted syntax or adapter/embedding tokens")
     if problems:
         raise ZImageProfileError(f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems)))
 
@@ -378,7 +429,13 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     p = zimage_selected_profile(config)
     if p is None:
         return config
-    validate_zimage_config(config, adetailer=True, profile=p)
+    backend_options = config.get("backend_options")
+    image = backend_options.get("image") if isinstance(backend_options, Mapping) else None
+    frozen = zimage_profile_for_reference(image.get("model_profile") if isinstance(image, Mapping) else None)
+    # A configuration that already names a published version of this file is judged by that version.
+    validate_zimage_config(
+        config, adetailer=True, profile=frozen if frozen and frozen.transformer == p.transformer else p
+    )
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
         resolve_image_backend_id,
@@ -515,8 +572,16 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     validate_zimage_config({"model": njr.base_model, "sampler_name": njr.sampler_name, "scheduler": njr.scheduler,
                             "steps": njr.steps, "cfg_scale": njr.cfg_scale, "width": njr.width, "height": njr.height,
                             "seed": njr.seed, "images_per_prompt": njr.images_per_prompt}, profile=profile)
-    if not str(njr.positive_prompt or "").strip() or njr.input_image_paths or njr.lora_tags or njr.positive_embeddings or njr.negative_embeddings:
+    refused_loras = njr.lora_tags and not profile.max_loras
+    if not str(njr.positive_prompt or "").strip() or njr.input_image_paths or refused_loras or njr.positive_embeddings or njr.negative_embeddings:
         raise ZImageProfileError("Z-Image requires a positive natural-language prompt and no input images/LoRA/embeddings")
+    rendered = {(tag.name, tag.weight) for tag in split_zimage_loras(njr.positive_prompt)[0]}
+    for declared in njr.lora_tags or ():
+        if (str(declared.name), float(declared.weight)) not in rendered:
+            raise ZImageProfileError(
+                f"LoRA '{declared.name}' ({float(declared.weight):g}) is declared by the job but is not in the prompt "
+                "Forge would receive"
+            )
     for stage in njr.stage_chain:
         if stage.enabled and stage.stage_type == "adetailer":
             validate_zimage_adetailer(dict(stage.extra or {}), profile)
@@ -535,7 +600,7 @@ def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, An
         if is_zimage_transformer_name(str(payload.get("sd_model") or "")):
             raise ZImageProfileError("Z-Image cannot dispatch without its exact frozen profile")
         return payload
-    # v2 admits ADetailer after txt2img; the executor's config still carries that stage's switch here.
+    # v2 on admits ADetailer after txt2img; the executor's config still carries that stage's switch here.
     validate_zimage_config(config, prompt=prompt, adetailer="adetailer" in profile.modes, profile=profile)
     validate_zimage_config(
         payload, prompt=str(payload.get("prompt") or ""), negative=str(payload.get("negative_prompt") or ""),

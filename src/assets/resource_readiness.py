@@ -21,6 +21,7 @@ from src.assets.resource_catalog import (
     ROOT_AUXILIARY,
     ROOT_CONTROLNET,
     ROOT_LABELS,
+    ROOT_LORA,
     Catalog,
     CatalogResource,
     ResourceFile,
@@ -216,6 +217,13 @@ def _capability(resource: CatalogResource) -> dict[str, Any]:
         if declared.modality not in MODALITIES:
             policy = UNSUPPORTED
             reasons = ["modality_not_in_product_policy"]
+    elif declared.id == "image.zimage_lora":
+        from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
+
+        admitted = {pin[2] for pin in ZIMAGE_V3_LORA_FILES}
+        if not all(spec.pinned_digests and spec.pinned_digests <= admitted for spec in resource.files):
+            policy = UNSUPPORTED
+            reasons = ["digest_not_pinned_by_profile"]
     elif policy == "supported_now":
         policy = NEEDS_INTEGRATION  # only an existing, named product policy can make a catalog entry supported
         reasons = ["no_product_policy_for_capability"]
@@ -403,7 +411,7 @@ def collect_installed_evidence(
     progress: Callable[[Any, int, int], None] | None = None,
     roots: frozenset[str] | None = None,
 ) -> InstalledEvidence:
-    """Gather evidence from the one registry. Worker-only: ``refresh=True`` streams SHA-256 of every file in two roots.
+    """Gather evidence from the one registry. Worker-only: ``refresh=True`` streams SHA-256 of every file in the catalogued roots.
 
     ``refresh=False`` reads the persisted cache and keeps only entries whose size/mtime fingerprint still matches; it
     can say what is present but never that something is absent, so it is reported as incomplete. ``roots`` limits the
@@ -421,6 +429,7 @@ def collect_installed_evidence(
         for kind, root in (
             (AssetKind.CONTROLNET, ROOT_CONTROLNET),
             (AssetKind.AUXILIARY_MODEL, ROOT_AUXILIARY),
+            (AssetKind.LORA, ROOT_LORA),
         )
         if roots is None or root in roots
     }

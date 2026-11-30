@@ -73,7 +73,7 @@ def test_a_structurally_valid_pack_can_still_be_refused_by_the_target():
 def test_backend_and_unresolved_inline_tokens_are_target_refusals():
     assert any("a1111_webui" in r for r in assess(pack(), ZIMAGE, backend="a1111_webui").refusals)
     tokens = assess(pack("a portrait <lora:style:1> in soft light"), ZIMAGE)
-    assert any("natural-language positive prompt" in r for r in tokens.refusals)
+    assert any("LoRA 'style' is not pinned" in r for r in tokens.refusals)
     assert tokens.structure.valid
 
 
@@ -82,7 +82,7 @@ def test_matrix_values_are_checked_one_at_a_time_without_changing_the_pack():
     model = pack("A teapot in [[place]]", matrix=matrix)
     before = copy.deepcopy(asdict(model))
     readiness = assess(model, ZIMAGE)
-    assert any("natural-language positive prompt" in r for r in readiness.refusals)
+    assert any("LoRA 'bad' is not pinned" in r for r in readiness.refusals)
     assert asdict(model) == before
 
 
@@ -158,7 +158,7 @@ def test_validate_checks_unsaved_edits_not_the_older_saved_file(tab: PromptTabFr
 
     assert not tab.boxes.showinfo.called  # the edit must not be labelled valid/ready
     kind, message = tab.boxes.showwarning.call_args.args
-    assert "unsaved editor state" in message and "natural-language positive prompt" in message
+    assert "unsaved editor state" in message and "LoRA 'style' is not pinned" in message
     assert path.read_bytes() == saved_bytes  # nothing was saved
     assert _authoring_state(tab) == state_before and tab.workspace_state.dirty  # nothing was mutated or cleaned
 

@@ -18,37 +18,46 @@ class ZImageOptionalControlProjection:
         self.pipeline_tab, self.prompt_tab, self.sidebar = pipeline_tab, prompt_tab, sidebar
         self._states: list[tuple[Any, str]] = []
         self._active = False
+        self._lora_slot = False
         self._clip_draft: Any = None
 
-    def _roots(self) -> list[Any]:
+    def _roots(self, lora_slot: bool) -> list[Any]:
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)
         txt = getattr(cards, "txt2img_card", None)
         return [getattr(cards, name + "_card", None) for name in ("img2img", "upscale")] + [
             getattr(txt, "_refiner_frame", None), getattr(txt, "_hires_frame", None),
-            getattr(self.prompt_tab, "lora_picker", None),
+            # v3 admits one pinned LoRA, so the picker stays usable; admission refuses anything else.
+            None if lora_slot else getattr(self.prompt_tab, "lora_picker", None),
             getattr(self.prompt_tab, "negative_editor", None),
         ]
 
+    def _restore(self, clip: Any) -> None:
+        if clip is not None and self._clip_draft is not None:
+            clip.set(self._clip_draft)
+        for widget, state in self._states:
+            widget.configure(state=state)
+        self._states.clear()
+        self._clip_draft = None
+        self._active = False
+
     def apply(self, projection: Any) -> None:
         active = projection.policy.policy_id in ZIMAGE_PROFILE_IDS
-        if active == self._active:
+        lora_slot = active and projection.policy.feature("lora").supported
+        if active == self._active and lora_slot == self._lora_slot:
             return
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)
         txt = getattr(cards, "txt2img_card", None)
         clip = getattr(txt, "clip_skip_var", None)
+        if active and self._active:  # the other Z-Image checkpoint: restore first, then apply its own set
+            self._restore(clip)
+        self._lora_slot = lora_slot
         if not active:
-            if clip is not None and self._clip_draft is not None:
-                clip.set(self._clip_draft)
-            for widget, state in self._states:
-                widget.configure(state=state)
-            self._states.clear()
-            self._clip_draft = None
-            self._active = False
+            self._restore(clip)
             return
         if clip is not None:
             self._clip_draft = clip.get()
             clip.set(1)
-        roots = self._roots()
+        roots = self._roots(lora_slot)
         control = getattr(txt, "_setting_controls", {}).get("clip_skip")
         roots.append(control)
         variables = {

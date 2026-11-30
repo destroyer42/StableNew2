@@ -15,6 +15,7 @@ from src.image_backends.forge_zimage_profile import (
     SAMPLING_OPTIONS,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
+    ZIMAGE_PROFILE_V3,
     ZImageProfileError,
     validate_zimage_njr,
 )
@@ -76,11 +77,11 @@ def _reference(record):
     return record.backend_options["image"]["model_profile"]
 
 
-def test_a_job_with_adetailer_freezes_v2_and_passes_every_admission_check():
+def test_fresh_work_with_adetailer_freezes_the_latest_version_and_passes_every_admission_check():
     record = _record()
     assert record.stage_chain_labels == ["txt2img", "adetailer"]
-    assert _reference(record) == ZIMAGE_PROFILE_V2.reference()
-    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V2
+    assert _reference(record) == ZIMAGE_PROFILE_V3.reference()
+    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V3
     validate_zimage_njr(record)
     assert assess_njr(record).ready
     require_image_admission(record)
@@ -165,7 +166,7 @@ def test_the_adetailer_stage_is_judged_with_the_jobs_chain_and_never_alone(chain
     assert request.stage_chain == ("txt2img", "adetailer")
     backend = ForgeWebUIImageBackend()
     backend._validate_request(request)
-    with pytest.raises(ZImageProfileError, match="with ADetailer after it in v2"):
+    with pytest.raises(ZImageProfileError, match="with ADetailer after it from v2"):
         backend._validate_request(replace(request, stage_chain=chain))
 
 

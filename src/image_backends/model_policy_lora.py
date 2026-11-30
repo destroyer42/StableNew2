@@ -15,10 +15,19 @@ from dataclasses import dataclass, field
 from src.image_backends.forge_klein_lora import (
     KleinLoraDecision,
     LoraResolver,
+    LoraTag,
     evaluate_klein_loras,
     unavailable_decision,
 )
-from src.image_backends.model_policy import LORA_POLICY_KLEIN_4B_EXPLICIT, ModelPolicy
+from src.image_backends.forge_zimage_profile import (
+    zimage_lora_problems,
+    zimage_profile_for_reference,
+)
+from src.image_backends.model_policy import (
+    LORA_POLICY_KLEIN_4B_EXPLICIT,
+    LORA_POLICY_ZIMAGE_PINNED,
+    ModelPolicy,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,6 +96,8 @@ def assess_lora_selection(
                 "This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else ""
             ),
         )
+    if lora.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED and lora.supported:
+        return _assess_zimage_pinned(policy, selected)
     if selected and not lora.supported and policy.qualified:
         version = (policy.profile_ref or {}).get("version")
         return LoraAssessment(
@@ -98,6 +109,33 @@ def assess_lora_selection(
             blocking=f"{policy.display_name} (profile v{version}) does not support LoRAs.",
         )
     return LoraAssessment(count, lora.limit, lora.supported, False)
+
+
+def _assess_zimage_pinned(policy: ModelPolicy, selected: Sequence[tuple[str, float]]) -> LoraAssessment:
+    """The profile's own pins decide by name; the served bytes are verified at dispatch. No registry evidence."""
+
+    profile = zimage_profile_for_reference(policy.profile_ref)
+    assert profile is not None  # only a published Z-Image profile policy carries this compatibility policy
+    pinned = {asset.logical_name for asset in profile.loras}
+    tags = tuple(LoraTag(str(name), float(weight)) for name, weight in selected)
+    problems = zimage_lora_problems(profile, tags)
+    unpinned = [tag.name for tag in tags if tag.name not in pinned]
+    return LoraAssessment(
+        count=len(tags),
+        limit=profile.max_loras,
+        supported=True,
+        exact=True,
+        over_limit=len(tags) > profile.max_loras,
+        not_verified=len(unpinned),
+        annotations={
+            tag.name: "not a pinned Z-Image LoRA" if tag.name in unpinned else "pinned for this Z-Image profile"
+            for tag in tags
+        },
+        # A name outside the pins can never run on this profile: the same definitive negative as "incompatible".
+        statuses={tag.name: "incompatible" if tag.name in unpinned else "compatible" for tag in tags},
+        problems=tuple(problems),
+        blocking="This LoRA selection would be rejected before generation: " + "; ".join(problems) if problems else "",
+    )
 
 
 class LoraEvidenceContext:

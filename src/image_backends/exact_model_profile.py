@@ -125,7 +125,7 @@ def profile_prompt_refusal(profile: ExactModelProfile | None, text: str) -> str 
     if not isinstance(profile, ZImageProfile):
         return None
     try:
-        validate_zimage_config({}, prompt=text)
+        validate_zimage_config({}, prompt=text, profile=profile)
     except ZImageProfileError as exc:
         return str(exc)
     return None
@@ -184,7 +184,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         profile, intent["stage_names"]
     ):
         raise ZImageProfileError(
-            "Z-Image supports only Forge txt2img, with ADetailer after it in v2"
+            "Z-Image supports only Forge txt2img, with ADetailer after it from v2"
         )
     if intent.get("unsupported_features"):
         raise ZImageProfileError(

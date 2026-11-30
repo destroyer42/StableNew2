@@ -23,13 +23,16 @@ MAX_CATALOG_BYTES = 1024 * 1024
 #: Where a resource's files are expected, by catalog placement root.
 ROOT_CONTROLNET = "controlnet"
 ROOT_AUXILIARY = "auxiliary"
+ROOT_LORA = "lora"
 ROOT_EXTENSIONS: dict[str, frozenset[str]] = {
     ROOT_CONTROLNET: frozenset({".safetensors"}),
     ROOT_AUXILIARY: frozenset({".json", ".onnx", ".safetensors", ".txt"}),
+    ROOT_LORA: frozenset({".safetensors"}),
 }
 ROOT_LABELS: dict[str, str] = {
     ROOT_CONTROLNET: "models/ControlNet",
     ROOT_AUXILIARY: "models/StableNewAux",
+    ROOT_LORA: "models/Lora",
 }
 POLICIES = frozenset({"supported_now", "needs_integration", "unsupported"})
 
@@ -192,9 +195,11 @@ def _resource(raw: Any) -> CatalogResource:
     source = raw.get("source")
     _require(isinstance(source, dict), f"{rid}: source missing")
     url = _text(source.get("url"), "source.url")
+    # LoRAs are mostly published on Civitai only; every other root keeps official Hub pages.
     _require(
-        url.startswith("https://huggingface.co/"),
-        f"{rid}: acquisition links must be official Hub pages",
+        url.startswith("https://huggingface.co/")
+        or (root == ROOT_LORA and url.startswith("https://civitai.com/models/")),
+        f"{rid}: acquisition links must be official Hub pages (a LoRA may link its Civitai model page)",
     )
     _require(
         source.get("revision_status") in {"pinned", "pending_verification"}

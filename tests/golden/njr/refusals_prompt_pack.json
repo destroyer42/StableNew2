@@ -12,7 +12,7 @@
    "outcome": "not_reached"
   },
   "compile": {
-   "message": "Z-Image-Turbo FP8 (limited support) cannot run this work: use a natural-language positive prompt without weighted syntax or adapter/embedding tokens",
+   "message": "Z-Image-Turbo FP8 (limited support) cannot run this work: LoRA 'adapter' is not pinned for this profile (pinned: NSFW_master_ZIT_000017532, ZPenisv2)",
    "outcome": "refused",
    "type": "ZImageProfileError"
   }

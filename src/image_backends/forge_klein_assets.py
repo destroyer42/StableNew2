@@ -270,6 +270,32 @@ def verify_zimage_assets(profile: Any, *, client: Any) -> dict[str, Any]:
     return result
 
 
+def verify_zimage_loras(profile: Any, names: tuple[str, ...], *, client: Any) -> dict[str, Any]:
+    """The pinned bytes of each requested LoRA are what Forge serves under that name (read-only, before dispatch).
+
+    Forge skips a LoRA it cannot find and still generates, so a missing, ambiguous or different file refuses here.
+    """
+
+    lister = getattr(client, "get_loras", None)
+    listed = lister() if callable(lister) else None
+    if not isinstance(listed, list):
+        raise KleinProfileError("Forge's LoRA listing could not be read; refusing to dispatch a LoRA job")
+    result: dict[str, Any] = {}
+    for name in names:
+        asset = next(a for a in profile.loras if a.logical_name == name)
+        entries = [e for e in listed if isinstance(e, dict) and name in (e.get("name"), e.get("alias"))]
+        if len(entries) != 1:
+            raise KleinProfileError(
+                f"Forge must list exactly one LoRA named '{name}' (it lists {len(entries)}). Put {asset.filename} in "
+                "the WebUI models/Lora folder and restart Forge."
+            )
+        path = Path(str(entries[0].get("path") or ""))
+        if not path.is_absolute() or path.name.lower() != asset.filename.lower():
+            raise KleinProfileError(f"Forge serves the LoRA '{name}' from a file that is not {asset.filename}")
+        result[name] = _verify_one(path.parent, asset, served_path=path)
+    return result
+
+
 def _served_path(entries: list[Any], name: str, label: str) -> Path:
     paths = _matching_paths(entries, name)
     if len(paths) != 1 or not next(iter(paths), ""):

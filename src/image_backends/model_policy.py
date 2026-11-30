@@ -138,6 +138,7 @@ DIALECT_UNSPECIFIED = "unspecified"
 
 #: Names of the existing per-profile LoRA compatibility policy a ``FeaturePolicy`` may point to.
 LORA_POLICY_KLEIN_4B_EXPLICIT = "klein_4b_explicit_metadata"
+LORA_POLICY_ZIMAGE_PINNED = "zimage_pinned_lora"
 
 STAGE_TXT2IMG = "txt2img"
 STAGE_IMG2IMG = "img2img"
@@ -322,6 +323,14 @@ def _features(default: FeaturePolicy, **overrides: FeaturePolicy) -> dict[str, F
     return {name: overrides.get(name, default) for name in FEATURES}
 
 
+def _zimage_lora_note(profile: ZImageProfile) -> str:
+    if not profile.max_loras:
+        return ""
+    low, high = profile.lora_strength_range
+    names = " or ".join(asset.logical_name for asset in profile.loras)
+    return f"One LoRA tag is admitted: {names}, strength {low:g} to {high:g}; anything else is refused. "
+
+
 def _locked_controls(lock: SamplingLock) -> dict[str, ControlPolicy]:
     return {
         control: ControlPolicy(ControlMode.FIXED, value, reason=lock.note)
@@ -386,6 +395,14 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 adetailer=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
                 if "adetailer" in profile.modes
                 else _UNSUPPORTED,
+                lora=FeaturePolicy(
+                    Support.SUPPORTED,
+                    limit=profile.max_loras,
+                    compatibility_policy=LORA_POLICY_ZIMAGE_PINNED,
+                    stages=(STAGE_TXT2IMG,),
+                )
+                if profile.max_loras
+                else _UNSUPPORTED,
             ),
             prompt_dialect=DIALECT_NATURAL_LANGUAGE,
             note=(
@@ -393,8 +410,10 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 "txt2img "
                 "(ADetailer may follow in the same job); "
                 "one 1024x1024 image, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
-                "PromptPack compilation adapts weighted prose and omits structured LoRAs, embeddings, negative prompts and the "
-                "global negative; PromptPack, generic Pipeline and Model Comparison compilation compose enabled global positive "
+                + _zimage_lora_note(profile)
+                + "PromptPack compilation adapts weighted prose and omits "
+                + ("other structured LoRAs" if profile.max_loras else "structured LoRAs")
+                + ", embeddings, negative prompts and the global negative; PromptPack, generic Pipeline and Model Comparison compilation compose enabled global positive "
                 "terms into the prompt and replace inherited sampling, CLIP skip and prompt-optimizer settings with the "
                 "profile's own (manual prompts are validated, not adapted). "
                 "Saved packs are preserved; adaptation is recorded in the queued job. "

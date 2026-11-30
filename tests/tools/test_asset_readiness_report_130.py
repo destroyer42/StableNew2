@@ -164,5 +164,5 @@ def test_the_checked_in_catalog_on_an_empty_library_is_all_missing(tmp_path: Pat
     assert cli.main([*argv, "--json", str(out)]) == 0
 
     report = json.loads(out.read_text(encoding="utf-8"))
-    assert report["summary"]["missing"] == 8
+    assert report["summary"]["missing"] == 10
     assert all(item["acquisition"]["steps"] for item in report["resources"])
