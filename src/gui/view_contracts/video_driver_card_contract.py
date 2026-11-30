@@ -36,16 +36,19 @@ from src.video.motion_source_plan import (
     last_source_frame_needed,
     source_rate,
 )
+from src.video.two_shot_plan import SHOT_PROMPT, OfferedPairing, TwoShotPlan
 
 SEGMENT_STILL: Final = "still"
 SEGMENT_DRIVER: Final = "driver"
 SEGMENT_AGAIN: Final = "again"
 SEGMENT_HELD: Final = "held"
+SEGMENT_PROMPT: Final = "prompt"
 SEGMENT_LABELS: Final = {
     SEGMENT_STILL: "still",
     SEGMENT_DRIVER: "driver",
     SEGMENT_AGAIN: "driver again",
     SEGMENT_HELD: "held pose",
+    SEGMENT_PROMPT: "prompt shot",
 }
 #: What the lead-in box starts with.
 DEFAULT_LEAD_IN_S: Final = 0.8
@@ -74,6 +77,66 @@ class DriverTimeline:
     @property
     def seconds(self) -> float:
         return self.frames / self.fps if self.fps else 0.0
+
+
+#: Said under the two-shot option while it is on.
+TWO_SHOT_SIZE_NOTE: Final = "Two-shot clips are 480x832 or 832x480."
+
+
+@dataclass(frozen=True)
+class TwoShotView:
+    """The "prompt-only shot after" option (VUX-9f).  Without a ``pairing`` the card shows nothing of it."""
+
+    pairing: OfferedPairing | None = None
+    enabled: bool = False
+    plan: TwoShotPlan | None = None
+    #: Why Queue cannot run the option as set (the planner's words).
+    refusal: str = ""
+    timeline: DriverTimeline | None = None
+    line: str = ""
+    #: Seconds of the prompt shot as its engine makes it.
+    prompt_seconds: float = 0.0
+
+    @property
+    def offered(self) -> bool:
+        return self.pairing is not None
+
+    @property
+    def active(self) -> bool:
+        """The option is on, so Queue submits the two-shot clip (or says why it cannot)."""
+
+        return self.pairing is not None and self.enabled
+
+
+def two_shot_view(
+    pairing: OfferedPairing | None,
+    *,
+    enabled: bool,
+    plan: TwoShotPlan | None = None,
+    refusal: str = "",
+) -> TwoShotView:
+    """What the option shows for the 9a ``plan`` of the form's driven shot."""
+
+    if pairing is None or not enabled or plan is None:
+        return TwoShotView(pairing=pairing, enabled=enabled, refusal=refusal)
+    segments = tuple(
+        Segment(SEGMENT_PROMPT if shot.kind == SHOT_PROMPT else SEGMENT_DRIVER, shot.output_frames)
+        for shot in plan.shots
+    )
+    prompt = next(shot for shot in plan.shots if shot.kind == SHOT_PROMPT)
+    driven_s = sum(s.frames for s in segments if s.kind == SEGMENT_DRIVER) / plan.output_fps
+    prompt_s = prompt.frame_count / prompt.native_fps
+    return TwoShotView(
+        pairing=pairing,
+        enabled=True,
+        plan=plan,
+        timeline=DriverTimeline(segments, plan.output_fps),
+        line=(
+            f"Driven {driven_s:.1f} s, then prompt {prompt_s:.1f} s: {plan.total_seconds:.1f} s in all. "
+            "The prompt shot starts from the driven shot's last frame."
+        ),
+        prompt_seconds=prompt_s,
+    )
 
 
 @dataclass(frozen=True)
@@ -376,12 +439,15 @@ __all__ = [
     "SEGMENT_DRIVER",
     "SEGMENT_HELD",
     "SEGMENT_LABELS",
+    "SEGMENT_PROMPT",
     "SEGMENT_STILL",
+    "TWO_SHOT_SIZE_NOTE",
     "DriverLengthInputs",
     "DriverLengthView",
     "DriverTimeline",
     "LengthChoice",
     "Segment",
+    "TwoShotView",
     "driver_length_view",
     "engine_offers_length_modes",
     "limit_line",
@@ -390,5 +456,6 @@ __all__ = [
     "timeline_from_plan",
     "timeline_from_record",
     "timeline_segments",
+    "two_shot_view",
     "window_seconds",
 ]

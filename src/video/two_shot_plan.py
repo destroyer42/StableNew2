@@ -9,6 +9,13 @@ impossible request is refused with a reason and a code, never approximated.
 Pure data and arithmetic.  It reads no file or clock and imports nothing from the GUI, queue, controller or NJR
 layers.  Admission, execution and the sequence schema are VUX-9b; nothing here queues anything.
 
+What the app offers (VUX-9f, :data:`OFFERED_PAIRINGS`)
+    The planner can plan either order; the card offers only what the owner's Stage A rating passed (2026-11-29, four
+    clips): a driven shot, then a prompt-only shot from its exact last frame (both kept, no visible join).  A prompt
+    shot first is **not** offered: Animate-2 takes the carried frame only as a reference, and Stage A showed a slight
+    join and a jump.  A later package can add that order (``continue_motion``, VUX-9d, or the VUX-9c seam blend) after
+    it passes its own GPU check.  A driver split over several driven shots has not been run, so it is not offered either.
+
 Time and frames
     "Output frames" are at the driven engine's rate.  Every shot after the first starts from the frame carried from
     the shot before it, so its first frame is dropped (``DEFAULT_OVERLAP_CARRY``), after any rate conversion.
@@ -251,6 +258,46 @@ def shot_engine(spec: Any, size: tuple[int, int]) -> ShotEngine:
         pins_first_frame=pins,
         frames_out=frames_output_fps(spec) is not None,
         experimental=bool(spec.is_experimental),
+    )
+
+
+# ---------------------------------------------------------------- what is offered (VUX-9f)
+
+
+@dataclass(frozen=True, slots=True)
+class OfferedPairing:
+    """A driven engine and the prompt engine that may follow it, each at the version Stage A ran."""
+
+    order: str
+    driven_id: str
+    driven_version: str
+    driven_label: str
+    prompt_engine_id: str
+    prompt_version: str
+    prompt_label: str
+
+
+#: See the module docstring for what is left out and why.
+OFFERED_PAIRINGS: Final = (
+    OfferedPairing(
+        ORDER_DRIVEN_THEN_PROMPT,
+        "wan_animate2_drive_i2v_v1",
+        "1.3.0",
+        "Animate-2",
+        "wan22_ti2v_5b_i2v_v1",
+        "1.3.0",
+        "TI2V-5B",
+    ),
+)
+
+
+def offered_pairings(driven_id: str, driven_version: str) -> tuple[OfferedPairing, ...]:
+    """The pairings whose driven shot is this engine at this version (empty: nothing is offered)."""
+
+    return tuple(
+        pairing
+        for pairing in OFFERED_PAIRINGS
+        if (pairing.driven_id, pairing.driven_version) == (driven_id, driven_version)
     )
 
 
@@ -660,6 +707,27 @@ def _warnings(
     return tuple(notes)
 
 
+def plan_driven_then_prompt(
+    driven: ShotEngine, prompt: ShotEngine, *, driven_frames: int, prompt_frames: int
+) -> TwoShotPlan:
+    """One driven shot of ``driven_frames`` (its driver already applied), then a prompt shot of ``prompt_frames``.
+
+    The clip the card offers (VUX-9f).  The driven shot is never split: more than one is refused."""
+
+    # The shot after the join drops its carried first frame.
+    total = driven_frames + prompt_frames - DEFAULT_OVERLAP_CARRY
+    return plan_two_shot(
+        TwoShotRequest(
+            order=ORDER_DRIVEN_THEN_PROMPT,
+            driven_engine=driven,
+            prompt_engine=prompt,
+            driver_frames=driven_frames,
+            total_seconds=total / driven.policy.fps,
+            split_driven=False,
+        )
+    )
+
+
 __all__ = [
     "CARRY_DECODED_VIDEO",
     "CARRY_NATIVE_FRAMES",
@@ -673,13 +741,17 @@ __all__ = [
     "SEAM_REFERENCE_ONLY",
     "SHOT_DRIVEN",
     "SHOT_PROMPT",
+    "OFFERED_PAIRINGS",
     "JoinStep",
+    "OfferedPairing",
     "PlannedShot",
     "Seam",
     "ShotEngine",
     "TwoShotPlan",
     "TwoShotRefused",
     "TwoShotRequest",
+    "offered_pairings",
+    "plan_driven_then_prompt",
     "plan_two_shot",
     "shot_engine",
 ]

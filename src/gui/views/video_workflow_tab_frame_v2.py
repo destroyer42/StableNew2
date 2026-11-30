@@ -25,6 +25,7 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import MotionLibraryPorts
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
+from src.gui.view_contracts.video_driver_card_contract import TwoShotView
 from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession
 from src.gui.view_contracts.video_motion_alignment_contract import (
     BLOCKED_FIELD as ALIGN_BLOCKED_FIELD,
@@ -74,6 +75,7 @@ from src.gui.views.video_workflow_continue_v2 import (
     apply_continuation,
 )
 from src.gui.views.video_workflow_controls_panel_v2 import WorkflowControlsPanel
+from src.gui.views.video_workflow_driver_card_v2 import DriverCard
 from src.gui.views.video_workflow_driver_host_v2 import DriverClipHost, DriverInputs
 from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateView
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
@@ -108,6 +110,7 @@ from src.gui.views.video_workflow_run_summary_v2 import (
     RunSummaryBar,
     queue_route,
     runtime_chip_text,
+    two_shot_summary,
 )
 from src.gui.views.video_workflow_runtime_strip_v2 import WorkflowRuntimeReadinessStrip
 from src.gui.views.video_workflow_sections_v2 import (
@@ -197,6 +200,7 @@ from src.video.motion_source_plan import (
 )
 from src.video.recent_video_outputs import RecentVideoOutput
 from src.video.seedvr2_upscale import upscale_warning
+from src.video.two_shot_plan import OfferedPairing, offered_pairings
 from src.video.workflow_frame_count import frame_count_advisory
 from src.video.workflow_picker import offered_workflow_ids, workflow_choices
 from src.video.workflow_tasks import (
@@ -328,6 +332,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     prompt_label: ttk.Label
     prompt_text: tk.Text
     follow_clip_tools: ttk.Frame
+    driver_card: DriverCard
     driver_tools_section: DisclosureSection
     motion_prep_panel: WorkflowMotionPreparationPanel
     alignment_host: AlignmentHost
@@ -1480,6 +1485,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._refresh_workflow_choices()
         if self._driver_host is not None:
             self._driver_host.release()  # a restored form is shown as saved, never re-prepared by itself
+        if hasattr(self, "driver_card"):
+            self.driver_card.two_shot.reset()  # VUX-9f: a restore or re-run is one clip until asked
         self.select_view(VIEW_EVALUATE if state.get("view") == VIEW_EVALUATE else VIEW_CREATE)
         if "show_media" in state:
             self.show_media_var.set(bool(state.get("show_media")))
@@ -1715,7 +1722,17 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         parts = [engine + (" ⚠" if meta.get("experimental") else "")]
         policy, frames = self._length_policy(), self._current_frames()
         route = self._queue_route()
-        if route == "sequence":
+        driver = self.pose_video_var.get().strip()
+        two_shot = self._two_shot()
+        driver_part = f"driver '{Path(driver).stem}'" if driver else ""
+        if two_shot.active:
+            engines, length, driver_part = two_shot_summary(
+                two_shot,
+                driver_name=Path(driver).stem if driver else "",
+                driven_experimental=bool(meta.get("experimental")),
+            )
+            parts = [engines, length]
+        elif route == "sequence":
             parts.append(f"{len(self.sequence_panel.shots())} shots")
         elif policy is not None and frames is not None:
             length = duration_label(frames, policy).removesuffix(LONGEST_SUFFIX)
@@ -1729,9 +1746,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         preset = preset_by_id(self._preset_id)
         if preset is not None and self._task in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE):
             parts.append(preset.label + (" (changed)" if self._preset_modified() else ""))
-        driver = self.pose_video_var.get().strip()
-        if self._task == TASK_FOLLOW_CLIP and driver:
-            parts.append(f"driver '{Path(driver).stem}'")
+        if self._task == TASK_FOLLOW_CLIP:
+            parts.append(driver_part)
         if route == ROUTE_CONTINUE:
             parts.append("joins the clip's Storyboard")
         if self.smooth_var.get():
@@ -1768,6 +1784,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         driver_reason = self._driver_block_reason()
         if driver_reason:
             return driver_reason
+        two_shot = self._two_shot()
+        if two_shot.active and two_shot.refusal:
+            return two_shot.refusal
+        if two_shot.active and self._finishing_fields():
+            return (
+                "Loop, trim and upscale apply to single clips. Turn them off for a two-shot clip."
+            )
         runtime_reason = self._runtime_readiness_session.block_reason()
         if runtime_reason:
             # The full reason, and what to do about it, opens from the ComfyUI chip beside Queue.
@@ -1794,6 +1817,69 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         bar.set_runtime_chip(runtime_chip_text(strip.last_view if strip is not None else None))
         self._refresh_run_summary()
         self._refresh_source_card()
+
+    # ------------------------------------------------------------------ two shots (VUX-9f)
+
+    def _two_shot(self) -> TwoShotView:
+        """The driver card's option for the form as it is now (nothing before the card is built).
+
+        It is planned and redrawn on every read, so it follows the engine, task, length and Several images."""
+
+        option = getattr(getattr(self, "driver_card", None), "two_shot", None)
+        return TwoShotView() if option is None else option.refresh()
+
+    def _two_shot_pairings(self) -> tuple[OfferedPairing, ...]:
+        """What may follow the driven shot: only for one driven clip on an engine that passed Stage A."""
+
+        if self._task != TASK_FOLLOW_CLIP or self._several_images():
+            return ()
+        if self._experiment_controller() is None:
+            return ()
+        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        return offered_pairings(
+            str(meta.get("workflow_id") or ""), str(meta.get("workflow_version") or "")
+        )
+
+    def _on_two_shot_changed(self) -> None:
+        self.submission_notice.clear()
+        self._refresh_queue_gate()
+
+    def _queue_two_shot(self, source_image_path: str, view: TwoShotView) -> None:
+        """One sequence job through the VUX-9b facade; the single clip's path is not used."""
+
+        if view.plan is None or view.pairing is None:
+            self._fail(f"Not queued: {view.refusal}")
+            return
+        words = self.driver_card.two_shot.words
+        form_data = self.get_video_workflow_state(for_submission=True)
+        # The joined clip is smoothed unless the form says otherwise, so "off" has to be said.
+        form_data.setdefault("interpolation", {"enabled": False})
+        attestation = ask_licence_attestation(
+            self, [view.pairing.driven_id, view.pairing.prompt_engine_id]
+        )
+        if attestation is None:
+            self._fail(NOT_CONFIRMED)
+            return
+        if attestation:
+            form_data[ATTESTATION_KEY] = attestation
+        try:
+            job_id = self._experiment_controller().submit_two_shot_job(
+                source_image_path=source_image_path,
+                form_data=form_data,
+                plan=view.plan,
+                prompt_shot_prompt=words,
+            )
+        except (ValueError, RuntimeError, OSError, KeyError) as exc:
+            self._fail(f"Not queued: {exc}")
+            return
+        sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
+        if callable(sync):
+            sync()
+        message = f"Queued two-shot clip job {job_id}"
+        self._end_aside = ""
+        self.status_var.set(message)
+        self._refresh_workspace_summary()
+        self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
 
     def _apply_frame_count_choices(self, workflow_meta: dict[str, Any], enabled: bool) -> None:
         """Offer exactly the legal lengths the selected workflow declares (default selected)."""
@@ -2073,6 +2159,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.alignment_host.discard()
             if self._driver_host is not None:
                 self._driver_host.release()
+            self.driver_card.two_shot.reset()
         if task_id == TASK_FOLLOW_CLIP:
             if previous != TASK_FOLLOW_CLIP and self._driver_host is not None:
                 self._driver_host.requested_seconds = preset_duration_seconds(
@@ -3556,6 +3643,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 "Choose a source image first: Change… or Latest output in the Source card, or Make Video from "
                 "Review, History or the Pipeline preview."
             )
+            return
+        two_shot = self._two_shot()
+        if two_shot.active:
+            self._queue_two_shot(source_image_path, two_shot)
             return
         form_data = self.get_video_workflow_state(for_submission=True)
         lineage = self._current_lineage()

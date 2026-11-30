@@ -62,6 +62,9 @@ DESCRIPTOR_KEYS: Final[tuple[str, ...]] = (
     "driver.length_mode",
     "driver.start_s",  # a position in the driver's own video
     "driver.lead_in_s",  # lead_in: when in the clip the driver starts
+    "two_shot.order",  # VUX-9f: only "driven_then_prompt" is offered (``two_shot_plan.OFFERED_PAIRINGS``)
+    "two_shot.prompt_engine",
+    "two_shot.prompt",
     "align.move_x_pct",
     "align.move_y_pct",
     "align.size_pct",
@@ -205,6 +208,10 @@ _DRIVING_VIDEO: Final = MakeCard(
         _C("driver_start", "Start the driver from (s)", ADVANCED, "driver.start_s"),
         _C("driver_end", "Stop the driver at (s)", ADVANCED),
         _C("motion_timing", "Motion timing", ADVANCED),
+        _C("two_shot_order", "Add a prompt-only shot after", descriptor_key="two_shot.order"),
+        _C("two_shot_engine", "Prompt shot engine", descriptor_key="two_shot.prompt_engine"),
+        _C("two_shot_prompt", "Prompt shot words", descriptor_key="two_shot.prompt"),
+        _C("two_shot_length", "Prompt shot length"),
     ),
 )
 _LINE_UP: Final = MakeCard(

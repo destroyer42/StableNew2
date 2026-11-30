@@ -6,7 +6,9 @@ frame plan under it.  The rules live elsewhere: ``DriverClipHost`` plans and pre
 says what to draw, the picker is the library's own Use in Video.  The old Prepare Motion Source panel is the card's
 Advanced part.  Nothing here builds a job, queues or talks to a backend.
 
-VUX-9f hook: ``DriverCard.two_shot_slot`` is the empty row under the choices where the two-shot order option goes.
+VUX-9f: ``DriverCard.two_shot_slot`` holds the "prompt-only shot after" option (:class:`TwoShotOption`), offered only
+for the engine pairings that passed Stage A.  Only "driven, then prompt" is offered; why is in
+``src/video/two_shot_plan.py``.  The choice lasts while the task does; it is not saved with the form.
 """
 
 from __future__ import annotations
@@ -34,9 +36,13 @@ from src.gui.view_contracts.video_driver_card_contract import (
     SEGMENT_DRIVER,
     SEGMENT_HELD,
     SEGMENT_LABELS,
+    SEGMENT_PROMPT,
     SEGMENT_STILL,
+    TWO_SHOT_SIZE_NOTE,
     DriverLengthView,
     DriverTimeline,
+    TwoShotView,
+    two_shot_view,
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_driver_library_picker_v2 import DriverLibraryPicker
@@ -46,6 +52,7 @@ from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.utils.thread_registry import get_thread_registry
+from src.video.motion_intent import choice_for_frames, duration_options
 from src.video.motion_library.handoff import binding_for_submission
 from src.video.motion_presets import INTENT_FOLLOW_DRIVER, preset_by_id
 from src.video.motion_source_plan import (
@@ -57,6 +64,12 @@ from src.video.motion_source_plan import (
     LENGTH_PING_PONG,
     LENGTH_SLOW,
 )
+from src.video.two_shot_plan import (
+    OfferedPairing,
+    ShotEngine,
+    TwoShotRefused,
+    plan_driven_then_prompt,
+)
 
 MOTION_LIBRARY_TAB_ID = "motion_library"
 _PREVIEW_EDGE = 200
@@ -66,12 +79,14 @@ _SEGMENT_FILLS = {
     SEGMENT_AGAIN: "#8a7a45",
     SEGMENT_HELD: BORDER_SUBTLE,
     SEGMENT_STILL: BACKGROUND_ELEVATED,
+    SEGMENT_PROMPT: "#4f6d8a",
 }
 _SEGMENT_TEXT = {
     SEGMENT_DRIVER: BACKGROUND_DARK,
     SEGMENT_AGAIN: TEXT_PRIMARY,
     SEGMENT_HELD: TEXT_PRIMARY,
     SEGMENT_STILL: TEXT_PRIMARY,
+    SEGMENT_PROMPT: TEXT_PRIMARY,
 }
 #: Where each choice sits (row, column), as in the design's wireframe; the lead-in row holds its time box.
 _CHOICE_CELLS = {
@@ -82,6 +97,181 @@ _CHOICE_CELLS = {
     LENGTH_SLOW: (3, 0),
     LENGTH_LEAD_IN: (4, 0),
 }
+
+
+def draw_timeline_bar(canvas: tk.Canvas, timeline: DriverTimeline | None) -> str:
+    """Draw ``timeline`` on ``canvas``; returns its legend (empty when there is nothing to draw)."""
+
+    canvas.delete("all")
+    if timeline is None or not timeline.frames:
+        return ""
+    width = max(canvas.winfo_width(), int(canvas.cget("width")))
+    done = 0
+    for segment in timeline.segments:
+        left = width * done // timeline.frames
+        done += segment.frames
+        right = width * done // timeline.frames
+        canvas.create_rectangle(
+            left,
+            0,
+            max(left + 1, right - 1),
+            _BAR_HEIGHT,
+            fill=_SEGMENT_FILLS[segment.kind],
+            outline="",
+            tags=("segment", segment.kind),
+        )
+        label = SEGMENT_LABELS[segment.kind]
+        if right - left >= 8 * len(label):
+            canvas.create_text(
+                (left + right) // 2,
+                _BAR_HEIGHT // 2,
+                text=label,
+                fill=_SEGMENT_TEXT[segment.kind],
+                font=("Segoe UI", 8),
+            )
+    kinds = dict.fromkeys(segment.kind for segment in timeline.segments)
+    legend = ", then ".join(SEGMENT_LABELS[kind] for kind in kinds)
+    return f"0 s to {timeline.seconds:.1f} s: {legend}"
+
+
+class TwoShotOption(ttk.Frame):
+    """ "Add a prompt-only shot after" (VUX-9f): that shot's words, engine and length, and the 9a plan's timeline.
+
+    Hidden unless the selected engine has an offered pairing.  It plans with the pure VUX-9a planner; the tab queues."""
+
+    def __init__(self, master: tk.Misc, tab: Any) -> None:
+        super().__init__(master, style="Panel.TFrame")
+        self._tab = tab
+        self.columnconfigure(0, weight=1)
+        self.view = TwoShotView()
+        self._engines: dict[OfferedPairing, tuple[ShotEngine, ShotEngine]] = {}
+        self.enabled_var = tk.BooleanVar(tab, value=False)
+        self.engine_var = tk.StringVar(tab, value="")
+        self.length_var = tk.StringVar(tab, value="")
+        self.prompt_var = tk.StringVar(tab, value="")
+        self.line_var = tk.StringVar(tab, value="")
+        self.toggle = ttk.Checkbutton(
+            self,
+            text="Add a prompt-only shot after the driven shot",
+            variable=self.enabled_var,
+            command=self._on_changed,
+            style="Dark.TCheckbutton",
+        )
+        self.toggle.grid(row=0, column=0, sticky="w")
+        self.body = body = ttk.Frame(self, style="Panel.TFrame")
+        body.grid(row=1, column=0, sticky="ew", padx=(20, 0))
+        body.columnconfigure(1, weight=1)
+        ttk.Label(body, text="What happens next", style="Dark.TLabel").grid(
+            row=0, column=0, sticky="w", padx=(0, 6)
+        )
+        self.prompt_entry = ttk.Entry(body, textvariable=self.prompt_var, style="Dark.TEntry")
+        self.prompt_entry.grid(row=0, column=1, sticky="ew")
+        hint = ttk.Label(body, text="Empty: the clip's own words are used.", style="Muted.TLabel")
+        hint.grid(row=1, column=1, sticky="w")
+        row = ttk.Frame(body, style="Panel.TFrame")
+        row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Label(row, text="Engine", style="Dark.TLabel").pack(side="left", padx=(0, 6))
+        self.engine_combo = ttk.Combobox(
+            row, textvariable=self.engine_var, state="readonly", width=12, style="Dark.TCombobox"
+        )
+        self.engine_combo.pack(side="left")
+        ttk.Label(row, text="Length", style="Dark.TLabel").pack(side="left", padx=(12, 6))
+        self.length_combo = ttk.Combobox(
+            row, textvariable=self.length_var, state="readonly", width=16, style="Dark.TCombobox"
+        )
+        self.length_combo.pack(side="left")
+        for combo in (self.engine_combo, self.length_combo):
+            combo.bind("<<ComboboxSelected>>", self._on_changed, add="+")
+        self.canvas = tk.Canvas(
+            body, height=_BAR_HEIGHT, width=200, highlightthickness=0, background=BACKGROUND_DARK
+        )
+        self.canvas.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.canvas.bind(
+            "<Configure>", lambda _e: draw_timeline_bar(self.canvas, self.view.timeline), add="+"
+        )
+        line = ttk.Label(body, textvariable=self.line_var, style="Muted.TLabel", justify="left")
+        line.grid(row=4, column=0, columnspan=2, sticky="ew")
+        bind_wraplength(line)
+        self.body.grid_remove()
+
+    @property
+    def words(self) -> str | None:
+        """The prompt shot's own words; ``None`` for none (the clip's words are then used)."""
+
+        return self.prompt_var.get().strip() or None
+
+    def reset(self) -> None:
+        """Leaving the task, a restore or a re-run: nothing becomes two shots by itself."""
+
+        self.enabled_var.set(False)
+        self.prompt_var.set("")
+        self.length_var.set("")
+        self.refresh()
+
+    def _on_changed(self, _event: Any = None) -> None:
+        self._tab._on_two_shot_changed()
+
+    def refresh(self) -> TwoShotView:
+        """Read the form's driven shot, plan the option and show it (cheap: no file is read)."""
+
+        pairings: tuple[OfferedPairing, ...] = self._tab._two_shot_pairings()
+        pairing = next(
+            (p for p in pairings if p.prompt_label == self.engine_var.get()),
+            pairings[0] if pairings else None,
+        )
+        plan, refusal = None, ""
+        if pairing is not None:
+            self.engine_combo["values"] = [p.prompt_label for p in pairings]
+            self.engine_var.set(pairing.prompt_label)
+            try:
+                driven, prompt = self._engines_of(pairing)
+                prompt_frames = self._prompt_frames(prompt)
+                driven_frames = self._tab._current_frames()
+                if self.enabled_var.get() and driven_frames is None:
+                    refusal = "Choose the driven shot's length first."
+                elif self.enabled_var.get():
+                    plan = plan_driven_then_prompt(
+                        driven, prompt, driven_frames=driven_frames, prompt_frames=prompt_frames
+                    )
+            except TwoShotRefused as exc:
+                refusal = str(exc)
+            except (KeyError, ValueError) as exc:  # an engine the catalog cannot offer
+                refusal = f"The prompt shot is not available: {exc}"
+        self.view = two_shot_view(
+            pairing, enabled=bool(self.enabled_var.get()), plan=plan, refusal=refusal
+        )
+        self._show()
+        return self.view
+
+    def _engines_of(self, pairing: OfferedPairing) -> tuple[ShotEngine, ShotEngine]:
+        if pairing not in self._engines:
+            self._engines[pairing] = self._tab._experiment_controller().two_shot_engines(pairing)
+        return self._engines[pairing]
+
+    def _prompt_frames(self, engine: ShotEngine) -> int:
+        """Fill the Length list for ``engine`` and return the chosen length in frames (its default at first)."""
+
+        options = {option.label: option.frames for option in duration_options(engine.policy)}
+        self.length_combo["values"] = list(options)
+        if self.length_var.get() not in options:
+            default = choice_for_frames(engine.policy.default, engine.policy).frames
+            self.length_var.set(
+                next((label for label, n in options.items() if n == default), next(iter(options)))
+            )
+        return options[self.length_var.get()]
+
+    def _show(self) -> None:
+        view = self.view
+        if view.offered:
+            self.grid()
+        else:
+            self.grid_remove()
+        if view.active:
+            self.body.grid()
+        else:
+            self.body.grid_remove()
+        draw_timeline_bar(self.canvas, view.timeline)
+        self.line_var.set(" ".join(p for p in (view.line, view.refusal, TWO_SHOT_SIZE_NOTE) if p))
 
 
 class DriverCard:
@@ -205,9 +395,15 @@ class DriverCard:
         legend = ttk.Label(self.choices_frame, textvariable=self.timeline_var, style="Muted.TLabel")
         legend.grid(row=4, column=0, columnspan=2, sticky="ew")
         bind_wraplength(legend)
-        #: VUX-9f: the two-shot order option goes here (empty, so it takes no space).
-        self.two_shot_slot = ttk.Frame(self.choices_frame, style="Panel.TFrame")
-        self.two_shot_slot.grid(row=5, column=0, columnspan=2, sticky="ew")
+        #: VUX-9f: the "prompt-only shot after" option, outside the choices so a long enough driver shows it too.
+        self.two_shot_slot = ttk.Frame(section, style="Panel.TFrame")
+        self.two_shot_slot.grid(row=3, column=0, sticky="ew")
+        self.two_shot_slot.columnconfigure(0, weight=1)
+        # A permanent empty row keeps the slot shrinking when the option is hidden.
+        ttk.Frame(self.two_shot_slot, style="Panel.TFrame", height=0).grid(row=1, column=0)
+        self.two_shot = TwoShotOption(self.two_shot_slot, tab)
+        self.two_shot.grid(row=0, column=0, sticky="ew", pady=(6, 0))
+        self.two_shot.grid_remove()
 
         note = ttk.Label(section, textvariable=self.note_var, style="Muted.TLabel", justify="left")
         note.grid(row=2, column=0, sticky="ew")
@@ -273,38 +469,7 @@ class DriverCard:
         self._draw_timeline()
 
     def _draw_timeline(self) -> None:
-        canvas, timeline = self.timeline_canvas, self.timeline
-        canvas.delete("all")
-        if timeline is None or not timeline.frames:
-            self.timeline_var.set("")
-            return
-        width = max(canvas.winfo_width(), int(canvas.cget("width")))
-        done = 0
-        for segment in timeline.segments:
-            left = width * done // timeline.frames
-            done += segment.frames
-            right = width * done // timeline.frames
-            canvas.create_rectangle(
-                left,
-                0,
-                max(left + 1, right - 1),
-                _BAR_HEIGHT,
-                fill=_SEGMENT_FILLS[segment.kind],
-                outline="",
-                tags=("segment", segment.kind),
-            )
-            label = SEGMENT_LABELS[segment.kind]
-            if right - left >= 8 * len(label):
-                canvas.create_text(
-                    (left + right) // 2,
-                    _BAR_HEIGHT // 2,
-                    text=label,
-                    fill=_SEGMENT_TEXT[segment.kind],
-                    font=("Segoe UI", 8),
-                )
-        kinds = dict.fromkeys(segment.kind for segment in timeline.segments)
-        legend = ", then ".join(SEGMENT_LABELS[kind] for kind in kinds)
-        self.timeline_var.set(f"0 s to {timeline.seconds:.1f} s: {legend}")
+        self.timeline_var.set(draw_timeline_bar(self.timeline_canvas, self.timeline))
 
     # ------------------------------------------------------------------ the clip's header
 
@@ -511,4 +676,10 @@ def build_driver_tools(tab: Any, parent: tk.Misc, *, row: int) -> None:
     tab._recent_controller = tab._experiment_controller()
 
 
-__all__ = ["DriverCard", "build_driver_row", "build_driver_tools"]
+__all__ = [
+    "DriverCard",
+    "TwoShotOption",
+    "build_driver_row",
+    "build_driver_tools",
+    "draw_timeline_bar",
+]

@@ -28,6 +28,8 @@ from src.video.two_shot_plan import (
     TwoShotPlan,
     TwoShotRefused,
     TwoShotRequest,
+    offered_pairings,
+    plan_driven_then_prompt,
     plan_two_shot,
     shot_engine,
 )
@@ -583,3 +585,30 @@ def test_every_make_modes_length_choice_plans(mode: str) -> None:
 def test_an_empty_length_mode_is_the_default() -> None:
     plan = plan_two_shot(_request(ORDER_DRIVEN_ONLY, 49, driver_length_mode=""))
     assert plan.driver_length_mode == "fit_driver"
+
+
+# ---------------------------------------------------------------- what the card offers (VUX-9f)
+
+
+def test_the_offered_plan_keeps_both_chosen_lengths_exactly() -> None:
+    for driven, prompt in itertools.product(range(17, 82, 4), (17, 49, 73, 81)):
+        plan = plan_driven_then_prompt(ANIMATE, TI2V, driven_frames=driven, prompt_frames=prompt)
+
+        assert [(shot.kind, shot.frame_count) for shot in plan.shots] == [
+            (SHOT_DRIVEN, driven),
+            (SHOT_PROMPT, prompt),
+        ]
+        assert plan.total_frames == driven + prompt - 1
+        assert [seam.kind for seam in plan.seams] == [SEAM_PINNED]
+
+
+def test_the_offered_clip_never_splits_the_driven_shot() -> None:
+    with pytest.raises(TwoShotRefused) as refused:
+        plan_driven_then_prompt(ANIMATE, TI2V, driven_frames=121, prompt_frames=49)
+    assert refused.value.code == "driven_too_long"
+
+
+def test_nothing_is_offered_after_another_engine_or_version() -> None:
+    assert offered_pairings("wan_animate2_drive_i2v_v1", "1.3.0")
+    assert not offered_pairings("wan_animate2_drive_i2v_v1", "1.2.0")
+    assert not offered_pairings("wan22_ti2v_5b_i2v_v1", "1.3.0")
