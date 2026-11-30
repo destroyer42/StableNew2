@@ -278,7 +278,7 @@ def clip_verdicts(rows: Iterable[Mapping[str, Any]]) -> list[ClipVerdict]:
         if not path.lower().endswith(_VIDEO_SUFFIXES):
             continue
         disposition, decided_at, _ = decided.get(digest, ("", "", ""))
-        if disposition == "cleared":
+        if disposition in ("cleared", "hold"):  # neither is a verdict
             disposition = ""
         score, rated_at, _ = rated.get(digest, (None, "", ""))
         found.append(

@@ -9,6 +9,9 @@ services only:
 * **Keep** appends a Retain disposition to the Learning evidence (``src/review/review_evidence.py``), with the phone's
   Favorite flag and reason tags as additive metadata. A Keep for an item a phone Delete archived first restores the
   file through ``src/review/archive.py`` (the phone's Undo).
+* **Hold** (LANE-FREE) puts an item that is not decided into a lane: one row with disposition ``hold`` and its lane;
+  no file is restored or moved and nothing is scored. An item with a Keep or a Delete is refused
+  (``already_decided``): the phone moves it with a Keep.
 * **Delete** is a phone Discard: a Discard disposition, then a move into ``<output root>/_archive/`` through
   ``src/review/archive.py`` (links refused, the digest re-checked immediately before the move, never a delete,
   undoable with Restore). A repeated Delete of archived bytes moves nothing; when its reasons, note or pair differ
@@ -53,6 +56,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 from src.app.review_gateway_protocol import (
+    ALREADY_DECIDED,
     ARCHIVE_FAILED,
     DIGEST_MISMATCH,
     FAVORITE_WITH_DELETE,
@@ -85,6 +89,7 @@ from src.review.clip_review import (
     says_what_is_current,
 )
 from src.review.review_evidence import (
+    DISPOSITION_HOLD,
     IDENTITY_DIGEST,
     REVIEW_ALBUM_DROPPED,
     REVIEW_BATCH,
@@ -107,6 +112,7 @@ from src.review.review_lanes import LaneIndex, media_of, note_decision
 from src.review.review_lists import (
     CLIP,
     DELETE,
+    HOLD,
     IMAGE,
     MAX_NOTE,
     TAG_REASONS,
@@ -276,6 +282,8 @@ class RecordApplier:
         decision = record.decision
         assert decision is not None
         self._authorize(record, "review")
+        if decision.verdict == HOLD:
+            return self._hold(record)
         if decision.verdict == "delete" and decision.favorite:
             raise _Refused(FAVORITE_WITH_DELETE)
         if decision.verdict == "delete" and "needs_fix" in decision.tags:
@@ -365,6 +373,24 @@ class RecordApplier:
         if current != record.target.sha256:
             raise _Refused(DIGEST_MISMATCH)
         return record, path
+
+    def _hold(self, record: OutboxRecord) -> Applied:
+        """LANE-FREE: the item waits in a lane and is still not decided."""
+
+        decision = record.decision
+        assert decision is not None
+        said = (decision.favorite, decision.tags, decision.reasons, decision.note)
+        if decision.lane is None or any(said) or decision.pair or decision.clip_review:
+            raise _Refused(INVALID_RECORD)
+        record, path = self._checked(record)
+        found = EvidenceIndex.read(self._records_path, strict_io=True).disposition_evidence(
+            path, record.target.sha256
+        )
+        if found.row is not None and found.identity == IDENTITY_DIGEST:
+            if found.row["metadata"].get("review_disposition") in ("retain", "discard"):
+                raise _Refused(ALREADY_DECIDED)
+        evidence = self._write(record, path, DISPOSITION_HOLD)
+        return Applied(record.record_id, "applied", receipt={"review_evidence_id": evidence})
 
     def _keep(self, record: OutboxRecord, path: Path) -> Applied:
         target = record.target

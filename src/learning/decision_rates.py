@@ -373,7 +373,8 @@ def rework_counts(
     for result in results:
         digest = str(result.get("artifact_sha256") or "")
         sources.add(digest)
-        if _mapping(result.get("source_decision")).get("disposition"):
+        # LANE-FREE: a source that was only held in a lane had not been decided.
+        if _mapping(result.get("source_decision")).get("disposition") not in (None, "", "hold"):
             decided.add(digest)
         jobs += 1
         failed += int(result.get("rework_status") != "completed")

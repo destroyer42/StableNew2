@@ -291,5 +291,21 @@ body:has(.triage) #undo {
 .chips button { padding: 0.3rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
 .chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
 .rescue { margin-top: 0.3rem; padding: 0.3rem 0.8rem; border-radius: 1rem; border-color: var(--keep); font-weight: 600; }
+/* LANE-FREE: the on-screen item's lanes one line under its picture: the triage's band and a lane item's screen: shared. */
+.laneline {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  flex: none;
+  padding: 0 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  font-size: 0.85rem;
+}
+.laneline .chips { display: contents; }
+.laneline button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; }
+.laneline > .muted { margin: 0 auto; }
 .note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
 .note-line input { flex: 1; min-width: 0; }

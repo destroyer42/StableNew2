@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -36,6 +37,8 @@ log = logging.getLogger(__name__)
 
 #: The gateway feature that takes ``unavailable`` on a lane item.
 UNAVAILABLE_FEATURE = "lane_item_unavailable"
+#: LANE-FREE: the gateway takes verdict ``hold`` and ``held`` on a lane item.
+LANE_HOLD_FEATURE = "lane_hold"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -79,6 +82,8 @@ class LedgerLaneFacts:
         self.list_unavailable = False
         #: CLIP-REVIEW: the gateway takes ``clip_ratings``, so ``review_lists`` may say this PC takes them.
         self.clip_ratings = False
+        #: LANE-FREE: the gateway takes ``lane_hold``.
+        self.lane_hold = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
 
     def unavailable(self, entry: LaneEntry, ref: tuple[str, str]) -> Mapping[str, Any] | None:
@@ -174,12 +179,19 @@ def lane_section_sources(
         body, truncated = lists().body()
         if facts.clip_ratings:
             body["clip_ratings"] = True
+        if facts.lane_hold:
+            body["lane_hold"] = True
         return (Section("review_lists", body, truncated),)
 
     def lanes_sections() -> tuple[Section, ...]:
         index.catch_up(records_path)
+        entries = index.entries()
+        if not facts.lane_hold:
+            # A gateway without the feature (older, or rolled back) refuses ``held`` and ``favorite`` on a lane item,
+            # and its phone would show a held item as kept: such items are left out for it, and the flag is not sent.
+            entries = [replace(entry, favorite=False) for entry in entries if not entry.held]
         documents = lane_documents(
-            index.entries(),
+            entries,
             lane_ids=[lane.id for lane in lists().lanes if not lane.retired],
             state_of=state_of,
             published_of=facts.published,
@@ -205,6 +217,7 @@ class LaneSections(SectionPublisher):
     def step(self, client: Any, now: float) -> None:
         self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
         self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
+        self._facts.lane_hold = LANE_HOLD_FEATURE in client.features
         super().step(client, now)
 
 

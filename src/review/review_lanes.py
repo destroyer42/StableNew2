@@ -1,6 +1,7 @@
 """REVIEW-LANES: the lane index (a projection of the review decisions), each lane's state and the ``lanes`` section.
 
-A lane is metadata on the current decision: the latest disposition row for the bytes. A lane is not a queue and
+A lane is metadata on the current decision: the latest disposition row for the bytes. LANE-FREE: that row may be a
+``hold``, which decides nothing; the item is then *held* in its lane until a Keep or a Delete. A lane is not a queue and
 queues nothing. So that counts can be published without reading the whole evidence file, a small table of current
 lanes is kept in the review gateway sync ledger's SQLite file. **The evidence is the authority.** The index only ever
 replays it, from the recorded offset, or from the start when the file was rewritten, so a rebuilt index equals the
@@ -29,11 +30,13 @@ from typing import Any, Protocol
 
 from src.review.review_evidence import (
     DISPOSITION_CLEARED,
+    DISPOSITION_HOLD,
     DISPOSITION_SOURCE,
     REVIEW_GATEWAY_RECEIPT,
     REVIEW_LANE,
     REVIEW_REASONS,
     REVIEW_TAGS,
+    disposition_favorite,
     normalize_digest,
 )
 from src.review.review_lists import (
@@ -66,6 +69,8 @@ IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 #: The media a lane's result has, for the lanes that finish when their result is decided.
 _RESULT_MEDIA = {REWORK_LANE: IMAGE, MAKE_CLIP_LANE: CLIP, CONTINUE_LANE: CLIP}
 _TAIL = 4096
+#: Raised when the index records something more from the same rows, so an existing index is replayed once.
+_REPLAY = "2"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS review_lane (
@@ -74,6 +79,8 @@ CREATE TABLE IF NOT EXISTS review_lane (
     source TEXT NOT NULL, record_id TEXT NOT NULL, reasons TEXT NOT NULL, image_path TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS review_lane_decided (digest TEXT PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_lane_held (digest TEXT PRIMARY KEY, evidence_id TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS review_lane_favorite (digest TEXT PRIMARY KEY, evidence_id TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS review_lane_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS review_lane_job (
     digest TEXT NOT NULL, job_id TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (digest, job_id)
@@ -101,6 +108,10 @@ class LaneEntry:
     record_id: str
     reasons: tuple[str, ...]
     image_path: str
+    #: LANE-FREE: the item is in its lane without a Keep or a Delete.
+    held: bool = False
+    #: LANE-FREE: the Keep that put it here was a Favourite, so a move must not lose that.
+    favorite: bool = False
 
 
 class LaneFacts(Protocol):
@@ -214,6 +225,7 @@ class LaneIndex:
             try:
                 rebuilt = (
                     state.get("records") != str(records_path)
+                    or state.get("replay") != _REPLAY
                     or stream is None
                     or os.fstat(stream.fileno()).st_size < offset
                     or _tail(stream, offset) != state.get("tail")
@@ -221,6 +233,8 @@ class LaneIndex:
                 if rebuilt:
                     db.execute("DELETE FROM review_lane")
                     db.execute("DELETE FROM review_lane_decided")
+                    db.execute("DELETE FROM review_lane_held")
+                    db.execute("DELETE FROM review_lane_favorite")
                     offset = 0
                 tail = ""
                 if stream is not None:
@@ -236,7 +250,12 @@ class LaneIndex:
                     stream.close()
             db.executemany(
                 "INSERT OR REPLACE INTO review_lane_state VALUES (?, ?)",
-                [("records", str(records_path)), ("offset", str(offset)), ("tail", tail)],
+                [
+                    ("records", str(records_path)),
+                    ("offset", str(offset)),
+                    ("tail", tail),
+                    ("replay", _REPLAY),
+                ],
             )
         return rebuilt
 
@@ -262,8 +281,18 @@ class LaneIndex:
                 row["record_id"],
                 tuple(json.loads(row["reasons"])),
                 row["image_path"],
+                bool(row["held"]),
+                bool(row["favorite"]),
             )
-            for row in self._read("SELECT * FROM review_lane ORDER BY since, digest")
+            # Matched on the row too, so a note left behind (an older build replayed later rows) says nothing.
+            for row in self._read(
+                "SELECT l.*, h.digest IS NOT NULL AS held, f.digest IS NOT NULL AS favorite"
+                " FROM review_lane l"
+                " LEFT JOIN review_lane_held h ON h.digest = l.digest AND h.evidence_id = l.evidence_id"
+                " LEFT JOIN review_lane_favorite f"
+                " ON f.digest = l.digest AND f.evidence_id = l.evidence_id"
+                " ORDER BY l.since, l.digest"
+            )
         ]
 
     def decided_at(self, digest: str) -> str:
@@ -337,13 +366,15 @@ def _apply_line(db: sqlite3.Connection, line: bytes) -> None:
     disposition = str(metadata.get("review_disposition") or "")
     moment = _moment(metadata.get("decided_at")) or _moment(row.get("timestamp"))
     decided = _stamp(moment or datetime.fromtimestamp(0, UTC))
-    if disposition == DISPOSITION_CLEARED:
+    if disposition in (DISPOSITION_CLEARED, DISPOSITION_HOLD):  # neither decides anything
         db.execute("DELETE FROM review_lane_decided WHERE digest = ?", (digest,))
     else:
         db.execute("INSERT OR REPLACE INTO review_lane_decided VALUES (?, ?)", (digest, decided))
+    db.execute("DELETE FROM review_lane_held WHERE digest = ?", (digest,))
+    db.execute("DELETE FROM review_lane_favorite WHERE digest = ?", (digest,))
     path = str(metadata.get("image_path") or "")
     lane: Any = None
-    if disposition == "retain":
+    if disposition in ("retain", DISPOSITION_HOLD):
         lane = metadata.get(REVIEW_LANE)
     elif disposition == "rework" and media_of(path) == IMAGE:
         lane = {"id": REWORK_LANE, "action": DESK_ACTION}  # the desktop's Re-work (design 6.1)
@@ -376,6 +407,16 @@ def _apply_line(db: sqlite3.Connection, line: bytes) -> None:
             path,
         ),
     )
+    note = ""
+    if disposition == DISPOSITION_HOLD:
+        note = "review_lane_held"
+    elif disposition_favorite(row):
+        note = "review_lane_favorite"
+    if note:
+        db.execute(
+            f"INSERT OR REPLACE INTO {note} VALUES (?, ?)",  # noqa: S608 - one of two names above
+            (digest, str(row.get("run_id") or "")[:128]),
+        )
 
 
 def note_decision(
@@ -410,6 +451,8 @@ def lane_state(entry: LaneEntry, index: LaneIndex, facts: LaneFacts) -> tuple[st
         return DONE, entry.since
     jobs = index.jobs_since(entry.digest, entry.since)
     sittings = index.sittings_since(entry.digest, entry.since)
+    if entry.held:  # LANE-FREE: it waits for a Keep or a Delete, whatever was made from it
+        return (STARTED if jobs or sittings else WAITING), ""
     finished: list[str] = []
     if wanted := _RESULT_MEDIA.get(entry.lane):
         # Its result has been decided since the item entered the lane (D5).
@@ -491,6 +534,10 @@ def lane_documents(
             "state": state,
             "since": _shown_time(entry.since),
         }
+        if entry.held:
+            item["held"] = True
+        if entry.favorite:
+            item["favorite"] = True
         if entry.action:
             item["action"] = entry.action
         if entry.reasons:

@@ -14,6 +14,7 @@ export const REASONS = {
   summary_changed: "the PC's summary changed",
   action_unavailable: "the PC cannot do this for this image",
   prepare_required: "the summary expired; ask again",
+  already_decided: "it is already kept or deleted",
 };
 
 // PHONE-FAST: the review sections, by the category id the PC sends. Evaluation sittings are not a section here.
