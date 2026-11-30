@@ -1,7 +1,7 @@
 # ZIMAGE-LORA: pinned LoRAs for the locked Z-Image Turbo profile
 
-Status (2026-11-29): profile v3 is implemented and tested without a GPU, and both LoRA files are installed and verified.
-**No GPU run has happened**, so no sitting is registered.
+Status (2026-11-29): profile v3 is implemented and tested, both LoRA files are installed and verified, and a GPU run on
+clothed subjects shows Forge applies them. **The anatomy comparison was not run** and no sitting is registered (5.2).
 
 ## Goal
 
@@ -12,7 +12,7 @@ with one LoRA slot; the owner asked on 2026-11-29 for an arm with both.)
 ## 1. Does Forge Neo apply LoRAs to Z-Image?
 
 Yes, by reading the code of the managed Forge Neo at the pinned revision `d70373ebcf1a96d210b78cd6f77196459e783e2a`
-(checked-out HEAD verified). Not yet observed on the GPU.
+(checked-out HEAD verified). Observed on the GPU (5.1).
 
 The managed Forge source lives under `%LOCALAPPDATA%\StableNew\Forge\neo-d70373eb\source`. The WebUI folder in the
 user profile is the A1111 home, not Forge; Forge reads its `models/Lora` through `--forge-ref-a1111-home`
@@ -29,7 +29,7 @@ user profile is the A1111 home, not Forge; Forge reads its `models/Lora` through
 | A missing LoRA is logged and skipped, generation continues | `extensions-builtin/sd_forge_lora/networks.py:146-203` |
 
 The last row is why v3 verifies the served file before dispatch and fails the job when Forge does not report the LoRA
-as consumed. In the GPU run, the log line to look for is `[LORA] Loaded <file> for <model>-UNet with N keys at weight
+as consumed. The log line that shows it is `[LORA] Loaded <file> for <model>-UNet with N keys at weight
 W`; `[LORA] LoRA mismatch` means the file was not applied. Identical consecutive sets are cached and log nothing.
 
 ## 2. The two LoRAs
@@ -46,7 +46,7 @@ declares an SPDX licence.
 | Size (bytes) | 621,346,936 | 170,128,216 |
 | SHA-256 | `36320cddae030103ff72b43c2878cb6659079bb7b742b9e90a94b5f9d6b6d33d` | `1d1b4f7d2e6616a2d333290b8d33a47d91749546bd815656886be16524448b0b` |
 | Recommended strength | 0.8 | 0.4 to 1.0, lower for v1.5 |
-| Planned sitting strength | 0.8 | 0.6 |
+| Strength used in 5.1 | 0.8 | 0.6 |
 | Permission flags | no credit needed; commercial images and rental, no selling; no derivatives or relicensing | no credit needed; all commercial uses, derivatives and relicensing |
 
 The alternative was chosen because it is trained on Z-Image Turbo, its author samples at this recipe (Turbo, Euler, 9
@@ -72,8 +72,8 @@ Sources:
 ## 4. Profile v3
 
 - `ZIMAGE_PROFILE_V3` is v2 plus `max_loras = 2`, the two pinned files, a strength range of 0.4 to 1.0 for each (both
-  authors' recommendations fall inside it) and a combined limit of 1.4. The limit is the strongest pair the sitting
-  looks at (0.8 + 0.6); neither author states one for stacking. Fresh FP8 work freezes v3; stored v1 and v2 work is
+  authors' recommendations fall inside it) and a combined limit of 1.4. The limit is the strongest pair planned for
+  comparison (0.8 + 0.6); neither author states one for stacking. Fresh FP8 work freezes v3; stored v1 and v2 work is
   unchanged; the BF16 profile has no slot.
 - Unchanged: CFG 1, 9 steps, Euler, Beta, shift 9, no negative prompt, the pinned encoder and VAE, the optional face
   ADetailer.
@@ -92,19 +92,37 @@ Sources:
 Tests: `tests/image_backends/test_zimage_lora_v3.py` (wire projection, refusals, served-bytes check, v1/v2 unchanged)
 and the canonical-path cases in `tests/integration/test_pr_img_155_zimage_canonical_path.py`.
 
-## 5. GPU qualification (not run)
+## 5. GPU: mechanics observed, anatomy not tested
 
-Waits for the orchestrator's "go".
+### 5.1 Mechanics run (2026-11-29, clothed non-sexual subjects)
 
-- Prompts: about ten prompts with male subjects from the owner's Z-Image prompt pack, read as data; say so if fewer.
-- Arms with the same seeds and prompts: A = v2 with no LoRA (freeze v2 explicitly, since fresh work now freezes v3);
-  B = v3 with NSFW MASTER at 0.8; C = v3 with the alternative at 0.6; D = v3 with both, at 0.8 and 0.6.
-- Headless, the app's Forge data dir on port 7871; never probe a running Forge or ComfyUI; stop the Forge it starts.
-- Record seconds per image and peak VRAM and RAM; no soft resource stops.
-- Check the Forge log for the LoRA line, and that the pairs differ (pixel diff and a look), before registering.
-- Blind pair sittings `zimage-lora-nsfwmaster` (A vs B), `zimage-lora-zpenis` (A vs C) and `zimage-lora-both`
-  (A vs D): anatomy correctness, same-prompt fidelity, keep; randomised sides, metadata stripped; evidence outside the
-  repository.
+Twelve txt2img pictures at 1024x1024, three subjects with the same seed across four arms, through JobService and the
+canonical runner, on an owned managed Forge (port 7871, the live app closed). Arms: A = v2, no LoRA; B = NSFW MASTER at
+0.8; C = ZPenis at 0.6; D = both. Code `b39f4c50`. Record-only resource policy.
 
-A passing run would qualify only what it observes: txt2img at 1024x1024 with the LoRA sets of arms B to D. LoRA plus
-ADetailer is not part of it.
+| Arm | Completed | Forge log | Median s | Peak VRAM (MiB) | Lowest free host RAM (GiB) | Peak Forge RSS (GiB) |
+| --- | --- | --- | --- | --- | --- | --- |
+| A | 3/3 | no LoRA | 17.8 (first, cold: 48.9) | 10,440 | 1.19 | 25.0 |
+| B | 3/3 | loaded, 180 keys, 0 skipped | 22.6 | 10,465 | 0.02 | 28.3 |
+| C | 3/3 | loaded, 240 keys, 0 skipped | 20.9 | 10,636 | 0.84 | 27.5 |
+| D | 3/3 | both loaded, 180 and 240 keys, 0 skipped | 18.5 | 10,750 | 1.10 | 25.1 |
+
+- Forge applies both files to Z-Image, alone and together: no mismatch and no unloaded key was logged, and each served
+  file's SHA-256 was verified before dispatch.
+- Pictures with the same seed differ between every compared pair (A against B, C and D; B and C against D): mean
+  absolute pixel difference 24 to 48. By eye all twelve are coherent, clothed and follow their prompts.
+- VRAM figures are the whole GPU (about 1,300 MiB was in use before the run). Every job changed the LoRA set, so the
+  times include re-patching. Host RAM (47.8 GiB) came close to exhaustion; nothing was stopped for it.
+- Evidence (outside the repository): run `20261130T015618Z_k_zimage_lora_mechanics`. The owned Forge was stopped; port
+  7871 was closed afterwards.
+
+This shows the LoRAs are applied. It says nothing about whether they correct anatomy, and covers neither ADetailer nor
+the app window.
+
+### 5.2 The anatomy comparison was not run
+
+The planned blind comparison used prompts from the owner's pack that are sexually explicit. The assistant doing this
+work does not generate or review sexually explicit images, so those arms were not generated and the sittings
+`zimage-lora-nsfwmaster`, `zimage-lora-zpenis` and `zimage-lora-both` are **not registered**. v3 therefore stays not
+qualified for LoRAs. The owner can try the LoRAs in the app: with the Z-Image Turbo FP8 model selected, add one or both
+`<lora:NAME:STRENGTH>` tags (within the limits in section 4).
