@@ -1,0 +1,147 @@
+"""WAN-LORA: the Helper LoRAs rows in the Video Workflow tab's Advanced fold.
+
+Presentation only: it lists the pinned helpers the selected workflow takes (``helper_lora_projection``) and hands
+the operator's slots to the form as plain values.  Validation and freezing stay in ``src.video.wan_helper_loras``.
+Hidden for a workflow without helpers; nothing is submitted then.
+"""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable, Mapping
+from tkinter import ttk
+from types import SimpleNamespace
+from typing import Any
+
+from src.video.wan_helper_loras import helper_lora_projection
+
+_NONE = "None"
+_HALVES = ("high", "low")
+
+
+class HelperLorasPanel(ttk.Frame):
+    def __init__(self, parent: Any, *, on_change: Callable[[], None]) -> None:
+        super().__init__(parent, style="Panel.TFrame")
+        self._on_change = on_change
+        self._projection: dict[str, Any] = {}
+        self._writing = False
+        ttk.Label(self, text="Helper LoRAs", style="Dark.TLabel").grid(row=0, column=0, sticky="w")
+        self.note_var = tk.StringVar(master=self, value="")
+        ttk.Label(
+            self, textvariable=self.note_var, style="Muted.TLabel", wraplength=520, justify="left"
+        ).grid(row=3, column=0, columnspan=6, sticky="w", pady=(2, 0))
+        self.helper_vars: list[tk.StringVar] = []
+        self.strength_vars: list[dict[str, tk.StringVar]] = []
+        self.helper_combos: list[ttk.Combobox] = []
+        self.strength_entries: list[dict[str, ttk.Entry]] = []
+        for index in range(2):
+            self._build_slot(index)
+
+    def _build_slot(self, index: int) -> None:
+        row = index + 1
+        helper = tk.StringVar(master=self, value=_NONE)
+        combo = ttk.Combobox(
+            self, textvariable=helper, state="readonly", style="Dark.TCombobox", width=30
+        )
+        combo.grid(row=row, column=0, sticky="w", pady=(2, 0))
+        combo.bind("<<ComboboxSelected>>", lambda _event, i=index: self._fill_defaults(i), add="+")
+        strengths: dict[str, tk.StringVar] = {}
+        entries: dict[str, ttk.Entry] = {}
+        for position, half in enumerate(_HALVES):
+            ttk.Label(self, text=f"{half} noise", style="Muted.TLabel").grid(
+                row=row, column=1 + 2 * position, sticky="e", padx=(10, 4), pady=(2, 0)
+            )
+            variable = tk.StringVar(master=self, value="")
+            entry = ttk.Entry(self, textvariable=variable, style="Dark.TEntry", width=5)
+            entry.grid(row=row, column=2 + 2 * position, sticky="w", pady=(2, 0))
+            variable.trace_add("write", lambda *_args: self._changed())
+            strengths[half] = variable
+            entries[half] = entry
+        helper.trace_add("write", lambda *_args: self._changed())
+        self.helper_vars.append(helper)
+        self.strength_vars.append(strengths)
+        self.helper_combos.append(combo)
+        self.strength_entries.append(entries)
+
+    # ------------------------------------------------------------------ structure
+
+    def apply(self, workflow: Mapping[str, Any] | None) -> None:
+        """Offer the helpers the selected workflow record takes, or hide the rows.  A choice is kept while hidden."""
+
+        self._projection = helper_lora_projection(SimpleNamespace(**(workflow or {}))) or {}
+        if not self._projection:
+            self.grid_remove()
+            return
+        labels = [_NONE, *(item["label"] for item in self._projection["helpers"])]
+        for combo in self.helper_combos:
+            combo.configure(values=labels)
+        self.note_var.set(
+            "Added after the lightx2v speed LoRAs, which stay at 1.0. Strength "
+            f"{self._projection['minimum']:g} to {self._projection['maximum']:g} (0 skips that half); "
+            f"each half's two strengths add to at most {self._projection['combined_maximum']:g}. "
+            "Single clips only."
+        )
+        self.grid()
+
+    def _helper(self, label: str) -> dict[str, Any] | None:
+        helpers = self._projection.get("helpers") or ()
+        return next((item for item in helpers if item["label"] == label), None)
+
+    def _fill_defaults(self, index: int) -> None:
+        item = self._helper(self.helper_vars[index].get())
+        for half in _HALVES:
+            if item is None:
+                text = ""
+            else:
+                text = f"{item['default']:g}" if half in item["halves"] else "0"
+            self.strength_vars[index][half].set(text)
+
+    # ------------------------------------------------------------------ state
+
+    def value(self) -> list[dict[str, str]] | None:
+        """The chosen slots, or ``None``: nothing chosen, or a workflow without helpers is selected."""
+
+        slots: list[dict[str, str]] = []
+        for helper, strengths in zip(self.helper_vars, self.strength_vars, strict=True):
+            item = self._helper(helper.get())
+            if item is None:
+                continue
+            slots.append(
+                {"helper": item["id"], **{half: strengths[half].get().strip() for half in _HALVES}}
+            )
+        return slots or None
+
+    def restore(self, value: Any) -> None:
+        """Show a saved or re-run choice; anything not listed here is left out (the job is rebuilt from the form)."""
+
+        slots = [item for item in value or () if isinstance(item, Mapping)]
+        helpers = {item["id"]: item for item in self._projection.get("helpers") or ()}
+        self._writing = True
+        try:
+            for index, (helper, strengths) in enumerate(
+                zip(self.helper_vars, self.strength_vars, strict=True)
+            ):
+                slot = slots[index] if index < len(slots) else {}
+                item = helpers.get(slot.get("helper"))
+                helper.set(item["label"] if item else _NONE)
+                for half in _HALVES:
+                    number = slot.get(half) if item else None
+                    strengths[half].set("" if number in (None, "") else f"{float(number):g}")
+        finally:
+            self._writing = False
+        self._changed()
+
+    def summary(self) -> list[str]:
+        parts = []
+        for slot in self.value() or ():
+            item = next(i for i in self._projection["helpers"] if i["id"] == slot["helper"])
+            strengths = "/".join(slot[half] or "default" for half in _HALVES)
+            parts.append(f"helper {item['label']} {strengths}")
+        return parts
+
+    def _changed(self) -> None:
+        if not self._writing:
+            self._on_change()
+
+
+__all__ = ["HelperLorasPanel"]

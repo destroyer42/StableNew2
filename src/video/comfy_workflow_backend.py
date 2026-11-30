@@ -99,7 +99,13 @@ from src.video.video_interpolation import (
     interpolate_video_file,
     normalize_interpolation_request,
 )
-from src.video.workflow_asset_integrity import configured_asset_issues
+from src.video.wan_helper_loras import (
+    HELPER_LORAS_KEY,
+    helper_file_issues,
+    unlisted_helper_files,
+    verified_record,
+)
+from src.video.workflow_asset_integrity import configured_asset_issues, model_folders
 from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import (
     frame_count_policy,
@@ -709,6 +715,7 @@ class ComfyWorkflowVideoBackend:
         policy = self._readiness.policy_for(spec) or {}
         if policy.get("qualification_status") == "not_qualified":
             raise ValueError(str(policy["reason"]))
+        self._verify_helper_lora_files(spec, stage_config)
         require_secondary_motion_block_disabled(stage_config.get("secondary_motion"))
         # An illegal frozen length fails before any runtime is started or dispatched.
         if frame_count_policy(spec) is not None:
@@ -793,6 +800,29 @@ class ComfyWorkflowVideoBackend:
                 result.backend_metadata["runtime_reuse"] = claim.to_dict()
                 result.diagnostic_payload["runtime_reuse"] = claim.to_dict()
         return result
+
+    def _verify_helper_lora_files(self, spec: Any, stage_config: Mapping[str, Any]) -> None:
+        """WAN-LORA: the frozen helpers still match the pins, and so does every file ComfyUI could serve for them."""
+
+        frozen = stage_config.get(HELPER_LORAS_KEY)
+        if not frozen:
+            return
+        record = verified_record(spec, frozen)
+        manager = self._resolve_process_manager()
+        config = (
+            getattr(manager, "config", None) if manager else build_default_comfy_process_config()
+        )
+        try:
+            folders = model_folders(
+                tuple(getattr(config, "command", ()) or ()),
+                getattr(config, "working_dir", None),
+                extra_kinds=("loras",),
+            )["loras"]
+        except (OSError, ValueError) as exc:
+            raise ValueError(f"Helper LoRA files cannot be verified: {exc}") from exc
+        issues = helper_file_issues(record, folders)
+        if issues:
+            raise ValueError("; ".join(issues))
 
     def _require_finishing(
         self, spec: Any, stage_config: Mapping[str, Any]
@@ -1128,6 +1158,12 @@ class ComfyWorkflowVideoBackend:
         dependency_result = probe.probe_workflow(spec, object_info=object_info)
         if not dependency_result.ready:
             raise RuntimeError(_format_missing_dependency_message(spec, dependency_result))
+        unlisted = unlisted_helper_files(stage_config.get(HELPER_LORAS_KEY), object_info)
+        if unlisted:
+            raise RuntimeError(
+                f"ComfyUI does not offer the helper LoRA file(s): {', '.join(unlisted)}. "
+                "Restart ComfyUI after adding them."
+            )
         if (stage_config.get(FINISHING_KEY) or {}).get("upscale") is not None:
             node_issues = upscale_node_issues(object_info)
             if node_issues:
@@ -1300,6 +1336,9 @@ class ComfyWorkflowVideoBackend:
             **_control_provenance(spec, request, stage_config),
         }
         provenance_extra.update(finishing_records)
+        if stage_config.get(HELPER_LORAS_KEY):
+            # Verified against the pins before dispatch; the compiled graph in the manifest shows the chain.
+            provenance_extra[HELPER_LORAS_KEY] = deepcopy(stage_config[HELPER_LORAS_KEY])
         if frames_out_record is not None:
             provenance_extra["frames_out"] = frames_out_record.summary()
         if attention_evidence is not None:

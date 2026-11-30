@@ -152,6 +152,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `registry.py`: Offline local-file identity registry; never contacts A1111 or a network
 - `resource_catalog.py`: Checked-in, versioned catalog of curated model resources (PR-ASSET-130)
 - `resource_readiness.py`: Offline readiness projection of installed assets against the curated catalog (PR-ASSET-130)
+- `wan_helper_lora_pins.py`: The helper LoRA files the Wan2.2 I2V-A14B 4-step workflow admits beside its fixed lightx2v pair (WAN-LORA)
 - `zimage_lora_pins.py`: The LoRA files Z-Image-Turbo FP8 profile v3 admits: ``(file name, size, SHA-256, Civitai model, version)``
 
 ## src/conditioning/
@@ -562,6 +563,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_experiment_panel_v2.py`: Tk rendering of the Video Workflow "Try variants" card (PR-VID-194; moved to Create by VIDEO-UX VUX-8)
 - `video_workflow_finish_panel_v2.py`: VID-FINISH: the per-clip finishing options in the Video Workflow tab's Finish fold
 - `video_workflow_harvest_host.py`: Owns the one non-modal Harvest Motion window for the Video Workflow tab (PR-VID-MOTION-400)
+- `video_workflow_helper_loras_v2.py`: WAN-LORA: the Helper LoRAs rows in the Video Workflow tab's Advanced fold
 - `video_workflow_layout_v2.py`: Layout scaffolding for the Video Workflow tab (VID-UX-384)
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
@@ -1227,6 +1229,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_experiment.py`: One-variable operator experiments for Video Workflow (PR-VID-194)
 - `video_workflow_intent.py`: Producer-side, capability-driven video workflow intent (PR-VID-130)
 - `video_workflow_njr_builder.py`: The single Video Workflow NJR construction path (PR-VID-194)
+- `wan_helper_loras.py`: Up to two pinned helper LoRAs on the Wan2.2 I2V-A14B 4-step graphs (WAN-LORA)
 - `workflow_admission.py`: Workflow-specific admission constraints at the canonical JobService boundary
 - `workflow_asset_integrity.py`: Read-only verification of catalog-pinned assets in the configured Comfy model folders
 - `workflow_catalog.py`: Assemble the versioned Comfy catalog with governance, dependencies, and runtime policies

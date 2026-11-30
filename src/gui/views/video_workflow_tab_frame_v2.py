@@ -83,6 +83,7 @@ from src.gui.views.video_workflow_evaluate_view_v2 import VideoWorkflowEvaluateV
 from src.gui.views.video_workflow_experiment_panel_v2 import WorkflowExperimentPanel
 from src.gui.views.video_workflow_finish_panel_v2 import FinishOptionsPanel
 from src.gui.views.video_workflow_harvest_host import HarvestHost
+from src.gui.views.video_workflow_helper_loras_v2 import HelperLorasPanel
 from src.gui.views.video_workflow_layout_v2 import (
     PANE_FORM,
     PANE_MEDIA,
@@ -287,6 +288,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     workflow_combo: ttk.Combobox
     workflow_controls_panel: WorkflowControlsPanel
     finish_panel: FinishOptionsPanel
+    helper_loras_panel: HelperLorasPanel
     end_anchor_entry: ttk.Entry
     end_anchor_browse: ttk.Button
     mid_anchors_entry: ttk.Entry
@@ -1037,6 +1039,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.finish_panel.restore(
             None
         )  # VID-FINISH: a new Make Video starts untrimmed and unlooped
+        self.helper_loras_panel.restore(None)  # WAN-LORA: and without helpers
 
         controller = self._experiment_controller()
         getter = getattr(controller, "recommended_workflow_id", None)
@@ -1456,6 +1459,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             state["operator_controls"] = self.workflow_controls_panel.get_values()
         if for_submission:
             state.update(self._finishing_fields())  # VID-FINISH: per job, never saved with the form
+            state.update(self._helper_fields())  # WAN-LORA: per job, never saved with the form
         if for_submission and self._task == TASK_FOLLOW_CLIP:
             waiting = self._driver_block_reason()
             if waiting:  # never queue the unprepared clip while the panel is still preparing it
@@ -1552,6 +1556,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         interpolation = state.get("interpolation")
         self.smooth_var.set(isinstance(interpolation, dict) and bool(interpolation.get("enabled")))
         self.finish_panel.restore(state.get("finishing"))  # absent in a saved form: all off
+        self.helper_loras_panel.restore(state.get("helper_loras"))  # likewise: none chosen
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))
         words = str(state.get("motion_phrase") or "")
@@ -1630,6 +1635,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         projection = dict(workflow_meta.get("operator_projection") or {})
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
+        self.helper_loras_panel.apply(workflow_meta)
         self._sync_motion_words()
         # Comparison is offered only for controls the selected workflow declares.
         self.experiment_panel.apply_controls(
@@ -1848,6 +1854,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if self.smooth_var.get():
             parts.append("smoothed" if self._rife_found else "not smoothed: RIFE not found")
         parts.extend(self.finish_panel.summary())
+        parts.extend(self.helper_loras_panel.summary())
         if route == ROUTE_VARIANTS:
             panel = self.experiment_panel
             parts.append(f"{panel.variant_count()} variants of {panel.varying}")
@@ -2156,6 +2163,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         effective_parts.extend(self.workflow_controls_panel.summary_parts())
         panel = getattr(self, "finish_panel", None)
         effective_parts.extend(panel.summary() if panel is not None else [])
+        helpers = getattr(self, "helper_loras_panel", None)
+        effective_parts.extend(helpers.summary() if helpers is not None else [])
         if (
             not visible
             or visible.get("camera_intent", False)
@@ -2207,6 +2216,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         modified = bool(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) or any(
             field.startswith(CONTROL_FIELD_PREFIX) and field != words for field in self._pins.pinned
         )
+        helpers = getattr(self, "helper_loras_panel", None)
+        modified = modified or (helpers is not None and helpers.value() is not None)
         section.set_status("modified" if modified else "", active=modified)
         finish = ", ".join(self.finish_panel.summary())
         self.finish_section.set_status(finish, active=bool(finish))
@@ -2969,7 +2980,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                     f"The aligned driving clip was made for {opening.snapshot.frame_count} frames. "
                     "Apply Align Motion again for the new length, or keep the original length."
                 )
-        form = {**self.get_video_workflow_state(), **self._finishing_fields()}
+        form = {
+            **self.get_video_workflow_state(),
+            **self._finishing_fields(),
+            **self._helper_fields(),
+        }
         edits = rerun_edits(opening.snapshot, form)
         fields[RERUN_LINEAGE_FIELD] = rerun_lineage(opening.snapshot, edits)
         return fields
@@ -2978,6 +2993,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         panel = getattr(self, "finish_panel", None)
         value = panel.value() if panel is not None else None
         return {} if value is None else {"finishing": value}
+
+    def _helper_fields(self) -> dict[str, Any]:
+        panel = getattr(self, "helper_loras_panel", None)
+        value = panel.value() if panel is not None else None
+        return {} if value is None else {"helper_loras": value}
 
     def _on_finishing_changed(self) -> None:
         self._refresh_workspace_summary()

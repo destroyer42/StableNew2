@@ -1,6 +1,6 @@
 {
   "contract": "curated_asset_catalog/1",
-  "catalog_version": "2026-11-29.1",
+  "catalog_version": "2026-11-30.1",
   "description": "Curated acquisition guidance. It is not model policy and not runtime authority: the readiness projection re-derives what the product can use from product code.",
   "hash_semantics": "sha256 values are the SHA-256 of the file bytes at the pinned revision. hash_basis says how the value was established: hub_lfs_oid is the Hugging Face LFS object id recorded from Hub metadata; pinned_revision_byte_hash is a digest computed from the exact bytes of that revision during offline qualification (small non-LFS files have no LFS object id); civitai_api is the SHA-256 the Civitai public API reports for that model version. A null sha256 means pending_verification: no digest was independently verified, so an installed copy can never be reported as verified.",
   "resources": [
@@ -885,6 +885,336 @@
       "external_prerequisites": [],
       "notes": [
         "Adult content. Author's recommended strength 0.4 to 1.0 (lower for v1.5); no trigger words."
+      ]
+    },
+    {
+      "id": "wan-helper-general-nsfw-v008a-high",
+      "title": "WAN General NSFW v0.08a, high-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:1307155",
+        "url": "https://civitai.com/models/1307155?modelVersionId=2073605",
+        "revision": "2073605",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; commercial use only for Civitai rental; derivatives and relicensing allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B high-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "NSFW-22-H-e8.safetensors",
+              "upstream_path": "NSFW-22-H-e8.safetensors",
+              "suggested_filename": "NSFW-22-H-e8.safetensors",
+              "sha256": "34e2144d3cd65360f97d09ccbe03e1c39a096df6c9234af5fe3899d1b63cda39",
+              "size_bytes": 613516752,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. Trained on Wan T2V (the author says it loads on I2V). Author's strength about 0.9."
+      ]
+    },
+    {
+      "id": "wan-helper-general-nsfw-v008a-low",
+      "title": "WAN General NSFW v0.08a, low-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:1307155",
+        "url": "https://civitai.com/models/1307155?modelVersionId=2083303",
+        "revision": "2083303",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; commercial use only for Civitai rental; derivatives and relicensing allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B low-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "NSFW-22-L-e8.safetensors",
+              "upstream_path": "NSFW-22-L-e8.safetensors",
+              "suggested_filename": "NSFW-22-L-e8.safetensors",
+              "sha256": "d6b783742f4d5fd63a0223ae1d5bf64fc995a6b408480ac2a00528ae0d4146db",
+              "size_bytes": 613516752,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. Trained on Wan T2V (the author says it loads on I2V). Author's strength about 0.9."
+      ]
+    },
+    {
+      "id": "wan-helper-dr34ml4y-i2v-v2-high",
+      "title": "DR34ML4Y I2V v2, high-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:1811313",
+        "url": "https://civitai.com/models/1811313?modelVersionId=2553151",
+        "revision": "2553151",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; commercial use only for Civitai rental; no derivatives or relicensing. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B high-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+              "upstream_path": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+              "suggested_filename": "DR34ML4Y_I2V_14B_HIGH_V2.safetensors",
+              "sha256": "d9931756c202bd8d4946c0d163c1269231a6352b51bb4235f6a19894c9ad8c68",
+              "size_bytes": 306807976,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. I2V. No author strength found; 0.6 is StableNew's starting value."
+      ]
+    },
+    {
+      "id": "wan-helper-dr34ml4y-i2v-v2-low",
+      "title": "DR34ML4Y I2V v2, low-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:1811313",
+        "url": "https://civitai.com/models/1811313?modelVersionId=2553271",
+        "revision": "2553271",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; commercial use only for Civitai rental; no derivatives or relicensing. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B low-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+              "upstream_path": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+              "suggested_filename": "DR34ML4Y_I2V_14B_LOW_V2.safetensors",
+              "sha256": "066ee4bfafb685c85f08174c8283cd11bc6d36f4845347f20d633ab44581601f",
+              "size_bytes": 306807976,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. I2V. No author strength found; 0.6 is StableNew's starting value."
+      ]
+    },
+    {
+      "id": "wan-helper-k3nk-4llinone-v1-high",
+      "title": "K3NK 4llinOne Helper v1.0, high-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:2206794",
+        "url": "https://civitai.com/models/2206794?modelVersionId=2484657",
+        "revision": "2484657",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: credit required; commercial use only for Civitai rental; no derivatives; relicensing allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B high-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "wan22-k3nk4llinon3-16epoc-full-high-k3nk.safetensors",
+              "upstream_path": "wan22-k3nk4llinon3-16epoc-full-high-k3nk.safetensors",
+              "suggested_filename": "wan22-k3nk4llinon3-16epoc-full-high-k3nk.safetensors",
+              "sha256": "af6318f633df92f3952000f048bd9af033ee825480a13bb3cb643653f5719eca",
+              "size_bytes": 613516752,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. I2V. No author strength found; 0.6 is StableNew's starting value."
+      ]
+    },
+    {
+      "id": "wan-helper-k3nk-4llinone-v1-low",
+      "title": "K3NK 4llinOne Helper v1.0, low-noise (Wan 2.2 A14B helper LoRA)",
+      "category": "video_lora",
+      "capability": {
+        "id": "video.wan_helper_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_wan_a14b_helper_slots"
+        ],
+        "basis": "The Wan2.2 I2V-A14B 4-step workflow admits this file (by SHA-256) in one of two helper slots, at strength 0.2 to 1.0 per half and 1.5 per half together."
+      },
+      "source": {
+        "publisher_repo": "civitai:2206794",
+        "url": "https://civitai.com/models/2206794?modelVersionId=2538990",
+        "revision": "2538990",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: credit required; commercial use only for Civitai rental; no derivatives; relicensing allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-30",
+        "verified_via": "Civitai public model API, without sign-in (metadata only; downloaded signed in by the owner)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora (the managed ComfyUI reads that folder too) under the suggested filename, then restart ComfyUI."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Wan 2.2 A14B low-noise LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "wan22-k3nk4llinon3-15epoc-full-low-k3nk.safetensors",
+              "upstream_path": "wan22-k3nk4llinon3-15epoc-full-low-k3nk.safetensors",
+              "suggested_filename": "wan22-k3nk4llinon3-15epoc-full-low-k3nk.safetensors",
+              "sha256": "72bbd4b7f72d357ba17dd56b07a546b20258ba8b07c5e12ea6edd2c887056d21",
+              "size_bytes": 306807976,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. I2V. No author strength found; 0.6 is StableNew's starting value."
       ]
     }
   ]

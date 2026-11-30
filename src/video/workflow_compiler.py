@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from src.video.video_backend_types import VideoExecutionRequest
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, apply_helper_loras
 from src.video.workflow_contracts import CompiledWorkflowRequest, WorkflowSpec
 from src.video.workflow_registry import WorkflowRegistry
 
@@ -151,6 +152,11 @@ class WorkflowCompiler:
                     },
                 },
             )
+
+        # WAN-LORA: the job's frozen helper slots, chained after the fixed speed LoRAs.  Absent, nothing changes.
+        helpers = (request.stage_config or {}).get(HELPER_LORAS_KEY)
+        if helpers:
+            payload["prompt"] = apply_helper_loras(spec, payload.get("prompt") or {}, helpers)
 
         dependency_snapshot = {
             dependency.dependency_id: dependency.to_dict() for dependency in spec.dependency_specs

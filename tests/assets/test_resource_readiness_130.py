@@ -30,6 +30,7 @@ from src.assets.resource_readiness import (
     render_console,
     render_json,
 )
+from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS
 from tests.assets.readiness_fixtures_130 import (
     aux_dir,
     controlnet_capability,
@@ -665,6 +666,11 @@ def test_checked_in_catalog_is_valid_and_states_what_was_verified() -> None:
         "florence-2-base-ft",
         "zimage-lora-nsfw-master",
         "zimage-lora-zpenis",
+        *(
+            f"wan-helper-{helper.helper_id}-{half}"
+            for helper in WAN_HELPER_LORAS
+            for half in ("high", "low")
+        ),
     } == ids
     for resource_ in catalog.resources:
         assert resource_.source["revision_status"] == "pinned"

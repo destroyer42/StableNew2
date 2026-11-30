@@ -1,0 +1,90 @@
+"""WAN-LORA: the Video Workflow tab offers the pinned helpers for the A14B engine and queues the choice."""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
+from src.pipeline.njr_core_v26 import thaw_json
+from tests.helpers.make_video_313 import RECOMMENDED_ID, make_app, make_image, make_window
+
+pytestmark = pytest.mark.gui
+
+DR_LABEL = "DR34ML4Y I2V v2"
+
+
+@pytest.fixture
+def env(tk_root, tmp_path):
+    app, controller, service = make_app(tmp_path)
+    controller.rife_available = lambda: False
+    tab = VideoWorkflowTabFrameV2(tk_root, app_controller=app, app_state=SimpleNamespace())
+    app.main_window = make_window(tab)
+    tab.prompt_text.insert("1.0", "a person waves from a balcony")
+    tab.source_image_var.set(make_image(tmp_path / "start.png", size=(768, 1024)))
+    yield SimpleNamespace(app=app, controller=controller, service=service, tab=tab, path=tmp_path)
+    tab.destroy()
+
+
+def _choose(tab, index: int, label: str) -> None:
+    panel = tab.helper_loras_panel
+    panel.helper_vars[index].set(label)
+    panel.helper_combos[index].event_generate("<<ComboboxSelected>>")
+    panel._fill_defaults(index)  # an unmapped combobox does not deliver the virtual event
+
+
+def test_the_default_engine_lists_the_pinned_helpers_and_nothing_else(env) -> None:
+    tab = env.tab
+    assert tab.workflow_var.get() == RECOMMENDED_ID
+    assert tab.helper_loras_panel.grid_info()
+    assert list(tab.helper_loras_panel.helper_combos[0].cget("values")) == [
+        "None",
+        "WAN General NSFW v0.08a",
+        DR_LABEL,
+        "K3NK 4llinOne Helper v1.0",
+    ]
+    assert "helper_loras" not in tab.get_video_workflow_state(for_submission=True)
+
+
+def test_a_chosen_helper_is_summarised_queued_and_not_saved_with_the_form(env) -> None:
+    tab = env.tab
+    _choose(tab, 0, DR_LABEL)
+    assert [v.get() for v in tab.helper_loras_panel.strength_vars[0].values()] == ["0.6", "0.6"]
+    assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == [
+        {"helper": "dr34ml4y-i2v-v2", "high": "0.6", "low": "0.6"}
+    ]
+    assert "helper_loras" not in tab.get_video_workflow_state()
+    tab._refresh_run_summary()
+    assert f"helper {DR_LABEL} 0.6/0.6" in tab._run_summary.summary_var.get()
+
+    env.controller.submit_video_workflow_job(
+        source_image_path=tab.source_image_var.get(),
+        form_data=tab.get_video_workflow_state(for_submission=True),
+    )
+
+    stage = thaw_json(env.service.submitted[-1].stage_chain[-1].extra)
+    assert stage["helper_loras"][0]["helper"] == "dr34ml4y-i2v-v2"
+
+
+def test_a_restored_rerun_form_shows_the_choice_and_a_new_make_video_clears_it(env) -> None:
+    tab = env.tab
+    state = tab.get_video_workflow_state()
+    tab.restore_video_workflow_state(
+        {**state, "helper_loras": [{"helper": "k3nk-4llinone-v1", "high": 0.4, "low": 0.0}]}
+    )
+    assert tab.get_video_workflow_state(for_submission=True)["helper_loras"] == [
+        {"helper": "k3nk-4llinone-v1", "high": "0.4", "low": "0"}
+    ]
+
+    tab.apply_make_video_defaults()
+
+    assert "helper_loras" not in tab.get_video_workflow_state(for_submission=True)
+
+
+def test_an_engine_without_helpers_hides_the_rows_and_submits_none(env) -> None:
+    tab = env.tab
+    _choose(tab, 0, DR_LABEL)
+    tab.helper_loras_panel.apply(None)
+    assert not tab.helper_loras_panel.grid_info()
+    assert "helper_loras" not in tab.get_video_workflow_state(for_submission=True)
