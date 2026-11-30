@@ -40,6 +40,9 @@ from src.controller.pipeline_controller_services.preview_build_timing import (
 from src.controller.pipeline_controller_services.queue_submission_service import (
     QueueSubmissionService,
 )
+from src.controller.pipeline_controller_services.state_batch_settings import (
+    batch_settings_from_state,
+)
 from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 from src.controller.ports.runtime_ports import ImageRuntimePorts
 from src.controller.runtime_state import CancellationError, GUIState, PipelineState
@@ -52,7 +55,6 @@ from src.learning.learning_record import LearningRecord, LearningRecordWriter
 from src.pipeline.history_variation_compiler import compile_history_variation
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.job_models_v2 import (
-    BatchSettings,
     NormalizedJobRecord,
     OutputSettings,
     UnifiedJobSummary,
@@ -226,10 +228,7 @@ class PipelineController(CorePipelineController):
         except Exception as exc:
             _logger.debug("Could not extract randomization plan: %s", exc)
 
-        # Batch/output settings use their defaults on this path. The state-override extraction that used to be
-        # attempted here no longer exists (its call raised AttributeError into a silent except), so nothing was ever
-        # read from state; whether the GUI "batch runs" control should apply here is an owner decision.
-        batch_settings = BatchSettings()
+        batch_settings = batch_settings_from_state(self._app_state)
         output_settings = OutputSettings()
 
         # PR-CORE-E: Extract config sweep plan from state

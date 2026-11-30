@@ -115,7 +115,7 @@ Assessment practice: the framework (v1.2) is in `docs/assessments/README.md`. It
 1. Decided 2026-11-30: version single-sourced from `.stableNew_version.txt`; LICENSE pending the owner's holder name and licence.
 2. Further retirement of the retained qualification harnesses, each at its stated condition in `tools/qualification/README.md` (the per-PR model ceremony is decided: a one-line recommendation and a one-line usage record, see `docs/AI_MODEL_SELECTION.md`).
 3. Decided 2026-11-22. [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes `DIAG-GPU-130` after the owner forced PCIe Gen4.
-4. Should the GUI "batch runs" control apply on the state-fallback job-building path? It has never applied there.
+4. Decided 2026-11-30 and implemented: the fallback path honours batch size and batch runs.
 5. A physical restart check that queued WebUI jobs are held then released against a running Forge.
 6. Decided: Character Training stays on hold pending a real trainer decision (see Holds). Retired: AnimateDiff execution (only an enabled stage is refused; disabled placeholders and history stay readable), the disabled LTX specs (future LTX support is not ruled out and needs bridge implementations plus accepted runtime evidence), the dormant story-plan/continuity authoring code, the AI settings-suggestion stub (external scripts importing `src.ai` would break, unverified) and the cluster scaffolding.
 7. Decided 2026-11-18: `PR-IMG-120` (Ideogram 4 NF4 on a Diffusers backend) is authorized and its licence accepted; implemented on a branch, not physically qualified (`docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md`).
