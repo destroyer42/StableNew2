@@ -142,7 +142,7 @@ its extra model paths, and the asset readiness report scans it.
   it from the parent job.
 - **Single clips only.** A sequence, storyboard or two-shot clip with helpers is refused at Queue.
 - **Phone** (PHONE-HELPERS): Make a clip and Again with changes choose the same slots, checked by the same validator
-  (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 32). Continue clip offers none.
+  (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 33). Continue clip offers none.
 
 Tests: `tests/video/test_wan_lora_helper_slots.py`, `tests/gui_v2/test_wan_lora_helper_panel.py`.
 

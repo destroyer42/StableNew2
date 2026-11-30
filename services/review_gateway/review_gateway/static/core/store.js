@@ -3,7 +3,7 @@
 import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
-import { isStageGroup, memberNeedsReview, membersOf } from "./groups.js";
+import { isHeld, isStageGroup, memberNeedsReview, membersOf } from "./groups.js";
 import { mediaPath } from "./media.js";
 import { markDecided } from "./media-cache.js";
 import { QUEUE_KEY, REJECTED_KEY, decisionOf, isRequest, readList } from "./outbox.js";
@@ -71,8 +71,8 @@ export async function loadRun(runId) {
   return items;
 }
 
-// A stage group is to review while any of its members is.
-export const needsReview = (item) => membersOf(item).some(memberNeedsReview);
+// A stage group is to review while any of its members is, and none is held in a lane (LANE-FREE).
+export const needsReview = (item) => !isHeld(item) && membersOf(item).some(memberNeedsReview);
 
 // Which saved pictures may go first when the phone's cache is full.
 export const noteDecided = (items) => markDecided(items.map((item) => [mediaPath(item), !needsReview(item)]));

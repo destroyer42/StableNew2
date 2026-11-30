@@ -9,6 +9,9 @@
 // is sent) and the hold starts again, up to 30 s. Afterwards a chip sends a new decision for the same item, which the
 // gateway or the PC takes as replacing the first.
 //
+// LANE-FREE: with a PC that takes a hold, the lanes are chips of the item on screen, so this row is one line about the
+// decision before it: its thumbnail, where it went, its reasons (and rescue, which still gives it a lane) and ×.
+//
 // LANES-I (3.9): a stage group's decision is one record per member (the row's "targets"). Delete reasons after Neither
 // go on every member; a lane and Keep reasons go on every kept member; "Why not the other?" puts Delete reasons on the
 // members set aside. Rescue after Neither keeps the final in its lane and sets the others aside.
@@ -30,11 +33,12 @@ let shown = null;
 export const chipRow = () => row;
 
 // `held` is the decision's idempotency key, or (a stage group) one target per member's record.
-export function showChips(item, verdict, favorite, held, lists) {
+export function showChips(item, verdict, favorite, held, lists, lane = null) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
   const aside = { verdict: "delete", reasons: [], note: "", noting: false, open: false };
-  const state = { verdict, reasons: [], note: "", lane: null, why: false, noting: false, aside };
-  shown = { item, lists, media: mediaOf(item), favorite, state, targets };
+  const state = { verdict, reasons: [], note: "", lane, why: false, noting: false, aside };
+  const compact = lists.body.lane_hold === true;
+  shown = { item, lists, media: mediaOf(item), favorite, state, targets, compact, lane: lane?.id };
   draw();
 }
 
@@ -47,6 +51,7 @@ export function hideChips() {
 function heading() {
   const { lists, media, state, favorite } = shown;
   const clip = media === "clip";
+  if (state.verdict === "delete" && shown.compact) return "Deleted";
   if (state.verdict === "delete") return `${clip ? "Clip deleted" : "Deleted"} · why?`;
   return `${favorite ? "★ " : ""}${clip ? "Clip kept" : "Kept"} → ${laneText(lists, state.lane, media)}`;
 }
@@ -59,7 +64,7 @@ function nodes() {
     const back = el("button", { type: "button", "aria-pressed": "true", text: "‹ Lanes", onclick: () => send({ open: false }) });
     return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, { change: () => send() })];
   }
-  const found = choiceNodes(lists, media, state, { change: () => send(), rescue });
+  const found = choiceNodes(lists, media, state, { change: () => send(), rescue, withLanes: !shown.compact });
   if (!setAside() || state.why) return found;
   const others = shown.targets.filter((target) => !target.kept).length;
   const text = others > 1 ? "Why not the others? +" : "Why not the other? +";
@@ -69,19 +74,20 @@ function nodes() {
 function draw() {
   if (!shown) return;
   const { state } = shown;
-  row.className = `chiprow ${state.verdict}`;
+  row.className = `chiprow ${state.verdict}${shown.compact ? " one" : ""}`;
   const title = heading();
   const item = pictured();
   const place = state.verdict === "keep" && state.lane && hasTools(item, state.lane.id) ? state.lane.id : null;
-  row.replaceChildren(
-    el("div", { class: "chiprow-head" }, [
-      el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
-      el("span", { class: "chiprow-title", title, text: title }),
-      place ? el("button", { type: "button", class: "chiprow-open", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
-      el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
-    ]),
-    el("div", { class: "chipline" }, nodes()),
-  );
+  const head = [
+    el("img", { src: mediaUrl(item, "thumb"), alt: "" }),
+    el("span", { class: "chiprow-title", title, text: title }),
+  ];
+  const tail = [
+    place ? el("button", { type: "button", class: "chiprow-open", text: PLACES[place].open, onclick: () => openTools(item, place) }) : null,
+    el("button", { type: "button", class: "chiprow-close", text: "×", "aria-label": "Close the chips", onclick: hideChips }),
+  ].filter(Boolean);
+  const chips = el("div", { class: "chipline" }, nodes());
+  row.replaceChildren(...(shown.compact ? [...head, chips, ...tail] : [el("div", { class: "chiprow-head" }, [...head, ...tail]), chips]));
   row.hidden = false;
 }
 

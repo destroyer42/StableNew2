@@ -45,6 +45,8 @@ function itemOf(listed, lane, mark = "") {
     album: listed.album || "",
     unavailable: listed.unavailable || null, // {family, actions}: what this picture's model cannot rework
     since: listed.since || "",
+    held: Boolean(listed.held), // LANE-FREE: in the lane, not decided
+    favorite: Boolean(listed.favorite),
     laneState: lane === DONE ? "done" : listed.state || "waiting",
     mark, // "unsent": still on this phone; "sent": the PC's copy does not show it yet
   };
@@ -64,7 +66,8 @@ const readMoves = () => readSetting(MOVES_KEY, []).filter((move) => Date.now() -
 
 function moveOf(entry, listed, lists) {
   const media = listed?.media || (findItem(key(entry))[0]?.kind === "video" ? "clip" : "image");
-  const to = entry.verdict === "keep" ? entry.lane?.id || defaultLane(lists, media) : "";
+  const stays = entry.verdict === "keep" || entry.verdict === "hold";
+  const to = stays ? entry.lane?.id || defaultLane(lists, media) : "";
   return {
     idempotency_key: entry.idempotency_key,
     library_id: entry.library_id,
@@ -72,6 +75,8 @@ function moveOf(entry, listed, lists) {
     media,
     from: listed?.lane || "",
     to,
+    held: entry.verdict === "hold",
+    favorite: entry.verdict === "keep" && Boolean(entry.favorite),
     action: entry.lane?.action || "",
     reasons: entry.reasons || listed?.reasons || [],
     unavailable: listed?.unavailable,
@@ -134,7 +139,7 @@ export function laneModel() {
   for (const move of readMoves()) {
     const at = key(move);
     const now = items.get(at);
-    const shown = move.to ? now?.lane === move.to && !now.mark : !now;
+    const shown = move.to ? now?.lane === move.to && now.held === Boolean(move.held) && !now.mark : !now;
     if (shown && !waiting.has(move.idempotency_key)) continue; // the PC's copy has it: the move is done with
     const mark = waiting.has(move.idempotency_key) ? "unsent" : "sent";
     if (mark === "unsent") unsent += 1;

@@ -1,0 +1,306 @@
+# LIMITS-AUDIT: which capability limits are real and which we imposed ourselves
+
+Date: 2026-11-30. Status: assessment only. No code changed, nothing run on a GPU, no app, ComfyUI or Forge started.
+Baseline: `origin/main` `efbbd27b`.
+
+Owner's prompt: "many of the so-called limitations of these models and engines are self imposed from the initial
+tests or evals, but we never go back to investigate increased functionality or improved workflows."
+
+## 1. Verdict
+
+Mostly true. Of the limits that refuse or hide a capability, the largest group comes from the scope of the first
+qualification run, not from the model, the backend or a licence. Several records say so outright ("2048 was never
+tested", "Longer clips are a later version", "Nothing here is measured"). No profile or catalog entry records when a
+limit should be looked at again, so none is.
+
+Real limits that should stay: distilled sampling recipes (Z-Image Turbo CFG 1 with no negative prompt, schnell and
+Klein at 4 steps, the official Ideogram step presets), frame-count grids (4n+1, 8n+1), licence conditions (LTX use
+policy, Ideogram non-commercial), exact asset identity, and the 12 GB card.
+
+Two facts that change how to read older records:
+
+- **The GPU is 12 GB** (RTX 4070 Ti, 12,282 MiB, read with `nvidia-smi` for this audit), not about 16 GB.
+- **Host RAM is now 47.8 GiB.** Records before 2026-11-29 were made on a 32 GB host. Since owner decision
+  2026-11-28, VRAM and RAM figures warn and never refuse (`IMAGE_PIPELINE.md` invariant 13), so stale RAM figures
+  now cost misleading warnings and conservative runtime settings, not refused jobs.
+
+## 2. How to read the tables
+
+Origin: **(a)** model or vendor fact; **(b)** backend fact (Forge or ComfyUI); **(c)** our first qualification's
+scope; **(d)** licence, policy or safety; **(e)** resource limit on this PC. **?** means no origin is recorded.
+Cost: **C** CPU only; **G** a GPU run (needs the owner's authorization of the plan); **S** an owner blind sitting.
+Value is a judgement unless a log count or owner decision is cited.
+
+Runtime pins: Forge Neo `d70373eb` (adopted 2026-10-03; ADetailer-Neo pin added with it), managed ComfyUI 0.38.0
+(2026-10-03), torch 2.13.0+cu130. Newer upstream revisions were not checked. Evidence on the managed pins is still
+current for the backend; ComfyUI evidence older than 0.38.0 (TI2V-5B on 0.3.65, Animate lengths on 0.37.0) is not.
+
+## 3. Refused jobs in the app logs
+
+Counted from the live app's structured logs (all rotated segments, oldest from about 2026-11-22). Each count is a
+refused Preview build, so repeated presses on one draft count again. No video or Klein, FLUX or Ideogram refusals
+were found in this search.
+
+| Refusal | Count | Where it stands |
+|---|---|---|
+| Z-Image: width 576 against fixed 1024 | 1,421 (5,486 pack entries summed over the events) | ZIMAGE-SIZE session is on it |
+| Z-Image: ADetailer and non-txt2img stage unsupported | 201 | ADetailer after txt2img admitted since v2 |
+| Z-Image: variation seed 0.5 | 7 (2026-11-29) | fixed: dropped with a record (#628) |
+| SDXL on ComfyUI: variation seeds | 3 | open |
+| Qwen-Image 20B: 768x1024 and variation seeds | 2 | open |
+
+## 4. Image limits
+
+### 4.1 Z-Image Turbo (`forge_zimage_profile.py`; `exact_model_profile.py:validate_profile_intent`)
+
+| ID | Limit and enforcement | Origin; evidence | Still applies? | Value; cost |
+|---|---|---|---|---|
+| Z1 | 1024x1024 only (`ZImageProfile.geometries`, `validate_zimage_config`) | (c) PR-IMG-MODELS-155: one observed 1024 generation. The vendor card states no size limit; it only shows 1024 | No technical basis | Very high (log). **Being opened by ZIMAGE-SIZE; not re-planned here** |
+| Z2 | One image: `batch_size`, `n_iter`, `images_per_prompt` = 1 | (c) 155 | No technical basis recorded | Low to medium; C+G |
+| Z3 | No img2img, upscale, hires, refiner, restore faces, tiling, styles; no ADetailer on an existing picture (Review or phone "fix face/hands") | (c) 155. `MODEL_PROFILES.md` records no incompatibility and says Forge's engine encodes source images for inpainting | Evidence never gathered | **High** (201 refusals; the owner fixes pictures from the phone); C+G+S |
+| Z4 | ADetailer only as v2 after txt2img | (c). Run on the GPU 2026-11-30; sitting `zimage-hands-ad` unrated | Needs the rating, not a run | S |
+| Z5 | ADetailer passes use Forge's default shift (3.5), not the txt2img 9.0 | (b) neither ADetailer-Neo nor the companion passes `distilled_cfg_scale` | Yes on this pin | Unknown; C+G+S |
+| Z6 | CFG 1, 9 steps, no negative prompt (`ZIMAGE_TURBO_LOCK`) | (a) card: guidance 0 for Turbo, 9 steps = 8 forwards; (d) owner rule 2026-11-29 | Yes | Keep |
+| Z7 | Euler / Beta, `distilled_cfg_scale` 9.0, CLIP skip 1, no VAE choice, pinned server sampling options (`SAMPLING_OPTIONS`) | (c) 154B/155 reconciled recipe; the card names no sampler | Part of the owner-locked recipe | Low |
+| Z8 | Natural-language prompt only: weights, brackets, embeddings refused | (c) v1 regex; whether Forge applies weights to this text encoder is not recorded | Untested | Low to medium; C+G |
+| Z9 | LoRA: none on v1, v2 and **BF16**; v3 two pinned files, strength 0.4 to 1.0, combined 1.4 | (c) ZIMAGE-LORA 2026-11-29; (d) hash pins | BF16 has no LoRA slot only because it was built from v2 | Medium; BF16 slot C+G |
+| Z10 | ControlNet, hypernetwork, `alwayson_scripts`, `override_settings` refused | (c); ControlNet support for Z-Image on this pin not established | Unknown | Medium if supported; research first |
+| Z11 | BF16 `not_gpu_qualified`; ADetailer on it not run | (e) one run: partly offloaded, free host RAM down to 0.01 GiB on the 48 GB host; owner rated no difference from FP8 | Measured and current | Leave |
+
+### 4.2 FLUX.2 Klein 4B (`forge_klein_profile.py:validate_klein_intent`, `detect_unsupported_features`)
+
+Evidence: PR-IMG-115 (three cases, 32 GB, VRAM peak 9.4 to 9.7 GiB of 12, 17 to 19 s). Never repeated.
+
+| ID | Limit | Origin | Still applies? | Value; cost |
+|---|---|---|---|---|
+| K1 | 768x1024 or 1024x1024 | (c) the two sizes of PR-115. Card shows 1024 only and states no limit | VRAM headroom measured | Medium (landscape is absent); C+G |
+| K2 | 4 steps, CFG 1 | (a) card | Yes | Keep |
+| K3 | Euler / Beta | (c) | Card names no sampler | Low |
+| K4 | No negative prompt | (c) "semantics were not qualified"; inert at CFG 1 | Yes in effect | Keep |
+| K5 | Edit takes exactly one reference at denoise 1.0 | (c) PR-116 lists multi-reference as not supported. Card: "multi-reference editing"; Forge Neo README: multi-image input for edit models | Backend support documented, never tried | **High**; C+G+S |
+| K6 | No ordinary img2img, hires, refiner, ADetailer, upscale, ControlNet | (c). Forge Neo has a setting to switch edit models between img2img and reference | Untested | Medium; C+G+S |
+| K7 | One image | (c) | | Low |
+| K8 | One LoRA, txt2img only, metadata must name Klein 4B | (c) PR-117; (d) evidence rule | Rule is deliberate | Low to medium |
+| K9 | Klein 9B: no profile (`NO_GO_RESOURCE_RISK`); runs with a warning since N1. Card puts 4B itself at about 13 GB | (e) **estimated** in PR-151 on 32 GB, never run | RAM part is stale; the 12 GB VRAM part holds | Unknown; G |
+
+### 4.3 FLUX.1 dev and schnell (`forge_flux1_profile.py:validate_flux1_intent`)
+
+PR-IMG-FLUX-130 (2026-11-20). **Never physically run.** The record says "Nothing here is measured".
+
+| ID | Limit | Origin | Value; cost |
+|---|---|---|---|
+| F1 | Five sizes | (c) chosen on paper. Diffusers docs: 1024 default, no stated limit | Medium; C+G |
+| F2 | dev: 20 steps, distilled guidance 3.5, Euler / Simple, all fixed | (c). Diffusers docs: guidance 3.5, about 50 steps for good quality | Medium: steps and guidance are normal dev controls; C+G+S |
+| F3 | schnell: 4 steps, CFG 1 | (a) | Keep |
+| F4 | txt2img only, one image, no LoRA, no other stage | (c) | High only if the owner uses FLUX.1 (no log evidence); C+G+S |
+
+### 4.4 Ideogram 4 NF4 (`diffusers_ideogram4_profile.py`; `diffusers_residency.py`)
+
+PR-IMG-110R measurements and PR-IMG-120, 32 GB host; the production path was never physically qualified.
+
+| ID | Limit | Origin | Still applies? | Value; cost |
+|---|---|---|---|---|
+| I1 | Five sizes, no side above 1024 | (c) PR-120: "2048 was never tested". The official README: any resolution 256 to 2048 in multiples of 16, ratios to 6:1, best quality at 2048 | Same-pixel aspect sizes need no new evidence class; above 1 MP is (e), **assumed**: 1024 QUALITY_48 already peaked 11.8 GiB | **High** for aspect sizes; C+G. 2048 is a trial; G |
+| I2 | 12, 20 or 48 steps; fixed guidance and schedule | (a) official presets | Yes | Keep |
+| I3 | 1 to 4 images per job | (c) | | Low |
+| I4 | No negative prompt | (a)/(c): the code says the unconditional branch takes no text; the README mentions positive and negative branches | **Needs a check** | Low; C |
+| I5 | No img2img, LoRA, embeddings, other stages | (c); the README states none either way | Unverified | Unknown; research first |
+| I6 | Caption at most 2,048 tokens | (a)/(b) Diffusers default | Yes | Keep |
+| I7 | Non-commercial licence | (d) accepted 2026-11-18 | Yes | Keep |
+| I8 | New child process and load per job; floors 10,700 MiB VRAM and 16 GiB RAM warn only; child memory cap 36,864 MB | (e) measured on 32 GB (about 30 GiB commit) | RAM figure stale; containment is deliberate | Speed only; G |
+
+### 4.5 Qwen-Image on ComfyUI (`comfy_qwen_image_profile.py:validate_qwen_image_config`)
+
+PR-IMG-COMFY-100. Offline only; not physically qualified.
+
+| ID | Limit | Origin | Value; cost |
+|---|---|---|---|
+| Q1 | Seven 1 MP sizes; "2048-class native geometry is deferred" | (c) | Medium; C+G |
+| Q2 | **20B FP8 reuses the 2.1 size list**, so the 20B card's own sizes (1328x1328, 1664x928, 928x1664, 1140x1472 and others) are refused | (c) inherited default, no reason recorded | **High for this model**; C+G |
+| Q3 | **20B has no negative prompt**, although the profile runs at **CFG 4**. Compile clears a carried negative (`_clear_unsupported`), validation refuses one with "at cfg 1 the negative branch is not sampled", and the graph encodes an empty negative (`comfy_image_graphs.py`). The card supports negatives with true CFG | (c) rule shared with the CFG 1 profiles; the stated reason is wrong for 20B. Treat as a defect | High; C (+G) |
+| Q4 | 20B: 20 steps, CFG 4, Euler / Simple, shift 3.1 fixed | (b)/(c) ComfyUI template values; card example uses 50 steps | Medium; G+S |
+| Q5 | 2.1 and Turbo: fixed steps and sampler | (b)/(c) templates; 2.1 vendor facts not checked here | Low |
+| Q6 | Variation seeds refused | (c); the stock graph has no variation node | Low value, trivial: drop with a notice; C (2 logged) |
+| Q7 | txt2img, one image, no LoRA, embeddings, ControlNet, other stages; no VAE choice | (c) | LoRA medium; C+G |
+| Q8 | Floors 10/12 GiB (2.1) and 11/28 GiB (20B), warn only | (e) proposals, never measured | Stale; G |
+
+### 4.6 SDXL on ComfyUI, Forge SDXL and shared rules
+
+| ID | Limit and where | Origin | Value; cost |
+|---|---|---|---|
+| S1 | ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale, ControlNet refused (`comfy_sdxl_profile.py:unsupported_features`) | (c) PR-IMG-COMFY-381; never physically run | Low: Forge does all of it. Decide whether the toggle is wanted before widening |
+| S2 | ComfyUI: one image; variation seeds refused | (c) | Drop variation with a notice; C (3 logged) |
+| S3 | ComfyUI: 8 LoRAs, 150 steps, sides 64 to 4096 step 8, mapped samplers only | (b)/(c) generous sanity bounds | Leave |
+| S4 | ControlNet: SDXL on Forge, base txt2img only; at most two units; pre-rendered maps only, no automatic preprocessor (`forge_controlnet*.py`) | (c) CNET-210/211; weights evidence (d) | Medium; C+G+S. No owner request on record |
+| S5 | Masked inpaint and outpaint for SDXL on Forge (unclassified warns) | (c) | Medium for other families; goes with Z3 |
+| S6 | Executor: sides at most 4096, 150 steps | (c) | Leave |
+| S7 | Hypernetworks refused on Forge; AnimateDiff retired | (b); (d) owner | Leave |
+
+Not a limit any more: the earlier finding that PromptPack embeddings never reach Forge. The compiler and executor now
+render the bare-name invocation (`render_embedding_invocation`).
+
+## 5. Video limits
+
+Origins come from `docs/Subsystems/Video/VIDEO_PIPELINE.md`, the catalog files and the work packages. Code paths are
+under `src/video/`.
+
+### 5.1 Length and size
+
+| ID | Limit and where | Origin; evidence | Still applies? | Value; cost |
+|---|---|---|---|---|
+| V1 | A14B (and SVI): 17 to 121 frames, 4n+1 (`workflow_catalog_wan_a14b.py`) | (a) grid; (c) cap from an owner request | 121 frames left 11.1 to 16.7 GiB RAM free on 48 GB; VRAM 8.9 to 9.2 GiB | Medium (drift risk past 121); G+S |
+| V2 | TI2V-5B: 17 to 81 frames at 24 fps (`workflow_catalog.py`) | (c) longest tried in PR-VID-190 | **No**: ComfyUI 0.3.65, 32 GB. VRAM was nearly flat with length | High (3.4 s clips); G+S |
+| V3 | Animate-2: 17 to 81 frames (`workflow_catalog_wan_animate2.py`) | (c) PR-VID-190 part 2 | **No**: 0.37.0, 32 GB | Medium to high; G+S |
+| V4 | Fun Control: 17 to 49 | (c) VID-FUN-352; upstream template uses 121 | 49 frames peaked 11.0 to 11.9 GB | Low (trial engine); G+S |
+| V5 | LTX-2.5: 25 to 121, 8n+1 (`workflow_catalog_ltx25.py`) | (a) grid; (c) matched the comparison clips. VID-CAND-LTX25: "the model's 10-15 s" is a later version | Vendor limit **unverified**: card is gated; one third-party summary says 121 for open weights | High if the model does more; C research, then G+S |
+| V6 | Sequences: 1 to 12 segments, 972 requested frames (`sequence_plan.py`) | (c) SEQ-330, "change if you want longer" | Policy only | Medium; C |
+| V7 | **A14B start/end image, SVI, base and CK ids: 480x832 or 832x480 only**; a square source becomes portrait | (c) inherited from the first size | The same weights completed seven sizes in the full-picture workflow (VID-FRAME) | **High, cheap**; C+G |
+| V8 | A14B: at most about 399,360 pixels; no 720p | (c) VID-FRAME "same pixel count". Vendor: 480p **and 720p** | 81 frames peaked 10.3 GiB at 480p-class | High if it fits 12 GB, uncertain; G+S |
+| V9 | Animate, Fun Control, TI2V-480p: two sizes each | (c) qualification size | Pre-upgrade | Medium; G+S |
+| V10 | TI2V 720p: 704x1280 or 1280x704 | (a) card | Yes | Keep |
+| V11 | LTX: seven sizes near 1 MP, multiples of 64 | (a) grid; (c) pixel class | VRAM already 11.8 to 11.9 GB | Low |
+| V12 | SVD: 25 or 14 frames; seven sizes near 0.6 MP | (a) not re-checked here; (c) | | Low |
+| V13 | Smaller caps: RIFE x2/x4 and 400 frames; crossfade 2 s; export 60 s; movie assembly 4096 px, 10,000 frames; storyboard panel 6 rows | (c)/(e)/? | No current clip reaches them | Low; revisit if clips lengthen |
+
+### 5.2 Sampling and controls
+
+| ID | Limit | Origin | Value; cost |
+|---|---|---|---|
+| V14 | No engine exposes steps, CFG, sampler, shift or fps (catalog graphs) | (a) distilled models and speed LoRA (Lightning: 4 steps, no CFG); (c) pinned graph | A14B at 5 or 6 steps is a plausible trial; new version, G+S |
+| V15 | No non-distilled A14B engine | ? | Unknown; G+S |
+| V16 | Negative prompt is inert at CFG 1 | (a) | Keep; say so in the form |
+| V17 | Animate controls limited to pose and reference strength and window; others expose none | (b) node ranges | Leave |
+| V18 | No ControlNet, camera control, mid anchors or depth for video; precomputed edge or pose maps refused | (b)/(c) | Large work, no recorded demand |
+| V19 | LTX audio graph behind **Show experimental**, never run; LTX control LoRA has no catalog workflow | (c) | Audio: one G run |
+
+### 5.3 Helper LoRAs, sequences, finishing
+
+| ID | Limit and where | Origin | Value; cost |
+|---|---|---|---|
+| V20 | **Helper LoRAs: single clips only** (`video_workflow_njr_builder.py`; WAN-LORA section 7) | (c) | **High**; C + one G |
+| V21 | Helpers: two slots, 0.2 to 1.0, combined 1.5; three pinned files; six A14B ids (`wan_helper_loras.py`) | (c)/(d) "No author states a stacking limit" | Medium; C to change, S to judge |
+| V22 | Phone cannot choose helpers | (c) | A sibling session is working on this; not re-planned |
+| V23 | Sequences and storyboards refuse end images (`sequence_admission.py`) | (c) SEQ-330 | High for chained shots; C+G |
+| V24 | Sequences refuse loop, trim, upscale | (c) VID-FINISH; no reason recorded | Medium (apply to the assembled cut); C |
+| V25 | Sequences: one frame size and backend; limited driver, operator and per-shot controls | (c) | Medium to low |
+| V26 | Two-shot: only driven then prompt (Animate then TI2V-5B); driving-video clips cannot be continued | (c); the VUX-9d spike found a no-new-weights route | Medium; C+G+S |
+| V27 | SeedVR2: 2x only, 5-frame chunks | (b)/(c) | Low: owner rated 8 of 8 "same" |
+| V28 | SeedVR2 399,360 px and 121 frames: **now a warning only**; the 121-frame pass completed on 48 GB | (e) paper estimate | Done; only the "never run" text is stale |
+| V29 | Batch 25 sources; experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs | (c) | Batch 25 may bite a walk-away queue; C |
+
+### 5.4 Policy, licence and resources
+
+| ID | Limit | Origin | Verdict |
+|---|---|---|---|
+| V30 | LTX per-job non-explicit attestation; never default | (d) licence and owner; stability floor missed in the rematch | Keep |
+| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted |
+| V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep |
+| V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged |
+| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** |
+| V35 | `--disable-pinned-memory`; owned runtime released after jobs; **TI2V-5B has no keep-warm** (reloads every job) | (b)/(e) PR-VID-184R and 190, 32 GB | Re-test; speed value; G |
+| V36 | History timeouts 600 to 3,600 s | (e) measured | Revisit with any longer or larger package |
+| V37 | Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP | (b)/(e)/? | Low |
+| V38 | No CUDA device or unreadable `nvidia-smi` refuses | (b) | Keep |
+| V39 | One video stage per job | (c) architecture | Keep |
+| V40 | Retired: Animate prompt mode (31 of 31 failed), HunyuanVideo (owner), SVD face restore and secondary motion | evidence; owner | Leave |
+
+## 6. Ranked re-qualification packages (value per cost)
+
+Excluded because they are already in flight: Z-Image sizes (ZIMAGE-SIZE) and helper LoRAs on the phone. Unrated
+sittings (`zimage-hands-ad`, the upscale pairs) cost only the owner's time and should be rated before related work.
+Every GPU step below needs the owner's authorization, records peak VRAM, lowest free RAM and wall time, and stops
+only on a real failure.
+
+**1. A14B start/end image and SVI at the full-picture sizes (V7). C + short G.** Give the FLF, SVI and remaining
+fixed-orientation ids the seven `WAN_A14B_ASPECT_TARGETS` as new versions, end image prepared to the same size;
+stored jobs replay unchanged. *Accept:* offline tests show a square and a 3:4 source choose the matching size for
+each id; one 81-frame run per id at 624x624 and 544x720 completes, with the full picture kept and the end image
+reached.
+
+**2. Swap, don't refuse, for settings a profile cannot apply (Q6, S2). C only.** Reuse the Z-Image
+`drop_seed_variation` pattern for variation seeds on ComfyUI SDXL, Qwen-Image and Ideogram; record
+`profile_value_normalized` and show it. Counts and sizes stay as they are until their own packages. *Accept:* a
+draft with `subseed_strength` 0.5 compiles for each of the three with one notice; validators still refuse the value
+in a frozen NJR; Model Comparison arms still refuse.
+
+**3. Z-Image on existing pictures: img2img rework, ADetailer alone, upscale (Z3), plus a BF16 LoRA slot (Z9).
+C + G + S.** New profile versions admitting these chains under the sampling lock, including Review and phone "fix
+face/hands" and the Learning stage list. Settle the ADetailer shift (Z5) in the same run. *Accept:* executor-path
+tests (not only admission, which passed while dispatch refused in v2's first wiring) for each chain; one GPU run per
+chain on FP8 and one LoRA run on BF16; a blind sitting for rework against the source.
+
+**4. Helper LoRAs in sequences, storyboards and two-shot A14B segments (V20). C + one G.** Freeze the same pinned
+helper block into each eligible segment; refuse only segments on engines without helpers, naming them. *Accept:* a
+three-segment sequence with one helper completes, each segment manifest names the file and hash, and the join step is
+within the range of the same sequence without helpers.
+
+**5. Re-baseline the 48 GB host (V34, V35, I8, Q8). One G session.** Measure keep-warm for TI2V-5B, pinned memory on
+and off, and consecutive-job RAM; replace advisory figures and "close other programs" text with measured ones and
+refresh stale hardware strings. *Accept:* a table of cold and warm times and RAM lows for A14B, TI2V-5B and LTX;
+each changed setting shows a gain or is left alone; no `nvlddmkm` event.
+
+**6. Qwen-Image 20B at its own envelope (Q2, Q3, Q4). C + G.** New profile version: the card's sizes, a real
+negative prompt wired into the graph, and optionally selectable steps. It is also the model's first physical run.
+*Accept:* graph test shows the negative text in the negative conditioning; one run each at 1328x1328 and 928x1664
+completes; a same-seed pair with and without a negative differs.
+
+**7. Longer TI2V-5B and Animate-2 clips (V2, V3). G + S.** Raise to 121 frames as new versions with the long-clip
+advisory above 81 and timeouts re-set. *Accept:* three sources per engine complete at 121 frames; the owner rates
+drift against 81 frames; no case ends in OOM or timeout.
+
+**8. Ideogram 4 aspect sizes, then a large-size trial (I1). C + G.** First add multiples-of-16 sizes at about 1 MP
+(1216x832, 832x1216, 1344x768, 768x1344), the same memory class as the measured 1024. Separately try 1536 and 2048
+and record what happens. *Accept:* one run per new size with VRAM peak within 5% of 1024x1024; the large trial ends
+in a written result either way.
+
+**9. Klein v3: multi-reference edit and more sizes (K1, K5). C + G + S.** Two or three references through Forge's
+edit path, plus landscape and portrait sizes near 1 MP. *Accept:* frozen NJR records each source hash in order; a run
+with two references shows both used; the owner's blind rating against single-reference edit.
+
+**10. LTX-2.5 beyond 5 s, and A14B at 720p (V5, V8). C research, then G + S.** First read the gated LTX card with
+the owner's access to fix the real limit. Then one length probe on LTX and one 720p-class probe on A14B at 33 and 81
+frames. *Accept:* a recorded vendor limit; each probe's peaks and time; a go or no-go with the reason (measured, not
+estimated).
+
+Next in line: sequences with end images (V23), loop and trim on assembled sequences (V24), FLUX.1 controls (F2, F4,
+only if the owner uses FLUX.1), a correct Klein 9B resource run (K9).
+
+## 7. Process fix: stop scope hardening into rules
+
+1. **Every limit records why and when to look again.** Next to each profile and catalog envelope keep a small data
+   record per limit: `origin` (model, backend, qualification, licence, resource), the evidence reference and date, the
+   runtime pin and host it was measured on, and a `review_trigger`. It is metadata, never a second admission
+   authority.
+2. **Refusal is reserved for model, backend, licence and safety facts.** A limit whose origin is qualification or
+   resource must warn (N1) or swap with a notice, unless the work record says why it cannot.
+3. **Re-check on events, enforced by a CPU test.** The test compares the recorded pins and host class with
+   `config/*_runtime.json` and the declared hardware; a Forge, ComfyUI or torch pin change, or a RAM or GPU change,
+   fails it until each affected record is re-confirmed or listed for re-qualification in the same PR.
+4. **Re-check on demand.** Tally refusal reasons from the app log (a small read-only command); a limit refused three
+   or more times goes on the next planning list.
+5. **Qualification records end with "Not tested, therefore not limits"**, listing each excluded value and its cheapest
+   test. Excluded-because-untested becomes a backlog item, not an envelope sentence.
+
+## 8. What this audit did not establish
+
+- No limit was tested; "would work" is never claimed.
+- LTX-2.5, FLUX.1 and Qwen-Image 2.1 vendor limits were not read from an official card (gated or not fetched). SVD,
+  Animate-2 and Fun Control length limits were not checked with their vendors.
+- Newer Forge or ComfyUI releases were not checked.
+- Phone, Learning and batch-builder limits that are about workflow rather than a model or engine are out of scope.
+- Log counts cover only the retained segments and only refusals logged with an error field.
+
+Stale text noticed, not edited: `seedvr2_upscale.py` still says the upscale was never run; full-picture catalog
+hardware strings still cite 32 GB; A14B 1.0.0 notes say "No LoRA control" although helpers apply to it.
+
+## Sources (read 2026-11-30)
+
+- [Z-Image-Turbo model card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo)
+- [FLUX.2 klein 4B model card](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B)
+- [Ideogram 4 official repository](https://github.com/ideogram-oss/ideogram4)
+- [Diffusers FLUX pipeline documentation](https://huggingface.co/docs/diffusers/main/en/api/pipelines/flux)
+- [Qwen-Image model card](https://huggingface.co/Qwen/Qwen-Image)
+- [Forge Neo README](https://github.com/Haoming02/sd-webui-forge-classic/tree/neo)
+- [Wan2.2 I2V-A14B model card](https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B)
+- [Wan2.2 TI2V-5B model card](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B)
+- [Wan2.2-Lightning model card](https://huggingface.co/lightx2v/Wan2.2-Lightning)

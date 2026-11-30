@@ -43,7 +43,7 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 GIT_SHA = re.compile(r"[0-9a-f]{40}")
 
 RECORD_KINDS = frozenset({"decision", "action_request", "admin_request", "control_request"})
-VERDICTS = frozenset({"keep", "delete"})
+VERDICTS = frozenset({"keep", "delete", "hold"})
 TAGS = frozenset({"face", "hands", "anatomy", "artifact", "prompt_miss", "needs_fix"})
 #: REVIEW-LANES: which member of a stage pair a decision is about; ``superseded`` is only a Delete.
 PAIR_ROLES = frozenset({"chosen", "superseded", "both", "neither"})
@@ -83,6 +83,8 @@ ADMISSION_REFUSED = "admission_refused"
 SUMMARY_CHANGED = "summary_changed"
 ACTION_UNAVAILABLE = "action_unavailable"
 PREPARE_REQUIRED = "prepare_required"
+#: LANE-FREE: a hold for an item that already has a Keep or a Delete.
+ALREADY_DECIDED = "already_decided"
 #: LAUNCH-UPDATE reason codes, acknowledged to an admin phone (``src/app/live_update.py`` and the updater script),
 #: plus ``request_expired`` and ``update_unavailable`` from the remote hand-off (``src/app/live_update_remote.py``).
 UPDATE_REASONS = frozenset(
@@ -137,6 +139,7 @@ REASON_CODES = frozenset(
         SUMMARY_CHANGED,
         ACTION_UNAVAILABLE,
         PREPARE_REQUIRED,
+        ALREADY_DECIDED,
     }
     | UPDATE_REASONS
 )

@@ -35,6 +35,7 @@ CLIP = "clip"
 MEDIA = (IMAGE, CLIP)
 KEEP = "keep"
 DELETE = "delete"
+HOLD = "hold"  # LANE-FREE: a lane without a Keep or a Delete
 UPLOAD_NOW = "now"
 UPLOAD_ON_LEAVE = "on_leave"
 
@@ -344,7 +345,7 @@ class ReviewLists:
             )
             (kept if fits else dropped).append(entry)
         choices = DecisionChoices(tuple(kept), tuple(dropped), clean_note(note))
-        if verdict != KEEP:
+        if verdict not in (KEEP, HOLD):
             return choices
         return self._with_lane(choices, media, lane)
 

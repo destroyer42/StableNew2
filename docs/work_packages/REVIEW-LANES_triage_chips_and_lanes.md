@@ -149,6 +149,11 @@ After a Keep:
   Gallery ▾ opens the album picker (3.6). "Later" = the Inbox lane.
 ```
 
+**Amended (LANE-FREE, 2026-11-30):** a lane no longer rides on a Keep. It can be chosen for any item, decided or
+not, and the lane chips under a picture are that picture's. This replaces "After Keep: lane chips" above, and 4.1's
+"`lane` only with keep", wherever both sides list `lane_hold`: see
+[ReviewGateway section 32](../Subsystems/ReviewGateway/REVIEW_GATEWAY.md#32-a-lane-without-a-decision-lane-free).
+
 ### 3.1a Room for the picture (owner, 2026-11-29; replaces the wireframes' chip layout above)
 
 After checking staging the owner wrote: "I need the images given more space. Two thin rows can be devoted to the new
@@ -429,7 +434,8 @@ the options for keeping one, both, or neither. Even for normal batch generation.
 | `lists_revision` | 64 hex | — |
 
 - The gateway validates **shape only** (patterns and bounds), since the lists change without a schema release. Its
-  existing rules stay: no favourite with delete; `lane` only with keep (422 `invalid_record` otherwise).
+  existing rules stay: no favourite with delete; `lane` only with keep (422 `invalid_record` otherwise). LANE-FREE
+  adds verdict `hold`, which needs a `lane` (section 3.1).
 - The PC parser (`review_gateway_protocol._decision`) accepts the new optional keys and still refuses any other unknown
   key.
 - **Sent only when the phone holds a `review_lists` section.** Only a PC with this change publishes that section, and the

@@ -9,10 +9,10 @@ import pytest
 from src.image_backends.exact_model_profile import model_profile_for_model, resolve_model_profile
 from src.image_backends.forge_zimage_profile import (
     SAMPLING_OPTIONS,
-    ZIMAGE_BF16_PROFILE_V1,
+    ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
-    ZIMAGE_PROFILE_V3,
+    ZIMAGE_PROFILE_V4,
     ZImageProfileError,
     apply_zimage_compile_policy,
     validate_zimage_njr,
@@ -27,8 +27,8 @@ from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from src.services.model_file_health import _profile_modules
 
-FULL = ZIMAGE_BF16_PROFILE_V1
-FP8 = ZIMAGE_PROFILE_V3
+FULL = ZIMAGE_BF16_PROFILE_V2
+FP8 = ZIMAGE_PROFILE_V4
 MODEL = FULL.transformer.filename
 
 
@@ -60,7 +60,7 @@ def _record(model: str = MODEL, *, adetailer: bool = False) -> NormalizedJobReco
 
 
 def test_the_full_weights_are_pinned_with_the_fp8_files_encoder_and_vae():
-    assert (FULL.profile_id, FULL.version) == ("z_image_turbo_bf16", 1)
+    assert (FULL.profile_id, FULL.version) == ("z_image_turbo_bf16", 2)
     assert (MODEL, FULL.transformer.size) == ("zImageTurbo_turbo.safetensors", 12_309_866_400)
     assert len(FULL.transformer.sha256) == 64 and FULL.transformer.sha256 != FP8.transformer.sha256
     assert FULL.modules == FP8.modules and FULL.modes == FP8.modes == ("txt2img", "adetailer")
@@ -112,7 +112,7 @@ def test_fresh_work_freezes_the_full_profile_under_the_lock(adetailer):
 def test_the_fp8_file_is_unchanged():
     record = _record(FP8.transformer.filename)
     assert record.backend_options["image"]["model_profile"] == FP8.reference()
-    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 3}
+    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 4}
     for old in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
         assert old.qualification_status == "one_generation_observed; INSTRUMENTATION_GAP"

@@ -492,7 +492,8 @@ class ReviewLaneTools:
                 iid=entry.digest,
                 values=(
                     item.name,
-                    _STATE_TEXT.get(item.state, item.state),
+                    _STATE_TEXT.get(item.state, item.state)
+                    + (" · not decided" if item.entry.held else ""),
                     action_label(entry.action) if entry.action else "",
                     ", ".join(self._reason_label(reason) for reason in entry.reasons),
                     entry.since[:19].replace("T", " "),

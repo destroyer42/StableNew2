@@ -121,7 +121,10 @@ def test_klein_and_zimage_keep_independent_fixed_model_settings(tmp_path):
 @pytest.mark.parametrize(
     ("change", "match"),
     [
-        (lambda c: c["txt2img"].update(width=768, height=1024), "geometry"),
+        (
+            lambda c: c["txt2img"].update(width=760, height=1024),
+            "size 760x1024 is not supported.*geometry",
+        ),
         (lambda c: c["backend_options"]["image"].update(backend_id="a1111_webui"), "backend"),
         (lambda c: c["txt2img"].update(enable_hr=True), "hires"),
         (lambda c: c["txt2img"].update(refiner_enabled=True), "refiner"),

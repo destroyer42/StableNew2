@@ -1,7 +1,10 @@
 // Two pictures side by side, flipped or under a slider: a rework or reprocess result against its original, and (in
 // stage.js) a job's stage versions of one picture.
 
+import { bus } from "../../core/bus.js";
 import { el, sheet, show, toast } from "../../core/dom.js";
+import { finalOf, isStageGroup, memberHeld } from "../../core/groups.js";
+import { holdLists, keepMembers, laneSheet } from "../../core/lanefree.js";
 import { PREFETCH, mediaUrl, prefetch } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
@@ -168,6 +171,14 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
       })
     : null;
   const button = (text, label, onclick) => el("button", { type: "button", text, "aria-label": label, onclick });
+  // LANE-FREE: the lane of the result (or the final), from the status line so the pictures lose no room.
+  const target = finalOf(item);
+  const title = isStageGroup(item) ? "Lane for the final" : "Lane for the result";
+  const chosen = (lane) => {
+    showStatus();
+    bus.emit("item:tools", { item: target, place: lane.id });
+  };
+  const lane = holdLists() ? button("Lane ▾", title, () => laneSheet(target, title, chosen)) : null;
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
   const next = button("›", "Next item", () => step(1));
@@ -178,6 +189,7 @@ export function showCompare({ item, step, showStatus, stage, toggles, strip = []
     el("div", { class: "triage" }, [
       el("div", { class: "status compare-status" }, [
         el("span", { id: "state", role: "status" }),
+        lane,
         more,
         el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
       ]),
@@ -213,12 +225,13 @@ export function renderCompare({ item, step, advance, rerender, showStatus, doubl
     [result, item],
   ];
   const choice = (text, label, onclick) => el("button", { type: "button", class: "keep", text, "aria-label": label, onclick });
+  const decide = (kept, dropped) => pick(advance, item, kept, dropped);
   const choices = [
-    choice("Keep original", "Keep original", () => pick(advance, [original], [item])),
-    choice(`Keep ${result.toLowerCase()}`, `Keep ${result.toLowerCase()}`, () => pick(advance, [item], [original])),
-    choice("Keep both", "Keep both", () => pick(advance, [item, original], [])),
+    choice("Keep original", "Keep original", () => decide([original], [item])),
+    choice(`Keep ${result.toLowerCase()}`, `Keep ${result.toLowerCase()}`, () => decide([item], [original])),
+    choice("Keep both", "Keep both", () => decide([item, original], [])),
     // LANES-I: a pair gains Neither (design table, PHONE-FAST d, h, k).
-    Object.assign(choice("Neither", "Neither", () => pick(advance, [], [item, original])), { className: "delete" }),
+    Object.assign(choice("Neither", "Neither", () => decide([], [item, original])), { className: "delete" }),
   ];
   const allow = holdChoices(item, choices);
   const { stage, toggles } = comparePictures({ sides, chips, doubleTaps, openViewer, rerender, allow });
@@ -234,7 +247,8 @@ export function renderCompare({ item, step, advance, rerender, showStatus, doubl
   showCompare({ item, step, showStatus, stage, toggles, below, choices, info, actionsClass: "compare-actions" });
 }
 
-function pick(advance, kept, dropped, confirmed = false) {
+// ``result`` held in a lane (LANE-FREE) stays in it when kept.
+function pick(advance, result, kept, dropped, confirmed = false) {
   const triage = currentTriage();
   if (!triage || Date.now() < triage.lockedUntil) return;
   if (!triage.ready) {
@@ -242,7 +256,9 @@ function pick(advance, kept, dropped, confirmed = false) {
     return;
   }
   const warning = dropped.length && !confirmed && slots.claim("delete.warn", { items: dropped });
-  if (warning) return warning.confirm(() => pick(advance, kept, dropped, true));
+  if (warning) return warning.confirm(() => pick(advance, result, kept, dropped, true));
+  const hold = holdLists();
+  const stays = hold && memberHeld(result) ? keepMembers(hold, result) : {};
   decideUndoably(
     [...kept.map((side) => [side, "keep"]), ...dropped.map((side) => [side, "delete"])].map(([side, verdict]) => {
       const before = side.decision;
@@ -252,6 +268,7 @@ function pick(advance, kept, dropped, confirmed = false) {
         verdict,
         verdict === "keep" && Boolean(before && before.favorite),
         verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"),
+        side === result && verdict === "keep" ? stays : {},
       ];
     }),
   );

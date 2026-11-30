@@ -20,6 +20,7 @@ CHIP_ROW = {
     "chiprow-close",
     "chipline",
     "chipslot",
+    "one",  # LANE-FREE: the row as one line
 }
 #: Named only as the row's context: where it sits, and what it holds or gives way to.
 CONTEXT = {"stage", "chips", "note-line", "rescue", "selectbar"}

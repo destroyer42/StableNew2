@@ -19,6 +19,7 @@ from typing import Any
 
 from src.conditioning.openpose import declaration_enabled, declaration_problems, parse_declaration
 from src.image_backends.exact_model_profile import profile_prompt_refusal
+from src.image_backends.forge_zimage_profile import ZImageProfile, zimage_size_swap
 from src.image_backends.model_policy import ModelPolicy, resolve_model_profile_for_policy
 from src.image_backends.openpose_capability import (
     STATUS_UNVERIFIED as OPENPOSE_TARGET_UNVERIFIED,
@@ -57,7 +58,7 @@ class PackReadiness:
     target_label: str
     #: What the target's exact profile/compiler will refuse for this pack as authored.
     refusals: tuple[str, ...] = ()
-    #: What the compiler will adapt or omit (the saved pack is never changed): stable operation codes.
+    #: What the compiler will adapt or omit (the saved pack is never changed): stable operation codes, and a size swap.
     notes: tuple[str, ...] = ()
     #: ``False`` when no exact evidence exists for the target (nothing is claimed or refused).
     target_checked: bool = False
@@ -160,15 +161,21 @@ def assess_pack_readiness(
     """Evaluate one in-memory pack against one selected target. Pure; mutates nothing."""
 
     refusals: list[str] = []
+    size_notes: list[str] = []
+    profile = resolve_model_profile_for_policy(policy)
     if policy.qualified:
         width, height = _saved_geometry(getattr(pack, "preset_data", {}) or {})
+        if isinstance(profile, ZImageProfile) and width is not None and height is not None:
+            size = zimage_size_swap(profile, width, height)
+            if size is not None:  # the compiler swaps it, so it is a note here and not a refusal
+                size_notes.append(f"size {width}x{height} \u2192 {size[0]}x{size[1]}")
+                width, height = size
         assessment = assess_operation(
             policy,
             OperationRequest(stages=("txt2img",), backend_id=backend_id, width=width, height=height),
         )
         refusals.extend(problem.message for problem in assessment.problems)
 
-    profile = resolve_model_profile_for_policy(policy)
     matrix_values = {
         str(getattr(slot, "name", "")): tuple(str(v) for v in (getattr(slot, "values", None) or ()))
         for slot in (getattr(getattr(pack, "matrix", None), "slots", None) or [])
@@ -246,6 +253,7 @@ def assess_pack_readiness(
         target_label=target_label(policy, model_name),
         refusals=tuple(dict.fromkeys(refusals)),
         notes=(
+            *size_notes,
             *sorted(adapted),
             *(("lora_evidence_incomplete_kept_unchanged",) if incomplete else ()),
             *(("openpose_target_unverified_checked_at_preview",) if openpose_unverified else ()),

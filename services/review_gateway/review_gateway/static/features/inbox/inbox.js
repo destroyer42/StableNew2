@@ -2,7 +2,7 @@
 
 import { api } from "../../core/api.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
-import { groupChoices, isStageGroup, memberNeedsReview, membersOf, unitDecision } from "../../core/groups.js";
+import { groupChoices, isHeld, isStageGroup, memberNeedsReview, membersOf, unitDecision } from "../../core/groups.js";
 import { refreshLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { queueDecision, releaseHeld } from "../../core/outbox.js";
@@ -40,12 +40,16 @@ function decideAll(runId, items, verdict) {
 // A stage group by its unit decision (LANES-I): kept when any member is.
 const isKept = (item) => unitDecision(item)?.verdict === "keep" && item.state !== "refused";
 const isDeleted = (item) => unitDecision(item)?.verdict === "delete" && item.state !== "refused";
-const deletable = (item) => !isKept(item) && !isDeleted(item) && item.state !== "rework";
+// LANE-FREE: an item waiting in a lane is not swept up with the rest of its run.
+const deletable = (item) => !isKept(item) && !isDeleted(item) && !isHeld(item) && item.state !== "rework";
 
 function confirmDeleteRun(runId, items) {
   const kept = items.filter(isKept).length;
   const reworked = items.filter((item) => item.state === "rework").length;
-  const stay = [kept ? `${kept} kept` : "", reworked ? `${reworked} in rework` : ""].filter(Boolean).join(" and ");
+  const held = items.filter(isHeld).length;
+  const stay = [kept ? `${kept} kept` : "", reworked ? `${reworked} in rework` : "", held ? `${held} in lanes` : ""]
+    .filter(Boolean)
+    .join(" and ");
   const targets = items.filter(deletable);
   const warnings = slots.ask("delete.warn", { items: targets.flatMap(membersOf) }).filter(Boolean);
   sheet(
@@ -103,6 +107,7 @@ function runCard(run) {
       countChip(run.favorite, "favorite"),
       countChip(run.delete, "deleted"),
       countChip(run.rework, "in rework"),
+      countChip(run.held, "in lanes"),
       countChip(run.pending, "waiting for PC"),
       countChip(run.applied, "applied"),
       countChip(run.refused, "refused", "refused"),
@@ -196,7 +201,9 @@ function tile(runId, item) {
   const chosen = isSelected(item);
   if (chosen) classes.push("selected");
   const label =
-    (item.state === "rework" ? "sent for rework" : decision ? `${decision.verdict}, ${item.state}` : "not decided") +
+    (decision?.verdict === "hold"
+      ? `in a lane, not decided, ${item.state}`
+      : item.state === "rework" ? "sent for rework" : decision ? `${decision.verdict}, ${item.state}` : "not decided") +
     (isStageGroup(item) ? `, ${item.group.members.length} versions` : "");
   const node = el(
     "button",
