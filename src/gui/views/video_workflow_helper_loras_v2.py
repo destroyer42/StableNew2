@@ -44,7 +44,7 @@ class HelperLorasPanel(ttk.Frame):
             self, textvariable=helper, state="readonly", style="Dark.TCombobox", width=30
         )
         combo.grid(row=row, column=0, sticky="w", pady=(2, 0))
-        combo.bind("<<ComboboxSelected>>", lambda _event, i=index: self._fill_defaults(i), add="+")
+        combo.bind("<<ComboboxSelected>>", lambda _event: self._fill_defaults(index), add="+")
         strengths: dict[str, tk.StringVar] = {}
         entries: dict[str, ttk.Entry] = {}
         for position, half in enumerate(_HALVES):
