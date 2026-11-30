@@ -18,3 +18,11 @@
 .sheet-body .learn-tick { display: flex; gap: 0.6rem; align-items: center; }
 .sheet-body .learn-tick input { width: 1.4rem; height: 1.4rem; flex: none; margin: 0; }
 .learn-count { margin: 0.3rem 0; }
+
+/* LOOP-3: Learned. A list of its own; buttons side by side, each a thumb's height. */
+.learned-card, .learned-change { overflow-wrap: anywhere; }
+.learned-card p, .learned-change p { margin: 0 0 0.4rem; }
+.learned-evidence, .learned-keep, .learned-tested { font-weight: 600; }
+.learned-card details, .learned-change details { margin: 0.2rem 0 0.4rem; }
+.learned-acts { display: flex; gap: 0.4rem; }
+.learned-acts button { flex: 1; min-height: 2.75rem; }

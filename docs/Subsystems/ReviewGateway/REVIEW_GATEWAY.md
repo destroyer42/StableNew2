@@ -1712,3 +1712,53 @@ the greying also needs the updated PC. Without it, a refused action still says w
 refused action there answers *Not possible* with the PC's reason. A picture that records no model greys nothing.
 
 **Staging.** `seed` marks the second Rework fixture as a Z-Image picture.
+
+## 31. Learned: Learning's cards and "What changed" on the phone (LEARN-LOOP LOOP-3)
+
+The phone shows what the desktop's Suggestions and What changed panes show (`docs/Subsystems/Learning/LEARNING.md`
+3.23), over the same `LearningLoop`. It derives no evidence and ranks nothing of its own.
+
+**The phone.** Once the PC publishes it, Review home and More carry a row **Learned · N to look at** (or **Learned ·
+what changed**). The screen (`#/learned`) lists three cards and **More (N)**, then **What changed**. A card says what
+would change, why, the evidence count and whether it is from controlled ratings or only observed; its limit is under
+**How sure is this?**. No picture view changes.
+
+| Card | Phone actions |
+|---|---|
+| make a recipe the default (controlled evidence only) | **Accept** (summary, Confirm), **Not now**, **Never** (confirmed) |
+| test a setting (observed) | **Test it**, **Not now**, **Never** |
+| prompt note | **Noted**, **Not now**, **Never** |
+| finish or close an experiment | **Not now**, **Never**; rating and closing stay on the PC |
+
+Observed evidence never offers a default (OD-L1). **Undo** under What changed is confirmed too. A journal entry's keep
+rate reads "not enough yet" until 30 decided pictures are on each side.
+
+**Test it** is P6 (`learning_experiment`), not a second test path. The phone offers recent
+pictures made with the card's model, opens the Learning test builder with the card's variable, and names the card in
+the request. The PC refuses another model's picture or more than 16 pictures, then prepares as for any phone test.
+Nothing is queued until **Queue** is confirmed. The queued test is recorded as the card's decision, and the card then
+shows the date. A card that varies something a phone test cannot (a model-level card) leaves the variable to the owner.
+
+**The wire** (additive).
+- Gateway feature `learning_loop`. The PC publishes the catalog section `learned` only to a gateway listing it.
+- Control `learned`, target `{proposal}`, `act` `accept`, `not_now`, `never` (each with the card's `revision`) or
+  `undo` (with the journal entry's `decision`). Accept, Never and Undo are `prepare` then `confirm`; Not now and Noted
+  are one `queue` step. It queues no job.
+- `learning_experiment` takes an optional `card: {id, revision}`.
+- A refusal carries the PC's words in `receipt.result.<control>.why`, and the phone shows them.
+
+**Stale and repeated requests.** A card's revision covers its claim and the favourite it would replace: if either
+changed, the PC refuses and says so, and republishes the section on the next cycle. Every decision row records the
+receipt id, so a `learned` request repeated after a restart is answered "Already done" and writes nothing again. A favourite the
+phone changed is announced to the desktop's model picker.
+
+**The gateway** stores the section and holds the requests. It has no queue and no Learning code (RG-100 invariant 6).
+
+**Order of deployment.** Either side may go first. An older gateway gets no `learned` section from a newer PC; with an
+older PC there is no section, so a newer phone page shows nothing.
+
+**Staging.** `seed` publishes three sample cards and one change (`learned_fixture`). Staging has no PC, so an act asked
+for there waits unanswered.
+
+**Limits.** The section is derived again when the evidence file, an experiment file or a favourite changes, looked at
+once a minute and after a phone act. A change made on the desktop therefore reaches the phone within about a minute.

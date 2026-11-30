@@ -75,6 +75,7 @@ PHONE_CONTROLS = frozenset(
         "assist",
         "queue_op",
         "lane_op",
+        "learned",
     }
 )
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,

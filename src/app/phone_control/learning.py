@@ -2,7 +2,9 @@
 
 * ``learning_experiment`` (target ``{item}``): **Test a setting** on a picture. One of Learning's four qualification
   variables (CFG, steps, sampler, scheduler), 2 to 8 values, 1 to 4 pictures per value, on the picture's own
-  recorded txt2img recipe with the same seeds for every value.
+  recorded txt2img recipe with the same seeds for every value. LOOP-3: with ``card`` it is a Learned card's
+  **Test it** (``phone_control/learned.py``): the card must still stand, the picture must be of its model and the test
+  at most 16 pictures, and the queued test is recorded as the card's decision.
 * ``learning_proposal`` (target ``{proposal}``): one of the proposed next tests ``EvidenceProposalPlanner`` makes for
   the Learning baseline's checkpoint (the desktop catalog's Proposed Experiments), queued as Queue Selected does.
 
@@ -109,7 +111,7 @@ def _records_path(context: ControlContext, tab: Any) -> Path | None:
     return Path(found) if found else context.records_path
 
 
-def _on_ui(app: Any, call: Callable[[], Any]) -> Any:
+def on_ui(app: Any, call: Callable[[], Any]) -> Any:
     """Read the Learning tab's state on the GUI thread, where the desktop reads it; a busy window is ``app_busy``."""
 
     dispatch = getattr(app, "_ui_dispatch", None)
@@ -285,9 +287,17 @@ class LearningHandler(ControlHandler):
         if not isinstance(values, list) or isinstance(images, bool) or not isinstance(images, int):
             raise ActionRefused("setting_invalid")
         tab = _tab(context)
+        card = request.params.get("card")
+        learned_card = None
+        if card is not None:
+            from src.app.phone_control import learned  # it uses this module's helpers
+
+            learned_card = learned.test_card(context, card)
         record, seed = _picture(context, path, digest)
         recipe = phone.picture_recipe(record, seed=seed)
-        resources = _on_ui(context.app, lambda: _resources(tab))
+        if learned_card is not None:
+            learned.check_test(learned_card[1], recipe.model, len(values) * images)
+        resources = on_ui(context.app, lambda: _resources(tab))
         chosen, notes = phone.checked_values(variable, values, resources)
         payload = phone.picture_payload(recipe, digest, variable, chosen, images)
         planning = phone.planning_context(recipe.model, recipe.baseline, resources)
@@ -316,7 +326,7 @@ class LearningHandler(ControlHandler):
                 + ", ".join(sorted(set(recipe.extra_stages)))
                 + " is left out."
             )
-        return _compiled(
+        compiled = _compiled(
             tab,
             prepared,
             f"Test {label} on this picture",
@@ -324,13 +334,14 @@ class LearningHandler(ControlHandler):
             (EXPERIMENT, digest, variable, *map(str, chosen), str(images)),
             None,
         )
+        return compiled if learned_card is None else learned.noted_test(*learned_card, compiled)
 
     def _proposal(self, context: ControlContext, request: ControlRequest) -> CompiledAction:
         proposal_id = str(request.target.get("proposal") or "")
         if request.params.keys() - {"step", "prepared_record", "summary_revision"}:
             raise ActionRefused("setting_unknown")
         tab = _tab(context)
-        baseline, resources, prompt = _on_ui(
+        baseline, resources, prompt = on_ui(
             context.app, lambda: (_baseline(tab), _resources(tab), _prompt(tab, proposal_id))
         )
         if prompt is None:
@@ -449,7 +460,7 @@ class LearningSectionSource:
             tab = _tab(context)
         except ActionRefused:
             return ()
-        baseline, resources = _on_ui(context.app, lambda: (_baseline(tab), _resources(tab)))
+        baseline, resources = on_ui(context.app, lambda: (_baseline(tab), _resources(tab)))
         service = tab.qualification_batch
         records = _records_path(context, tab)
         payloads = self._recent(service.store)

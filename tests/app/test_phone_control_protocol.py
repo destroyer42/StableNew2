@@ -25,6 +25,7 @@ CONTROLS = (
     "assist",
     "queue_op",
     "lane_op",
+    "learned",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -61,6 +62,10 @@ EXAMPLES = {
     ),
     "queue_op": ({"job": "0f" * 16}, {"step": "prepare", "op": "cancel"}),
     "lane_op": ({"lane": "rate", "items": [ITEM]}, {"step": "queue", "op": "rate_sitting"}),
+    "learned": (
+        {"proposal": "prp-0123456789abcdef"},
+        {"step": "prepare", "act": "accept", "revision": "a" * 24},
+    ),
 }
 
 

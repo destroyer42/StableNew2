@@ -1646,6 +1646,9 @@
                 },
                 "lane_op": {
                   "$ref": "#/$defs/control_result_lane_op"
+                },
+                "learned": {
+                  "$ref": "#/$defs/control_result_learned"
                 }
               }
             }
@@ -2854,7 +2857,8 @@
         "learning_proposal",
         "assist",
         "queue_op",
-        "lane_op"
+        "lane_op",
+        "learned"
       ]
     },
     "control_target": {
@@ -3277,6 +3281,25 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 4
+        },
+        "card": {
+          "description": "LOOP-3: this test is a Learned card's Test it. Only a gateway listing learning_loop shows cards.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "revision"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^prp-[0-9a-f]{16}$"
+            },
+            "revision": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{24}$"
+            }
+          }
         }
       },
       "allOf": [
@@ -3619,6 +3642,119 @@
         }
       ]
     },
+    "control_params_learned": {
+      "description": "LOOP-3: act on one Learned card. accept, not_now and never name the card's revision; undo names the journal entry (decision). A confirm sends only its prepare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "act": {
+          "enum": [
+            "accept",
+            "not_now",
+            "never",
+            "undo"
+          ]
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{24}$"
+        },
+        "decision": {
+          "$ref": "#/$defs/uuid"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "required": [
+              "act"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "const": "undo"
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "decision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "enum": [
+                  "accept",
+                  "not_now",
+                  "never"
+                ]
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "revision"
+            ]
+          }
+        }
+      ]
+    },
     "control_result_run_pack": {
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
@@ -3662,6 +3798,11 @@
         "experiment": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{1,64}$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
         }
       }
     },
@@ -3780,6 +3921,31 @@
         }
       },
       "description": "What the PC answers for lane_op beside the summary and job ids."
+    },
+    "control_result_learned": {
+      "description": "LOOP-3: what the PC did for a Learned act, or why it refused, in its own words.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "act": {
+          "enum": [
+            "accept",
+            "not_now",
+            "never",
+            "undo"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
     },
     "control_request": {
       "description": "PHONE-CONTROL 5.3: an item-less phone request (a control), with the same steps, receipts and read-back as action_request. Each control has its own params definition; the PC checks everything again.",
@@ -4037,6 +4203,32 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_lane_op"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "learned"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "proposal"
+                ],
+                "properties": {
+                  "proposal": {}
+                }
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_learned"
               }
             }
           }
@@ -4923,6 +5115,210 @@
         }
       }
     },
+    "section_body_learned": {
+      "description": "LOOP-3 (LEARN-LOOP design 6.3): Learning's proposal cards the owner has not put aside (ranked; the phone shows three and More) and the latest 'What changed' entries. Derived by the PC each time; no path.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scope",
+        "cards",
+        "more",
+        "hidden",
+        "changes",
+        "problems"
+      ],
+      "properties": {
+        "scope": {
+          "type": "string",
+          "maxLength": 400,
+          "pattern": "^[^\\\\/]*$"
+        },
+        "cards": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "revision",
+              "kind",
+              "title",
+              "will",
+              "why",
+              "evidence",
+              "evidence_class",
+              "limitation",
+              "acts"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "revision": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}$"
+              },
+              "kind": {
+                "enum": [
+                  "make_default",
+                  "test_this",
+                  "prompt_note",
+                  "finish_or_close"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "will": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "why": {
+                "type": "array",
+                "maxItems": 3,
+                "items": {
+                  "type": "string",
+                  "maxLength": 300,
+                  "pattern": "^[^\\\\/]*$"
+                }
+              },
+              "evidence": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "evidence_class": {
+                "enum": [
+                  "controlled",
+                  "observational",
+                  "envelope",
+                  "video"
+                ]
+              },
+              "limitation": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "acts": {
+                "type": "array",
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "accept",
+                    "test",
+                    "not_now",
+                    "never"
+                  ]
+                }
+              },
+              "test": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "model",
+                  "model_key",
+                  "variable"
+                ],
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "model_key": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "pattern": "^[^\\\\/]*$"
+                  },
+                  "variable": {
+                    "enum": [
+                      "",
+                      "cfg_scale",
+                      "steps",
+                      "sampler"
+                    ]
+                  }
+                }
+              },
+              "tested": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9-]*$"
+              }
+            }
+          }
+        },
+        "more": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hidden": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "proposal",
+              "headline",
+              "because",
+              "keep",
+              "undo"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/uuid"
+              },
+              "proposal": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "headline": {
+                "type": "string",
+                "maxLength": 240,
+                "pattern": "^[^\\\\/]*$",
+                "minLength": 1
+              },
+              "because": {
+                "type": "string",
+                "maxLength": 400,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "keep": {
+                "type": "string",
+                "maxLength": 400,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "undo": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "problems": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "maxLength": 200,
+            "pattern": "^[^\\\\/]*$"
+          }
+        }
+      }
+    },
     "section_body_queue": {
       "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused. phone marks a job the phone queued. No path and no prompt text.",
       "type": "object",
@@ -5429,7 +5825,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|queue|motion_prompts|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"

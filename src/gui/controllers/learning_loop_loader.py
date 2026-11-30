@@ -91,7 +91,18 @@ class LearningLoop:
     def _writer(self) -> LearningRecordWriter:
         return LearningRecordWriter(self._records)
 
+    @property
+    def records_path(self) -> Path:
+        return self._records
+
+    @property
+    def experiments_root(self) -> Path | None:
+        return self._experiments_root
+
     # -- reading ------------------------------------------------------------------------------------------------
+
+    def decisions(self) -> tuple[acts.ProposalDecision, ...]:
+        return acts.read_decisions(self._records)
 
     def load(self) -> LoopView:
         digest = self._digest()
@@ -108,7 +119,9 @@ class LearningLoop:
 
     # -- the owner's acts ---------------------------------------------------------------------------------------
 
-    def accept(self, proposal: Proposal) -> str:
+    def accept(
+        self, proposal: Proposal, *, channel: str = acts.CHANNEL_DESKTOP, receipt: str = ""
+    ) -> str:
         """The caller has the owner's confirmation."""
 
         return acts.accept(
@@ -119,14 +132,37 @@ class LearningLoop:
             rating_rows=self._rating_rows,
             confirmed=True,
             catalogs=self._captured,
+            channel=channel,
+            receipt=receipt,
         ).message
 
-    def dismiss(self, proposal: Proposal, decision: str) -> str:
-        return acts.dismiss(self._writer(), proposal, decision).message
+    def dismiss(
+        self,
+        proposal: Proposal,
+        decision: str,
+        *,
+        channel: str = acts.CHANNEL_DESKTOP,
+        receipt: str = "",
+    ) -> str:
+        return acts.dismiss(
+            self._writer(), proposal, decision, channel=channel, receipt=receipt
+        ).message
 
-    def undo(self, decision_id: str) -> str:
+    def undo(
+        self, decision_id: str, *, channel: str = acts.CHANNEL_DESKTOP, receipt: str = ""
+    ) -> str:
         """The caller has the owner's confirmation."""
 
         return acts.undo(
-            self._writer(), decision_id, profiles=self._profiles, confirmed=True
+            self._writer(),
+            decision_id,
+            profiles=self._profiles,
+            confirmed=True,
+            channel=channel,
+            receipt=receipt,
         ).message
+
+    def record_test(self, proposal: Proposal, experiment_id: str, *, receipt: str) -> str:
+        """A phone test the owner confirmed was queued for this card."""
+
+        return acts.record_test(self._writer(), proposal, experiment_id, receipt=receipt).message

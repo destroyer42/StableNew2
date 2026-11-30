@@ -32,6 +32,7 @@ from src.learning.learning_digest import (
     CLASS_CONTROLLED,
     KIND_MAKE_DEFAULT,
     KIND_PROMPT_NOTE,
+    KIND_TEST_THIS,
     Digest,
     Proposal,
 )
@@ -270,6 +271,43 @@ def dismiss(
         raise DecisionNotRecorded("Not saved: the decision could not be written. See the log.")
     until = "until the evidence changes" if decision == NOT_NOW else "for this model and factor"
     return Outcome(row, f"Recorded. The card stays hidden {until}.")
+
+
+def recorded_by(decisions: Sequence[ProposalDecision], receipt: str) -> ProposalDecision | None:
+    """The row a phone act already wrote under ``receipt``, so a replayed receipt writes nothing more."""
+
+    return next((row for row in decisions if receipt and row.receipt == receipt), None)
+
+
+def record_test(
+    writer: LearningRecordWriter,
+    proposal: Proposal,
+    experiment_id: str,
+    *,
+    channel: str = CHANNEL_PHONE,
+    receipt: str = "",
+    clock: Callable[[], str] = _now,
+) -> Outcome:
+    """Record that the test a ``test_this`` card suggested was queued. Queueing is the caller's, already done;
+    nothing but the row is written, once per receipt."""
+
+    if proposal.kind != KIND_TEST_THIS:
+        raise DecisionRefused("Only a test card records a queued test.")
+    with evidence_file_lock(writer.records_path):
+        done = recorded_by(read_decisions(writer.records_path), receipt)
+        if done is not None:
+            return Outcome(done, "Already recorded.")
+        row = _row(
+            proposal,
+            ACCEPTED,
+            timestamp=clock(),
+            channel=channel,
+            receipt=receipt,
+            test_experiment_id=experiment_id,
+        )
+        if not _append(writer, row):
+            raise DecisionNotRecorded("The test is queued, but that could not be recorded.")
+    return Outcome(row, "The test is queued.")
 
 
 def accept(

@@ -71,6 +71,7 @@ const OTHER_LABELS = {
   learning_proposal: "Suggested test",
   assist: "Ask the AI",
   queue_op: "Queue change",
+  learned: "Learned",
 };
 
 // What these details mean for Continue clip, which is about a video and the job that made it.
@@ -101,6 +102,8 @@ export function refusalText(answer) {
   }
   const code = answer.receipt && answer.receipt.detail;
   if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
+  const why = answer.receipt?.result?.[answer.control]?.why; // LOOP-3: the PC's own words
+  if (why) return why;
   const reason = REASONS[answer.reason_code] || "no reason given";
   const detail = DETAILS[code];
   // A control has no image for the reason to be about: its detail says it all.
@@ -115,7 +118,7 @@ export function refusalText(answer) {
 const SECTION = "rg.section.";
 // The gateway's own names; anything else is not put into an address.
 const SECTION_NAME =
-  /^(settings|engines|packs|recipes|learning|queue|motion_prompts|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
+  /^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.

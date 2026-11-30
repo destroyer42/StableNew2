@@ -490,6 +490,37 @@ def require_zimage_options(selected: ZImageProfile, backend_id: str, frozen: Any
 
 _BASELINE_VAE_KEYS = ("vae", "sd_vae", "vae_name")
 _BASELINE_PROMPT_CHANNEL_KEYS = ("prompt", "negative_prompt", "global_positive_prompt", "global_negative_prompt")
+#: Seed variation does not apply to this profile: each setting's "off" value, and what ``validate_zimage_config``
+#: already accepts as off (``subseed`` is not judged, but a leftover value would be frozen into the job).
+_SEED_VARIATION_OFF: tuple[tuple[str, float, tuple[Any, ...]], ...] = (
+    ("subseed", -1, (None, -1)),
+    ("subseed_strength", 0.0, (None, 0)),
+    ("seed_resize_from_h", -1, (None, -1, 0)),
+    ("seed_resize_from_w", -1, (None, -1, 0)),
+)
+
+
+def drop_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Switch off the seed-variation settings an *ordinary* run carries for another model (in place).
+
+    Subseed, subseed strength and seed resize are working values the operator leaves set between models. They are not
+    part of :func:`project_shared_baseline` because a controlled comparison shares one seed request between its arms, so
+    there a conflict still refuses. ``changes`` receives one ``{"setting", "from", "to"}`` record per distinct change.
+    """
+    if not zimage_selected(config):
+        return config
+    for section in (config, config.get("txt2img"), config.get("pipeline")):
+        if not isinstance(section, dict):
+            continue
+        for key, off, accepted in _SEED_VARIATION_OFF:
+            value = section.get(key)
+            if value in accepted:
+                continue
+            record = {"setting": key, "from": value, "to": off}
+            if changes is not None and record not in changes:
+                changes.append(record)
+            section[key] = off
+    return config
 
 
 def project_shared_baseline(

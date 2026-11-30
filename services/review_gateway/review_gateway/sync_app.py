@@ -50,6 +50,8 @@ PAGE_LIMIT = 500
 #: route (a job's stage versions of one picture, grouped for a phone that asks with ``?groups=1``).
 #: ``outbox_wait`` (PHONE-LATENCY): the outbox read takes ``wait=<seconds>`` (at most ``OUTBOX_WAIT_MAX``) and is held
 #: until a record the PC has not read yet is there. A PC that does not ask is answered at once, as before.
+#: ``learning_loop`` (LEARN-LOOP LOOP-3): the ``learned`` section, the ``learned`` control and a Learning test's
+#: ``card``.
 #: ``clip_ratings`` (CLIP-REVIEW): a decision may carry ``clip_review``, and the ``review_lists`` section may say
 #: the PC takes it.
 FEATURES = (
@@ -70,6 +72,7 @@ FEATURES = (
     "item_stage_group",
     "outbox_wait",
     "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
+    "learning_loop",
     "clip_ratings",
 )
 _WRITE_BUFFER = 1024 * 1024
