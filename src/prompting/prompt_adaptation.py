@@ -36,6 +36,7 @@ from typing import Any
 from src.image_backends.forge_klein_lora import LoraResolver
 from src.image_backends.model_policy import (
     DIALECT_NATURAL_LANGUAGE,
+    LORA_POLICY_ZIMAGE_PINNED,
     STAGE_TXT2IMG,
     ModelPolicy,
     Support,
@@ -358,10 +359,13 @@ def _project_loras(
         if assessment.exact and assessment.not_verified:
             operations.append(AdaptationOperation(codes["unverified"], scope, EFFECT_DROPPED, details))
             continue
-        if assessment.exact and assessment.blocked:
+        # A pinned Z-Image LoRA is never dropped for its count or strength: admission refuses and says why.
+        pinned = feature.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED
+        if assessment.exact and assessment.blocked and not pinned:
             operations.append(AdaptationOperation(codes["rejected"], scope, EFFECT_DROPPED, details))
             continue
-        if feature.limit is not None and len(retained) >= feature.limit:  # the style LoRA is last, so it counts here too
+        # the style LoRA is last, so it counts here too
+        if feature.limit is not None and len(retained) >= feature.limit and not pinned:
             operations.append(
                 AdaptationOperation(codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit})
             )
@@ -599,7 +603,11 @@ def _select_compile_loras(
             )
             retained.append(lora)
             continue
-        if feature.limit is not None and len(retained) >= feature.limit:
+        if (
+            feature.limit is not None
+            and len(retained) >= feature.limit
+            and feature.compatibility_policy != LORA_POLICY_ZIMAGE_PINNED  # two pinned LoRAs are refused, not trimmed
+        ):
             operations.append(
                 AdaptationOperation(codes["over_limit"], scope, EFFECT_DROPPED, {**details, "limit": feature.limit})
             )

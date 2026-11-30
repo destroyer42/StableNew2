@@ -8,6 +8,7 @@ from typing import Any
 
 from src.image_backends.model_policy import (
     EVIDENCE_REGISTRY,
+    LORA_POLICY_ZIMAGE_PINNED,
     SDXL_RUN_EVIDENCE,
     ControlMode,
     ModelPolicy,
@@ -150,7 +151,9 @@ def project_learning_capabilities(
         elif control.allowed:
             reason = "restricted_control"
         elif name == "lora_strength":
-            if not feature.supported:
+            if feature.compatibility_policy == LORA_POLICY_ZIMAGE_PINNED:
+                reason = "lora_unsupported"  # Z-Image refuses per-LoRA strength overrides; the tag is fixed intent
+            elif not feature.supported:
                 reason = "lora_" + feature.support.value
             elif (feature.compatibility_policy or policy.qualified) and not candidates:
                 reason = "lora_admission_required"

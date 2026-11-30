@@ -663,11 +663,19 @@ def test_checked_in_catalog_is_valid_and_states_what_was_verified() -> None:
         "dwpose-onnx",
         "sam-2-1-small",
         "florence-2-base-ft",
+        "zimage-lora-nsfw-master",
+        "zimage-lora-zpenis",
     } == ids
     for resource_ in catalog.resources:
-        assert resource_.source["url"].startswith("https://huggingface.co/")
         assert resource_.source["revision_status"] == "pinned"
-        assert len(resource_.source["revision"]) == 40
+        if resource_.placement_root == "lora":  # Civitai model version ids, not Hub commits
+            assert resource_.source["url"].startswith("https://civitai.com/models/")
+            assert resource_.source["url"].endswith(
+                f"modelVersionId={resource_.source['revision']}"
+            )
+        else:
+            assert resource_.source["url"].startswith("https://huggingface.co/")
+            assert len(resource_.source["revision"]) == 40
         assert resource_.source["license"]["status"] in {"model_card_declared", "unknown"}
         for spec in resource_.files:
             for item in spec.variants:

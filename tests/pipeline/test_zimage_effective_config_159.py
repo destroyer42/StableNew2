@@ -103,7 +103,7 @@ def test_weighted_global_positive_terms_follow_the_shared_prose_rules(tmp_path, 
 def test_unresolved_inline_syntax_in_global_positive_still_refuses(tmp_path, monkeypatch):
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
     entry.config_snapshot = snapshot(builder, positive=("<lora:style:1>, bright", True))
-    with pytest.raises(ZImageProfileError, match="natural-language"):
+    with pytest.raises(ZImageProfileError, match="LoRA 'style' is not pinned"):
         builder.build_jobs([entry])
     assert path.read_bytes() == original
 

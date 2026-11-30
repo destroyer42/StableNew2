@@ -14,6 +14,7 @@ from src.image_backends.forge_zimage_profile import (
     SAMPLING_OPTIONS,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
+    ZIMAGE_PROFILE_V3,
 )
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as P
 from src.pipeline.adetailer_localized import encode_png
@@ -334,3 +335,99 @@ def test_a_v1_job_with_adetailer_is_refused_before_any_generation(tmp_path):
     entry = run_njr_via_queue(face_njr(P), _client(t), artifact_root=tmp_path)
     assert entry.status is JobStatus.FAILED
     assert t.generation_calls == []
+
+
+# --- profile v3: pinned LoRAs ----------------------------------------------------------------------------------------
+
+LORA = ZIMAGE_PROFILE_V3.loras[1]
+LORA_PROMPT = f"{EXACT_PROMPT} <lora:{LORA.logical_name}:0.6>"
+
+
+def lora_njr(*, adetailer: bool = False, prompt: str = LORA_PROMPT):
+    return build_cli_njr(
+        prompt=prompt, batch_size=1, run_name="zimage-lora",
+        config={
+            "txt2img": {"model": ZIMAGE_PROFILE_V3.transformer.filename, "seed": 424254},
+            "backend_options": {"image": {"backend_id": P.backend_id, "model_profile": ZIMAGE_PROFILE_V3.reference()}},
+            "pipeline": {"adetailer_enabled": adetailer},
+            **({"adetailer": {"enabled": True, "adetailer_model": "face_yolov8n.pt"}} if adetailer else {}),
+        },
+    )
+
+
+def _served(monkeypatch):
+    """The served-bytes check has its own test (real files); here the fake Forge has no file to hash."""
+
+    monkeypatch.setattr(
+        "src.image_backends.forge_webui_backend.verify_zimage_loras",
+        lambda profile, names, **kw: {name: {"sha256": LORA.sha256, "verified": "sha256"} for name in names},
+    )
+
+
+@pytest.mark.usefixtures("canonical_context")
+@pytest.mark.parametrize("adetailer", [False, True], ids=["txt2img", "adetailer"])
+def test_a_pinned_lora_reaches_forge_in_the_prompt_and_is_recorded(tmp_path, monkeypatch, adetailer):
+    _served(monkeypatch)
+    t = face_transport()
+    entry = run_njr_via_queue(lora_njr(adetailer=adetailer), _client(t), artifact_root=tmp_path)
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    first = t.generation_calls[0][2]
+    assert first["prompt"] == LORA_PROMPT
+    assert (first["steps"], first["cfg_scale"], first["sampler_name"], first["scheduler"]) == (9, 1.0, "Euler", "Beta")
+    assert first["distilled_cfg_scale"] == 9.0 and first["negative_prompt"] == ""
+    assert "alwayson_scripts" not in first and "override_settings" not in first
+    if adetailer:  # the face pass inherits the job's prompt, tag included
+        assert f"<lora:{LORA.logical_name}:0.6>" in t.generation_calls[1][2]["passes"][0]["args"]["ad_prompt"]
+    for variant in entry.result["variants"]:
+        evidence = variant["image_backend_metadata"]["zimage_profile"]
+        assert evidence["model_profile"] == ZIMAGE_PROFILE_V3.reference()
+        [block] = evidence["loras"]
+        assert (block["name"], block["requested_weight"]) == (LORA.logical_name, 0.6)
+        assert block["sha256"] == LORA.sha256
+
+
+BOTH = ZIMAGE_PROFILE_V3.loras
+BOTH_PROMPT = f"{EXACT_PROMPT} <lora:{BOTH[0].logical_name}:0.8> <lora:{BOTH[1].logical_name}:0.6>"
+
+
+@pytest.mark.usefixtures("canonical_context")
+@pytest.mark.parametrize("rejected", [None, BOTH[1].logical_name], ids=["applied", "second-not-applied"])
+def test_two_pinned_loras_are_both_sent_recorded_and_checked(tmp_path, monkeypatch, rejected):
+    _served(monkeypatch)
+    monkeypatch.setattr(
+        "src.image_backends.forge_webui_backend.ForgeWebUIImageBackend._lora_log_observation",
+        staticmethod(lambda tag: {"consumed": tag.name != rejected}),
+    )
+    t = face_transport()
+    entry = run_njr_via_queue(lora_njr(prompt=BOTH_PROMPT), _client(t), artifact_root=tmp_path)
+    if rejected:
+        assert entry.status is JobStatus.FAILED
+        assert f"did not apply the LoRA '{rejected}'" in entry.error_message
+        return
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert t.generation_calls[0][2]["prompt"] == BOTH_PROMPT
+    blocks = entry.result["variants"][0]["image_backend_metadata"]["zimage_profile"]["loras"]
+    assert [(b["name"], b["requested_weight"], b["sha256"]) for b in blocks] == [
+        (BOTH[0].logical_name, 0.8, BOTH[0].sha256),
+        (BOTH[1].logical_name, 0.6, BOTH[1].sha256),
+    ]
+
+
+@pytest.mark.usefixtures("canonical_context")
+def test_a_forge_that_does_not_serve_the_lora_refuses_before_generation(tmp_path):
+    t = face_transport()  # lists no LoRA: Forge would skip the tag and generate without it
+    entry = run_njr_via_queue(lora_njr(), _client(t), artifact_root=tmp_path)
+    assert entry.status is JobStatus.FAILED
+    assert f"exactly one LoRA named '{LORA.logical_name}'" in entry.error_message
+    assert t.generation_calls == []
+
+
+@pytest.mark.usefixtures("canonical_context")
+def test_a_lora_forge_reports_as_not_applied_fails_the_job(tmp_path, monkeypatch):
+    _served(monkeypatch)
+    monkeypatch.setattr(
+        "src.image_backends.forge_webui_backend.ForgeWebUIImageBackend._lora_log_observation",
+        staticmethod(lambda tag: {"consumed": False, "line": "[LORA] LoRA mismatch"}),
+    )
+    entry = run_njr_via_queue(lora_njr(), _client(face_transport()), artifact_root=tmp_path)
+    assert entry.status is JobStatus.FAILED and "did not apply the LoRA" in entry.error_message

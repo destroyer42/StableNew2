@@ -66,7 +66,7 @@ def test_projection_requires_forge_without_changing_the_selected_runtime():
     assert "select the Forge" in z.blocking
     assert z.policy.required_backend == "forge_webui"
     assert not z.policy.feature("negative_prompt").supported
-    assert not z.policy.feature("lora").supported
+    assert z.policy.feature("lora").limit == 2  # v3: the two pinned LoRAs
 
 
 def test_optional_controls_lock_without_deleting_stored_conflicts_and_restore():

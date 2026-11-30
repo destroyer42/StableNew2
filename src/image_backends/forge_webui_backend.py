@@ -85,9 +85,11 @@ from src.image_backends.forge_klein_assets import (
     verify_flux1_assets,
     verify_klein_assets,
     verify_zimage_assets,
+    verify_zimage_loras,
 )
 from src.image_backends.forge_klein_lora import (
     KleinLoraDecision,
+    KleinLoraStatus,
     LoraResolver,
     LoraTag,
     RegistryLoraResolver,
@@ -115,6 +117,7 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
     is_zimage_transformer_name,
+    split_zimage_loras,
     validate_zimage_adetailer,
     validate_zimage_config,
     validate_zimage_njr,
@@ -174,6 +177,26 @@ class ForgeUnqualifiedModelError(ForgeUnsupportedIntentError):
         super().__init__(
             f"{readiness.summary()} Generation was not dispatched and the Forge module selection was not changed."
         )
+
+
+def _zimage_lora_selection(
+    profile: ZImageProfile, prompt: str
+) -> tuple[tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]]:
+    """The admitted Z-Image LoRAs of a prompt, in the evidence shape every profile LoRA uses (v3 pins; none before)."""
+
+    if not profile.max_loras:
+        return (), ()
+    tags = split_zimage_loras(prompt)[0]
+    pins = {asset.logical_name: asset for asset in profile.loras}
+    source = f"{profile.profile_id}:v{profile.version}"
+    return (
+        tuple(
+            KleinLoraDecision(tag.name, KleinLoraStatus.COMPATIBLE, "pinned by the Z-Image profile", source,
+                              pins[tag.name].filename, pins[tag.name].sha256)
+            for tag in tags
+        ),
+        tags,
+    )
 
 
 def _selection_from_config(config: Mapping[str, Any]) -> Any:
@@ -426,12 +449,17 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             if _selection_from_config(request.execution_config) is not None:
                 raise ForgeUnsupportedIntentError("Frozen Klein selection requires an exact execution profile; rebuild Preview")
             return
-        lora_problems, decisions, tags = self._lora_conflicts(
-            profile,
-            stage_names=(request.stage_name,),
-            prompt=request.prompt,
-            config=request.execution_config,
-        )
+        if isinstance(profile, ZImageProfile):
+            # validate_zimage_config above judged the tags; the served bytes are verified before dispatch.
+            lora_problems: list[str] = []
+            decisions, tags = _zimage_lora_selection(profile, request.prompt)
+        else:
+            lora_problems, decisions, tags = self._lora_conflicts(
+                profile,
+                stage_names=(request.stage_name,),
+                prompt=request.prompt,
+                config=request.execution_config,
+            )
         lora_problems.extend(frozen_selection_problems(
             _selection_from_config(request.execution_config),
             dict(request.backend_options.get("image", {}).get("model_profile") or {}), decisions, tags,
@@ -868,7 +896,12 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
             # The txt2img of this job selected the checkpoint and modules; read back that they still are.
             verify_zimage_dispatch_state({"backend_options": request.backend_options}, pipeline.client)
-        if self._lora_evidence.get(request.job_id, ((), ()))[1]:
+        lora_tags = self._lora_evidence.get(request.job_id, ((), ()))[1]
+        if lora_tags and isinstance(profile, ZImageProfile):
+            self._identity[request.job_id]["lora_served"] = verify_zimage_loras(
+                profile, tuple(tag.name for tag in lora_tags), client=pipeline.client
+            )
+        elif lora_tags:
             self._identity[request.job_id]["lora_served"] = self._assert_lora_served(pipeline, request)
         if request.stage_name == "img2img":
             self._verified_source[request.job_id] = self._verify_frozen_source(request)
@@ -1067,13 +1100,15 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         mode = (
             MODE_SINGLE_REFERENCE_EDIT if request.stage_name == "img2img" else request.stage_name
         )
-        lora_block = self._lora_block(lora_state, identity)
-        if lora_block is not None and lora_block["observation"].get("consumed") is False:
-            raise KleinProfileError(
-                f"Forge did not apply the LoRA '{lora_block['name']}' to this model "
-                f"({lora_block['observation'].get('line', 'adapter keys did not match')}); the generated image "
-                "does not reflect the requested LoRA, so the job is failed rather than recorded as a LoRA result."
-            )
+        lora_blocks = self._lora_blocks(lora_state, identity)
+        for block in lora_blocks:
+            if block["observation"].get("consumed") is False:
+                raise KleinProfileError(
+                    f"Forge did not apply the LoRA '{block['name']}' to this model "
+                    f"({block['observation'].get('line', 'adapter keys did not match')}); the generated image "
+                    "does not reflect the requested LoRA, so the job is failed rather than recorded as a LoRA result."
+                )
+        lora_block = lora_blocks[0] if lora_blocks else None  # Klein admits one
         if isinstance(profile, ZImageProfile):
             evidence = {
                 "model_profile": profile.reference(), "family": "z_image", "backend_id": profile.backend_id,
@@ -1089,6 +1124,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 "job_id": request.job_id,
                 "effective_request": result.raw_result.get("config"),
             }
+            if lora_blocks:
+                evidence["loras"] = lora_blocks
         elif isinstance(profile, Flux1Profile):
             evidence = flux1_provenance(profile, model_name=str(request.selected_model or ""))
         else:
@@ -1107,29 +1144,30 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         result.backend_metadata[key] = evidence
         return result
 
-    def _lora_block(
+    def _lora_blocks(
         self,
         lora_state: tuple[tuple[KleinLoraDecision, ...], tuple[LoraTag, ...]],
         identity: dict[str, Any] | None,
-    ) -> dict[str, Any] | None:
-        """Machine-path-free LoRA evidence: logical name, weight, SHA-256, compatibility decision, observation."""
+    ) -> list[dict[str, Any]]:
+        """Machine-path-free LoRA evidence per tag: logical name, weight, SHA-256, decision, observation."""
 
         decisions, tags = lora_state
-        if not tags:
-            return None
-        tag, decision = tags[0], decisions[0]
-        return {
-            "name": tag.name,
-            "requested_weight": tag.weight,
-            "sha256": decision.sha256,
-            "compatibility": {
-                "status": decision.status.value,
-                "evidence_source": decision.evidence_source,
-                "evidence_raw_value": decision.evidence_raw_value,
-            },
-            "served": ((identity or {}).get("lora_served") or {}).get(tag.name),
-            "observation": self._lora_log_observation(tag),
-        }
+        served = (identity or {}).get("lora_served") or {}
+        return [
+            {
+                "name": tag.name,
+                "requested_weight": tag.weight,
+                "sha256": decision.sha256,
+                "compatibility": {
+                    "status": decision.status.value,
+                    "evidence_source": decision.evidence_source,
+                    "evidence_raw_value": decision.evidence_raw_value,
+                },
+                "served": served.get(tag.name),
+                "observation": self._lora_log_observation(tag),
+            }
+            for tag, decision in zip(tags, decisions, strict=True)
+        ]
 
     @staticmethod
     def _emit_memory_warning(

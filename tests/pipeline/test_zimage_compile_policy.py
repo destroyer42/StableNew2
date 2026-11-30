@@ -92,7 +92,7 @@ def test_weighted_prose_and_saved_negative_config_use_shared_adaptation(tmp_path
     assert record.config["global_negative_prompt"] == ""
     operations = record.provenance.metadata["prompt_adaptation"]["operations"]
     codes = {operation["code"] for operation in operations}
-    assert {"weighted_attention_flattened", "break_separator_normalized", "lora_dropped_unsupported",
+    assert {"weighted_attention_flattened", "break_separator_normalized", "lora_dropped_incompatible",
             "negative_prompt_dropped_unsupported", "positive_embedding_dropped_unsupported",
             "negative_embedding_dropped_unsupported"} <= codes
     assert path.read_bytes() == original

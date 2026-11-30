@@ -19,7 +19,7 @@ from src.utils.thread_registry import get_thread_registry
 
 
 def produce_report(refresh: bool, cancelled: Callable[[], bool]) -> dict[str, Any]:
-    """Worker-side: one report from the application's registry (``refresh`` streams SHA-256 of two folders)."""
+    """Worker-side: one report from the application's registry (``refresh`` streams SHA-256 of the catalogued model folders)."""
 
     from src.assets.registry import AssetRegistry
     from src.assets.resource_catalog import load_catalog
@@ -56,7 +56,7 @@ class AssetReadinessTab(ttk.Frame):
         self._refresh_button.pack(side=tk.LEFT, padx=(4, 0))
         ttk.Label(
             self,
-            text="Global inventory of ControlNet and auxiliary models. "
+            text="Global inventory of ControlNet, auxiliary and pinned LoRA models. "
             "See Video Workflow readiness for the selected ComfyUI workflow's model requirements.",
             wraplength=880,
             anchor="w",

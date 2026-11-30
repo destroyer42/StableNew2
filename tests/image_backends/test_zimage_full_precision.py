@@ -12,6 +12,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
+    ZIMAGE_PROFILE_V3,
     ZImageProfileError,
     apply_zimage_compile_policy,
     validate_zimage_njr,
@@ -27,7 +28,7 @@ from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from src.services.model_file_health import _profile_modules
 
 FULL = ZIMAGE_BF16_PROFILE_V1
-FP8 = ZIMAGE_PROFILE_V2
+FP8 = ZIMAGE_PROFILE_V3
 MODEL = FULL.transformer.filename
 
 
@@ -111,7 +112,7 @@ def test_fresh_work_freezes_the_full_profile_under_the_lock(adetailer):
 def test_the_fp8_file_is_unchanged():
     record = _record(FP8.transformer.filename)
     assert record.backend_options["image"]["model_profile"] == FP8.reference()
-    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 2}
+    assert FP8.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 3}
     for old in (ZIMAGE_PROFILE_V1, ZIMAGE_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
         assert old.qualification_status == "one_generation_observed; INSTRUMENTATION_GAP"

@@ -152,6 +152,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `registry.py`: Offline local-file identity registry; never contacts A1111 or a network
 - `resource_catalog.py`: Checked-in, versioned catalog of curated model resources (PR-ASSET-130)
 - `resource_readiness.py`: Offline readiness projection of installed assets against the curated catalog (PR-ASSET-130)
+- `zimage_lora_pins.py`: The LoRA files Z-Image-Turbo FP8 profile v3 admits: ``(file name, size, SHA-256, Civitai model, version)``
 
 ## src/conditioning/
 

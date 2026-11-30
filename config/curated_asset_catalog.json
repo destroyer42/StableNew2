@@ -1,8 +1,8 @@
 {
   "contract": "curated_asset_catalog/1",
-  "catalog_version": "2026-10-24.1",
+  "catalog_version": "2026-11-29.1",
   "description": "Curated acquisition guidance. It is not model policy and not runtime authority: the readiness projection re-derives what the product can use from product code.",
-  "hash_semantics": "sha256 values are the SHA-256 of the file bytes at the pinned revision. hash_basis says how the value was established: hub_lfs_oid is the Hugging Face LFS object id recorded from Hub metadata; pinned_revision_byte_hash is a digest computed from the exact bytes of that revision during offline qualification (small non-LFS files have no LFS object id). A null sha256 means pending_verification: no digest was independently verified, so an installed copy can never be reported as verified.",
+  "hash_semantics": "sha256 values are the SHA-256 of the file bytes at the pinned revision. hash_basis says how the value was established: hub_lfs_oid is the Hugging Face LFS object id recorded from Hub metadata; pinned_revision_byte_hash is a digest computed from the exact bytes of that revision during offline qualification (small non-LFS files have no LFS object id); civitai_api is the SHA-256 the Civitai public API reports for that model version. A null sha256 means pending_verification: no digest was independently verified, so an installed copy can never be reported as verified.",
   "resources": [
     {
       "id": "sdxl-controlnet-canny",
@@ -775,6 +775,116 @@
       "notes": [
         "Only the native conversion is catalogued. The original microsoft repository needs trust_remote_code custom code and its pytorch_model.bin is pickle-based; neither is catalogued or ever executed.",
         "Loading is native-only: Florence2 classes, trust_remote_code=False, safetensors, strict state-dict load with only the model's own declared tied aliases reconciled."
+      ]
+    },
+    {
+      "id": "zimage-lora-nsfw-master",
+      "title": "NSFW MASTER, Z-Image Turbo V2 (adult-content LoRA)",
+      "category": "image_lora",
+      "capability": {
+        "id": "image.zimage_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_zimage_profile"
+        ],
+        "basis": "The Z-Image-Turbo FP8 profile v3 admits this file (by SHA-256) as one of at most two LoRAs, at strength 0.4 to 1.0 each and 1.4 together."
+      },
+      "source": {
+        "publisher_repo": "civitai:667086",
+        "url": "https://civitai.com/models/667086?modelVersionId=2904324",
+        "revision": "2904324",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; commercial use of images and rental allowed, selling not; derivatives and relicensing not allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-29",
+        "verified_via": "Civitai public model and model-version API, without sign-in (metadata only; the creator requires a signed-in download)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora under the suggested filename, then restart Forge."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Z-Image Turbo LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "NSFW_master_ZIT_000017532.safetensors",
+              "upstream_path": "NSFW_master_ZIT_000017532.safetensors",
+              "suggested_filename": "NSFW_master_ZIT_000017532.safetensors",
+              "sha256": "36320cddae030103ff72b43c2878cb6659079bb7b742b9e90a94b5f9d6b6d33d",
+              "size_bytes": 621346936,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. Author's recommended strength 0.8; no trigger words."
+      ]
+    },
+    {
+      "id": "zimage-lora-zpenis",
+      "title": "ZPenis Realistic Penis Helper v1.5 (male anatomy LoRA)",
+      "category": "image_lora",
+      "capability": {
+        "id": "image.zimage_lora",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_zimage_profile"
+        ],
+        "basis": "The Z-Image-Turbo FP8 profile v3 admits this file (by SHA-256) as one of at most two LoRAs, at strength 0.4 to 1.0 each and 1.4 together."
+      },
+      "source": {
+        "publisher_repo": "civitai:2182401",
+        "url": "https://civitai.com/models/2182401?modelVersionId=2518730",
+        "revision": "2518730",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "Civitai permission flags: no credit required; all commercial uses, derivatives and relicensing allowed. No SPDX licence is declared."
+        },
+        "verified_on": "2026-11-29",
+        "verified_via": "Civitai public model and model-version API, without sign-in (metadata only; the creator requires a signed-in download)"
+      },
+      "placement": {
+        "root": "lora",
+        "directory": "",
+        "instructions": "Sign in to Civitai, download the file, check its SHA-256 and place it in <WebUI root>/models/Lora under the suggested filename, then restart Forge."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "Z-Image Turbo LoRA (safetensors).",
+          "variants": [
+            {
+              "variant_id": "ZPenisv2.safetensors",
+              "upstream_path": "ZPenisv2.safetensors",
+              "suggested_filename": "ZPenisv2.safetensors",
+              "sha256": "1d1b4f7d2e6616a2d333290b8d33a47d91749546bd815656886be16524448b0b",
+              "size_bytes": 170128216,
+              "hash_status": "verified_upstream",
+              "hash_basis": "civitai_api"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Adult content. Author's recommended strength 0.4 to 1.0 (lower for v1.5); no trigger words."
       ]
     }
   ]
