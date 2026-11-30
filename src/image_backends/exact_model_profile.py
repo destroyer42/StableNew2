@@ -39,14 +39,13 @@ from src.image_backends.forge_klein_profile import (
     resolve_model_profile as resolve_klein,
 )
 from src.image_backends.forge_zimage_profile import (
-    ZIMAGE_PROFILE_V1,
+    ZIMAGE_PROFILE_IDS,
     ZImageProfile,
     ZImageProfileError,
-    is_zimage_transformer_name,
-    latest_zimage_profile,
     validate_zimage_config,
     validate_zimage_njr,
     zimage_chain_allowed,
+    zimage_profile_for_model,
     zimage_profile_for_reference,
 )
 
@@ -64,21 +63,18 @@ def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
     qwen = qwen_image_profile_for_model(name)
     if qwen is not None:
         return qwen.reference()
-    return (
-        latest_zimage_profile().reference()
-        if is_zimage_transformer_name(name)
-        else klein_reference(name)
-    )
+    zimage = zimage_profile_for_model(name)
+    return zimage.reference() if zimage is not None else klein_reference(name)
 
 
 def resolve_model_profile(options: Any) -> ExactModelProfile | None:
     image = options.get("image") if isinstance(options, Mapping) else None
     reference = image.get("model_profile") if isinstance(image, Mapping) else None
-    if isinstance(reference, Mapping) and reference.get("id") == ZIMAGE_PROFILE_V1.profile_id:
+    if isinstance(reference, Mapping) and reference.get("id") in ZIMAGE_PROFILE_IDS:
         found = zimage_profile_for_reference(reference)
         if found is None:
             raise ZImageProfileError(
-                "Unsupported Z-Image profile reference; only immutable v1 and v2 are supported"
+                "Unsupported Z-Image profile reference; only published immutable versions are supported"
             )
         return found
     if isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM4_PROFILE_V1.profile_id:
@@ -205,10 +201,14 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             "height": intent["height"],
         },
         negative=str(intent.get("negative_prompt") or ""),
+        profile=profile,
     )
-    if any(
-        intent[key] is None
-        for key in ("sampler", "scheduler", "steps", "cfg_scale", "width", "height")
-    ) or not is_zimage_transformer_name(intent["model_name"]):
+    if (
+        any(
+            intent[key] is None
+            for key in ("sampler", "scheduler", "steps", "cfg_scale", "width", "height")
+        )
+        or zimage_profile_for_model(intent["model_name"]) is None
+    ):
         raise ZImageProfileError("Z-Image immutable sampling and model values are required")
     return "txt2img"

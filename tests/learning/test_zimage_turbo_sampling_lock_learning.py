@@ -15,7 +15,7 @@ from src.learning.model_policy_service import compile_variant
 from src.learning.ordinary_njr import materialize_njr
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 
-TURBO = "zImageTurbo_turbo.safetensors"
+TURBO = "zImageTurbo_finetune.safetensors"  # a Turbo checkpoint without an exact profile
 SDXL = "juggernautXL.safetensors"
 
 

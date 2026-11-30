@@ -19,7 +19,7 @@ from src.pipeline.executor import Pipeline, PipelineStageError
 from src.pipeline.pipeline_runner import PipelineRunner
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 
-TURBO = "zImageTurbo_turbo.safetensors"
+TURBO = "zImageTurbo_finetune.safetensors"  # a Turbo checkpoint without an exact profile
 #: What the cards, curation profiles, photo optimize and the phone knobs state for other models.
 STATED = {
     "adetailer_enabled": True,

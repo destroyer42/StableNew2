@@ -682,7 +682,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `forge_klein_profile.py`: FLUX.2 Klein 4B FP8 model profile for the existing ``forge_webui`` backend (PR-IMG-116)
 - `forge_klein_readiness.py`: Conservative host-memory readiness for the FLUX.2 Klein profile (PR-IMG-116)
 - `forge_webui_backend.py`: Forge WebUI image backend (PR-IMG-FORGE-100): the ``forge_webui`` identity, the new-work default (PR-IMG-FORG…
-- `forge_zimage_profile.py`: PR-IMG-MODELS-155: one immutable Z-Image bundle; pure intent and wire contracts
+- `forge_zimage_profile.py`: PR-IMG-MODELS-155: immutable Z-Image bundles; pure intent and wire contracts
 - `ideogram4_caption.py`: Ideogram 4 structured-caption verification and prompt mapping (PR-IMG-120, owner decision 2)
 - `image_backend_registry.py`: Registry and capability validation for one image backend per NJR
 - `image_backend_types.py`: Typed, StableNew-owned contracts for still-image execution backends

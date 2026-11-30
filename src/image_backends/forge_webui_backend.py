@@ -410,14 +410,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         elif isinstance(profile, ZImageProfile):
             validate_zimage_config(
                 request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
-                adetailer="adetailer" in profile.modes,
+                adetailer="adetailer" in profile.modes, profile=profile,
             )
             stage = dict(request.stage_config or {})
             extra = stage.pop("extra", {})
-            validate_zimage_config(extra if isinstance(extra, Mapping) else {}, prompt=request.prompt)
-            validate_zimage_config(stage, prompt=request.prompt)
+            validate_zimage_config(
+                extra if isinstance(extra, Mapping) else {}, prompt=request.prompt, profile=profile
+            )
+            validate_zimage_config(stage, prompt=request.prompt, profile=profile)
             validate_zimage_config({"seed": request.seed, "images_per_prompt": request.image_count,
-                                    "vae": request.selected_vae})
+                                    "vae": request.selected_vae}, profile=profile)
             if not request.prompt.strip() or request.input_image_path is not None:
                 raise ZImageProfileError("Z-Image requires positive txt2img intent with no input image")
         if profile is None:
@@ -603,11 +605,12 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if "adetailer" not in profile.modes:
             raise ZImageProfileError("Z-Image v1 has no ADetailer stage")
         validate_zimage_config(
-            request.execution_config, prompt=request.prompt, negative=request.negative_prompt, adetailer=True
+            request.execution_config, prompt=request.prompt, negative=request.negative_prompt, adetailer=True,
+            profile=profile,
         )
         stage = dict(request.stage_config or {})
         extra = stage.pop("extra", {})
-        validate_zimage_adetailer({**stage, **(extra if isinstance(extra, Mapping) else {})})
+        validate_zimage_adetailer({**stage, **(extra if isinstance(extra, Mapping) else {})}, profile)
         if request.input_image_path is None:
             raise ZImageProfileError("Z-Image ADetailer needs the picture txt2img made")
 
@@ -1002,7 +1005,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                     "model_profile": profile.reference(), "family": "z_image",
                     "forge_revision": profile.forge_revision, "job_id": request.job_id, "seed": request.seed,
                     "asset_identity": self._identity.get(request.job_id),
-                    "qualification_status": "one_generation_observed; INSTRUMENTATION_GAP",
+                    "qualification_status": profile.qualification_status,
                 },
             )
         if isinstance(profile, Flux1Profile):
@@ -1075,7 +1078,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             evidence = {
                 "model_profile": profile.reference(), "family": "z_image", "backend_id": profile.backend_id,
                 "mode": mode, "forge_revision": profile.forge_revision,
-                "qualification_status": "one_generation_observed; INSTRUMENTATION_GAP",
+                "qualification_status": profile.qualification_status,
                 "transformer": {"name": profile.transformer.filename, "size": profile.transformer.size,
                                 "sha256": profile.transformer.sha256},
                 "modules": [{"name": a.filename, "size": a.size, "sha256": a.sha256} for a in profile.modules],

@@ -203,11 +203,12 @@ def _module_matches(role: str, required: int | None, module: CatalogModule) -> s
 
 
 def z_image_variant_refusal() -> str:
-    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
+    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILES
 
+    exact = " or ".join(dict.fromkeys(profile.transformer.filename for profile in ZIMAGE_PROFILES))
     return (
         "This Z-Image header cannot establish Turbo compatibility. "
-        f"Select the exact {ZIMAGE_PROFILE_V1.transformer.filename} checkpoint and its pinned modules."
+        f"Select the exact {exact} checkpoint and its pinned modules."
     )
 
 

@@ -9,7 +9,7 @@ from src.app.review_gateway_settings import descriptors, locked_settings
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.app import test_review_gateway_rework_settings as rework
 
-TURBO = "zImageTurbo_turbo.safetensors"
+TURBO = "zImageTurbo_finetune.safetensors"  # a Turbo checkpoint without an exact profile
 OTHER_TURBO = "zImageTurbo_other.safetensors"
 BASELINE = {**rework.NESTED, "model": TURBO, "config": {"seed": 1234}}
 
