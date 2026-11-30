@@ -7,12 +7,11 @@ import { api, idempotencyKey } from "../../core/api.js";
 import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
-import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
-import { openTest } from "./builder.js";
+import { openTest, pictureGrid, testSources } from "./builder.js";
 
 const TITLE = "Learned";
 const SHOWN = 3; // the rest are behind "More"
@@ -238,11 +237,11 @@ async function picturesOf(key) {
   const found = [];
   const { runs } = await api("/api/runs");
   for (const run of runs.slice(0, GROUPS)) {
-    const items = await loadRun(run.run_id);
-    found.push(...items.filter((item) => item.kind === "image" && modelKey(item.display?.model) === key));
+    const sources = testSources(await loadRun(run.run_id));
+    found.push(...sources.filter(({ item }) => modelKey(item.display?.model) === key));
     if (found.length >= PICTURES) break;
   }
-  return found.slice(0, PICTURES);
+  return found.sort((a, b) => b.kept - a.kept).slice(0, PICTURES);
 }
 
 // #/learned/test/:id - pick a picture made with the card's model; the builder then asks the PC.
@@ -264,22 +263,15 @@ export async function showCardTest(id, view) {
   }
   if (!view.alive()) return;
   const chosen = { variable: card.test.variable, card: { id: card.id, revision: card.revision, title: card.title } };
-  const tiles = pictures.map((item, index) =>
-    el(
-      "button",
-      { type: "button", class: "learn-pick", "aria-label": `Test with picture ${index + 1}`, onclick: () => openTest(item, "", chosen) },
-      [el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" })],
-    ),
-  );
   show(
     title,
     true,
     el("p", { text: card.title }),
     note(
       pictures.length
-        ? `Pick a picture made with ${card.test.model}. At most 16 pictures are made.`
-        : `No recent picture on this phone was made with ${card.test.model}.`,
+        ? `Pick a picture made with ${card.test.model}. At most 16 pictures are made. Deleted pictures are not shown.`
+        : `No recent picture on this phone that you have not deleted was made with ${card.test.model}.`,
     ),
-    el("div", { class: "learn-grid" }, tiles),
+    pictureGrid(pictures, "Test with picture", (item) => openTest(item, "", chosen)),
   );
 }

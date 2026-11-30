@@ -29,6 +29,8 @@ function waitForPc(request) {
   closeSheet();
 }
 
+const GONE = "That picture is no longer in the PC's output folder (it was deleted or moved). Pick another picture.";
+
 // request: {control, target, params}; ``back(text)`` shows the form again with why it was not possible.
 export async function askTest(title, request, back) {
   const exchange = async (params, waiting) => {
@@ -61,7 +63,8 @@ export async function askTest(title, request, back) {
       );
     }
     if (answer.state !== "applied" && !(answer.reason_code === "summary_changed" && summary)) {
-      return back(`Not possible: ${refusalText(answer)}`);
+      const gone = answer.reason_code === "unknown_item" && request.target?.item;
+      return back(`Not possible: ${gone ? GONE : refusalText(answer)}`);
     }
     return sheet(
       answer.state === "applied" ? null : el("p", { class: "error", text: "The PC's summary changed. Check it again." }),

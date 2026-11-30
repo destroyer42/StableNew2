@@ -5,6 +5,7 @@
 
 import { section } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { isStageGroup, membersOf, stageLabels } from "../../core/groups.js";
 import { mediaUrl } from "../../core/media.js";
 import { askTest } from "./ask.js";
 
@@ -74,6 +75,40 @@ function valuesFor(spec, limits) {
     read,
     onChange,
   };
+}
+
+// A decision the PC refused changed nothing.
+const decided = (item, verdict) => item.decision?.verdict === verdict && item.state !== "refused" && item.state !== "rejected";
+
+// The pictures a test can start from, kept ones first. A deleted picture's file has left the PC's output folder, so it
+// is never offered. Of a job's stage versions (txt2img, +ADetailer) one is offered: the kept one (the later of two),
+// else the latest not deleted. ``stage`` names a later stage's picture ("+ADetailer").
+export function testSources(entries) {
+  const found = entries.flatMap((entry) => {
+    const labels = isStageGroup(entry) ? stageLabels(entry) : [""];
+    const live = membersOf(entry)
+      .map((item, index) => ({ item, stage: index ? labels[index] : "", kept: decided(item, "keep") }))
+      .filter(({ item }) => item.kind === "image" && !decided(item, "delete"));
+    const one = [...live].reverse().find((source) => source.kept) || live.at(-1);
+    return one ? [one] : [];
+  });
+  return found.sort((a, b) => b.kept - a.kept);
+}
+
+// The picker's grid; each tile says whether it was kept and which stage's picture it is.
+export function pictureGrid(sources, label, pick) {
+  return el(
+    "div",
+    { class: "learn-grid" },
+    sources.map(({ item, stage, kept }, index) => {
+      const words = [kept ? "Kept" : "", stage].filter(Boolean).join(" ");
+      return el(
+        "button",
+        { type: "button", class: "learn-pick", "aria-label": `${label} ${index + 1}`, onclick: () => pick(item) },
+        [el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }), words ? el("span", { text: words }) : null],
+      );
+    }),
+  );
 }
 
 // item: a published picture. ``refusal`` is shown when the form comes back from the PC.

@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
+from src.app.phone_control.learning_source import TestSource, test_source
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -44,7 +45,6 @@ from src.app.phone_control.plan import (
     SectionSource,
 )
 from src.app.review_gateway_protocol import ControlRequest
-from src.app.site_media_files import SiteOutputError, open_scoped
 from src.learning import phone_experiment as phone
 from src.video.video_eval_rating_task import SCHEMA, RatingSpecError, register_rating_task
 
@@ -62,13 +62,13 @@ RATING_FOLDER = "rating_tasks"
 #: The item indexes and keys; ``RatingTaskSync`` reads only the folder's own ``*.json``.
 INDEX_FOLDER = "learning_rating"
 TASK_PREFIX = "learn-"
-_SOURCE_BYTES = 256 * 1024 * 1024
 _SLASHES = re.compile(r"[\\/]+")
 _EXPERIMENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _INSTRUCTIONS = (
     "Score each picture from 1 (poor) to 5 (great). They are shuffled and you are not told which value made which; "
     "after you submit, each value's mean is shown. The scores are saved as Learning ratings."
 )
+_STAGE_NAMES = {"adetailer": "ADetailer", "animatediff": "AnimateDiff"}
 _STATES = {
     "Draft/Legacy Draft": "draft",
     "Requires Attention": "attention",
@@ -182,27 +182,21 @@ def _prompt(tab: Any, proposal_id: str) -> tuple[str, str, dict[str, Any]] | Non
     )
 
 
-def _picture(context: ControlContext, path: Path, digest: str) -> tuple[Any, int | None]:
-    """The job that made the picture (proven by History, as for a follow-up) and the picture's own seed."""
+def _stage_line(source: TestSource, left_out: tuple[str, ...]) -> str:
+    """Which stage the test varies, said when the picked picture went through more than txt2img."""
 
-    from src.app.review_gateway_settings import recorded_values
-    from src.app.site_phone_followup import verified_history_source, verified_recipe_source
+    def named(stage: str) -> str:
+        return _STAGE_NAMES.get(stage, stage.replace("_", " "))
 
-    if context.output_root is None or context.repository is None or context.host is None:
-        raise ActionRefused("control_unavailable")
-    with open_scoped(context.output_root, path) as stream:
-        raw = stream.read(_SOURCE_BYTES + 1)
-    if len(raw) > _SOURCE_BYTES or hashlib.sha256(raw).hexdigest() != digest:
-        raise ActionRefused("source_changed")
-    try:
-        try:
-            record, _snapshot = verified_history_source(context.repository, path, raw)
-        except SiteOutputError:
-            record, _snapshot = verified_recipe_source(context.repository, path, raw)
-    except SiteOutputError as error:
-        raise ActionRefused("provenance_unverified") from error
-    seed = recorded_values("another_model", context.host.gateway_recorded(path)).get("seed")
-    return record, seed if isinstance(seed, int) and not isinstance(seed, bool) else None
+    names = ", ".join(named(stage) for stage in left_out)
+    dropped = f"; {names} not repeated" if names else ""
+    if source.earlier:
+        line = f"This picture was made from an earlier one. The test varies that one's txt2img stage{dropped}."
+    elif source.picked and source.picked != phone.STAGE:
+        line = f"You picked the {named(source.picked)} result. The test varies the txt2img stage under it{dropped}."
+    else:
+        line = f"Only txt2img is repeated{dropped}." if names else ""
+    return plain(line, 200) if line else ""
 
 
 # -- the controls -------------------------------------------------------------------------------------------------
@@ -272,7 +266,11 @@ class LearningHandler(ControlHandler):
             if request.control == PROPOSAL:
                 return self._proposal(context, request)
         except phone.TestRefused as refused:
-            raise ActionRefused(refused.code) from refused
+            # Only learning_experiment's answer may carry words (the wire schema).
+            why = refused.why if request.control == EXPERIMENT else ""
+            raise ActionRefused(
+                refused.code, result={"why": plain(why, 300)} if why else None
+            ) from refused
         raise ActionRefused("control_unavailable")
 
     def _experiment(
@@ -293,8 +291,8 @@ class LearningHandler(ControlHandler):
             from src.app.phone_control import learned  # it uses this module's helpers
 
             learned_card = learned.test_card(context, card)
-        record, seed = _picture(context, path, digest)
-        recipe = phone.picture_recipe(record, seed=seed)
+        source = test_source(context, path, digest)
+        recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
         if learned_card is not None:
             learned.check_test(learned_card[1], recipe.model, len(values) * images)
         resources = on_ui(context.app, lambda: _resources(tab))
@@ -314,18 +312,19 @@ class LearningHandler(ControlHandler):
             )
             if key in section and key != phone.VARIABLES[variable]
         ]
+        seeds_kept = f"seed {recipe.seed}"
+        if section.get("subseed_strength"):
+            strength = _value_text(section["subseed_strength"])
+            seeds_kept += f", variation seed {section['subseed']} at {strength}"
+        left_out = tuple(dict.fromkeys((*recipe.extra_stages, *source.later)))
+        stage_line = _stage_line(source, left_out)
+        name = PureWindowsPath(recipe.model).name
         lines = [
             f"Tests {label} on this picture's recipe: {', '.join(_value_text(v) for v in chosen)}.",
-            f"Kept as the picture had them: {PureWindowsPath(recipe.model).name}, {', '.join(kept)}, seed "
-            f"{recipe.seed}.",
+            plain(f"Kept as the picture had them: {name}, {', '.join(kept)}, {seeds_kept}.", 200),
+            *((stage_line,) if stage_line else ()),
             *(plain(note, 200) for note in notes),
         ]
-        if recipe.extra_stages:
-            lines.append(
-                "Only the first stage (txt2img) is repeated; "
-                + ", ".join(sorted(set(recipe.extra_stages)))
-                + " is left out."
-            )
         compiled = _compiled(
             tab,
             prepared,

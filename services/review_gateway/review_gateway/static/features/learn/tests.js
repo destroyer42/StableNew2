@@ -5,11 +5,10 @@
 import { api } from "../../core/api.js";
 import { refreshSection, section } from "../../core/catalog.js";
 import { el, show } from "../../core/dom.js";
-import { mediaUrl } from "../../core/media.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { askTest } from "./ask.js";
-import { openTest } from "./builder.js";
+import { openTest, pictureGrid, testSources } from "./builder.js";
 
 const TITLE = "Learning tests";
 const PICTURES = 30;
@@ -97,7 +96,7 @@ async function recentPictures() {
   const found = [];
   const { runs } = await api("/api/runs");
   for (const run of runs.slice(0, GROUPS)) {
-    found.push(...(await loadRun(run.run_id)).filter((item) => item.kind === "image"));
+    found.push(...testSources(await loadRun(run.run_id)));
     if (found.length >= PICTURES) break;
   }
   return found.slice(0, PICTURES);
@@ -114,17 +113,10 @@ export async function showPicker(view) {
     return view.alive() && show(title, true, note("The gateway is not reachable from this phone."));
   }
   if (!view.alive()) return;
-  const tiles = pictures.map((item, index) =>
-    el(
-      "button",
-      { type: "button", class: "learn-pick", "aria-label": `Test a setting on picture ${index + 1}`, onclick: () => openTest(item) },
-      [el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" })],
-    ),
-  );
   show(
     title,
     true,
     note(pictures.length ? "Pick the picture whose recipe to test." : "There are no pictures to start from yet."),
-    el("div", { class: "learn-grid" }, tiles),
+    pictureGrid(pictures, "Test a setting on picture", (item) => openTest(item)),
   );
 }
