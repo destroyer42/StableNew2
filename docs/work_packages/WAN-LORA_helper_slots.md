@@ -1,7 +1,6 @@
 # WAN-LORA: pinned helper LoRA slots for the Wan 2.2 I2V A14B 4-step workflow
 
-Status (2026-11-30): implemented and tested offline. The owner's files are not yet in place, so **no helper has been
-loaded on a GPU**.
+Status (2026-11-30): implemented, tested, and mechanics-checked on the GPU (section 8). **Quality is not judged.**
 
 ## Goal
 
@@ -146,6 +145,36 @@ its extra model paths, and the asset readiness report scans it.
 
 Tests: `tests/video/test_wan_lora_helper_slots.py`, `tests/gui_v2/test_wan_lora_helper_panel.py`.
 
-## 8. GPU mechanics check
+## 8. GPU mechanics check (2026-11-30)
 
-Not run yet: it waits for the owner's files and the orchestrator's go.
+**Files.** All six downloads match the pinned size and SHA-256. Each holds 400 `lora_A`/`lora_B` pairs and no
+`dora_scale`, and all 400 modules exist in the matching fp8 expert checkpoint with fitting shapes (headers only). Rank is
+64 for both CubeyAI files and the K3NK high file, 32 for the rest. They are in `<WebUI root>/models/Lora`.
+
+**Run.** Production path (controller, NJR, queue, `run_njr`, Comfy backend) in a scratch workspace; full picture 1.1.0
+(the Make Video default), 33 frames at 480x832, seed 52001, a fully armored character from the benchmark source set (not
+the output library), a head-turn prompt. One managed ComfyUI (v0.38.0) was kept warm for all three clips and stopped
+afterwards.
+
+| Clip | Helpers (high/low) | Job time | ComfyUI "Prompt executed" | Peak VRAM (of 12282 MiB) | Lowest free host RAM (of 51.3 GB) |
+| --- | --- | --- | --- | --- | --- |
+| none | none | 112.8 s (cold start) | 72.5 s (loads the text encoder) | 11716 MiB | 17.7 GB |
+| one | `general-nsfw-v008a` 0.9/0.9 | 38.5 s | 33.7 s | 11173 MiB | 17.4 GB |
+| two | `dr34ml4y-i2v-v2` 0.6/0.6, `k3nk-4llinone-v1` 0.6/0.6 | 39.6 s | 34.4 s | 11190 MiB | 17.7 GB |
+
+A test run was using the same machine during part of the first clip.
+
+**That the helpers loaded.**
+
+- The no-helper clip logged 331 `lora key not loaded` lines, all image-CLIP keys (`k_img`, `v_img`, `norm_k_img`,
+  `img_emb`, `diff_m`) of the built-in lightx2v LoRA, which Wan 2.2 has no weights for. That happens without this change.
+- In the helper clips ComfyUI reused the loaded speed LoRA, ran the new helper loaders, and logged no
+  `lora key not loaded`, `NOT LOADED` or `SHAPE MISMATCH`.
+- The log's "894 patches attached" counts patched weights and is the same in all three clips, so it does not show
+  helpers one by one.
+- The recorded graphs chain each helper file at its strength, and the output changed: mean absolute pixel difference
+  (0 to 255) against the no-helper clip was 18.9 with one helper and 22.2 with two, and 22.1 between those two. The
+  no-helper clip was not repeated to measure run-to-run noise.
+
+**Not checked.** One middle frame of each clip was looked at, only to see that it was intact and clothed. Motion,
+anatomy and quality are the owner's to judge. The tab controls were exercised by tests, not looked at on screen.
