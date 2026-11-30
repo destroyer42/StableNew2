@@ -11,7 +11,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.controller.app_controller_services.gui_config_service import PackDraftConfig, build_stage_overrides
+from src.controller.app_controller_services.gui_config_service import (
+    PackDraftConfig,
+    build_stage_overrides,
+)
 from src.controller.app_controller_services.pack_draft_service import build_pack_config
 from src.controller.pipeline_controller import PipelineController
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
