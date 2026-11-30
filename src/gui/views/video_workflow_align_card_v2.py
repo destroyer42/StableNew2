@@ -10,14 +10,16 @@ and what the form submits stays in the session.
   opposite corner stays put).  While dragging, the overlay moves at once by a cheap affine preview of the cached
   frame; the exact render follows when the drag ends.
 * Centre, Mirror, Crop driver..., Reset, Outline my person; a see-through slider; Play the check frames.
+* Fit to my subject (VUX-10): the session detects both people on a worker and fits the driver's over yours; a
+  clearly closer mirrored fit is offered, never applied.  The dashed outline of your person is found by itself.
 * Exact numbers in plain percent; warnings in words from the existing compatibility check (advisory only).
 * After the last change the alignment is applied and prepared on a worker (debounced).  A running, stale or failed
   alignment still stops Queue with its reason.  Reset returns to the cover placement, which is the unaligned clip,
   so it discards the applied alignment instead of preparing an identity copy.
 * "More alignment tools..." opens today's window (point pairs, subject questionnaire, Prepare again).
 
-VUX-10 hook: ``subject_outline`` supplies an automatic outline of the person in the picture (a hand-drawn outline
-overrides it) and ``fit_slot`` is the empty frame where "Fit to my subject" goes.
+``subject_outline`` supplies the automatic outline of the person in the picture (by default the session's
+detected one); a hand-drawn outline overrides it.
 """
 
 from __future__ import annotations
@@ -61,6 +63,7 @@ CROP_HINT = (
 OUTLINE_HINT = (
     "Outline my person: drag a box around the person in your picture. Press it again to cancel."
 )
+FIT_LABEL = "Fit to my subject"
 MIRROR_NOTE = "Mirrored: the movement's direction is reversed and left and right are swapped."
 CANVAS_WIDTH, CANVAS_HEIGHT, CANVAS_MARGIN = 380, 380, 24
 HANDLE = 6
@@ -98,7 +101,7 @@ class AlignCard(ttk.Frame):
         super().__init__(master, style="Panel.TFrame")
         self._host = host
         self.session = host.session
-        self._subject_outline = subject_outline
+        self._subject_outline = subject_outline or self.session.detected_outline
         self._debounce_ms = int(prepare_debounce_ms)
         self._play_ms = int(play_interval_ms)
         self._closed = False
@@ -185,9 +188,12 @@ class AlignCard(ttk.Frame):
             )
         ):
             button.grid(row=0, column=column, sticky="w", padx=(0, 4))
-        #: VUX-10 puts "Fit to my subject" here.
+        #: VUX-10 "Fit to my subject", what it said and the mirrored offer; a row of its own, so the card
+        #: does not grow wider.
         self.fit_slot = ttk.Frame(actions, style="Panel.TFrame")
-        self.fit_slot.grid(row=0, column=5, sticky="w")
+        self.fit_slot.grid(row=1, column=0, columnspan=5, sticky="ew", pady=(4, 0))
+        self._build_fit(self.fit_slot)
+        actions.columnconfigure(4, weight=1)
 
         self.message_var = tk.StringVar(self)
         self.message_label = ttk.Label(
@@ -241,6 +247,29 @@ class AlignCard(ttk.Frame):
             self, host=self._host, button_text="More alignment tools..."
         )
         self.alignment_row.grid(row=8, column=0, sticky="ew", pady=(4, 0))
+
+    def _build_fit(self, slot: ttk.Frame) -> None:
+        slot.columnconfigure(1, weight=1)
+        self.fit_button = ttk.Button(
+            slot, style="Dark.TButton", text=FIT_LABEL, command=self.fit_to_subject
+        )
+        self.fit_button.grid(row=0, column=0, sticky="w")
+        self.fit_var = tk.StringVar(self)
+        self.fit_label = ttk.Label(
+            slot, textvariable=self.fit_var, justify="left", style="Dark.TLabel"
+        )
+        self.fit_label.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 0))
+        bind_wraplength(self.fit_label)
+        self.hint_row = ttk.Frame(slot, style="Panel.TFrame")
+        self.hint_row.grid(row=2, column=0, columnspan=2, sticky="w", pady=(2, 0))
+        self.hint_var = tk.StringVar(self)
+        ttk.Label(self.hint_row, textvariable=self.hint_var, style="Dark.TLabel").grid(
+            row=0, column=0, sticky="w"
+        )
+        self.hint_button = ttk.Button(
+            self.hint_row, style="Dark.TButton", command=self.use_alternative_fit
+        )
+        self.hint_button.grid(row=0, column=1, sticky="w", padx=(8, 0))
 
     # ------------------------------------------------------------------ state helpers
 
@@ -314,6 +343,16 @@ class AlignCard(ttk.Frame):
         if self.session.view().can_discard:
             self.session.discard()
 
+    def fit_to_subject(self) -> None:
+        self._message = ""
+        self._mode, self._drag = MODE_NONE, None
+        self.session.fit_to_subject(on_applied=self._schedule_prepare)
+        self.render()
+
+    def use_alternative_fit(self) -> None:
+        if self.session.use_alternative_fit():
+            self._schedule_prepare()
+
     def set_mode(self, mode: str) -> None:
         self._mode = MODE_NONE if mode == self._mode else mode
         self._drag = None
@@ -375,6 +414,8 @@ class AlignCard(ttk.Frame):
     # ------------------------------------------------------------------ preparation (debounced)
 
     def _schedule_prepare(self) -> None:
+        if self._closed:
+            return  # a detection may finish after the card is gone
         self._cancel_prepare()
         self._prepare_job = self.after(self._debounce_ms, self.prepare_now)
 
@@ -507,12 +548,12 @@ class AlignCard(ttk.Frame):
         )
 
     def outline(self) -> Rect | None:
-        """The person's outline in the picture: the hand-drawn box, else the automatic one (VUX-10)."""
+        """The person's outline in the picture: the hand-drawn box, else the automatically detected one."""
 
         drawn = self.session.source_obs.bounds
         if drawn is not None:
             return drawn
-        return self._subject_outline() if self._subject_outline is not None else None
+        return self._subject_outline()
 
     # ------------------------------------------------------------------ rendering
 
@@ -532,6 +573,7 @@ class AlignCard(ttk.Frame):
             self._sync_buttons(view)
             self.message_var.set(self._message_text(view))
             self.warning_var.set(self._warning_text(view))
+            self._sync_fit(view)
             self._draw(view)
         except tk.TclError:
             return
@@ -636,6 +678,21 @@ class AlignCard(ttk.Frame):
         self.prepare_again_button.configure(
             state="normal" if again and ready and view.status != STATUS_PREPARING else "disabled"
         )
+
+    def _sync_fit(self, view: AlignView) -> None:
+        self.fit_button.configure(
+            text="Finding people..." if view.fitting else FIT_LABEL,
+            state="normal" if view.can_fit else "disabled",
+        )
+        text = "" if view.fitting else view.fit_text
+        self.fit_var.set(text)
+        self.hint_var.set(view.fit_hint)
+        self.hint_button.configure(text=view.fit_hint_button)
+        for widget, shown in ((self.fit_label, bool(text)), (self.hint_row, bool(view.fit_hint))):
+            if shown:
+                widget.grid()
+            else:
+                widget.grid_remove()
 
     def _image(self, key: str, png: bytes | None) -> Image.Image | None:
         cached = self._images.get(key)

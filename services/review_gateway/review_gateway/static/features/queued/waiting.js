@@ -36,9 +36,10 @@ function describe(entry, backendReady) {
       ? "Refused: StableNew on the PC does not take waiting requests. Update it."
       : `Refused: ${refusalText(entry)}`;
   }
+  if (entry.too_late) return "Queued (too late to cancel)";
+  // PHONE-STUCK: past tense, since "Queued" alone was read as still waiting. A change that queues nothing names no jobs.
   const jobs = ((entry.receipt && entry.receipt.job_ids) || []).length;
-  const count = `${jobs} job${jobs === 1 ? "" : "s"}`;
-  return entry.too_late ? "Queued (too late to cancel)" : `Queued, ${count}`;
+  return jobs ? `The PC queued ${jobs} job${jobs === 1 ? "" : "s"}` : "Done on the PC";
 }
 
 async function cancel(recordId) {
@@ -114,13 +115,22 @@ async function show_(view) {
     ]),
   );
   const latest = lastReply();
-  const remote = (latest ? latest.requests : []).filter((e) => !gone.has(e.record_id)).map(entryRow);
-  const rows = [...local, ...remote];
+  const remote = (latest ? latest.requests : []).filter((e) => !gone.has(e.record_id));
+  // PHONE-STUCK: what the PC has answered is kept apart from what still waits, and the page is titled for what it has.
+  const waiting = [...local, ...remote.filter((e) => e.state === "pending").map(entryRow)];
+  const done = remote.filter((e) => e.state !== "pending").map(entryRow);
   show(
-    "Waiting for the PC",
+    waiting.length || !done.length ? "Waiting for the PC" : "Answered by the PC",
     true,
     el("p", { class: "muted", text: presence() }),
-    ...(rows.length ? rows : [el("p", { class: "muted", text: "Nothing is waiting." })]),
+    ...(waiting.length ? waiting : [el("p", { class: "muted", text: "Nothing is waiting." })]),
+    ...(done.length
+      ? [
+          el("h2", { id: "answered-heading", text: `Answered by the PC (${done.length})` }),
+          el("p", { class: "muted", text: "The PC has these. What it queued arrives in the inbox when it is done." }),
+          ...done,
+        ]
+      : []),
   );
 }
 

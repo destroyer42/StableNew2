@@ -10,6 +10,7 @@ import {
   showTriage,
   updateTriageStatus,
 } from "./triage.js";
+import { openTools } from "./tools.js";
 import { closeViewer } from "./viewer.js";
 
 export default {
@@ -29,6 +30,7 @@ export default {
     bus.on("item:restored", renderItem);
     bus.on("tags:wanted", addTags);
     bus.on("rework:closed", moveOnAfterRework);
+    bus.on("item:tools", ({ item, place }) => openTools(item, place)); // a lane item's Rework sheet
     startChips();
   },
 };

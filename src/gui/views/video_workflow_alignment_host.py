@@ -87,12 +87,26 @@ class AlignmentHost:
         ) -> Any:
             return ctl().prepare_aligned_motion_source(form, request, cancel)
 
+        def detect_fit(
+            form: Mapping[str, Any],
+            request: Mapping[str, Any],
+            loaded: Any,
+            mirror: bool,
+            cancel: threading.Event,
+        ) -> Any:
+            return ctl().detect_alignment_fit(form, request, loaded, mirror, cancel)
+
+        def detect_outline(loaded: Any, cancel: threading.Event) -> Any:
+            return ctl().detect_alignment_outline(loaded, cancel)
+
         return AlignPorts(
             load=load,
             render=render,
             prepare=prepare,
             driver_observations=observations,
             media_allowed=media_allowed,
+            detect_fit=detect_fit,
+            detect_outline=detect_outline,
         )
 
     # ------------------------------------------------------------------ the tab's view of it

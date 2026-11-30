@@ -274,8 +274,8 @@ def _gateway_sections(app: Any, catalog: Any, root: Path, records: Path, ledger:
 def _gateway_lane_sections(app: Any, ledger: Any, lanes: Any, root: Path, records: Path) -> Any:
     """REVIEW-LANES: the review_lists and lanes sections (published only to a gateway that takes them)."""
 
-    from src.app.phone_control.sections import SectionPublisher
     from src.app.review_gateway_lanes import (
+        LaneSections,
         LedgerLaneFacts,
         job_outputs_reader,
         lane_section_sources,
@@ -284,7 +284,7 @@ def _gateway_lane_sections(app: Any, ledger: Any, lanes: Any, root: Path, record
     from src.review.review_lists import load_review_lists
 
     facts = LedgerLaneFacts(ledger, root, job_outputs_reader(lambda: repository_of(app)))
-    return SectionPublisher(lane_section_sources(lanes, records, facts, load_review_lists))
+    return LaneSections(lane_section_sources(lanes, records, facts, load_review_lists), facts)
 
 
 def _gateway_batch_of_job(app: Any, identity: Any) -> Any:

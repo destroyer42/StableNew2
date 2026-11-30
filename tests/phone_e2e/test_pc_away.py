@@ -81,6 +81,60 @@ def test_a_rework_queued_while_the_pc_is_away_moves_on_to_the_next_item(phone, g
     expect(phone.locator(".sheet")).to_have_count(0)
 
 
+def test_a_request_the_pc_answered_is_not_shown_as_waiting(phone, gateway) -> None:
+    """PHONE-STUCK (2026-11-29): four clips the PC had taken, made and published were read as never having reached it.
+    The header said "4 from PC", and the page headed "Waiting for the PC" listed all four, each saying "Queued"."""
+
+    gateway.publish("one")
+    gateway.publish("two", colour=1)
+    publish_catalog(gateway)
+    pair(phone, gateway, scopes=("review", "queue"))
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    open_action(phone, "Make video")
+    phone.get_by_role("button", name="Queue when the PC is back").click()
+    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    open_action(phone, "Fix face")
+    phone.get_by_role("button", name="Queue when the PC is back").click()
+    records = wait_for(
+        lambda: (found := [r for r in gateway.outbox() if r["kind"] == "action_request"])
+        and len(found) == 2
+        and found,
+        what="both waiting requests at the gateway",
+    )
+    clip, fix = (record["record_id"] for record in records)
+    gateway.acknowledge(clip, receipt={"job_ids": ["a" * 32]})
+
+    # One still waiting comes first, under its own title; the answered one is set apart below it.
+    phone.goto("/#/requests")
+    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    expect(phone.locator("#waiting")).to_have_text("1 waiting for PC")
+    expect(phone.locator("#answered-heading")).to_have_text("Answered by the PC (1)")
+    expect(phone.locator("#view")).not_to_contain_text("Nothing is waiting.")
+    order = phone.evaluate(
+        "[...document.querySelectorAll('#view .request-row h2, #answered-heading')]"
+        ".map((node) => node.textContent)"
+    )
+    assert order == ["Fix face", "Answered by the PC (1)", "Make video"]
+
+    # With everything answered the page no longer says anything waits, and neither does the header.
+    gateway.acknowledge(fix, receipt={"job_ids": ["b" * 32]})
+    phone.goto("/#/")
+    phone.goto("/#/requests")
+    expect(phone.locator("#title")).to_have_text("Answered by the PC")
+    expect(phone.locator("#waiting")).to_have_text("2 answered")
+    expect(phone.locator("#view")).to_contain_text("Nothing is waiting.")
+    expect(phone.locator("#answered-heading")).to_have_text("Answered by the PC (2)")
+    expect(phone.locator(".request-row p.muted")).to_have_text(["The PC queued 1 job"] * 2)
+
+    for left in (1, 0):
+        phone.locator(".request-row").first.get_by_role("button", name="Dismiss").click()
+        expect(phone.locator(".request-row")).to_have_count(left)
+    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    expect(phone.locator("#answered-heading")).to_have_count(0)
+    expect(phone.locator("#waiting")).to_be_hidden()
+
+
 def test_a_delivered_video_request_never_says_it_waits_for_forge(phone, gateway) -> None:
     """BUG-FORGE-WAIT (2026-11-28): with Forge down a clip was said to wait for it, though it runs on ComfyUI."""
 

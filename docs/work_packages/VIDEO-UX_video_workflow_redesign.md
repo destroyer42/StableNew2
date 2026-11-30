@@ -832,7 +832,7 @@ The common gate for every package:
 | **VUX-7** | **Driving video card** | The card in 4.5: library picker over the index, pre-filtered by the Movement chip's `library_tags`; Use a file; an inline preview; "When the driver runs out" choices with the timeline drawn from the VUX-6 plan; the 3.4 s limit message; the Advanced window and Motion timing. The old Prepare Motion Source panel folds into it. **VUX-7 done:** `video_workflow_driver_card_v2.py`, `video_workflow_driver_library_picker_v2.py`, `video_driver_card_contract.py`; the two-shot option (VUX-9f) goes in `DriverCard.two_shot_slot`. Differences are listed under 4.5. Not yet seen in the running app. | new `src/gui/views/video_workflow_driver_card_v2.py`, `video_workflow_driver_host_v2.py`, `video_workflow_motion_prep_panel_v2.py` | VUX-2, VUX-4 (picker reads the same index), VUX-6 | each choice produces the VUX-6 plan the timeline shows; Pick from Library binds the asset exactly like Use in Video; tags filter | after VUX-4 and VUX-6 |
 | **VUX-8** | **Words, summary and outputs** | The copy table in 4.14 across the tab; the Movement chips with one Reset; Motion words fills Animate's Motion Prompt; plain names and hints for the engine controls; **Why?**; the Finish fold; the **Try variants** card (D1; "Compare one control" leaves Evaluate's Create side, the eval kit stays); Recent outputs with Play + More ▾; the Show experimental tooltip fixed; the overlapping cell fixed. | `video_workflow_motion_intent_v2.py`, `video_workflow_sections_v2.py` (what is left), `video_workflow_finish_panel_v2.py`, `video_workflow_experiment_panel_v2.py`, `video_workflow_recent_outputs_panel_v2.py`, `src/gui/help_text/stage_setting_help_v2.py`, `video_workflow_run_summary_v2.py` | VUX-2; best after VUX-3 | `test_v1_prompt_motion_panel.py`, `test_video_workflow_experiment_ui.py`; the summary string for each mode (4.9) as a test | after VUX-2; parallel with VUX-5, VUX-6, VUX-9a-d; not with VUX-3 (both touch the cards module) |
 | **VUX-9a-f** | **Two-shot driven clips** (section 7.1) | Prompt-only before or after a driven shot, and driven clips longer than 3.4 s. One sequence job, joined with the existing exact-frame carry. | see 7.1 | see 7.1 | see 7.1 | 9a from now; see 7.3 |
-| **VUX-10** | **Auto-fit: "Fit to my subject"** (section 7.2; D6) | Detects the person in your picture and in the driver's first used frame, fits size and position with the existing least-squares fit, draws your person's outline, and suggests (never applies) mirroring. | see 7.2 | VUX-5 | see 7.2 | after VUX-5; parallel with VUX-6, VUX-7, VUX-8, VUX-9 |
+| **VUX-10** | **Auto-fit: "Fit to my subject"** (section 7.2; D6) | Detects the person in your picture and in the driver's first used frame, fits size and position with the existing least-squares fit, draws your person's outline, and suggests (never applies) mirroring. **Built** (2026-11-29; as built and measured at the end of 7.2). | see 7.2 | VUX-5 | see 7.2 | after VUX-5; parallel with VUX-6, VUX-7, VUX-8, VUX-9 |
 
 ### 7.1 VUX-9: two-shot driven clips, the plan
 
@@ -1139,6 +1139,40 @@ VUX-9, because it edits different files (the align card is VUX-5's, which by the
 as its own package.
 
 **Effort.** 1 session.
+
+**As built (2026-11-29).**
+
+- `providers.detect_keypoints` runs one contained job over up to nine images, so your picture and the driver's three
+  frames share one verification, staging and model load. Each person now carries the detector box.
+- "First used frames" are the first three distinct source frames of the frame plan, so a lead-in is read from the
+  pose that actually starts. Detection on your side runs on the prepared source picture, the frame the transform is in.
+- The head anchor averages only the head joints both sides show. A point outside its frame is not used. Under a
+  mirror, left and right are swapped before the fit.
+- A mirrored (or, with Mirror on, unmirrored) fit is offered when its error is at most 60% of the other's and at least
+  1% of the picture's diagonal lower. Both are advisory numbers in `src/video/auto_fit.py`.
+- The faces fallback runs only when DWPose is not installed or cannot run. A timed-out, cancelled or failed DWPose
+  run says so instead.
+- The outline of your person is found when the card loads a picture. A hand edit during a fit cancels the fit.
+- Keypoints are cached in `keypoints/` under the Motion Library folder; with no folder configured they are kept for
+  the app run only. Face results are not cached (they take milliseconds).
+- Provenance: intent origin `detected_dwpose_v1` or `detected_faces_yunet`, with the anchors and the detector.
+
+**Measured (2026-11-29, this PC, CPU only, the real contained worker with the installed pinned files; stock frames
+from the VID-420 bench, not the output library).**
+
+| Job | Whole call | Of which the child | Peak resident | Peak committed |
+|---|---|---|---|---|
+| 1 image (1024 x 576) | 2.3 s | 1.7 s | 549 MiB | 1,307 MiB |
+| 4 images (one 1024 x 576, three 2560 x 1440) | 3.5 s | 2.8 s | 628 MiB | 1,349 MiB |
+
+Each further image adds about 0.4 s. The rest of the call is verification and staging (0.6-0.7 s). The files and the
+verification cache were warm, so a first run after a restart will be slower (not measured). Committed memory is well
+under the container's 6,144 MB limit.
+
+Physical check: an armoured portrait was fitted against a studio portrait and a full-body gym frame, and the overlays
+were looked at: head and shoulders land close together. On the two front-facing portraits the mirrored fit was offered
+(error 1% against 3%), because the heads lean opposite ways. Not done: the `subject_a` / `subject_b` against library
+drivers check, and anything in the live app.
 
 ### 7.3 Order and parallel lanes
 

@@ -544,6 +544,31 @@ def _hermetic_video_preflight_probes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _hermetic_auto_fit_detection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """VUX-10: no test runs the host's DWPose models or writes keypoints into the operator's Motion Library.
+
+    The Video Workflow controller's detector then behaves as on a machine without DWPose and without a library
+    folder.  A test about detection builds its own ``AutoFitDetector`` with stubbed seams.
+    """
+
+    try:
+        import src.controller.video_motion_alignment_controller as alignment_controller
+        from src.conditioning.reference_map.contracts import ProviderUnavailable
+        from src.video.auto_fit_detection import AutoFitDetector
+    except Exception:  # pragma: no cover - isolation must never break collection
+        return
+
+    def _no_dwpose(*_args: object) -> list:
+        raise ProviderUnavailable("DWPose is off under pytest.", reasons=("pytest",))
+
+    monkeypatch.setattr(
+        alignment_controller,
+        "AutoFitDetector",
+        lambda: AutoFitDetector(keypoints=_no_dwpose, library_root=lambda: ""),
+    )
+
+
+@pytest.fixture(autouse=True)
 def _hermetic_forge_host_memory(monkeypatch: pytest.MonkeyPatch) -> None:
     """Exact Forge profiles (Klein, Z-Image, FLUX.1) warn below a 32-GB-class host, at Queue and at dispatch.
 

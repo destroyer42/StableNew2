@@ -1109,6 +1109,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: Video utilities package for StableNew v2.6
 - `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
 - `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
+- `auto_fit.py`: Fit the driver's person over yours from detected points (VUX-10; VIDEO-UX 7.2)
+- `auto_fit_detection.py`: Run the detectors behind "Fit to my subject" and cache what DWPose found (VUX-10; VIDEO-UX 7.2)
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client
 - `comfy_dependency_probe.py`: Check declared Comfy workflow dependencies against reported stock nodes and loader options

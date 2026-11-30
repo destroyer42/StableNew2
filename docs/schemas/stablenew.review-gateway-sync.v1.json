@@ -5565,6 +5565,29 @@
         },
         "album": {
           "$ref": "#/$defs/album_name"
+        },
+        "unavailable": {
+          "description": "Rework actions the PC refuses for this picture's own model: the phone shows them disabled. Only to a gateway listing 'lane_item_unavailable'.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "family",
+            "actions"
+          ],
+          "properties": {
+            "family": {
+              "$ref": "#/$defs/review_id"
+            },
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 16,
+              "uniqueItems": true,
+              "items": {
+                "$ref": "#/$defs/review_id"
+              }
+            }
+          }
         }
       }
     }

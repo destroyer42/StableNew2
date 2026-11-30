@@ -20,7 +20,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
 
@@ -171,6 +171,38 @@ def _diff_line(found: Mapping[str, str]) -> str:
     return f"{found['label']} {found['from']} → {found['to']}"
 
 
+_NO_REWORK = (
+    "Rework this picture is not offered: this picture's model can't rework an existing picture yet."
+)
+
+
+def _img2img_refused(host: Any, path: Path) -> bool:
+    from src.review.correction_advice import unavailable_rework
+
+    try:
+        return "prompt_tweak" in unavailable_rework(host.image_baseline(path))[1]
+    except Exception as error:  # noqa: BLE001 - unknown: the rework compile still refuses when asked
+        log.debug("A picture's model could not be judged (%s)", type(error).__name__)
+        return False
+
+
+def _without_rework(compiled: CompiledAction) -> CompiledAction:
+    """The editor with Regenerate as its only mode, and the line saying why."""
+
+    shown = dict(compiled.adjustable or {})
+    shown["settings"] = [
+        {
+            **item,
+            "choices": [c for c in item["choices"] if c["id"] == "regenerate"],
+            "help": _NO_REWORK,
+        }
+        if item["key"] == "mode"
+        else item
+        for item in shown.get("settings", [])
+    ]
+    return replace(compiled, adjustable=shown, lines=(*compiled.lines, _NO_REWORK))
+
+
 def _descriptor_set(
     mode: str,
     *,
@@ -291,12 +323,17 @@ class PromptEditHandler(ControlHandler):
         source, why_not = self._source(context, path, digest)
         mode = mode or ("regenerate" if source is not None else "rework")
         modes = tuple(MODES) if source is not None else ("rework",)
+        # A model that cannot img2img its own picture is not offered "Rework this picture"; the note says why.
+        unreworkable = source is not None and _img2img_refused(context.host, path)
+        if unreworkable:
+            modes = ("regenerate",)
         try:
             if mode == "rework":
                 return self._rework(context, path, digest, words, requested, modes, why_not)
             if source is None:
                 raise ActionRefused("recipe_not_variable")
-            return self._regenerate(context, path, digest, source, words, requested, options)
+            compiled = self._regenerate(context, path, digest, source, words, requested, options)
+            return _without_rework(compiled) if unreworkable else compiled
         except SettingError as error:
             raise ActionRefused(error.code) from error
 

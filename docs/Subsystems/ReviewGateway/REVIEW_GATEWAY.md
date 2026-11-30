@@ -1667,3 +1667,48 @@ Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and deriv
 
 **Order of deployment.** Either side may go first. An older phone page omits `smooth` when unticked, so against a
 newer PC it gets smoothing until the gateway is updated.
+
+## 29. Answered requests are not waiting (PHONE-STUCK)
+
+**Why.** On 2026-11-29 four **Make clip** requests made while the PC was away were reported as never reaching it. The PC
+had taken all four, made the clips and published them. The phone showed them under **Waiting for the PC**, each reading
+"Queued, 1 job", beside a header reading "4 from PC": an answered request stays listed for 7 days or until dismissed
+(section 10), and nothing set it apart from one that waits.
+
+- The header reads **N waiting for PC** while anything waits, otherwise **N answered**. The Queue tab's row follows it.
+- `#/requests` lists what waits first. What the PC has answered (applied, refused or cancelled) follows under
+  **Answered by the PC (N)**. With nothing waiting the page is titled **Answered by the PC** and says so.
+- An applied request reads **The PC queued N job(s)**, or **Done on the PC** when it queues nothing.
+
+Phone page only: no wire, gateway store or PC change.
+
+**The reader's log.** "Review gateway outbox read paused: offline" was written at every close of the app, because the
+stop cuts the held read. It is no longer written for a stop.
+
+## 30. Every Rework picture opens the Rework sheet (REWORK-ACTIONS)
+
+Bug (owner, 2026-11-29): pictures kept into Rework offered only Move to…, Mark done and Delete. The item screen drew
+an action only when the decision named one the phone can run, so a picture moved there with **no action**, or marked
+**on the desk**, had no way to its fixes (all 23 pictures in the lane that evening, all SDXL). This replaces what
+section 25 says about Rework's **Fix ▸** and its item screen; the other lanes are as before.
+
+**The phone.** In the Rework lane every picture has **Fix ▸** on its row (waiting or started) and **Rework ▸** on its
+own screen. Both open the same Rework sheet as the triage: Fix face, Fix hands, Fix both, More like this, Another
+model, Aspect ratio, Tweak prompt and Edit prompt, with the decision's own fix marked. It is still one row of four
+choices under a picture of at least 75% of the screen. **Fix all N ▸** is unchanged.
+
+**What a model cannot do.** A `lanes` item may carry `unavailable: {family, actions}`: the Rework actions the PC would
+refuse for the picture's own recorded model (`unavailable_rework` in `src/review/correction_advice.py`, the same
+verdicts the compile uses). The sheet shows them **disabled**, never hidden, with one line, for example *Greyed:
+Z-Image can't rework an existing picture yet.* Z-Image Turbo FP8 greys Fix face, Fix hands, Fix both, Aspect ratio and
+Tweak prompt; **More like this**, **Another model** (img2img through the checkpoint chosen) and **Edit prompt**
+(Regenerate only; the PC's summary says why) stay.
+
+**Order of deployment.** Either side may go first. The PC sends the member only to a gateway listing
+`lane_item_unavailable` (an older gateway's schema would refuse the whole section). The buttons need only the gateway;
+the greying also needs the updated PC. Without it, a refused action still says why when asked.
+
+**Limits.** The review screen's own Rework sheet (before the PC lists the picture in a lane) does not grey anything: a
+refused action there answers *Not possible* with the PC's reason. A picture that records no model greys nothing.
+
+**Staging.** `seed` marks the second Rework fixture as a Z-Image picture.

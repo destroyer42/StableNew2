@@ -43,6 +43,7 @@ function itemOf(listed, lane, mark = "") {
     action: listed.action || "",
     reasons: listed.reasons || [],
     album: listed.album || "",
+    unavailable: listed.unavailable || null, // {family, actions}: what this picture's model cannot rework
     since: listed.since || "",
     laneState: lane === DONE ? "done" : listed.state || "waiting",
     mark, // "unsent": still on this phone; "sent": the PC's copy does not show it yet
@@ -73,6 +74,7 @@ function moveOf(entry, listed, lists) {
     to,
     action: entry.lane?.action || "",
     reasons: entry.reasons || listed?.reasons || [],
+    unavailable: listed?.unavailable,
     at: Date.now(),
   };
 }

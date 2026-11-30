@@ -166,6 +166,30 @@ def target_verdict(action: Action, target: CorrectionTarget) -> SdxlTarget:
     )  # fmt: skip
 
 
+#: Phone Rework actions that run an ADetailer pass, or img2img, on the existing picture.
+_ADETAILER_ACTIONS = ("fix_face", "fix_hands", "fix_both")
+_IMG2IMG_ACTIONS = ("aspect_ratio", "prompt_tweak")
+
+
+def unavailable_rework(
+    baseline: Mapping[str, Any], *, family_lookup: FamilyLookup | None = None
+) -> tuple[str, tuple[str, ...]]:
+    """The model family and the phone Rework actions the compile would refuse for this picture's own model.
+
+    ``("", ())`` when the picture records no model. "Another model" is judged by the checkpoint chosen, not here.
+    """
+
+    if not str(baseline.get("model") or "").strip():
+        return "", ()
+    target = resolve_target(baseline, {}, "adetailer", family_lookup=family_lookup)
+    refused: tuple[str, ...] = ()
+    if not target_verdict(Action.FACE, target).allowed:
+        refused += _ADETAILER_ACTIONS
+    if not assess_operation(target.policy, OperationRequest(("img2img",), target.backend)).ready:
+        refused += _IMG2IMG_ACTIONS
+    return str(target.policy.family or "other"), refused
+
+
 def target_refusal(
     action: Action,
     target: CorrectionTarget,

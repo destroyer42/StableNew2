@@ -361,6 +361,23 @@ def test_the_transport_can_cut_its_requests_short():
         transport.request("GET", "/sync/v1/health", headers={}, body=None, timeout=1, limit=10)
 
 
+def test_closing_the_app_does_not_log_the_gateway_as_offline(tmp_path, handled, caplog):
+    """PHONE-STUCK: every close logged "outbox read paused: offline" (the stop cutting the held read), which was
+    then read as a reader that never came back after a start."""
+
+    gateway = HoldingGateway()
+    sync = _sync(tmp_path, gateway, handled)
+    sync._publish = lambda _client: None  # type: ignore[method-assign]
+    with caplog.at_level("INFO", logger="src.app.review_gateway_sync"):
+        sync.start()
+        try:
+            _until(lambda: OUTBOX_WAIT in gateway.outbox_reads("Review gateway outbox"))
+        finally:
+            sync.stop(timeout=5)
+    assert not sync._reader_running()
+    assert "outbox read paused" not in caplog.text
+
+
 def test_answered_requests_are_logged_with_timings_only(tmp_path, handled, caplog):
     gateway = HoldingGateway()
     sync = _sync(tmp_path, gateway, handled)
