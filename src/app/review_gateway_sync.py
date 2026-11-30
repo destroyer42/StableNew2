@@ -558,6 +558,8 @@ class ReviewGatewaySync:
         except GatewayUnauthorized:
             return self._reader_fail("refused_secret")
         except GatewayUnavailable:
+            if self._stop.is_set():
+                return 0.0  # ``stop`` cut the held read: closing is not the gateway going offline
             return self._reader_fail("offline")
         except (GatewayError, ProtocolError):
             return self._reader_fail("invalid_response")
