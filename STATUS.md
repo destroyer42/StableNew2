@@ -112,7 +112,7 @@ Assessment practice: the framework (v1.2) is in `docs/assessments/README.md`. It
 
 ## Open owner decisions
 
-1. LICENSE file (copyright holder) and the single canonical version number (`pyproject.toml` 1.0.0, `.stableNew_version.txt` 1.0.4, README v2.6).
+1. Decided 2026-11-30: version single-sourced from `.stableNew_version.txt`; LICENSE pending the owner's holder name and licence.
 2. Further retirement of the retained qualification harnesses, each at its stated condition in `tools/qualification/README.md` (the per-PR model ceremony is decided: a one-line recommendation and a one-line usage record, see `docs/AI_MODEL_SELECTION.md`).
 3. Decided 2026-11-22. [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes `DIAG-GPU-130` after the owner forced PCIe Gen4.
 4. Should the GUI "batch runs" control apply on the state-fallback job-building path? It has never applied there.
