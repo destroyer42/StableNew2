@@ -235,3 +235,30 @@ launch profile, StableNew closed, one job at a time, no retry, record-only resou
   FP8 pictures before (`zimage-anatomy`).
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261130T001355Z_j_zimage_full\`.
+
+## Hand pass, 2026-11-30 (arm H, code `5d039c7f`; not yet rated)
+
+Twelve new clothed, SFW prompts that stress hands (cup, guitar, wave, typing, clasped, pointing, piano, knitting, cards,
+spread fingers, handshake, chopsticks), seeds 880200-880211, 1024x1024, profile `z_image_turbo_fp8_scaled` v2 at the
+locked recipe (Euler / Beta / 9 steps / CFG 1).
+
+- **A:** txt2img only.
+- **H:** the same, then ADetailer with the **hand pass only** (face pass off), `localized_only`, `hand_yolov8n.pt`
+  (already one of the managed Forge's two detectors; nothing downloaded), denoise 0.5. The rest are the product's
+  defaults, including confidence 0.30 and the default hand prompt; the negative prompt was left empty.
+
+An operator harness (not committed) submitted one NJR per picture through `JobService` and the canonical runner on the
+app's pinned Forge launch profile, StableNew closed.
+
+- 24 of 24 completed, no retry. Every H picture had 1 to 3 hand masks.
+- **All 12 pairs differ**: 1.1% to 19.4% of pixels changed (0.15% to 5.4% by more than 16 of 255), with no change outside
+  the authorized mask region. H's picture before the pass is pixel-identical to A's in all 12.
+- At least five pairs differ visibly on the hands. Which way is not recorded here, so the sitting stays blind.
+- Median 17.9 s per picture for A and 39.4 s for H (H includes its own txt2img). First picture 45.6 s.
+- Peak VRAM 10,346 MiB. Free RAM low 0.02 GiB (second picture) and 0.36 GiB (fourth), otherwise 1.5 GiB or more.
+- One process of the Forge tree was still alive immediately after shutdown and gone shortly after; no port stayed open.
+- The blind paired phone sitting `zimage-hands-ad` (12 pairs: better hands, more natural look, keep) is registered.
+  **No quality result yet.**
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261130T070335Z_m_zimage_hands_ad\` (prompts in
+`evidence.json`, per-pair numbers in `pair_diff.json`).
