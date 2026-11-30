@@ -268,7 +268,7 @@ class LoopPanes:
 
         self.accept_button.configure(
             text="Noted" if proposal and proposal.kind == KIND_PROMPT_NOTE else "Accept",
-            state=state(bool(proposal) and proposal.kind not in _NOT_HERE),
+            state=state(proposal is not None and proposal.kind not in _NOT_HERE),
         )
         self.not_now_button.configure(state=state(proposal is not None))
         self.never_button.configure(state=state(proposal is not None))
