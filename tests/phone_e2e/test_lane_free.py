@@ -156,6 +156,9 @@ def test_a_lane_on_a_kept_item_moves_it_and_keeps_its_verdict(phone, gateway) ->
     first = on_screen(phone)
     phone.get_by_role("button", name="Favorite", exact=True).click()
     ready(phone)
+    # Read the Favorite before the next record: the gateway replaces a record about an item that nothing has read.
+    release_held(phone)
+    sent(gateway, 1)
     phone.get_by_role("button", name="Previous item").click()
     ready(phone)
     assert on_screen(phone) == first
