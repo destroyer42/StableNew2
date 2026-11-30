@@ -166,11 +166,12 @@ def test_an_unreachable_worker_is_not_reported_as_a_model_choice_problem(env) ->
 
 
 def test_suggest_stays_with_the_motion_row_beside_the_v1_3_tasks(env) -> None:
-    """The V1-3 tasks hide the whole Motion row, Suggest included; prompt-only motion brings it back."""
+    """Start & end hides the Motion words, Suggest included; following a driver keeps them for an engine with a
+    prompt of its own (VUX-8), and prompt-only motion brings them back."""
 
     assert env.panel.suggest_row.winfo_manager()
     env.tab.select_task(TASK_FOLLOW_CLIP)
-    assert not env.panel.suggest_row.winfo_manager() and not env.panel.phrase_entry.winfo_manager()
+    assert env.panel.suggest_row.winfo_manager() and env.panel.phrase_entry.winfo_manager()
     assert env.panel.preset_row.winfo_manager()  # presets belong to both tasks
     env.tab.select_task(TASK_BETWEEN)
     assert env.panel.composed_label.winfo_manager()  # the "Sends:" line, without Motion or Suggest

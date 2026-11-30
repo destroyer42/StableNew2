@@ -1,7 +1,8 @@
 """Tk rendering of the Video Workflow "Recent outputs" section (PR-VID-UX-314). Presentation only.
 
 Lists the newest finished clips from the canonical repository, previews the selected one in a bounded
-looping widget, and offers Open, Reveal, Send to Movie Clips and Continue in Storyboard.  Everything that reads the repository or
+looping widget, and offers Play and More (VIDEO-UX VUX-8): Open, Reveal, the continuations, Re-run, the
+Motion Library and Movie Clips.  Everything that reads the repository or
 the file system runs on a worker owned by the existing ``ThreadRegistry``; results return to the Tk thread
 through ``TkUiDispatcher`` and are dropped when stale or after the panel is destroyed.  The panel builds no
 job, calls no backend and never writes.
@@ -31,6 +32,24 @@ def _format_time(output: RecentVideoOutput) -> str:
     return stamp.strftime("%Y-%m-%d %H:%M") if stamp is not None else "-"
 
 
+class _MenuAction:
+    """One entry of the More menu, read and invoked like the button it replaced."""
+
+    def __init__(self, menu: tk.Menu, label: str, command: Callable[[], None]) -> None:
+        menu.add_command(label=label, command=command, state="disabled")
+        self._menu = menu
+        self._index = int(menu.index("end") or 0)
+
+    def configure(self, *, state: str) -> None:
+        self._menu.entryconfigure(self._index, state=state)
+
+    def cget(self, key: str) -> str:
+        return str(self._menu.entrycget(self._index, "label" if key == "text" else key))
+
+    def invoke(self) -> None:
+        self._menu.invoke(self._index)  # a disabled entry does nothing
+
+
 class WorkflowRecentOutputsPanel(ttk.LabelFrame):
     def __init__(
         self,
@@ -40,7 +59,6 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         send_to_movie: Callable[[RecentVideoOutput], Any] | None = None,
         add_to_library: Callable[[RecentVideoOutput, Mapping[str, Any]], Any] | None = None,
         on_library_changed: Callable[[], None] | None = None,
-        harvest_motion: Callable[[RecentVideoOutput], None] | None = None,
         continue_in_storyboard: Callable[[RecentVideoOutput], None] | None = None,
         rerun_with_tweaks: Callable[[RecentVideoOutput], None] | None = None,
         continue_clip: Callable[[RecentVideoOutput], None] | None = None,
@@ -53,7 +71,6 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             master, text="Recent outputs", style="Dark.TLabelframe", padding=8, **kwargs
         )
         self._closed = False
-        self._harvest_motion = harvest_motion
         self._continue_in_storyboard = continue_in_storyboard
         self._rerun_with_tweaks = rerun_with_tweaks
         self._continue_clip = continue_clip
@@ -67,65 +84,30 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         self.refresh_button = ttk.Button(
             actions, text="Refresh", style="Dark.TButton", command=self.request_refresh
         )
-        self.open_button = ttk.Button(
-            actions, text="Open", style="Dark.TButton", command=self._on_open, state="disabled"
+        self.play_button = ttk.Button(
+            actions, text="Play", style="Dark.TButton", command=self._on_play, state="disabled"
         )
-        self.reveal_button = ttk.Button(
-            actions, text="Reveal", style="Dark.TButton", command=self._on_reveal, state="disabled"
+        self.more_button = ttk.Menubutton(actions, text="More ▾", style="Dark.TButton")
+        self.more_menu = tk.Menu(self.more_button, tearoff=False)
+        self.more_button.configure(menu=self.more_menu)
+        self.open_button = _MenuAction(self.more_menu, "Open", self._on_open)
+        self.reveal_button = _MenuAction(self.more_menu, "Reveal", self._on_reveal)
+        self.continue_button = _MenuAction(
+            self.more_menu, "Continue this clip", self._on_continue_clip
         )
-        self.movie_button = ttk.Button(
-            actions,
-            text="Send to Movie Clips",
-            style="Dark.TButton",
-            command=self._on_send_to_movie,
-            state="disabled",
+        self.rerun_button = _MenuAction(
+            self.more_menu, "Re-run with tweaks…", self._on_rerun_with_tweaks
         )
-        self.library_button = ttk.Button(
-            actions,
-            text="Add to Motion Library",
-            style="Dark.TButton",
-            command=self._on_add_to_library,
-            state="disabled",
+        self.library_button = _MenuAction(
+            self.more_menu, "Add to Motion Library", self._on_add_to_library
         )
-        self.harvest_button = ttk.Button(
-            actions,
-            text="Harvest Motion...",
-            style="Dark.TButton",
-            command=self._on_harvest,
-            state="disabled",
+        self.movie_button = _MenuAction(
+            self.more_menu, "Send to Movie Clips", self._on_send_to_movie
         )
-        self.continue_button = ttk.Button(
-            actions,
-            text="Continue this clip",
-            style="Dark.TButton",
-            command=self._on_continue_clip,
-            state="disabled",
+        self.storyboard_button = _MenuAction(
+            self.more_menu, "Continue in Storyboard", self._on_continue_in_storyboard
         )
-        self.storyboard_button = ttk.Button(
-            actions,
-            text="Continue in Storyboard",
-            style="Dark.TButton",
-            command=self._on_continue_in_storyboard,
-            state="disabled",
-        )
-        self.rerun_button = ttk.Button(
-            actions,
-            text="Re-run with tweaks...",
-            style="Dark.TButton",
-            command=self._on_rerun_with_tweaks,
-            state="disabled",
-        )
-        for button in (
-            self.refresh_button,
-            self.open_button,
-            self.reveal_button,
-            self.movie_button,
-            self.library_button,
-            self.harvest_button,
-            self.continue_button,
-            self.storyboard_button,
-            self.rerun_button,
-        ):
+        for button in (self.refresh_button, self.play_button, self.more_button):
             button.pack(side="left", padx=(0, 6))
 
         tree_frame = ttk.Frame(self, style="Panel.TFrame")
@@ -219,6 +201,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             self._render_rows()
             selected = self.session.selected
             state = "normal" if selected is not None else "disabled"
+            self.play_button.configure(state=state)
             self.open_button.configure(state=state)
             self.reveal_button.configure(state=state)
             self.movie_button.configure(
@@ -226,11 +209,6 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
             )
             self.library_button.configure(
                 state="normal" if self.session.can_add_to_library else "disabled"
-            )
-            self.harvest_button.configure(
-                state="normal"
-                if selected is not None and self._harvest_motion is not None
-                else "disabled"
             )
             self.storyboard_button.configure(
                 state="normal"
@@ -302,6 +280,12 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         if chosen and chosen[0] != self.session.selected_job_id:
             self.session.select(chosen[0])
 
+    def _on_play(self) -> None:
+        """Play the selected clip in the app's own viewer window."""
+
+        if self.session.selected is not None:
+            self.preview.detach()
+
     def _on_open(self) -> None:
         self.session.open_selected()
 
@@ -310,13 +294,6 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
 
     def _on_send_to_movie(self) -> None:
         self.session.send_selected_to_movie()
-
-    def _on_harvest(self) -> None:
-        """Open the Harvest Motion workspace on the selected clip (nothing is queued or copied)."""
-
-        output = self.session.selected
-        if output is not None and self._harvest_motion is not None:
-            self._harvest_motion(output)
 
     def _on_continue_in_storyboard(self) -> None:
         """Open the selected clip's job in the Storyboard tab (intent only; the tab reports any refusal)."""

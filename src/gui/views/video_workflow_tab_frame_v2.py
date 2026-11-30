@@ -25,6 +25,7 @@ from src.gui.tooltip import attach_tooltip
 from src.gui.view_contracts.motion_library_contract import MotionLibraryPorts
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
+from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY
 from src.gui.view_contracts.video_driver_card_contract import TwoShotView
 from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession
 from src.gui.view_contracts.video_motion_alignment_contract import (
@@ -68,6 +69,7 @@ from src.gui.views.video_workflow_cards_v2 import (
     build_prompt_card,
     build_shots_card,
     build_source_card,
+    build_variants_card,
 )
 from src.gui.views.video_workflow_continue_v2 import (
     ContinueClipHost,
@@ -107,9 +109,15 @@ from src.gui.views.video_workflow_rerun_host import RerunHost
 from src.gui.views.video_workflow_run_summary_v2 import (
     ROUTE_BATCH,
     ROUTE_CONTINUE,
+    ROUTE_SEQUENCE,
+    ROUTE_SINGLE,
+    ROUTE_VARIANTS,
     RunSummaryBar,
+    aspect_label,
+    driver_summary,
     queue_route,
     runtime_chip_text,
+    seconds_text,
     two_shot_summary,
 )
 from src.gui.views.video_workflow_runtime_strip_v2 import WorkflowRuntimeReadinessStrip
@@ -135,7 +143,6 @@ from src.gui.views.video_workflow_source_card_v2 import (
 from src.gui.views.video_workflow_task_panel_v2 import (
     SUMMARY_SEPARATOR,
     PinTracker,
-    SuggestedSettingsLine,
     WorkflowTaskSelector,
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
@@ -153,7 +160,6 @@ from src.video.driver_intent import (
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.make_modes import MakeCard, cards_for
 from src.video.motion_intent import (
-    LONGEST_SUFFIX,
     MOTION_INTENT_FIELD,
     LengthPolicy,
     choice_for_frames,
@@ -202,7 +208,8 @@ from src.video.recent_video_outputs import RecentVideoOutput
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.two_shot_plan import OfferedPairing, offered_pairings
 from src.video.workflow_frame_count import frame_count_advisory
-from src.video.workflow_picker import offered_workflow_ids, workflow_choices
+from src.video.workflow_picker import offered_workflow_ids, short_engine_name, workflow_choices
+from src.video.workflow_source_preparation import resolve_declared_target
 from src.video.workflow_tasks import (
     FIELD_ENGINE,
     FIELD_LENGTH,
@@ -246,7 +253,7 @@ _SETTINGS_FIELD_TITLES = {
     FIELD_SMOOTH: "Smoothing",
     FIELD_SEED: "Seed",
     FIELD_NEGATIVE: "Negative",
-    FIELD_MOTION_PHRASE: "Motion phrase",
+    FIELD_MOTION_PHRASE: "Motion words",
 }
 _SETTINGS_FIELDS = frozenset({FIELD_ENGINE, *_SETTINGS_FIELD_TITLES})
 # V1-3: the declared controls a driving-video preset sets (pinned once the operator edits one).
@@ -258,9 +265,10 @@ def _control_text(value: Any) -> str:
 
 
 def _settings_title(field: str) -> str:
-    return (
-        _SETTINGS_FIELD_TITLES.get(field)
-        or field.removeprefix(CONTROL_FIELD_PREFIX).replace("_", " ").capitalize()
+    name = field.removeprefix(CONTROL_FIELD_PREFIX)
+    copy = VIDEO_WORKFLOW_CONTROL_COPY.get(name)
+    return _SETTINGS_FIELD_TITLES.get(field) or (
+        copy[0] if copy else name.replace("_", " ").capitalize()
     )
 
 
@@ -294,6 +302,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     frame_count_frame: ttk.Frame
     effective_settings_section: DisclosureSection
     suggestion_reasons_var: tk.StringVar
+    why_button: ttk.Button
+    negative_hint_label: ttk.Label
+    finish_section: DisclosureSection
+    settings_notes_var: tk.StringVar
+    settings_notes_label: ttk.Label
     reasons_label: ttk.Label
     depth_path_entry: ttk.Entry
     depth_browse_button: ttk.Button
@@ -392,6 +405,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self._task = TASK_ANIMATE
         self._pins = PinTracker()
         self._suggestion_notes: list[str] = []
+        #: VUX-8: the Motion words of the family not shown ("prompt" motion, or a "driver" engine's prompt).
+        self._motion_words: dict[str, str] = {}
         self._engine_by_task: dict[str, str] = {}
         self._rife_found = False
         # V1-1: the chosen motion preset (a suggestion source, like the engine's own), why each value was chosen
@@ -494,7 +509,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.effective_settings_var = tk.StringVar(value="Effective settings: defaults loaded")
         self._submitted_effective_settings: dict[str, Any] = {}
         self._defaults = dict(defaults)
-        # Transient, unsaved "Compare one control" state; previewing/queueing is delegated to the
+        # Transient, unsaved Try variants state; previewing/queueing is delegated to the
         # Video Workflow controller, which owns the NJR build and the single admission.
         self._experiment_session = VideoExperimentSession(
             resolve_baseline=lambda form,
@@ -576,6 +591,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.workflow_controls_panel.on_edit = lambda name: self._pins.pin(
             CONTROL_FIELD_PREFIX + name
         )
+        self.motion_intent_panel.phrase_var.trace_add(
+            "write", lambda *_args: self._invalidate_experiment_preview()
+        )
         self.show_media_var.trace_add("write", lambda *_args: self._apply_show_media())
         self._apply_show_media()
         self.show_experimental_var.trace_add("write", lambda *_args: self._sync_engine_choices())
@@ -644,10 +662,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             (FIELD_MOTION, self.motion_profile_var),
             (FIELD_SMOOTH, self.smooth_var),
             (FIELD_SEED, self.seed_var),
-            (FIELD_MOTION_PHRASE, self.motion_intent_panel.phrase_var),
         )
         for field, watched_variable in watched:
             self._pins.watch(field, watched_variable)
+        # The Motion words pin whichever field they are for the mode.
+        self.motion_intent_panel.phrase_var.trace_add(
+            "write", lambda *_args: self._pins.pin(self._motion_words_field())
+        )
         for sequence in ("<KeyRelease>", "<<Paste>>", "<<Cut>>"):
             self.negative_prompt_text.bind(
                 sequence, lambda _e: self._pins.pin(FIELD_NEGATIVE), add="+"
@@ -710,8 +731,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _build_run_summary(self) -> None:
         """VUX-2 (4.9): the sticky bar under the form with the one Queue, Preview plan and the readiness chips."""
 
+        self.suggestion_reasons_var = tk.StringVar(value="")
         bar = RunSummaryBar(
             self,
+            reasons_var=self.suggestion_reasons_var,
+            on_why=self._toggle_reasons,
             status_var=self.status_var,
             block_var=self.queue_block_reason_var,
             source_var=self.source_badge_var,  # VUX-3: the Source card's badge stays in view beside Queue
@@ -722,6 +746,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         bar.grid(row=3, column=0, sticky="ew", padx=6, pady=(0, 6))
         self._run_summary = bar
+        self.why_button = bar.why_button
+        self.reasons_label = bar.reasons_label
         # The old attribute names (handoffs and tests read them) now name the bar's widgets.
         self._action_bar = bar.actions
         self.queue_workflow_button = bar.queue_button
@@ -777,19 +803,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         build_line_up_row(self, line_up, row=0)
         build_prompt_card(self, what)
         build_settings_section(self, what, length)
-        self.suggested_line = SuggestedSettingsLine(
-            length,
-            on_change=self._toggle_settings,
-            on_reset=self._reset_to_suggested,
-            title="",
-            change_label="Change",
-            hide_label="Hide advanced",
-        )
-        self.suggested_line.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-        self.advanced_section.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
         build_shots_card(
             self, shots
         )  # after the settings: the panel reads the form as it is created
+        build_variants_card(self, self._cards.add("try_variants"))
         # PR-VID-UX-311: runtime readiness still keeps Queue off when a gate blocks; VUX-2 shows its gates only when
         # the ComfyUI chip on the Run summary opens them.
         self.runtime_readiness_strip = WorkflowRuntimeReadinessStrip(
@@ -1463,7 +1480,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             state["prompt"] = compose_prompt(state["prompt"], phrase)
             state[MOTION_INTENT_FIELD] = self._motion_intent_record(phrase)
         elif not for_submission:
-            state["motion_phrase"] = phrase
+            # VUX-8: while following a driver the field holds the engine's prompt (saved with its controls).
+            state["motion_phrase"] = (
+                self._motion_words.get("prompt", "").strip()
+                if self._task == TASK_FOLLOW_CLIP
+                else phrase
+            )
             state["motion_preset"] = self._preset_id
         if for_submission:
             state.update(self._rerun_submission_fields(state))
@@ -1532,11 +1554,15 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.finish_panel.restore(state.get("finishing"))  # absent in a saved form: all off
         if self.pose_video_frame.winfo_manager():
             self.pose_video_var.set(str(state.get("pose_video_path") or ""))
+        words = str(state.get("motion_phrase") or "")
+        if self._task == TASK_FOLLOW_CLIP:
+            self._motion_words["prompt"] = words
+        else:
+            self.motion_intent_panel.phrase_var.set(words)
         controls = state.get("operator_controls")
         self.workflow_controls_panel.set_values(controls)
         if isinstance(controls, Mapping):
             self._pins.pin_all(CONTROL_FIELD_PREFIX + str(name) for name in controls)
-        self.motion_intent_panel.phrase_var.set(str(state.get("motion_phrase") or ""))
         # Restored values are the operator's own: suggestions never replace them (PR-VID-UX-360).
         self._pins.pin_all(_SETTINGS_FIELDS)
         self._apply_suggestions()
@@ -1592,7 +1618,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.motion_label.grid_remove()
         self.motion_combo.grid_remove()
         # VUX-2: Negative shows only for an engine that reads it.
-        for negative_widget in (self.negative_label, self.negative_prompt_text):
+        for negative_widget in (
+            self.negative_label,
+            self.negative_prompt_text,
+            self.negative_hint_label,
+        ):
             if enabled("negative_prompt"):
                 negative_widget.grid()
             else:
@@ -1600,13 +1630,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         projection = dict(workflow_meta.get("operator_projection") or {})
         self.prompt_label.configure(text=str(projection.get("prompt_label") or "Prompt"))
         self.workflow_controls_panel.apply(workflow_meta.get("operator_controls"))
+        self._sync_motion_words()
         # Comparison is offered only for controls the selected workflow declares.
         self.experiment_panel.apply_controls(
             workflow_meta.get("operator_controls")
             if self._experiment_controller() is not None
             else None
         )
-        self.evaluate_view.sync()
         if enabled("seed"):
             self.seed_label.grid()
             self.seed_entry.grid()
@@ -1642,7 +1672,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             and self._task not in (TASK_FOLLOW_CLIP, TASK_BETWEEN, TASK_CONTINUE)
         ):
             self.advanced_section.set_expanded(True)
-            self._sync_settings_editor_label()
         self._sync_cards()
         self._refresh_queue_gate()
 
@@ -1664,7 +1693,30 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     # ------------------------------------------------------------------ one Queue (VUX-2, 4.9)
 
     def _queue_route(self) -> str:
-        return queue_route(self._task, several_images=self._several_images())
+        return queue_route(
+            self._task, several_images=self._several_images(), variants=self._variants_on()
+        )
+
+    # ------------------------------------------------------------------ Try variants (VUX-8, D1)
+
+    def _variants_on(self) -> bool:
+        """Vary is set to a control, in a mode that has the card."""
+
+        if not self._experiment_session.enabled or not hasattr(self, "_cards"):
+            return False
+        return any(card.card_id == "try_variants" for card in self._visible_cards())
+
+    def _variants_block_reason(self) -> str:
+        reason = self._queue_block_reason()
+        if reason:
+            return reason
+        if self._two_shot().active:
+            return "Try variants does not work with a two-shot clip. Set Vary to Nothing."
+        if self._experiment_session.busy:
+            return "A step of Try variants is still running."
+        if not self._experiment_session.preview_valid:
+            return "Preview plan first: it freezes every variant before Queue."
+        return ""
 
     def _batch_queue_reason(self) -> str:
         if self._batch_session.count == 0:
@@ -1679,7 +1731,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         """Preview plan: for the image list always; otherwise where the mode's run card lists it and the engine
         declares a frozen preview."""
 
-        if route == ROUTE_BATCH:
+        if route in (ROUTE_BATCH, ROUTE_VARIANTS):
             return True
         if route == ROUTE_CONTINUE:
             return False
@@ -1695,11 +1747,19 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.submission_notice.clear()
             self.batch_panel.queue()
             return
+        if self._queue_route() == ROUTE_VARIANTS:
+            self.submission_notice.clear()
+            self.experiment_panel.queue()
+            return
         self._on_submit()
 
     def _on_preview_plan(self) -> None:
         if self._queue_route() == ROUTE_BATCH:
             self.batch_panel.preview()
+            return
+        if self._queue_route() == ROUTE_VARIANTS:
+            self.experiment_panel.preview()
+            self._body_scroll.reveal(self.experiment_panel)
             return
         self._preview_frozen_plan()
 
@@ -1714,31 +1774,50 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self._body_scroll.reveal(strip)
 
     def _run_summary_parts(self) -> list[str]:
-        """What the Run summary line says Queue will submit, from the state the submission reads."""
+        """What the Run summary line says Queue will submit (design 4.9), from the state the submission reads."""
 
         workflow_id = self.workflow_var.get().strip()
         meta = self._workflow_map.get(workflow_id, {})
-        engine = self._workflow_id_to_label.get(workflow_id) or workflow_id or "No engine"
+        label = self._workflow_id_to_label.get(workflow_id) or workflow_id
+        engine = short_engine_name(workflow_id, label) or "No engine"
         parts = [engine + (" ⚠" if meta.get("experimental") else "")]
         policy, frames = self._length_policy(), self._current_frames()
         route = self._queue_route()
-        driver = self.pose_video_var.get().strip()
+        driver = Path(self.pose_video_var.get().strip()).stem
         two_shot = self._two_shot()
-        driver_part = f"driver '{Path(driver).stem}'" if driver else ""
         if two_shot.active:
             engines, length, driver_part = two_shot_summary(
                 two_shot,
-                driver_name=Path(driver).stem if driver else "",
+                driver_name=driver,
                 driven_experimental=bool(meta.get("experimental")),
             )
             parts = [engines, length]
-        elif route == "sequence":
-            parts.append(f"{len(self.sequence_panel.shots())} shots")
+        elif route == ROUTE_SEQUENCE:
+            shots = self.sequence_panel.shots()
+            parts.append(f"{len(shots)} shot" + ("" if len(shots) == 1 else "s"))
+            lengths = [
+                policy.seconds(shot.frame_count)
+                for shot in shots
+                if policy is not None and shot.frame_count
+            ]
+            if shots and len(lengths) == len(shots):
+                parts.append(seconds_text(sum(lengths)))
         elif policy is not None and frames is not None:
-            length = duration_label(frames, policy).removesuffix(LONGEST_SUFFIX)
-            parts.append(("+" + length) if route == ROUTE_CONTINUE else length)
+            length = seconds_text(policy.seconds(frames))
+            if route == ROUTE_CONTINUE:
+                chosen = self.continue_panel.chosen_index()
+                where = "the last frame" if chosen is None else f"frame {chosen + 1}"
+                length = f"+{length} from {where}"
+            parts.append(length)
         if route == ROUTE_BATCH:
-            parts.append(f"{self._batch_session.count} clips, one per image")
+            count = self._batch_session.count
+            parts.append(f"{count} clip" + ("" if count == 1 else "s"))
+        elif route in (ROUTE_SINGLE, ROUTE_VARIANTS) and self._task in (
+            TASK_ANIMATE,
+            TASK_FOLLOW_CLIP,
+        ):
+            if not two_shot.active:
+                parts.append(self._summary_aspect(meta))
         if self._task == TASK_BETWEEN:
             start = Path(self.source_image_var.get().strip()).name or "no start image"
             end = Path(self.end_anchor_var.get().strip()).name or "no end image"
@@ -1746,13 +1825,32 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         preset = preset_by_id(self._preset_id)
         if preset is not None and self._task in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE):
             parts.append(preset.label + (" (changed)" if self._preset_modified() else ""))
-        if self._task == TASK_FOLLOW_CLIP:
+        if two_shot.active:
             parts.append(driver_part)
+        elif self._task == TASK_FOLLOW_CLIP:
+            host = self._driver_host
+            parts.extend(
+                driver_summary(
+                    driver,
+                    None if host is None else host.length_view(),
+                    mirrored=self.alignment_host.session.applied_mirror,
+                )
+            )
         if route == ROUTE_CONTINUE:
-            parts.append("joins the clip's Storyboard")
+            opening = getattr(getattr(self, "_continue_host", None), "opening", None)
+            clip = getattr(opening, "clip", None)
+            title = str(getattr(clip, "storyboard_title", "") or "")
+            if title:
+                parts.append(f"joins Storyboard '{title}'")
+            elif clip is not None:
+                joins = "the clip's" if clip.storyboard_id else "a new"
+                parts.append(f"joins {joins} Storyboard")
         if self.smooth_var.get():
-            parts.append("smoothed")
+            parts.append("smoothed" if self._rife_found else "not smoothed: RIFE not found")
         parts.extend(self.finish_panel.summary())
+        if route == ROUTE_VARIANTS:
+            panel = self.experiment_panel
+            parts.append(f"{panel.variant_count()} variants of {panel.varying}")
         route_value = self.output_route_var.get().strip()
         if route_value and route_value != str(
             self._defaults.get("output_route") or OUTPUT_ROUTE_REPROCESS
@@ -1765,6 +1863,24 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             seed = self.seed_var.get().strip()
             parts.append(f"seed {seed}" if seed else "new seed")
         return [part for part in parts if part]
+
+    def _summary_aspect(self, meta: Mapping[str, Any]) -> str:
+        """The shape the one picture runs at (``3:4``); empty without a readable picture."""
+
+        path = self.source_image_var.get().strip()
+        if not path:
+            return ""
+        _found, size = self._picture("source", path)
+        if size is None:
+            return ""
+        policy = (meta.get("motion_readiness") or {}).get("source_preparation")
+        if isinstance(policy, Mapping) and policy:
+            try:
+                target = resolve_declared_target(policy, *size)[1]
+                size = (int(target["width"]), int(target["height"]))
+            except (KeyError, TypeError, ValueError):
+                pass
+        return aspect_label(*size)
 
     def _refresh_run_summary(self) -> None:
         bar = getattr(self, "_run_summary", None)
@@ -1808,11 +1924,23 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         route = self._queue_route()
         # The image list keeps its own gate (a valid preview), as its old Queue did; every other route keeps the
         # selected workflow's (policy, driver, runtime).
-        reason = self._batch_queue_reason() if route == ROUTE_BATCH else self._queue_block_reason()
+        if route == ROUTE_BATCH:
+            reason = self._batch_queue_reason()
+        elif route == ROUTE_VARIANTS:
+            reason = self._variants_block_reason()
+        else:
+            reason = self._queue_block_reason()
         warning, warning_detail = ("", "") if reason else self._experimental_warning_text()
         bar.set_block(reason or warning, warning_detail or reason)
         bar.set_queue_enabled(not reason)
         bar.show_preview(self._preview_offered(route))
+        variants = getattr(self, "experiment_panel", None)
+        if variants is not None:
+            variants.set_unused(
+                "Not used with Several images: Queue makes one clip per image."
+                if route == ROUTE_BATCH
+                else ""
+            )
         strip = getattr(self, "runtime_readiness_strip", None)
         bar.set_runtime_chip(runtime_chip_text(strip.last_view if strip is not None else None))
         self._refresh_run_summary()
@@ -2074,9 +2202,14 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         section = getattr(self, "advanced_section", None)
         if section is None or not hasattr(self, "details_section"):
             return
-        panel = getattr(self, "finish_panel", None)
-        modified = bool(self._pins.pinned & _SETTINGS_FIELDS) or bool(panel and panel.value())
+        # Advanced speaks for what it holds: the seed, the things to avoid and the engine's own settings.
+        words = CONTROL_FIELD_PREFIX + MOTION_PROMPT_CONTROL
+        modified = bool(self._pins.pinned & {FIELD_SEED, FIELD_NEGATIVE}) or any(
+            field.startswith(CONTROL_FIELD_PREFIX) and field != words for field in self._pins.pinned
+        )
         section.set_status("modified" if modified else "", active=modified)
+        finish = ", ".join(self.finish_panel.summary())
+        self.finish_section.set_status(finish, active=bool(finish))
         keyframes: list[str] = []
         if self.end_anchor_var.get().strip():
             keyframes.append("end anchor")
@@ -2148,6 +2281,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _adopt_task(self, task_id: str) -> None:
         previous, self._task = self._task, task_id
         self.task_selector.set_task(task_id)
+        if (previous == TASK_FOLLOW_CLIP) != (task_id == TASK_FOLLOW_CLIP):
+            self._swap_motion_words(to_driver=task_id == TASK_FOLLOW_CLIP)
         if previous == TASK_FOLLOW_CLIP and task_id != TASK_FOLLOW_CLIP:
             # Nothing tied to a driving clip may travel with an engine that does not take one.
             with self._pins.applying():
@@ -2183,11 +2318,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.continue_panel.grid_remove()
             self.source_image_entry.configure(state="normal")
             self.source_hint_label.grid_remove()
-        self.motion_intent_panel.show_mode(
-            phrase=task_id in (TASK_ANIMATE, TASK_CONTINUE),
-            preset=task_id in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE),
-            sends=task_id == TASK_BETWEEN,
-        )
+        self._sync_motion_words()
         if task_id == TASK_BETWEEN:
             self.end_image_frame.grid()
             self.keyframes_section.grid_remove()
@@ -2211,6 +2342,40 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         readiness = getattr(self, "motion_readiness_panel", None)
         if readiness is not None:
             readiness.render()
+
+    # ------------------------------------------------------------------ motion words (VUX-8)
+
+    def _motion_words_field(self) -> str:
+        """Which pin the Motion words hold: the engine's prompt while following a driver, else the phrase."""
+
+        if self._task == TASK_FOLLOW_CLIP:
+            return CONTROL_FIELD_PREFIX + MOTION_PROMPT_CONTROL
+        return FIELD_MOTION_PHRASE
+
+    def _swap_motion_words(self, *, to_driver: bool) -> None:
+        """One field, one text per family: a driver engine's prompt never travels into a prompt, or back."""
+
+        old, new = ("prompt", "driver") if to_driver else ("driver", "prompt")
+        variable = self.motion_intent_panel.phrase_var
+        self._motion_words[old] = variable.get()
+        with self._pins.applying():
+            variable.set(self._motion_words.get(new, ""))
+
+    def _sync_motion_words(self) -> None:
+        """Motion words and Movement chips for the mode; following a driver, only for an engine with a prompt."""
+
+        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        declared = any(
+            control.get("name") == MOTION_PROMPT_CONTROL
+            for control in meta.get("operator_controls") or ()
+        )
+        driver = self._task == TASK_FOLLOW_CLIP
+        self.motion_intent_panel.show_mode(
+            phrase=self._task in (TASK_ANIMATE, TASK_CONTINUE) or (driver and declared),
+            preset=self._task in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE),
+            sends=self._task == TASK_BETWEEN,
+            hint=VIDEO_WORKFLOW_CONTROL_COPY[MOTION_PROMPT_CONTROL][1] if driver else "",
+        )
 
     def _set_end_image_aside(self, previous: str, task_id: str) -> None:
         """VUX-3: the end image never travels to another mode; it comes back with Start & end image until a queue."""
@@ -2348,55 +2513,27 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self.workflow_controls_panel.set_values({name: _control_text(value)})
 
     def _refresh_suggested_line(self) -> None:
-        line = getattr(self, "suggested_line", None)
-        if line is None:
+        """The Movement status and Reset, the "Sends:" line, the notes and the Run summary."""
+
+        notes_label = getattr(self, "settings_notes_label", None)
+        if notes_label is None:
             return
-        workflow_id = self.workflow_var.get().strip()
-        workflow_meta = self._workflow_map.get(workflow_id, {})
-        visible = dict(workflow_meta.get("form_visibility") or {})
-
-        def shows(key: str) -> bool:
-            return bool(visible.get(key, False)) if visible else True
-
-        seed = self.seed_var.get().strip()
-        smooth = bool(self.smooth_var.get())
-        policy, frames = self._length_policy(), self._current_frames()
-        preset = (
-            preset_by_id(self._preset_id)
-            if self._task in (TASK_ANIMATE, TASK_FOLLOW_CLIP, TASK_CONTINUE)
-            else None
-        )
         self._refresh_composed()
         self._refresh_preset_status()
-        line.set_summary(
-            [
-                self._workflow_id_to_label.get(workflow_id) or workflow_id or "No engine",
-                duration_label(frames, policy).removesuffix(LONGEST_SUFFIX)
-                if policy is not None and frames is not None
-                else "",
-                ""
-                if preset is None
-                else preset.label + (" (modified)" if self._preset_modified() else ""),
-                f"{self.motion_profile_var.get().strip()} motion"
-                if shows("motion_profile")
-                else "",
-                ("smoothed" if self._rife_found else "not smoothed: RIFE not found")
-                if smooth
-                else "not smoothed",
-                *self.finish_panel.summary(),
-                (f"seed {seed}" if seed else "random seed") if shows("seed") else "",
-            ]
-        )
-        line.set_notes(
-            [
-                *self._suggestion_notes,
-                smoothing_warning(
-                    self._task,
-                    smooth and FIELD_SMOOTH in self._pins.pinned,
-                    rife_available=self._rife_found,
-                ),
-            ]
-        )
+        smooth = bool(self.smooth_var.get())
+        notes = [
+            *self._suggestion_notes,
+            smoothing_warning(
+                self._task,
+                smooth and FIELD_SMOOTH in self._pins.pinned,
+                rife_available=self._rife_found,
+            ),
+        ]
+        self.settings_notes_var.set("\n".join(str(note) for note in notes if note))
+        if self.settings_notes_var.get():
+            notes_label.grid()
+        else:
+            notes_label.grid_remove()
         self._refresh_run_summary()
 
     # ------------------------------------------------------------------ motion intent (V1-1)
@@ -2512,7 +2649,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 if control["name"] in _PRESET_CONTROLS
                 and CONTROL_FIELD_PREFIX + control["name"] not in self._pins.pinned
             }
-            self.workflow_controls_panel.set_values(defaults)
+            with self._pins.applying():
+                self.workflow_controls_panel.set_values(defaults)
         host = self._driver_host
         if host is not None:
             host.requested_seconds = preset_duration_seconds(preset)
@@ -2520,18 +2658,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if host is not None:
             host.engage()
         self._sync_duration()
-
-    def _on_reset_preset(self) -> None:
-        """Forget the edits to what the preset sets (its duration and phrase) and take the preset's values again."""
-
-        self._pins.pinned.difference_update({FIELD_LENGTH, FIELD_MOTION_PHRASE})
-        if self._task == TASK_FOLLOW_CLIP:
-            self._pins.pinned.difference_update(
-                CONTROL_FIELD_PREFIX + name for name in _PRESET_CONTROLS
-            )
-            self._apply_driver_preset(preset_by_id(self._preset_id))
-            return
-        self._apply_suggestions()
 
     def _preset_modified(self) -> bool:
         meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
@@ -2556,16 +2682,19 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         return preset_is_modified(preset_by_id(self._preset_id), INTENT_PROMPT_ONLY, meta, current)
 
     def _refresh_preset_status(self) -> None:
+        panel = self.motion_intent_panel
         preset = preset_by_id(self._preset_id)
         if preset is None:
-            self.motion_intent_panel.set_preset(NO_PRESET_LABEL, "", modified=False)
+            panel.set_preset(NO_PRESET_LABEL, "")
+            panel.show_reset(bool(self._pins.pinned))
             return
         modified = self._preset_modified()
         side = preset.follow_driver if self._task == TASK_FOLLOW_CLIP else preset.prompt_only
-        status = " ".join(
-            part for part in ("Modified." if modified else "", side.basis, side.warning) if part
+        changed = f"{preset.label} (changed)." if modified else ""
+        panel.set_preset(
+            preset.label, " ".join(part for part in (changed, side.basis, side.warning) if part)
         )
-        self.motion_intent_panel.set_preset(preset.label, status, modified=modified)
+        panel.show_reset(modified or bool(self._pins.pinned))
 
     def _refresh_composed(self) -> None:
         """Preview of the prompt that is sent, whenever a motion phrase is added to it (D3)."""
@@ -2620,6 +2749,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 prompt=lambda: self.prompt_text.get("1.0", "end"),
                 phrase_var=panel.phrase_var,
                 pins=self._pins,
+                pin_field=self._motion_words_field,
                 on_status=self.status_var.set,
                 on_busy=panel.set_suggest_busy,
                 on_undo_available=panel.show_undo,
@@ -2855,7 +2985,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
     def _toggle_settings(self) -> None:
         self.advanced_section.toggle()
-        self._sync_settings_editor_label()
 
     def _toggle_reasons(self) -> None:
         """Show or hide why the suggested settings were chosen (the reasons are text, not controls)."""
@@ -2881,7 +3010,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self._create_view.grid_remove()
             self._run_summary.grid_remove()  # Queue shows only in Create (4.2)
             self.evaluate_view.grid()
-            self.evaluate_view.sync()
         else:
             self.evaluate_view.grid_remove()
             self._create_view.grid()
@@ -2953,17 +3081,25 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         panel.render()
         panel.request_refresh(force=True)
 
-    def _sync_settings_editor_label(self) -> None:
-        line = getattr(self, "suggested_line", None)
-        if line is not None:
-            line.set_editing(self.advanced_section.is_expanded())
-
     def _reset_to_suggested(self) -> None:
-        """Forget every operator edit to the settings and take the suggestions again."""
+        """The one Reset (4.7): forget every operator edit to the settings and take the suggestions again."""
 
+        meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
+        edited = {
+            control["name"]: ""
+            if control.get("kind") == "text"
+            else _control_text(control.get("default"))
+            for control in meta.get("operator_controls") or ()
+            if CONTROL_FIELD_PREFIX + control["name"] in self._pins.pinned
+        }
+        with self._pins.applying():
+            self.workflow_controls_panel.set_values(edited)
         self._pins.clear()
         self._engine_by_task.clear()
         self.select_task(self._task)
+        if self._task == TASK_FOLLOW_CLIP:
+            self._apply_driver_preset(preset_by_id(self._preset_id))
+        self._refresh_advanced_status()
 
     def _refresh_conditioning_status(self, workflow_meta: dict[str, Any]) -> None:
         """Collapsed-header hint: say so when hidden conditioning is active or edited from its default."""
@@ -3167,17 +3303,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 on_saved=lambda record: self._refresh_motion_library(),
             )
         host.open(ref, on_saved=on_saved)
-
-    def _harvest_recent_output(self, output: RecentVideoOutput) -> None:
-        self.open_motion_harvest(
-            HarvestSourceRef(
-                path=output.video_path,
-                label=output.file_name,
-                job_id=output.job_id,
-                surface="recent_outputs",
-                subject=output.visibility_subject or {"name": output.file_name},
-            )
-        )
 
     def _selected_workflow_identity(self) -> tuple[str, str]:
         meta = self._workflow_map.get(self.workflow_var.get().strip(), {})
@@ -3471,6 +3596,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         if callable(sync):
             sync()
         self.status_var.set(f"Queued {len(job_ids)} experiment jobs: " + ", ".join(job_ids))
+        self.submission_notice.show_queued(
+            f"Queued {len(job_ids)} variants.", on_view_queue=self._on_view_queue
+        )
 
     def _on_open_experiment_review(self, job_id: str) -> None:
         # Entry point to the compare-and-rate window; it reads canonical history, never the form.

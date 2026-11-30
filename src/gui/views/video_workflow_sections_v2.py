@@ -30,6 +30,7 @@ from src.state.output_routing import (
     OUTPUT_ROUTE_REPROCESS,
     OUTPUT_ROUTE_TESTING,
 )
+from src.video.motion_presets import MOTION_PROMPT_CONTROL
 
 _MOTION_PROFILES = ("gentle", "balanced", "dynamic")
 _OUTPUT_ROUTES = (OUTPUT_ROUTE_REPROCESS, OUTPUT_ROUTE_MOVIE_CLIPS, OUTPUT_ROUTE_TESTING)
@@ -48,41 +49,65 @@ _DEPTH_INPUT_MODES = ("none", "auto", "upload")
 
 
 def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -> None:
-    """Row 1 of the What happens card: the task's own settings (motion phrase, preset, duration); row 1 of the Length
-    and size card: Advanced (engine, seed, smoothing, negative prompt, declared controls, finishing)."""
+    """Row 1 of the What happens card: the motion words and Movement chips.  The Length and size card: the length,
+    Smooth playback, the notes, the Finish fold and Advanced (engine, seed, things to avoid, engine settings)."""
 
     visible = ttk.Frame(what_card, style="Panel.TFrame")
     visible.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.settings_block = visible
     tab._settings_frame = visible
     configure_grid_columns(visible, tab._form_columns)
-    tab.suggestion_reasons_var = tk.StringVar(value="")
-    tab.why_button = ttk.Button(
-        visible, text="Why these settings?", style="Dark.TButton", command=tab._toggle_reasons
-    )
-    tab.why_button.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 6))
-    reasons_label = ttk.Label(
-        visible, textvariable=tab.suggestion_reasons_var, style="Muted.TLabel", justify="left"
-    )
-    reasons_label.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-    bind_wraplength(reasons_label)
-    reasons_label.grid_remove()
-    tab.reasons_label = reasons_label
     tab.motion_intent_panel = MotionIntentPanel(
         visible,
         on_preset=tab._on_preset_chosen,
-        on_reset_preset=tab._on_reset_preset,
+        on_reset=tab._reset_to_suggested,
+        duration_master=length_card,
         on_duration=tab._on_duration_entered,
         on_suggest=lambda: tab.motion_ai_host.suggest(),
         on_undo_suggestion=lambda: tab.motion_ai_host.undo(),
         on_ideas=lambda: tab.motion_ideas_host.open(),
         on_star=lambda: tab.motion_ideas_host.star(),
     )
-    tab.motion_intent_panel.grid(row=3, column=0, columnspan=4, sticky="ew")
+    tab.motion_intent_panel.grid(row=0, column=0, columnspan=4, sticky="ew")
+    tab.smooth_check = ttk.Checkbutton(
+        length_card,
+        text="Smooth playback",
+        variable=tab.smooth_var,
+        style="Dark.TCheckbutton",
+    )
+    tab.smooth_check.grid(row=1, column=1, sticky="w", pady=(0, 4))
+    ttk.Label(length_card, text="Doubles the frame rate.", style="Muted.TLabel").grid(
+        row=1, column=2, columnspan=2, sticky="w", padx=(8, 0), pady=(0, 4)
+    )
+    tab._attach_setting_help(
+        "rife_smooth", VIDEO_WORKFLOW_SETTING_HELP["rife_smooth"], tab.smooth_check
+    )
+    # What the suggestions want the operator to know; hidden while there is nothing to say.
+    tab.settings_notes_var = tk.StringVar(value="")
+    tab.settings_notes_label = ttk.Label(
+        length_card, textvariable=tab.settings_notes_var, style="Muted.TLabel", justify="left"
+    )
+    tab.settings_notes_label.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(0, 4))
+    bind_wraplength(tab.settings_notes_label)
+    tab.settings_notes_label.grid_remove()
+    # VID-FINISH: optional trim, loop and upscale of this clip, off by default.  Its own fold, not inside Advanced.
+    tab.finish_section = DisclosureSection(length_card, title="Finish")
+    tab.finish_section.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.finish_section.body.columnconfigure(0, weight=1)
+    tab.finish_panel = FinishOptionsPanel(
+        tab.finish_section.body, on_change=tab._on_finishing_changed
+    )
+    tab.finish_panel.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+    tab._attach_setting_help(
+        "finishing",
+        VIDEO_WORKFLOW_SETTING_HELP["finishing"],
+        tab.finish_panel.loop_combo,
+        tab.finish_panel.upscale_check,
+    )
     # Advanced (today's More settings): the section keeps its ``advanced_section`` name; it opens by itself for a
     # required control or an experimental engine (see _apply_workflow_visibility).
     tab.advanced_section = DisclosureSection(length_card, title="Advanced")
-    tab.advanced_section.grid(row=3, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.advanced_section.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.advanced_section.toggle_button.configure(command=tab._toggle_settings)
     adv = tab.advanced_section.body
     tab._advanced_frame = adv
@@ -94,11 +119,13 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
         variable=tab.show_experimental_var,
         style="Dark.TCheckbutton",
     )
-    tab.show_experimental_check.grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 6))
+    tab.show_experimental_check.grid(
+        row=0, column=2, columnspan=2, sticky="w", padx=(8, 0), pady=(0, 6)
+    )
     attach_tooltip(
         tab.show_experimental_check,
-        "Also list unrated and superseded engine arms (A14B CK attention at 480x832 only, A14B SVI, "
-        "HunyuanVideo 1.5). They stay experimental: Queue warns and records your opt-in.",
+        "Also list unrated and superseded engines: A14B CK attention (480×832 only), A14B SVI and "
+        "LTX-2.5 with audio. They stay experimental: Queue warns and records your opt-in.",
     )
     tab.workflow_combo = cast(
         ttk.Combobox,
@@ -120,23 +147,23 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
         style="Muted.TLabel",
         wraplength=640,
         justify="left",
-    ).grid(row=0, column=3, sticky="w", padx=(8, 0), pady=(0, 6))
+    ).grid(row=1, column=1, columnspan=3, sticky="w", pady=(0, 6))
     tab.motion_combo = tab._add_labeled_entry(
         adv,
-        1,
+        2,
         "Motion profile",
         combo=True,
         variable=tab.motion_profile_var,
         values=_MOTION_PROFILES,
         help_key="motion",
     )
-    tab.motion_label = tab.motion_combo.master.grid_slaves(row=1, column=0)[0]
+    tab.motion_label = tab.motion_combo.master.grid_slaves(row=2, column=0)[0]
     # D7: no production engine binds a motion profile, so the picker is not on the form.
     tab.motion_label.grid_remove()
     tab.motion_combo.grid_remove()
     # The raw generation length (the Duration above resolves to one of these), only for a declared frame-count policy.
     tab.frame_count_frame = ttk.Frame(adv, style="Panel.TFrame")
-    tab.frame_count_frame.grid(row=1, column=2, columnspan=2, sticky="w", padx=(6, 0))
+    tab.frame_count_frame.grid(row=2, column=2, columnspan=2, sticky="w", padx=(6, 0))
     tab.frame_count_frame.grid_remove()  # VUX-2: Length is chosen in seconds only (the Duration above)
     frame_count_label = ttk.Label(tab.frame_count_frame, text="Length", style="Dark.TLabel")
     frame_count_label.pack(side="left", padx=(0, 6))
@@ -164,24 +191,17 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
         tab.frame_count_combo,
     )
     tab.seed_label = ttk.Label(adv, text="Seed", style="Dark.TLabel")
-    tab.seed_label.grid(row=2, column=0, sticky="w", padx=(0, 8), pady=(0, 6))
+    tab.seed_label.grid(row=3, column=0, sticky="w", padx=(0, 8))
     tab.seed_entry = ttk.Entry(adv, textvariable=tab.seed_var, style="Dark.TEntry", width=40)
-    tab.seed_entry.grid(row=2, column=1, sticky="ew", pady=(0, 6))
+    tab.seed_entry.grid(row=3, column=1, sticky="ew")
     tab._attach_setting_help(
         "seed", VIDEO_WORKFLOW_SETTING_HELP["seed"], tab.seed_label, tab.seed_entry
     )
-    tab.smooth_check = ttk.Checkbutton(
-        adv,
-        text="Smooth with RIFE",
-        variable=tab.smooth_var,
-        style="Dark.TCheckbutton",
+    ttk.Label(adv, text="Empty: a new seed for each clip.", style="Muted.TLabel").grid(
+        row=4, column=1, columnspan=3, sticky="w", pady=(0, 6)
     )
-    tab.smooth_check.grid(row=2, column=2, columnspan=2, sticky="w", padx=(6, 0), pady=(0, 6))
-    tab._attach_setting_help(
-        "rife_smooth", VIDEO_WORKFLOW_SETTING_HELP["rife_smooth"], tab.smooth_check
-    )
-    negative_label = ttk.Label(adv, text="Negative", style="Dark.TLabel")
-    negative_label.grid(row=3, column=0, sticky="nw", padx=(0, 8), pady=(0, 6))
+    negative_label = ttk.Label(adv, text="Avoid", style="Dark.TLabel")
+    negative_label.grid(row=5, column=0, sticky="nw", padx=(0, 8))
     tab.negative_label = negative_label  # shown only for an engine that reads it (VUX-2)
     tab.negative_prompt_text = tk.Text(
         adv,
@@ -189,30 +209,29 @@ def build_settings_section(tab: Any, what_card: tk.Misc, length_card: tk.Misc) -
         wrap="word",
     )
     style_text_widget(tab.negative_prompt_text, elevated=True)
-    tab.negative_prompt_text.grid(row=3, column=1, columnspan=3, sticky="nsew", pady=(0, 6))
+    tab.negative_prompt_text.grid(row=5, column=1, columnspan=3, sticky="nsew")
+    tab.negative_hint_label = ttk.Label(
+        adv, text="Things that should not appear in the clip.", style="Muted.TLabel"
+    )
+    tab.negative_hint_label.grid(row=6, column=1, columnspan=3, sticky="w", pady=(0, 6))
     tab._attach_setting_help(
         "negative",
         VIDEO_WORKFLOW_SETTING_HELP["negative"],
         negative_label,
         tab.negative_prompt_text,
     )
-    # Controls the selected workflow declares (e.g. Animate-2 motion prompt / pose strength).
+    # Controls the selected workflow declares (Animate-2 follow and likeness strength); the Motion words are
+    # bound to the field above, so they are not listed twice.
     tab.workflow_controls_panel = WorkflowControlsPanel(
         adv, on_change=tab._refresh_workspace_summary
     )
-    tab.workflow_controls_panel.grid(row=4, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-    tab.workflow_controls_panel.grid_remove()
-    # VID-FINISH: optional trim, loop and upscale of this clip, off by default.
-    tab.finish_panel = FinishOptionsPanel(adv, on_change=tab._on_finishing_changed)
-    tab.finish_panel.grid(row=5, column=0, columnspan=4, sticky="ew", pady=(0, 6))
-    tab._attach_setting_help(
-        "finishing",
-        VIDEO_WORKFLOW_SETTING_HELP["finishing"],
-        tab.finish_panel.loop_combo,
-        tab.finish_panel.upscale_check,
+    tab.workflow_controls_panel.bind_control(
+        MOTION_PROMPT_CONTROL, tab.motion_intent_panel.phrase_var
     )
+    tab.workflow_controls_panel.grid(row=7, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    tab.workflow_controls_panel.grid_remove()
     svd_row = ttk.Frame(adv, style="Panel.TFrame")
-    svd_row.grid(row=6, column=0, columnspan=4, sticky="ew", pady=(0, 6))
+    svd_row.grid(row=8, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     svd_row.grid_remove()  # D7: SVD keeps its own tab
     tab.use_svd_row = svd_row
     tab.use_svd_button = ttk.Button(

@@ -1,4 +1,4 @@
-"""PR-VID-194: the "Compare one control" section (neutral session + Tk panel).
+"""PR-VID-194: the Try variants card (VUX-8 moved "Compare one control" to Create) (neutral session + Tk panel).
 
 The neutral session is exercised against the real Video Workflow controller with a fake
 JobService; the Tk tests drive the real tab.  No Comfy/WebUI/GPU/network.
@@ -20,6 +20,7 @@ from src.gui.view_contracts.video_experiment_contract import (
     VideoExperimentSession,
     WorkOutcome,
 )
+from src.gui.views.video_workflow_experiment_panel_v2 import NO_CONTROLS_TEXT
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_CONTROLS_VERSION,
@@ -110,11 +111,11 @@ def test_variable_choices_are_the_declared_control_labels(tmp_path):
     _, controller, _ = _app(tmp_path)
     session = _session(controller)
     assert session.variable_choices == [
-        ("pose_prompt", "Motion Prompt"),
-        ("pose_strength", "Pose Strength"),
-        ("pose_start_percent", "Pose Start %"),
-        ("pose_end_percent", "Pose End %"),
-        ("reference_image_strength", "Reference Image Strength"),
+        ("pose_prompt", "Motion words"),
+        ("pose_strength", "Follow strength"),
+        ("pose_start_percent", "When following starts"),
+        ("pose_end_percent", "When following ends"),
+        ("reference_image_strength", "Likeness strength"),
     ]
 
 
@@ -155,15 +156,15 @@ def test_preview_states_the_single_change_and_queue_is_one_admission(tmp_path):
     assert session.build_preview(str(source), form) is True
     view = session.preview
     assert view is not None and service.calls == []
-    assert view.statement == "Only Pose Strength changes across these jobs."
+    assert view.statement == "Only Follow strength changes across these jobs."
     assert view.common_seed == "5" and view.experiment_id
     assert view.arms == (
-        ("A (baseline)", "Pose Strength = 1"),
-        ("B", "Pose Strength = 1.5"),
-        ("C", "Pose Strength = 2"),
+        ("A (baseline)", "Follow strength = 1"),
+        ("B", "Follow strength = 1.5"),
+        ("C", "Follow strength = 2"),
     )
     fixed = dict(view.fixed)
-    assert fixed["Seed"] == "5" and "Frames" in fixed and fixed["pose_prompt"] == "steps left"
+    assert fixed["Seed"] == "5" and "Frames" in fixed and fixed["Motion words"] == "steps left"
 
     job_ids = session.queue(str(source), form)
     assert job_ids == ["job-0", "job-1", "job-2"]
@@ -244,17 +245,19 @@ def test_tab_shows_the_section_only_for_workflows_that_declare_controls(tk_root,
 
     tab.workflow_var.set(TI2V_ID)
     tab._refresh_workspace_summary()
-    assert not panel.winfo_manager()
+    assert panel.note_var.get() == NO_CONTROLS_TEXT  # the card says why there is nothing to vary
+    assert str(panel.variable_combo.cget("state")) == "disabled"
 
     tab.workflow_var.set(WAN_ANIMATE2_DRIVE_ID)
     tab._refresh_workspace_summary()
-    assert panel.winfo_manager()
+    assert panel.note_var.get() == ""
     assert list(panel.variable_combo["values"]) == [
-        "Motion Prompt",
-        "Pose Strength",
-        "Pose Start %",
-        "Pose End %",
-        "Reference Image Strength",
+        "Nothing",
+        "Motion words",
+        "Follow strength",
+        "When following starts",
+        "When following ends",
+        "Likeness strength",
     ]
 
 
@@ -287,10 +290,7 @@ def _ready_tab(tk_root, tmp_path):
     panel = tab.experiment_panel
     runner = _ManualRunner()
     panel._runner = runner
-    panel.enabled_var.set(True)
-    panel._on_toggle()
-    panel.variable_var.set("Pose Strength")
-    panel._on_variable()
+    panel.choose("Follow strength")
     panel._candidate_widgets[0]._experiment_var.set("1.5")
     return tab, panel, runner, app, controller, service, clip
 
@@ -312,11 +312,11 @@ def test_tab_preview_queue_and_invalidation_flow(tk_root, tmp_path):
     tab, panel, runner, app, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
     assert panel.baseline_var.get() == "1"
 
-    panel._on_preview()
+    panel.preview()
     runner.drain()
     text = panel.preview_text.get("1.0", "end")
-    assert "Only Pose Strength changes across these jobs." in text
-    assert "common seed 11" in text and "A (baseline):  Pose Strength = 1" in text
+    assert "Only Follow strength changes across these jobs." in text
+    assert "common seed 11" in text and "A (baseline):  Follow strength = 1" in text
     assert str(panel.queue_button.cget("state")) == "normal"
     assert service.calls == []
 
@@ -324,7 +324,7 @@ def test_tab_preview_queue_and_invalidation_flow(tk_root, tmp_path):
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert panel.preview_text.get("1.0", "end").strip() == ""
 
-    panel._on_preview()
+    panel.preview()
     runner.drain()
     tab._set_text_value(tab.prompt_text, "changed")
     tab.prompt_text.event_generate("<<Cut>>")
@@ -333,9 +333,9 @@ def test_tab_preview_queue_and_invalidation_flow(tk_root, tmp_path):
 
     # N1: re-selecting the same experimental workflow changes no previewed input (its opt-in is the Queue itself).
     tab._set_text_value(tab.prompt_text, "a woman in a navy top")
-    panel._on_preview()
+    panel.preview()
     runner.drain()
-    panel._on_queue()
+    panel.queue()
     runner.drain()
     assert len(service.calls) == 1 and len(service.calls[0]) == 2
     assert "Queued 2 experiment jobs" in tab.status_var.get()
@@ -358,14 +358,14 @@ def test_handlers_schedule_work_instead_of_doing_it_on_the_tk_callback(
         lambda plan: (admit_calls.append(threading.get_ident()), original_submit(plan))[1],
     )
 
-    panel._on_preview()  # the Tk callback returns having only scheduled work
+    panel.preview()  # the Tk callback returns having only scheduled work
     assert preview_calls == [] and len(runner.jobs) == 1
     assert runner.jobs[0][0].startswith("VideoExperiment-Preview-")
     assert panel.message_var.get() == "Building preview..."
     runner.drain()
     assert len(preview_calls) == 1
 
-    panel._on_queue()
+    panel.queue()
     assert admit_calls == [] and service.calls == [] and len(runner.jobs) == 1
     assert runner.jobs[0][0].startswith("VideoExperiment-Queue-")
     assert panel.message_var.get() == "Queueing experiment..."
@@ -377,18 +377,18 @@ def test_handlers_schedule_work_instead_of_doing_it_on_the_tk_callback(
 def test_busy_state_blocks_duplicate_preview_and_duplicate_queue(tk_root, tmp_path):
     _tab, panel, runner, _app_stub, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
 
-    panel._on_preview()
+    panel.preview()
     assert str(panel.preview_button.cget("state")) == "disabled"
-    panel._on_preview()  # a second click while building schedules nothing
+    panel.preview()  # a second click while building schedules nothing
     assert len(runner.jobs) == 1
     runner.drain()
     assert str(panel.preview_button.cget("state")) == "normal"
 
-    panel._on_queue()
+    panel.queue()
     assert str(panel.queue_button.cget("state")) == "disabled"
     assert str(panel.cancel_button.cget("state")) == "disabled"
-    panel._on_queue()  # a duplicate click must not become a second admission
-    panel._on_preview()
+    panel.queue()  # a duplicate click must not become a second admission
+    panel.preview()
     assert len(runner.jobs) == 1
     runner.drain()
     assert len(service.calls) == 1
@@ -398,20 +398,20 @@ def test_busy_state_blocks_duplicate_preview_and_duplicate_queue(tk_root, tmp_pa
 def test_form_or_candidate_edit_during_preview_discards_the_stale_result(tk_root, tmp_path):
     tab, panel, runner, _app_stub, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
 
-    panel._on_preview()
+    panel.preview()
     tab.seed_var.set("99")  # form edit while the worker is outstanding
     runner.drain()
     assert not panel._session.preview_valid
     assert "changed while the preview was building" in panel.message_var.get()
     assert str(panel.queue_button.cget("state")) == "disabled"
 
-    panel._on_preview()
+    panel.preview()
     panel._candidate_widgets[0]._experiment_var.set("2")  # candidate edit while outstanding
     runner.drain()
     assert not panel._session.preview_valid
     assert str(panel.queue_button.cget("state")) == "disabled"
 
-    panel._on_preview()  # a fresh preview on the current inputs is valid again
+    panel.preview()  # a fresh preview on the current inputs is valid again
     runner.drain()
     assert panel._session.preview_valid and service.calls == []
 
@@ -422,16 +422,16 @@ def test_worker_error_is_an_operator_visible_refusal_and_queues_nothing(
 ):
     _tab, panel, runner, _app_stub, controller, service, clip = _ready_tab(tk_root, tmp_path)
     panel._candidate_widgets[0]._experiment_var.set("99")
-    panel._on_preview()
+    panel.preview()
     runner.drain()
     message = panel.message_var.get()
     assert "Preview refused" in message and "between 0 and 10" in message
 
     panel._candidate_widgets[0]._experiment_var.set("1.5")
-    panel._on_preview()
+    panel.preview()
     runner.drain()
     clip.write_bytes(clip.read_bytes() + b"changed")  # bytes change after the preview
-    panel._on_queue()
+    panel.queue()
     runner.drain()
     message = panel.message_var.get()
     assert "Queue refused, nothing was queued" in message
@@ -442,7 +442,7 @@ def test_worker_error_is_an_operator_visible_refusal_and_queues_nothing(
         raise OSError("disk")
 
     monkeypatch.setattr(controller, "preview_experiment", explode)
-    panel._on_preview()
+    panel.preview()
     runner.drain()
     assert "Preview refused: disk" in panel.message_var.get()
 
@@ -450,7 +450,7 @@ def test_worker_error_is_an_operator_visible_refusal_and_queues_nothing(
 @pytest.mark.gui
 def test_destroying_the_panel_before_the_worker_completes_is_safe(tk_root, tmp_path):
     tab, panel, runner, _app_stub, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
-    panel._on_preview()
+    panel.preview()
     tab.destroy()
     runner.drain()  # completion arrives after teardown: no Tk error, nothing queued
     assert service.calls == []
@@ -477,7 +477,7 @@ def test_real_worker_thread_completes_on_the_tk_thread(tk_root, tmp_path, monkey
 
     monkeypatch.setattr(session, "run_preview", traced_run)
     monkeypatch.setattr(session, "finish_preview", traced_finish)
-    panel._on_preview()
+    panel.preview()
     assert session.busy == "preview"
     deadline = time.monotonic() + 10
     while session.busy and time.monotonic() < deadline:
@@ -622,11 +622,54 @@ def test_queueing_an_experiment_makes_an_admitted_job_the_review_entry(
     panel._on_review_clicked()
     assert opened == [""] and panel.review_job_id == ""  # nothing queued: the window opens empty
 
-    panel._on_preview()
+    panel.preview()
     runner.drain()
-    panel._on_queue()
+    panel.queue()
     runner.drain()
 
     assert panel.review_job_id == "job-0"
     panel._on_review_clicked()
     assert opened == ["", "job-0"]
+
+
+@pytest.mark.gui
+def test_the_one_queue_and_preview_plan_drive_try_variants(tk_root, tmp_path):
+    tab, panel, runner, _app_, _controller, service, _clip = _ready_tab(tk_root, tmp_path)
+    assert tab._queue_route() == "variants"
+    assert (
+        tab.visible_card_ids()[-2:] == ("try_variants",) or "try_variants" in tab.visible_card_ids()
+    )
+    assert not panel.preview_button.winfo_ismapped()  # the card has no Queue of its own
+    assert str(tab.queue_workflow_button.cget("state")) == "disabled"
+    assert "Preview plan first" in tab.queue_block_reason_var.get()
+    assert "2 variants of Follow strength" in tab._run_summary.summary_var.get()
+
+    tab.frozen_plan_button.invoke()
+    runner.drain()
+    assert str(tab.queue_workflow_button.cget("state")) == "normal"
+    tab.queue_workflow_button.invoke()
+    runner.drain()
+    assert len(service.calls) == 1 and len(service.calls[0]) == 2
+
+    tab.several_images_var.set(True)
+    tab._refresh_queue_gate()
+    assert tab._queue_route() == "batch" and "Several images" in panel.note_var.get()
+    tab.several_images_var.set(False)
+    tab._refresh_queue_gate()
+    assert panel.note_var.get() == ""
+
+    panel.choose("Nothing")
+    assert tab._queue_route() == "single"
+
+
+@pytest.mark.gui
+def test_a_step_fraction_is_typed_as_a_percentage_and_frozen_as_the_engine_value(tk_root, tmp_path):
+    tab, panel, runner, _app_, _controller, _service, _clip = _ready_tab(tk_root, tmp_path)
+    panel.choose("When following ends")
+    assert panel.baseline_var.get() == "100"
+    panel._candidate_widgets[0]._experiment_var.set("60")
+    assert tab._experiment_session.candidates == ["0.6"]
+    panel.preview()
+    runner.drain()
+    text = panel.preview_text.get("1.0", "end")
+    assert "When following ends = 60" in text and "Pose End" not in text

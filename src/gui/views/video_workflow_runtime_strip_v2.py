@@ -4,7 +4,7 @@ Presentation only: every rule lives in ``workflow_preflight`` and ``RuntimeReadi
 driver's GPU memory and, when ComfyUI is already serving, its node list, so it runs on a worker owned by the existing
 ``ThreadRegistry``; widget reads happen before the worker starts and every widget update is marshalled back to the Tk
 thread through ``TkUiDispatcher``. The strip has no control that changes the form or what is submitted (Refresh only
-re-runs the read-only probe) and it never starts, stops or adopts a process. **Fix ComfyUI Setup** appears only beside a
+re-runs the read-only probe) and it never starts, stops or adopts a process. **Fix** appears only beside a
 blocker Engine Settings can repair and only calls the injected ``on_fix_setup`` (which opens Engine Settings); it edits
 nothing itself.
 """
@@ -79,7 +79,7 @@ class WorkflowRuntimeReadinessStrip(ttk.LabelFrame):
         )
         self.refresh_button.grid(row=0, column=0, sticky="w")
         self.fix_setup_button = ttk.Button(
-            actions, text="Fix ComfyUI Setup", style="Dark.TButton", command=self._fix_setup
+            actions, text="Fix", style="Dark.TButton", command=self._fix_setup
         )
         self.fix_setup_button.grid(row=0, column=1, sticky="w", padx=(6, 0))
         self.fix_setup_button.grid_remove()

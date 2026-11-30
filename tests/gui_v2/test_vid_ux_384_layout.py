@@ -145,29 +145,28 @@ def test_view_and_show_media_are_saved_and_restored_but_never_submitted(env):
     assert tab.show_media_var.get() is False
 
 
-def test_compare_one_control_explains_when_it_is_unavailable(env):
-    view = env.tab.evaluate_view
-    view.sync()
-    offered = env.tab.experiment_panel.winfo_manager() != ""
-    assert bool(view.experiment_empty_label.winfo_manager()) is (not offered)
+def test_try_variants_is_a_card_of_the_create_form(env):
+    tab = env.tab
+    assert tab.experiment_panel.master is tab._cards.cards["try_variants"]
+    assert not hasattr(tab.evaluate_view, "experiment_host")
 
 
 # ---------------------------------------------------------------- settings visible by default
 
 
 def test_the_settings_people_change_are_visible_without_opening_anything(env):
-    # V1-1 (section 5.2) supersedes the VID-UX-384 placement: motion, preset and duration are in the open, the
-    # engine, raw length, seed and smoothing sit under Advanced, and the summary line names them.
+    # VUX-8: motion words, Movement chips, length and Smooth playback are in the open; the engine, raw length and
+    # seed sit under Advanced, and the Run summary names the engine.
     tab = env.tab
     assert not tab.advanced_section.is_expanded()
     panel = tab.motion_intent_panel
-    for widget in (panel.phrase_entry, panel.preset_combo, panel.duration_combo):
+    for widget in (panel.phrase_entry, panel.preset_row, panel.duration_combo, tab.smooth_check):
         assert widget.winfo_manager()
     assert panel.master is tab.settings_block
     assert tab.settings_block.winfo_manager() == "grid"
-    for widget in (tab.workflow_combo, tab.seed_entry, tab.smooth_check, tab.frame_count_frame):
+    for widget in (tab.workflow_combo, tab.seed_entry, tab.frame_count_frame):
         assert widget.master is tab.advanced_section.body
-    assert tab.workflow_label_var.get() in tab.suggested_line.summary_var.get()
+    assert tab._run_summary.summary_var.get().startswith("A14B CK")
 
 
 def test_advanced_keeps_the_rare_controls_and_the_old_attribute_name(env):
@@ -186,7 +185,7 @@ def test_default_task_shows_source_queue_prompt_and_settings_at_1280x680(env):
     canvas = tab._body_scroll._canvas
     top, bottom = canvas.winfo_rooty(), canvas.winfo_rooty() + canvas.winfo_height()
     panel = tab.motion_intent_panel
-    for widget in (tab.prompt_text, panel.phrase_entry, panel.duration_combo, tab.suggested_line):
+    for widget in (tab.prompt_text, panel.phrase_entry, panel.preset_row):
         assert widget.winfo_rooty() >= top
         assert widget.winfo_rooty() + widget.winfo_height() <= bottom + 1
     # VUX-2: the Make bar is the first row and the one Queue sits on the Run summary bar under the form, outside

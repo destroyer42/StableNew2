@@ -59,12 +59,12 @@ TASKS: tuple[VideoTask, ...] = (
     ),
     VideoTask(
         TASK_SEQUENCE,
-        "Multi-shot sequence",
+        "Multi-shot",
         "Chain several shots into one longer clip, each with its own prompt and length.",
     ),
     VideoTask(
         TASK_BATCH,
-        "Many images",
+        "Several images",
         "Queue the same settings for a set of images, one clip per image.",
     ),
 )

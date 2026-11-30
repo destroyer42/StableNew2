@@ -299,13 +299,13 @@ def _under(widget: tk.Misc, ancestor: tk.Misc) -> bool:
 
 
 def test_basic_controls_are_separate_from_the_collapsed_advanced_options(env) -> None:
-    # V1-1 (supersedes the VID-UX-384 placement): the prompt, the motion phrase, the preset, the duration and the
-    # summary line that names the engine stay in the open; the engine, raw length, seed, smoothing and the rarely
-    # changed controls sit in Advanced; everything else has a named, collapsed disclosure; the eval kit lives in the
-    # Evaluate view, not in a disclosure.
+    # VUX-8 (supersedes the V1-1 placement): the prompt, the motion words, the Movement chips, the length and Smooth
+    # playback stay in the open; Finish is a fold of its own; the engine, seed and rarely changed controls sit in
+    # Advanced; Try variants is on Create and the eval kit lives in the Evaluate view.
     tab = env.tab
     sections = (
         tab.advanced_section,
+        tab.finish_section,
         tab.keyframes_section,
         tab.details_section,
     )
@@ -313,19 +313,20 @@ def test_basic_controls_are_separate_from_the_collapsed_advanced_options(env) ->
     for widget in (
         tab.prompt_text,
         tab.runtime_readiness_strip,
-        tab.suggested_line,
         panel.phrase_entry,
-        panel.preset_combo,
+        panel.preset_row,
         panel.duration_combo,
+        tab.smooth_check,
     ):
         assert not any(_under(widget, section) for section in sections)
-    for widget in (panel.phrase_entry, panel.preset_combo, panel.duration_combo):
+    for widget in (panel.phrase_entry, panel.preset_row):
         assert _under(widget, tab.settings_block)
+    assert _under(panel.duration_combo, tab._cards.cards["length_size"])
+    assert _under(tab.finish_panel, tab.finish_section)
     for widget in (
         tab.workflow_combo,
         tab.frame_count_combo,
         tab.seed_entry,
-        tab.smooth_check,
         tab.negative_prompt_text,
         tab.workflow_controls_panel,
         tab.use_svd_button,
@@ -333,9 +334,10 @@ def test_basic_controls_are_separate_from_the_collapsed_advanced_options(env) ->
         assert _under(widget, tab._advanced_frame)
     for widget in (tab.end_anchor_entry, tab.mid_anchors_entry, tab.conditioning_section):
         assert _under(widget, tab.keyframes_section)
-    for widget in (tab.experiment_panel, tab.eval_panel):
-        assert _under(widget, tab.evaluate_view)
-        assert not _under(widget, tab._create_view)
+    assert _under(tab.experiment_panel, tab._cards.cards["try_variants"])
+    assert _under(tab.eval_panel, tab.evaluate_view) and not _under(
+        tab.eval_panel, tab._create_view
+    )
     assert tab.compare_section is tab.evaluate_view
     assert all(section.is_expanded() is False for section in sections)
 
@@ -347,7 +349,7 @@ def test_advanced_values_survive_collapse_and_are_announced(env) -> None:
     tab._set_text_value(tab.negative_prompt_text, "blurry")
     # A collapsed Settings editor says it holds the operator's own values (PR-VID-UX-360).
     assert "modified" in tab.advanced_section.header_text()
-    summary = tab.suggested_line.summary_var.get()
+    summary = tab._run_summary.summary_var.get()
     assert "seed 123" in summary and "smoothed" in summary
 
     state = tab.get_video_workflow_state()  # collapsed: every value is still read and submitted

@@ -15,6 +15,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from src.gui.view_contracts.video_control_copy import control_name, plain_message, to_shown
+
 MAX_CANDIDATES = 3  # mirrors the service limit; the service remains the authority
 
 
@@ -95,20 +97,31 @@ def format_value(value: Any) -> str:
     return str(value)
 
 
-def _preview_view(plan: Any) -> ExperimentPreviewView:
+def _preview_view(
+    plan: Any, variable: str, controls: Sequence[Mapping[str, Any]]
+) -> ExperimentPreviewView:
+    """The plan with the plain control names and the values as the form shows them (VUX-8)."""
+
+    by_name = {str(control["name"]): control for control in controls}
+    name = control_name(by_name[variable]) if variable in by_name else plan.variable_label
     return ExperimentPreviewView(
         experiment_id=plan.experiment_id,
-        variable_label=plan.variable_label,
-        statement=plan.statement,
+        variable_label=name,
+        statement=plain_message(plan.statement, controls),
         common_seed="n/a" if plan.common_seed is None else str(plan.common_seed),
         arms=tuple(
             (
                 f"{arm.label} (baseline)" if arm.index == 0 else arm.label,
-                f"{plan.variable_label} = {format_value(arm.value)}",
+                f"{name} = {to_shown(variable, format_value(arm.value))}",
             )
             for arm in plan.arms
         ),
-        fixed=tuple(plan.fixed_inputs()),
+        fixed=tuple(
+            (control_name(by_name[label]), to_shown(label, value))
+            if label in by_name
+            else (label, value)
+            for label, value in plan.fixed_inputs()
+        ),
     )
 
 
@@ -148,7 +161,7 @@ class VideoExperimentSession:
 
     @property
     def variable_choices(self) -> list[tuple[str, str]]:
-        return [(control["name"], control["label"]) for control in self.controls]
+        return [(control["name"], control_name(control)) for control in self.controls]
 
     @property
     def variable_control(self) -> dict[str, Any] | None:
@@ -204,7 +217,7 @@ class VideoExperimentSession:
         try:
             return format_value(self._resolve_baseline(form_data, self.variable_name))
         except ValueError as exc:
-            return f"(invalid: {exc})"
+            return f"(invalid: {plain_message(str(exc), self.controls)})"
 
     # ------------------------------------------------------------------ preview / queue
     #
@@ -250,7 +263,7 @@ class VideoExperimentSession:
             return None
         self._clear_preview("")
         if not (self.enabled and self.available):
-            self._set_message("Turn on 'Compare one control' first.")
+            self._set_message("Choose what to vary first.")
             return None
         work = PreviewWork(
             token=self._token,
@@ -297,12 +310,12 @@ class VideoExperimentSession:
             )
             return False
         if outcome.error:
-            self._set_message(f"Preview refused: {outcome.error}")
+            self._set_message(f"Preview refused: {plain_message(outcome.error, self.controls)}")
             return False
         self._plan = outcome.value
-        self.preview = _preview_view(outcome.value)
+        self.preview = _preview_view(outcome.value, work.variable_name, self.controls)
         self._fingerprint = work.fingerprint
-        self._set_message("Preview ready. Nothing is queued until you press Queue Experiment.")
+        self._set_message("Preview ready. Nothing is queued until you press Queue.")
         return True
 
     def build_preview(self, source_image_path: str, form_data: dict[str, Any]) -> bool:
@@ -356,15 +369,19 @@ class VideoExperimentSession:
 
         self.busy = None
         if outcome.error:
-            self._clear_preview(f"Queue refused, nothing was queued: {outcome.error}")
+            refusal = plain_message(outcome.error, self.controls)
+            self._clear_preview(f"Queue refused, nothing was queued: {refusal}")
             return []
         result = outcome.value
         self._clear_preview("")
+        variable = self.variable_name
         job_pairs = ", ".join(
-            f"{label}={format_value(value)} -> {job_id}" for label, value, job_id in result.arms
+            f"{label}={to_shown(variable, format_value(value))} -> {job_id}"
+            for label, value, job_id in result.arms
         )
         self._set_message(
-            f"Queued experiment {result.experiment_id} ({work.plan.variable_label}): {job_pairs}. "
+            f"Queued experiment {result.experiment_id} "
+            f"({plain_message(work.plan.variable_label, self.controls)}): {job_pairs}. "
             "Follow progress and results in Queue / History."
         )
         return list(result.job_ids)

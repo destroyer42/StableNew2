@@ -467,7 +467,7 @@ class VideoBatchSession:
         if plan.eligible:
             self._set_message(
                 "Preview ready. Source images were prepared and frozen; nothing is queued until "
-                "you press Queue Batch."
+                "you press Queue."
             )
         else:
             self._set_message(self.preview.headline)

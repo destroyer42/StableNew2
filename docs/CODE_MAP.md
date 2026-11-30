@@ -470,6 +470,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `storyboard_tree_contract.py`: Tk-free state of the Storyboard tab (PR-VID-STORY-380, spec 7.2)
 - `task_navigation_contract.py`: Task-first navigation contract (PR-GUI-410)
 - `video_batch_contract.py`: Toolkit-neutral state for the Video Workflow multi-source batch section (PR-VID-BATCH-200)
+- `video_control_copy.py`: Plain names for a video engine's declared controls (VIDEO-UX VUX-8, design 4.1 and 4.14)
 - `video_driver_card_contract.py`: Toolkit-neutral view of the Driving video card (VIDEO-UX VUX-7, design section 4.5)
 - `video_eval_motion_contract.py`: Toolkit-neutral helpers for authoring a case's driving-motion reference in the eval editor (PR-VID-MOTION-410)
 - `video_eval_motion_review_contract.py`: Toolkit-neutral state of the Motion Review window for a controlled-motion eval run (PR-VID-MOTION-410)
@@ -558,14 +559,14 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_driver_host_v2.py`: The driver clip of the "Follow a driving video" task (V1-3): read it, fit the length, prepare it
 - `video_workflow_driver_library_picker_v2.py`: The Driving video card's "Pick from Library..." window (VIDEO-UX VUX-7, design section 4.5)
 - `video_workflow_evaluate_view_v2.py`: Evaluate view container for the Video Workflow tab (VID-UX-384)
-- `video_workflow_experiment_panel_v2.py`: Tk rendering of the Video Workflow "Compare one control" section (PR-VID-194)
-- `video_workflow_finish_panel_v2.py`: VID-FINISH: the per-clip finishing options in the Video Workflow tab's Advanced section
+- `video_workflow_experiment_panel_v2.py`: Tk rendering of the Video Workflow "Try variants" card (PR-VID-194; moved to Create by VIDEO-UX VUX-8)
+- `video_workflow_finish_panel_v2.py`: VID-FINISH: the per-clip finishing options in the Video Workflow tab's Finish fold
 - `video_workflow_harvest_host.py`: Owns the one non-modal Harvest Motion window for the Video Workflow tab (PR-VID-MOTION-400)
 - `video_workflow_layout_v2.py`: Layout scaffolding for the Video Workflow tab (VID-UX-384)
 - `video_workflow_media_pane_v2.py`: Right-pane media and status column of the Video Workflow tab (VID-UX-384)
 - `video_workflow_motion_ai_host.py`: Suggest a motion phrase for the Video Workflow tab through AI Assist, and undo it (ASSIST-FIX)
 - `video_workflow_motion_ideas_v2.py`: Motion ideas beside the Video Workflow tab's Motion field (MOTION-PROMPTS)
-- `video_workflow_motion_intent_v2.py`: Motion preset, motion phrase and duration rows of the Video Workflow tab (V1-1)
+- `video_workflow_motion_intent_v2.py`: Motion words, Movement chips, one Reset and the length of the Video Workflow tab (V1-1, VUX-8)
 - `video_workflow_motion_library_panel_v2.py`: Tk rendering of the Motion Library browser (PR-VID-MOTION-LIB-353; regrouped for its own tab in VUX-4)
 - `video_workflow_motion_prep_panel_v2.py`: Tk rendering of "Prepare Motion Source" (PR-VID-MOTION-210), folded into the Driving video card (VUX-7)
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
@@ -578,7 +579,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_sequence_panel_v2.py`: Tk rendering of the Video Workflow "Multi-shot sequence" section (PR-VID-SEQ-331A)
 - `video_workflow_source_card_v2.py`: The Source card of the Video Workflow tab (VIDEO-UX, VUX-3)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
-- `video_workflow_task_panel_v2.py`: The Make bar and Suggested-settings line for the Video Workflow tab (PR-VID-UX-360, VUX-2)
+- `video_workflow_task_panel_v2.py`: The Make bar and the pin tracker of the Video Workflow tab (PR-VID-UX-360, VUX-2)
 
 ## src/gui/widgets/
 

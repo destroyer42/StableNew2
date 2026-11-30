@@ -203,7 +203,10 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
     )
     shown = _visible_texts(tab)
     assert any("Driving video" in text for text in shown)
-    offending = [text for text in shown if _FRAME_WORDS.search(text)]
+    # VUX-8 (design 4.14): the Smooth playback hint says "frame rate"; it is not a frame count.
+    offending = [
+        text for text in shown if _FRAME_WORDS.search(text) and text != "Doubles the frame rate."
+    ]
     assert not offending, offending
     assert not tab.frame_count_frame.winfo_manager()  # the raw length list is for the other tasks
     assert not tab.advanced_section.is_expanded()
@@ -283,7 +286,7 @@ def test_presets_set_the_motion_controls_and_keep_the_operators_edits(env):
     tab.motion_intent_panel.choose_preset("Dance")
     env.runner.drain()
     assert tab.workflow_controls_panel.get_values()["pose_strength"] == "1.4"
-    assert "(modified)" in tab.suggested_line.summary_var.get()
+    assert "(changed)" in tab._run_summary.summary_var.get()
 
     tab.motion_intent_panel.choose_preset("Subtle")  # 3 s
     env.runner.drain()

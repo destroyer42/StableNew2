@@ -1,10 +1,10 @@
-"""Tk rendering of the Video Workflow "Compare one control" section (PR-VID-194).
+"""Tk rendering of the Video Workflow "Try variants" card (PR-VID-194; moved to Create by VIDEO-UX VUX-8).
 
-Presentation only: the state machine lives in ``VideoExperimentSession``.  Build Preview and Queue
-Experiment hash files, prepare the source image and build NJRs, so they run on a worker owned by the
+Presentation only: the state machine lives in ``VideoExperimentSession``.  Previewing and queueing
+variants hash files, prepare the source image and build NJRs, so they run on a worker owned by the
 existing ``ThreadRegistry``; every widget read happens before the worker starts and every widget
-update is marshalled back to the Tk thread through ``TkUiDispatcher``.  The variable list is the
-selected workflow's declared operator controls; a number control gets an entry and a text control a
+update is marshalled back to the Tk thread through ``TkUiDispatcher``.  "Vary" lists Nothing and the
+selected workflow's declared operator controls by their plain names; a number control gets an entry and a text control a
 small text box, both rendered from the declaration.  This module builds no payload, calls no
 backend and branches on no workflow or model.
 """
@@ -18,6 +18,7 @@ from typing import Any
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.video_control_copy import control_name, to_engine, to_shown
 from src.gui.view_contracts.video_experiment_contract import (
     MAX_CANDIDATES,
     BackgroundWorkRunner,
@@ -28,9 +29,15 @@ from src.gui.view_contracts.video_experiment_contract import (
 )
 from src.utils.thread_registry import get_thread_registry
 
+VARY_NOTHING = "Nothing"
+NO_CONTROLS_TEXT = (
+    "This engine has no setting that can be varied. Variants of the seed, engine, length or movement are not "
+    "available yet."
+)
 
-class WorkflowExperimentPanel(ttk.LabelFrame):
-    """Compact experiment section; hidden while the workflow declares no controls."""
+
+class WorkflowExperimentPanel(ttk.Frame):
+    """Vary one declared control.  On the Create form the one Queue and Preview plan act (``show_actions=False``)."""
 
     def __init__(
         self,
@@ -40,9 +47,11 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         read_form: Callable[[], tuple[str, dict[str, Any]]],
         on_queued: Callable[[list[str]], None] | None = None,
         on_review: Callable[[str], None] | None = None,
+        on_change: Callable[[], None] | None = None,
         runner: BackgroundWorkRunner | None = None,
+        show_actions: bool = True,
     ) -> None:
-        super().__init__(master, text="Compare one control", padding=8)
+        super().__init__(master, style="Panel.TFrame")
         self._runner = runner
         self._closed = False
         self.bind("<Destroy>", self._on_destroy, add="+")
@@ -50,66 +59,73 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         self._read_form = read_form
         self._on_queued = on_queued
         self._on_review = on_review
+        self._on_change = on_change
         self._review_job_id = ""
         self._candidate_widgets: list[Any] = []
         self._label_to_name: dict[str, str] = {}
         self.enabled_var = tk.BooleanVar(value=False)
-        self.variable_var = tk.StringVar(value="")
+        self.variable_var = tk.StringVar(value=VARY_NOTHING)
         self.baseline_var = tk.StringVar(value="")
         self.message_var = tk.StringVar(value="")
+        self.note_var = tk.StringVar(value="")
+        self._unused = ""
         self.columnconfigure(1, weight=1)
 
-        ttk.Checkbutton(
-            self,
-            text="Compare one control (baseline + up to 3 values, one admission)",
-            style="Dark.TCheckbutton",
-            variable=self.enabled_var,
-            command=self._on_toggle,
-        ).grid(row=0, column=0, columnspan=3, sticky="w")
-
-        self.detail = ttk.Frame(self, style="Panel.TFrame")
-        self.detail.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(6, 0))
-        self.detail.columnconfigure(1, weight=1)
-        ttk.Label(self.detail, text="Control", style="Dark.TLabel").grid(
+        ttk.Label(self, text="Vary", style="Dark.TLabel").grid(
             row=0, column=0, sticky="w", padx=(0, 8)
         )
         self.variable_combo = ttk.Combobox(
-            self.detail,
+            self,
             textvariable=self.variable_var,
-            values=[],
+            values=[VARY_NOTHING],
             state="readonly",
             style="Dark.TCombobox",
-            width=34,
+            width=26,
         )
         self.variable_combo.grid(row=0, column=1, sticky="w")
         self.variable_combo.bind("<<ComboboxSelected>>", lambda _e: self._on_variable())
+        self.note_label = ttk.Label(
+            self, textvariable=self.note_var, style="Muted.TLabel", wraplength=520, justify="left"
+        )
+        self.note_label.grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
+        self.note_label.grid_remove()
+
+        self.detail = ttk.Frame(self, style="Panel.TFrame")
+        self.detail.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(6, 0))
+        self.detail.columnconfigure(1, weight=1)
         ttk.Label(self.detail, text="Baseline (A)", style="Dark.TLabel").grid(
-            row=1, column=0, sticky="w", padx=(0, 8), pady=(6, 0)
+            row=0, column=0, sticky="w", padx=(0, 8)
         )
         ttk.Label(
-            self.detail, textvariable=self.baseline_var, style="Muted.TLabel", wraplength=640
-        ).grid(row=1, column=1, sticky="w", pady=(6, 0))
+            self.detail, textvariable=self.baseline_var, style="Muted.TLabel", wraplength=520
+        ).grid(row=0, column=1, sticky="w")
 
         self.candidates_frame = ttk.Frame(self.detail, style="Panel.TFrame")
-        self.candidates_frame.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.candidates_frame.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         self.candidates_frame.columnconfigure(1, weight=1)
         self.add_button = ttk.Button(
             self.detail, text="Add value", style="Dark.TButton", command=self._on_add
         )
-        self.add_button.grid(row=3, column=1, sticky="w", pady=(4, 0))
+        self.add_button.grid(row=2, column=1, sticky="w", pady=(4, 0))
+        ttk.Label(
+            self.detail,
+            text="Up to 3 values beside the baseline, all with one seed, queued together.",
+            style="Muted.TLabel",
+        ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(4, 0))
 
         actions = ttk.Frame(self.detail, style="Panel.TFrame")
-        actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        if show_actions:
+            actions.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         self.preview_button = ttk.Button(
-            actions, text="Build Preview", style="Dark.TButton", command=self._on_preview
+            actions, text="Preview plan", style="Dark.TButton", command=self.preview
         )
         self.preview_button.pack(side="left")
         self.queue_button = ttk.Button(
-            actions, text="Queue Experiment", style="Primary.TButton", command=self._on_queue
+            actions, text="Queue", style="Primary.TButton", command=self.queue
         )
         self.queue_button.pack(side="left", padx=(8, 0))
         self.cancel_button = ttk.Button(
-            actions, text="Cancel Preview", style="Dark.TButton", command=self._on_cancel
+            actions, text="Cancel preview", style="Dark.TButton", command=self._on_cancel
         )
         self.cancel_button.pack(side="left", padx=(8, 0))
 
@@ -117,29 +133,23 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         style_text_widget(self.preview_text, elevated=True)
         self.preview_text.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         ttk.Label(
-            self.detail, textvariable=self.message_var, style="Muted.TLabel", wraplength=640
+            self.detail, textvariable=self.message_var, style="Muted.TLabel", wraplength=520
         ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(4, 0))
         self.review_button = ttk.Button(
-            self, text="Review Experiment...", style="Dark.TButton", command=self._on_review_clicked
+            self, text="Compare results…", style="Dark.TButton", command=self._on_review_clicked
         )
-        self.review_button.grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))
+        self.review_button.grid(row=3, column=0, columnspan=3, sticky="w", pady=(6, 0))
         self.refresh()
 
     # ------------------------------------------------------------------ session binding
 
     def apply_controls(self, controls: list[dict[str, Any]] | None) -> None:
-        """Show exactly the workflow's declared controls, or hide when there are none."""
+        """Offer exactly the workflow's declared controls; say so when there are none."""
 
         self._session.apply_controls(controls)
-        self.enabled_var.set(self._session.enabled)
         self._label_to_name = {label: name for name, label in self._session.variable_choices}
-        self.variable_combo["values"] = list(self._label_to_name)
-        control = self._session.variable_control
-        self.variable_var.set(control["label"] if control else "")
-        if self._session.available:
-            self.grid()
-        else:
-            self.grid_remove()
+        self.variable_combo["values"] = [VARY_NOTHING, *self._label_to_name]
+        self._sync_choice()
         self._rebuild_candidates()
         self.refresh()
 
@@ -147,7 +157,10 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         """Re-render status, preview and button states (does not touch candidate entries)."""
 
         session = self._session
-        show = self.enabled_var.get() and session.available
+        show = session.enabled and session.available
+        self.enabled_var.set(session.enabled)
+        self._render_note()
+        self.variable_combo.configure(state="readonly" if session.available else "disabled")
         if show:
             self.detail.grid()
         else:
@@ -163,6 +176,41 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         self.queue_button.configure(state="normal" if actionable else "disabled")
         self.cancel_button.configure(state="normal" if actionable else "disabled")
         self._render_preview()
+        if self._on_change is not None:
+            self._on_change()
+
+    def set_unused(self, reason: str) -> None:
+        """Why the one Queue ignores Vary right now (Several images); empty when it applies."""
+
+        if reason != self._unused:
+            self._unused = reason
+            self._render_note()
+
+    def _render_note(self) -> None:
+        note = self._unused or ("" if self._session.available else NO_CONTROLS_TEXT)
+        self.note_var.set(note)
+        if note:
+            self.note_label.grid()
+        else:
+            self.note_label.grid_remove()
+
+    def _sync_choice(self) -> None:
+        control = self._session.variable_control
+        self.variable_var.set(
+            control_name(control) if control and self._session.enabled else VARY_NOTHING
+        )
+
+    @property
+    def varying(self) -> str:
+        """The plain name of the control being varied, or an empty string."""
+
+        control = self._session.variable_control
+        return control_name(control) if control and self._session.enabled else ""
+
+    def variant_count(self) -> int:
+        """How many clips Queue would make: the baseline and each value typed."""
+
+        return 1 + sum(1 for value in self._session.candidates if value.strip())
 
     def invalidate_if_changed(self) -> None:
         if not (self._session.preview_valid or self.enabled_var.get()):
@@ -177,7 +225,9 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
 
     def _baseline_text(self) -> str:
         _source, form = self._read_form()
-        return self._session.baseline_text(form)
+        control = self._session.variable_control
+        text = self._session.baseline_text(form)
+        return to_shown(control["name"], text) if control and not text.startswith("(") else text
 
     def _render_preview(self) -> None:
         view = self._session.preview
@@ -202,7 +252,8 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         control = self._session.variable_control
         if control is None:
             return
-        for index, text in enumerate(self._session.candidates):
+        for index, value in enumerate(self._session.candidates):
+            text = to_shown(control["name"], value)
             ttk.Label(
                 self.candidates_frame, text=f"Value {chr(ord('B') + index)}", style="Dark.TLabel"
             ).grid(row=index, column=0, sticky="nw", padx=(0, 8), pady=(0, 4))
@@ -236,15 +287,19 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
 
     # ------------------------------------------------------------------ handlers
 
-    def _on_toggle(self) -> None:
-        self._session.set_enabled(self.enabled_var.get())
-        self.enabled_var.set(self._session.enabled)
-        self.refresh()
-
     def _on_variable(self) -> None:
-        self._session.select_variable(self._label_to_name.get(self.variable_var.get(), ""))
+        name = self._label_to_name.get(self.variable_var.get(), "")
+        self._session.set_enabled(bool(name))
+        self._session.select_variable(name)
+        self._sync_choice()
         self._rebuild_candidates()
         self.refresh()
+
+    def choose(self, label: str) -> None:
+        """Pick ``label`` in Vary ("Nothing" or a control's plain name), as the operator would."""
+
+        self.variable_var.set(label)
+        self._on_variable()
 
     def _on_add(self) -> None:
         if self._session.add_candidate():
@@ -257,7 +312,9 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         self.refresh()
 
     def _on_candidate(self, index: int, text: str) -> None:
-        self._session.set_candidate(index, text.strip())
+        control = self._session.variable_control
+        if control is not None:
+            self._session.set_candidate(index, to_engine(control["name"], text))
         self.refresh()
 
     # ------------------------------------------------------------------ off-thread work
@@ -299,7 +356,7 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         except Exception:
             return "", {}  # cannot match the snapshot, so the result is treated as stale
 
-    def _on_preview(self) -> None:
+    def preview(self) -> None:
         source, form = self._read_form()  # Tk reads happen here, before the worker starts
         work = self._session.begin_preview(source, form)
         self.refresh()
@@ -320,7 +377,7 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
         self._session.cancel_preview()
         self.refresh()
 
-    def _on_queue(self) -> None:
+    def queue(self) -> None:
         source, form = self._read_form()
         work = self._session.begin_queue(source, form)
         self.refresh()
@@ -353,4 +410,4 @@ class WorkflowExperimentPanel(ttk.LabelFrame):
             self._on_review(self._review_job_id)
 
 
-__all__ = ["WorkflowExperimentPanel"]
+__all__ = ["NO_CONTROLS_TEXT", "VARY_NOTHING", "WorkflowExperimentPanel"]

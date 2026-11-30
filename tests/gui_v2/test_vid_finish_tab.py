@@ -32,13 +32,13 @@ def test_finishing_is_off_by_default_and_sends_nothing(tab) -> None:
 
 
 def test_the_chosen_options_are_sent_with_the_job_but_not_saved_with_the_form(tab) -> None:
-    tab.finish_panel.loop_var.set("Ping-pong (forward, back)")
+    tab.finish_panel.loop_var.set("Back and forth")
     tab.finish_panel.trim_start_var.set("0.5")
 
     expected = {"loop_mode": "ping_pong", "trim_start_seconds": "0.5"}
     assert tab.get_video_workflow_state(for_submission=True)["finishing"] == expected
     assert "finishing" not in tab.get_video_workflow_state()
-    assert tab.finish_panel.summary() == ["trimmed", "ping-pong loop"]
+    assert tab.finish_panel.summary() == ["trimmed", "back-and-forth loop"]
 
 
 def test_ticking_the_upscale_warns_beside_queue_without_blocking_it(tab) -> None:
