@@ -49,8 +49,9 @@ def test_sdxl_and_klein_drafts_survive_zimage_projection():
     p.height_var.set("1024")
     p.model_var.set(P.transformer.filename)
     z = projection.refresh()
-    assert (p.width_var.get(), p.height_var.get(), p.steps_var.get(), p.cfg_var.get()) == ("1024", "1024", 9, 1)
-    assert z.presets == (("1024x1024 (1:1)", 1024, 1024),)
+    # Z-Image keeps the operator's size (its versions admit a range); the sampling lock still applies.
+    assert (p.width_var.get(), p.height_var.get(), p.steps_var.get(), p.cfg_var.get()) == ("768", "1024", 9, 1)
+    assert z.presets == () and p._width_combo["state"] == p._height_combo["state"] == "normal"
     assert p._steps_spin["state"] == "disabled"
     p.model_var.set(KLEIN_PROFILE_V1.transformer.filename)
     projection.refresh()

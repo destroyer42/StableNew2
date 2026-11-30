@@ -265,9 +265,11 @@ def test_incompatible_shared_geometry_rejects_the_whole_study(world: World) -> N
     files = {"standard": world.sdxl("standard.safetensors"), ZIMAGE: world.opaque(ZIMAGE)}
     evidence, _ = world.prepare(files)
     config = shared_baseline()
-    config["txt2img"].update(width=768, height=1024)  # Z-Image qualifies only 1024x1024
+    config["txt2img"].update(
+        width=760, height=1024
+    )  # not a multiple of 16: outside Z-Image's size rule
     exp = study(world.tmp_path, models=list(files))
-    with pytest.raises(ValueError, match="Shared geometry 768x1024 is not qualified for this candidate"):
+    with pytest.raises(ValueError, match="size 760x1024 is not supported"):
         build_comparison_snapshot(exp, config, evidence=evidence)
 
 
@@ -332,10 +334,10 @@ def test_a_refused_arm_admits_nothing_and_leaves_no_partial_plan(world: World) -
     evidence, _ = world.prepare(files)
     exp = study(world.tmp_path, models=list(files))
     config = shared_baseline()
-    config["txt2img"].update(width=768, height=1024)
+    config["txt2img"].update(width=760, height=1024)
     controller = LearningController(learning_state=LearningState())
     controller._get_baseline_config = lambda: copy.deepcopy(config)
-    with pytest.raises(ValueError, match="not qualified for this candidate"):
+    with pytest.raises(ValueError, match="size 760x1024 is not supported"):
         controller.build_plan(exp, comparison_evidence=evidence)
     assert not exp.execution_snapshot_json and not exp.values
     assert controller.learning_state.plan == []

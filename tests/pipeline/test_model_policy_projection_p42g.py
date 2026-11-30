@@ -240,7 +240,7 @@ def test_the_projection_matches_the_legacy_application_on_synthetic_payloads(
 @pytest.mark.parametrize(
     "payload",
     [
-        _zimage_payload(width=640),
+        _zimage_payload(width=650),
         _zimage_payload(seed=-5),
         _zimage_payload(prompt="a (red dress:1.2) harbor"),
         _zimage_payload(enable_hr=True),
@@ -296,7 +296,7 @@ def test_compile_policy_evaluates_once_and_the_nested_projection_is_the_evaluate
 
 def test_a_refused_evaluation_yields_no_result_to_project() -> None:
     with pytest.raises(ZImageProfileError):
-        compile_model_policy({"txt2img": {"model": ZIMAGE, "width": 640}})
+        compile_model_policy({"txt2img": {"model": ZIMAGE, "width": 650}})
 
 
 def test_the_zimage_flat_defaults_are_the_profiles_own_section() -> None:

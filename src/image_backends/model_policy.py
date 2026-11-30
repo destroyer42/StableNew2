@@ -325,6 +325,13 @@ def _features(default: FeaturePolicy, **overrides: FeaturePolicy) -> dict[str, F
     return {name: overrides.get(name, default) for name in FEATURES}
 
 
+def _zimage_size_note(profile: ZImageProfile) -> str:
+    width, height = profile.geometries[0]
+    if profile.size_range is None:
+        return f"one {width}x{height} image"
+    return f"one image ({width}x{height} by default; {profile.size_range.describe()})"
+
+
 def _zimage_lora_note(profile: ZImageProfile) -> str:
     if not profile.max_loras:
         return ""
@@ -392,7 +399,10 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
             controls=_controls(
                 **_locked_controls(ZIMAGE_TURBO_LOCK),
                 vae=ControlPolicy(fixed, ""),
-                geometry=ControlPolicy(fixed, profile.geometries[0], allowed=profile.geometries),
+                # A version with a size range restricts no choice here; its validator judges the size.
+                geometry=_CONFIGURABLE
+                if profile.size_range is not None
+                else ControlPolicy(fixed, profile.geometries[0], allowed=profile.geometries),
             ),
             # ADetailer only after txt2img in the same job (v2): never a stage of its own, so not in Learning.
             features=_features(
@@ -414,7 +424,7 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 f"Limited support for {profile.transformer.filename}: exact three-file bundle, managed pinned Forge, "
                 "txt2img "
                 "(ADetailer may follow in the same job); "
-                "one 1024x1024 image, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
+                f"{_zimage_size_note(profile)}, Euler/Beta/9 steps/CFG 1/shift 9 (distilled_cfg_scale). "
                 + _zimage_lora_note(profile)
                 + "PromptPack compilation adapts weighted prose and omits "
                 + ("other structured LoRAs" if profile.max_loras else "structured LoRAs")
@@ -910,7 +920,7 @@ def normalize_profile_owned_values(
 
     The one effective-configuration normalization (PR-IMG-MODELS-159): sampling, VAE, CLIP skip, prompt optimizer and
     global prompt terms/flags, plus Z-Image's inapplicable seed variation (subseed, subseed strength, seed resize) and
-    a size Z-Image does not allow (swapped for the nearest allowed one). Counts, the main seed, stages, assets,
+    a size Z-Image does not admit (swapped for the nearest admitted one). Counts, the main seed, stages, assets,
     optional features and every other model's geometry are never touched, so ``apply_model_compile_policy`` still
     refuses a genuine conflict. A no-op for every other model. ``changes``
     optionally receives content-free records of what changed.

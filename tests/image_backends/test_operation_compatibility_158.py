@@ -12,8 +12,8 @@ import src.image_backends.operation_compatibility as module
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
-from src.image_backends.forge_zimage_profile import ZImageProfileError
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V3, ZImageProfileError
+from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.image_backends.operation_compatibility import (
     BACKEND_MISMATCH,
     GEOMETRY_UNSUPPORTED,
@@ -50,7 +50,10 @@ def request(*stages, **kw):
 def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
     policy = resolve_model_policy(ZIMAGE)
     assert assess_operation(policy, request("txt2img", width=1024, height=1024)).ready
-    wrong = assess_operation(policy, request("txt2img", width=576, height=1024))
+    # The latest version admits a size range, which its validator judges; this preflight restricts no choice.
+    assert assess_operation(policy, request("txt2img", width=576, height=1024)).ready
+    listed = policy_for_profile(ZIMAGE_PROFILE_V3)
+    wrong = assess_operation(listed, request("txt2img", width=576, height=1024))
     assert wrong.codes() == (GEOMETRY_UNSUPPORTED,) and "1024x1024" in wrong.explain()
     assert assess_operation(policy, request("txt2img", backend_id="a1111_webui")).codes() == (BACKEND_MISMATCH,)
     for stage in ("img2img", "upscale"):

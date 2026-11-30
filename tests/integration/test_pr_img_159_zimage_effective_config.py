@@ -88,10 +88,21 @@ def test_unsupported_work_is_still_refused_before_any_generation(tmp_path, monke
     assert path.read_bytes() == original
 
 
-def test_a_wrong_size_pack_dispatches_one_1024_square_generation(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("asked", "sent"),
+    [((576, 1024), (576, 1024)), ((570, 1010), (576, 1024)), ((832, 1216), (832, 1216))],
+)
+def test_a_pack_dispatches_one_generation_at_the_supported_size(tmp_path, monkeypatch, asked, sent):
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
+    builder._config_manager._config.pop(
+        "backend_options"
+    )  # an ordinary pack names no Z-Image version
     entry.config_snapshot = {
-        "txt2img": {**builder._config_manager._config["txt2img"], "width": 576, "height": 1024},
+        "txt2img": {
+            **builder._config_manager._config["txt2img"],
+            "width": asked[0],
+            "height": asked[1],
+        },
         "pipeline": dict(builder._config_manager._config["pipeline"]),
     }
     (record,) = builder.build_jobs([entry])
@@ -99,7 +110,7 @@ def test_a_wrong_size_pack_dispatches_one_1024_square_generation(tmp_path, monke
     done = run_njr_via_queue(record, _client(t), artifact_root=tmp_path / "artifacts")
     assert done.status is JobStatus.COMPLETED, done.error_message
     payload = t.generation_calls[0][2]
-    assert (payload["width"], payload["height"]) == (1024, 1024)
+    assert (payload["width"], payload["height"]) == sent
     assert path.read_bytes() == original
 
 

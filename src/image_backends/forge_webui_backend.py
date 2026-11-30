@@ -122,6 +122,7 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_config,
     validate_zimage_njr,
     verify_zimage_dispatch_state,
+    zimage_size_allowed,
 )
 from src.image_backends.image_backend_types import (
     FORGE_IMAGE_BACKEND_ID,
@@ -1032,7 +1033,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         )
         if isinstance(profile, ZImageProfile):
             size = (request.width, request.height)
-            width, height = size if size in profile.geometries else profile.geometries[0]
+            admitted = None not in size and zimage_size_allowed(profile, *size)
+            width, height = size if admitted else profile.geometries[0]
             projected.update(
                 backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
                 width=width, height=height, clip_skip=1,
