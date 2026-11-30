@@ -5,7 +5,7 @@ generation. It compiles user intent into immutable jobs, runs them through one
 queue, and records artifacts, history, replay lineage, diagnostics, and
 learning-ready provenance.
 
-- Product version: v2.6
+- Product version: the one line in [`.stableNew_version.txt`](.stableNew_version.txt), the single version source
 - Project state: MVP recovery
 - Authoritative remote: `https://github.com/destroyer42/StableNew2.git`
 - Default branch: `main`

@@ -271,6 +271,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `preview_build_timing.py`: Preview build timing evidence (extracted from ``PipelineController``; behavior unchanged)
 - `queue_commands.py`: The operator's queue commands, with one owner (CODE-HEALTH slice 3)
 - `queue_submission_service.py`: Prepare normalized Preview and History records for admission through the job service
+- `state_batch_settings.py`: Batch size and batch runs for the state-fallback job path (owner decision, 2026-11-30)
 
 ## src/controller/ports/
 

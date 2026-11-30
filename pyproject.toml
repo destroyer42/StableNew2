@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=45", "wheel"]
+requires = ["setuptools>=61", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "stablenew"
-version = "1.0.0"
+dynamic = ["version"]  # from .stableNew_version.txt, the single version source
 description = "Stable Diffusion WebUI Automation Pipeline"
 readme = "README.md"
 requires-python = ">=3.14,<3.15"
@@ -51,6 +51,9 @@ postprocess = [
 ideogram = [
     "bitsandbytes==0.50.2",
 ]
+
+[tool.setuptools.dynamic]
+version = {file = [".stableNew_version.txt"]}
 
 [tool.black]
 line-length = 100

@@ -112,7 +112,8 @@ if ($AutoBumpPatch) {
 $currentVersion = Version-ToString -Major $vObj.Major -Minor $vObj.Minor -Patch $vObj.Patch
 
 # Save updated version back to file
-$currentVersion | Out-File -FilePath $VersionFilePath -Encoding utf8 -Force
+# No byte-order mark: pyproject.toml reads this file as the project version.
+[System.IO.File]::WriteAllText($VersionFilePath, "$currentVersion`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Using version: v$currentVersion" -ForegroundColor Green
 

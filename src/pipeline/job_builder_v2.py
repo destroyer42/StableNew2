@@ -231,11 +231,12 @@ class JobBuilderV2:
         Total jobs = len(config_variants) * len(matrix_variants) * batch_runs
         """
         output = output_settings or OutputSettings()
+        batch = batch_settings or BatchSettings()
         expansion = self.plan_expansion(
             base_config=base_config,
             randomization_plan=randomization_plan,
             config_variant_plan=config_variant_plan,
-            batch_settings=batch_settings,
+            batch_settings=batch,
             rng_seed=rng_seed,
         )
         plan = RawImagePlan(
@@ -245,7 +246,10 @@ class JobBuilderV2:
             adetailer_applies=_generic_adetailer_applies,
             mint_job_id=self._id_fn,
         )
-        return [compile_njr(self._generic_draft(item, output, plan)) for item in expansion]
+        return [
+            compile_njr(self._generic_draft(item, output, plan, batch.batch_size))
+            for item in expansion
+        ]
 
     def plan_expansion(
         self,
@@ -296,7 +300,9 @@ class JobBuilderV2:
         return items
 
     @staticmethod
-    def _generic_draft(item: ExpansionItem, output: OutputSettings, plan: RawImagePlan) -> NjrDraft:
+    def _generic_draft(
+        item: ExpansionItem, output: OutputSettings, plan: RawImagePlan, images_per_prompt: int
+    ) -> NjrDraft:
         """A ``RAW`` draft: the merged configuration and its indexes; the core prepares the rest.
 
         Generic records keep the ``CLI`` source label (assessment finding X1, frozen as observed) and run the
@@ -306,7 +312,10 @@ class JobBuilderV2:
             job_id="",  # minted by the plan after the shared steps (a refused draft consumes no identity)
             workload_kind=WorkloadKind.IMAGE,
             source=SourceDescriptor(kind=SourceKind.CLI),
-            workload=ImageWorkloadSpec(config=config_mapping(item.config)),
+            # Batch size is per record; batch runs are already one record each (``batch_index``/``batch_total``).
+            workload=ImageWorkloadSpec(
+                config=config_mapping(item.config), images_per_prompt=images_per_prompt
+            ),
             stages=(),
             output_plan=OutputPlan(base_output_dir=output.base_output_dir),
             provenance=NJRProvenance(
