@@ -66,6 +66,13 @@ def fill_reprocess_stage_config(
     if "adetailer" in stages:
         adetailer = settings.get("adetailer", {})
         config["adetailer"] = {
+            # Everything the settings say (masking, padding, the hand pass, ...), not only the keys defaulted below.
+            # Whether the stage runs is the request's choice, so the saved membership flags do not come along.
+            **{
+                key: value
+                for key, value in adetailer.items()
+                if key not in ("enabled", "adetailer_enabled")
+            },
             "adetailer_model": adetailer.get("adetailer_model", "mediapipe_face_full"),
             "adetailer_confidence": adetailer.get("adetailer_confidence", 0.69),
             "adetailer_dilate": adetailer.get("adetailer_dilate", 4),
@@ -105,12 +112,15 @@ def build_reprocess_config(
     current_stage_configs: Callable[[], Mapping[str, Any]] | None,
     selected_pack: Callable[[], Any],
     log: Callable[[str], None],
+    current_adetailer: Callable[[], Mapping[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """The fallback stage config for a reprocess job.
 
     ``current_stage_configs`` is given only when "Override pack configs with current stages" is on: the stage cards'
     values are used, and if reading them fails the selected pack's are, over whatever was already written. Otherwise
-    the selected pack's ``config`` is used, or the defaults when there is no pack or it has no ``config``.
+    the selected pack's ``config`` is used, or the defaults when there is no pack or it has no ``config``. A re-work
+    has no pack of its own, so with override off and no ADetailer settings from a pack, ``current_adetailer`` (the
+    ADetailer stage card) supplies them: the job runs what the card shows.
     """
     config: dict[str, Any] = {}
     override_enabled = current_stage_configs is not None
@@ -132,6 +142,16 @@ def build_reprocess_config(
             log(f"[reprocess] Using config from selected pack: {pack.name}")
         else:
             log("[reprocess] WARNING: No pack selected, using defaults")
+        read_card = current_adetailer if current_stage_configs is None else None
+        if read_card and "adetailer" in stages and not pack_config.get("adetailer"):
+            try:
+                card = read_card()
+            except Exception as e:  # noqa: BLE001 - an unreadable card leaves the built-in defaults
+                card = None
+                log(f"[reprocess] Could not read the ADetailer stage card: {e}")
+            if card:
+                pack_config = {**pack_config, "adetailer": card}
+                log("[reprocess] ADetailer settings come from the ADetailer stage card")
         fill_reprocess_stage_config(config, stages, pack_config)
         log("[reprocess] Using pack config (override disabled)")
     return config

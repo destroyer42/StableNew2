@@ -55,6 +55,8 @@ Klein single-reference edit is an explicit request, never inferred: `ReviewWorkf
 | Photo Optimize | `prepare_photo_plan` in `src/photo_optimize/submission.py` |
 | Learning curation | `LearningController` calls `submit_reprocess_njrs` directly |
 
+**Where a re-work's settings come from.** The source image's recorded stage config wins over the fallback from `AppController.build_reprocess_config` (`src/pipeline/reprocess_config.py`), and a phone adjustment wins over both. With "Override pack configs with current stages" off and no ADetailer settings from a selected pack, the fallback ADetailer block is the whole ADetailer stage card (face and hand denoise, steps, confidence, mask and padding), so a phone fix or Review re-work runs what the desktop shows. The face prompt and negative prompt are the source image's, not the card's. The built-in values apply only when no card can be read. Before 2026-11-30 the card was never read on this path: `PromptPackInfo` has no `config`, so the built-in values always ran.
+
 Every image reprocess NJR goes through `submit_reprocess_njrs`; do not add a path that calls `JobService.submit_njrs` with reprocess NJRs without it.
 
 ### 2.3 Compile-policy gap [V]

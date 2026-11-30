@@ -1929,14 +1929,12 @@ class AppController:
         return submit_reprocess_njrs(self.job_service, njrs)
 
     def build_reprocess_config(self, stages: list[str]) -> dict[str, Any]:
-        """The fallback stage config for a reprocess job (``reprocess_config.build_reprocess_config``).
-
-        The stage cards' values when "Override pack configs with current stages" is on, else the selected pack's.
-        """
+        """The fallback stage config for a reprocess job (``reprocess_config.build_reprocess_config``)."""
         override = bool(getattr(self, "override_pack_config_enabled", False))
         return reprocess_config.build_reprocess_config(
             stages,
             current_stage_configs=self._collect_current_stage_configs if override else None,
+            current_adetailer=lambda: self._collect_current_stage_configs().get("adetailer"),
             selected_pack=self._get_selected_pack,
             log=self._append_log,
         )
