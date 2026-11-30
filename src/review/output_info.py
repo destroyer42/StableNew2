@@ -63,6 +63,8 @@ INFO_FIELDS = (
     "seed",
     "batch",
     "phone_settings",
+    # PHONE-HELPERS: a clip's helper LoRA slots, for the phone's "Again with changes"; not a "More info" line.
+    "helpers",
 )
 
 BatchIdentity = Callable[[Any], Mapping[str, Any] | None]
@@ -131,6 +133,19 @@ def _enabled_stages(job: Mapping[str, Any]) -> tuple[str, ...]:
         for stage in listed
         if isinstance(stage, Mapping) and stage.get("enabled", True)
     )
+
+
+def _helper_slots(job: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """``[{id, high, low}]`` of the helper LoRAs the job's clip ran (WAN-LORA), or ``[]``."""
+
+    metadata = _mapping(_mapping(job.get("provenance")).get("metadata"))
+    frozen = _mapping(metadata.get("video_workflow")).get("helper_loras")
+    found = []
+    for slot in frozen if isinstance(frozen, (list, tuple)) else ():
+        slot = _mapping(slot)
+        if isinstance(slot.get("helper"), str):
+            found.append({"id": slot["helper"], "high": slot.get("high"), "low": slot.get("low")})
+    return found
 
 
 def _is_svd(job: Mapping[str, Any]) -> bool:
@@ -329,6 +344,8 @@ class OutputDescriber:
         info["phone_settings"] = phone_settings_text(
             _mapping(_mapping(job.get("provenance")).get("metadata"))
         )
+        if kind == "video" and (helpers := _helper_slots(job)):
+            info["helpers"] = helpers
         return {name: info[name] for name in INFO_FIELDS if info.get(name)}
 
     @staticmethod

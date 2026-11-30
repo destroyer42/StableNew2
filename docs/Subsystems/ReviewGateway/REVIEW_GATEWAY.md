@@ -1831,3 +1831,35 @@ it. With an older PC or gateway the phone behaves as before. A gateway without t
 
 **Staging.** `seed` publishes `lane_hold` and marks two fixture lane items held (one Rework, one Later). Staging has no
 PC, so a choice made there stays pending.
+
+## 33. Wan2.2 helper LoRAs in the clip sheets (PHONE-HELPERS)
+
+The desktop's helper slots (`docs/work_packages/WAN-LORA_helper_slots.md`) on the phone.
+
+**The phone.** **Make a clip** and **Again with changes** have a **Helpers** choice: up to two of the PC's helpers, each
+with a high and a low strength (Off, or the PC's minimum to its maximum in steps of 0.1), starting at the helper's own
+default. The second row appears once the first holds a helper. A workflow that takes none hides the choice. A variant
+batch carries the same helpers on every clip (each is its own single clip), so engine variants offer them only when
+every chosen engine takes them, and otherwise say *No helpers: not every chosen engine takes them.*
+
+**Again with changes** starts at the source clip's helpers. An untouched choice sends nothing and the PC keeps them;
+**None** removes them. For a clip published before this change the phone does not know them: the row reads **As it was**,
+and the PC's summary names the helpers it keeps.
+
+**Continue clip** offers none: it queues a Storyboard take, and helpers are for single clips only. The PC refuses
+helper settings there.
+
+**The wire** (additive).
+- Gateway feature `clip_helpers`. Only such a gateway is sent the `engines` section's per-engine `helpers` and its
+  `helper_loras` (names, defaults, bounds, accepting workflows), and a published clip's `info.helpers`.
+- The choice travels in the action's `params.settings` as `helper_1`, `helper_1_high`, `helper_1_low` and the same for
+  `helper_2`; `helper_1: "none"` removes them. No helper key means as before. Any helper key is the whole choice.
+- The PC checks it with the desktop's validator (`resolve_helper_loras`) and freezes the record into the job through
+  the usual Compiler and queue path. A refusal is `setting_invalid` with the validator's reason in the setting set's
+  `hint`, which the phone shows.
+
+**Order of deployment.** Either side may go first. With an older gateway or PC there is no catalog, so the sheets show
+no Helpers choice and queue as before.
+
+**Limits.** Recipes do not store helpers (they are sent with the request). The PC-away form (section 10) offers none,
+and **More info** does not list them.

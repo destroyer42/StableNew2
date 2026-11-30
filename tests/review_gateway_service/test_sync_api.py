@@ -244,6 +244,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "learning_loop",
             "clip_ratings",
             "lane_hold",
+            "clip_helpers",
         ],
     }
 

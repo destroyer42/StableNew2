@@ -1,0 +1,102 @@
+// The clip sheets' Helpers choice (PHONE-HELPERS): up to the PC's number of Wan2.2 helper LoRAs, each with its two
+// strengths. Names, defaults and bounds are the "engines" section's helper_loras; the PC checks every value again.
+
+import { el } from "../../core/dom.js";
+import { field, selectBox } from "./form.js";
+
+const AS_IT_WAS = "";
+const NONE = "none";
+const HALVES = [["high", "High"], ["low", "Low"]];
+
+// 0 (that half unused), then the PC's minimum to its maximum in its steps.
+function strengths({ minimum, maximum, step }) {
+  const found = [0];
+  for (let n = 0; minimum + n * step <= maximum + 1e-9; n += 1) found.push(Math.round((minimum + n * step) * 100) / 100);
+  return found;
+}
+
+// ``keep``: "Again with changes". ``was`` is the source clip's [{id, high, low}] when the PC said it, else null (the
+// sheet then starts at "As it was" and sends nothing unless it is changed).
+export function helperPicker(catalog, { keep = false, was = null } = {}) {
+  if (!catalog?.helpers?.length) return { node: null, show: () => {}, settings: () => ({}) };
+  const unknown = keep && !was;
+  const known = (id) => catalog.helpers.find((helper) => helper.id === id);
+
+  const row = (position) => {
+    const before = was?.[position];
+    const name = `Helper ${position + 1}`;
+    const options = [
+      ...(unknown && position === 0 ? [[AS_IT_WAS, "As it was"]] : []),
+      [NONE, "None"],
+      ...catalog.helpers.map((helper) => [helper.id, helper.label]),
+      ...(before && !known(before.id) ? [[before.id, before.id]] : []),
+    ];
+    const select = selectBox(name, options);
+    const halves = HALVES.map(([half, text]) => {
+      const values = [...new Set([...strengths(catalog), ...(before ? [before[half]] : [])])].sort((a, b) => a - b);
+      const input = selectBox(
+        `${name} ${half} strength`,
+        values.map((value) => [String(value), value ? String(value) : "Off"]),
+      );
+      return { half, input, node: el("label", {}, [el("span", { text }), input]) };
+    });
+    const tune = el("div", { class: "clip-helper-strengths" }, halves.map((each) => each.node));
+    const node = el("div", { class: "clip-helper" }, [select, tune]);
+    const held = () => select.value !== NONE && select.value !== AS_IT_WAS;
+    // A newly picked helper starts at the PC's default on each half it has.
+    const reset = (strength) => {
+      const helper = known(select.value);
+      for (const { half, input } of halves) {
+        const has = !helper || helper.halves.includes(half);
+        input.disabled = !has;
+        input.value = String(strength ? strength[half] : has && helper ? helper.default : 0);
+      }
+    };
+    select.value = before ? before.id : unknown && position === 0 ? AS_IT_WAS : NONE;
+    reset(before);
+    const read = () => ({ id: select.value, ...Object.fromEntries(halves.map((h) => [h.half, Number(h.input.value)])) });
+    return { node, select, tune, held, reset, read };
+  };
+
+  const rows = Array.from({ length: catalog.slots }, (_, position) => row(position));
+  const draw = () => {
+    rows.forEach((each, position) => {
+      each.tune.hidden = !each.held();
+      // The next one is offered once the one before holds a helper.
+      each.node.hidden = position > 0 && !each.held() && !rows[position - 1].held();
+    });
+  };
+  for (const each of rows) {
+    each.select.addEventListener("change", () => {
+      each.reset();
+      draw();
+    });
+  }
+  draw();
+
+  const value = () => (unknown && rows[0].select.value === AS_IT_WAS ? null : rows.filter((r) => r.held()).map((r) => r.read()));
+  const start = JSON.stringify(value());
+  const node = field(
+    "Helpers",
+    ...rows.map((each) => each.node),
+    el("p", {
+      class: "muted",
+      text: `Strength ${catalog.minimum}–${catalog.maximum} or Off; two together at most ${catalog.combined_maximum} each for high and low.`,
+    }),
+  );
+  const settings = () => {
+    const now = value();
+    // Unchanged says nothing: the PC keeps a source clip's own, and a new clip has none.
+    if (node.hidden || now === null || JSON.stringify(now) === start) return {};
+    if (!now.length) return { helper_1: NONE };
+    return Object.fromEntries(
+      now.flatMap((slot, position) => {
+        const key = `helper_${position + 1}`;
+        const has = known(slot.id)?.halves;
+        const given = HALVES.filter(([half]) => !has || has.includes(half));
+        return [[key, slot.id], ...given.map(([half]) => [`${key}_${half}`, slot[half]])];
+      }),
+    );
+  };
+  return { node, show: (visible) => (node.hidden = !visible), settings };
+}

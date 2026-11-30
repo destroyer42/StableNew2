@@ -56,6 +56,8 @@ PAGE_LIMIT = 500
 #: the PC takes it.
 #: ``lane_hold`` (LANE-FREE): a decision may be ``hold`` (a lane without a Keep or a Delete), the ``review_lists``
 #: section may say the PC takes it, and a lane item may be ``held``.
+#: ``clip_helpers`` (PHONE-HELPERS): the ``engines`` section may say which engines take helper LoRAs and publish their
+#: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -77,6 +79,7 @@ FEATURES = (
     "learning_loop",
     "clip_ratings",
     "lane_hold",
+    "clip_helpers",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
