@@ -20,6 +20,9 @@ services only:
 * **Reasons, note and lane** (REVIEW-LANES) are checked against ``src/review/review_lists.py`` and written as additive
   metadata; an unknown or misplaced id is dropped and recorded, never refused. The lane index
   (``src/review/review_lanes.py``) is brought up to the evidence after each row; it is a projection only.
+* **Clip ratings** (CLIP-REVIEW): a decision on a video that carries ``clip_review`` also appends a
+  ``video_clip_review`` row (``src/review/clip_review.py``). A clip Delete that names no reason of its own takes
+  the reasons its bad categories stand for.
 * **Action requests** (RG-140) need the device's separate ``queue`` scope; the target is resolved and re-hashed
   exactly as for a decision, then handed to the injected ``GatewayActions`` (``src/app/review_gateway_actions.py``),
   which prepares a summary or admits through the phone admission service. Without one they are refused
@@ -75,6 +78,12 @@ from src.app.site_media_files import SiteOutputError, checked_digest, inside, op
 from src.app.site_video_playback import VIDEO_LIMIT
 from src.learning.learning_record import LearningRecordWriter
 from src.review.archive import apply_archive, archived_location, plan_archive, restore_file
+from src.review.clip_review import (
+    ClipReview,
+    VideoOfJob,
+    save_clip_review,
+    says_what_is_current,
+)
 from src.review.review_evidence import (
     IDENTITY_DIGEST,
     REVIEW_ALBUM_DROPPED,
@@ -96,6 +105,7 @@ from src.review.review_evidence import (
 )
 from src.review.review_lanes import LaneIndex, media_of, note_decision
 from src.review.review_lists import (
+    CLIP,
     DELETE,
     IMAGE,
     MAX_NOTE,
@@ -157,6 +167,7 @@ class RecordApplier:
         lists: Callable[[], ReviewLists] = load_review_lists,
         lanes: LaneIndex | None = None,
         job_of_clip: Callable[[Path], str] | None = None,
+        video_of_job: VideoOfJob | None = None,
     ) -> None:
         self._ledger = ledger
         self._root = output_root
@@ -169,6 +180,8 @@ class RecordApplier:
         self.lanes = lanes if lanes is not None else LaneIndex(ledger.path)
         #: DATA-HOLES: the job that made a clip (``None``: only its run manifest is asked).
         self._job_of_clip = job_of_clip
+        #: CLIP-REVIEW: the engine and workflow a rated clip's row records (``None``: unknown).
+        self._video_of_job = video_of_job
 
     def handle(self, raw: Any) -> Applied | None:
         """The outcome for one raw outbox record; ``None`` when it has no acknowledgeable record id.
@@ -407,10 +420,16 @@ class RecordApplier:
 
         decision = record.decision
         assert decision is not None
+        reasons = decision.reasons
+        review = _clip_ratings(decision, path)
+        # CLIP-REVIEW 5.3: a bad category stands for a reason only when the owner gave none.
+        own = reasons or any(tag in TAG_REASONS for tag in decision.tags)
+        if decision.verdict == DELETE and review is not None and not own:
+            reasons = review.delete_reasons()
         choices = self._lists().choose(
             verdict=decision.verdict,
             media=media_of(path.name),
-            reasons=decision.reasons,
+            reasons=reasons,
             note=decision.note,
             lane=decision.lane,
             tags=decision.tags,
@@ -419,7 +438,7 @@ class RecordApplier:
 
     def _amend_discard(self, record: OutboxRecord, path: Path, archived: Path) -> str:
         """E5: reasons tapped after a Delete was applied arrive as a second Delete. Returns the new row's id, or ""
-        when the current row already says the same."""
+        when the current row (and, for a rated clip, its current rating) already says the same."""
 
         decision = record.decision
         assert decision is not None and decision.verdict == DELETE
@@ -431,7 +450,11 @@ class RecordApplier:
             metadata = found.row["metadata"]
         choices, note = self._choices(record, path)
         said = (sorted(choices.reasons), note, decision.pair.role if decision.pair else "")
-        if metadata.get("review_disposition") == "discard" and said == _said(metadata):
+        review = _clip_ratings(decision, path)
+        rated = review is None or says_what_is_current(
+            self._records_path, record.target.sha256, review
+        )
+        if metadata.get("review_disposition") == "discard" and said == _said(metadata) and rated:
             return ""
         job = str(metadata.get("source_job_id") or "")
         if not job and media_of(path.name) == IMAGE:
@@ -477,8 +500,19 @@ class RecordApplier:
             "device_id": record.device_id,
             "library_id": record.target.library_id,
         }
-        if not LearningRecordWriter(self._records_path).append_record(evidence):
+        writer = LearningRecordWriter(self._records_path)
+        if not writer.append_record(evidence):
             raise ApplyDeferred("evidence_unavailable")
+        if (review := _clip_ratings(decision, path)) is not None:
+            # An ``OSError`` here leaves the record pending, so the ratings are saved on a later cycle.
+            save_clip_review(
+                writer,
+                review,
+                job_id=str(evidence.metadata.get("source_job_id") or ""),
+                artifact_sha256=record.target.sha256,
+                decision_record_id=record.record_id,
+                video_of_job=self._video_of_job,
+            )
         note_decision(self._records_path, index=self.lanes)
         return evidence.run_id[:128]
 
@@ -524,6 +558,15 @@ class RecordApplier:
             ):
                 return digest
         return ""
+
+
+def _clip_ratings(decision: Decision, path: Path) -> ClipReview | None:
+    """The decision's ratings, when it is about a clip and they say something."""
+
+    review = decision.clip_review
+    if review is None or not review.says_something or media_of(path.name) != CLIP:
+        return None
+    return review
 
 
 def _choice_metadata(decision: Decision, choices: DecisionChoices, note: str) -> dict[str, Any]:

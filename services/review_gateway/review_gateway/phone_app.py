@@ -69,8 +69,8 @@ _CACHE = {
     "preview_1080": "private, max-age=604800, immutable",
 }
 _DECISION_FIELDS = {"library_id", "sha256", "verdict", "favorite", "tags", "idempotency_key"}
-#: REVIEW-LANES: optional members of a decision, passed on only when sent (the schema checks their shape).
-_REVIEW_FIELDS = ("reasons", "note", "lane", "lists_revision", "pair")
+#: REVIEW-LANES and CLIP-REVIEW: optional members of a decision, passed on only when sent (the schema checks them).
+_REVIEW_FIELDS = ("reasons", "note", "lane", "lists_revision", "pair", "clip_review")
 _ACTION_FIELDS = {"library_id", "sha256", "action", "params", "idempotency_key"}
 _UPDATE_FIELDS = {"action", "expected_sha", "idempotency_key"}
 _CONTROL_FIELDS = {"control", "target", "params", "idempotency_key"}

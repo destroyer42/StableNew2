@@ -470,9 +470,62 @@
         },
         "pair": {
           "$ref": "#/$defs/stage_pair"
+        },
+        "clip_review": {
+          "$ref": "#/$defs/clip_review"
         }
       },
       "description": "REVIEW-LANES adds reasons, note, lane, lists_revision and pair, all optional; sent only by a phone that holds the PC's review_lists section from a gateway whose health lists review_lanes. The gateway checks shape only; the PC drops an unknown or misplaced id and records it. tags stays for older phones."
+    },
+    "clip_review": {
+      "description": "CLIP-REVIEW: how the owner rated a finished clip, sent only to a gateway whose health lists clip_ratings and for a PC whose review_lists says clip_ratings. Unset members are absent. action means whether the asked-for action happened; best marks the best of a variant group.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v"
+      ],
+      "properties": {
+        "v": {
+          "type": "integer",
+          "const": 1
+        },
+        "motion": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "action": {
+          "enum": [
+            "yes",
+            "partly",
+            "no"
+          ]
+        },
+        "prompt": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "identity": {
+          "enum": [
+            "good",
+            "bad"
+          ]
+        },
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "best": {
+          "type": "boolean"
+        },
+        "group_size": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        }
+      }
     },
     "action_name": {
       "enum": [
@@ -5614,6 +5667,10 @@
               }
             }
           }
+        },
+        "clip_ratings": {
+          "description": "CLIP-REVIEW: this PC takes decision.clip_review. Sent only to a gateway whose health lists clip_ratings.",
+          "const": true
         },
         "rate_criteria": {
           "type": "array",
