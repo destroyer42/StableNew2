@@ -171,7 +171,9 @@ def _diff_line(found: Mapping[str, str]) -> str:
     return f"{found['label']} {found['from']} → {found['to']}"
 
 
-_NO_REWORK = "Rework this picture is not offered: this picture's model can't rework an existing picture yet."
+_NO_REWORK = (
+    "Rework this picture is not offered: this picture's model can't rework an existing picture yet."
+)
 
 
 def _img2img_refused(host: Any, path: Path) -> bool:
@@ -189,7 +191,11 @@ def _without_rework(compiled: CompiledAction) -> CompiledAction:
 
     shown = dict(compiled.adjustable or {})
     shown["settings"] = [
-        {**item, "choices": [c for c in item["choices"] if c["id"] == "regenerate"], "help": _NO_REWORK}
+        {
+            **item,
+            "choices": [c for c in item["choices"] if c["id"] == "regenerate"],
+            "help": _NO_REWORK,
+        }
         if item["key"] == "mode"
         else item
         for item in shown.get("settings", [])
