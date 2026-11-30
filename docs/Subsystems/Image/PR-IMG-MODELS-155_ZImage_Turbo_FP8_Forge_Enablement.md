@@ -195,8 +195,32 @@ The owner asked to run the full-precision Turbo transformer and compare it with 
   the FP8 file without its quantization tensors) now has its own exact profile, `z_image_turbo_bf16` v1: the FP8
   profile v2's text encoder, VAE, envelope, modes (txt2img, optionally ADetailer after it) and sampling lock.
 - FP8 v1/v2 references and stored jobs keep their meaning; no reference selects the other file.
-- Loading: no new Forge setting. Read from the pinned Forge source, not yet observed: `Automatic` storage dtype keeps
-  BF16, and Forge's memory management offloads what does not fit in 12 GB VRAM.
+- Loading: no new Forge setting. `Automatic` storage dtype keeps BF16, and Forge's memory management offloads what
+  does not fit in 12 GB VRAM (observed below).
 - Tests: `tests/image_backends/test_zimage_full_precision.py`; the txt2img + ADetailer end-to-end cases in
   `tests/integration/test_pr_img_155_zimage_canonical_path.py` run for both files.
-- **Not run on the GPU yet.**
+
+### GPU run, 2026-11-29 (arm D, code `65eaf12b`)
+
+Arm A's ten subjects and seeds, txt2img only, through `JobService` and the canonical runner on the app's pinned Forge
+launch profile, StableNew closed, one job at a time, no retry, record-only resources.
+
+| | Full precision | FP8 (arm A, `e6920524`) |
+| --- | --- | --- |
+| Completed | 10 of 10 | 10 of 10 |
+| First picture (hash and load) | 51.7 s | 38.4 s |
+| Median per picture | 18.3 s | 14.7 s (14.4 s without the first) |
+| Peak VRAM, whole GPU (other use before the run) | 11,570 MiB (1,789) | 10,133 MiB (543) |
+| Lowest free RAM | 0.01 GiB (picture 2; 0.2 to 2.2 GiB otherwise) | 8.9 GiB |
+| Forge process tree peak | 28.0 GiB resident, 44.7 GiB committed | not recorded |
+
+- Forge loaded BF16 for storage and computation; the transformer loaded partially (about 8.5 GB in VRAM, 3.3 GB
+  offloaded) and the text encoder is swapped in and out around it.
+- All ten manifests record the full-weights selection verified before dispatch.
+- Host RAM was 47.8 GiB with 25.2 GiB available before the run. Nothing failed, but the machine had almost no free
+  RAM at its worst, so this file leaves little room for anything else running.
+- Every pair differs from its FP8 picture (mean absolute pixel difference 3.6 to 27.5 of 255; none identical).
+- **No quality result yet.** The blind paired phone sitting `zimage-full-vs-fp8` is registered; the owner has seen the
+  FP8 pictures before (`zimage-anatomy`).
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261130T001355Z_j_zimage_full\`.
