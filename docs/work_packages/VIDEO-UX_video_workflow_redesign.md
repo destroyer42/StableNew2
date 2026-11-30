@@ -974,6 +974,36 @@ seen in the running app; no GPU run). Where it differs from the row above:
 - **Not carried into the two-shot job** (the VUX-9b facade and sequence build take neither): the Motion Library asset
   binding and the source's parent-job lineage.
 
+**VUX-9f end to end on the GPU, 2026-11-30: 2 of 2 completed; not yet rated.** Code `5d039c7f`, StableNew closed. An
+operator harness (not committed) drove the production Driving video card on a hidden window: the real driver
+preparation, the two-shot tick box and the Queue button (`submit_two_shot_job`), one NJR per clip, then the SQLite
+queue and `PipelineRunner.run_once`. It differed from the app in three ways: the card's background workers ran inline,
+the runtime readiness check was off, and it used its own queue, output folder and settings copy. Animate-2 1.3.0 then
+TI2V-5B 1.3.0 at 480x832, prompt shot at the card's default 2.0 s, Smooth playback on, stock subjects, two Pexels
+drivers from the Motion Library (dance, seed 1131; wave window 1, seed 1132), clothed prompts.
+
+| Clip | Driven + prompt frames | Driven segment | Prompt segment | Join and RIFE | Wall | Peak VRAM | Free RAM low |
+|---|---|---|---|---|---|---|---|
+| dance, `subject_a` | 81 + 49 | 376 s | 95 s | 36 s | 507 s | 11,803 MiB | 18.4 GiB |
+| wave, `subject_b` | 77 + 49 | 321 s | 88 s | 34 s | 443 s | 11,707 MiB | 16.1 GiB |
+
+- Segment times come from the segment clips' file times. The first includes the ComfyUI start, the second the relaunch
+  without CK attention (recorded as `runtime_profile_switch`).
+- The joined clips are 129 and 125 frames at 24 fps, and RIFE (`rife-v4.6`) made 258 and 250 frames at 48 fps.
+- No error, retry, out-of-memory, device loss or `nvlddmkm` event.
+- **Seam, measured:** the prompt shot's input is the carried PNG, and that PNG equals the driven clip's decoded last frame
+  pixel for pixel. The prompt shot's own first frame is **not** identical to it: mean absolute difference 2.4 (dance) and
+  2.2 (wave) of 255, with 2.3% and 1.0% of pixels differing by more than 16. That frame is dropped (overlap 1).
+- In the joined 24 fps clip, the step from the last driven frame to the first kept prompt frame is 21.1 (dance) and 4.0
+  (wave), against median steps of 13.5 / 24.8 and 2.2 / 10.2 on the driven / prompt side and a largest nearby step of
+  30.6 and 15.1. The join is not an outlier. Whether it is visible is the owner's rating.
+- The phone sitting `vux9f-two-shot-e2e` (2 clips, shuffled: no visible join, same person, natural motion, keep) is
+  registered. It uses a custom spec through `register`, because the `scores` command has fixed Video Eval questions.
+- Seen on the way, not fixed: for a managed library driver the Run summary names it by its file name, which is a hash.
+- The card was driven on a hidden window, so it has still not been looked at in the running app.
+
+Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261130T064638Z_l_vux9f_two_shot_e2e\` (`seam.json`).
+
 **GPU campaign outline (VUX-9e; needs the owner's OK before each stage).**
 
 - **Setup:** stock subjects (`subject_a` / `subject_b` or stock frames, not the output library), one walk driver and
