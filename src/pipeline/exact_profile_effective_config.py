@@ -2,7 +2,7 @@
 
 The PromptPack compiler adapts structured intent and composes global positive terms itself. The generic builder has only a
 merged configuration and one prompt string, so this module gives it the same normalization and global-term composition
-for an exact Z-Image selection (the terms use the shared prose rules; the manual prompt itself is validated, not adapted): inherited values the profile owns (sampling, CLIP skip, VAE, prompt optimizer, global terms) are
+for an exact Z-Image selection (the terms use the shared prose rules; the manual prompt itself is validated, not adapted): inherited values the profile owns (sampling, CLIP skip, VAE, prompt optimizer, global terms) and the seed variation it cannot apply are
 replaced through the one profile projection, and enabled stored global positive terms are composed in front of the prompt
 with the executor's own merge rule so neither the executor nor the backend applies them again. Unresolved inline syntax and
 every genuine envelope conflict are left for the profile validator, which still refuses them.
