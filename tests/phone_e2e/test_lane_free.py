@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, decisions, pair, ready, release_held, wait_for
@@ -71,6 +72,37 @@ def said(record: dict[str, Any]) -> tuple[str, str, bool, str]:
         decision["favorite"],
         decision.get("lane", {}).get("id", ""),
     )
+
+
+# Wider than any phone's font, so a long status line shows here what only a wide system font showed before.
+WIDE = ".status, .status * { letter-spacing: 0.15em !important; }"
+
+
+@pytest.mark.parametrize("size", [(375, 812), (412, 915)])
+def test_a_held_items_longer_status_stays_one_thin_line(phone, gateway, size) -> None:
+    review(phone, gateway)
+    phone.set_viewport_size({"width": size[0], "height": size[1]})
+    # A constructed sheet: the page allows no inline style.
+    phone.evaluate(
+        "css => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [s]; }",
+        WIDE,
+    )
+    row = phone.locator(".triage > .status")
+    thin = row.bounding_box()["height"]
+    assert thin <= 2 * 16, thin
+    before = check_room(phone, size[1], "before a lane")
+
+    lane_chip(phone, "Rework").click()
+    phone.locator(".sheet").get_by_role("button", name="Close", exact=True).click()
+
+    expect(phone.locator("#state")).to_contain_text("In Rework · not decided")
+    assert row.bounding_box()["height"] == thin
+    assert check_room(phone, size[1], "held")["picture"]["height"] == before["picture"]["height"]
+    # The chips are one line that scrolls sideways, never a second one.
+    chips = phone.locator(".laneline")
+    assert chips.bounding_box()["height"] <= 2 * 16
+    tops = chips.locator("button").evaluate_all("all => all.map((one) => one.offsetTop)")
+    assert len(set(tops)) == 1, tops
 
 
 def test_a_lane_on_an_item_that_is_not_decided_holds_it_and_stays_on_it(phone, gateway) -> None:
