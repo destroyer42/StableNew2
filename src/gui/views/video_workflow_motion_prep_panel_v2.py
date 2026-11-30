@@ -105,10 +105,10 @@ class WorkflowMotionPreparationPanel(ttk.Frame):
         timing.grid(row=2, column=0, sticky="w", pady=(6, 0))
         ttk.Label(timing, text="Motion timing", style="Dark.TLabel").pack(side="left", padx=(0, 6))
         self.timing_buttons: list[ttk.Radiobutton] = []
-        for label, convert in MOTION_TIMING:
+        for timing_label, convert in MOTION_TIMING:
             button = ttk.Radiobutton(
                 timing,
-                text=label,
+                text=timing_label,
                 value=convert,
                 variable=self.convert_var,
                 style="Dark.TRadiobutton",
@@ -406,8 +406,10 @@ class WorkflowMotionPreparationPanel(ttk.Frame):
         self.cancel_button.configure(state="normal" if view.can_cancel else "disabled")
         self.clear_button.configure(state="normal" if view.can_clear else "disabled")
         entry_state = "normal" if view.available and view.state != "running" else "disabled"
-        for widget in (self.start_entry, self.end_entry, *self.timing_buttons):
-            widget.configure(state=entry_state)
+        for entry in (self.start_entry, self.end_entry):
+            entry.configure(state=entry_state)
+        for button in self.timing_buttons:
+            button.configure(state=entry_state)
         self._render_frames(view)
 
     def _photo(self, png: bytes | None) -> tk.PhotoImage | None:
