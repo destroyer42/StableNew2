@@ -52,12 +52,12 @@ def preview(tk_root, tmp_path, monkeypatch):
     panel.destroy()
 
 
-def add_entries(preview, *, width=1024, count=6, stage=None):
+def add_entries(preview, *, batch_size=1, count=6, stage=None):
     entries = []
     for seed in range(count):
         entry = deepcopy(preview.template)
         entry.config_snapshot = {
-            "txt2img": {**preview.builder._config_manager._config["txt2img"], "width": width, "seed": seed},
+            "txt2img": {**preview.builder._config_manager._config["txt2img"], "batch_size": batch_size, "seed": seed},
         }
         if stage:
             entry.stage_flags[stage] = True
@@ -74,7 +74,7 @@ def refresh(preview):
 
 @pytest.mark.gui
 def test_six_visible_draft_summaries_without_njrs_can_always_clear(preview):
-    add_entries(preview, width=576)
+    add_entries(preview, batch_size=2)
     refresh(preview)
     assert len(preview.panel._job_summaries) == 6
     assert preview.state.preview_jobs == []
@@ -84,11 +84,11 @@ def test_six_visible_draft_summaries_without_njrs_can_always_clear(preview):
 
 
 @pytest.mark.gui
-def test_invalid_geometry_explains_failure_then_clear_recovers(preview):
-    add_entries(preview, width=576)
+def test_invalid_draft_explains_failure_then_clear_recovers(preview):
+    add_entries(preview, batch_size=2)
     refresh(preview)
     reason = preview.panel.preview_error_label.cget("text")
-    assert "576" in reason and "1024" in reason and "Clear Draft" in reason
+    assert "batch_size" in reason and "Clear Draft" in reason
     preview.panel._on_clear_draft()
     assert not preview.state.job_draft.packs and not preview.state.preview_jobs
     assert not preview.panel._job_summaries
@@ -119,12 +119,12 @@ def test_valid_zimage_completion_enables_queue_without_draft_rerender(preview):
 @pytest.mark.gui
 @pytest.mark.parametrize("model", ["sdxl.safetensors", "other.safetensors", "flux-2-klein-4b-fp8.safetensors"])
 def test_model_switch_and_new_pack_can_recover_current_preview(preview, model):
-    entries = add_entries(preview, width=576, count=1)
+    entries = add_entries(preview, batch_size=2, count=1)
     refresh(preview)
     assert preview.state.preview_jobs == []
     entry = entries[0]
     entry.config_snapshot["txt2img"].update(model=model, width=512, height=512, steps=20,
-                                             cfg_scale=7, scheduler="Normal")
+                                             cfg_scale=7, scheduler="Normal", batch_size=1)
     entry.config_snapshot["backend_options"] = {"image": {"backend_id": "forge_webui"}}
     if "klein" in model:
         entry.config_snapshot["txt2img"].update(width=768, height=1024, steps=4,
@@ -161,7 +161,7 @@ def test_clear_preview_never_changes_queue_history_or_running_state(preview):
     preview.state.queue_items = ["queued"]
     preview.state.history_items = [historical]
     preview.state.running_job = running
-    add_entries(preview, width=576)
+    add_entries(preview, batch_size=2)
     refresh(preview)
     preview.panel._on_clear_draft()
     assert preview.state.queue_jobs == [queued] and preview.state.queue_items == ["queued"]
@@ -300,7 +300,7 @@ def test_six_promptpack_jobs_queue_once_and_clear_preserves_sqlite(preview, tmp_
     preview.panel._on_add_to_queue()
     assert len(repository.list_jobs()) == 6
     before = [repository.get_job(job_id) for job_id in expected]
-    add_entries(preview, width=576)
+    add_entries(preview, batch_size=2)
     refresh(preview)
     preview.panel._on_clear_draft()
     assert [repository.get_job(job_id) for job_id in expected] == before

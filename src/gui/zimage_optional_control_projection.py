@@ -1,8 +1,8 @@
 """Presentation-only availability for Z-Image's unsupported optional controls.
 
 Stored intent is preserved, never silently removed. Values the exact profile owns (sampling,
-CLIP skip, prompt optimizer, global terms) are adapted at compile time with recorded evidence;
-conflicting stages, geometry or assets still produce compiler rejection. Switching models
+CLIP skip, prompt optimizer, global terms, a size it does not admit) are adapted at compile time with recorded evidence;
+conflicting stages, counts or assets still produce compiler rejection. Switching models
 restores widget states.
 """
 

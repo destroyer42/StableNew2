@@ -231,7 +231,6 @@ def test_every_row_and_matrix_variant_has_independent_effective_prompts_and_evid
 @pytest.mark.parametrize(
     ("txt2img", "pipeline", "match"),
     [
-        ({"width": 576, "height": 1024}, {}, "width 576 conflicts"),
         ({}, {"images_per_prompt": 2}, "images_per_prompt"),
         ({}, {"img2img_enabled": True}, "img2img_enabled"),
         ({}, {"upscale_enabled": True}, "upscale_enabled"),
@@ -239,7 +238,7 @@ def test_every_row_and_matrix_variant_has_independent_effective_prompts_and_evid
         ({"seed": -2}, {}, "seed"),
     ],
 )
-def test_unsupported_geometry_stages_and_counts_still_refuse_before_any_job(tmp_path, monkeypatch, txt2img, pipeline, match):
+def test_unsupported_stages_counts_and_values_still_refuse_before_any_job(tmp_path, monkeypatch, txt2img, pipeline, match):
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
     entry.config_snapshot = snapshot(builder, positive=(GLOBAL_POSITIVE, True), txt2img=txt2img, pipeline=pipeline)
     with pytest.raises(ZImageProfileError, match=match):

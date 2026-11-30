@@ -30,7 +30,7 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_njr,
 )
 from src.image_backends.image_backend_types import normalize_image_backend_options
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 
@@ -49,7 +49,7 @@ def config(**changes):
 def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     for name in (P.transformer.filename, P.transformer.logical_name, "C:/models/" + P.transformer.filename + " [12345678]"):
         assert is_zimage_transformer_name(name)
-        assert model_profile_for_model(name) == latest_zimage_profile().reference()  # v3 for fresh work
+        assert model_profile_for_model(name) == latest_zimage_profile().reference()  # v4 for fresh work
     for name in ("z_image.safetensors", "prefix-" + P.transformer.filename, "zImageTurboQuantized_fp16.safetensors"):
         assert not is_zimage_transformer_name(name)
         assert model_profile_for_model(name) is None
@@ -57,7 +57,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     for old in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
-    for reference in ({"id": P.profile_id, "version": 4}, {"id": P.profile_id, "version": "2"},
+    for reference in ({"id": P.profile_id, "version": 5}, {"id": P.profile_id, "version": "2"},
                       {"id": P.profile_id, "version": "1"},
                       {"id": P.profile_id, "version": True}, {"id": P.profile_id, "version": 1.0},
                       {"id": "unknown", "version": 1}):
@@ -234,7 +234,9 @@ def test_a_file_forge_never_lists_still_refuses_within_the_bound(tmp_path, monke
 def test_zimage_policy_is_limited_not_generic_family_qualification():
     policy = resolve_model_policy(P.transformer.filename)
     assert policy.family == "z_image" and policy.stages == ("txt2img", "adetailer")
-    assert policy.controls["geometry"].allowed == ((1024, 1024),)
+    geometry = policy.controls["geometry"]  # the latest version restricts no choice; its validator judges the size
+    assert geometry.allowed == () and "multiples of 16" in policy.note
+    assert policy_for_profile(P).controls["geometry"].allowed == ((1024, 1024),)
     assert [name for name, item in policy.features.items() if item.supported] == ["lora", "adetailer"]
     assert "INSTRUMENTATION" not in policy.note or "incomplete" in policy.note
     assert "repeated-run stability remain incomplete" in policy.note

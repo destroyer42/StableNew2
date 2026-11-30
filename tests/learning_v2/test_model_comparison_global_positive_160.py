@@ -377,7 +377,7 @@ def test_unsupported_inline_global_terms_do_not_refuse_an_executor_owned_only_st
 @pytest.mark.parametrize(
     ("change", "match"),
     [
-        (lambda c: c["txt2img"].update(width=768, height=1024), "geometry"),
+        (lambda c: c["txt2img"].update(width=760, height=1024), "size 760x1024 is not supported"),
         (lambda c: c["txt2img"].update(batch_size=2), "batch_size"),
         (lambda c: c["backend_options"]["image"].update(backend_id="a1111_webui"), "backend"),
         (lambda c: c["pipeline"].update(img2img_enabled=True), "stage chain"),

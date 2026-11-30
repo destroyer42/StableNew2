@@ -76,7 +76,7 @@ def test_replaying_the_frozen_njr_neither_reinterprets_nor_repeats_the_global_co
     assert restored.positive_prompt == record.positive_prompt  # the frozen text is what ran, not a fresh composition
 
 
-@pytest.mark.parametrize("change", [{"enable_hr": True}, {"width": 576, "height": 1024}])
+@pytest.mark.parametrize("change", [{"enable_hr": True}, {"batch_size": 2}])
 def test_unsupported_work_is_still_refused_before_any_generation(tmp_path, monkeypatch, change):
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
     entry.config_snapshot = {
@@ -85,6 +85,32 @@ def test_unsupported_work_is_still_refused_before_any_generation(tmp_path, monke
     }
     with pytest.raises(ValueError):
         builder.build_jobs([entry])
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("asked", "sent"),
+    [((576, 1024), (576, 1024)), ((570, 1010), (576, 1024)), ((832, 1216), (832, 1216))],
+)
+def test_a_pack_dispatches_one_generation_at_the_supported_size(tmp_path, monkeypatch, asked, sent):
+    builder, entry, path, original = _pack(tmp_path, monkeypatch)
+    builder._config_manager._config.pop(
+        "backend_options"
+    )  # an ordinary pack names no Z-Image version
+    entry.config_snapshot = {
+        "txt2img": {
+            **builder._config_manager._config["txt2img"],
+            "width": asked[0],
+            "height": asked[1],
+        },
+        "pipeline": dict(builder._config_manager._config["pipeline"]),
+    }
+    (record,) = builder.build_jobs([entry])
+    t = transport()
+    done = run_njr_via_queue(record, _client(t), artifact_root=tmp_path / "artifacts")
+    assert done.status is JobStatus.COMPLETED, done.error_message
+    payload = t.generation_calls[0][2]
+    assert (payload["width"], payload["height"]) == sent
     assert path.read_bytes() == original
 
 

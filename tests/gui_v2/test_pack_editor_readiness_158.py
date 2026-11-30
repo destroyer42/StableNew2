@@ -62,12 +62,26 @@ def test_structure_is_validated_from_the_in_memory_matrix():
 
 
 def test_a_structurally_valid_pack_can_still_be_refused_by_the_target():
-    model = pack(width=576, height=1024)
-    readiness = assess(model, ZIMAGE)
+    readiness = assess(pack(width=832, height=1216), KLEIN)
     assert readiness.structure.valid
     assert not readiness.clean
-    assert any("576x1024" in item and "1024x1024" in item for item in readiness.refusals)
-    assert assess(pack(width=1024, height=1024), ZIMAGE).clean
+    assert any("832x1216" in item for item in readiness.refusals)
+
+
+def test_a_size_zimage_will_swap_is_a_note_not_a_refusal():
+    model = pack(width=570, height=1010)
+    before = copy.deepcopy(asdict(model))
+    readiness = assess(model, ZIMAGE)
+    assert readiness.clean
+    assert "size 570x1010 \u2192 576x1024" in readiness.notes
+    assert asdict(model) == before
+    for width, height in (
+        (1024, 1024),
+        (576, 1024),
+        (832, 1216),
+    ):  # supported: nothing to say about the size
+        supported = assess(pack(width=width, height=height), ZIMAGE)
+        assert supported.clean and not any("size" in note for note in supported.notes)
 
 
 def test_backend_and_unresolved_inline_tokens_are_target_refusals():
@@ -164,16 +178,17 @@ def test_validate_checks_unsaved_edits_not_the_older_saved_file(tab: PromptTabFr
 
 
 def test_validate_reports_structure_and_target_separately_and_never_says_ready(tab: PromptTabFrame, tmp_path) -> None:
-    _open_saved(tab, tmp_path, "A ceramic teapot.", width=576, height=1024)
+    _open_saved(tab, tmp_path, "A ceramic teapot <lora:style:1>.", width=570, height=1010)
     tab.on_model_projection(_projection(ZIMAGE))
     tab._on_validate_pack()
     message = tab.boxes.showwarning.call_args.args[1]
-    assert "Structure: valid." in message and "Will be refused:" in message and "576x1024" in message
+    assert "Structure: valid." in message and "Will be refused:" in message
+    assert "Will be adapted at compile (pack unchanged): size 570x1010 \u2192 576x1024" in message
     assert "is valid!" not in message and "ready" not in message.lower().replace("execution readiness", "")
 
 
 def test_model_switching_restores_the_same_readiness_and_authoring_state(tab: PromptTabFrame, tmp_path) -> None:
-    _open_saved(tab, tmp_path, "(red dress:1.2) in soft light", width=768, height=1024)
+    _open_saved(tab, tmp_path, "(red dress:1.2) in soft light", width=760, height=1024)
     before = _authoring_state(tab)
     tab.on_model_projection(_projection(SDXL))
     tab._on_validate_pack()
@@ -181,8 +196,7 @@ def test_model_switching_restores_the_same_readiness_and_authoring_state(tab: Pr
     tab.on_model_projection(_projection(ZIMAGE))
     tab.boxes.reset_mock()
     tab._on_validate_pack()
-    assert "576x1024" not in tab.boxes.showwarning.call_args.args[1]  # 768x1024 refused for Z-Image, not 576
-    assert "768x1024" in tab.boxes.showwarning.call_args.args[1]
+    assert "size 760x1024 \u2192 768x1024" in tab.boxes.showinfo.call_args.args[1]  # swapped for Z-Image
     tab.on_model_projection(_projection(SDXL))
     tab.boxes.reset_mock()
     tab._on_validate_pack()
@@ -199,22 +213,23 @@ def test_validate_with_no_pack_asks_for_one(tab: PromptTabFrame) -> None:
 # --- the editor agrees with the production compiler for the same configured pack -----------------------------------
 
 
-@pytest.mark.parametrize(("width", "height", "compiles"), [(1024, 1024, True), (576, 1024, False)])
-def test_editor_readiness_matches_the_production_compile_boundary(tmp_path, monkeypatch, width, height, compiles):
-    from src.image_backends.forge_zimage_profile import ZImageProfileError
+@pytest.mark.parametrize(("width", "height", "sent"),
+                         [(1024, 1024, (1024, 1024)), (576, 1024, (576, 1024)), (570, 1010, (576, 1024))])
+def test_editor_readiness_matches_the_production_compile_boundary(tmp_path, monkeypatch, width, height, sent):
     from tests.pipeline.test_zimage_compile_policy import _pack
 
     builder, entry, path, original = _pack(tmp_path, monkeypatch)
+    builder._config_manager._config.pop(
+        "backend_options"
+    )  # an ordinary pack names no Z-Image version
     builder._config_manager._config["txt2img"].update(width=width, height=height)
     document = PromptPackModel.load_from_file(path)
     document.preset_data = {"txt2img": {"width": width, "height": height}}  # the pack's own configured geometry
 
     readiness = assess(document, ZIMAGE)
     assert readiness.structure.valid
-    assert readiness.clean is compiles
-    if compiles:
-        assert len(builder.build_jobs([entry])) == 1
-    else:
-        with pytest.raises(ZImageProfileError, match="width 576 conflicts"):
-            builder.build_jobs([entry])
+    assert readiness.clean
+    (record,) = builder.build_jobs([entry])
+    assert (record.width, record.height) == sent
+    assert any(note.startswith("size ") for note in readiness.notes) is ((width, height) != sent)
     assert path.read_bytes() == original  # neither the readiness check nor the compile touched the saved pack
