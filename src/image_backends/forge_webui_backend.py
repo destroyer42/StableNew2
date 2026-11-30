@@ -1031,9 +1031,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             global_prompt_policy_source="frozen_njr",
         )
         if isinstance(profile, ZImageProfile):
+            size = (request.width, request.height)
+            width, height = size if size in profile.geometries else profile.geometries[0]
             projected.update(
                 backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
-                width=1024, height=1024, clip_skip=1,
+                width=width, height=height, clip_skip=1,
                 zimage_provenance={
                     "model_profile": profile.reference(), "family": "z_image",
                     "forge_revision": profile.forge_revision, "job_id": request.job_id, "seed": request.seed,

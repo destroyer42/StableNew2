@@ -7,6 +7,7 @@ lives here.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
@@ -320,6 +321,56 @@ def zimage_selected(config: Mapping[str, Any]) -> bool:
     return zimage_selected_profile(config) is not None
 
 
+def _size_allowed(profile: ZImageProfile, width: Any, height: Any) -> bool:
+    """Whether the sides that are given fit one of the profile's sizes (a missing side fits any)."""
+
+    return any(width in (None, w) and height in (None, h) for w, h in profile.geometries)
+
+
+def _size_problems(profile: ZImageProfile, width: Any, height: Any) -> list[str]:
+    if _size_allowed(profile, width, height):
+        return []
+    if len(profile.geometries) == 1:
+        return [f"{key} {value!r} conflicts with fixed {side!r}"
+                for key, value, side in zip(("width", "height"), (width, height), profile.geometries[0], strict=True)
+                if value is not None and value != side]
+    choices = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
+    return [f"size {width}x{height} is not one of {choices}"]
+
+
+def zimage_size_swap(profile: ZImageProfile, width: Any, height: Any) -> tuple[int, int] | None:
+    """The allowed size ``profile`` swaps this one for: the nearest by aspect ratio, ties to 1024x1024.
+
+    ``None`` when there is nothing to swap: the size is allowed, or a given side is not a positive number (which the
+    validator refuses). A missing side counts as the profile's first size.
+    """
+
+    if _size_allowed(profile, width, height):
+        return None
+    try:
+        sides = [float(default if given is None else given)
+                 for given, default in zip((width, height), profile.geometries[0], strict=True)]
+    except (TypeError, ValueError):
+        return None
+    if not all(math.isfinite(side) and side > 0 for side in sides):
+        return None
+    shape = math.log(sides[0] / sides[1])  # logarithmic, so portrait and landscape count alike
+    return min(profile.geometries,
+               key=lambda size: (round(abs(math.log(size[0] / size[1]) - shape), 9), size != (1024, 1024)))
+
+
+def _judging_profile(config: Mapping[str, Any]) -> ZImageProfile | None:
+    """The version a configuration is judged by: the published one it already names for its file, else the latest."""
+
+    selected = zimage_selected_profile(config)
+    if selected is None:
+        return None
+    backend_options = config.get("backend_options")
+    image = backend_options.get("image") if isinstance(backend_options, Mapping) else None
+    frozen = zimage_profile_for_reference(image.get("model_profile") if isinstance(image, Mapping) else None)
+    return frozen if frozen and frozen.transformer == selected.transformer else selected
+
+
 def validate_zimage_config(
     config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False,
     profile: ZImageProfile | None = None,
@@ -336,7 +387,7 @@ def validate_zimage_config(
     problems: list[str] = []
     fixed = {
         "sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler,
-        "steps": p.steps, "cfg_scale": p.cfg_scale, "width": 1024, "height": 1024,
+        "steps": p.steps, "cfg_scale": p.cfg_scale,
         "shift": p.distilled_cfg_scale, "distilled_cfg_scale": p.distilled_cfg_scale,
         "batch_size": 1, "n_iter": 1, "images_per_prompt": 1, "loop_count": 1,
         "subseed_strength": 0, "clip_skip": FIXED_CLIP_SKIP,
@@ -349,6 +400,7 @@ def validate_zimage_config(
             value = section.get(key)
             if value is not None and value != expected:
                 problems.append(f"{key} {value!r} conflicts with fixed {expected!r}")
+        problems.extend(_size_problems(p, section.get("width"), section.get("height")))
         for key in ("model", "model_name", "base_model", "sd_model_checkpoint"):
             if section.get(key) and not _is_transformer_of(p, str(section[key])):
                 problems.append(f"conflicting checkpoint {section[key]}")
@@ -440,13 +492,8 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     p = zimage_selected_profile(config)
     if p is None:
         return config
-    backend_options = config.get("backend_options")
-    image = backend_options.get("image") if isinstance(backend_options, Mapping) else None
-    frozen = zimage_profile_for_reference(image.get("model_profile") if isinstance(image, Mapping) else None)
     # A configuration that already names a published version of this file is judged by that version.
-    validate_zimage_config(
-        config, adetailer=True, profile=frozen if frozen and frozen.transformer == p.transformer else p
-    )
+    validate_zimage_config(config, adetailer=True, profile=_judging_profile(config))
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
         resolve_image_backend_id,
@@ -460,7 +507,8 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     stage = config.setdefault("txt2img", {})
     defaults = {"model": p.transformer.filename, "sampler": p.sampler, "sampler_name": p.sampler,
                 "scheduler": p.scheduler, "steps": p.steps, "cfg_scale": p.cfg_scale,
-                "width": 1024, "height": 1024, "distilled_cfg_scale": p.distilled_cfg_scale,
+                "width": p.geometries[0][0], "height": p.geometries[0][1],
+                "distilled_cfg_scale": p.distilled_cfg_scale,
                 "negative_prompt": "", "prompt_optimizer": {"enabled": False}, "clip_skip": FIXED_CLIP_SKIP}
     for target in (config, stage):
         for key, value in defaults.items():
@@ -520,6 +568,32 @@ def drop_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | 
             if changes is not None and record not in changes:
                 changes.append(record)
             section[key] = off
+    return config
+
+
+def snap_zimage_size(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Swap a size the profile does not allow for the allowed one nearest to it (in place).
+
+    Owner rule (2026-11-30): a pack written for another model's sizes still runs, with a notice. Like
+    :func:`drop_seed_variation` it is for ordinary runs only; a controlled comparison shares one size between its arms.
+    ``changes`` receives one ``{"setting": "size", "from": "WxH", "to": "WxH"}`` record per distinct swap.
+    """
+    profile = _judging_profile(config)
+    if profile is None:
+        return config
+    for section in (config.get("txt2img"), config, config.get("pipeline")):
+        if not isinstance(section, dict):
+            continue
+        asked = section.get("width"), section.get("height")
+        size = zimage_size_swap(profile, *asked)
+        if size is None:
+            continue
+        before = "x".join(str(default if side is None else side)
+                          for side, default in zip(asked, profile.geometries[0], strict=True))
+        record = {"setting": "size", "from": before, "to": f"{size[0]}x{size[1]}"}
+        if changes is not None and record["from"] != record["to"] and record not in changes:
+            changes.append(record)
+        section["width"], section["height"] = size
     return config
 
 
