@@ -73,6 +73,7 @@ from src.image_backends.forge_zimage_profile import (
     SamplingLock,
     ZImageProfile,
     apply_zimage_compile_policy,
+    drop_seed_variation,
     is_zimage_transformer_name,
     latest_zimage_profile,
     override_locked_values,
@@ -907,12 +908,14 @@ def normalize_profile_owned_values(
     """Replace inherited values the selected exact profile itself owns with the profile's own (in place).
 
     The one effective-configuration normalization (PR-IMG-MODELS-159): sampling, VAE, CLIP skip, prompt optimizer and
-    global prompt terms/flags. Geometry, counts, seed policy, stages, assets and optional features are never touched,
-    so ``apply_model_compile_policy`` still refuses a genuine conflict. A no-op for every other model. ``changes``
+    global prompt terms/flags, plus Z-Image's inapplicable seed variation (subseed, subseed strength, seed resize).
+    Geometry, counts, the main seed, stages, assets and optional features are never touched, so
+    ``apply_model_compile_policy`` still refuses a genuine conflict. A no-op for every other model. ``changes``
     optionally receives content-free records of what changed.
     """
 
     if zimage_selected(config):
+        drop_seed_variation(config, changes)
         return project_shared_baseline(config, changes)
     lock = turbo_lock_selected(config)
     if lock is not None:
@@ -927,9 +930,12 @@ def prepare_candidate_baseline(config: dict[str, Any]) -> dict[str, Any]:
     only the values the exact profile itself owns (sampling, VAE, prompt optimizer, global prompt terms) with the
     profile's own, via the profile's projection; Klein's compile policy already owns those, and an ordinary model is
     untouched. It never changes geometry, counts, seed policy, stages or optional features, so
-    ``apply_model_compile_policy`` (run next, unchanged) still refuses a genuine conflict.
+    ``apply_model_compile_policy`` (run next, unchanged) still refuses a genuine conflict. Unlike an ordinary run, a
+    Z-Image arm keeps the study's seed variation: dropping it for one arm alone would unbalance the comparison.
     """
 
+    if zimage_selected(config):
+        return project_shared_baseline(config)
     return normalize_profile_owned_values(config)
 
 
