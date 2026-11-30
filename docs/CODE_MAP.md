@@ -386,6 +386,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `history_iterate_service.py`: Glue for "Iterate from History" (PR-HISTORY-610A): re-reads the canonical record, then hands off - never queu…
 - `keep_rates_loader.py`: LEARN-JOIN: compose the three read-only sources of the keep-rates report
 - `learning_controller.py`: Coordinate Learning experiment design, plan construction, execution, review, and ratings
+- `learning_loop_loader.py`: LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them
 - `learning_profile_publication.py`: Small UI adapter for explicit publication, using existing background/record/profile owners
 - `learning_stored_drafts.py`: Commit rated review drafts that are sitting in saved Learning sessions (every experiment but the open one)
 - `model_evidence_next_test.py`: Adapter between the Model Evidence window and the read-only Learning intelligence service
@@ -501,10 +502,11 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `experiment_design_panel.py`: Present Learning study selection, experiment inputs, and Preview controls
 - `generate_tab_frame_v2.py`: N6 Generate workspace: the Packs x Models batch builder, the Queue and Recent outputs on one page
 - `grid_design_frame.py`: Edit the two axes of a Learning grid and show proposed cell and image counts
-- `keep_rates_window.py`: LEARN-JOIN: one read-only window showing keep and favourite rates by recipe
+- `keep_rates_window.py`: LEARN-JOIN: the "What you keep" window - keep and favourite rates by recipe, and LEARN-LOOP's two panes
 - `learning_analytics_panel.py`: Analytics display panel for learning system
 - `learning_baseline_editor.py`: Editor for Learning's own experiment baseline (the fixed settings every variant shares)
 - `learning_grid_view.py`: Render frozen Learning grid cells as scrollable result tiles with contact-sheet export
+- `learning_loop_panes.py`: LEARN-LOOP LOOP-2: the Suggestions and What changed panes of the "What you keep" window
 - `learning_plan_table.py`: Present Learning variants with selection, stage status, image details, and ratings
 - `learning_preview_card.py`: Display the frozen Learning preview headline, plan details, candidate prompts, and stale-state warnings
 - `learning_profile_publication.py`: Progressively disclosed findings review inside Learning's existing Recommendations area
@@ -751,6 +753,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_analytics.py`: Analytics engine for learning experiments
 - `learning_contract.py`: Stable stub contract for future learning consumers
 - `learning_digest.py`: LEARN-LOOP LOOP-1: the Learning Digest - findings and ranked proposals over the existing readers
+- `learning_journal.py`: LEARN-LOOP LOOP-2: the "What changed" journal - recipe changes and the keep rate since each one
 - `learning_njr.py`: The one assembly of an immutable Learning txt2img NJR from an already frozen, validated configuration
 - `learning_paths.py`: Canonical paths for learning data artifacts
 - `learning_plan.py`: Learning-mode plan data structures
@@ -785,6 +788,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_model_matrix.py`: Bounded Prompt x Model study: plan once, freeze every cell, materialize ordinary immutable NJRs
 - `prompt_model_matrix_results.py`: Toolkit-neutral Prompt x Model results: the same ``GridModel`` the Two-Axis Grid view and contact sheet render
 - `prompt_slot_experiment.py`: Controlled, frozen one-slot prompt intent; canonical Matrix/adaptation remain authoritative
+- `proposal_decisions.py`: LEARN-LOOP LOOP-2: the owner's act on a digest proposal - record it, make the recipe, or undo
 - `qualification_batch.py`: Whole-selection preflight and bounded coordination over existing Learning admission
 - `qualification_followup.py`: Explicit create-only follow-up drafts through existing proposal and Learning authorities
 - `qualification_review.py`: Read-only qualification pairing and findings from frozen execution and saved ratings

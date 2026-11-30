@@ -557,6 +557,31 @@ class JobRepository(JobHistoryStore):
             connection.close()
         return found
 
+    @staticmethod
+    def read_created_at_for_jobs(path: str | Path, job_ids: Sequence[str]) -> dict[str, str]:
+        """The ``created_at`` of ``job_ids`` from an existing repository, read-only (LEARN-LOOP journal).
+
+        The same bounded primary-key read as :meth:`read_snapshots_for_jobs`; unknown ids are absent.
+        """
+
+        ids = list(dict.fromkeys(job_ids))
+        if not ids:
+            return {}
+        uri = f"file:{Path(path).resolve().as_posix()}?mode=ro"
+        connection = sqlite3.connect(uri, uri=True, timeout=10.0)
+        found: dict[str, str] = {}
+        try:
+            for start in range(0, len(ids), _IN_CHUNK):
+                chunk = ids[start : start + _IN_CHUNK]
+                marks = ",".join("?" for _ in chunk)
+                for job_id, created in connection.execute(
+                    f"SELECT job_id, created_at FROM jobs WHERE job_id IN ({marks})", tuple(chunk)
+                ):
+                    found[str(job_id)] = str(created or "")
+        finally:
+            connection.close()
+        return found
+
     def _prepare_submission(self, job: Job) -> _PreparedSubmission:
         """Canonical snapshot, fingerprint and lineage for one job (no database access)."""
 

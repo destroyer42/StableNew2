@@ -1,0 +1,132 @@
+"""LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them.
+
+Beside ``keep_rates_loader``. Tk-free. ``load``, ``accept``, ``dismiss`` and ``undo`` block and belong on a worker;
+``capture`` reads the Pipeline tab's resource lists and belongs on the GUI thread. Loading writes nothing; the acts
+write only what ``src/learning/proposal_decisions.py`` says.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from src.generation_profiles.service import GenerationProfileService
+from src.learning import decision_rates as rates
+from src.learning import proposal_decisions as acts
+from src.learning.intelligence_sources import read_rating_log
+from src.learning.learning_digest import Digest, Proposal, load_digest
+from src.learning.learning_journal import JournalEntry, load_journal
+from src.learning.learning_record import LearningRecordWriter
+from src.learning.profile_publication import ProfilePublicationService
+from src.queue.job_repository import JobRepository
+from src.utils.experiment_snapshot_ref import SnapshotLookup
+
+
+@dataclass(frozen=True)
+class LoopView:
+    #: The proposals the owner has not put aside, ranked.
+    proposals: tuple[Proposal, ...] = ()
+    hidden: int = 0
+    journal: tuple[JournalEntry, ...] = ()
+    problems: tuple[str, ...] = ()
+
+
+class LearningLoop:
+    def __init__(
+        self,
+        records_path: Path,
+        repository_path: Path | None,
+        *,
+        profiles: GenerationProfileService,
+        experiments_root: Path | None = None,
+        snapshot_lookup: SnapshotLookup | None = None,
+        catalogs: Callable[[], Mapping[str, Any]] | None = None,
+    ) -> None:
+        self._records = Path(records_path)
+        self._repository = repository_path
+        self._profiles = profiles
+        self._experiments_root = experiments_root
+        self._snapshot_lookup = snapshot_lookup
+        self._catalogs = catalogs
+        self._captured: Mapping[str, Any] = {}
+
+    def capture(self) -> None:
+        """GUI thread: the sampler, scheduler and VAE lists publication checks values against."""
+
+        self._captured = dict(self._catalogs()) if self._catalogs else {}
+
+    # -- sources ------------------------------------------------------------------------------------------------
+
+    def _has_repository(self) -> bool:
+        return self._repository is not None and self._repository.is_file()
+
+    def _snapshots(self, job_ids: Sequence[str]) -> Mapping[str, Mapping[str, Any]]:
+        if not self._has_repository():
+            return {}
+        return JobRepository.read_snapshots_for_jobs(self._repository, job_ids)  # type: ignore[arg-type]
+
+    def _created(self, job_ids: Sequence[str]) -> Mapping[str, str]:
+        if not self._has_repository():
+            return {}
+        return JobRepository.read_created_at_for_jobs(self._repository, job_ids)  # type: ignore[arg-type]
+
+    def _digest(self) -> Digest:
+        return load_digest(
+            self._records,
+            self._snapshots,
+            experiments_root=self._experiments_root,
+            publication_service=ProfilePublicationService(
+                self._profiles.store,
+                self._profiles,  # type: ignore[arg-type]  # it resolves names, as the evidence views use it
+            ),
+            catalogs=self._captured,
+            snapshot_lookup=self._snapshot_lookup,
+        )
+
+    def _rating_rows(self) -> Sequence[Mapping[str, Any]]:
+        return read_rating_log(self._records, self._snapshot_lookup).rows
+
+    def _writer(self) -> LearningRecordWriter:
+        return LearningRecordWriter(self._records)
+
+    # -- reading ------------------------------------------------------------------------------------------------
+
+    def load(self) -> LoopView:
+        digest = self._digest()
+        decisions = acts.read_decisions(self._records)
+        shown = acts.visible_proposals(digest.proposals, decisions)
+        journal = load_journal(
+            decisions,
+            load_profile=self._profiles.store.load,
+            read_images=lambda: rates.read_current_decisions(self._records),
+            read_snapshots=self._snapshots,
+            read_created=self._created,
+        )
+        return LoopView(shown, len(digest.proposals) - len(shown), journal, digest.problems)
+
+    # -- the owner's acts ---------------------------------------------------------------------------------------
+
+    def accept(self, proposal: Proposal) -> str:
+        """The caller has the owner's confirmation."""
+
+        return acts.accept(
+            self._writer(),
+            proposal,
+            load=self._digest,
+            profiles=self._profiles,
+            rating_rows=self._rating_rows,
+            confirmed=True,
+            catalogs=self._captured,
+        ).message
+
+    def dismiss(self, proposal: Proposal, decision: str) -> str:
+        return acts.dismiss(self._writer(), proposal, decision).message
+
+    def undo(self, decision_id: str) -> str:
+        """The caller has the owner's confirmation."""
+
+        return acts.undo(
+            self._writer(), decision_id, profiles=self._profiles, confirmed=True
+        ).message
