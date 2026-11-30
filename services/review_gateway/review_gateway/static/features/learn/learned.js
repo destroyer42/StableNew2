@@ -9,6 +9,7 @@ import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
+import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { openTest } from "./builder.js";
@@ -199,8 +200,11 @@ function draw() {
   );
 }
 
+// Review home and More draw their Learned row once, without waiting for the section (so they stay quick). When the
+// section arrives or changes while one of them is showing, it is drawn again so the row appears.
 export const redrawLearned = () => {
   if (location.hash === "#/learned") draw();
+  else if (["", "#", "#/", "#/more"].includes(location.hash)) route();
 };
 
 async function ready(view, title) {
