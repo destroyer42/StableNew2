@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from typing import Any
 
 from playwright.sync_api import expect
@@ -127,6 +128,22 @@ def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gate
     phone.get_by_role("button", name="More (1)").click()
     expect(phone.locator(".learned-card")).to_have_count(4)
     no_sideways_scroll(phone)
+
+
+def test_the_home_row_appears_when_the_section_arrives_after_home_is_drawn(phone, gateway) -> None:
+    # Review home does not wait for the learned section; on a slow link it is drawn first. The row must still appear.
+    publish_learned(gateway, learned_body([card(1)], [CHANGE_ENTRY]))
+
+    def late(route) -> None:
+        time.sleep(1.5)
+        route.continue_()
+
+    phone.route("**/api/catalog/learned", late)
+    phone.set_viewport_size({"width": 375, "height": 812})
+    pair(phone, gateway, scopes=("review", "queue"))
+
+    expect(phone.locator("#title")).to_have_text("Review")
+    expect(phone.get_by_role("button", name="Learned · 1 to look at")).to_be_visible(timeout=15000)
 
 
 def test_accept_shows_the_summary_is_confirmed_and_the_journal_follows(phone, gateway) -> None:
