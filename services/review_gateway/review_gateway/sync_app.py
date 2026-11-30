@@ -67,6 +67,7 @@ FEATURES = (
     "clip_refusals",
     "item_stage_group",
     "outbox_wait",
+    "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

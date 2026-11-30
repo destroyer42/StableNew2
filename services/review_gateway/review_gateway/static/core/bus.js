@@ -19,6 +19,7 @@ const TOPICS = Object.freeze([
   // REVIEW-LANES.
   "decision:held", // (keys, by) new decisions are held for Undo; ``by`` is whoever made them
   "decision:undone", // (keys) Undo took those decisions back
+  "item:tools", // ({item, place}) open a workflow's sheet for the item (a lane's Rework ▸)
   "item:suggest", // ({item, action, open?}) the action an item's lane suggests; open: ask it now (Fix ▸)
 ]);
 

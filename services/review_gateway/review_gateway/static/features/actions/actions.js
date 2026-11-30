@@ -11,6 +11,7 @@ import {
   WORDS,
   actionLabel,
   refusalText,
+  unavailableText,
 } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
@@ -50,13 +51,20 @@ export function actionRow(item, place) {
   const all = item.kind === "image" ? ACTIONS : item.kind === "video" ? CLIP_ACTIONS : [];
   const offered = place ? all.filter(([action]) => (PLACED[place] || []).includes(action)) : all;
   if (!offered.length || !canQueue()) return null;
-  return el(
+  // What the PC says this picture's model cannot do is shown disabled, with one line saying why.
+  const refused = new Set(item.unavailable?.actions || []);
+  const row = el(
     "div",
     { class: "fixes", role: "group", "aria-label": "Ask the PC" },
-    offered.map(([action, text]) =>
-      el("button", { type: "button", text, onclick: () => ask(item, action) }),
-    ),
+    offered.map(([action, text]) => {
+      const suggested = item.laneState && item.action === action && !refused.has(action);
+      const node = el("button", { type: "button", text, onclick: () => ask(item, action), ...(suggested ? { class: "primary" } : {}) });
+      node.disabled = refused.has(action);
+      return node;
+    }),
   );
+  if (!offered.some(([action]) => refused.has(action))) return row;
+  return el("div", {}, [row, el("p", { class: "muted unavailable-why", text: unavailableText(item.unavailable) })]);
 }
 
 function askWords(item, action) {

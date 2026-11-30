@@ -2,7 +2,7 @@
 // new lane; Mark done is a Keep into the system lane "done"; Delete is an ordinary Delete with reasons. Each is one
 // decideUndoably call, so one Undo takes back a whole selection. Owner, 2026-11-29: the picture gets at least 75% of the
 // screen below the header; per-item actions live in their own sheets (the lane's suggested one opens its sheet), and
-// the choices are one row at the bottom, clear of Undo.
+// the choices are one row at the bottom, clear of Undo. A Rework picture's row opens the whole Rework sheet.
 
 import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
@@ -105,7 +105,9 @@ export async function showLaneItem(id, libraryId, view) {
     toast(text);
     location.hash = `#/lanes/${id}`;
   };
-  const action = item.laneState === "waiting" ? suggestion(lane, item) : "";
+  // A Rework picture opens the Rework sheet, whatever its decision named; the other lanes ask their one action.
+  const reworkable = lane.id === "rework" && item.media === "image";
+  const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
   const button = (text, onclick, className = "") => el("button", { type: "button", class: className, text, onclick });
   show(
     lane.label,
@@ -114,6 +116,7 @@ export async function showLaneItem(id, libraryId, view) {
       el("div", { class: "status" }, [el("span", { role: "status", text: statusText(model, lane, item) })]),
       el("div", { class: "stage" }, [mediaOf(item)]),
       el("div", { class: "actions lane-actions" }, [
+        reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
         action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
         button("Move to…", () => moveSheet(model.lists, item.media, [item], back("Moved"))),
         lane.system ? null : button("Mark done", () => (decideMany(model.lists, [item], { id: DONE }), back("Done")())),

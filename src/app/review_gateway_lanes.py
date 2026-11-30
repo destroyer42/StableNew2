@@ -9,14 +9,16 @@ Only items the gateway has are listed, by library id and SHA-256; no path crosse
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from src.app.phone_control.plan import Section, SectionSource
-from src.app.phone_control.sections import MAX_SECTION_BYTES
+from src.app.phone_control.sections import MAX_SECTION_BYTES, SectionPublisher
 from src.app.review_gateway_protocol import utc_now
+from src.pipeline.reprocess_config import extract_reprocess_baseline
+from src.review.correction_advice import unavailable_rework
 from src.review.review_lanes import (
     DONE,
     FINISHED_FOR,
@@ -31,6 +33,8 @@ from src.video.storyboard_import import recorded_output_paths
 
 log = logging.getLogger(__name__)
 
+#: The gateway feature that takes ``unavailable`` on a lane item.
+UNAVAILABLE_FEATURE = "lane_item_unavailable"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -70,6 +74,31 @@ class LedgerLaneFacts:
         self._ledger = ledger
         self._root = output_root
         self._outputs_of_job = outputs_of_job
+        #: The gateway takes ``unavailable`` on a lane item (an older one's schema refuses the whole section).
+        self.list_unavailable = False
+        self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
+
+    def unavailable(self, entry: LaneEntry, ref: tuple[str, str]) -> Mapping[str, Any] | None:
+        """The phone Rework actions this picture's own model cannot run (REVIEW_GATEWAY section 30), or ``None``."""
+
+        if not self.list_unavailable:
+            return None
+        if entry.digest not in self._unavailable:
+            row = self._ledger.published(ref[0])
+            if row is None:
+                return None
+            try:
+                baseline = extract_reprocess_baseline(
+                    self._root / str(row["rel_path"]), parent_model=lambda _job_id: None
+                )
+                family, actions = unavailable_rework(baseline)
+            except Exception as error:  # noqa: BLE001 - unknown: the PC still refuses when asked
+                log.debug("A lane picture's model could not be judged (%s)", type(error).__name__)
+                return None
+            self._unavailable[entry.digest] = (
+                {"family": family, "actions": list(actions)} if actions else None
+            )
+        return self._unavailable[entry.digest]
 
     def published(self, entry: LaneEntry) -> tuple[str, str] | None:
         row = self._ledger.published(entry.library_id) if entry.library_id else None
@@ -151,6 +180,7 @@ def lane_section_sources(
             published_of=facts.published,
             now=clock(),
             budget=MAX_SECTION_BYTES - _ENVELOPE_ROOM,
+            unavailable_of=facts.unavailable,
         )
         return tuple(Section(name, body, truncated) for name, body, truncated in documents)
 
@@ -158,6 +188,18 @@ def lane_section_sources(
         SectionSource(review_lists_section, build_every=LISTS_BUILD_SECONDS),
         SectionSource(lanes_sections, build_every=LANES_BUILD_SECONDS),
     )
+
+
+class LaneSections(SectionPublisher):
+    """The lane sources' publisher: it tells ``facts`` what the connected gateway takes before each step."""
+
+    def __init__(self, sources: Sequence[SectionSource], facts: LedgerLaneFacts) -> None:
+        super().__init__(sources)
+        self._facts = facts
+
+    def step(self, client: Any, now: float) -> None:
+        self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
+        super().step(client, now)
 
 
 def _older(done_at: str, now: datetime) -> bool:

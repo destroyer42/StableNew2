@@ -457,6 +457,9 @@ def lane_documents(
     published_of: Callable[[LaneEntry], tuple[str, str] | None],
     now: datetime,
     budget: int,
+    unavailable_of: Callable[[LaneEntry, tuple[str, str]], Mapping[str, Any] | None] = (
+        lambda _entry, _ref: None
+    ),
 ) -> list[tuple[str, dict[str, Any], bool]]:
     """``(section name, body, truncated)``: the ``lanes`` overview and each ``lanes/{id}/{page}`` after it.
 
@@ -494,6 +497,9 @@ def lane_documents(
             item["reasons"] = list(entry.reasons[:8])
         if name := str((entry.album or {}).get("name") or "")[:80]:
             item["album"] = name
+        if entry.lane == "rework" and entry.media == "image":
+            if blocked := unavailable_of(entry, ref):
+                item["unavailable"] = dict(blocked)
         lane["items"].append(item)
     lanes = list(found.items())[:MAX_SECTION_LANES]
     overview: dict[str, Any] = {

@@ -1667,3 +1667,31 @@ Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and deriv
 
 **Order of deployment.** Either side may go first. An older phone page omits `smooth` when unticked, so against a
 newer PC it gets smoothing until the gateway is updated.
+
+## 30. Every Rework picture opens the Rework sheet (REWORK-ACTIONS)
+
+Bug (owner, 2026-11-29): pictures kept into Rework offered only Move to…, Mark done and Delete. The item screen drew
+an action only when the decision named one the phone can run, so a picture moved there with **no action**, or marked
+**on the desk**, had no way to its fixes (all 23 pictures in the lane that evening, all SDXL). This replaces what
+section 25 says about Rework's **Fix ▸** and its item screen; the other lanes are as before.
+
+**The phone.** In the Rework lane every picture has **Fix ▸** on its row (waiting or started) and **Rework ▸** on its
+own screen. Both open the same Rework sheet as the triage: Fix face, Fix hands, Fix both, More like this, Another
+model, Aspect ratio, Tweak prompt and Edit prompt, with the decision's own fix marked. It is still one row of four
+choices under a picture of at least 75% of the screen. **Fix all N ▸** is unchanged.
+
+**What a model cannot do.** A `lanes` item may carry `unavailable: {family, actions}`: the Rework actions the PC would
+refuse for the picture's own recorded model (`unavailable_rework` in `src/review/correction_advice.py`, the same
+verdicts the compile uses). The sheet shows them **disabled**, never hidden, with one line, for example *Greyed:
+Z-Image can't rework an existing picture yet.* Z-Image Turbo FP8 greys Fix face, Fix hands, Fix both, Aspect ratio and
+Tweak prompt; **More like this**, **Another model** (img2img through the checkpoint chosen) and **Edit prompt**
+(Regenerate only; the PC's summary says why) stay.
+
+**Order of deployment.** Either side may go first. The PC sends the member only to a gateway listing
+`lane_item_unavailable` (an older gateway's schema would refuse the whole section). The buttons need only the gateway;
+the greying also needs the updated PC. Without it, a refused action still says why when asked.
+
+**Limits.** The review screen's own Rework sheet (before the PC lists the picture in a lane) does not grey anything: a
+refused action there answers *Not possible* with the PC's reason. A picture that records no model greys nothing.
+
+**Staging.** `seed` marks the second Rework fixture as a Z-Image picture.
