@@ -451,7 +451,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             return
         if isinstance(profile, ZImageProfile):
             # validate_zimage_config above judged the tags; the served bytes are verified before dispatch.
-            lora_problems, decisions, tags = [], *_zimage_lora_selection(profile, request.prompt)
+            lora_problems: list[str] = []
+            decisions, tags = _zimage_lora_selection(profile, request.prompt)
         else:
             lora_problems, decisions, tags = self._lora_conflicts(
                 profile,
