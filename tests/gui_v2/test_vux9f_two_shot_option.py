@@ -75,7 +75,7 @@ def _summary(env) -> str:
 
 
 def test_only_driven_then_prompt_is_offered_and_only_for_the_stage_a_engines() -> None:
-    assert [(p.order, (p.driven_id, p.driven_version), (p.prompt_id, p.prompt_version))
+    assert [(p.order, (p.driven_id, p.driven_version), (p.prompt_engine_id, p.prompt_version))
             for p in OFFERED_PAIRINGS] == [(ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V)]  # fmt: skip
 
 

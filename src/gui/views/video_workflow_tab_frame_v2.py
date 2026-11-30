@@ -1855,7 +1855,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         # The joined clip is smoothed unless the form says otherwise, so "off" has to be said.
         form_data.setdefault("interpolation", {"enabled": False})
         attestation = ask_licence_attestation(
-            self, [view.pairing.driven_id, view.pairing.prompt_id]
+            self, [view.pairing.driven_id, view.pairing.prompt_engine_id]
         )
         if attestation is None:
             self._fail(NOT_CONFIRMED)

@@ -150,7 +150,7 @@ class VideoSequenceControllerMixin:
 
         return (
             engine(pairing.driven_id, pairing.driven_version),
-            engine(pairing.prompt_id, pairing.prompt_version),
+            engine(pairing.prompt_engine_id, pairing.prompt_version),
         )
 
     def submit_two_shot_job(

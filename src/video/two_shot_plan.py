@@ -272,7 +272,7 @@ class OfferedPairing:
     driven_id: str
     driven_version: str
     driven_label: str
-    prompt_id: str
+    prompt_engine_id: str
     prompt_version: str
     prompt_label: str
 
