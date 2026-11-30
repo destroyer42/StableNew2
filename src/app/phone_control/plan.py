@@ -68,6 +68,9 @@ class CompiledAction:
     #: derives the phone's job identities and checks for a receipt first, then calls this with the phone-owned
     #: records instead of ``JobService.submit_njrs``; it returns the admitted ids. ``None``: ``submit_njrs``.
     submit: Callable[[Sequence[NormalizedJobRecord]], Sequence[str]] | None = None
+    #: LOOP-3: called with the receipt id and the admitted job ids once the jobs are admitted, to record what they
+    #: were queued for. It MUST be idempotent by that id; a failure is logged and the jobs stay admitted.
+    after_admit: Callable[[str, Sequence[str]], None] | None = None
 
 
 class ActionRefused(Exception):
@@ -111,6 +114,8 @@ class SectionSource:
     build: Callable[[], Iterable[Section]]
     build_every: float = 15.0
     due: Callable[[], bool] | None = None
+    #: A gateway feature this source's sections need: nothing is built for a gateway that does not list it.
+    feature: str = ""
 
 
 @dataclass(frozen=True)
@@ -135,6 +140,12 @@ class ControlHandler:
         itself."""
 
         return True
+
+    def done_before(self, context: ControlContext, receipt_id: str) -> Mapping[str, Any] | None:
+        """What a control that queues no job already did under ``receipt_id``, else ``None``. Asked before a confirm
+        or queue step is compiled again, so a replayed receipt is answered and not refused as out of date."""
+
+        return None
 
     def compile(
         self,

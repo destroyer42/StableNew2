@@ -174,11 +174,12 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     ),
     "recipe_save": frozenset({"name", "for", "values", "settings_version", "item"}),
     "recipe_delete": frozenset(),
-    "learning_experiment": frozenset({"variable", "values", "images_per_value"}),
+    "learning_experiment": frozenset({"variable", "values", "images_per_value", "card"}),
     "learning_proposal": frozenset(),
     "assist": frozenset({"ask", "for", "text", "row", "settings"}),
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
+    "learned": frozenset({"act", "revision", "decision"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -191,6 +192,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"item", "pack"}),
     "queue_op": frozenset({"job", ""}),
     "lane_op": frozenset({"lane"}),
+    "learned": frozenset({"proposal"}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names.
 MAX_LANE_ITEMS = 50
@@ -205,9 +207,9 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"op"}),
 }
 #: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES;
-#: ``motion_prompts`` is MOTION-PROMPTS.
+#: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|queue|motion_prompts|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")

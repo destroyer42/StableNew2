@@ -1,0 +1,271 @@
+"""LEARN-LOOP LOOP-3 in a real browser at 375 x 812: the Learned row, its cards and "What changed"; Accept with the
+PC's summary and Confirm, Not now in one tap, a stale card's refusal in the PC's words, Test it through the Learning
+test builder; and the picture view unchanged (the picture keeps at least 75% of the screen under the header). The PC
+is stood in through the real sync API."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from playwright.sync_api import expect
+
+from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.phone_e2e.test_learning_tests import (
+    body as learning_body,
+)
+from tests.phone_e2e.test_learning_tests import (
+    latest,
+    no_sideways_scroll,
+    publish_learning,
+    summary,
+)
+
+CHANGE = "00000000-0000-4000-8000-000000000001"
+
+
+def card(number: int, kind: str = "make_default", **changes: Any) -> dict[str, Any]:
+    first = {"make_default": ["accept"], "test_this": ["test"], "prompt_note": ["accept"]}
+    found = {
+        "id": f"prp-{number:016x}",
+        "revision": f"{number:024x}",
+        "kind": kind,
+        "title": f"Card {number} for juggernaut",
+        "will": "Makes the published Learning profile the recipe. You can undo it under What changed.",
+        "why": ["Steps 40 was rated 4.50 out of 5 in 2 experiments."],
+        "evidence": "24 controlled ratings in 2 experiment(s)",
+        "evidence_class": "controlled" if kind == "make_default" else "observational",
+        "limitation": "Observed in your own pictures only.",
+        "acts": [*first.get(kind, []), "not_now", "never"],
+        **changes,
+    }
+    if kind == "test_this":
+        found["test"] = {"model": "juggernaut", "model_key": "juggernaut", "variable": "steps"}
+    return found
+
+
+def learned_body(cards: list[dict[str, Any]], changes: list[dict[str, Any]] | None = None) -> dict:
+    return {
+        "scope": "Used when this model is picked in the Pipeline tab.",
+        "cards": cards,
+        "more": 0,
+        "hidden": 0,
+        "changes": changes or [],
+        "problems": [],
+    }
+
+
+CHANGE_ENTRY = {
+    "id": CHANGE,
+    "proposal": "prp-" + "0" * 15 + "1",
+    "headline": "On 2026-11-30, juggernaut's recipe became Learned Steps 40.",
+    "because": "Because of a controlled finding.",
+    "keep": "Keep rate since: not enough yet.",
+    "undo": True,
+}
+
+
+def publish_learned(gateway, found: dict[str, Any]) -> None:
+    canonical = json.dumps(found, sort_keys=True, separators=(",", ":"))
+    response = gateway.sync.put(
+        "/sync/v1/catalog-sections/learned",
+        json={
+            "schema_version": SCHEMA_VERSION,
+            "type": "catalog_section",
+            "name": "learned",
+            "revision": hashlib.sha256(canonical.encode()).hexdigest(),
+            "published_at": gateway.clock.stamp(),
+            "truncated": False,
+            "body": found,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+
+def paired(phone, gateway) -> None:
+    phone.set_viewport_size({"width": 375, "height": 812})
+    pair(phone, gateway, scopes=("review", "queue"))
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.section.learned') !== null"),
+        what="the learned section on the phone",
+        page=phone,
+    )
+
+
+def opened(phone, gateway, cards: list[dict[str, Any]], changes=None) -> None:
+    publish_learned(gateway, learned_body(cards, changes))
+    paired(phone, gateway)
+    phone.goto("/#/learned")
+    expect(phone.locator("#title")).to_have_text("Learned")
+
+
+def of(phone, number: int):
+    return phone.locator(f".learned-card[data-card='prp-{number:016x}']")
+
+
+def test_the_home_row_opens_three_cards_with_their_evidence_and_more(phone, gateway) -> None:
+    cards = [card(1), card(2, "test_this"), card(3, "prompt_note"), card(4)]
+    publish_learned(gateway, learned_body(cards, [CHANGE_ENTRY]))
+    paired(phone, gateway)
+
+    phone.get_by_role("button", name="Learned · 4 to look at").click()
+
+    expect(phone.locator("#title")).to_have_text("Learned")
+    expect(phone.locator(".learned-card")).to_have_count(3)
+    expect(of(phone, 1)).to_contain_text("Evidence: 24 controlled ratings in 2 experiment(s)")
+    expect(of(phone, 1)).to_contain_text("Why: Steps 40 was rated 4.50 out of 5")
+    expect(of(phone, 1).get_by_role("button", name="Accept")).to_be_visible()
+    expect(of(phone, 2).get_by_role("button", name="Test it")).to_be_visible()
+    expect(of(phone, 2).get_by_role("button", name="Accept")).to_have_count(0)  # observed
+    expect(of(phone, 3).get_by_role("button", name="Noted")).to_be_visible()
+    change = phone.locator(".learned-change")
+    expect(change).to_contain_text("Keep rate since: not enough yet.")
+    expect(change.get_by_role("button", name="Undo")).to_be_visible()
+    no_sideways_scroll(phone)
+
+    phone.get_by_role("button", name="More (1)").click()
+    expect(phone.locator(".learned-card")).to_have_count(4)
+    no_sideways_scroll(phone)
+
+
+def test_accept_shows_the_summary_is_confirmed_and_the_journal_follows(phone, gateway) -> None:
+    opened(phone, gateway, [card(1)])
+
+    of(phone, 1).get_by_role("button", name="Accept").click()
+    prepared = latest(gateway, "learned", "prepare", phone)
+    assert prepared["control_request"] == {
+        "control": "learned",
+        "target": {"proposal": "prp-" + "0" * 15 + "1"},
+        "params": {"step": "prepare", "act": "accept", "revision": "0" * 23 + "1"},
+    }
+    shown = summary(gateway, "learned", "Make it the default", 0, "Undo is under What changed.")
+    gateway.acknowledge(prepared["record_id"], receipt={"action_summary": shown})
+    expect(phone.get_by_text("Undo is under What changed.")).to_be_visible()
+
+    phone.get_by_role("button", name="Confirm").click()
+    confirmed = latest(gateway, "learned", "confirm", phone)
+    publish_learned(gateway, learned_body([], [CHANGE_ENTRY]))
+    gateway.acknowledge(
+        confirmed["record_id"],
+        receipt={"result": {"learned": {"act": "accept", "message": "It is the recipe now."}}},
+    )
+
+    expect(phone.get_by_role("heading", name="Make it the default: done")).to_be_visible()
+    expect(phone.get_by_text("It is the recipe now.")).to_be_visible()
+    phone.get_by_role("button", name="Close").click()
+    expect(phone.locator(".learned-change")).to_contain_text("not enough yet")
+    expect(phone.get_by_text("No suggestions right now.")).to_be_visible()
+
+
+def test_not_now_is_one_tap(phone, gateway) -> None:
+    opened(phone, gateway, [card(1)])
+
+    of(phone, 1).get_by_role("button", name="Not now").click()
+    asked = latest(gateway, "learned", "queue", phone)
+    assert asked["control_request"]["params"]["act"] == "not_now"
+    gateway.acknowledge(
+        asked["record_id"],
+        receipt={"result": {"learned": {"act": "not_now", "message": "Hidden until it changes."}}},
+    )
+
+    expect(phone.get_by_text("Hidden until it changes.")).to_be_visible()
+    expect(phone.locator("#sheet")).to_have_count(0)
+
+
+def test_a_stale_card_is_refused_in_the_pcs_words(phone, gateway) -> None:
+    opened(phone, gateway, [card(1)])
+
+    of(phone, 1).get_by_role("button", name="Never").click()
+    prepared = latest(gateway, "learned", "prepare", phone)
+    why = "The evidence or the favourite changed since this card was shown. Nothing was changed."
+    gateway.acknowledge(
+        prepared["record_id"],
+        outcome="refused",
+        reason_code="action_unavailable",
+        receipt={"detail": "choice_unavailable", "result": {"learned": {"why": why}}},
+    )
+
+    expect(phone.get_by_text(f"Not done. {why}")).to_be_visible()
+    expect(phone.get_by_role("button", name="Confirm")).to_have_count(0)
+
+
+def test_with_the_gateway_out_of_reach_the_act_waits_for_the_pc(phone, gateway) -> None:
+    opened(phone, gateway, [card(1)])
+    phone.route("**/api/controls", lambda route: route.abort())
+
+    of(phone, 1).get_by_role("button", name="Not now").click()
+    expect(phone.get_by_text("The PC cannot be reached now.")).to_be_visible()
+    phone.get_by_role("button", name="Wait for the PC").click()
+    expect(phone.get_by_text("Saved; the PC does it when it is back")).to_be_visible()
+
+    phone.unroute("**/api/controls")
+    phone.evaluate("window.dispatchEvent(new Event('online'))")
+    waiting = latest(gateway, "learned", "queue", phone)
+    assert waiting["control_request"]["params"]["act"] == "not_now"
+
+
+def test_test_it_picks_a_picture_of_the_model_and_the_builder_names_the_card(
+    phone, gateway
+) -> None:
+    item = gateway.publish("one")
+    publish_learning(gateway, learning_body())
+    opened(phone, gateway, [card(2, "test_this")])
+
+    of(phone, 2).get_by_role("button", name="Test it").click()
+    expect(phone.locator("#title")).to_have_text("Test it")
+    expect(phone.get_by_text("Pick a picture made with juggernaut. At most 16")).to_be_visible()
+    no_sideways_scroll(phone)
+    phone.get_by_role("button", name="Test with picture 1").click()
+
+    expect(phone.get_by_text("For: Card 2 for juggernaut")).to_be_visible()
+    expect(phone.get_by_label("Vary")).to_have_value("steps")
+    phone.get_by_label("From").fill("20")
+    phone.get_by_label("To").fill("40")
+    phone.get_by_label("Step").fill("10")
+    phone.get_by_role("button", name="Ask the PC").click()
+    prepared = latest(gateway, "learning_experiment", "prepare", phone)
+    assert prepared["control_request"]["target"] == {"item": item}
+    params = prepared["control_request"]["params"]
+    assert params["card"] == {"id": "prp-" + "0" * 15 + "2", "revision": "0" * 23 + "2"}
+    assert params["values"] == [20, 30, 40]
+
+
+def test_without_the_section_nothing_is_offered(phone, gateway) -> None:
+    gateway.publish("one")
+    phone.set_viewport_size({"width": 375, "height": 812})
+    pair(phone, gateway, scopes=("review", "queue"))
+
+    expect(phone.get_by_role("button", name="Review all (1)")).to_be_visible()
+    expect(phone.locator(".learned-row")).to_have_count(0)
+    phone.goto("/#/learned")
+    expect(
+        phone.get_by_text("StableNew on the PC has not offered anything here yet.")
+    ).to_be_visible()
+
+
+def test_the_picture_keeps_its_three_quarters_with_cards_waiting(phone, gateway) -> None:
+    gateway.publish("one")
+    phone.set_viewport_size({"width": 375, "height": 812})
+    pair(phone, gateway, scopes=("review", "queue"))
+    phone.get_by_role("button", name="Review all (1)").click()
+    ready(phone)
+    before = phone.locator(".stage").bounding_box()
+
+    publish_learned(gateway, learned_body([card(1)], [CHANGE_ENTRY]))
+    phone.goto("/")
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.section.learned') !== null"),
+        what="the learned section on the phone",
+        page=phone,
+    )
+    phone.get_by_role("button", name="Review all (1)").click()
+    ready(phone)
+    after = phone.locator(".stage").bounding_box()
+
+    assert after == before
+    expect(phone.locator(".learned-row")).to_have_count(0)
+    bar = phone.locator("#bar").bounding_box()
+    room = 812 - (bar["y"] + bar["height"])
+    assert after["height"] >= 0.75 * room, f"{after['height']} of {room} px under the header"
+    no_sideways_scroll(phone)
