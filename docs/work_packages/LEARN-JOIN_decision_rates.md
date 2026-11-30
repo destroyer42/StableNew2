@@ -20,6 +20,9 @@ Builds on N5 (batch identity), N12 (canonical checkpoint key) and RG-100..140 (p
 - **Explicit exclusions:**
   - No recommendation, score, Apply, publication, proposal or settings change reads this report. The
     recommendation engine's treatment of dispositions is unchanged.
+    **Lifted for proposals only** by LEARN-LOOP LOOP-1 (owner decision OD-L1, 2026-11-30): the Learning digest
+    (`src/learning/learning_digest.py`) may turn a difference into a `test_this` or `prompt_note` proposal, never a
+    default. Everything else in this bullet stands. [LEARN-LOOP](LEARN-LOOP_closing_the_loop_design.md) section 6.1.
   - No new history, store, cache file, index or schema change. Nothing is written when the report is built.
   - Videos, favourite weighting in recommendations, per-option "published but undecided" rates, and charts.
   - No backfill or rewrite of existing evidence rows.

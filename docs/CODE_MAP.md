@@ -750,6 +750,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_adapter.py`: Learning adapter helpers
 - `learning_analytics.py`: Analytics engine for learning experiments
 - `learning_contract.py`: Stable stub contract for future learning consumers
+- `learning_digest.py`: LEARN-LOOP LOOP-1: the Learning Digest - findings and ranked proposals over the existing readers
 - `learning_njr.py`: The one assembly of an immutable Learning txt2img NJR from an already frozen, validated configuration
 - `learning_paths.py`: Canonical paths for learning data artifacts
 - `learning_plan.py`: Learning-mode plan data structures
