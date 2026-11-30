@@ -244,8 +244,13 @@ RAM lows are not comparable with sections 7 and 8.
   "after" generated again (78 s) and still matched.
 - No out-of-memory error, device loss, `nvlddmkm` event, retry or stop.
 - **Rating:** both pairs are the blind sitting `overnight-upscale-pairs` (phone copies capped at 1280 px on the long
-  edge, so the phone shows less detail than the files have). **Not rated** when recorded. The pass stays experimental;
-  the 121-frame cap needs no change on this evidence.
+  edge, so the phone shows less detail than the files have). The pass stays experimental; the 121-frame cap needs no
+  change on this evidence.
+- **Owner rating (sheet written 2026-11-29, unblinded 2026-11-30): no difference seen.** Both pairs (U3 A14B 121 frames,
+  U2 TI2V-5B) were marked **same** on all four points: looks like the source, stable, detail, overall (before better 0,
+  after better 0, same 8 of 8 answers). On the phone the pass showed no benefit for its extra 10 to 13 minutes. It stays
+  experimental and off by default; promoting or removing it (section 6) is an owner decision, not taken. This sitting
+  was not a full-resolution comparison.
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261129T091533Z_c_seedvr2_u3\` and `...\20261129T093500Z_d1_ti2v_u2\`
 (`evidence.json`, 1 s telemetry, ComfyUI log slices).

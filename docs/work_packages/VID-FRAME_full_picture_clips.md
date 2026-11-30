@@ -38,7 +38,7 @@ six pairs against 1.0.0: likeness 6 same, stability 6 same, motion 1 full pictur
 the pairs were trimmed to the 1.0.0 view, so the added picture was not judged). Promoted: full picture `approved` and
 `make_video_default`; 1.0.0 stays approved, no longer the default; both spec digests re-pinned, graphs unchanged.
 
-## b. Blind CK rating sitting (prepared, not rated)
+## b. Blind CK rating sitting (rated; result in section e)
 
 Nine pairs from clips that already existed, copied (originals untouched) to
 `%USERPROFILE%\Videos\StableNewAcceptance\VID-FRAME\a14b_ck_blind`: six app jobs where 1.0.0 and the CK profile ran the

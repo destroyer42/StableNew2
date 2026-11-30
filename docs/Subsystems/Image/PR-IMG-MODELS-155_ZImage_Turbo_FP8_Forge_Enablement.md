@@ -231,7 +231,19 @@ launch profile, StableNew closed, one job at a time, no retry, record-only resou
 - Host RAM was 47.8 GiB with 25.2 GiB available before the run. Nothing failed, but the machine had almost no free
   RAM at its worst, so this file leaves little room for anything else running.
 - Every pair differs from its FP8 picture (mean absolute pixel difference 3.6 to 27.5 of 255; none identical).
-- **No quality result yet.** The blind paired phone sitting `zimage-full-vs-fp8` is registered; the owner has seen the
-  FP8 pictures before (`zimage-anatomy`).
+- **Owner rating (blind paired phone sitting `zimage-full-vs-fp8`, answered 2026-11-29 evening local; unblinded
+  2026-11-30): no clear difference.** Ten pairs, same subject and seed, FP8 (arm A) against full precision (arm D):
+
+| Question | Same | Full precision better | FP8 better |
+| --- | ---: | ---: | ---: |
+| Hands | 8 | 2 (book, typing) | 0 |
+| Face and body | 8 | 1 (arms) | 1 (peace) |
+| The one to keep | 7 | 2 (book, typing) | 1 (peace) |
+
+- The one note, on the `peace` pair: "One on left is Asian." The left picture was full precision, and the owner preferred
+  the right (FP8). The two files drew visibly different people there, not only a difference in quality.
+- **What it changes:** nothing. The full-precision profile stays an option; this gives no reason to prefer it over FP8,
+  which is faster and leaves far more free RAM (table above). No decision rule was defined. Limits: one seed per
+  subject, and the owner had seen the FP8 pictures before (`zimage-anatomy`), so the blinding is partial.
 
 Evidence: `C:\Users\rob\qual\overnight-20261129\runs\20261130T001355Z_j_zimage_full\`.
