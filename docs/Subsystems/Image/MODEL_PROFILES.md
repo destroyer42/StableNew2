@@ -79,8 +79,22 @@ Owner rule (2026-11-29): pipeline settings cannot override the publisher and mod
 ### 2.2f Z-Image sizes (v4 and `z_image_turbo_bf16` v2; owner decision 2026-11-30)
 
 - **Rule** (`ZIMAGE_SIZE_RANGE`, the profile field `size_range`): each side a multiple of 16, and 262,144 (512x512) to 4,194,304 (2048x2048) pixels in total, any aspect ratio. 1024x1024 stays the default. v1 to v3 and bf16 v1 keep 1024x1024 only: their 1024 limit came from the scope of the first qualification (PR-IMG-MODELS-155), not from the model.
-- **Sources** (read 2026-11-30): each side divisible by 16: the official [inference code](https://github.com/Tongyi-MAI/Z-Image/blob/main/src/zimage/pipeline.py) and diffusers' [`ZImagePipeline`](https://github.com/huggingface/diffusers/blob/main/src/diffusers/pipelines/z_image/pipeline_z_image.py), neither with a maximum. Pixel range: "512×512 to 2048×2048 (total pixel area, any aspect ratio)" on the [Z-Image model card](https://huggingface.co/Tongyi-MAI/Z-Image). That is the non-Turbo model: the [Turbo card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) states no range, and its [official demo](https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo/blob/main/app.py) offers 33 sizes from 774,144 to 2,359,296 pixels. Applying the base model's range to Turbo is an inference, checked by the GPU run below.
+- **Sources** (read 2026-11-30): each side divisible by 16: the official [inference code](https://github.com/Tongyi-MAI/Z-Image/blob/main/src/zimage/pipeline.py) and diffusers' [`ZImagePipeline`](https://github.com/huggingface/diffusers/blob/main/src/diffusers/pipelines/z_image/pipeline_z_image.py), neither with a maximum. Pixel range: "512×512 to 2048×2048 (total pixel area, any aspect ratio)" on the [Z-Image model card](https://huggingface.co/Tongyi-MAI/Z-Image). That is the non-Turbo model: the [Turbo card](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo) states no range, and its [official demo](https://huggingface.co/spaces/Tongyi-MAI/Z-Image-Turbo/blob/main/app.py) offers 33 sizes from 774,144 to 2,359,296 pixels. Applying the base model's range to Turbo is an inference; the GPU run below covers part of the range.
 - **Surfaces**: the model policy restricts no size choice for these versions (Base Generation width and height stay editable, recipes may set them); the compiler and backend judge the size. Model Comparison refuses a shared size an arm's version does not admit.
+- **GPU smoke run** (2026-11-30, commit `74bed050`, FP8 v4, RTX 4070 Ti 12,282 MiB; JobService, queue, `run_njr`, managed Forge; one safe-for-work prompt, 2 seeds per size; a smoke run, not a qualification): all 16 jobs completed and decoded at the requested size. Each image showed one subject, with no black frame, duplicated subject or tiling seen (contact sheets, plus full size for both 2048x2048 images and one 576x1024), and the Forge log reported no NaN.
+
+| Size | Pixels | Job time, seed 1 / 2 (s) | Peak VRAM (MiB) | Lowest free host RAM (GiB) |
+|---|---|---|---|---|
+| 1024x1024 (reference) | 1,048,576 | 38.9 (loads the model) / 8.9 | 10,360 | 11.6 |
+| 576x1024 | 589,824 | 11.2 / 5.4 | 10,600 | 13.0 |
+| 768x1024 | 786,432 | 12.3 / 6.9 | 10,022 | 6.6 |
+| 832x1216 | 1,011,712 | 14.6 / 8.4 | 10,340 | 6.4 |
+| 896x1152 | 1,032,192 | 14.6 / 8.7 | 10,380 | 6.4 |
+| 1216x832 | 1,011,712 | 14.5 / 8.7 | 10,338 | 6.3 |
+| 1024x576 | 589,824 | 11.0 / 5.4 | 9,844 | 6.4 |
+| 2048x2048 | 4,194,304 | 57.1 / 51.7 | 11,458 | 4.0 |
+
+- **Not covered by that run:** sizes under 589,824 pixels (down to the 262,144 floor), very long or narrow shapes, the full-precision file (bf16 v2), and ADetailer or LoRAs at the new sizes.
 
 ### 2.2a Ideogram 4 NF4 (`ideogram4_nf4_diffusers` v1, Diffusers, not physically qualified)
 
