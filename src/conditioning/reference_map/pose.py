@@ -103,6 +103,8 @@ class PosePerson:
     points: np.ndarray  # (133, 2) float
     scores: np.ndarray  # (133,) float
     detection_score: float = 1.0
+    #: The person detector's ``xyxy`` box in source pixels (VUX-10); ``None`` when a payload carries none.
+    box: tuple[float, float, float, float] | None = None
 
 
 # --------------------------------------------------------------------------------------------- detector decoding
@@ -228,6 +230,7 @@ def people_to_payload(people: Sequence[PosePerson], width: int, height: int) -> 
                 "detection_score": round(float(p.detection_score), 4),
                 "points": np.round(p.points, 2).tolist(),
                 "scores": np.round(p.scores, 4).tolist(),
+                **({} if p.box is None else {"box": [round(float(v), 2) for v in p.box]}),
             }
             for p in people
         ],
@@ -248,13 +251,26 @@ def people_from_payload(payload: Any) -> tuple[PosePerson, ...]:
             points = np.asarray(item["points"], dtype=np.float64)
             scores = np.asarray(item["scores"], dtype=np.float64)
             detection = float(item.get("detection_score", 1.0))
+            raw_box = item.get("box")
+            box = None if raw_box is None else tuple(float(v) for v in raw_box)
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise ReferenceMapError(
                 CODE_INFERENCE, "The pose worker returned an invalid person."
             ) from exc
-        if points.shape != (KEYPOINTS, 2) or scores.shape != (KEYPOINTS,):
+        if (
+            points.shape != (KEYPOINTS, 2)
+            or scores.shape != (KEYPOINTS,)
+            or (box is not None and (len(box) != 4 or not all(map(math.isfinite, box))))
+        ):
             raise ReferenceMapError(CODE_INFERENCE, "The pose worker returned an invalid person.")
-        people.append(PosePerson(points, scores, detection if math.isfinite(detection) else 0.0))
+        people.append(
+            PosePerson(
+                points,
+                scores,
+                detection if math.isfinite(detection) else 0.0,
+                None if box is None else (box[0], box[1], box[2], box[3]),
+            )
+        )
     people.sort(key=lambda person: -person.detection_score)
     return tuple(people)
 

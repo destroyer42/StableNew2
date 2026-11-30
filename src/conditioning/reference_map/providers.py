@@ -40,6 +40,8 @@ from src.conditioning.reference_map.contracts import (
 from src.conditioning.reference_map.source import LoadedSource
 from src.conditioning.reference_map.worker import (
     DEPTH_FILE,
+    EXTRA_SOURCE_FILE,
+    MAX_EXTRA_IMAGES,
     REQUEST_FILE,
     RESULT_FILE,
     SOURCE_FILE,
@@ -121,6 +123,15 @@ class Context:
 
 
 @dataclass(frozen=True, slots=True)
+class DetectedKeypoints:
+    """The people DWPose found in each input image, in that image's pixels, strongest detection first."""
+
+    people: tuple[tuple[pose.PosePerson, ...], ...]
+    runtime: dict[str, str] = field(default_factory=dict)
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
 class Produced:
     rgb: np.ndarray
     method: MethodIdentity
@@ -172,14 +183,24 @@ def run_worker(
     rgb: np.ndarray,
     context: Context,
     worker_path: Path = WORKER_PATH,
+    extra_images: Sequence[np.ndarray] = (),
 ) -> dict[str, Any]:
     """Run the contained worker for one job and return its validated ``result.json`` document.
 
     ``worker_path`` lets another feature reuse this exact containment (same child protocol, caps and cancellation) with its own
-    worker script; the default is the reference-map worker."""
+    worker script; the default is the reference-map worker. ``extra_images`` share the job's one model load (pose only)."""
 
     height, width = int(rgb.shape[0]), int(rgb.shape[1])
     (job_dir / SOURCE_FILE).write_bytes(np.ascontiguousarray(rgb).tobytes())
+    if extra_images:
+        for index, image in enumerate(extra_images, start=1):
+            (job_dir / EXTRA_SOURCE_FILE.format(index=index)).write_bytes(
+                np.ascontiguousarray(image).tobytes()
+            )
+        request = {
+            **request,
+            "extra": [{"width": int(i.shape[1]), "height": int(i.shape[0])} for i in extra_images],
+        }
     (job_dir / REQUEST_FILE).write_text(
         json.dumps({**request, "kind": kind, "width": width, "height": height}), encoding="utf-8"
     )
@@ -247,7 +268,7 @@ class _AuxiliaryProvider:
         return _find(*self.modules)
 
     def _prepare(
-        self, source: LoadedSource, context: Context
+        self, context: Context
     ) -> tuple[Any, dict[str, Any], tempfile.TemporaryDirectory[str]]:
         reasons = self.availability()
         if reasons:
@@ -280,7 +301,7 @@ class DepthProvider(_AuxiliaryProvider):
     modules = ("torch", "transformers")
 
     def produce(self, source: LoadedSource, context: Context) -> Produced:
-        verified, staged, job = self._prepare(source, context)
+        verified, staged, job = self._prepare(context)
         try:
             directory = Path(job.name)
             document = run_worker(
@@ -323,8 +344,12 @@ class PoseProvider(_AuxiliaryProvider):
     kind = "pose"
     modules = ("onnxruntime", "cv2")
 
-    def produce(self, source: LoadedSource, context: Context) -> Produced:
-        verified, staged, job = self._prepare(source, context)
+    def _run_pose(
+        self, images: Sequence[np.ndarray], context: Context
+    ) -> tuple[Any, dict[str, Any], list[tuple[pose.PosePerson, ...]]]:
+        """One staged, verified, contained worker job over ``images`` (the models are loaded once)."""
+
+        verified, staged, job = self._prepare(context)
         try:
             directory = Path(job.name)
             document = run_worker(
@@ -332,14 +357,37 @@ class PoseProvider(_AuxiliaryProvider):
                 "openpose",
                 "pose",
                 {"staged": {role: str(path) for role, path in staged.items()}},
-                source.rgb,
+                images[0],
                 context,
+                extra_images=images[1:],
             )
             context.check()
-            people = pose.people_from_payload(document)
+            found = [pose.people_from_payload(document)]
+            extra = document.get("extra_people", [])
+            if not isinstance(extra, list) or len(extra) != len(images) - 1:
+                raise ReferenceMapError(
+                    CODE_INFERENCE, "The pose worker returned an invalid result."
+                )
+            found += [pose.people_from_payload({"people": people}) for people in extra]
         finally:
             job.cleanup()
-        rgb, warnings = pose.render_pose(people, source.facts.width, source.facts.height)
+        return verified, document, found
+
+    def keypoints(self, images: Sequence[np.ndarray], context: Context) -> DetectedKeypoints:
+        """The parsed people of each RGB image, from one contained worker job (VUX-10)."""
+
+        if not 1 <= len(images) <= MAX_EXTRA_IMAGES + 1:
+            raise ValueError(f"Between 1 and {MAX_EXTRA_IMAGES + 1} images are supported.")
+        verified, document, found = self._run_pose(images, context)
+        return DetectedKeypoints(
+            tuple(found),
+            runtime=_runtime(document),
+            warnings=tuple(dict.fromkeys((*verified.warnings, *unenforced_warnings(document)))),
+        )
+
+    def produce(self, source: LoadedSource, context: Context) -> Produced:
+        verified, document, found = self._run_pose([source.rgb], context)
+        rgb, warnings = pose.render_pose(found[0], source.facts.width, source.facts.height)
         return Produced(
             rgb,
             pose.identity(),
@@ -350,6 +398,15 @@ class PoseProvider(_AuxiliaryProvider):
                 dict.fromkeys((*verified.warnings, *warnings, *unenforced_warnings(document)))
             ),
         )
+
+
+def detect_keypoints(images: Sequence[np.ndarray], context: Context) -> DetectedKeypoints:
+    """Whole-body keypoints of each RGB image from the contained DWPose worker (no map is rendered).
+
+    Raises ``ProviderUnavailable`` when DWPose is not installed or runnable and ``ReferenceMapError`` for a
+    cancelled, timed-out or failed run."""
+
+    return PoseProvider().keypoints(images, context)
 
 
 def default_providers() -> dict[str, Provider]:
@@ -364,12 +421,14 @@ __all__ = [
     "CannyProvider",
     "Context",
     "DepthProvider",
+    "DetectedKeypoints",
     "PoseProvider",
     "ProcessRunner",
     "Produced",
     "Provider",
     "bounded_runner",
     "default_providers",
+    "detect_keypoints",
     "run_worker",
     "worker_environment",
 ]

@@ -192,7 +192,9 @@ def test_the_vux10_hook_draws_an_automatic_outline_that_a_hand_drawn_one_overrid
     auto = Rect(50, 60, 200, 500)
     card = _card(tk_root, session, subject_outline=lambda: auto)
     assert card.outline() == auto
-    assert card.fit_slot.winfo_exists() and not card.fit_slot.winfo_children()
+    # VUX-10 fills the slot; without a detector port the button stays off.
+    assert card.fit_button.master is card.fit_slot
+    assert str(card.fit_button.cget("state")) == "disabled"
     session.set_observations("source", SubjectObservations(bounds=Rect(1, 2, 30, 40)))
     assert card.outline() == Rect(1, 2, 30, 40)
 

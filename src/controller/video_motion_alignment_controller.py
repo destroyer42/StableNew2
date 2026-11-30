@@ -2,8 +2,8 @@
 
 A mixin so ``VideoWorkflowController`` keeps one surface for the Video Workflow tab (and stays under its
 size guard).  Every call here is a local media operation: nothing queues work, builds a job, starts a
-runtime or reaches the network.  The heavy ones (FFmpeg decode, the aligned encode) are meant to be called
-from a worker the view owns; the pure ones (support, observations) are cheap.
+runtime or reaches the network.  The heavy ones (FFmpeg decode, the aligned encode, VUX-10's CPU detection in
+its contained child) are meant to be called from a worker the view owns; the pure ones (support, observations) are cheap.
 
 The aligned clip enters a job only through the existing prepared-motion contract: the form carries the record
 ``prepare_aligned_motion_source`` returned, and ``VideoWorkflowNjrBuilder`` re-verifies every byte at admission.
@@ -15,7 +15,10 @@ import threading
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from src.video.auto_fit import AutoFit, first_used_frames
+from src.video.auto_fit_detection import AutoFitDetector
 from src.video.driving_frame_consumption import driving_frame_consumption
+from src.video.motion_alignment import Rect
 from src.video.motion_alignment_compatibility import SubjectObservations
 from src.video.motion_alignment_preparation import (
     AlignmentPreview,
@@ -116,6 +119,58 @@ class VideoMotionAlignmentControllerMixin:
         builder = self._njr_builder
         return prepare_aligned_for_form(
             builder.spec_for(form), form, request, builder.output_dir(), cancel
+        )
+
+    def _auto_fit_detector(self) -> AutoFitDetector:
+        detector = self.__dict__.get("_auto_fit_state")
+        if detector is None:
+            detector = self.__dict__.setdefault("_auto_fit_state", AutoFitDetector())
+        return detector  # type: ignore[no-any-return]
+
+    def detect_alignment_outline(
+        self, loaded: PreviewSource, cancel: threading.Event | None = None
+    ) -> Rect | None:
+        """The person in the prepared source picture, for the dashed outline (worker-thread safe)."""
+
+        if loaded.target is None:
+            return None
+        return self._auto_fit_detector().outline(
+            loaded.source_png, size=loaded.target, cancel=cancel
+        )
+
+    def detect_alignment_fit(
+        self,
+        form: Mapping[str, Any],
+        request: Mapping[str, Any],
+        loaded: PreviewSource,
+        mirror: bool,
+        cancel: threading.Event | None = None,
+    ) -> AutoFit:
+        """ "Fit to my subject" over the driver's first used frames (worker-thread safe; changes nothing)."""
+
+        if loaded.plan is None or loaded.target is None or loaded.driver is None:
+            return AutoFit(None, "The driving frames are not ready yet.")
+        outputs = first_used_frames(loaded.plan.source_indices)
+
+        def load_frames(wanted: Sequence[int]) -> dict[int, Any]:
+            held = dict(loaded.frames.values())  # source frame -> image
+            missing = [outputs[source] for source in wanted if source not in held]
+            if missing:
+                more = self.load_alignment_frames(form, request, missing, cancel)
+                if not more.ok:
+                    raise ValueError(more.message)
+                held.update(more.frames.values())
+            return {source: held[source] for source in wanted}
+
+        return self._auto_fit_detector().fit(
+            source_png=loaded.source_png,
+            driver_path=str(form.get("pose_video_path") or ""),
+            driver_frames=tuple(outputs),
+            load_frames=load_frames,
+            driver=loaded.driver,
+            target=loaded.target,
+            mirror=mirror,
+            cancel=cancel,
         )
 
     def motion_asset_observations(self, asset_id: str) -> SubjectObservations | None:

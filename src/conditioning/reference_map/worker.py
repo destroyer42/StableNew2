@@ -2,7 +2,8 @@
 
 Started only by ``providers.run_worker`` through the repository's bounded-process helper: ``python -I worker.py <job dir>``.
 The job directory holds ``request.json`` and the oriented source pixels (``source.rgb``) and receives ``result.json``
-(plus ``depth.f32`` for depth). The child runs on CPU only (the parent hides every GPU), never reaches the network, loads
+(plus ``depth.f32`` for depth). A pose job may carry extra
+images (``source_1.rgb``, ...) so several frames share one model load (VUX-10 keypoints). The child runs on CPU only (the parent hides every GPU), never reaches the network, loads
 only the staged, hash-verified files named in the request, never enables ``trust_remote_code`` and never deserializes a
 pickle. It owns no queue, backend or GUI state and exits when its single job is done.
 
@@ -37,6 +38,8 @@ REQUEST_FILE = "request.json"
 RESULT_FILE = "result.json"
 SOURCE_FILE = "source.rgb"
 DEPTH_FILE = "depth.f32"
+EXTRA_SOURCE_FILE = "source_{index}.rgb"
+MAX_EXTRA_IMAGES = 8
 MAX_THREADS = 4
 
 Backend = Callable[[Mapping[str, Any], np.ndarray, Path], dict[str, Any]]
@@ -95,6 +98,34 @@ def pose_backend(request: Mapping[str, Any], rgb: np.ndarray, job_dir: Path) -> 
     staged = request["staged"]
     detector = _onnx_session(str(staged["person_detector"]))
     estimator = _onnx_session(str(staged["pose_estimator"]))
+    images = [rgb, *_extra_images(request, job_dir)]
+    found = [_people_in(image, detector, estimator, cv2) for image in images]
+    result: dict[str, Any] = {
+        "people": found[0],
+        "runtime": {"onnxruntime": str(ort.__version__)},
+    }
+    if len(found) > 1:
+        result["extra_people"] = found[1:]
+    return result
+
+
+def _extra_images(request: Mapping[str, Any], job_dir: Path) -> list[np.ndarray]:
+    sizes = request.get("extra") or []
+    if not isinstance(sizes, list) or len(sizes) > MAX_EXTRA_IMAGES:
+        raise ReferenceMapError(CODE_INFERENCE, "Invalid job.")
+    images = []
+    for index, size in enumerate(sizes, start=1):
+        width, height = int(size["width"]), int(size["height"])
+        data = (job_dir / EXTRA_SOURCE_FILE.format(index=index)).read_bytes()
+        if width <= 0 or height <= 0 or len(data) != width * height * 3:
+            raise ReferenceMapError(CODE_INFERENCE, "Invalid job.")
+        images.append(np.frombuffer(data, dtype=np.uint8).reshape(height, width, 3))
+    return images
+
+
+def _people_in(rgb: np.ndarray, detector: Any, estimator: Any, cv2: Any) -> list[dict[str, Any]]:
+    """The keypoint payload of one image under already loaded models."""
+
     bgr = np.ascontiguousarray(rgb[..., ::-1])
     height, width = bgr.shape[:2]
     side_h, side_w = pose.DETECTOR_INPUT
@@ -120,9 +151,10 @@ def pose_backend(request: Mapping[str, Any], rgb: np.ndarray, job_dir: Path) -> 
         )
         outputs = estimator.run(None, {estimator.get_inputs()[0].name: tensor})
         points, scores = pose.simcc_keypoints(outputs[0][0], outputs[1][0], center, scale)
-        people.append(pose.PosePerson(points, scores, score))
+        corners = (float(box[0]), float(box[1]), float(box[2]), float(box[3]))
+        people.append(pose.PosePerson(points, scores, score, corners))
     payload = pose.people_to_payload(people, width, height)
-    return {"people": payload["people"], "runtime": {"onnxruntime": str(ort.__version__)}}
+    return list(payload["people"])
 
 
 BACKENDS: dict[str, Backend] = {"depth": depth_backend, "pose": pose_backend}
