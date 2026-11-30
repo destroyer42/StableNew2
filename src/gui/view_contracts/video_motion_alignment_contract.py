@@ -13,7 +13,8 @@ The session holds two things and keeps them apart:
 
 The workspace status words (not applied, editing, preparation required, preparing, verified, stale, failed or
 unsupported) are preparation/UI states, not job lifecycle states.  Decoding, rendering and the aligned encode
-are injected ports run on workers; a result for a superseded request is dropped by a token, and a running
+are injected ports run on workers (VUX-10's detection too: "Fit to my subject" and the
+automatic outline); a result for a superseded request is dropped by a token, and a running
 worker is cancelled by its own ``threading.Event``.  Nothing here imports Tk, PIL, the queue or a runner.
 """
 
@@ -28,6 +29,7 @@ from typing import Any
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_readiness_contract import FrameThumb
 from src.video.motion_alignment import (
+    DETECTED_ORIGINS,
     IDENTITY,
     ORIGIN_ANCHOR_FIT,
     AlignmentError,
@@ -138,6 +140,12 @@ class AlignPorts:
     #: False when the content-visibility policy (or "Show media") hides the source image or the driving
     #: clip: nothing is then opened, decoded or previewed.
     media_allowed: Callable[[], bool] = lambda: True
+    #: VUX-10, both run on a worker: ``(form, request, loaded, mirror, cancel)`` returns an auto-fit result,
+    #: ``(loaded, cancel)`` the outline of the person in your picture.  Without them nothing is detected.
+    detect_fit: (
+        Callable[[Mapping[str, Any], Mapping[str, Any], Any, bool, threading.Event], Any] | None
+    ) = None
+    detect_outline: Callable[[Any, threading.Event], Rect | None] | None = None
 
 
 @dataclass(frozen=True)
@@ -195,6 +203,12 @@ class AlignView:
     #: Where the driving frame sits in the target frame (left, top, right, bottom), aligned and baseline.
     placement: tuple[float, float, float, float] | None = None
     baseline_placement: tuple[float, float, float, float] | None = None
+    #: VUX-10 "Fit to my subject": whether it can run, what it said and the mirrored fit it only offers.
+    can_fit: bool = False
+    fitting: bool = False
+    fit_text: str = ""
+    fit_hint: str = ""
+    fit_hint_button: str = ""
 
 
 @dataclass
@@ -281,7 +295,12 @@ class MotionAlignmentSession:
         self._pending_source: tuple[float, float] | None = None
         self._pending_driver: tuple[float, float] | None = None
         self._proposal: FitResult | None = None
-        self._fit: tuple[tuple[AnchorPair, ...], Mapping[str, Any]] | None = None
+        #: Provenance of the draft's numbers while they are a fit's: ``(origin, anchors, fit summary)``.
+        self._fit: tuple[str, tuple[AnchorPair, ...], Mapping[str, Any]] | None = None
+        self._fitting = False
+        self._detection: Any = None  # the last auto-fit result (message and mirrored offer)
+        self._detection_error = ""
+        self._outline: Rect | None = None
         self._rendering = False
         self.source_obs = SubjectObservations()
         self.driver_obs = SubjectObservations()
@@ -382,6 +401,7 @@ class MotionAlignmentSession:
             self.anchors.clear()
             self._proposal = None
             self._envelope.clear()
+            self._forget_detection()
             if self.workspace_open:
                 self.reload()  # decode the new inputs; a newer change supersedes this one by its token
         if (
@@ -412,6 +432,7 @@ class MotionAlignmentSession:
         mirror: bool | None = None,
     ) -> None:
         self._fit = None  # adjusting by hand: the numbers are the operator's now, not the fit's
+        self._cancel_fit()  # ... and a detection still running must not overwrite them
         if scale is not None:
             self._draft.scale_text = scale
         if translate_x is not None:
@@ -428,6 +449,7 @@ class MotionAlignmentSession:
         self._draft.reset()
         self._proposal = None
         self._fit = None
+        self._cancel_fit()
         self._render()
 
     def draft_intent(self) -> AlignmentIntent:
@@ -439,10 +461,9 @@ class MotionAlignmentSession:
             translate_y=_number(self._draft.ty_text, "Vertical shift"),
             mirror=self._draft.mirror,
         )
-        if (
-            self._fit is not None
-        ):  # accepted from a suggestion and not edited since: keep its provenance
-            return replace(intent, origin=ORIGIN_ANCHOR_FIT, anchors=self._fit[0], fit=self._fit[1])
+        if self._fit is not None:  # a fit's numbers, not edited since: keep their provenance
+            origin, anchors, summary = self._fit
+            return replace(intent, origin=origin, anchors=anchors, fit=summary)
         return intent
 
     # ------------------------------------------------------------------ workspace lifecycle
@@ -464,9 +485,12 @@ class MotionAlignmentSession:
         self._draft.tx_text = f"{intent.translate_x:g}"
         self._draft.ty_text = f"{intent.translate_y:g}"
         self._draft.mirror = intent.mirror
-        self.anchors = list(intent.anchors)
+        # Detected points are provenance only: they never appear as the operator's marked pairs.
+        self.anchors = [] if intent.origin in DETECTED_ORIGINS else list(intent.anchors)
         self._fit = (
-            (intent.anchors, intent.fit or {}) if intent.origin == ORIGIN_ANCHOR_FIT else None
+            (intent.origin, intent.anchors, intent.fit or {})
+            if intent.origin in (ORIGIN_ANCHOR_FIT, *DETECTED_ORIGINS)
+            else None
         )
 
     def _form(self) -> dict[str, Any]:
@@ -552,6 +576,7 @@ class MotionAlignmentSession:
             if self.selected_frame not in frames_loaded:
                 self.selected_frame = frames_loaded[0] if frames_loaded else None
             self._render()
+            self._find_outline()
 
         self._run("load", work, finish)
 
@@ -687,13 +712,124 @@ class MotionAlignmentSession:
         self._draft.tx_text = f"{intent.translate_x:g}"
         self._draft.ty_text = f"{intent.translate_y:g}"
         self._draft.mirror = intent.mirror
-        self._fit = (tuple(self.anchors), intent.fit or {})
+        self._fit = (ORIGIN_ANCHOR_FIT, tuple(self.anchors), intent.fit or {})
         self._proposal = None
         self._render()
 
     def discard_suggestion(self) -> None:
         self._proposal = None
         self._notify()
+
+    # ------------------------------------------------------------------ detection (VUX-10, worker)
+
+    @property
+    def can_fit(self) -> bool:
+        return bool(
+            self._ports.detect_fit is not None
+            and self._loaded is not None
+            and self._inputs.available
+            and not self._fitting
+        )
+
+    def detected_outline(self) -> Rect | None:
+        """The automatically found outline of the person in your picture (picture pixels)."""
+
+        return self._outline
+
+    def _forget_detection(self) -> None:
+        self._next("fit")
+        self._next("outline")
+        self._fitting, self._detection, self._detection_error = False, None, ""
+        self._outline = None
+        if self._fit is not None and self._fit[0] in DETECTED_ORIGINS:
+            self._fit = None  # detected on the old inputs
+
+    def _cancel_fit(self) -> None:
+        if self._fitting:
+            self._next("fit")
+            self._fitting = False
+        self._detection, self._detection_error = None, ""
+
+    def _find_outline(self) -> None:
+        detect = self._ports.detect_outline
+        loaded = self._loaded
+        if detect is None or loaded is None or self._outline is not None or self._fitting:
+            return
+
+        def work(cancel: threading.Event) -> Any:
+            return detect(loaded, cancel)
+
+        def finish(outcome: WorkOutcome) -> None:
+            if loaded is self._loaded and outcome.value is not None:
+                self._outline = outcome.value
+
+        self._run("outline", work, finish)
+
+    def fit_to_subject(self, on_applied: Callable[[], None] | None = None) -> bool:
+        """Detect both people and fit the driver's over yours (on a worker).
+
+        A fit becomes the draft, exactly as the same numbers typed by hand would, with "detected" provenance;
+        ``on_applied`` then runs.  A refusal changes nothing and says why."""
+
+        detect = self._ports.detect_fit
+        loaded = self._loaded
+        if detect is None or loaded is None or not self.can_fit or not self._ports.media_allowed():
+            return False
+        try:
+            form, request = self._form(), self._request(IDENTITY)
+        except ValueError:
+            self._detection_error = "Start and End must be numbers of seconds."
+            self._notify()
+            return False
+        mirror = self._draft.mirror
+        self._next("outline")  # the fit finds the outline too: never two detectors at once
+        self._fitting, self._detection, self._detection_error = True, None, ""
+
+        def work(cancel: threading.Event) -> Any:
+            return detect(form, request, loaded, mirror, cancel)
+
+        def finish(outcome: WorkOutcome) -> None:
+            self._fitting = False
+            if loaded is not self._loaded:
+                return
+            result = outcome.value
+            if outcome.error or result is None:
+                self._detection_error = f"Couldn't detect: {outcome.error or 'no result.'}"
+                return
+            self._detection = result
+            if result.outline is not None:
+                self._outline = result.outline
+            if result.intent is not None:
+                self._accept_detected(result.intent)
+                if on_applied is not None:
+                    on_applied()
+
+        self._run("fit", work, finish)
+        self._notify()
+        return True
+
+    def use_alternative_fit(self) -> bool:
+        """Take the offered fit with the other Mirror setting (only ever the operator's own choice)."""
+
+        result = self._detection
+        if result is None or result.alternative is None:
+            return False
+        intent = result.alternative
+        word = "mirrored" if intent.mirror else "unmirrored"
+        self._detection = replace(
+            result, intent=intent, alternative=None, message=f"Using the {word} fit."
+        )
+        self._accept_detected(intent)
+        return True
+
+    def _accept_detected(self, intent: AlignmentIntent) -> None:
+        self._draft.scale_text = f"{intent.scale:g}"
+        self._draft.tx_text = f"{intent.translate_x:g}"
+        self._draft.ty_text = f"{intent.translate_y:g}"
+        self._draft.mirror = intent.mirror
+        self._fit = (intent.origin, intent.anchors, intent.fit or {})
+        self._proposal = None
+        self._render()
 
     # ------------------------------------------------------------------ bounds and observations
 
@@ -1029,6 +1165,12 @@ class MotionAlignmentSession:
         else:
             text = self._notice or "Not applied: the driving video is used as it is."
         source_markers, driver_markers = self._markers(resolved)
+        detection = self._detection
+        fit_text = self._detection_error
+        if self._fitting:
+            fit_text = "Finding the people..."
+        elif detection is not None:
+            fit_text = detection.text
         can_edit = inputs.available and loaded is not None
         return AlignView(
             status=status,
@@ -1102,6 +1244,11 @@ class MotionAlignmentSession:
                 if loaded is not None and loaded.baseline is not None
                 else None
             ),
+            can_fit=self.can_fit,
+            fitting=self._fitting,
+            fit_text=fit_text,
+            fit_hint=detection.hint if detection is not None else "",
+            fit_hint_button=detection.hint_button if detection is not None else "",
             mirror_disclosure=(
                 "Mirroring reverses the motion's direction and swaps left and right. It is never applied "
                 "automatically and the motion prompt is not changed."

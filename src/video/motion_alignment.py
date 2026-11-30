@@ -33,7 +33,8 @@ Raster resolution
     computed from those integers, so the placement is exact to a fraction of a pixel and the same on every
     machine.  Pixels the driver does not cover take the declared constant fill; nothing is generated.
 
-Nothing here tracks a subject, estimates pose, deforms a body or varies by frame.
+Nothing here tracks a subject, estimates pose, deforms a body or varies by frame (``auto_fit`` may supply
+detected points to the same constant fit).
 """
 
 from __future__ import annotations
@@ -77,7 +78,19 @@ ANCHOR_RESIDUAL_WARNING_FRACTION = 0.03
 ORIGIN_MANUAL = "manual"
 ORIGIN_ANCHOR_FIT = "anchor_fit"
 ORIGIN_FRAME_REGION = "frame_region"
-ORIGINS = (ORIGIN_MANUAL, ORIGIN_ANCHOR_FIT, ORIGIN_FRAME_REGION)
+#: VUX-10 (additive provenance): the numbers were fitted from points a detector found, not operator-marked ones.
+ORIGIN_DETECTED_DWPOSE = "detected_dwpose_v1"
+ORIGIN_DETECTED_FACES = "detected_faces_yunet"
+DETECTED_ORIGINS = (ORIGIN_DETECTED_DWPOSE, ORIGIN_DETECTED_FACES)
+ORIGINS = (ORIGIN_MANUAL, ORIGIN_ANCHOR_FIT, ORIGIN_FRAME_REGION, *DETECTED_ORIGINS)
+#: "How the numbers were chosen", in words.
+ORIGIN_LABELS = {
+    ORIGIN_MANUAL: "set by hand",
+    ORIGIN_ANCHOR_FIT: "fitted from marked points",
+    ORIGIN_FRAME_REGION: "framed from a crop",
+    ORIGIN_DETECTED_DWPOSE: "detected (DWPose v1)",
+    ORIGIN_DETECTED_FACES: "detected (faces, YuNet)",
+}
 
 ANCHOR_KINDS = (
     "head",
@@ -172,11 +185,12 @@ class Rect:
 
 @dataclass(frozen=True, slots=True)
 class AnchorPair:
-    """One operator-marked correspondence.
+    """One correspondence: operator-marked, or detector-found under a ``DETECTED_ORIGINS`` intent.
 
     ``source_xy`` is a point on the prepared source image (target-frame pixels).  ``driver_xy`` is the
-    matching point on the *initial selected driving frame* in the driver's own display pixels.  Both are
-    reported by the operator; they are never presented as detected pose landmarks."""
+    matching point on the *initial selected driving frame* in the driver's own display pixels.  Which of
+    the two made them is the intent's ``origin``; operator-marked points are never presented as detected
+    pose landmarks."""
 
     kind: str
     source_xy: tuple[float, float]
@@ -882,6 +896,7 @@ __all__ = [
     "ANCHOR_RESIDUAL_WARNING_FRACTION",
     "ANCHOR_SCALE_CONFLICT_RATIO",
     "COORDINATE_SYSTEM",
+    "DETECTED_ORIGINS",
     "FILL_POLICY",
     "FILL_RGB",
     "FIT_OK",
@@ -893,7 +908,10 @@ __all__ = [
     "MIN_SCALE",
     "ORIGINS",
     "ORIGIN_ANCHOR_FIT",
+    "ORIGIN_DETECTED_DWPOSE",
+    "ORIGIN_DETECTED_FACES",
     "ORIGIN_FRAME_REGION",
+    "ORIGIN_LABELS",
     "ORIGIN_MANUAL",
     "RESAMPLING",
     "SCHEMA",
