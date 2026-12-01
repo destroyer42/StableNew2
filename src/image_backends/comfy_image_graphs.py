@@ -47,6 +47,7 @@ class GraphSlots:
     filename_prefix: str
     diffusion_model: str = ""
     vae: str = ""
+    negative: str = ""
 
 
 def _common_nodes(profile: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -160,7 +161,10 @@ def _qwen_image_t2i_fp8(slots: GraphSlots) -> dict[str, dict[str, Any]]:
         },
         "4": {"class_type": "VAELoader", "inputs": {"vae_name": slots.vae or p.vae.filename}},
         "5": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": slots.prompt}},
-        "10": {"class_type": "CLIPTextEncode", "inputs": {"clip": ["3", 0], "text": ""}},
+        "10": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"clip": ["3", 0], "text": slots.negative},
+        },
         "6": {
             "class_type": "EmptySD3LatentImage",
             "inputs": {"width": slots.width, "height": slots.height, "batch_size": 1},
@@ -304,7 +308,10 @@ class ComfyImageGraph:
         filename_prefix: str,
         diffusion_model: str = "",
         vae: str = "",
+        negative_prompt: str = "",
     ) -> dict[str, Any]:
+        if negative_prompt.strip() and not self.profile.supports_negative_prompt:
+            raise ComfyImageGraphError(f"{self.profile.display_name} takes no negative prompt")
         if not isinstance(prompt, str) or not prompt.strip():
             raise ComfyImageGraphError(f"{self.profile.display_name} needs a non-empty prompt")
         if type(seed) is not int or not 0 <= seed < 2**32:
@@ -321,7 +328,9 @@ class ComfyImageGraph:
             or ":" in prefix
         ):
             raise ComfyImageGraphError("the output filename prefix must be a relative name")
-        return self.builder(GraphSlots(prompt, seed, width, height, prefix, diffusion_model, vae))
+        return self.builder(
+            GraphSlots(prompt, seed, width, height, prefix, diffusion_model, vae, negative_prompt)
+        )
 
     @property
     def required_node_classes(self) -> tuple[str, ...]:

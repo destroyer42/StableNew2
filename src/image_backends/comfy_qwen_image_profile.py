@@ -110,6 +110,16 @@ class QwenImageProfile:
         return self.diffusion_model.filename
 
     @property
+    def supports_negative_prompt(self) -> bool:
+        """The negative branch is only sampled above cfg 1.
+
+        The Qwen-Image 20B model card passes ``negative_prompt`` with ``true_cfg_scale=4.0``
+        (https://huggingface.co/Qwen/Qwen-Image), and diffusers' ``QwenImagePipeline`` applies it whenever that scale is
+        above 1. The 2.1 profiles run at cfg 1.
+        """
+        return self.cfg_scale > 1
+
+    @property
     def assets(self) -> tuple[ComfyModelAsset, ...]:
         return (self.diffusion_model, self.text_encoder, self.vae)
 
@@ -377,7 +387,7 @@ def validate_qwen_image_config(
         for key in ("vae", "sd_vae", "vae_name"):
             if str(section.get(key) or "").strip().lower() not in _NO_VAE:
                 problems.append(f"{key} is unsupported (the profile pins its own VAE)")
-        for key in _FIXED_EMPTY:
+        for key in _fixed_empty(p):
             if str(section.get(key) or "").strip():
                 problems.append(f"{key} is unsupported")
         for key in _UNSUPPORTED_FLAGS:
@@ -395,7 +405,7 @@ def validate_qwen_image_config(
         stages = section.get("stages")
         if stages and tuple(stages) != ("txt2img",):
             problems.append("only the txt2img stage is supported")
-    if str(negative or "").strip():
+    if str(negative or "").strip() and not p.supports_negative_prompt:
         problems.append(
             "a negative prompt is unsupported (at cfg 1 the negative branch is not sampled)"
         )
@@ -403,6 +413,14 @@ def validate_qwen_image_config(
         raise QwenImageProfileError(
             f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems))
         )
+
+
+def _fixed_empty(profile: QwenImageProfile) -> tuple[str, ...]:
+    """The prompt channels this profile cannot take; its own negative prompt is one only at cfg 1."""
+
+    return tuple(
+        k for k in _FIXED_EMPTY if k != "negative_prompt" or not profile.supports_negative_prompt
+    )
 
 
 def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> None:
@@ -415,7 +433,7 @@ def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> Non
 
     sections = [config, *(s for s in (config.get("txt2img"),) if isinstance(s, dict))]
     for section in sections:
-        for key in (*_FIXED_EMPTY, "vae", "sd_vae", "vae_name"):
+        for key in (*_fixed_empty(profile), "vae", "sd_vae", "vae_name"):
             if key in section:
                 section[key] = ""
         for key, value in (

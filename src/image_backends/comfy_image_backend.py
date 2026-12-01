@@ -334,6 +334,7 @@ class ComfyImageBackend:
             filename_prefix=f"stablenew/{job_part}/{name_part}",
             diffusion_model=names.get("diffusion_model", ""),
             vae=names.get("vae", ""),
+            negative_prompt=str(request.negative_prompt or ""),
         )
         prompt_id = str(uuid.uuid4())
         payload = {
@@ -983,8 +984,8 @@ class ComfyImageBackend:
             },
             "original_prompt": request.prompt,
             "final_prompt": request.prompt,
-            "original_negative_prompt": "",
-            "final_negative_prompt": "",
+            "original_negative_prompt": str(request.negative_prompt or ""),
+            "final_negative_prompt": str(request.negative_prompt or ""),
             "path": str(target),
             "output_path": str(target),
             "seed": plan.seed,

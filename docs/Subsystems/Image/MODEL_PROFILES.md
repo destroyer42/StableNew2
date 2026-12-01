@@ -123,7 +123,9 @@ and omits distilled guidance from the Forge payload. Physical qualification is p
   the selected checkpoint name and profile reference. Comfy readiness checks the selected file and dependencies
   at Preview. Dispatch verifies the file's header again and records its SHA-256 alongside the pinned encoder and VAE.
 - The core-node graph uses Euler/Simple, 20 steps, CFG 4 and shift 3.1. It generates one image from a positive
-  text prompt. The profile needs the 9.38 GB Qwen2.5-VL-7B FP8 scaled encoder in `models/text_encoders` and
+  text prompt, with the job's negative prompt when it has one (the
+  [model card](https://huggingface.co/Qwen/Qwen-Image) passes `negative_prompt` at `true_cfg_scale` 4; the cfg 1
+  profiles take none, and global prompt terms stay unsupported). The profile needs the 9.38 GB Qwen2.5-VL-7B FP8 scaled encoder in `models/text_encoders` and
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB

@@ -1117,6 +1117,9 @@ class MainWindowV2:
         if hasattr(self, "pipeline_tab") and hasattr(self.pipeline_tab, "sidebar"):
             try:
                 self.pipeline_tab.sidebar.controller = controller
+                sync_override = getattr(self.pipeline_tab.sidebar, "sync_override_to_controller", None)
+                if callable(sync_override):
+                    sync_override()
                 base_generation_panel = getattr(
                     self.pipeline_tab.sidebar, "base_generation_panel", None
                 )

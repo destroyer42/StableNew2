@@ -39,6 +39,23 @@ def unique_image_path(directory: Path, name: str) -> Path:
     return get_unique_output_path(directory / f"{name}.png")
 
 
+def record_image_seeds(
+    manifest: dict[str, Any],
+    gen_info: Mapping[str, Any],
+    index: int,
+    request: dict[str, Any],
+    build_seeds: Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]],
+) -> None:
+    """Give picture ``index`` of a batch its own resolved seed, in the ``seeds`` block its embedded identity reads."""
+
+    for key, listed in (("actual_seed", "all_seeds"), ("actual_subseed", "all_subseeds")):
+        values = gen_info.get(listed)
+        if isinstance(values, list) and index < len(values):
+            manifest[key] = values[index]
+    resolved = {"seed": manifest.get("actual_seed"), "subseed": manifest.get("actual_subseed")}
+    manifest["seeds"] = build_seeds(request, resolved)
+
+
 def extract_stage_history(input_image_path: Path) -> list[dict[str, Any]]:
     """The input image's embedded stage history plus its own stage manifest, oldest first.
 

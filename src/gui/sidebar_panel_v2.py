@@ -49,6 +49,7 @@ from src.gui.view_contracts.workspace_density_contract import wrap_width
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.zone_map_v2 import get_pipeline_stage_order
+from src.services.ui_state_store import get_ui_state_store
 from src.state.workspace_paths import workspace_paths
 from src.utils.atomic_io import atomic_write_text
 from src.utils.file_io import read_prompt_pack
@@ -63,6 +64,8 @@ logger = logging.getLogger(__name__)
 
 # PR-PERSIST-001: Sidebar state persistence
 SIDEBAR_STATE_PATH = workspace_paths.sidebar_state()
+#: ``ui_state.json`` key of "Override pack configs with current stages"; off until the operator first turns it on.
+OVERRIDE_PACK_CONFIG_STATE_KEY = "override_pack_config"
 
 
 class _SidebarCard(BaseStageCardV2):
@@ -248,7 +251,10 @@ class SidebarPanelV2(ttk.Frame):
         self.global_positive_text_var = tk.StringVar(value="")
 
         # Override checkbox for pack config override
-        self.override_pack_config_var = tk.BooleanVar(value=False)
+        saved_ui = get_ui_state_store().load_state() or {}
+        self.override_pack_config_var = tk.BooleanVar(
+            value=saved_ui.get(OVERRIDE_PACK_CONFIG_STATE_KEY) is True
+        )
 
         # Load global prompts from config manager
         try:
@@ -366,6 +372,7 @@ class SidebarPanelV2(ttk.Frame):
         self._bind_app_state()
         # PR-PERSIST-001: Restore saved state
         self.restore_state()
+        self.sync_override_to_controller()
 
     def _application_output_dir(self) -> str | None:
         """The saved application default output folder (Engine Settings), or None to use the built-in default."""
@@ -1339,9 +1346,17 @@ class SidebarPanelV2(ttk.Frame):
                 pass
         self._emit_change()
 
+    def sync_override_to_controller(self) -> None:
+        """Tell the controller a restored "on"; its own default is already off."""
+        if self.override_pack_config_var.get():
+            notify = getattr(self.controller, "on_override_pack_config_changed", None)
+            if callable(notify):
+                notify(True)
+
     def _on_override_changed(self) -> None:
         """Called when override pack config checkbox state changes."""
         enabled = bool(self.override_pack_config_var.get())
+        get_ui_state_store().update_state({OVERRIDE_PACK_CONFIG_STATE_KEY: enabled})
         if self.override_description_label is not None:
             self.override_description_label.config(
                 text=source_contract.override_description(enabled)

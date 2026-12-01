@@ -253,6 +253,26 @@ def turbo_lock_for(model_name: str | None) -> SamplingLock | None:
     return ZIMAGE_TURBO_LOCK if ZIMAGE_TURBO_LOCK.matches(model_name) else None
 
 
+#: The ADetailer strength a re-work of a Z-Image Turbo picture starts from (owner, 2026-11-30). The ADetailer stage card
+#: holds values for SDXL-class models; on this 9-step flow model they redraw far too much.
+ZIMAGE_REWORK_ADETAILER_DENOISE = 0.2
+
+
+def zimage_rework_adetailer_defaults(model_name: str | None) -> dict[str, Any]:
+    """The re-work settings that replace the ADetailer card's for a Z-Image Turbo picture; ``{}`` for other models.
+
+    A default only: values the source picture recorded under these names, and the ones a request names, go over it.
+    """
+
+    if turbo_lock_for(model_name) is None:
+        return {}
+    value = ZIMAGE_REWORK_ADETAILER_DENOISE
+    return {
+        "adetailer": {"adetailer_denoise": value, "adetailer_hands_denoise": value},
+        "adetailer_denoising_strength": value,
+    }
+
+
 def turbo_lock_selected(config: Mapping[str, Any]) -> SamplingLock | None:
     """The sampling lock of the checkpoint a configuration selects, if any (the keys :func:`zimage_selected` reads)."""
 

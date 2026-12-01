@@ -22,6 +22,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
+from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.pipeline.animatediff_retirement import ANIMATEDIFF_STAGE, AnimateDiffRetiredError
 from src.pipeline.artifact_contract import extract_artifact_paths
@@ -498,6 +499,10 @@ class ReprocessJobBuilder:
     ) -> ReprocessEffectiveSettingsPreview:
         fallback_config_dict = dict(fallback_config or {})
         metadata_config_dict = dict(metadata_config or {})
+        if "adetailer" in stages:  # show what ``prepare_review_batch`` will use for this model
+            fallback_config_dict = self._merge_nested_dicts(
+                fallback_config_dict, zimage_rework_adetailer_defaults(source_model)
+            )
         merged_config = self._merge_nested_dicts(fallback_config_dict, metadata_config_dict)
         self.apply_model_vae_to_config(
             merged_config,

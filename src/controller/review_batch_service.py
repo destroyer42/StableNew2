@@ -12,6 +12,7 @@ from typing import Any
 from PIL import Image
 
 from src.curation.curation_manifest import build_review_chunk_lineage_block
+from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.image_backends.operation_compatibility import (
     OperationAssessment,
@@ -315,6 +316,8 @@ def prepare_review_batch(
                     if isinstance(block, dict):
                         block.pop("vae", None)
                         block.pop("sd_vae", None)
+            if "adetailer" in stages:  # over the stage card, under what the source recorded and the request names
+                config = builder._merge_nested_dicts(zimage_rework_adetailer_defaults(model), config)
             if config_overrides:
                 config = builder._merge_nested_dicts(config, dict(config_overrides))
             source = ReprocessSourceItem(

@@ -9647,6 +9647,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 101,
+      "original_subseed": -1,
+      "final_subseed": 201,
+      "subseed_strength": 0.0
+     },
      "name": "shot_batch0",
      "path": "<ROOT>/run/txt2img/shot_batch0.png",
      "output_path": "<ROOT>/run/txt2img/shot_batch0.png",
@@ -9862,8 +9869,8 @@
      },
      "job_id": "job-ch2",
      "requested_seed": 5,
-     "actual_seed": 101,
-     "actual_subseed": 201,
+     "actual_seed": 102,
+     "actual_subseed": 202,
      "all_seeds": [
       101,
       102
@@ -10130,6 +10137,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 102,
+      "original_subseed": -1,
+      "final_subseed": 202,
+      "subseed_strength": 0.0
+     },
      "name": "shot_batch1",
      "path": "<ROOT>/run/txt2img/shot_batch1.png",
      "output_path": "<ROOT>/run/txt2img/shot_batch1.png",
@@ -10373,7 +10387,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -10411,7 +10431,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -10484,6 +10510,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -10567,7 +10600,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -10605,7 +10644,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 102,
+        "final_subseed": 202,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -10678,6 +10723,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -11534,8 +11586,8 @@
      },
      "job_id": "job-ch2",
      "requested_seed": 5,
-     "actual_seed": 101,
-     "actual_subseed": 201,
+     "actual_seed": 102,
+     "actual_subseed": 202,
      "all_seeds": [
       101,
       102
@@ -11802,6 +11854,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 102,
+      "original_subseed": -1,
+      "final_subseed": 202,
+      "subseed_strength": 0.0
+     },
      "name": "shot_batch1",
      "path": "<ROOT>/run/txt2img/shot_batch1.png",
      "output_path": "<ROOT>/run/txt2img/shot_batch1.png",
@@ -12045,7 +12104,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -12083,7 +12148,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 102,
+        "final_subseed": 202,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -12156,6 +12227,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -12908,6 +12986,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 101,
+      "original_subseed": -1,
+      "final_subseed": 201,
+      "subseed_strength": 0.0
+     },
      "name": "shot_s01",
      "path": "<ROOT>/run/txt2img/shot_s01.png",
      "output_path": "<ROOT>/run/txt2img/shot_s01.png",
@@ -13129,8 +13214,8 @@
      },
      "job_id": "job-ch2",
      "requested_seed": 5,
-     "actual_seed": 101,
-     "actual_subseed": 201,
+     "actual_seed": 102,
+     "actual_subseed": 202,
      "all_seeds": [
       101,
       102
@@ -13397,6 +13482,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 102,
+      "original_subseed": -1,
+      "final_subseed": 202,
+      "subseed_strength": 0.0
+     },
      "name": "shot_s02",
      "path": "<ROOT>/run/txt2img/shot_s02.png",
      "output_path": "<ROOT>/run/txt2img/shot_s02.png",
@@ -13646,7 +13738,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -13684,7 +13782,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -13757,6 +13861,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -13840,7 +13951,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -13878,7 +13995,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 102,
+        "final_subseed": 202,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -13951,6 +14074,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 102,
+       "final_subseed": 202,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -14686,6 +14816,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 101,
+      "original_subseed": -1,
+      "final_subseed": 201,
+      "subseed_strength": 0.0
+     },
      "name": "shot_s01",
      "path": "<ROOT>/run/txt2img/shot_s01.png",
      "output_path": "<ROOT>/run/txt2img/shot_s01.png",
@@ -14935,7 +15072,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -14973,7 +15116,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -15046,6 +15195,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -16167,6 +16323,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 101,
+      "original_subseed": -1,
+      "final_subseed": 201,
+      "subseed_strength": 0.0
+     },
      "name": "shot",
      "path": "<ROOT>/run/txt2img/shot.png",
      "output_path": "<ROOT>/run/txt2img/shot.png",
@@ -16410,7 +16573,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -16448,7 +16617,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -16521,6 +16696,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
@@ -17653,6 +17835,13 @@
        ]
       }
      ],
+     "seeds": {
+      "original_seed": 5,
+      "final_seed": 101,
+      "original_subseed": -1,
+      "final_subseed": 201,
+      "subseed_strength": 0.0
+     },
      "name": "shot",
      "path": "run/txt2img/shot.png",
      "output_path": "run/txt2img/shot.png",
@@ -17896,7 +18085,13 @@
        "variant": 2
       },
       "run_id": "run",
-      "seeds": {},
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img",
       "stage_history": [],
       "stage_manifest": {
@@ -17934,7 +18129,13 @@
        "original_negative_prompt": "blurry",
        "original_prompt": "a red fox",
        "prompt": "frozen-global_positive_prompt, a red fox, sharp eyes",
-       "seeds": {},
+       "seeds": {
+        "final_seed": 101,
+        "final_subseed": 201,
+        "original_seed": 5,
+        "original_subseed": -1,
+        "subseed_strength": 0.0
+       },
        "stage": "txt2img",
        "timestamp": "<TS>",
        "vae": "webui-vae.pt"
@@ -18007,6 +18208,13 @@
       "media_type": "image",
       "run_id": "run",
       "schema": "stablenew.public-image-metadata.v2.6",
+      "seeds": {
+       "final_seed": 101,
+       "final_subseed": 201,
+       "original_seed": 5,
+       "original_subseed": -1,
+       "subseed_strength": 0.0
+      },
       "stage": "txt2img"
      },
      "Comment": "txt2img | frozen-global_positive_prompt, a red fox, sharp eyes",
