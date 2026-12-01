@@ -624,12 +624,16 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
             steps=ControlPolicy(fixed, profile.steps), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
             vae=ControlPolicy(fixed, ""), geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries),
         ),
-        features=_features(_UNSUPPORTED), prompt_dialect=DIALECT_NATURAL_LANGUAGE,
+        features=_features(
+            _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED
+        ),
+        prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(f"{profile.display_name} runs on StableNew's own managed ComfyUI, one image per job, after StableNew "
               f"releases its own Forge/A1111 and SVD runtimes; ComfyUI is stopped after each job, so each job loads the "
               f"model again. Fixed {profile.steps} steps, cfg {profile.cfg_scale:g}; sizes are the 1-megapixel set "
-              "(1024x1024 and six aspect ratios). Plain natural-language prompts only: no negative prompt, LoRA, "
-              "embeddings or extra stages. Weights are never downloaded by StableNew. "
+              "(1024x1024 and six aspect ratios). Plain natural-language prompts only: "
+              + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
+              + "no LoRA, embeddings or extra stages. Weights are never downloaded by StableNew. "
               + (
                   f"Requires {profile.text_encoder.filename} and {profile.vae.filename}. "
                   f"Licence: {profile.licence}. "

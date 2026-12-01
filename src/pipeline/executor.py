@@ -81,6 +81,7 @@ from src.pipeline.stage_artifact_writer import (
     build_image_metadata_payload,
     extract_stage_history,
     image_metadata_builder,
+    record_image_seeds,
     unique_image_path,
     write_manifest_file,
 )
@@ -3620,12 +3621,7 @@ class Pipeline:
                     image_path.name,
                 )
                 image_metadata = dict(base_metadata)
-                if conditioning_evidence is not None:
-                    # Classification substantiated one seed per generation; use that image's seed in its manifest.
-                    image_metadata["actual_seed"] = gen_info["all_seeds"][batch_idx]
-                    subseeds = gen_info.get("all_subseeds")
-                    if isinstance(subseeds, list) and len(subseeds) == num_images_received:
-                        image_metadata["actual_subseed"] = subseeds[batch_idx]
+                record_image_seeds(image_metadata, gen_info, batch_idx, payload, self._build_seed_metadata)
                 image_metadata["name"] = batch_image_name
                 image_metadata["path"] = str(image_path)
                 image_metadata["output_path"] = str(image_path)

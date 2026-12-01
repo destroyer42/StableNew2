@@ -576,6 +576,7 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
     config = {
         "model": checkpoint.name,
         "prompt": "A ceramic teapot.",
+        "negative_prompt": "blurry",  # cfg 4 samples the negative branch
         "seed": 5,
         "width": 1024,
         "height": 1024,
@@ -641,6 +642,9 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
     graph = client.payloads[0]["prompt"]
     assert graph["1"]["inputs"] == {"unet_name": checkpoint.name, "weight_dtype": "fp8_e4m3fn"}
     assert graph["7"]["inputs"]["steps"] == 20 and graph["7"]["inputs"]["cfg"] == 4.0
+    assert record.negative_prompt == "blurry"
+    assert graph["7"]["inputs"]["negative"] == ["10", 0]
+    assert graph["10"]["inputs"]["text"] == "blurry"
     manifest = next(Path(result.output_paths[0]).parent.glob("manifests/*.json"))
     identity = json.loads(manifest.read_text(encoding="utf-8"))["model_identity"]
     assert identity["files"][checkpoint.name] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
