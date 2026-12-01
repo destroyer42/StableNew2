@@ -16,7 +16,7 @@ Token-Efficient Validation Plan: `pytest tests/tools/test_adetailer_study_ads1.p
 | Base set | 20 safe-for-work prompts x 4 fixed seeds per batch (two batches), txt2img with ADetailer off |
 | Owner pictures | The latest decision row names a face, eyes or hands flaw (`review_reasons` or `review_tags`) on the pilot checkpoint; metadata only; the picture before ADetailer where kept |
 | Classification | Face and hands severity, one picture per item, at most 16 per sitting |
-| Stage A | Up to 6 minor and 6 major faces x denoise 0.2, 0.35, 0.5, 0.65 at 28 steps; 4 second-seed arms; 2 repeated arms |
+| Stage A | Up to 6 minor and 6 major faces x denoise 0.2, 0.35, 0.5, 0.65 at 28 steps; a second-seed arm per source; 2 repeated arms |
 | Verdicts | Fixed picture against its original; identical outputs asked once; no strength, model or path is sent |
 | Stage B | Each severity's best denoise at 20 and 40 steps |
 | Report | `report.json` and `report.md` in the study folder: counts, exclusions, seed and repeat checks, go or no-go facts, times and resource peaks |
@@ -27,6 +27,11 @@ masked, padding 32, the checkpoint's sampler recipe, the prompt and the seed.
 
 ## Findings from the build
 
+- The seed check compares 4 sources, as the design says (sections 5.3 and 8). Detection is only known after Stage A
+  runs and a source without it is left out (5.1), so every Stage A source gets a second-seed arm and the check uses
+  the first 4, in the planned digest order, with a detected face. The others are not shown. This is up to 8 jobs more
+  than the design's budget and no more rating. With fewer than 4 comparisons the go or no-go line reads
+  "not measured", never no, unless two verdicts have already changed.
 - Every compiled fix arm is `localized_only` (tested). The Learning ADetailer path that the design left unconfirmed
   also compiles `localized_only` (checked once with a direct call, not a committed test).
 - The design's verdict rules leave one answer pair without a bucket: *partly* or *not fixed* with *slightly changed*.
@@ -67,9 +72,9 @@ Forge start-up and the first model load are not in these figures and add to each
 | Phase | Jobs | Median | p90 |
 |---|---|---|---|
 | Base batch 1 | 80 | 14 min | 20 min |
-| Stage A with the checks | at most 54 | 11 min | 23 min |
+| Stage A with the checks | at most 62 | 13 min | 27 min |
 | Stage B | at most 24 | 5 min | 10 min |
-| Total | at most 158 | about 30 min | about 55 min |
+| Total | at most 166 | about 32 min | about 57 min |
 | Base batch 2, only if needed | 80 | 14 min | 20 min |
 
 Owner time: 80 pictures to classify (5 sittings) and at most 76 fixed pictures to judge (at most 6 sittings), plus 1

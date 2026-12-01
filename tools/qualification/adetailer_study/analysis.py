@@ -73,16 +73,51 @@ def excluded_sources(jobs: Sequence[Mapping[str, Any]]) -> dict[str, str]:
     return found
 
 
+def seed_check_pairs(study: Study) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """``(first seed, second seed)`` jobs of the sources the seed check compares.
+
+    Whether a face is detected is only known once Stage A has run, so every Stage A source gets a second-seed arm.
+    The check uses the first four, in the order the arms were planned, that count (a detected face, identical masks)
+    and made a picture with both seeds.
+    """
+
+    jobs = results(study, "a")
+    dropped = excluded_sources(jobs)
+    first = {
+        (j["source_id"], j["denoise"]): j
+        for j in jobs
+        if j["role"] == "grid" and j.get("pixel_sha256")
+    }
+    pairs = [
+        (first[j["source_id"], j["denoise"]], j)
+        for j in jobs
+        if j["role"] == "seed2"
+        and j.get("pixel_sha256")
+        and j["source_id"] not in dropped
+        and (j["source_id"], j["denoise"]) in first
+    ]
+    return pairs[:SEED_CHECK_SOURCES]
+
+
+def _spare_jobs(study: Study) -> set[str]:
+    """Second-seed arms the check does not use: never shown and not counted."""
+
+    used = {second["job_id"] for _first, second in seed_check_pairs(study)}
+    return {j["job_id"] for j in results(study, "a") if j["role"] == "seed2"} - used
+
+
 def outputs_to_judge(study: Study, phase: str) -> list[dict[str, Any]]:
-    """The fixed pictures of one phase that a verdict sitting should show (determinism repeats are not judged)."""
+    """The fixed pictures of one phase that a verdict sitting should show: no determinism repeat, no spare."""
 
     dropped = excluded_sources(fix_results(study))
+    spare = _spare_jobs(study)
     return [
         {"source_id": job["source_id"], "pixel_sha256": job["pixel_sha256"], "path": job["path"]}
         for job in results(study, phase)
         if job["status"] == "completed"
         and job.get("pixel_sha256")
         and job["role"] != "repeat"
+        and job["job_id"] not in spare
         and job["source_id"] not in dropped
     ]
 
@@ -123,7 +158,7 @@ def stage_a_sources(study: Study) -> dict[str, list[dict[str, Any]]]:
 
 
 def stage_a_arms(chosen: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[Arm]:
-    """The denoise grid, the second-seed check and the two repeated arms."""
+    """The denoise grid, a second-seed arm per source (see ``seed_check_pairs``) and the two repeated arms."""
 
     ordered = [source for severity in SEVERITIES for source in chosen[severity]]
     arms = [
@@ -143,7 +178,7 @@ def stage_a_arms(chosen: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[Arm]
             s["seed"] + SECOND_SEED_OFFSET,
             "seed2",
         )
-        for s in mixed[:SEED_CHECK_SOURCES]
+        for s in mixed
     ]
     arms += [
         Arm(s["source_id"], "a", denoise, STAGE_A_STEPS, s["seed"], "repeat")
@@ -260,6 +295,17 @@ def stage_b_arms(study: Study) -> list[Arm]:
 # -- report ---------------------------------------------------------------------------------------------------------
 
 
+def seed_verdict(check: Mapping[str, int]) -> bool | str:
+    """ "Verdicts survive a second seed in at least 3 of 4": fewer than four comparisons is not a no-go unless two
+    verdicts have already changed."""
+
+    if check["changed"] > 1:
+        return False
+    if check["compared"] < SEED_CHECK_SOURCES:
+        return f"not measured: {check['compared']} of {SEED_CHECK_SOURCES} compared"
+    return True
+
+
 def _by_group(
     jobs: Sequence[Mapping[str, Any]],
     judged: Mapping[tuple[str, str], str],
@@ -345,31 +391,35 @@ def build_report(study: Study) -> dict[str, Any]:
                 chosen = [j for j in grid if j["stage"] == "a" and j["denoise"] == denoise]
                 mask_size.append({"denoise": denoise, **_by_group(chosen, judged, halves)})
 
-    first = {
-        (j["source_id"], j["denoise"]): j
-        for j in grid
-        if j["stage"] == "a" and j["steps"] == STAGE_A_STEPS
-    }
     seed_check = {"compared": 0, "changed": 0, "same_pixels": 0}
-    determinism = {"compared": 0, "identical": 0}
-    for job in results(study, "a"):
-        reference = first.get((job["source_id"], job["denoise"]))
-        if reference is None or job["role"] == "grid" or not job.get("pixel_sha256"):
-            continue
-        if job["role"] == "repeat":
-            determinism["compared"] += 1
-            determinism["identical"] += job["pixel_sha256"] == reference["pixel_sha256"]
-            continue
+    for reference, job in seed_check_pairs(study):
         seed_check["same_pixels"] += job["pixel_sha256"] == reference["pixel_sha256"]
         pair = [judged.get((job["source_id"], j["pixel_sha256"])) for j in (job, reference)]
         if None not in pair:
             seed_check["compared"] += 1
             seed_check["changed"] += pair[0] != pair[1]
 
+    first = {
+        (j["source_id"], j["denoise"]): j
+        for j in grid
+        if j["stage"] == "a" and j["steps"] == STAGE_A_STEPS
+    }
+    determinism = {"compared": 0, "identical": 0}
+    for job in results(study, "a"):
+        reference = first.get((job["source_id"], job["denoise"]))
+        if job["role"] != "repeat" or reference is None or not job.get("pixel_sha256"):
+            continue
+        determinism["compared"] += 1
+        determinism["identical"] += job["pixel_sha256"] == reference["pixel_sha256"]
+
+    spare = _spare_jobs(study)
     real = [
         j
         for j in jobs
-        if j["role"] != "repeat" and j.get("pixel_sha256") and j["source_id"] not in dropped
+        if j["role"] != "repeat"
+        and j["job_id"] not in spare
+        and j.get("pixel_sha256")
+        and j["source_id"] not in dropped
     ]
     timing = {}
     for phase in ("base-1", "base-2", "a", "b"):
@@ -419,9 +469,7 @@ def build_report(study: Study) -> dict[str, Any]:
             "a_strength_is_acceptable_for_minor": any(
                 acceptable(c) for c in cells["minor"].values()
             ),
-            "verdicts_survive_second_seed": (
-                seed_check["compared"] >= SEED_CHECK_SOURCES and seed_check["changed"] <= 1
-            ),
+            "verdicts_survive_second_seed": seed_verdict(seed_check),
             "sittings_tolerable": "owner's answer",
         },
         "timing": timing,

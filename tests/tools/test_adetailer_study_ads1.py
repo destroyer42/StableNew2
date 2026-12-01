@@ -477,22 +477,8 @@ def _learning_state() -> tuple[bool, bytes]:
     return path.is_file(), path.read_bytes() if path.is_file() else b""
 
 
-def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
-    tmp_path: Path,
-    canonical_context: Any,  # noqa: F811
-    capsys: Any,
-) -> None:
-    study = _study(tmp_path, 6)
-    root, folder = study.root, tmp_path / "ratings"
-    # Source ids come from file bytes, which differ between PNG encoders, and the harness picks sources in the order
-    # of a digest of the id. Roles are dealt in that order, so the same role gets the same arms on every machine: the
-    # source with no detection is the third major face, which neither the seed check nor the repeats use.
-    sources = {source["source_id"]: source for source in study.sources}
-    ids = sorted(sources, key=sha256_text)
-    faces = dict(zip(ids, ["minor", "minor", "major", "major", "major", "fine"], strict=True))
-    shades = {s: pixel_sha256(Image.open(study.source_path(sources[s]))) for s in ids}
-    transport = _Companion(no_face=shades[ids[4]], merged=shades[ids[0]])
-    learning_before = _learning_state()
+def _operator(root: Path, transport: _Companion, capsys: Any) -> tuple[Any, Any]:
+    """``(command, gpu)``: the CLI with its GPU phases run by the real queue against ``transport``."""
 
     def execute(
         study_: Study, phase: str, records: list[Any], described: list[dict], extra: dict
@@ -519,19 +505,41 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
         assert not transport.localized or name != "stage-a"  # the dry run reached no backend
         command(name, "--approved-plan-sha256", digest)
 
+    return command, gpu
+
+
+def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
+    tmp_path: Path,
+    canonical_context: Any,  # noqa: F811
+    capsys: Any,
+) -> None:
+    study = _study(tmp_path, 6)
+    root, folder = study.root, tmp_path / "ratings"
+    # Source ids come from file bytes, which differ between PNG encoders, and the harness picks sources in the order
+    # of a digest of the id. Roles are dealt in that order, so the same role gets the same arms on every machine: the
+    # source with no detection is the third major face: not repeated, and not one the seed check compares.
+    sources = {source["source_id"]: source for source in study.sources}
+    ids = sorted(sources, key=sha256_text)
+    faces = dict(zip(ids, ["minor", "minor", "major", "major", "major", "fine"], strict=True))
+    shades = {s: pixel_sha256(Image.open(study.source_path(sources[s]))) for s in ids}
+    transport = _Companion(no_face=shades[ids[4]], merged=shades[ids[0]])
+    learning_before = _learning_state()
+
+    command, gpu = _operator(root, transport, capsys)
+
     _classify(study, folder, faces)
     gpu("stage-a")
 
-    # 5 sources with a face problem x 4 strengths, plus 4 second-seed and 2 repeated arms; all on the localized route
+    # 5 sources with a face problem x 4 strengths, plus 5 second-seed and 2 repeated arms; all on the localized route
     results = analysis.results(study, "a")
-    assert len(results) == 26 and {r["status"] for r in results} == {"completed"}
-    assert len(transport.localized) == 26
+    assert len(results) == 27 and {r["status"] for r in results} == {"completed"}
+    assert len(transport.localized) == 27
     assert (
         "/sdapi/v1/img2img" not in transport.paths()
         and "/sdapi/v1/txt2img" not in transport.paths()
     )
     assert ids[5] not in {r["source_id"] for r in results}
-    assert ids[4] not in {r["source_id"] for r in results if r["role"] != "grid"}
+    assert ids[4] not in {r["source_id"] for r in results if r["role"] == "repeat"}
 
     # every arm keeps its own published file: nothing was overwritten by another arm of the same source and seed
     written = [r for r in results if r["pixel_sha256"]]
@@ -638,7 +646,7 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
 
     second = analysis.results(study, "b")
     assert (
-        sorted(b["passes"][0]["args"]["ad_steps"] for b in transport.localized[26:])
+        sorted(b["passes"][0]["args"]["ad_steps"] for b in transport.localized[27:])
         == [20] * 4 + [40] * 4
     )
     assert {(r["denoise"], r["steps"]) for r in second} == {(0.35, 20), (0.35, 40)}
@@ -679,3 +687,56 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     assert cli.main(["stage-b", "--root", str(root), "--approved-plan-sha256", "0" * 64]) == 1
     with pytest.raises(FileExistsError):
         run.run_phase(study, "b", [], [], stack_factory=_stack_factory(transport))
+
+
+def test_a_seed_check_source_with_no_detected_face_is_replaced_by_the_next(
+    tmp_path: Path,
+    canonical_context: Any,  # noqa: F811
+    capsys: Any,
+) -> None:
+    study = _study(tmp_path, 7)
+    root, folder = study.root, tmp_path / "ratings"
+    sources = {source["source_id"]: source for source in study.sources}
+    ids = sorted(sources, key=sha256_text)  # the order the harness picks sources in
+    faces = dict(
+        zip(ids, ["minor", "minor", "major", "major", "major", "major", "fine"], strict=True)
+    )
+    # The arms are planned minor, major in turn: ids 0, 2, 1, 3, 4, 5. The second in line has no detection.
+    no_face = pixel_sha256(Image.open(study.source_path(sources[ids[2]])))
+    command, gpu = _operator(root, _Companion(no_face=no_face, merged=""), capsys)
+
+    _classify(study, folder, faces)
+    gpu("stage-a")
+    command("verdicts", "--stage", "a", "--rating-folder", str(folder))
+    _answer(folder, lambda _task, _item: {"fixed": "fixed", "same": "yes"})
+    command("report")
+    report = json.loads((root / "report.json").read_text(encoding="utf-8"))
+
+    second_seed = {
+        (r["source_id"], r["pixel_sha256"])
+        for r in analysis.results(study, "a")
+        if r["role"] == "seed2"
+    }
+    shown = {
+        (key["source_id"], key["pixel_sha256"])
+        for sitting in sittings.keys(study, sittings.VERDICT, "a").values()
+        for key in sitting["items"].values()
+    }
+    # four sources are compared, the next in line taking the empty place; a spare picture is never shown
+    assert {source_id for source_id, _pixels in second_seed & shown} == {
+        ids[0],
+        ids[1],
+        ids[3],
+        ids[4],
+    }
+    assert report["seed_check"] == {"compared": 4, "changed": 0, "same_pixels": 0}
+    assert report["go_no_go"]["verdicts_survive_second_seed"] is True
+    assert report["excluded"]["no_mask_sources"] == 1
+    assert report["merged_identical"] == 0
+
+
+def test_too_few_second_seed_comparisons_are_not_a_no_go() -> None:
+    assert analysis.seed_verdict({"compared": 4, "changed": 1}) is True
+    assert analysis.seed_verdict({"compared": 4, "changed": 2}) is False
+    assert analysis.seed_verdict({"compared": 2, "changed": 2}) is False
+    assert analysis.seed_verdict({"compared": 3, "changed": 0}) == "not measured: 3 of 4 compared"
