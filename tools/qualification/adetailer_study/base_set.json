@@ -1,0 +1,31 @@
+{
+ "schema": "stablenew.adetailer-study-base-set.v1",
+ "note": "Safe-for-work generated sources with fixed seeds, ADetailer off. Full and three-quarter body views of clothed adults, so faces are small and hands visible.",
+ "negative_prompt": "lowres, blurry, watermark, text, logo",
+ "prompts": [
+  "full body photo of an adult woman gardener in a green apron holding a watering can, backyard garden, overcast daylight",
+  "full body photo of an adult man cyclist in a yellow rain jacket standing beside a bicycle, city street, morning light",
+  "three-quarter body photo of an adult woman chef in a white jacket holding a wooden spoon, restaurant kitchen, warm light",
+  "full body photo of an elderly man in a wool cardigan feeding ducks by a pond, autumn park",
+  "three-quarter body photo of an adult man carpenter in a canvas apron holding a hand plane, workshop, window light",
+  "full body photo of an adult woman hiker with a backpack pointing at a map, mountain trail, clear sky",
+  "three-quarter body photo of an adult woman violinist in a black concert dress holding a violin, rehearsal room",
+  "full body photo of an adult man in a navy suit waving at a train station platform, daylight",
+  "full body photo of an adult woman painter in paint-stained overalls holding a brush, bright studio",
+  "three-quarter body photo of an adult man barista in a denim shirt pouring coffee, cafe counter, soft light",
+  "full body photo of an elderly woman in a long coat holding an umbrella, rainy sidewalk",
+  "three-quarter body photo of an adult woman librarian holding a stack of books, library aisle",
+  "full body photo of an adult man fisherman in waders holding a fishing rod, river bank, early morning",
+  "full body photo of an adult woman in a red winter parka holding a paper cup, snowy village square",
+  "three-quarter body photo of an adult man doctor in a white coat holding a clipboard, hospital corridor",
+  "full body photo of an adult woman florist arranging a bouquet outside a flower shop, spring afternoon",
+  "three-quarter body photo of an adult man guitarist in a flannel shirt playing an acoustic guitar, porch, golden hour",
+  "full body photo of an adult woman architect holding rolled drawings, construction site, hard hat, daylight",
+  "full body photo of an adult man in a linen shirt carrying a basket of vegetables, farmers market",
+  "three-quarter body photo of an adult woman teacher holding chalk beside a blackboard, classroom"
+ ],
+ "batches": {
+  "1": [1101, 1102, 1103, 1104],
+  "2": [2101, 2102, 2103, 2104]
+ }
+}
