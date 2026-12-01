@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from src.pipeline.adetailer_localized import LOCALIZED_ONLY, execution_mode
 from src.pipeline.cli_njr_builder import build_cli_njr
-from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.job_models_v2 import NormalizedJobRecord, OutputPlan
+from src.pipeline.njr_compiler import NjrDraft, PolicyState, compile_njr
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
 from tools.qualification.adetailer_study.study import FACE_PASS, STUDY_ID, Study, sha256_text
 
@@ -106,19 +107,30 @@ def compile_base(
             "upscale_enabled": False,
             **_NO_GLOBALS,
         }
-        record = build_cli_njr(
+        config = {"txt2img": section, "pipeline": pipeline, "prompt_optimizer": {"enabled": False}}
+        compiled = build_cli_njr(
             prompt=entry["prompt"],
-            config={
-                "txt2img": section,
-                "pipeline": pipeline,
-                "prompt_optimizer": {"enabled": False},
-            },
+            config=config,
             batch_size=1,
             run_name=f"{STUDY_ID}-{entry['entry_id']}",
         )
+        # The CLI compiler takes no output folder, so the same parts are assembled again with the study's one.
         records.append(
-            replace(
-                record, output_plan=replace(record.output_plan, base_output_dir=str(output_dir))
+            compile_njr(
+                NjrDraft(
+                    job_id=compiled.job_id,
+                    workload_kind=compiled.workload_kind,
+                    source=compiled.source,
+                    workload=compiled.workload,
+                    stages=compiled.stages,
+                    output_plan=OutputPlan(
+                        base_output_dir=str(output_dir),
+                        filename_template=compiled.output_plan.filename_template,
+                    ),
+                    provenance=compiled.provenance,
+                    policy_state=PolicyState.EFFECTIVE,
+                    requested_config=config,
+                )
             )
         )
     for record in records:
