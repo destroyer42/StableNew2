@@ -71,7 +71,9 @@ def base_entries(batch: int, manifest: Path = BASE_SET) -> list[dict[str, Any]]:
     ]
 
 
-def compile_base(study: Study, batch: int, output_dir: Path, manifest: Path = BASE_SET) -> list[Any]:
+def compile_base(
+    study: Study, batch: int, output_dir: Path, manifest: Path = BASE_SET
+) -> list[Any]:
     """The base set: txt2img with fixed seeds and ADetailer off."""
 
     settings = study.settings
@@ -106,17 +108,25 @@ def compile_base(study: Study, batch: int, output_dir: Path, manifest: Path = BA
         }
         record = build_cli_njr(
             prompt=entry["prompt"],
-            config={"txt2img": section, "pipeline": pipeline, "prompt_optimizer": {"enabled": False}},
+            config={
+                "txt2img": section,
+                "pipeline": pipeline,
+                "prompt_optimizer": {"enabled": False},
+            },
             batch_size=1,
             run_name=f"{STUDY_ID}-{entry['entry_id']}",
         )
         records.append(
-            replace(record, output_plan=replace(record.output_plan, base_output_dir=str(output_dir)))
+            replace(
+                record, output_plan=replace(record.output_plan, base_output_dir=str(output_dir))
+            )
         )
     for record in records:
         stages = [stage.stage_type for stage in record.stage_chain if stage.enabled]
         if stages != ["txt2img"]:
-            raise ValueError(f"base job {record.job_id} compiled stages {stages}, not txt2img alone")
+            raise ValueError(
+                f"base job {record.job_id} compiled stages {stages}, not txt2img alone"
+            )
     return records
 
 
@@ -173,9 +183,13 @@ def requested_seed(record: NormalizedJobRecord) -> int | None:
 
 def _leaves(node: Any, path: tuple[str, ...] = ()) -> dict[tuple[str, ...], Any]:
     if isinstance(node, Mapping) and node:
-        return {k: v for key, item in node.items() for k, v in _leaves(item, (*path, str(key))).items()}
+        return {
+            k: v for key, item in node.items() for k, v in _leaves(item, (*path, str(key))).items()
+        }
     if isinstance(node, list) and node:
-        return {k: v for i, item in enumerate(node) for k, v in _leaves(item, (*path, str(i))).items()}
+        return {
+            k: v for i, item in enumerate(node) for k, v in _leaves(item, (*path, str(i))).items()
+        }
     return {path: node}
 
 
@@ -210,7 +224,10 @@ def verify_arms(pairs: Sequence[tuple[Arm, NormalizedJobRecord]]) -> None:
             raise ValueError(f"{arm.job_id}: ADetailer would not run localized_only")
         if requested_seed(record) != arm.seed:
             raise ValueError(f"{arm.job_id}: the frozen seed is not in the record")
-        if (merged.get("adetailer_denoise"), merged.get("adetailer_steps")) != (arm.denoise, arm.steps):
+        if (merged.get("adetailer_denoise"), merged.get("adetailer_steps")) != (
+            arm.denoise,
+            arm.steps,
+        ):
             raise ValueError(f"{arm.job_id}: the record does not carry the arm's values")
         leaves = _leaves(_intent(record))
         if arm.source_id not in first:
@@ -224,7 +241,9 @@ def verify_arms(pairs: Sequence[tuple[Arm, NormalizedJobRecord]]) -> None:
             for key in keys
         }
         differing = {
-            path for path in leaves.keys() | expected.keys() if leaves.get(path) != expected.get(path)
+            path
+            for path in leaves.keys() | expected.keys()
+            if leaves.get(path) != expected.get(path)
         }
         stray = sorted(".".join(path) for path in differing if not path or path[-1] not in allowed)
         if stray:

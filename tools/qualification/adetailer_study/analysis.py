@@ -108,7 +108,9 @@ def stage_a_sources(study: Study) -> dict[str, list[dict[str, Any]]]:
 
     answered, waiting = classifications(study)
     if waiting or not answered:
-        raise ValueError(f"classification is not finished; waiting for {waiting or 'sittings to be registered'}")
+        raise ValueError(
+            f"classification is not finished; waiting for {waiting or 'sittings to be registered'}"
+        )
     sources = sorted(
         study.sources, key=lambda s: (s["origin"] != "owner", sha256_text(s["source_id"]))
     )
@@ -133,7 +135,14 @@ def stage_a_arms(chosen: Mapping[str, Sequence[Mapping[str, Any]]]) -> list[Arm]
     mixed = [s for pair in zip(*(chosen[x] for x in SEVERITIES), strict=False) for s in pair]
     mixed += [s for s in ordered if s not in mixed]
     arms += [
-        Arm(s["source_id"], "a", SEED_CHECK_DENOISE, STAGE_A_STEPS, s["seed"] + SECOND_SEED_OFFSET, "seed2")
+        Arm(
+            s["source_id"],
+            "a",
+            SEED_CHECK_DENOISE,
+            STAGE_A_STEPS,
+            s["seed"] + SECOND_SEED_OFFSET,
+            "seed2",
+        )
         for s in mixed[:SEED_CHECK_SOURCES]
     ]
     arms += [
@@ -229,7 +238,9 @@ def stage_b_arms(study: Study) -> list[Arm]:
 
     _rows, waiting = sittings.answers(study, sittings.VERDICT, "a")
     if waiting or not sittings.keys(study, sittings.VERDICT, "a"):
-        raise ValueError(f"Stage A is not judged; waiting for {waiting or 'sittings to be registered'}")
+        raise ValueError(
+            f"Stage A is not judged; waiting for {waiting or 'sittings to be registered'}"
+        )
     severity_of, dropped = _plan_sources(study), excluded_sources(results(study, "a"))
     seeds = {s["source_id"]: s["seed"] for s in study.sources}
     arms = []
@@ -250,7 +261,9 @@ def stage_b_arms(study: Study) -> list[Arm]:
 
 
 def _by_group(
-    jobs: Sequence[Mapping[str, Any]], judged: Mapping[tuple[str, str], str], groups: Mapping[str, str]
+    jobs: Sequence[Mapping[str, Any]],
+    judged: Mapping[tuple[str, str], str],
+    groups: Mapping[str, str],
 ) -> dict[str, dict[str, int]]:
     names = sorted({groups[job["source_id"]] for job in jobs if job["source_id"] in groups})
     return {
@@ -277,7 +290,9 @@ def build_report(study: Study) -> dict[str, Any]:
             chosen = [
                 j
                 for j in grid
-                if j["stage"] == "a" and j["denoise"] == denoise and severity_of.get(j["source_id"]) == severity
+                if j["stage"] == "a"
+                and j["denoise"] == denoise
+                and severity_of.get(j["source_id"]) == severity
             ]
             stage_a.append(
                 {
@@ -293,12 +308,18 @@ def build_report(study: Study) -> dict[str, Any]:
     stage_b = []
     for severity in SEVERITIES:
         denoise, _ok = best_denoise(cells[severity])
-        ran = {j["source_id"] for j in grid if j["stage"] == "b" and severity_of.get(j["source_id"]) == severity}
+        ran = {
+            j["source_id"]
+            for j in grid
+            if j["stage"] == "b" and severity_of.get(j["source_id"]) == severity
+        }
         if not ran:
             continue
         for steps in sorted({STAGE_A_STEPS, *STAGE_B_STEPS}):
             chosen = [
-                j for j in grid if j["source_id"] in ran and j["denoise"] == denoise and j["steps"] == steps
+                j
+                for j in grid
+                if j["source_id"] in ran and j["denoise"] == denoise and j["steps"] == steps
             ]
             stage_b.append(
                 {
@@ -316,13 +337,18 @@ def build_report(study: Study) -> dict[str, Any]:
     if sizes:
         middle = median(sizes.values())
         halves = {s: "small" if size < middle else "large" for s, size in sizes.items()}
-        if min(Counter(halves.values()).get(name, 0) for name in ("small", "large")) >= PER_SEVERITY:
+        if (
+            min(Counter(halves.values()).get(name, 0) for name in ("small", "large"))
+            >= PER_SEVERITY
+        ):
             for denoise in STAGE_A_DENOISE:
                 chosen = [j for j in grid if j["stage"] == "a" and j["denoise"] == denoise]
                 mask_size.append({"denoise": denoise, **_by_group(chosen, judged, halves)})
 
     first = {
-        (j["source_id"], j["denoise"]): j for j in grid if j["stage"] == "a" and j["steps"] == STAGE_A_STEPS
+        (j["source_id"], j["denoise"]): j
+        for j in grid
+        if j["stage"] == "a" and j["steps"] == STAGE_A_STEPS
     }
     seed_check = {"compared": 0, "changed": 0, "same_pixels": 0}
     determinism = {"compared": 0, "identical": 0}
@@ -340,7 +366,11 @@ def build_report(study: Study) -> dict[str, Any]:
             seed_check["compared"] += 1
             seed_check["changed"] += pair[0] != pair[1]
 
-    real = [j for j in jobs if j["role"] != "repeat" and j.get("pixel_sha256") and j["source_id"] not in dropped]
+    real = [
+        j
+        for j in jobs
+        if j["role"] != "repeat" and j.get("pixel_sha256") and j["source_id"] not in dropped
+    ]
     timing = {}
     for phase in ("base-1", "base-2", "a", "b"):
         path = study.root / "runs" / phase / "results.json"
@@ -361,7 +391,11 @@ def build_report(study: Study) -> dict[str, Any]:
         "classification": {
             "waiting_sittings": classify_waiting,
             **{
-                field: dict(Counter(f"{origin.get(s)}:{v[field]}" for s, v in answered.items() if field in v))
+                field: dict(
+                    Counter(
+                        f"{origin.get(s)}:{v[field]}" for s, v in answered.items() if field in v
+                    )
+                )
                 for field in ("face", "hands", "problem")
             },
         },
@@ -373,14 +407,18 @@ def build_report(study: Study) -> dict[str, Any]:
             "no_mask_sources": sum(reason == NO_MASK for reason in dropped.values()),
             "mask_differs_sources": sum(reason == MASK_DIFFERS for reason in dropped.values()),
             "failed_jobs": sum(j["status"] != "completed" for j in jobs),
-            "unchanged_passes": sum(j["status"] == "completed" and not j.get("pixel_sha256") for j in jobs),
+            "unchanged_passes": sum(
+                j["status"] == "completed" and not j.get("pixel_sha256") for j in jobs
+            ),
         },
         "merged_identical": len(real) - len({(j["source_id"], j["pixel_sha256"]) for j in real}),
         "seed_check": seed_check,
         "determinism": determinism,
         "go_no_go": {
             "grid_shows_too_weak_and_destructive": totals[TOO_WEAK] > 0 and totals[DESTRUCTIVE] > 0,
-            "a_strength_is_acceptable_for_minor": any(acceptable(c) for c in cells["minor"].values()),
+            "a_strength_is_acceptable_for_minor": any(
+                acceptable(c) for c in cells["minor"].values()
+            ),
             "verdicts_survive_second_seed": (
                 seed_check["compared"] >= SEED_CHECK_SOURCES and seed_check["changed"] <= 1
             ),
@@ -399,14 +437,29 @@ def report_text(report: Mapping[str, Any]) -> str:
         lines += ["| " + " | ".join(str(row[c]) for c in columns) + " |" for row in rows]
         return lines
 
-    lines = ["# ADS-1 pilot counts", "", "Small samples: counts, not a preset.", "", "## Stage A", ""]
+    lines = [
+        "# ADS-1 pilot counts",
+        "",
+        "Small samples: counts, not a preset.",
+        "",
+        "## Stage A",
+        "",
+    ]
     lines += table(report["stage_a"], ("severity", "denoise"))
     if report["stage_b"]:
         lines += ["", "## Stage B", ""]
         lines += table(report["stage_b"], ("severity", "denoise", "steps"))
     for title in (
-        "sources", "classification", "stage_a_sources", "excluded", "merged_identical", "seed_check",
-        "determinism", "go_no_go", "mask_size", "timing",
+        "sources",
+        "classification",
+        "stage_a_sources",
+        "excluded",
+        "merged_identical",
+        "seed_check",
+        "determinism",
+        "go_no_go",
+        "mask_size",
+        "timing",
     ):
         lines += ["", f"## {title.replace('_', ' ')}", "", f"`{report[title]}`"]
     return "\n".join(lines) + "\n"

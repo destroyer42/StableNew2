@@ -46,7 +46,9 @@ def outcome(entry: Any, *, fix: bool) -> dict[str, Any]:
     row: dict[str, Any] = {
         "status": entry.status.value,
         "error": str(entry.error_message or ""),
-        "wall_seconds": round((completed - started).total_seconds(), 1) if started and completed else None,
+        "wall_seconds": round((completed - started).total_seconds(), 1)
+        if started and completed
+        else None,
     }
     if row["status"] != "completed":
         return row

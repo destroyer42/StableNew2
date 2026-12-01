@@ -42,13 +42,18 @@ def _output(study: Study, phase: str) -> Path:
     return run.phase_dir(study, phase) / "output"
 
 
-def build_phase(study: Study, command: str, batch: int = 1) -> tuple[str, list[Any], list[dict], dict]:
+def build_phase(
+    study: Study, command: str, batch: int = 1
+) -> tuple[str, list[Any], list[dict], dict]:
     """``(phase, records, job descriptions, extra plan facts)`` of a GPU phase, compiled and checked."""
 
     if command == "base":
         phase = f"base-{batch}"
         records = compile_base(study, batch, _output(study, phase))
-        jobs = [{"job_id": r.job_id, "prompt": r.positive_prompt, "negative": r.negative_prompt} for r in records]
+        jobs = [
+            {"job_id": r.job_id, "prompt": r.positive_prompt, "negative": r.negative_prompt}
+            for r in records
+        ]
         return phase, records, jobs, {}
     sources = {s["source_id"]: s for s in study.sources}
     extra: dict[str, Any] = {}
@@ -57,7 +62,9 @@ def build_phase(study: Study, command: str, batch: int = 1) -> tuple[str, list[A
         phase = "a"
         chosen = analysis.stage_a_sources(study)
         arms = analysis.stage_a_arms(chosen)
-        extra["severity"] = {s["source_id"]: severity for severity, found in chosen.items() for s in found}
+        extra["severity"] = {
+            s["source_id"]: severity for severity, found in chosen.items() for s in found
+        }
     else:
         phase = "b"
         arms = analysis.stage_b_arms(study)
@@ -65,13 +72,18 @@ def build_phase(study: Study, command: str, batch: int = 1) -> tuple[str, list[A
         wanted = {(a.source_id, a.denoise) for a in arms}
         ran = read_json(run.phase_dir(study, "a") / "plan.json")["jobs"]
         references = [
-            (reference, compile_arm(study, sources[reference.source_id], reference, _output(study, "a")))
+            (
+                reference,
+                compile_arm(study, sources[reference.source_id], reference, _output(study, "a")),
+            )
             for reference in (Arm(**{k: v for k, v in job.items() if k != "job_id"}) for job in ran)
             if reference.role == "grid" and (reference.source_id, reference.denoise) in wanted
         ]
     if not arms:
         raise ValueError("there is nothing to run: no source or strength qualifies")
-    records = [compile_arm(study, sources[arm.source_id], arm, _output(study, phase)) for arm in arms]
+    records = [
+        compile_arm(study, sources[arm.source_id], arm, _output(study, phase)) for arm in arms
+    ]
     verify_arms([*references, *zip(arms, records, strict=True)])
     return phase, records, [arm.to_dict() for arm in arms], extra
 
@@ -96,15 +108,24 @@ def _preflight(stack: Any, checkpoint: str) -> None:
     from src.pipeline.adetailer_localized import COMPANION_EXTENSION
     from src.utils import managed_forge_runtime as managed
 
-    extension = managed.managed_install_dir(managed.load_manifest()) / "data" / "extensions" / COMPANION_EXTENSION
+    extension = (
+        managed.managed_install_dir(managed.load_manifest())
+        / "data"
+        / "extensions"
+        / COMPANION_EXTENSION
+    )
     if not extension.is_dir():
-        raise RuntimeError(f"{COMPANION_EXTENSION} is not installed (bootstrap with -SyncOwnedExtensions)")
+        raise RuntimeError(
+            f"{COMPANION_EXTENSION} is not installed (bootstrap with -SyncOwnedExtensions)"
+        )
     titles = [str(m.get("model_name") or m.get("title") or "") for m in stack.client.get_models()]
     if checkpoint_key(checkpoint) not in {checkpoint_key(title) for title in titles}:
         raise RuntimeError(f"the checkpoint {checkpoint!r} is not listed by Forge")
 
 
-def execute(study: Study, phase: str, records: list[Any], jobs: list[dict], extra: dict) -> list[dict[str, Any]]:
+def execute(
+    study: Study, phase: str, records: list[Any], jobs: list[dict], extra: dict
+) -> list[dict[str, Any]]:
     """Start managed Forge, run the phase, stop Forge. Resource peaks are recorded, never a stop rule."""
 
     from tools.acceptance.img_forge_120_default_acceptance import (
@@ -138,7 +159,9 @@ def execute(study: Study, phase: str, records: list[Any], jobs: list[dict], extr
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="adetailer_study", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="adetailer_study",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
     names = ("init", "select", "base", "classify", "stage-a", "verdicts", "stage-b", "report")
@@ -146,8 +169,16 @@ def _parser() -> argparse.ArgumentParser:
     for sub in subs.values():
         sub.add_argument("--root", type=Path, required=True)
     subs["init"].add_argument("--checkpoint", required=True)
-    for name, kind in (("vae", str), ("sampler", str), ("scheduler", str), ("cfg-scale", float),
-                       ("clip-skip", int), ("base-steps", int), ("width", int), ("height", int)):
+    for name, kind in (
+        ("vae", str),
+        ("sampler", str),
+        ("scheduler", str),
+        ("cfg-scale", float),
+        ("clip-skip", int),
+        ("base-steps", int),
+        ("width", int),
+        ("height", int),
+    ):
         subs["init"].add_argument(f"--{name}", type=kind)
     subs["select"].add_argument("--records", type=Path, required=True)
     subs["select"].add_argument("--dry", action="store_true", help="print counts and copy nothing")
@@ -172,7 +203,16 @@ def main(argv: list[str] | None = None, *, executor: Callable[..., list] = execu
         if args.command == "init":
             recipe = {
                 name: getattr(args, name)
-                for name in ("vae", "sampler", "scheduler", "cfg_scale", "clip_skip", "base_steps", "width", "height")
+                for name in (
+                    "vae",
+                    "sampler",
+                    "scheduler",
+                    "cfg_scale",
+                    "clip_skip",
+                    "base_steps",
+                    "width",
+                    "height",
+                )
             }
             print(json.dumps(init_study(args.root, checkpoint=args.checkpoint, **recipe).settings))
             return 0
@@ -185,7 +225,11 @@ def main(argv: list[str] | None = None, *, executor: Callable[..., list] = execu
             print(json.dumps(sittings.register_classification(study, _rating_folder(args))))
         elif args.command == "verdicts":
             outputs = analysis.outputs_to_judge(study, args.stage)
-            print(json.dumps(sittings.register_verdicts(study, args.stage, outputs, _rating_folder(args))))
+            print(
+                json.dumps(
+                    sittings.register_verdicts(study, args.stage, outputs, _rating_folder(args))
+                )
+            )
         elif args.command == "report":
             report = analysis.build_report(study)
             atomic_write_json(study.root / "report.json", report, indent=1)
@@ -193,16 +237,22 @@ def main(argv: list[str] | None = None, *, executor: Callable[..., list] = execu
             atomic_write_text(study.root / "report.md", text)
             print(text)
         else:
-            phase, records, jobs, extra = build_phase(study, args.command, getattr(args, "batch", 1))
+            phase, records, jobs, extra = build_phase(
+                study, args.command, getattr(args, "batch", 1)
+            )
             digest = plan_digest(records)
             if not args.approved_plan_sha256:
                 facts = {"dry": True, "phase": phase, "jobs": len(records), "plan_sha256": digest}
-                if "severity" in extra:  # fewer than six of either means: consider another base batch first
+                if (
+                    "severity" in extra
+                ):  # fewer than six of either means: consider another base batch first
                     facts["sources"] = dict(Counter(extra["severity"].values()))
                 print(json.dumps(facts))
                 return 0
             if args.approved_plan_sha256 != digest:
-                raise PermissionError(f"the plan is now {digest}; the approved digest does not match")
+                raise PermissionError(
+                    f"the plan is now {digest}; the approved digest does not match"
+                )
             rows = executor(study, phase, records, jobs, extra)
             if args.command == "base":
                 add_base_sources(study, phase, rows)

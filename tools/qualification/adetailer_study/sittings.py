@@ -27,7 +27,9 @@ CLASSIFY = "classify"
 VERDICT = "fix"
 
 
-def _criterion(criterion_id: str, label: str, options: Sequence[tuple[str, str]], required: bool = True) -> dict[str, Any]:
+def _criterion(
+    criterion_id: str, label: str, options: Sequence[tuple[str, str]], required: bool = True
+) -> dict[str, Any]:
     return {
         "criterion_id": criterion_id,
         "label": label,
@@ -67,7 +69,12 @@ VERDICT_CRITERIA = [
     _criterion(
         "fixed",
         "Did it fix the problem?",
-        [("fixed", "Fixed"), ("partly", "Partly"), ("not_fixed", "Not fixed"), ("worse", "Made it worse")],
+        [
+            ("fixed", "Fixed"),
+            ("partly", "Partly"),
+            ("not_fixed", "Not fixed"),
+            ("worse", "Made it worse"),
+        ],
     ),
     _criterion(
         "same",
@@ -76,7 +83,9 @@ VERDICT_CRITERIA = [
     ),
 ]
 _CLASSIFY_HELP = "Say what is wrong with the face and the hands in each picture."
-_VERDICT_HELP = "Compare each fixed picture with its original (the reference), then answer both questions."
+_VERDICT_HELP = (
+    "Compare each fixed picture with its original (the reference), then answer both questions."
+)
 
 
 def keys(study: Study, kind: str, phase: str = "") -> dict[str, dict[str, Any]]:
@@ -90,7 +99,9 @@ def keys(study: Study, kind: str, phase: str = "") -> dict[str, dict[str, Any]]:
     return found
 
 
-def answers(study: Study, kind: str, phase: str = "") -> tuple[list[tuple[dict[str, Any], dict[str, str]]], list[str]]:
+def answers(
+    study: Study, kind: str, phase: str = ""
+) -> tuple[list[tuple[dict[str, Any], dict[str, str]]], list[str]]:
     """``(item key, answered values)`` of every answered item, and the sittings still without answers."""
 
     rows: list[tuple[dict[str, Any], dict[str, str]]] = []
@@ -152,7 +163,11 @@ def _register(
 def register_classification(study: Study, rating_folder: Path) -> list[str]:
     """A sitting for every source not yet in one."""
 
-    listed = {key["source_id"] for sitting in keys(study, CLASSIFY).values() for key in sitting["items"].values()}
+    listed = {
+        key["source_id"]
+        for sitting in keys(study, CLASSIFY).values()
+        for key in sitting["items"].values()
+    }
     items = []
     for source in study.sources:
         if source["source_id"] in listed:
@@ -160,7 +175,10 @@ def register_classification(study: Study, rating_folder: Path) -> list[str]:
         item_id = f"i-{sha256_text(source['source_id'])[:12]}"
         items.append(
             (
-                {"item_id": item_id, "clips": [{"clip_id": "A", "label": "Picture", "path": source["file"]}]},
+                {
+                    "item_id": item_id,
+                    "clips": [{"clip_id": "A", "label": "Picture", "path": source["file"]}],
+                },
                 {"source_id": source["source_id"]},
             )
         )

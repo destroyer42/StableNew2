@@ -83,7 +83,12 @@ def _answer(folder: Path, values_for: Any) -> list[str]:
         if spec.result_path("path").exists():
             continue
         answers = [
-            {"item_id": item_id, "clip_id": clip_id, "values": values_for(spec.task_id, item_id), "notes": ""}
+            {
+                "item_id": item_id,
+                "clip_id": clip_id,
+                "values": values_for(spec.task_id, item_id),
+                "notes": "",
+            }
             for item_id, clip_id in spec.units()
         ]
         apply_answers(spec, answers)
@@ -178,13 +183,28 @@ def test_a_study_keeps_its_settings(tmp_path: Path) -> None:
 # ------------------------------------------------------------------------------------------------------- selection
 
 
-def test_owner_pictures_are_selected_by_metadata_and_the_records_file_is_untouched(tmp_path: Path) -> None:
+def test_owner_pictures_are_selected_by_metadata_and_the_records_file_is_untouched(
+    tmp_path: Path,
+) -> None:
     study = init_study(tmp_path / "study", checkpoint=CHECKPOINT)
-    pictures = {name: _picture(tmp_path / "lib" / f"{name}.png", 30 + i) for i, name in enumerate(
-        ("by_reason", "by_tag", "other_model", "other_flaw", "cleared", "base_of_fixed", "fixed")
-    )}
+    pictures = {
+        name: _picture(tmp_path / "lib" / f"{name}.png", 30 + i)
+        for i, name in enumerate(
+            (
+                "by_reason",
+                "by_tag",
+                "other_model",
+                "other_flaw",
+                "cleared",
+                "base_of_fixed",
+                "fixed",
+            )
+        )
+    }
 
-    def row(name: str, *, model: str = CHECKPOINT, state: str = "needs_rework", **metadata: Any) -> str:
+    def row(
+        name: str, *, model: str = CHECKPOINT, state: str = "needs_rework", **metadata: Any
+    ) -> str:
         digest = hashlib.sha256(pictures[name].read_bytes()).hexdigest()
         return json.dumps(
             {
@@ -220,7 +240,10 @@ def test_owner_pictures_are_selected_by_metadata_and_the_records_file_is_untouch
     def read(path: Path) -> dict[str, Any]:
         payload: dict[str, Any] = {
             "stage": "txt2img",
-            "generation": {"positive_prompt": f"a person, {path.stem}", "negative_prompt": "blurry"},
+            "generation": {
+                "positive_prompt": f"a person, {path.stem}",
+                "negative_prompt": "blurry",
+            },
             "stage_manifest": {"stage": "txt2img", "final_prompt": f"a person, {path.stem}"},
         }
         if path.stem == "fixed":
@@ -229,7 +252,12 @@ def test_owner_pictures_are_selected_by_metadata_and_the_records_file_is_untouch
         return payload
 
     found = selection.tagged_pictures(records)
-    assert sorted(Path(item.path).stem for item in found) == ["by_reason", "by_tag", "fixed", "other_model"]
+    assert sorted(Path(item.path).stem for item in found) == [
+        "by_reason",
+        "by_tag",
+        "fixed",
+        "other_model",
+    ]
     assert selection.select_owner_pictures(study, records, read=read, dry=True)["eligible"] == 3
     assert study.sources == []
 
@@ -255,29 +283,49 @@ def test_base_pictures_come_back_from_the_canonical_path_as_sources(
     def refused(_state: Path, _output: Path) -> Any:
         raise RuntimeError("preflight")
 
-    with pytest.raises(RuntimeError, match="preflight"):  # nothing was submitted, so the phase can still run
+    with pytest.raises(
+        RuntimeError, match="preflight"
+    ):  # nothing was submitted, so the phase can still run
         run.run_phase(study, "base-1", records[:2], described[:2], stack_factory=refused)
 
     rows = run.run_phase(
-        study, "base-1", records[:2], described[:2],
-        stack_factory=_stack_factory(transport), timeout_seconds=60.0,
+        study,
+        "base-1",
+        records[:2],
+        described[:2],
+        stack_factory=_stack_factory(transport),
+        timeout_seconds=60.0,
     )
 
     assert [row["status"] for row in rows] == ["completed", "completed"]
     assert [body["seed"] for body in transport.payloads["/sdapi/v1/txt2img"]] == [1101, 1101]
-    assert all("ADetailer" not in (body.get("alwayson_scripts") or {}) for body in transport.payloads["/sdapi/v1/txt2img"])
+    assert all(
+        "ADetailer" not in (body.get("alwayson_scripts") or {})
+        for body in transport.payloads["/sdapi/v1/txt2img"]
+    )
     assert all(Path(row["path"]).is_file() for row in rows)
     assert cli.add_base_sources(study, "base-1", rows) >= 1
-    assert study.sources[0]["origin"] == "base" and study.sources[0]["prompt"] == described[0]["prompt"]
+    assert (
+        study.sources[0]["origin"] == "base"
+        and study.sources[0]["prompt"] == described[0]["prompt"]
+    )
 
 
 # ------------------------------------------------------------------------------------------- rules and plan gating
 
 
 def test_verdict_buckets_and_the_best_strength_rule() -> None:
-    assert analysis.verdict("fixed", "yes") == analysis.verdict("fixed", "slightly") == analysis.GOOD
-    assert analysis.verdict("partly", "yes") == analysis.verdict("not_fixed", "yes") == analysis.TOO_WEAK
-    assert analysis.verdict("worse", "yes") == analysis.verdict("fixed", "no") == analysis.DESTRUCTIVE
+    assert (
+        analysis.verdict("fixed", "yes") == analysis.verdict("fixed", "slightly") == analysis.GOOD
+    )
+    assert (
+        analysis.verdict("partly", "yes")
+        == analysis.verdict("not_fixed", "yes")
+        == analysis.TOO_WEAK
+    )
+    assert (
+        analysis.verdict("worse", "yes") == analysis.verdict("fixed", "no") == analysis.DESTRUCTIVE
+    )
     assert analysis.verdict("partly", "slightly") == analysis.UNCLEAR
 
     def cell(good: int, destructive: int, n: int = 8) -> dict[str, int]:
@@ -286,12 +334,20 @@ def test_verdict_buckets_and_the_best_strength_rule() -> None:
     assert analysis.acceptable(cell(5, 1)) and not analysis.acceptable(cell(4, 0))
     assert not analysis.acceptable(cell(8, 2)) and not analysis.acceptable(cell(0, 0, 0))
     # the weakest acceptable strength within one picture of the best one
-    assert analysis.best_denoise({0.2: cell(5, 0), 0.35: cell(6, 0), 0.5: cell(7, 1)}) == (0.35, True)
-    assert analysis.best_denoise({0.2: cell(1, 0), 0.35: cell(3, 2), 0.5: cell(3, 1)}) == (0.5, False)
+    assert analysis.best_denoise({0.2: cell(5, 0), 0.35: cell(6, 0), 0.5: cell(7, 1)}) == (
+        0.35,
+        True,
+    )
+    assert analysis.best_denoise({0.2: cell(1, 0), 0.35: cell(3, 2), 0.5: cell(3, 1)}) == (
+        0.5,
+        False,
+    )
     assert analysis.best_denoise({0.2: cell(0, 0)}) == (None, False)
 
 
-def test_gpu_commands_start_nothing_without_the_matching_digest(tmp_path: Path, capsys: Any) -> None:
+def test_gpu_commands_start_nothing_without_the_matching_digest(
+    tmp_path: Path, capsys: Any
+) -> None:
     root = tmp_path / "study"
     assert cli.main(["init", "--root", str(root), "--checkpoint", CHECKPOINT]) == 0
     capsys.readouterr()
@@ -302,10 +358,15 @@ def test_gpu_commands_start_nothing_without_the_matching_digest(tmp_path: Path, 
     assert cli.main(["base", "--root", str(root), "--batch", "1"], executor=never) == 0
     dry = json.loads(capsys.readouterr().out)
     assert dry["dry"] is True and dry["jobs"] == 80
-    assert cli.main(["base", "--root", str(root), "--approved-plan-sha256", "0" * 64], executor=never) == 1
+    assert (
+        cli.main(["base", "--root", str(root), "--approved-plan-sha256", "0" * 64], executor=never)
+        == 1
+    )
     assert cli.main(["stage-a", "--root", str(root)], executor=never) == 1  # nothing classified yet
 
-    def fake(study: Study, phase: str, records: list[Any], described: list[dict], _extra: dict) -> list[dict]:
+    def fake(
+        study: Study, phase: str, records: list[Any], described: list[dict], _extra: dict
+    ) -> list[dict]:
         picture = _picture(tmp_path / "made.png", 77)
         return [{**described[0], "status": "completed", "path": str(picture)}]
 
@@ -322,7 +383,9 @@ def test_a_run_is_refused_before_any_job_without_the_companion_or_checkpoint(
 
     install = tmp_path / "neo"
     monkeypatch.setattr(managed, "managed_install_dir", lambda *_a, **_k: install)
-    stack = SimpleNamespace(client=SimpleNamespace(get_models=lambda: [{"title": "SDXL.safetensors [abc123]"}]))
+    stack = SimpleNamespace(
+        client=SimpleNamespace(get_models=lambda: [{"title": "SDXL.safetensors [abc123]"}])
+    )
 
     with pytest.raises(RuntimeError, match="not installed"):
         cli._preflight(stack, CHECKPOINT)
@@ -399,7 +462,9 @@ def _stack_factory(transport: FakeWebUITransport) -> Any:
         runner = PipelineRunner(
             api_client=client, structured_logger=StructuredLogger(), runs_base_dir=str(output_dir)
         )
-        worker.run_callable = PipelineController(pipeline_runner=runner, job_service=service)._run_job
+        worker.run_callable = PipelineController(
+            pipeline_runner=runner, job_service=service
+        )._run_job
         service.auto_run_enabled = True
         return SimpleNamespace(service=service, repository=repository, client=client)
 
@@ -420,14 +485,24 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     root, folder = study.root, tmp_path / "ratings"
     ids = [source["source_id"] for source in study.sources]
     faces = dict(zip(ids, ["minor", "minor", "major", "major", "major", "fine"], strict=True))
-    shades = {s: pixel_sha256(Image.open(study.source_path(src))) for s, src in zip(ids, study.sources, strict=True)}
+    shades = {
+        s: pixel_sha256(Image.open(study.source_path(src)))
+        for s, src in zip(ids, study.sources, strict=True)
+    }
     transport = _Companion(no_face=shades[ids[4]], merged=shades[ids[0]])
     learning_before = _learning_state()
 
-    def execute(study_: Study, phase: str, records: list[Any], described: list[dict], extra: dict) -> list[dict]:
+    def execute(
+        study_: Study, phase: str, records: list[Any], described: list[dict], extra: dict
+    ) -> list[dict]:
         return run.run_phase(
-            study_, phase, records, described,
-            stack_factory=_stack_factory(transport), extra_plan=extra, timeout_seconds=60.0,
+            study_,
+            phase,
+            records,
+            described,
+            stack_factory=_stack_factory(transport),
+            extra_plan=extra,
+            timeout_seconds=60.0,
         )
 
     def command(*args: str) -> Any:
@@ -449,7 +524,10 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     results = analysis.results(study, "a")
     assert len(results) == 26 and {r["status"] for r in results} == {"completed"}
     assert len(transport.localized) == 26
-    assert "/sdapi/v1/img2img" not in transport.paths() and "/sdapi/v1/txt2img" not in transport.paths()
+    assert (
+        "/sdapi/v1/img2img" not in transport.paths()
+        and "/sdapi/v1/txt2img" not in transport.paths()
+    )
     assert ids[5] not in {r["source_id"] for r in results}
 
     # every arm keeps its own published file: nothing was overwritten by another arm of the same source and seed
@@ -463,23 +541,29 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     for source_id in ids[:5]:
         calls = [b for b in transport.localized if b["source"]["sha256"] == shades[source_id]]
         arms = [r for r in results if r["source_id"] == source_id]
-        assert sorted((b["passes"][0]["args"]["ad_denoising_strength"], b["seed"]) for b in calls) == sorted(
-            (r["denoise"], r["seed"]) for r in arms
-        )
+        assert sorted(
+            (b["passes"][0]["args"]["ad_denoising_strength"], b["seed"]) for b in calls
+        ) == sorted((r["denoise"], r["seed"]) for r in arms)
         held = {
             json.dumps(
-                {k: v for k, v in b["passes"][0]["args"].items() if k != "ad_denoising_strength"}, sort_keys=True
+                {k: v for k, v in b["passes"][0]["args"].items() if k != "ad_denoising_strength"},
+                sort_keys=True,
             )
             for b in calls
         }
         assert len(held) == 1 and len(calls[0]["passes"]) == 1
     sent = transport.localized[0]["passes"][0]["args"]
-    assert (sent["ad_model"], sent["ad_confidence"], sent["ad_dilate_erode"], sent["ad_mask_blur"]) == (
-        "face_yolov8n.pt", 0.3, 4, 4
-    )
-    assert (sent["ad_inpaint_only_masked"], sent["ad_inpaint_only_masked_padding"], sent["ad_steps"]) == (
-        True, 32, 28
-    )
+    assert (
+        sent["ad_model"],
+        sent["ad_confidence"],
+        sent["ad_dilate_erode"],
+        sent["ad_mask_blur"],
+    ) == ("face_yolov8n.pt", 0.3, 4, 4)
+    assert (
+        sent["ad_inpaint_only_masked"],
+        sent["ad_inpaint_only_masked_padding"],
+        sent["ad_steps"],
+    ) == (True, 32, 28)
     assert sent["ad_use_steps"] is True and sent["ad_use_inpaint_width_height"] is False
 
     command("verdicts", "--stage", "a", "--rating-folder", str(folder))
@@ -488,10 +572,14 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     judged_sources = {key["source_id"] for key in shown}
     assert ids[4] not in judged_sources  # no detection: reported, not shown
     # the merged source has 3 distinct pictures over 4 strengths (and its second-seed picture where it has one)
-    merged_pixels = {r["pixel_sha256"] for r in results if r["source_id"] == ids[0] and r["role"] == "grid"}
+    merged_pixels = {
+        r["pixel_sha256"] for r in results if r["source_id"] == ids[0] and r["role"] == "grid"
+    }
     assert len(merged_pixels) == 3
     distinct = {
-        (r["source_id"], r["pixel_sha256"]) for r in results if r["role"] != "repeat" and r["source_id"] != ids[4]
+        (r["source_id"], r["pixel_sha256"])
+        for r in results
+        if r["role"] != "repeat" and r["source_id"] != ids[4]
     }
     assert sorted((k["source_id"], k["pixel_sha256"]) for k in shown) == sorted(distinct)
 
@@ -500,10 +588,26 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
         assert spec is not None
         published = json.dumps(
             [spec.data["title"], spec.data["instructions"], spec.task_id, spec.criteria]
-            + [[item["item_id"], [(c["clip_id"], c["label"]) for c in item["clips"]]] for item in spec.items]
+            + [
+                [item["item_id"], [(c["clip_id"], c["label"]) for c in item["clips"]]]
+                for item in spec.items
+            ]
         ).lower()
-        files = " ".join([item["clips"][0]["path"] for item in spec.items] if "-fix-" in spec.task_id else [])
-        for word in ("denois", "strength", "step", "0.2", "0.35", "0.65", "sdxl", "safetensors", "\\\\", "s-"):
+        files = " ".join(
+            [item["clips"][0]["path"] for item in spec.items] if "-fix-" in spec.task_id else []
+        )
+        for word in (
+            "denois",
+            "strength",
+            "step",
+            "0.2",
+            "0.35",
+            "0.65",
+            "sdxl",
+            "safetensors",
+            "\\\\",
+            "s-",
+        ):
             assert word not in published, (spec.task_id, word)
         assert not any(source_id in published or source_id in files for source_id in ids)
         assert len(spec.items) <= 16
@@ -530,7 +634,10 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
     gpu("stage-b")
 
     second = analysis.results(study, "b")
-    assert sorted(b["passes"][0]["args"]["ad_steps"] for b in transport.localized[26:]) == [20] * 4 + [40] * 4
+    assert (
+        sorted(b["passes"][0]["args"]["ad_steps"] for b in transport.localized[26:])
+        == [20] * 4 + [40] * 4
+    )
     assert {(r["denoise"], r["steps"]) for r in second} == {(0.35, 20), (0.35, 40)}
     assert {r["source_id"] for r in second} == set(ids[:4])
     command("verdicts", "--stage", "b", "--rating-folder", str(folder))
@@ -551,7 +658,9 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
         (severity, steps, 2, 2) for severity in ("minor", "major") for steps in (20, 28, 40)
     }
     assert report["excluded"] == {
-        "no_mask_sources": 1, "mask_differs_sources": 0, "failed_jobs": 0,
+        "no_mask_sources": 1,
+        "mask_differs_sources": 0,
+        "failed_jobs": 0,
         "unchanged_passes": len([r for r in results if r["source_id"] == ids[4]]),
     }
     assert report["merged_identical"] == 1

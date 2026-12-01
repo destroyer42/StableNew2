@@ -97,7 +97,9 @@ def _stage_of(payload: Mapping[str, Any]) -> str:
 
 def _input_of(payload: Mapping[str, Any]) -> str:
     artifact = payload.get("artifact")
-    return str((artifact or {}).get("input_image_path") or "") if isinstance(artifact, Mapping) else ""
+    return (
+        str((artifact or {}).get("input_image_path") or "") if isinstance(artifact, Mapping) else ""
+    )
 
 
 def pre_adetailer(path: Path, payload: Mapping[str, Any], read: Reader) -> tuple[Path, Any] | None:
