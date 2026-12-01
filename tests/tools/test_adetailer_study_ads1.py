@@ -40,6 +40,7 @@ from tools.qualification.adetailer_study.study import (
     STAGE_A_DENOISE,
     Study,
     init_study,
+    sha256_text,
 )
 
 CHECKPOINT = "sdxl.safetensors"
@@ -483,12 +484,13 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
 ) -> None:
     study = _study(tmp_path, 6)
     root, folder = study.root, tmp_path / "ratings"
-    ids = [source["source_id"] for source in study.sources]
+    # Source ids come from file bytes, which differ between PNG encoders, and the harness picks sources in the order
+    # of a digest of the id. Roles are dealt in that order, so the same role gets the same arms on every machine: the
+    # source with no detection is the third major face, which neither the seed check nor the repeats use.
+    sources = {source["source_id"]: source for source in study.sources}
+    ids = sorted(sources, key=sha256_text)
     faces = dict(zip(ids, ["minor", "minor", "major", "major", "major", "fine"], strict=True))
-    shades = {
-        s: pixel_sha256(Image.open(study.source_path(src)))
-        for s, src in zip(ids, study.sources, strict=True)
-    }
+    shades = {s: pixel_sha256(Image.open(study.source_path(sources[s]))) for s in ids}
     transport = _Companion(no_face=shades[ids[4]], merged=shades[ids[0]])
     learning_before = _learning_state()
 
@@ -529,6 +531,7 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
         and "/sdapi/v1/txt2img" not in transport.paths()
     )
     assert ids[5] not in {r["source_id"] for r in results}
+    assert ids[4] not in {r["source_id"] for r in results if r["role"] != "grid"}
 
     # every arm keeps its own published file: nothing was overwritten by another arm of the same source and seed
     written = [r for r in results if r["pixel_sha256"]]
