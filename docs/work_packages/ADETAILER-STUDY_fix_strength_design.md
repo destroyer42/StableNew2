@@ -1,6 +1,7 @@
 # ADETAILER-STUDY: how strong should a face or hand fix be? (design)
 
-Status: design only. No code, no GPU, no app or backend run. Nothing here authorizes implementation or a GPU run.
+Status: design only. No code, no GPU, no app or backend run. The owner accepted the decisions in section 9 on
+2026-11-30. That does not authorize a GPU run: each run still needs its exact plan authorized.
 Date: 2026-11-30. Base: `main` at `02288af9` (after the re-work settings fix, PR #636).
 Execution class of the work it proposes: Architectural (a new Learning study type and a new preset record).
 Model recommendation: per package in section 8. This document: Claude Code, Sonnet 5.5.
@@ -141,7 +142,7 @@ field there and stays in the study's frozen record.
 | The owner's real flawed pictures | The flaws that matter, on the owner's models and prompts | Few are tagged for face or hands (hands: 9), none yet by severity; the output library is private; many already had ADetailer applied |
 | Generated base sets with fixed seeds | Controlled, safe for work, any number, reproducible | Flaw mix may differ from production; costs a classification sitting |
 
-**Recommendation: both (OD-A2).**
+**Decided: both (OD-A2).**
 
 - The owner's pictures are selected by **metadata only** (reason tags, job, model). No agent or session opens or views
   them; the PC copies them into a sitting that only the owner sees. Nothing about their content enters the repository.
@@ -337,16 +338,19 @@ soon as ADS-3 is merged; it shows nothing until a preset is accepted.
 at least one strength is acceptable for minor faces; verdicts survive a second seed in at least 3 of 4; and the owner
 finds the sittings tolerable. Otherwise change the grid, the question wording or the size before building ADS-2.
 
-## 9. Open decisions
+## 9. Decisions
 
-| ID | Decision | Recommendation |
+The owner accepted every recommendation below on 2026-11-30, including the new preset record and one-tap accept for
+it (OD-A6). A package that finds a reason to change one asks again.
+
+| ID | Decision | Accepted |
 |---|---|---|
 | OD-A1 | Which checkpoint and region for the pilot? | PerfectDeliberate, faces: it is where the weak value was seen, and hands have few tagged sources |
 | OD-A2 | May the study use the owner's flawed pictures? | Yes, selected by metadata only and seen only by the owner, topped up with a generated safe-for-work set |
 | OD-A3 | Judge each fix against its original (two taps) or compare strengths in pairs? | Against the original; pairs only to break a tie |
 | OD-A4 | Own record kind that never feeds the generic recommendation engine? | Yes |
 | OD-A5 | Preset per checkpoint or per family? | Per family, after a confirm on a second checkpoint; an exact-checkpoint preset wins |
-| OD-A6 | A new preset record in the generation-profile store, accepted by one tap with Undo? (This extends OD-L2 to a new kind of default and needs approval) | Yes |
+| OD-A6 | A new preset record in the generation-profile store, accepted by one tap with Undo? (This extends OD-L2 to a new kind of default) | Yes |
 | OD-A7 | What is preselected on the phone's Fix sheet once presets exist? | *Card* (today's behaviour); revisit after a few weeks of use |
 | OD-A8 | Z-Image: wait for ADetailer on existing pictures, or sweep through txt2img + ADetailer now? | Wait; it is also the owner-facing fix the logs ask for |
 | OD-A9 | Download a face-identity model? | No for now |
