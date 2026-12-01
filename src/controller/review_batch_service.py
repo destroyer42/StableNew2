@@ -9,9 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 from src.curation.curation_manifest import build_review_chunk_lineage_block
+from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
 from src.image_backends.image_backend_types import configured_image_backend_id
 from src.image_backends.operation_compatibility import (
@@ -23,6 +24,7 @@ from src.pipeline.adetailer_contract import classify_detector
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
+from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, inherit_recorded_img2img
 from src.review.archive import configured_output_root, job_queue_of
 from src.review.assist.contracts import AssistError
 from src.review.assist.identity import current_file_sha256
@@ -140,6 +142,15 @@ def parent_job_model(controller: Any, job_id: Any) -> str:
     return value.strip() if isinstance(value, str) and value.strip().lower() not in {"", "unknown", "n/a"} else ""
 
 
+def _listed_samplers(controller: Any) -> tuple[str, ...]:
+    """The samplers the connected image backend lists; empty when they are not loaded."""
+
+    resources = getattr(getattr(controller, "app_state", None), "resources", None)
+    entries = resources.get("samplers") if isinstance(resources, Mapping) else None
+    names = (str(getattr(entry, "name", entry) or "").strip() for entry in entries or ())
+    return tuple(name for name in names if name)
+
+
 def _source_sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -185,6 +196,8 @@ def prepare_review_batch(
 ) -> ReviewBatchPreview:
     """Compile every source with the existing builder; report every refusal before admission.
 
+    An img2img re-work starts from each picture's own recorded settings and actual size
+    (``inherit_recorded_img2img``); ``fallback_config`` fills only what the picture never recorded.
     ``clear_negative_prompt`` runs every source with no negative prompt: an empty delta keeps the recorded one, so
     this is the way to ask for none (PHONE-CONTROL P2).
     ``adetailer_passes`` sets which of the executor's ADetailer passes run, over whatever the source recorded
@@ -234,6 +247,8 @@ def prepare_review_batch(
             )
         result["review_batch"] = {"batch_id": batch_id, "source_count": len(image_paths),
                                   "group_by_model": group_by_model}
+        if metadata.get(REWORK_NOTICES_KEY):
+            result[REWORK_NOTICES_KEY] = list(metadata[REWORK_NOTICES_KEY])
         result.update(extra_metadata or {})
         return result
 
@@ -251,6 +266,8 @@ def prepare_review_batch(
                 raise ValueError("The inspected source changed. Inspect it again before Preview.")
             with Image.open(path) as image:
                 image.load()
+                rotated = image.getexif().get(0x0112) in range(2, 9)  # EXIF orientation
+                size = ImageOps.exif_transpose(image).size
             baseline = controller.extract_reprocess_baseline(path)
             origin = "embedded_metadata" if baseline else "fallback"
             metadata_result = extract_embedded_metadata(path)
@@ -260,7 +277,7 @@ def prepare_review_batch(
             prompt = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("prompt") or ""), prompt_delta, prompt_mode)
             negative = ReviewWorkflowAdapter.apply_prompt_delta(str(baseline.get("negative_prompt") or ""), negative_prompt_delta, negative_prompt_mode)
             negative = "" if clear_negative_prompt else negative
-            metadata = {"baseline_source": origin}
+            metadata: dict[str, Any] = {"baseline_source": origin}
             source_meta = (source_metadata_by_image or {}).get(str(path)) or (source_metadata_by_image or {}).get(str(path.resolve()))
             if isinstance(source_meta, dict):
                 metadata.update(source_meta)
@@ -316,6 +333,14 @@ def prepare_review_batch(
                     if isinstance(block, dict):
                         block.pop("vae", None)
                         block.pop("sd_vae", None)
+            if "img2img" in stages and not metadata.get(KLEIN_EDIT_METADATA_KEY):
+                named = (config_overrides or {}).get("img2img") or {}
+                config, notices = inherit_recorded_img2img(
+                    config, baseline, size=size, upright=rotated,
+                    samplers=() if "sampler_name" in named else _listed_samplers(controller),
+                )
+                if notices:
+                    metadata[REWORK_NOTICES_KEY] = notices
             if "adetailer" in stages:  # over the stage card, under what the source recorded and the request names
                 config = builder._merge_nested_dicts(zimage_rework_adetailer_defaults(model), config)
             if config_overrides:

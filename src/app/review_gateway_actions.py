@@ -101,6 +101,7 @@ from src.app.site_media_files import SiteOutputError
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import phone_control_block
 from src.pipeline.policy_warnings import PolicyWarning, pending_warnings
+from src.pipeline.reprocess_config import rework_notice_lines
 
 log = logging.getLogger(__name__)
 
@@ -1157,6 +1158,7 @@ class AppActionCompiler:
             tuple(draft.records),
             (
                 *lines,
+                *(note[:200] for note in rework_notice_lines(job.extra_metadata)),
                 "The original stays as it is; the result is a new image in Reprocess.",
                 f"Checkpoint {model_name(job)}.",
             ),

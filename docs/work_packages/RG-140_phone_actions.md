@@ -208,6 +208,12 @@ Gateway rules:
    be offered too?
 2. Another model: should it apply the chosen checkpoint's saved recipe (N5 decision 3: sampler, steps, CFG, size,
    VAE) instead of the image's recorded settings? Today a cross-family swap, such as SDXL to FLUX, keeps SDXL settings.
+   **Answered 2026-11-30:** inherit the picture's own settings, then tweak. The owner's words: "when selecting rework,
+   if you change the model, it needs to set or inherit the resolution to whatever the original images resolution is, not
+   let it be whatever the desktop config settings are. I think you should inherit whatever the images settings were, and
+   then you tweak from there." No recipe is applied; only a value the new checkpoint cannot use is swapped, with a
+   notice (REVIEW_GATEWAY section 7). Until then the desktop's img2img settings, size included, replaced the recorded
+   ones, against B2.
 3. Prompt tweak: img2img of the image with the words appended (any image, multi-stage included), or "Regenerate with
    Changes" from the recipe with the same seed (single-stage txt2img only)?
 4. Make Video: is the image's own prompt a good default motion prompt, and is one clip at the workflow's default

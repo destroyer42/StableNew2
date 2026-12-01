@@ -502,11 +502,28 @@ per feature and the size caps.
   as a multi-stage chain or an N5 batch member, is a Replay with only the seed changed (slice 2). A recipe that does
   not start with txt2img, used a source image or makes several images is refused (`recipe_not_variable`).
 - **Another model** (slice 2): the Review img2img re-work of that exact image through another checkpoint the PC
-  lists. The recorded VAE is dropped and the desktop's current img2img settings apply.
+  lists. It keeps the picture's own settings and size (below); the recorded VAE is dropped.
 - **Aspect ratio** (slice 2): Review's canvas extension (outpaint) to one of seven ratios. Every original pixel is
   kept; only the new space is generated, from the image's own prompt.
 - **Tweak prompt** (slice 2): up to 200 characters of the owner's words appended to the recorded prompt, then the
   Review img2img re-work of the image.
+
+**What a re-work starts from** (owner, 2026-11-30: inherit the picture's settings, then tweak). Every img2img re-work
+(Another model, Tweak prompt, the Rework mode of the prompt editor, and the desktop's Review re-work) runs with:
+
+1. the picture's actual pixel size, read from the file with its EXIF orientation applied;
+2. the sampler, scheduler, steps, CFG and CLIP skip of the latest stage that generated it (txt2img or img2img; a later
+   ADetailer or upscale pass does not count);
+3. over those, whatever the phone changed;
+4. the desktop's current img2img settings only for what the picture never recorded. Denoise is always the desktop's or
+   the phone's.
+
+A value that cannot be used is swapped, never refused, and the summary says so: a checkpoint's sampling lock (Z-Image
+Turbo) replaces sampler, scheduler, steps and CFG; a sampler the backend does not list gives way to the desktop's; a
+side over 4,096 px is scaled down with its shape kept. Aspect ratio (and the desktop's mask and outpaint edits) keeps
+the same sampling values, at the size of its own canvas. An operation the checkpoint's exact profile does not offer
+(img2img on the two Z-Image profile files) is still refused.
+
 - **Make video** (slice 2): the desktop's Make Video hand-off with the recommended approved workflow (today Wan2.2
   I2V-A14B 4-step) at its default length. The motion prompt is the owner's optional words, or else the image's own
   prompt.
@@ -848,7 +865,8 @@ label, kind, technical bounds, help, one static hint, and where the value goes i
 
 **Descriptors** (`$defs/action_settings`, `settings_version` 1). The answer to a prepare carries them in
 `receipt.settings` with this image's current values, read from the job the PC would queue, by the runner's own
-precedence. The image's recorded settings and the desktop's both shape those values, so they differ between images. The
+precedence. They are the picture's own, and the desktop's only where it recorded none (section 7), so they differ between
+images. The
 choice catalog carries the same list without values (`actions`), for a request made while the PC is away. The phone
 draws the kinds `number`, `integer`, `choice`, `seed` and `text`, ignores any other kind or member, and sends only
 what differs, so a new control is a table entry. A choice entry is `{id, label, warnings}`; the phone also takes a

@@ -128,9 +128,9 @@ if TYPE_CHECKING:
 
 
 @lru_cache(maxsize=128)
-def _cached_image_base64(path_str: str) -> str | None:
+def _cached_image_base64(path_str: str, upright: bool = False) -> str | None:
     """LRU cache for recently loaded images to cut down disk reads."""
-    return load_image_to_base64(Path(path_str))
+    return load_image_to_base64(Path(path_str), upright=upright)
 
 
 logger = logging.getLogger(__name__)
@@ -1062,9 +1062,9 @@ class Pipeline:
             self._current_hn_strength = None
             raise
 
-    def _load_image_base64(self, path: Path) -> str | None:
+    def _load_image_base64(self, path: Path, upright: bool = False) -> str | None:
         """Load images through the shared cache to avoid redundant disk IO."""
-        return _cached_image_base64(str(path))
+        return _cached_image_base64(str(path), upright)
 
     def _ensure_not_cancelled(self, cancel_token, context: str) -> None:
         """Raise CancellationError if a cancel token has been triggered."""
@@ -3849,7 +3849,7 @@ class Pipeline:
                 frozen_outpaint = verified_outpaint(config)
             input_image_b64 = (
                 base64.b64encode(frozen_edit[0]).decode("ascii")
-                if frozen_edit is not None else self._load_image_base64(input_image_path)
+                if frozen_edit is not None else self._load_image_base64(input_image_path, **({"upright": True} if "apply_exif_orientation" in config else {}))
             )
             if not input_image_b64:
                 logger.error(f"Failed to load input image: {input_image_path}")

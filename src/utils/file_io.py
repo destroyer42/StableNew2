@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from PIL import Image, PngImagePlugin
+from PIL import Image, ImageOps, PngImagePlugin
 
 from src.promptpacks.storage import load_prompt_pack_document, render_prompt_pack_prompts
 
@@ -107,24 +107,26 @@ def save_image_from_base64(
         return None
 
 
-def load_image_to_base64(image_path: Path) -> str | None:
+def load_image_to_base64(image_path: Path, *, upright: bool = False) -> str | None:
     """
     Load image and convert to base64.
 
     Args:
         image_path: Path to the image
+        upright: Apply the file's EXIF orientation to the pixels (re-saving drops the tag)
 
     Returns:
         Base64 encoded image string
     """
     try:
-        with Image.open(image_path) as img:
+        with Image.open(image_path) as source:
+            img = ImageOps.exif_transpose(source) if upright else source
             # Log image dimensions and file size for diagnostics
             img_width, img_height = img.size
             file_size_mb = image_path.stat().st_size / (1024 * 1024)
 
             buffered = BytesIO()
-            img.save(buffered, format=img.format or "PNG")
+            img.save(buffered, format=source.format or "PNG")
             base64_bytes = buffered.getvalue()
             base64_size_mb = len(base64_bytes) / (1024 * 1024)
             img_str = base64.b64encode(base64_bytes).decode("utf-8")

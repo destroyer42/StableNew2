@@ -10,6 +10,7 @@ from typing import Any
 
 from src.controller.review_batch_service import ReviewBatchPreview
 from src.pipeline.njr_core_v26 import thaw_json
+from src.pipeline.reprocess_config import rework_notice_lines
 
 
 class ReviewBatchDialog(tk.Toplevel):
@@ -93,6 +94,10 @@ class ReviewBatchDialog(tk.Toplevel):
                 f"steps={stage.steps}, CFG={stage.cfg_scale}, denoise={stage.denoising_strength}"
                 for stage in job.stage_chain if stage.enabled
             )
+            sized = next((stage.extra for stage in job.stage_chain if stage.stage_type == "img2img"), None)
+            if sized is not None:
+                settings = f"Size: {sized.get('width')}×{sized.get('height')}\n{settings}"
+            settings = "\n".join([*rework_notice_lines(job.extra_metadata), settings])
             if self._is_current is not None:
                 def redact(value: Any) -> Any:
                     if isinstance(value, Mapping):

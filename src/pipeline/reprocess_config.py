@@ -5,7 +5,8 @@
 
 ``build_reprocess_config`` is the fallback stage config Review, Guided Review, the phone, the mask and outpaint editors
 and Learning hand to ``ReprocessJobBuilder``; ``extract_reprocess_baseline`` is the recipe an image recorded about
-itself. Neither builds an NJR: ``ReprocessJobBuilder`` stays the only reprocess compiler.
+itself; ``inherit_recorded_img2img`` puts that recipe and the picture's own size above the fallback for an img2img
+re-work. None of them builds an NJR: ``ReprocessJobBuilder`` stays the only reprocess compiler.
 
 The controller supplies what is its own (the "Override pack configs with current stages" setting, the stage cards, the
 selected pack, the operator log and the queue's parent-job lookup); nothing here reads the GUI.
@@ -13,11 +14,21 @@ selected pack, the operator log and the queue's parent-job lookup); nothing here
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+from src.pipeline.sampling_lock import lock_summary
 from src.utils import image_metadata
+
+#: The executor's side limit for an img2img request (``executor._MAX_IMAGE_DIMENSION``; a test holds them equal).
+MAX_REWORK_SIDE = 4096
+#: img2img stage key: send the source picture upright (its EXIF orientation applied), as its size was read.
+EXIF_UPRIGHT_KEY = "apply_exif_orientation"
+#: Provenance key: one plain line for each inherited value a re-work had to swap.
+REWORK_NOTICES_KEY = "rework_notices"
+_SCHEDULER_SUFFIXES = (" karras", " exponential", " polyexponential", " sgm uniform")
 
 DEFAULT_ADETAILER_PROMPT = (
     "<stable_yogis_pdxl_positives>,<stable_yogis_realism_positives_v1>, highly realistic human face, natural skin "
@@ -189,7 +200,7 @@ def extract_reprocess_baseline(
     model_value, vae_value = image_metadata.resolve_model_vae_fields(payload)
     model_value, vae_value = _known(model_value), _known(vae_value)
     prompt_value, negative_prompt_value = image_metadata.resolve_rework_baseline(payload)[:2]
-    return {
+    baseline = {
         "stage": str(stage_manifest.get("stage") or payload.get("stage") or "unknown"),
         "prompt": prompt_value,
         "negative_prompt": negative_prompt_value,
@@ -197,3 +208,113 @@ def extract_reprocess_baseline(
         "vae": vae_value,
         "config": config,
     }
+    generation = _generation_config(payload, stage_manifest)
+    if generation:  # ``config`` is the last stage's; a later ADetailer or upscale pass is not how it was generated
+        baseline["generation"] = generation
+    return baseline
+
+
+def _generation_config(
+    payload: Mapping[str, Any], stage_manifest: Mapping[str, Any]
+) -> dict[str, Any]:
+    """The request of the latest stage that generated the picture (txt2img or img2img); ``{}`` when none is recorded."""
+
+    history = payload.get("stage_history")
+    entries = [*(history if isinstance(history, list) else []), stage_manifest]
+    for entry in reversed(entries):
+        if isinstance(entry, Mapping) and entry.get("stage") in ("txt2img", "img2img"):
+            config = entry.get("config")
+            return dict(config) if isinstance(config, Mapping) else {}
+    return {}
+
+
+def _number(value: Any, minimum: float) -> bool:
+    return (
+        isinstance(value, int | float) and not isinstance(value, bool) and minimum <= value < 10**6
+    )
+
+
+def _listed_sampler(name: str, samplers: Sequence[str]) -> str | None:
+    """``name`` as the backend can run it (its own spelling, or a "<sampler> <scheduler>" alias); ``None`` if not."""
+
+    listed = {item.casefold(): item for item in samplers}
+    key = name.casefold()
+    if not listed:
+        return name  # the backend's list is not loaded: nothing to judge by
+    if key in listed:
+        return listed[key]
+    base = next((key.removesuffix(end) for end in _SCHEDULER_SUFFIXES if key.endswith(end)), "")
+    return name if base in listed else None
+
+
+def inherit_recorded_img2img(
+    config: Any,
+    baseline: Mapping[str, Any],
+    *,
+    size: tuple[int, int] | None = None,
+    upright: bool = False,
+    samplers: Sequence[str] = (),
+) -> tuple[dict[str, Any], list[str]]:
+    """A re-work starts from the source picture's settings (owner, 2026-11-30).
+
+    Returns ``config`` (the picture's recorded config) with its generation sampler, scheduler, steps, CFG and CLIP
+    skip, and ``size`` (the picture's actual pixels), written under every key the img2img stage reads, plus a line per
+    value that had to be swapped. The recorded request names these flat, so without this the desktop's ``img2img``
+    block and ``img2img_*`` keys in the fallback win over them. Denoise is not inherited. Merge the result over the
+    fallback config and under what the request names. ``samplers`` are the backend's, when known.
+    """
+
+    result: dict[str, Any] = deepcopy(dict(config)) if isinstance(config, Mapping) else {}
+    recorded = baseline.get("generation")
+    recorded = recorded if isinstance(recorded, Mapping) else {}
+    block = result.get("img2img")
+    block = dict(block) if isinstance(block, Mapping) else {}
+    values: dict[str, Any] = {}
+    notices: list[str] = []
+    sampler = str(recorded.get("sampler_name") or recorded.get("sampler") or "").strip()
+    if sampler:
+        usable = _listed_sampler(sampler, samplers)
+        if usable is None:
+            for section in (result, block):
+                section.pop("sampler_name", None)
+                section.pop("sampler", None)
+            notices.append(
+                f"Sampler {sampler} is not on this backend, so the desktop's sampler is used."
+            )
+        else:
+            values["sampler_name"] = usable
+    scheduler = str(recorded.get("scheduler") or "").strip()
+    if scheduler:
+        values["scheduler"] = scheduler
+    for name, minimum in (("steps", 1), ("cfg_scale", 0.01), ("clip_skip", 1)):
+        if _number(recorded.get(name), minimum):
+            values[name] = recorded[name]
+    if size:
+        width, height = size
+        if max(size) > MAX_REWORK_SIDE:
+            scale = MAX_REWORK_SIDE / max(size)
+            width, height = (max(8, round(side * scale / 8) * 8) for side in size)
+            notices.append(
+                f"Size {size[0]}×{size[1]} is over the {MAX_REWORK_SIDE:,} px limit, so {width}×{height} is used."
+            )
+        values["width"], values["height"] = width, height
+    if upright:
+        block[EXIF_UPRIGHT_KEY] = True
+    if values or block:
+        result["img2img"] = {**block, **values}
+    for name in ("steps", "cfg_scale", "sampler_name"):
+        if name in values:
+            result[f"img2img_{name}"] = values[name]
+    for name in ("width", "height", "clip_skip"):  # the record reads these at the top level
+        if name in values:
+            result[name] = values[name]
+    return result, notices
+
+
+def rework_notice_lines(metadata: Any) -> list[str]:
+    """What a re-work job changed from the picture's settings, for a Preview: swapped values, then a sampling lock."""
+
+    found = metadata.get(REWORK_NOTICES_KEY) if isinstance(metadata, Mapping) else None
+    lines = [str(line) for line in found] if isinstance(found, list | tuple) else []
+    locked = lock_summary(metadata)
+    return [*lines, locked] if locked else lines

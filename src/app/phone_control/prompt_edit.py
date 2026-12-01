@@ -60,6 +60,7 @@ from src.pipeline.phone_settings_provenance import (
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
 )
+from src.pipeline.reprocess_config import rework_notice_lines
 from src.pipeline.sampling_lock import lock_summary
 
 log = logging.getLogger(__name__)
@@ -604,7 +605,7 @@ class PromptEditHandler(ControlHandler):
                 "The original stays as it is; the result is a new image in Reprocess.",
                 f"Checkpoint {_model(job)}.",
                 *((note[:200],) if note else ()),
-                *((summary[:200],) if (summary := lock_summary(job.extra_metadata)) else ()),
+                *(line[:200] for line in rework_notice_lines(job.extra_metadata)),
             ),
             tuple(shown_model_warnings(job)),
             (ACTION, "rework", str(job.base_model or ""), digest, _fingerprint(job)),
