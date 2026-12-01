@@ -1,6 +1,6 @@
 # PHONE-MOTION: harvest a movement and follow it from the phone (design)
 
-Status: design proposed; owner decisions in section 9 are open. Nothing is built.
+Status: design accepted by the owner 2026-11-30 (section 9: OD-M1 to OD-M10 as recommended, OD-M11 No). Nothing is built.
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `de1a2afc`). Nothing was run
 against the app, ComfyUI or the GPU. One model wrote it; section 8 is self-critique, not an independent review.
 
@@ -135,15 +135,14 @@ sent.
 | No library folder chosen | `library_unavailable` | Choose a Motion Library folder on the PC first. Your marks are kept. | facts prepare |
 | Variable frame rate | `variable_frame_rate` | This clip's frame rate varies. Re-encode it at a constant rate on the PC. | facts prepare |
 | No frame rate | `frame_rate_unknown` | The frame rate is unknown. Harvest it on the PC by frame numbers. | facts prepare |
-| Content filter hides it | `content_hidden` | The PC's content filter hides this clip. | facts prepare |
 | End not after start, outside the clip | `window_*` | Set End after Start. | prepare |
 | Over 2,400 output or 20,000 source frames (`MOTION_LIBRARY.md` 7.8) | `window_too_long` | Too long. Choose a shorter part. | prepare |
 | Lossless file over 256 MiB | the engine's cap | Too large at this size. Choose a shorter part. | confirm (known only after encoding) |
 | Item changed or gone | `source_changed` | The clip changed on the PC. | any |
 | FFmpeg missing or probe failed | `probe_failed` | The PC could not read this clip. | any |
 
-- **Content filter.** The same resolver as the desktop window (`ContentVisibilityResolver` with the PC's current mode)
-  is applied in the handler; today it lives only in the GUI host.
+- **Content filter: not applied (OD-M11 No).** The phone shows these clips in Review and lanes without the PC's
+  content filter, so phone harvest does not apply it either. A phone-wide safe mode would be its own package.
 - **Identical cut** is success, not a refusal: "Already harvested as *wave*; nothing was re-encoded." A name or label
   that was not applied to the existing asset is said (`not_applied`).
 
@@ -189,8 +188,8 @@ feature `motion_media`; replaced whole; rebuilt after a harvest and when the lib
  "total": 57, "truncated": false}
 ```
 
-No path, no original file name, no notes. An asset that is missing or changed on disk, or hidden by the PC's content
-filter (name and tags), is left out. About 350 bytes an entry, so 100 entries fit the 60 KiB limit.
+No path, no original file name, no notes. An asset that is missing or changed on disk is left out; the PC's content
+filter is not applied (OD-M11 No). About 350 bytes an entry, so 100 entries fit the 60 KiB limit.
 
 ### 4.3 Preview media
 
@@ -223,7 +222,7 @@ old. A movement that drops past the cap loses its preview there; nothing on the 
 | PC | new `src/video/motion_library/phone_preview.py`, `src/app/phone_control/sections_motions.py`, `src/app/review_gateway_motions.py`; `review_gateway_sync.py`, `review_gateway_client.py`, protocol |
 | Gateway | new `motion_store.py`, `motion_routes.py`; `catalog_sections.py`, `sync_app.py`, `phone_app.py`, schema; new `static/features/movements/` |
 
-Tests: the section never exceeds 60 KiB (long names, over-cap, `truncated`); selection and content-filter rules;
+Tests: the section never exceeds 60 KiB (long names, over-cap, `truncated`); selection rules;
 preview is made once per asset and recipe, is within caps and plays (CPU FFmpeg); upload refuses an unnamed or oversize
 digest; eviction keeps named media and removes the rest after 24 h; review purge leaves it; no path in any payload;
 older gateway gets nothing; e2e grid and full-screen height. Estimate: **1,050 source + 650 test lines (~1,700)**.
@@ -388,9 +387,11 @@ with CLIP-REVIEW CR-2 to CR-4. PM-1 is useful alone; PM-3 needs PM-2's list. The
 | The composer drifts from the desktop tab | NJR parity test is acceptance; the desktop host is not rewired in PM-3 |
 | A phone harvest does not refresh an open desktop Motion Library tab | It appears at the tab's next refresh; noted, not changed |
 
-## 9. Open owner decisions
+## 9. Owner decisions (answered 2026-11-30)
 
-| ID | Question | Recommendation |
+OD-M1 to OD-M10 were accepted as recommended. OD-M11 was answered **No**: the phone does not apply the PC's content filter anywhere, so refusing a clip the phone already shows would block without protecting anything.
+
+| ID | Question | Decision |
 |---|---|---|
 | **OD-M1** | Phone scrub control and frame accuracy | A scrub bar showing the chosen part, **‹ frame / frame ›** steps and **Start** / **End** on the frame seen, both included; the PC rounds to the nearest frame and states the numbers |
 | **OD-M2** | Which frame of a source clip starts the new one | **Last frame** by default (same as Continue); **This frame** is one tap |
@@ -402,7 +403,7 @@ with CLIP-REVIEW CR-2 to CR-4. PM-1 is useful alone; PM-3 needs PM-2's list. The
 | **OD-M8** | Fun Control Canny on the phone | **Not now.** Animate-2 only |
 | **OD-M9** | Does one cut mark the lane item done | **Yes** (desktop parity); more cuts from Cut another or the Finished list |
 | **OD-M10** | May Harvest and Follow wait for an away PC | **Yes** (RG-160); refusals show on the receipt |
-| **OD-M11** | Does the PC's content filter apply to phone harvest and the movement list | **Yes**, as the desktop does; the clip itself stays visible in Review |
+| **OD-M11** | Does the PC's content filter apply to phone harvest and the movement list | **No** (owner, 2026-11-30): the phone applies it nowhere today; a phone-wide safe mode would be a separate package |
 
 ## 10. Authorization and stop conditions
 
