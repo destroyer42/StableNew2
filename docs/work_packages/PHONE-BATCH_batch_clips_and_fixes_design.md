@@ -1,6 +1,6 @@
 # PHONE-BATCH: batch clips and batch fixes from the phone (design)
 
-Status: design proposed; owner decisions in section 10 are open. Nothing is built.
+Status: design accepted by the owner 2026-12-01 (section 10: OD-B1 to OD-B11 as recommended). Nothing is built.
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `de1a2afc`). Nothing was run
 against the app, a phone, the gateway, ComfyUI or the GPU. One model wrote it; section 9 is self-critique, not an
 independent review.
@@ -387,9 +387,9 @@ request, not the job). It can still be decided from the grid. Clearing the mark 
 | 50 `HIGH` fixes starve a queued pack run | Said in the summary; OD-B9 |
 | Not verified: long press on a lane row against the phone's own gestures; compile time for 50 | Check on staging and the real phone |
 
-## 10. Open owner decisions
+## 10. Owner decisions (all accepted as recommended, 2026-12-01)
 
-| ID | Question | Recommendation |
+| ID | Question | Decision |
 |---|---|---|
 | **OD-B1** | Cap per batch | **50 per action** (as Fix all and Rate these N; the desktop clip batch stops at 25); Keep and Delete stay at 500 |
 | **OD-B2** | Does a batch land as one inbox group | **Clips and tweaked prompts: yes. Fixes: no**, each result stays beside its original; History shows one batch |
