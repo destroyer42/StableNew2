@@ -22,6 +22,7 @@ from src.pipeline.image_edit_inputs import EDIT_OPERATION_KEY, KEY, freeze_input
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import PENDING_WARNINGS_KEY
 from src.pipeline.reprocess_builder import ImageEditSpec, ReprocessJobBuilder, ReprocessSourceItem
+from src.pipeline.reprocess_config import inherit_recorded_img2img
 from src.review.correction_advice import GuidedReprocess, resolve_target
 from src.review.findings import CORRECTION_KEY, Action, correction_context
 from src.utils.image_metadata import ImageMetadataContractV26, read_image_metadata
@@ -184,7 +185,9 @@ def build_frozen_edit_preview(
 ) -> MaskEditPreview:
     """Shared builder for frozen Review image edits: one img2img NJR through the existing reprocess builder."""
     builder = ReprocessJobBuilder()  # type: ignore[no-untyped-call]  # existing unannotated constructor
-    config = builder._merge_nested_dicts(fallback_config, dict(baseline.get("config") or {}))
+    # The picture's own sampling over the desktop's; the size below is the frozen source's.
+    recorded = inherit_recorded_img2img(baseline.get("config"), baseline)[0]
+    config = builder._merge_nested_dicts(fallback_config, recorded)
     model = str(
         baseline.get("model")
         or config.get("model")

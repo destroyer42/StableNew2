@@ -22,7 +22,7 @@
     "src/controller/pipeline_controller.py": 18,
     "src/controller/pipeline_controller_services/history_handoff_service.py": 1,
     "src/controller/process_auto_scanner_service.py": 2,
-    "src/controller/review_batch_service.py": 4,
+    "src/controller/review_batch_service.py": 3,
     "src/controller/svd_controller.py": 4,
     "src/controller/video_workflow_controller.py": 2,
     "src/controller/webui_connection_controller.py": 3,

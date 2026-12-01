@@ -1681,10 +1681,9 @@ class AppController:
             negative_prompt_delta,
             negative_prompt_mode,
         )
-        metadata_config_dict: dict[str, Any] = {}
-        metadata_config = baseline.get("config")
-        if isinstance(metadata_config, dict):
-            metadata_config_dict = dict(metadata_config)
+        # What the compile will use: the picture's own img2img settings over the current ones.
+        inherit = reprocess_config.inherit_recorded_img2img
+        metadata_config_dict = inherit(baseline.get("config"), baseline)[0]
         fallback_config = self.build_reprocess_config(stages)
         builder = ReprocessJobBuilder()
         return builder.build_effective_settings_preview(

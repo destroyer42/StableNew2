@@ -34,6 +34,7 @@ from src.pipeline.job_models_v2 import SourceKind
 from src.pipeline.outpaint_canvas import extents_for_aspect, plan_geometry
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
+from src.pipeline.reprocess_config import inherit_recorded_img2img
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.queue.job_model import JobStatus
 from src.queue.job_repository import JobRepository
@@ -329,9 +330,9 @@ class PhonePreviewHost:
 
         ``model`` swaps the checkpoint ("another model"); ``prompt_add`` is appended to the recorded prompt ("prompt
         tweak"). PHONE-CONTROL P2: ``prompt`` and ``negative`` replace the recorded ones (an empty ``negative`` leaves
-        none). The desktop's current img2img settings (denoise included) are read on the Tk thread, and ``adjust``
-        lays what the phone changed over them. The job writes under ``<output>/Reprocess`` with its parent artifact
-        recorded.
+        none). It starts from the picture's own settings and size, and ``adjust`` lays what the phone changed over
+        them. The desktop's current img2img settings (read on the Tk thread) give the denoise and fill only what the
+        picture never recorded. The job writes under ``<output>/Reprocess`` with its parent artifact recorded.
         """
 
         app = self._app
@@ -397,9 +398,11 @@ class PhonePreviewHost:
             if adjust.denoise is not None:
                 settings = replace(settings, denoise=adjust.denoise)
             recorded = ReprocessJobBuilder._merge_nested_dicts(
-                dict(baseline.get("config") or {}), dict(adjust.overrides)
+                inherit_recorded_img2img(baseline.get("config"), baseline)[0],
+                dict(adjust.overrides),
             )
-            baseline = {**baseline, "config": recorded}
+            # Already inherited, under the phone's changes: not to be laid over them again.
+            baseline = {**baseline, "config": recorded, "generation": {}}
         try:
             preview = prepare_outpaint_edit(
                 source_path=str(path),
