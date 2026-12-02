@@ -183,6 +183,35 @@ def helper_slots(frozen: Any) -> list[dict[str, Any]]:
     ]
 
 
+def carry_helper_loras(spec: Any, record: Any) -> tuple[list[dict[str, Any]], str]:
+    """``(slots, why none)``: what a clip made from another keeps of its helpers on ``spec`` (CONT-1).
+
+    Never a refusal: a workflow that cannot take them gets none and the reason, for the Preview to say."""
+
+    slots = helper_slots(record)
+    if not slots:
+        return [], ""
+    try:
+        resolve_helper_loras(spec, slots)
+    except ValueError as wrong:
+        return [], str(wrong)
+    return slots, ""
+
+
+def check_sequence_helpers(plan: Mapping[str, Any]) -> None:
+    """A job holds one helper record, chained into every segment's graph.  Only a Storyboard take (CONT-1: a continued
+    clip keeps its helpers) whose every segment runs a helper workflow may have one; other sequences stay refused."""
+
+    ran = {
+        (segment.get("workflow_id"), segment.get("workflow_version"))
+        for segment in plan.get("segments") or ()
+    }
+    if not plan.get("storyboard") or not ran or not ran <= HELPER_WORKFLOWS:
+        raise ValueError(
+            "Helper LoRAs apply to single clips. Remove them to queue a sequence. Nothing was queued."
+        )
+
+
 def apply_helper_loras(spec: Any, graph: Mapping[str, Any], frozen: Any) -> dict[str, Any]:
     """The compiled graph with one stock ``LoraLoaderModelOnly`` per used half, chained after the speed LoRA."""
 
@@ -282,6 +311,8 @@ __all__ = [
     "MAX_HELPER_SLOTS",
     "accepts_helper_loras",
     "apply_helper_loras",
+    "carry_helper_loras",
+    "check_sequence_helpers",
     "helper_by_id",
     "helper_file_issues",
     "helper_lora_projection",

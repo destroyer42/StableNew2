@@ -26,6 +26,7 @@ from PIL import Image
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.runtime_state import CancelToken
 from src.pipeline.job_models_v2 import NormalizedJobRecord
+from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.reprocess_builder import ReprocessJobBuilder
 from src.pipeline.video_sequence_executor import (
     CUT_MANIFEST_FILE_NAME,
@@ -49,7 +50,7 @@ from src.video.sequence_ledger import (
 )
 from src.video.sequence_locator import folder_token
 from src.video.sequence_plan import ROOT_PARENT, SequencePlan, StoryboardPlanLink
-from src.video.storyboard_cut import take_manifest, write_cut_manifest
+from src.video.storyboard_cut import read_cut_manifest, take_manifest, write_cut_manifest
 from src.video.svd_config import SVDConfig
 from src.video.video_interpolation import VideoInterpolationResult
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
@@ -480,7 +481,7 @@ def _sequence_njr(
 
 
 def _ledger_segments(
-    folder: Path, plan: SequencePlan, *, color_matched: bool
+    folder: Path, plan: SequencePlan, *, color_matched: bool, size: tuple[int, int] = SMALL
 ) -> list[LedgerSegment]:
     recorded: list[LedgerSegment] = []
     for spec in plan.segments:
@@ -488,13 +489,13 @@ def _ledger_segments(
             FileRecord.of(
                 png(
                     folder / f"seg{spec.index}_{number:05d}_.png",
-                    SMALL,
+                    size,
                     (spec.index * 40, number, 90),
                 )
             )
             for number in range(1, spec.frame_count + 1)
         )
-        last = png(folder / "sequence" / "anchors" / f"seg_{spec.index:02d}_last.png", SMALL)
+        last = png(folder / "sequence" / "anchors" / f"seg_{spec.index:02d}_last.png", size)
         shutil.copyfile(frames[-1].path, last)
         matched: tuple[FileRecord, ...] = ()
         if color_matched and spec.index > 0:
@@ -609,6 +610,54 @@ def take_job(tmp_path: Path, *, segments: int = 2) -> tuple[FakeRepository, str,
     return repo, job_id, [frame.path for frame in cut.frames]
 
 
+def finish_take(repo: FakeRepository, tmp_path: Path, job_id: str) -> None:
+    """Complete a queued Storyboard take that continues a clip: ledger, frames and cut manifest at the lead-in's size."""
+
+    job = repo.jobs[job_id]
+    njr = job._normalized_record
+    assert njr is not None
+    plan = SequencePlan.from_dict(dict(thaw_json(njr.stage_chain[0].extra)["sequence_metadata"]))
+    link = plan.storyboard
+    assert link is not None and link.lead_in is not None
+    lead_in = read_cut_manifest(link.lead_in.manifest_path)
+    size = (lead_in.width, lead_in.height)
+    folder = run_dir(tmp_path, job_id)
+    recorded = _ledger_segments(folder, plan, color_matched=False, size=size)
+    cut = take_manifest(
+        lead_in=lead_in,
+        segments=[
+            (link.take_ids[s.index], s.frames, s.overlap_frames, s.final_frame.basis)
+            for s in recorded
+        ],
+        fps=plan.fps,
+        width=size[0],
+        height=size[1],
+        job_id=job_id,
+    )
+    written = write_cut_manifest(folder / CUT_MANIFEST_FILE_NAME, cut)
+    ledger = SequenceLedger(
+        sequence_id=plan.sequence_id,
+        job_id=job_id,
+        plan_sha256=plan.plan_sha256(),
+        total_segments=len(plan.segments),
+        policy_version=plan.policy_version,
+        state=STATE_COMPLETED,
+        segments=recorded,
+        cut_manifest={"path": written.path, "sha256": written.sha256},
+    )
+    ledger_path = folder / LEDGER_FILE_NAME
+    sha = write_ledger(ledger_path, ledger)
+    video = _clip(folder / f"{WAN_A14B_ID}_{job_id}.mp4").resolve()
+    result = _sequence_result(plan, ledger, ledger_path, sha)
+    result["metadata"]["video_primary_artifact"] = {
+        "primary_path": str(video),
+        "output_paths": [str(video)],
+    }
+    job.result = result
+    job.status = JobStatus.COMPLETED
+    repo.files[job_id] = {"unsmoothed": video}
+
+
 def svd_njr(tmp_path: Path) -> NormalizedJobRecord:
     """A native SVD clip job as ``SVDController`` builds it."""
 
@@ -661,6 +710,7 @@ __all__ = [
     "clip_njr",
     "comfy_original",
     "encoded_only_job",
+    "finish_take",
     "frames_out_job",
     "overwrite_png",
     "png",

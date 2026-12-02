@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path, PureWindowsPath
 from typing import Any
@@ -25,7 +25,12 @@ from src.video.licence_attestation import (
     declared_attestation,
     with_attestation,
 )
-from src.video.motion_intent import frames_for_duration, length_policy
+from src.video.motion_intent import (
+    MOTION_INTENT_FIELD,
+    frames_for_duration,
+    length_policy,
+    motion_intent_record,
+)
 from src.video.video_eval_run import (
     EVAL_OUTPUT_FOLDER,
     BuiltEvalJob,
@@ -45,6 +50,7 @@ from src.video.video_workflow_njr_builder import (
     VideoWorkflowNjrBuilder,
     sha256_file,
 )
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts, parse_frame_count
 from src.video.workflow_registry import latest_spec_per_workflow
@@ -200,6 +206,9 @@ def gateway_make_video(
     *,
     registry: DefaultWorkflowRegistryPort | None = None,
     seconds: float | None = None,
+    negative_prompt: str = "",
+    motion_phrase: str = "",
+    helper_loras: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[WorkflowSpec, PhonePreviewInput]:
     """RG-140 slice 2: the desktop's Make Video hand-off, compiled without the Video Workflow tab.
 
@@ -207,6 +216,9 @@ def gateway_make_video(
     default frame count (or the nearest legal one to ``seconds``) and default negative prompt, with ``prompt`` and
     ``seed``. The prepared source is frozen under ``root`` exactly as the desktop does; nothing is queued here.
     Refusals are closed ``SiteOutputError`` codes.
+
+    CONT-1: a continuation passes the earlier clip's own ``negative_prompt``, its ``motion_phrase`` (recorded so the
+    next continuation can replace it) and its helper record; helpers the workflow cannot take are left out.
     """
 
     registry = registry or DefaultWorkflowRegistryPort()
@@ -232,9 +244,21 @@ def gateway_make_video(
         # N1: a phone Queue records its accepted warnings as accepted on the phone.
         WARNING_SURFACE_FIELD: SURFACE_PHONE,
         "prompt": prompt,
-        "negative_prompt": "",
+        "negative_prompt": negative_prompt,
         "seed": seed,
     }
+    if motion_phrase.strip():
+        form[MOTION_INTENT_FIELD] = motion_intent_record(
+            intent="continue_clip",
+            preset=None,
+            preset_modified=False,
+            motion_phrase=motion_phrase,
+            duration=None,
+            basis={},
+        )
+    helpers, _why_none = carry_helper_loras(spec, helper_loras)
+    if helpers:
+        form[HELPER_LORAS_KEY] = helpers
     built, require_current = build_phone_clip(root, path, digest, spec, form, registry=registry)
     return spec, PhonePreviewInput(spec.display_name, (built.njr,), require_current)
 

@@ -68,6 +68,7 @@ from src.video.video_workflow_njr_builder import (
     VideoWorkflowBuild,
     VideoWorkflowNjrBuilder,
 )
+from src.video.wan_helper_loras import HELPER_LORAS_KEY
 from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_EXPERIMENTAL
 from src.video.workflow_frame_count import parse_frame_count
 
@@ -386,6 +387,8 @@ class StoryboardSubmissionService:
             form["frame_count"] = request.frame_count
         if request.motion_intent is not None:
             form[MOTION_INTENT_FIELD] = dict(request.motion_intent)
+        if request.helper_loras:  # CONT-1: each Continue says its own; never saved
+            form[HELPER_LORAS_KEY] = [dict(slot) for slot in request.helper_loras]
         return form
 
     def _draw_seeds(self, rows: tuple[ContinueRow, ...]) -> tuple[str, ...]:

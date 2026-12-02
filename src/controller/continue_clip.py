@@ -6,6 +6,10 @@ frames, the Storyboard it already belongs to, and why it cannot make a Storyboar
 generated frame (or a chosen earlier one), extending the clip's Storyboard or creating one (D6). There is no second
 builder, queue or lineage store here.
 
+CONT-1 (``docs/work_packages/CONT-1_continue_keeps_identity.md``): what made the clip that clip goes with it. The
+scene prompt stays and new words replace only the motion phrase, which is recorded so the next continuation can do the
+same; the helper LoRAs, negative prompt and length are the clip's own, not the Storyboard's.
+
 All functions read and write files; call them from a worker thread, never from Tk.
 """
 
@@ -26,12 +30,15 @@ from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
     compose_prompt,
+    frames_for_duration,
     length_policy,
+    motion_intent_record,
     split_composed_prompt,
 )
 from src.video.sequence_plan import ROOT_PARENT, STAGE_VIDEO_WORKFLOW
 from src.video.storyboard_root import StoryboardRootError, check_clip_job, recorded_clip_frames
 from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError
+from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
 
 _TITLE_WORDS: Final = 48
@@ -53,7 +60,7 @@ class ClipContinuation:
     workflow_label: str
     experimental: bool
     policy: LengthPolicy | None
-    #: The length of the clip's own generation, the default length of its continuation.
+    #: The default length of the continuation: the clip's own, on the continuation engine's nearest legal count.
     frame_count: int
     #: The scene prompt and the motion phrase the clip (or its take) was queued with.
     prompt: str
@@ -65,6 +72,15 @@ class ClipContinuation:
     frame_paths: tuple[str, ...]
     #: That Storyboard's title, for the Run summary line.
     storyboard_title: str = ""
+    #: The negative prompt the clip's own generation ran with.
+    negative_prompt: str = ""
+    #: The clip's frozen helper LoRA record, the slots a continuation on ``workflow_id`` keeps, and why it keeps none.
+    helper_record: tuple[Mapping[str, Any], ...] = ()
+    helper_loras: tuple[Mapping[str, Any], ...] = ()
+    helpers_dropped: str = ""
+    #: The clip's own length in seconds (``None`` when it records none), and whether the engine's limits moved it.
+    seconds: float | None = None
+    length_clamped: bool = False
 
     @property
     def takes_storyboard(self) -> bool:
@@ -109,6 +125,17 @@ def find_clip_in_storyboards(
     return as_root
 
 
+def _own_seconds(stage: Mapping[str, Any]) -> float | None:
+    """How long the clip's own generation is: its last segment's for a take or sequence, else the job's."""
+
+    plan = _mapping(stage.get("sequence_metadata"))
+    segments = plan.get("segments") or ()
+    own = _mapping(segments[-1]) if segments else stage
+    frames = int(own.get("frame_count") or stage.get("frame_count") or 0)
+    fps = float(own.get("fps") or plan.get("fps") or stage.get("fps") or 0)
+    return frames / fps if frames > 0 and fps > 0 else None
+
+
 def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> ClipContinuation:
     """Read what continuing ``job_id`` would do; nothing is created, written or queued."""
 
@@ -139,7 +166,8 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
     )
     phrase = str(_mapping(recorded.get(MOTION_INTENT_FIELD)).get("motion_phrase") or "")
     segments = _mapping(stage.get("sequence_metadata")).get("segments") or ()
-    prompt = str((segments[-1] if segments else stage).get("prompt") or "")
+    own = _mapping(segments[-1]) if segments else stage
+    prompt = str(own.get("prompt") or "")
     frames: tuple[str, ...] = ()
     storyboard_id, parent_id = "", ROOT_PARENT
     if found is not None:
@@ -153,6 +181,15 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         frames = recorded_clip_frames(repository, job_id)
     prompt, phrase = split_composed_prompt(prompt, phrase)
     declared = None if spec is None else frame_count_policy(spec)
+    policy = None if declared is None else length_policy(declared)
+    seconds = _own_seconds(stage)
+    frames_wanted = int(settings.get("frame_count") or stage.get("frame_count") or 0)
+    clamped = False
+    if policy is not None and seconds is not None:
+        choice = frames_for_duration(seconds, policy)
+        frames_wanted, clamped = choice.frames, bool(choice.clamped)
+    record = tuple(item for item in stage.get(HELPER_LORAS_KEY) or () if isinstance(item, Mapping))
+    slots, dropped = carry_helper_loras(spec, record)
     return ClipContinuation(
         job_id=job_id,
         reason=reason,
@@ -160,14 +197,20 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         workflow_version=version,
         workflow_label=str(getattr(spec, "display_name", "") or workflow_id),
         experimental=bool(getattr(spec, "is_experimental", False)),
-        policy=None if declared is None else length_policy(declared),
-        frame_count=int(settings.get("frame_count") or stage.get("frame_count") or 0),
+        policy=policy,
+        frame_count=frames_wanted,
         prompt=prompt,
         motion_phrase=phrase,
         storyboard_id=storyboard_id,
         parent_id=parent_id,
         frame_paths=frames,
         storyboard_title="" if found is None else str(found[0].title or ""),
+        negative_prompt=str(own.get("negative_prompt") or ""),
+        helper_record=record,
+        helper_loras=tuple(slots),
+        helpers_dropped=dropped,
+        seconds=seconds,
+        length_clamped=clamped,
     )
 
 
@@ -183,13 +226,16 @@ def continue_clip(
     frame_index: int | None = None,
     experimental_opt_in: bool = False,
     motion_intent: Mapping[str, Any] | None = None,
+    helper_loras: Sequence[Mapping[str, Any]] | None = None,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     licence_attestation: Mapping[str, Any] | None = None,
 ) -> ContinueResult:
     """Queue one take that continues ``clip`` from its last frame (or ``frame_index``, 0-based).
 
-    A blank ``seed`` draws a new one and a blank ``negative_prompt`` inherits the Storyboard's. ``admit`` is the
-    phone's admission (see :meth:`StoryboardSubmissionService.submit`).
+    ``prompt`` is the scene and ``motion_phrase`` what happens next; a caller keeping the clip's scene passes
+    ``clip.prompt``. A blank ``seed`` draws a new one. A ``frame_count`` of ``None``, a blank ``negative_prompt`` and
+    ``helper_loras`` of ``None`` are the clip's own (an empty ``helper_loras`` asks for none). ``admit`` is the phone's
+    admission (see :meth:`StoryboardSubmissionService.submit`).
     """
 
     if not clip.takes_storyboard:
@@ -204,7 +250,7 @@ def continue_clip(
         # Read again: a second Queue of the same clip must not make a second Storyboard.
         found = find_clip_in_storyboards(service, clip.job_id)
         if found is None:
-            words = " ".join(str(prompt or text).split())[:_TITLE_WORDS]
+            words = " ".join(str(motion_phrase or prompt or text).split())[:_TITLE_WORDS]
             tree = service.create_from_clip(clip.job_id, f"Continued: {words}")
         else:
             tree, parent_id = found
@@ -212,6 +258,20 @@ def continue_clip(
     if cut is None:
         raise ContinueRefused("This clip has no frames to continue from.")
     index = len(cut.frames) - 1 if frame_index is None else frame_index
+    if frame_count is None and clip.policy is not None and clip.frame_count:
+        frame_count = clip.frame_count
+    if motion_intent is None and motion_phrase.strip():
+        # Recorded so the next continuation can keep the scene and replace these words.
+        motion_intent = motion_intent_record(
+            intent="continue_clip",
+            preset=None,
+            preset_modified=False,
+            motion_phrase=motion_phrase,
+            duration=None,
+            basis={"motion_phrase": f"Said when job {clip.job_id[:8]} was continued."},
+        )
+    negative = negative_prompt.strip() or clip.negative_prompt
+    helpers = clip.helper_loras if helper_loras is None else tuple(helper_loras)
     return service.submit(
         ContinueRequest(
             storyboard_id=tree.storyboard_id,
@@ -219,10 +279,11 @@ def continue_clip(
             parent_id=parent_id,
             handoff_index=index,
             mode="sequential",
-            rows=(ContinueRow(prompt=text, negative_prompt=negative_prompt, seed=seed),),
+            rows=(ContinueRow(prompt=text, negative_prompt=negative, seed=seed),),
             experimental_opt_in=experimental_opt_in,
             frame_count=frame_count,
             motion_intent=motion_intent,
+            helper_loras=helpers or None,
             licence_attestation=licence_attestation,
         ),
         admit=admit,

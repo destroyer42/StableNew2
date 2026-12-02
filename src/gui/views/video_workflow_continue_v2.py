@@ -133,7 +133,8 @@ class ContinueClipPanel(ttk.Frame):
 
 
 def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
-    """Fill the Video Workflow tab from a read clip: its engine, last frame, prompt and length (a new seed)."""
+    """Fill the Video Workflow tab from a read clip: its engine, last frame, scene prompt, motion words, negative
+    prompt, length and helper LoRAs (a new seed)."""
 
     clip = opening.clip
     if not tab.select_task(TASK_CONTINUE, pinned_workflow_id=clip.workflow_id):
@@ -144,6 +145,8 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
         tab.prompt_text.delete("1.0", "end")
         tab.prompt_text.insert("1.0", clip.prompt)
         tab.motion_intent_panel.phrase_var.set(clip.motion_phrase)
+        tab._set_text_value(tab.negative_prompt_text, clip.negative_prompt)
+        tab.helper_loras_panel.restore(clip.helper_loras)  # CONT-1: the clip's own, or none
         tab.seed_var.set("")
         for label, frames in tab._frame_count_labels.items():
             if frames == clip.frame_count:
@@ -152,11 +155,15 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
     tab._source_lineage = {}
     if clip.takes_storyboard:
         where = "its Storyboard" if clip.storyboard_id else "a new Storyboard"
+        helpers = " and helper LoRAs" if clip.helper_loras else ""
+        limit = " (length moved to the engine's limit)" if clip.length_clamped else ""
         text = (
             f"Continues job {clip.job_id[:8]} with {clip.workflow_label}, in {where}. "
-            "The clip's engine, size and negative prompt are kept. "
+            f"The clip's engine, size, scene prompt, negative prompt, length{helpers} are kept{limit}. "
             "The result joins this clip's Storyboard."
         )
+        if clip.helpers_dropped:
+            text += f" Helper LoRAs are not carried: {clip.helpers_dropped}"
     else:
         text = f"{clip.reason} It cannot be continued in a Storyboard."
     tab.continue_panel.show(
@@ -169,7 +176,9 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
     tab._refresh_composed()
     tab._refresh_workspace_summary()
     tab._refresh_queue_gate()
-    tab.status_var.set("Say what happens next, choose the length, then Queue.")
+    tab.status_var.set(
+        "Say what happens next in Motion words (the Prompt keeps the scene), choose the length, then Queue."
+    )
 
 
 class ContinueClipHost:
@@ -253,7 +262,8 @@ class ContinueClipHost:
         self._work_runner().start("video-continue-open", work, finish)
 
     def queue(self, form: Mapping[str, Any], frame_index: int | None) -> None:
-        """Queue the opened clip's continuation with the form's prompt, length, seed and opt-in."""
+        """Queue the opened clip's continuation with the form's prompt, negative prompt, helpers, length, seed and
+        opt-in."""
 
         opening = self.opening
         if opening is None:
@@ -293,6 +303,8 @@ class ContinueClipHost:
                 prompt=str(values.get("prompt") or ""),
                 frame_count=values.get("frame_count"),
                 seed=str(values.get("seed") or ""),
+                negative_prompt=str(values.get("negative_prompt") or ""),  # empty: the clip's own
+                helper_loras=values.get("helper_loras") or (),  # the form's rows are the choice
                 frame_index=frame_index,
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,
                 motion_intent=values.get(MOTION_INTENT_FIELD),

@@ -5,16 +5,20 @@ The video's job is found only by repository evidence (``resolve_published_clip``
 built when the request is admitted, through the admission the caller gives (``admit_phone_records``). A clip whose
 engine cannot make Storyboard takes is offered as an ordinary Make Video of its last frame instead, and the summary
 says so. Refusals are the schema's closed detail codes (``SiteOutputError``). Worker-safe; never Tk.
+
+CONT-1: the words typed on the phone replace only the clip's motion phrase; the scene prompt stays, and the clip's
+negative prompt, helper LoRAs and length go with it. The summary shows the whole prompt and says what is carried.
 """
 
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from src.app.phone_control import clip_helpers
 from src.app.site_media_files import SiteOutputError, inside
 from src.controller.continue_clip import (
     ClipContinuation,
@@ -30,6 +34,7 @@ from src.video.motion_intent import compose_prompt, frames_for_duration, length_
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+from src.video.wan_helper_loras import carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_warnings import accepted_workflow_warnings
 
@@ -46,8 +51,9 @@ _NO_JOB: Final = {
 
 #: ``njrs -> admitted job ids``, crossing ``JobService.submit_njrs`` once.
 AdmitRecords = Callable[[list[Any]], Sequence[str]]
-#: ``(output root, image, its sha256, prompt, seed) -> (spec, preview input)``: ``site_phone_video.gateway_make_video``.
-MakeVideo = Callable[[Path, Path, str, str, int], tuple[Any, Any]]
+#: ``(output root, image, its sha256, prompt, seed, **the clip's own) -> (spec, preview input)``:
+#: ``site_phone_video.gateway_make_video``.
+MakeVideo = Callable[..., tuple[Any, Any]]
 
 
 @dataclass(frozen=True)
@@ -97,9 +103,39 @@ def published_clip_job(repository: Any, path: Path) -> str:
     return str(known.job_id)
 
 
-def _shown(prompt: str) -> str:
-    text = " ".join(prompt.split())
-    return text if len(text) <= _PROMPT_SHOWN else text[: _PROMPT_SHOWN - 1] + "…"
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _shown(prompt: str, motion: str) -> str:
+    """The prompt in one summary line; a long one is shortened in its scene, so what happens next still shows."""
+
+    text, words = " ".join(prompt.split()), " ".join(motion.split())
+    if len(text) <= _PROMPT_SHOWN or not words or not text.endswith(words) or text == words:
+        return _cut(text, _PROMPT_SHOWN)
+    head = max(_PROMPT_SHOWN - len(words) - 2, 30)
+    return f"{text[:head].rstrip(' ,')}… {_cut(words, _PROMPT_SHOWN - head - 2)}"
+
+
+def _carried(
+    clip: ClipContinuation, *, length: str, helpers: Sequence[Mapping[str, Any]], dropped: str
+) -> tuple[str, ...]:
+    """The summary's lines saying what of the clip goes with the continuation, and what cannot."""
+
+    kept = [
+        part
+        for part in (
+            "scene prompt" if clip.prompt else "",
+            "negative prompt" if clip.negative_prompt else "",
+            f"length {length}" if length else "",
+            f"helpers {clip_helpers.text(helpers)}" if helpers else "",
+        )
+        if part
+    ]
+    lines = [f"Carried from this clip: {', '.join(kept)}."] if kept else []
+    if dropped:
+        lines.append(f"Not carried: helpers {clip_helpers.text(clip.helper_record)}. {dropped}")
+    return tuple(lines)
 
 
 def _length(clip: ClipContinuation, frames: int) -> str:
@@ -119,7 +155,8 @@ def compile_continuation(
     video: MakeVideo,
     seconds: float | None = None,
 ) -> PhoneContinuation:
-    """Continue the clip at ``path`` (already re-hashed as ``digest``) with ``text``, or its own prompt when blank.
+    """Continue the clip at ``path`` (already re-hashed as ``digest``): its scene prompt with ``text`` as what happens
+    next, or its own prompt when blank.
 
     ``seconds`` asks for another length than the clip's own: the engine's nearest legal one (V1 5.3).
     """
@@ -130,11 +167,13 @@ def compile_continuation(
         clip = inspect_continuation(service, job_id)
     except ContinueRefused as exc:
         raise SiteOutputError("operation_unsupported") from exc
-    prompt = text.strip() or compose_prompt(clip.prompt, clip.motion_phrase).strip()
+    typed = text.strip()
+    motion = typed or clip.motion_phrase
+    prompt = compose_prompt(clip.prompt, motion)
     if not prompt:
         raise SiteOutputError("prompt_required")
     if not clip.takes_storyboard:
-        return _from_last_frame(service, root, clip, prompt, seed, video=video, seconds=seconds)
+        return _from_last_frame(service, root, clip, motion, seed, video=video, seconds=seconds)
     asked = None
     if seconds is not None and clip.policy is not None:
         asked = frames_for_duration(seconds, clip.policy)
@@ -144,10 +183,12 @@ def compile_continuation(
     attestation = declared_attestation(clip.workflow_id)
 
     def build(admit: AdmitRecords) -> list[str]:
+        fresh = inspect_continuation(service, job_id)
         result = continue_clip(
             service,
-            inspect_continuation(service, job_id),
-            prompt=prompt,
+            fresh,
+            prompt=fresh.prompt,
+            motion_phrase=typed or fresh.motion_phrase,
             seed=str(seed),
             frame_count=None if asked is None else asked.frames,
             experimental_opt_in=clip.experimental,
@@ -157,6 +198,9 @@ def compile_continuation(
         return list(result.job_ids)
 
     where = "its Storyboard" if clip.storyboard_id else "a new Storyboard"
+    own = "" if asked is not None else _length(clip, frame_count)
+    if own and clip.length_clamped:
+        own += " (the engine's limit)"
     return PhoneContinuation(
         lines=(
             f"Continues from the clip's last frame, in {where}.",
@@ -165,7 +209,8 @@ def compile_continuation(
                 for part in (clip.workflow_label, _length(clip, frame_count), "new seed")
                 if part
             ),
-            f"Prompt: {_shown(prompt)}",
+            f"Prompt: {_shown(prompt, motion)}",
+            *_carried(clip, length=own, helpers=clip.helper_loras, dropped=clip.helpers_dropped),
             *(() if attestation is None else (attestation.text,)),
         ),
         warnings=accepted_workflow_warnings(spec, opted_in=clip.experimental),
@@ -176,6 +221,8 @@ def compile_continuation(
             clip.workflow_version,
             str(frame_count),
             prompt,
+            clip.negative_prompt,
+            clip_helpers.text(clip.helper_loras),
             digest,
             *(() if attestation is None else (attestation.version,)),
         ),
@@ -190,7 +237,7 @@ def _from_last_frame(
     service: StoryboardSubmissionService,
     root: Path,
     clip: ClipContinuation,
-    prompt: str,
+    motion: str,
     seed: int,
     *,
     video: MakeVideo,
@@ -203,21 +250,39 @@ def _from_last_frame(
         frame_digest = hashlib.sha256(frame.read_bytes()).hexdigest()
     except (StoryboardRootError, OSError) as exc:
         raise SiteOutputError("operation_unsupported") from exc
-    spec, preview = video(root, frame, frame_digest, prompt, seed)
+    prompt = compose_prompt(clip.prompt, motion)
+    wanted = clip.seconds if seconds is None else seconds
+    spec, preview = video(
+        root,
+        frame,
+        frame_digest,
+        prompt,
+        seed,
+        seconds=wanted,
+        negative_prompt=clip.negative_prompt,
+        motion_phrase=motion,
+        helper_loras=clip.helper_record,
+    )
+    helpers, dropped = carry_helper_loras(spec, clip.helper_record)
+    # The fallback runs the Make Video workflow, so its legal lengths apply.
+    policy = length_policy(frame_count_policy(spec))
     length = before = ""
     clamped = False
-    # The fallback runs the Make Video workflow, so its legal lengths apply.
-    policy = None if seconds is None else length_policy(frame_count_policy(spec))
-    if seconds is not None and policy is not None:
-        asked = frames_for_duration(seconds, policy)
-        length, clamped = f"{policy.seconds(asked.frames):.1f} s", bool(asked.clamped)
-        before = f"{policy.seconds(policy.default):.1f} s"
+    if policy is not None:
+        made = None if wanted is None else frames_for_duration(wanted, policy)
+        length = f"{policy.seconds(policy.default if made is None else made.frames):.1f} s"
+        clamped = bool(made is not None and made.clamped)
+        before = "" if clip.seconds is None else f"{clip.seconds:.1f} s"
+    own = "" if seconds is not None or clip.seconds is None else length
+    if own and clamped:
+        own += " (the engine's limit)"
     return PhoneContinuation(
         lines=(
             "This clip's engine cannot continue in a Storyboard.",
             "Makes a new clip from its last frame instead.",
             " · ".join(part for part in (spec.display_name, length, "new seed") if part),
-            f"Prompt: {_shown(prompt)}",
+            f"Prompt: {_shown(prompt, motion)}",
+            *_carried(clip, length=own, helpers=helpers, dropped=dropped),
         ),
         warnings=(),
         identity=(
@@ -225,13 +290,15 @@ def _from_last_frame(
             clip.job_id,
             *spec.registry_key,
             prompt,
+            clip.negative_prompt,
+            clip_helpers.text(helpers),
             frame_digest,
             length,
         ),
         video=preview,
-        length=length,
-        length_before=before,
-        length_clamped=clamped,
+        length="" if seconds is None else length,
+        length_before="" if seconds is None else before or length,
+        length_clamped=seconds is not None and clamped,
     )
 
 

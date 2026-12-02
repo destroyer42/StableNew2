@@ -21,6 +21,7 @@ from src.gui.views.video_workflow_continue_v2 import (
 )
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.queue.job_model import JobStatus
+from src.video.motion_intent import MOTION_INTENT_FIELD, compose_prompt, motion_intent_record
 from src.video.sequence_ledger import sha256_of
 from src.video.storyboard_tree_store import StoryboardTreeStore
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_ID
@@ -28,6 +29,7 @@ from tests.helpers.make_video_313 import make_app, make_window
 from tests.helpers.storyboard_380 import (
     REG,
     FakeRepository,
+    a14b_settings,
     builder,
     frames_out_job,
     refused_job,
@@ -199,3 +201,77 @@ def test_the_source_entry_is_read_only_while_continuing_so_the_picture_shown_is_
     assert tab.current_task() == "animate"
     assert str(tab.source_image_entry.cget("state")) == "normal"
     assert not tab.source_hint_label.winfo_manager()
+
+
+# ------------------------------------------------------------------ CONT-1: what made the clip goes with it
+
+SCENE = "a person in a blue coat stands in a park"
+DR = "dr34ml4y-i2v-v2"
+
+
+def _clip_with_its_own_settings(env: Any) -> str:
+    """A finished 49-frame clip with composed motion words, its own negative prompt and a helper LoRA."""
+
+    form = a14b_settings(
+        prompt=compose_prompt(SCENE, "slowly raises one hand"),
+        negative_prompt="blurry, extra fingers",
+        frame_count=49,
+        helper_loras=[{"helper": DR, "high": 0.6, "low": 0.4}],
+    )
+    form[MOTION_INTENT_FIELD] = motion_intent_record(
+        intent="animate",
+        preset=None,
+        preset_modified=False,
+        motion_phrase="slowly raises one hand",
+        duration=None,
+        basis={},
+    )
+    source, job_id, _frames = frames_out_job(env.tmp / "own", count=49, form=form)
+    env.repository.jobs.update(source.jobs)
+    env.repository.files.update(source.files)
+    return job_id
+
+
+def test_the_form_keeps_the_clips_scene_negative_length_and_helpers(env):
+    tab = env.tab
+    tab.open_continue(_clip_with_its_own_settings(env))
+
+    assert tab.prompt_text.get("1.0", "end").strip() == SCENE
+    assert tab.motion_intent_panel.phrase_var.get() == "slowly raises one hand"
+    assert tab.negative_prompt_text.get("1.0", "end").strip() == "blurry, extra fingers"
+    assert tab.helper_loras_panel.value() == [{"helper": DR, "high": "0.6", "low": "0.4"}]
+    assert "helper LoRAs" in tab.continue_panel.clip_var.get()
+    assert "Motion words" in tab.status_var.get()
+
+    tab.motion_intent_panel.phrase_var.set("sits down")
+    tab._on_submit()
+
+    (njr,) = env.jobs.njrs
+    stage = _stage(njr)
+    assert stage["prompt"] == compose_prompt(SCENE, "sits down")
+    assert (stage["frame_count"], stage["sequence_metadata"]["segments"][0]["negative_prompt"]) == (
+        49,
+        "blurry, extra fingers",
+    )
+    assert [slot["helper"] for slot in stage["helper_loras"]] == [DR]
+
+
+def test_helpers_taken_off_the_form_stay_off(env):
+    tab = env.tab
+    tab.open_continue(_clip_with_its_own_settings(env))
+    tab.helper_loras_panel.restore(None)
+    tab._on_submit()
+
+    (njr,) = env.jobs.njrs
+    assert "helper_loras" not in _stage(njr)
+
+
+def test_a_clip_without_helpers_does_not_inherit_the_forms_last_choice(env):
+    tab = env.tab
+    tab.open_continue(_clip_with_its_own_settings(env))
+    tab.open_continue(env.job_id)
+
+    assert tab.helper_loras_panel.value() is None
+    tab._on_submit()
+    (njr,) = env.jobs.njrs
+    assert "helper_loras" not in _stage(njr)

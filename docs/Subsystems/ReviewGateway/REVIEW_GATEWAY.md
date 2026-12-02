@@ -529,13 +529,19 @@ the same sampling values, at the size of its own canvas. An operation the checkp
   prompt.
 
 - **Continue clip** (V1-6, video items only, the one action a video has): the desktop's *Continue a clip*, from the
-  clip's last generated frame, with the owner's optional words (else the clip's own prompt), its own length and a new
-  seed. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
+  clip's last generated frame, with a new seed. The owner's optional words say what happens next: they **replace only
+  the clip's motion words**, and the clip's scene prompt stays (a clip with no recorded motion words keeps its whole
+  prompt and gets the words after it; no words means the clip's own prompt). The clip's own negative prompt, helper
+  LoRAs and length go with it (CONT-1, `docs/work_packages/CONT-1_continue_keeps_identity.md`): a Storyboard take's
+  own values, not the Storyboard's first clip's. A length the phone asks for still wins. The summary shows the whole
+  prompt, shortened in its scene part when long, then `Carried from this clip: …` and, when something cannot go,
+  `Not carried: …` with the reason. The PC looks only at the jobs the file or its run folder is named after (a job id or part of one: primary-key
   lookups, however old the job, no history read). A completed one must have recorded this very file or, for a copy
   such as a curation folder, a file of the same name with identical bytes (SHA-256) that is still on disk
   (`resolve_published_clip`). It queues one take in the clip's Storyboard, creating it when needed; preparing writes
-  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, and the
-  summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
+  and queues nothing. A clip whose engine cannot make takes is offered as a Make Video of its last frame, with the
+  same prompt rule, negative prompt and length (the nearest the Make Video engine has) and with its helpers where that
+  engine takes them, and the summary says so. Frames recycled by retention do not stop it (the clip is decoded). A video that cannot be continued
   says why: `clip_job_unfinished` (its job did not finish), `clip_job_unknown` (a run that is not in the job history,
   such as an evaluation), `clip_not_generated` (no job: an input or evaluation file, or one added by hand) or
   `provenance_unverified` (its job finished but did not record this file). A gateway without the `clip_refusals`
@@ -1176,7 +1182,7 @@ again later; the phone then keeps today's screens.
 |---|---|---|
 | `make_video` | `workflow_id`, `duration_seconds`, `preset`, `motion`, `prompt`, `seed`, `smooth` | The Video Workflow tab's Prompt-only form, from the same suggestion, preset and motion-intent functions; equal values give the desktop's job (`tests/gui_v2/test_phone_clip_parity.py`). With no setting and no variant, the action is what it was. |
 | `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
-| `continue_clip` | `duration_seconds` | V1-6's continuation at the engine's nearest legal length. Still never left waiting. |
+| `continue_clip` | `duration_seconds` | V1-6's continuation. Without it the length is the source clip's own; with it, the engine's nearest legal one. Negative prompt and helper LoRAs are the clip's (section 9). Still never left waiting. |
 
 A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as on the desktop. A re-run of a driving-video clip is offered only where the desktop would
 reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
@@ -1873,8 +1879,8 @@ every chosen engine takes them, and otherwise say *No helpers: not every chosen 
 **None** removes them. For a clip published before this change the phone does not know them: the row reads **As it was**,
 and the PC's summary names the helpers it keeps.
 
-**Continue clip** offers none: it queues a Storyboard take, and helpers are for single clips only. The PC refuses
-helper settings there.
+**Continue clip** offers no choice: it keeps the source clip's helpers and strengths (CONT-1) and the summary names
+them, or says why the continuing engine cannot take them. The PC refuses helper settings there.
 
 **The wire** (additive).
 - Gateway feature `clip_helpers`. Only such a gateway is sent the `engines` section's per-engine `helpers` and its
