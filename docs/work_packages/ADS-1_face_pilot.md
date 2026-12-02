@@ -22,8 +22,8 @@ Token-Efficient Validation Plan: `pytest tests/tools/test_adetailer_study_ads1.p
 | Report | `report.json` and `report.md` in the study folder: counts, exclusions, seed and repeat checks, go or no-go facts, times and resource peaks |
 
 Jobs go through `JobService`, a queue database of their own and `PipelineRunner.run_njr`. The study writes no
-Learning record and no preset. Held fixed: face detector `face_yolov8n.pt`, confidence 0.3, dilate 4, blur 4, only
-masked, padding 32, the checkpoint's sampler recipe, the prompt and the seed.
+Learning record and no preset. Held fixed: face detector `face_yolov8n.pt`, confidence 0.3, no minimum face size,
+dilate 4, blur 4, only masked, padding 32, the checkpoint's sampler recipe, the prompt and the seed.
 
 ## Findings from the build
 
@@ -40,6 +40,16 @@ masked, padding 32, the checkpoint's sampler recipe, the prompt and the seed.
   pilot. The harness does not take tagged pictures from other checkpoints.
 - Not recorded by the harness: the actual sampling step count per denoise (read the Forge console) and the owner's
   time per picture.
+
+## First physical runs (2026-12-01 and 2026-12-02)
+
+- Base batch 1: 80 of 80 completed in under 12 minutes; all 80 and the tagged pictures were classified.
+- First Stage A: 62 of 62 completed, but 46 changed nothing and 9 of the 12 sources (all 6 major) had no mask. The
+  harness held the minimum face size at the product default, 1% of the picture. A CPU run of the same detector found
+  a face on all 12 sources, from 0.2% to 0.9% of the picture on the 9 that were dropped. The minimum is now 0. That
+  run is not evidence for any strength and its pictures were not sent for judging.
+- The one repeated arm that had a face was not pixel-identical to its original run: about 1% of pixels differed, by
+  at most 3 of 255 levels.
 
 ## Run plan (each GPU phase needs the owner's authorization)
 

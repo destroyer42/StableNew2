@@ -41,7 +41,8 @@ FACE_PASS: Mapping[str, Any] = {
     "ad_mask_merge_invert": "None",
     "ad_mask_filter_method": "Area",
     "ad_mask_k_largest": 3,
-    "ad_mask_min_ratio": 0.01,
+    # No minimum face size: the product default (1% of the picture) dropped every face of a full-body picture.
+    "ad_mask_min_ratio": 0.0,
     "ad_mask_max_ratio": 1.0,
     "ad_inpaint_only_masked": True,
     "ad_use_inpaint_width_height": False,
