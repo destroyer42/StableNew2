@@ -2523,7 +2523,7 @@ class Pipeline:
                 config, "ad_mask_k_largest", 3, source="run_adetailer", warn=False
             ),
             "ad_mask_min_ratio": get_with_fallback_warning(
-                config, "ad_mask_min_ratio", 0.01, source="run_adetailer", warn=False
+                config, "ad_mask_min_ratio", 0.0, source="run_adetailer", warn=False
             ),
             "ad_mask_max_ratio": get_with_fallback_warning(
                 config, "ad_mask_max_ratio", 1.0, source="run_adetailer", warn=False

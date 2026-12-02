@@ -151,7 +151,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self.face_mask_filter_method_var = self.mask_filter_method_var
         self.mask_k_largest_var = tk.IntVar(value=3)
         self.face_mask_k_largest_var = self.mask_k_largest_var
-        self.mask_min_ratio_var = tk.DoubleVar(value=0.01)
+        self.mask_min_ratio_var = tk.DoubleVar(value=0.0)
         self.face_mask_min_ratio_var = self.mask_min_ratio_var
         self.mask_max_ratio_var = tk.DoubleVar(value=1.0)
         self.face_mask_max_ratio_var = self.mask_max_ratio_var
@@ -1166,7 +1166,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             int(cfg.get("ad_mask_k_largest", cfg.get("mask_k_largest", 3)))
         )
         self.face_mask_min_ratio_var.set(
-            float(cfg.get("ad_mask_min_ratio", cfg.get("mask_min_ratio", 0.01)))
+            float(cfg.get("ad_mask_min_ratio", cfg.get("mask_min_ratio", 0.0)))
         )
         self.face_mask_max_ratio_var.set(
             float(cfg.get("ad_mask_max_ratio", cfg.get("mask_max_ratio", 1.0)))
