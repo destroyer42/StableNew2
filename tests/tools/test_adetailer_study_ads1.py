@@ -576,6 +576,9 @@ def test_pilot_runs_on_the_canonical_path_and_counts_the_fixed_answers(
         sent["ad_steps"],
     ) == (True, 32, 28)
     assert sent["ad_use_steps"] is True and sent["ad_use_inpaint_width_height"] is False
+    assert (
+        sent["ad_mask_min_ratio"] == 0.0
+    )  # a face under 1% of a full-body picture is still refined
 
     command("verdicts", "--stage", "a", "--rating-folder", str(folder))
     keys = sittings.keys(study, sittings.VERDICT, "a")
