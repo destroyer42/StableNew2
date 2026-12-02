@@ -806,7 +806,8 @@ def _same_model(left: str, right: str) -> bool:
     return bool(left) and key(left) == key(right)
 
 
-GatewayVideo = Callable[[Path, Path, str, str, int], tuple[Any, Any]]
+#: ``(output root, image, its sha256, prompt, seed, **what a continuation carries) -> (spec, preview input)``.
+GatewayVideo = Callable[..., tuple[Any, Any]]
 
 
 def _receipt_settings(found: Mapping[str, Any]) -> dict[str, Any]:
@@ -831,10 +832,12 @@ def _adjusting(adjust: ReworkAdjustment | None) -> dict[str, Any]:
     return {} if adjust is None else {"adjust": adjust}
 
 
-def _default_video(root: Path, path: Path, digest: str, prompt: str, seed: int) -> tuple[Any, Any]:
+def _default_video(
+    root: Path, path: Path, digest: str, prompt: str, seed: int, **carried: Any
+) -> tuple[Any, Any]:
     from src.app.site_phone_video import gateway_make_video
 
-    return gateway_make_video(root, path, digest, prompt, seed)
+    return gateway_make_video(root, path, digest, prompt, seed, **carried)
 
 
 class AppActionCompiler:

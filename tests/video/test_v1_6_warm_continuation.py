@@ -7,6 +7,7 @@ runner, sequence executor and Comfy backend.  Fake ComfyUI, driver probe and pro
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -27,6 +28,7 @@ from tests.helpers.storyboard_380 import (
     A14B_SIZE,
     REG,
     FakeRepository,
+    a14b_settings,
     builder,
     frames_out_job,
     unsmoothed_mp4,
@@ -72,10 +74,12 @@ class _Comfy(_FramesFake):
         return target
 
 
-def _continuation(tmp_path: Path, surface: str) -> Any:
+def _continuation(tmp_path: Path, surface: str, **settings: Any) -> Any:
     """The NJR that Continue this clip (desktop) or Continue clip (phone) queues for a finished A14B clip."""
 
-    source, job_id, _frames = frames_out_job(tmp_path, count=FRAMES)
+    source, job_id, _frames = frames_out_job(
+        tmp_path, count=FRAMES, form=a14b_settings(frame_count=FRAMES, **settings)
+    )
     repository = _Repository(jobs=dict(source.jobs), files=dict(source.files))
     queued: list[Any] = []
 
@@ -140,3 +144,36 @@ def test_a_continuation_of_a_just_made_clip_runs_on_the_warm_comfyui(
     assert len(client.queued) == 2
     assert manager.starts == 1  # the same process throughout: never stopped and relaunched
     assert manager.stops == 1  # the sequence's own release, once, after the continuation
+
+
+def test_a_continued_clips_helpers_reach_the_takes_graph(tmp_path: Path, monkeypatch) -> None:
+    """CONT-1: the carried record is chained after the speed LoRAs in the graph the take dispatches."""
+
+    monkeypatch.setattr("src.video.frames_out.export_image_sequence_video", _fake_export)
+    monkeypatch.setattr(
+        "src.video.comfy_workflow_backend.write_video_container_metadata", lambda *_a, **_k: True
+    )
+    # The helper files themselves are not on a test machine: their pre-dispatch checks are WAN-LORA's tests.
+    monkeypatch.setattr(
+        "src.video.comfy_workflow_backend.ComfyWorkflowVideoBackend._verify_helper_lora_files",
+        lambda *_a: None,
+    )
+    monkeypatch.setattr("src.video.comfy_workflow_backend.unlisted_helper_files", lambda *_a: ())
+    njr = _continuation(
+        tmp_path, "phone", helper_loras=[{"helper": "dr34ml4y-i2v-v2", "high": 0.6, "low": 0.4}]
+    )
+    client = _Comfy(tmp_path, save_node="16", info=_a14b_info(), stats=_stats(free_mib=11800.0))
+    backend = _a14b_backend(client, tmp_path, warm_hold=_slot()[0])
+    registry = VideoBackendRegistry()
+    registry.register(backend)
+    runner = PipelineRunner(
+        Mock(), Mock(), runs_base_dir=str(tmp_path / "runs"), video_backend_registry=registry
+    )
+    runner._pipeline = Mock()
+
+    result = runner.run_njr(njr)
+
+    assert result.success, result.error
+    sent = json.dumps(client.queued[-1])
+    assert "DR34ML4Y_I2V_14B_HIGH_V2.safetensors" in sent
+    assert "DR34ML4Y_I2V_14B_LOW_V2.safetensors" in sent

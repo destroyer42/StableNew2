@@ -74,7 +74,11 @@ from src.video.video_workflow_intent import (
     mid_anchor_list,
     parse_seed_input,
 )
-from src.video.wan_helper_loras import HELPER_LORAS_KEY, resolve_helper_loras
+from src.video.wan_helper_loras import (
+    HELPER_LORAS_KEY,
+    check_sequence_helpers,
+    resolve_helper_loras,
+)
 from src.video.workflow_controls import resolve_operator_controls
 from src.video.workflow_frame_count import (
     approximate_seconds,
@@ -865,9 +869,7 @@ class VideoWorkflowNjrBuilder:
         helpers = resolve_helper_loras(spec, form_data.get(HELPER_LORAS_KEY))
         if helpers is not None:
             if sequence_plan is not None:
-                raise ValueError(
-                    "Helper LoRAs apply to single clips. Remove them to queue a sequence. Nothing was queued."
-                )
+                check_sequence_helpers(sequence_plan)
             workflow_config[HELPER_LORAS_KEY] = helpers
         # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
         # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so

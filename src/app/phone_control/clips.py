@@ -552,7 +552,9 @@ def _continue_clip(
         raise ActionRefused("video_unavailable")
     if clip_helpers.split(dict(options.settings))[1] is not None:
         raise clip_helpers.refusal(
-            "continue_clip", "Continue clip takes no helper LoRAs.", SETTINGS_VERSION
+            "continue_clip",
+            "Continue clip keeps the source clip's helper LoRAs; it takes no helper choice.",
+            SETTINGS_VERSION,
         )
     found = setting_set(
         "continue_clip",
@@ -567,11 +569,6 @@ def _continue_clip(
     jobs = context.app
     service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
 
-    def video(
-        out: Path, frame: Path, frame_digest: str, prompt: str, new_seed: int
-    ) -> tuple[Any, Any]:
-        return gateway_make_video(out, frame, frame_digest, prompt, new_seed, seconds=seconds)
-
     done = compile_continuation(
         service,
         root,
@@ -579,7 +576,7 @@ def _continue_clip(
         digest,
         " ".join(options.text.split()),
         seed,
-        video=video,
+        video=gateway_make_video,
         seconds=seconds,
     )
     changes: tuple[Mapping[str, str], ...] = ()

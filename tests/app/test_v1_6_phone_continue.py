@@ -91,7 +91,8 @@ def test_preparing_writes_and_queues_nothing(tmp_path: Path) -> None:
 
     assert compiled.build is not None and compiled.video is None
     assert compiled.lines[0] == "Continues from the clip's last frame, in a new Storyboard."
-    assert "Prompt: she turns" in compiled.lines
+    # CONT-1: the words are what happens next; the clip's scene prompt stays.
+    assert "Prompt: the person waves, she turns" in compiled.lines
     assert env.service.store.list_trees() == []
     assert not (tmp_path / "storyboards").exists()
 
@@ -143,8 +144,9 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
     calls: list[tuple[Any, ...]] = []
     preview = object()
 
-    def video(*args: Any) -> tuple[Any, Any]:
+    def video(*args: Any, **carried: Any) -> tuple[Any, Any]:
         calls.append(args)
+        assert carried["motion_phrase"] == "on she goes" and carried["negative_prompt"]
         spec = SimpleNamespace(display_name="Make Video", registry_key=("wf", "1"))
         return spec, preview
 
@@ -158,7 +160,7 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
         "Makes a new clip from its last frame instead.",
     )
     ((root, frame, digest, prompt, seed),) = calls
-    assert (Path(frame), prompt, seed) == (env.frames[-1], "on she goes", 9)
+    assert (Path(frame), prompt, seed) == (env.frames[-1], "the person dances, on she goes", 9)
     assert digest == sha256_of(env.frames[-1])
 
 

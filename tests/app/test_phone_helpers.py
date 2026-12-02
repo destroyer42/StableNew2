@@ -228,7 +228,9 @@ def test_continue_takes_no_helpers(env) -> None:
 
     _record, outcome = env.ask("continue_clip", path=clip, settings={"helper_1": DR})
 
-    assert refusal(outcome) == "Continue clip takes no helper LoRAs."
+    assert refusal(outcome) == (
+        "Continue clip keeps the source clip's helper LoRAs; it takes no helper choice."
+    )
 
 
 # -- Again with changes -----------------------------------------------------------------------------------------------

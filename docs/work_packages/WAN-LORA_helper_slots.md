@@ -140,9 +140,13 @@ its extra model paths, and the asset readiness report scans it.
 - Tab: two "Helper LoRAs" rows under Advanced, listing only the pinned helpers. The choice is named on the run summary,
   is not saved with the form, and a new Make Video handoff clears it. "Again with changes" (desktop and phone) restores
   it from the parent job.
-- **Single clips only.** A sequence, storyboard or two-shot clip with helpers is refused at Queue.
+- **Single clips, and continued clips.** A sequence, Storyboard-tab or two-shot job with helpers is refused at Queue.
+  The one exception (CONT-1, 2026-12-02): a Storyboard take made by **Continue a clip** carries the source clip's
+  helpers when every segment's workflow is one of the accepted pairs; the one record is chained into each segment's
+  graph. Takes with helpers have not run on a GPU.
 - **Phone** (PHONE-HELPERS): Make a clip and Again with changes choose the same slots, checked by the same validator
-  (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 33). Continue clip offers none.
+  (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 33). Continue clip offers no choice; it keeps the
+  source clip's.
 
 Tests: `tests/video/test_wan_lora_helper_slots.py`, `tests/gui_v2/test_wan_lora_helper_panel.py`.
 

@@ -79,7 +79,7 @@ class HelperLorasPanel(ttk.Frame):
             "Added after the lightx2v speed LoRAs, which stay at 1.0. Strength "
             f"{self._projection['minimum']:g} to {self._projection['maximum']:g} (0 skips that half); "
             f"each half's two strengths add to at most {self._projection['combined_maximum']:g}. "
-            "Single clips only."
+            "For single clips and Continue a clip."
         )
         self.grid()
 

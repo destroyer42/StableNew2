@@ -277,6 +277,7 @@ The separate dialog becomes the Advanced editor; the panel shows a live overlay 
   (an external MP4 through the existing Storyboard import). The *Continue in Storyboard* buttons stay.
 - **Panel.** The clip's last frame (default) with a scrubber for *Continue from*, the prompt prefilled from the clip's
   job, the preset's Motion field, duration (5.3), seed Random. Engine inherited and shown read-only on the summary line.
+  The prompt rule and what else is inherited: section 15, C8.
 - **Submission.** A Tk-free facade `continue_clip(job_id | clip, frame, prompt, duration, seed)` composes the existing
   `StoryboardSubmissionService.create_from_clip` (or reuses the clip's existing storyboard root) and one sequential
   `ContinueRequest`. The continuation is therefore a take in a Storyboard, visible and further continuable in the
@@ -499,10 +500,11 @@ how long, on the desktop or the phone, and finds the result in the same Storyboa
 | C1 | One Tk-free facade (`src/controller/continue_clip.py`) reads a finished clip job without writing anything (engine, length, prompt, frames, how it can continue) and queues a continuation through `StoryboardSubmissionService`. Desktop and phone both use it. |
 | C2 | A clip that already belongs to a Storyboard (a take's job, or the root's) extends that Storyboard; otherwise one is created from the clip. The continuation is one sequential row. |
 | C3 | The default is the last generated frame, never the thumbnail. An earlier frame can be chosen where the clip's frames are recorded; the result is still a Storyboard take. |
-| C4 | The length is chosen in seconds (default: the clip's own). `ContinueRequest` gains an optional frame count for this; unset keeps today's behaviour. |
+| C4 | The length is chosen in seconds (default: the clip's own). `ContinueRequest` gains an optional frame count for this; unset inherits the Storyboard's, and the facade always passes the continued clip's own (C8). |
 | C5 | A clip whose engine cannot make Storyboard takes (driving video, end image, engine controls, not approved) is offered **Continue as prompt-only motion**: an ordinary job from its last frame on the Make Video default engine, said on screen to be outside the Storyboard. |
 | C6 | **End on a picture** uses slice B: it opens *Start and end image* with the chosen frame as the start. It is an ordinary job, not a take, because Storyboard takes refuse end images; sequence admission is unchanged. |
-| C7 | Phone: `continue_clip` on video items only, prepare then confirm, optional words (empty: the clip's own prompt), the clip's own length, a new seed. Admission stays `admit_phone_records` into `JobService.submit_njrs`. It is not offered as an offline (RG-160) request. |
+| C7 | Phone: `continue_clip` on video items only, prepare then confirm, optional words saying what happens next (C8), the clip's own length unless one is asked, a new seed. Admission stays `admit_phone_records` into `JobService.submit_njrs`. It is not offered as an offline (RG-160) request. |
+| C8 | CONT-1 (2026-12-02, `docs/work_packages/CONT-1_continue_keeps_identity.md`): new words **replace only the clip's motion phrase**; the scene prompt stays, and the phrase is recorded so the next continuation does the same. Blank words keep the clip's prompt. The negative prompt, length and helper LoRAs are the continued clip's own (a take's, not its Storyboard's first clip's); helpers the engine cannot take are left out with the reason. |
 
 **Acceptance.**
 
