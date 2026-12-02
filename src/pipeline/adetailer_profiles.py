@@ -62,7 +62,7 @@ def suggested_profile(mode: str) -> dict[str, Any]:
         "adetailer_padding": 32,
         "ad_mask_blur": 6,
         "ad_mask_filter_method": "Area",
-        "ad_mask_min_ratio": 0.01,
+        "ad_mask_min_ratio": 0.0,
         "ad_mask_max_ratio": 1.0,
         "ad_dilate_erode": 4,
         "adetailer_hands_prompt": "natural hand anatomy, well-formed fingers, natural knuckles",

@@ -48,7 +48,7 @@ class NoOpRefinementPolicyRegistry:
             policy_id = "adetailer_micro_face_v1"
             overrides = {
                 "ad_confidence": 0.22,
-                "ad_mask_min_ratio": 0.003,
+                "ad_mask_min_ratio": 0.0,
                 "ad_inpaint_only_masked_padding": 48,
             }
             notes.append("small_subject_recovery")
@@ -56,7 +56,7 @@ class NoOpRefinementPolicyRegistry:
             policy_id = "adetailer_small_face_v1"
             overrides = {
                 "ad_confidence": 0.28,
-                "ad_mask_min_ratio": 0.006,
+                "ad_mask_min_ratio": 0.0,
                 "ad_inpaint_only_masked_padding": 40,
             }
             notes.append("small_subject_recovery")
