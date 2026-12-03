@@ -899,7 +899,7 @@ class ReviewGatewaySync:
             self._status = replace(self._status, state=state, **changes)
 
     def _refresh_status(self) -> None:
-        counts = self._ledger.publish_counts()
+        published = self._ledger.published_total()
         devices = tuple(self._ledger.devices())
         refusals = tuple(self._ledger.recent_refusals(10))
         refused = self._ledger.refusal_count()
@@ -913,7 +913,7 @@ class ReviewGatewaySync:
                 offer = self._offer = None
             self._status = replace(
                 self._status,
-                published=counts.get("published", 0),
+                published=published,
                 refused=refused,
                 devices=devices,
                 recent_refusals=refusals,

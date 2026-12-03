@@ -244,6 +244,9 @@ CREATE TABLE IF NOT EXISTS published (
 CREATE INDEX IF NOT EXISTS published_digest ON published (sha256);
 -- The lane sections look items up by path every few seconds, over a table of hundreds of thousands of rows.
 CREATE INDEX IF NOT EXISTS published_path ON published (rel_path, state, at);
+-- What an idle sync cycle asks every few seconds: the sent items, and the rows whose daily retry has fallen due.
+CREATE INDEX IF NOT EXISTS published_sent ON published (kind, at) WHERE state = 'published';
+CREATE INDEX IF NOT EXISTS published_missing ON published (at) WHERE state = 'missing';
 -- PHONE-FAST: images whose phone rendition has been sent (a table, so an older app's inserts still work).
 CREATE TABLE IF NOT EXISTS renditions (library_id TEXT PRIMARY KEY);
 -- PHONE-FAST: images already looked at for the input image they were made from.
@@ -281,6 +284,11 @@ CREATE TABLE IF NOT EXISTS immich (
     asset_id TEXT NOT NULL, album TEXT NOT NULL, favorite INTEGER, error_code TEXT NOT NULL, at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- A deleted publish row is an old item to do again, which the publisher must hear of whoever deleted it.
+CREATE TRIGGER IF NOT EXISTS published_deleted AFTER DELETE ON published BEGIN
+    INSERT INTO meta (key, value) VALUES ('published_deletions', '1')
+    ON CONFLICT (key) DO UPDATE SET value = CAST(value AS INTEGER) + 1;
+END;
 -- REVIEW-LANES: the Gallery album a receipt names (its own table, so an older app's inserts still work). The lane
 -- index tables (review_lane*) live in this file too; src/review/review_lanes.py owns them.
 CREATE TABLE IF NOT EXISTS immich_lane_album (record_id TEXT PRIMARY KEY, album TEXT NOT NULL);
@@ -300,7 +308,8 @@ CREATE TABLE IF NOT EXISTS action_prepares (
 
 
 #: The published rows whose file on this PC has the digest ``?1``: as sent, or as it was before its metadata was
-#: scrubbed. Two indexed searches; one ``OR`` across the join would read the whole table.
+#: scrubbed. Two indexed searches; one ``OR`` across the join would read the whole table. ``{kind}`` is written so
+#: that SQLite does not choose to walk every sent item of that kind instead.
 _BY_FILE_DIGEST = (
     "SELECT * FROM published WHERE sha256 = ?1 AND state = 'published'{kind}"
     " UNION ALL"
@@ -516,6 +525,20 @@ class SyncLedger:
                 [(key, version, path, kind, at) for key, version, path, kind in rows],
             )
 
+    def published_deletions(self) -> str:
+        """Changes whenever a publish row is deleted (the ``published_deleted`` trigger)."""
+
+        return self.get_meta("published_deletions")
+
+    def missing_marked_between(self, after: str, up_to: str) -> list[str]:
+        """``library_id`` of the rows last recorded as missing later than ``after`` and not later than ``up_to``."""
+
+        rows = self._read(
+            "SELECT library_id FROM published WHERE state = 'missing' AND at > ? AND at <= ?",
+            (after, up_to),
+        )
+        return [str(row["library_id"]) for row in rows]
+
     def published_after(self, rowid: int, limit: int) -> list[sqlite3.Row]:
         """``(rowid, library_id, rel_path, kind)`` of sent items, oldest ledger row first."""
 
@@ -622,7 +645,7 @@ class SyncLedger:
         """``(library_id, sha256 sent)`` of a published image whose file on this PC has this digest."""
 
         rows = self._read(
-            _BY_FILE_DIGEST.format(kind=" AND published.kind = 'image'"), (file_sha256,)
+            _BY_FILE_DIGEST.format(kind=" AND +published.kind = 'image'"), (file_sha256,)
         )
         return (str(rows[0]["library_id"]), str(rows[0]["sha256"])) if rows else None
 
@@ -665,9 +688,10 @@ class SyncLedger:
         )
         return [str(row["library_id"]) for row in rows]
 
-    def publish_counts(self) -> dict[str, int]:
-        rows = self._read("SELECT state, count(*) AS n FROM published GROUP BY state")
-        return {str(row["state"]): int(row["n"]) for row in rows}
+    def published_total(self) -> int:
+        """How many items are published now."""
+
+        return int(self._read("SELECT count(*) FROM published WHERE state = 'published'")[0][0])
 
     # -- records ---------------------------------------------------------------------------------------------------
 

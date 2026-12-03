@@ -93,6 +93,11 @@ MISSING_RETRY_S = 86400
 MAX_DEFER_S = 600.0
 #: Bound on file checks in one look for candidates, so a long run of gone files cannot hold the worker.
 MAX_FILE_CHECKS = 2000
+#: Rows of the Output index read at a time while looking for candidates.
+WINDOW_PAGE = 256
+#: A window that held no work is not read again while nothing changed (``_Quiet``); it is read whole at least this
+#: often all the same.
+QUIET_REREAD_S = 600.0
 MISSING = "missing"
 #: The one-time withdrawal of frames published earlier: ledger rows per request, and requests per pass.
 WITHDRAW_PAGE = 500
@@ -398,6 +403,30 @@ def job_batch_reader(
     return read
 
 
+@dataclass
+class _Quiet:
+    """The last look read the whole window and found nothing to publish. Until the index changes or a ledger row is
+    deleted, only a row whose daily retry or whose deferral has fallen due since can be work, so only those are read.
+    """
+
+    index: tuple[str, int]  # the index's epoch and revision, taken before its rows were read
+    deletions: str  # ``SyncLedger.published_deletions``
+    since: int  # the window's start
+    read_at: float  # monotonic time of the last whole read
+    retried_to: str  # rows marked missing up to this moment have been looked at again
+    set_aside: dict[
+        str, int
+    ]  # rows with work to do that were passed over as deferred: key -> index time
+
+    def holds(self, index: tuple[str, int], deletions: str, since: int, now: float) -> bool:
+        return (
+            self.index == index
+            and self.deletions == deletions
+            and since >= self.since  # a window that reaches further back has rows not looked at
+            and now - self.read_at < QUIET_REREAD_S
+        )
+
+
 class GatewayPublisher:
     def __init__(
         self,
@@ -426,6 +455,7 @@ class GatewayPublisher:
         self._strip = strip
         #: key -> (index version, failures, not before): rows set aside so they never keep older rows waiting.
         self._deferred: dict[str, tuple[str, int, float]] = {}
+        self._quiet: _Quiet | None = None
 
     def _batch(self, client: GatewayClient, path: Path) -> Mapping[str, Any] | None:
         """The item's batch, only for a gateway that groups by it (an older one's schema refuses the field)."""
@@ -563,27 +593,39 @@ class GatewayPublisher:
         """Up to ``limit`` unpublished (or changed) index rows, newest first.
 
         Rows set aside after a failure are passed over, and rows whose file is gone are recorded as ``missing``, so
-        neither keeps the rows behind them waiting. ``newer_than`` (microseconds) looks only at fresh rows.
+        neither keeps the rows behind them waiting. ``newer_than`` (microseconds) looks only at fresh rows. After a
+        look that read the whole window and found nothing, the next ones read only what can have become work
+        (``_Quiet``): the window holds some hundred thousand rows, and reading it every few seconds held up Tk.
         """
 
         self._library.start()
         since = self.window_start() if newer_than is None else newer_than
         now = self._monotonic()
+        # Both taken before any row is read, so that what changes meanwhile is looked at next time.
+        index, deletions = self._index_revision(), self._ledger.published_deletions()
+        retried_to = utc_text(self._now() - timedelta(seconds=MISSING_RETRY_S))
+        quiet = self._quiet if newer_than is None else None
+        if quiet is not None and not quiet.holds(index, deletions, since, now):
+            quiet = None
         found: list[tuple[str, LibraryItem]] = []
-        offset = checks = 0
+        checks = 0
         waiting = False
-        while len(found) < limit and checks < MAX_FILE_CHECKS:
-            with self._library.store.connection() as db:
-                rows = list(
-                    db.execute(
-                        "SELECT key, version, body FROM media WHERE enriched = 1 AND timestamp >= ?"
-                        " ORDER BY timestamp DESC, key LIMIT 256 OFFSET ?",
-                        (since, offset),
-                    )
-                )
-            if not rows:
-                break
-            offset += len(rows)
+        set_aside: dict[str, int] = {}
+        if quiet is None:
+            pages = self._window_pages(since)
+        else:
+            due = set(self._ledger.missing_marked_between(quiet.retried_to, retried_to))
+            for key, stamp in quiet.set_aside.items():
+                if stamp < since:
+                    continue  # it has left the window
+                deferred = self._deferred.get(key)
+                if deferred is None or now >= deferred[2]:
+                    due.add(key)
+                else:
+                    set_aside[key] = stamp
+                    waiting = waiting or deferred[1] < 5
+            pages = self._due_pages(due, since)
+        for rows in pages:
             known_rows = self._ledger.published_many([str(row["key"]) for row in rows])
             gone: list[tuple[str, str, str, str]] = []
             for row in rows:
@@ -595,6 +637,7 @@ class GatewayPublisher:
                 if deferred is not None and deferred[0] == version and now < deferred[2]:
                     # A row that has only just started failing still counts as work to do.
                     waiting = waiting or deferred[1] < 5
+                    set_aside[key] = int(row["timestamp"])
                     continue
                 item = LibraryItem.from_row(row)
                 checks += 1
@@ -603,15 +646,77 @@ class GatewayPublisher:
                 elif known is not None and known["state"] == "published":
                     # A published row stays as it is: phone decisions are resolved through it.
                     self.defer(key, version, MAX_DEFER_S)
+                    set_aside[key] = int(row["timestamp"])
                 else:
                     gone.append((key, version, item.path, item.kind))
                 if len(found) >= limit or checks >= MAX_FILE_CHECKS:
                     break
             if gone:
                 self._ledger.mark_missing(gone, utc_text(self._now()))
-        if newer_than is None and not found and not waiting and checks < MAX_FILE_CHECKS:
-            self._note_caught_up(since)
+            if len(found) >= limit or checks >= MAX_FILE_CHECKS:
+                break
+        nothing_left = not found and checks < MAX_FILE_CHECKS
+        if newer_than is None:
+            self._quiet = (
+                _Quiet(
+                    index,
+                    deletions,
+                    since,
+                    now if quiet is None else quiet.read_at,
+                    retried_to,
+                    set_aside,
+                )
+                if nothing_left
+                else None
+            )
+            if nothing_left and not waiting:
+                self._note_caught_up(since)
         return found
+
+    def _index_revision(self) -> tuple[str, int]:
+        """Changes with every write of an index row, and when the index is rebuilt."""
+
+        with self._library.store.connection() as db:
+            row = db.execute("SELECT epoch, revision FROM status").fetchone()
+        return str(row[0]), int(row[1])
+
+    def _window_pages(self, since: int) -> Iterator[list[sqlite3.Row]]:
+        """The window's rows, newest first. Each page starts after the last row of the one before: an ``OFFSET``
+        read every earlier row again for each page."""
+
+        select = (
+            "SELECT key, version, timestamp, body FROM media WHERE enriched = 1 AND timestamp >= ?1"
+        )
+        order = f" ORDER BY timestamp DESC, key LIMIT {WINDOW_PAGE}"
+        query = select + order
+        values: tuple[object, ...] = (since,)
+        while True:
+            with self._library.store.connection() as db:
+                rows = list(db.execute(query, values))
+            if not rows:
+                return
+            yield rows
+            query = select + " AND timestamp <= ?2 AND (timestamp < ?2 OR key > ?3)" + order
+            values = (since, rows[-1]["timestamp"], rows[-1]["key"])
+
+    def _due_pages(self, keys: set[str], since: int) -> Iterator[list[sqlite3.Row]]:
+        """The window's rows among ``keys``, in the window's order, each found by its key (``+`` and ``CROSS JOIN``
+        keep SQLite from walking the whole window to find them)."""
+
+        if not keys:
+            return
+        with self._library.store.connection() as db:
+            rows = list(
+                db.execute(
+                    "SELECT media.key, media.version, media.timestamp, media.body"
+                    " FROM json_each(?) AS wanted CROSS JOIN media ON media.key = wanted.value"
+                    " WHERE +media.enriched = 1 AND +media.timestamp >= ?"
+                    " ORDER BY +media.timestamp DESC, media.key",
+                    (json.dumps(sorted(keys)), since),
+                )
+            )
+        for offset in range(0, len(rows), WINDOW_PAGE):
+            yield rows[offset : offset + WINDOW_PAGE]
 
     def _retry(self, known: sqlite3.Row) -> bool:
         if known["state"] != MISSING:
