@@ -44,7 +44,7 @@ def publish_harvest(gateway, *, offered: bool = True) -> dict[str, str]:
         "upload": "now",
         "order": 16,
     }
-    body: dict[str, Any] = {**LISTS, "lanes": [*LISTS["lanes"], harvest]}
+    body: dict[str, Any] = {**LISTS, "lanes": [*LISTS["lanes"], harvest], "lane_hold": True}
     if offered:
         body["motion_harvest"] = True
     publish_lists(gateway, body)
@@ -248,3 +248,25 @@ def test_without_the_pcs_flag_the_lane_stays_on_the_desk(phone, gateway) -> None
     open_lane(phone, gateway)
     expect(phone.locator(".lane-item-text")).to_contain_text("on the desk")
     expect(phone.get_by_role("button", name="Harvest ▸")).to_have_count(0)
+
+
+def test_the_lanes_tools_under_the_picture_open_the_harvest_screen(phone, gateway) -> None:
+    publish_harvest(gateway)
+    open_lane(phone, gateway)
+    phone.goto("/#/")
+    phone.get_by_role("button", name="Review all (1)").click()
+    # The clip waits in the Harvest lane, so the lane's tools button leads its chips.
+    phone.locator(".laneline").get_by_role("button", name="Harvest ▸").click()
+    expect(phone.locator("#sheet h2")).to_have_text("Harvest")
+    phone.locator("#sheet").get_by_role("button", name="Harvest ▸").click()
+    expect(phone.locator(".harvest video")).to_have_count(1)
+
+
+def test_a_clips_own_lane_screen_has_harvest(phone, gateway) -> None:
+    publish_harvest(gateway)
+    open_lane(phone, gateway)
+    phone.locator(".lane-item-text").click()
+    phone.locator(".lane-actions").get_by_role("button", name="Harvest ▸").click()
+    expect(phone.locator("#title")).to_have_text("Harvest · clip 1/1")
+    phone.locator("#back").click()
+    expect(phone.locator(".lane-actions")).to_be_visible()

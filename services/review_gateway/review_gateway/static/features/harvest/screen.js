@@ -116,7 +116,8 @@ function screen(item, view) {
             refreshSection("lanes", 0);
           },
           again: () => ask(),
-          done: () => (location.hash = from),
+          // The saved clip has left the Harvest lane, so its own screen there has nothing more to show.
+          done: () => (location.hash = from.startsWith(`#/lanes/${LANE}/`) ? `#/lanes/${LANE}` : from),
         },
       );
     },
