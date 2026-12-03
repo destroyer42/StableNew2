@@ -1,7 +1,7 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
-Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Nothing is built.** Owner
-decisions RD-1 to RD-12 (section 13) are open; each has a recommended answer.
+Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
+owner accepted every recommendation in section 13 ("Accept all"). **Nothing is built**; the slices start with RC-0.
 
 Execution class: **Standard** per slice (a view and a service over the existing store; no queue, runner, compiler or
 store authority changes). Model recommendation, per slice: Claude Code Sonnet 5.5 High, Codex GPT-6.1 Sol High; for RC-0
@@ -431,9 +431,9 @@ job contains beyond the provenance in 6.2.
 Exclusions: GPU runs, picture recipes (RC-6), Video Eval suites, new clip recipe targets, tags or notes on recipes,
 recipe sharing between PCs beyond RC-5.
 
-## 13. Open owner decisions
+## 13. Owner decisions
 
-Reply "accept all" or name the ones to change.
+Accepted 2026-12-03: every recommendation below, as written ("Accept all").
 
 | RD | Question | Recommendation |
 |---|---|---|
