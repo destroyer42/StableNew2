@@ -27,6 +27,7 @@ CONTROLS = (
     "queue_op",
     "lane_op",
     "learned",
+    "motion_harvest",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -70,6 +71,10 @@ EXAMPLES = {
     "learned": (
         {"proposal": "prp-0123456789abcdef"},
         {"step": "prepare", "act": "accept", "revision": "a" * 24},
+    ),
+    "motion_harvest": (
+        {"item": ITEM},
+        {"step": "queue", "first_s": 1.2, "last_s": 3.1, "name": "wave", "label": "wave"},
     ),
 }
 

@@ -73,7 +73,31 @@ const OTHER_LABELS = {
   assist: "Ask the AI",
   queue_op: "Queue change",
   learned: "Learned",
+  motion_harvest: "Harvest",
 };
+
+// PHONE-MOTION: the PC sends only a code for a harvest it refuses, since its own words can name PC paths.
+const SET_END = "Set End after Start.";
+const HARVEST_REFUSALS = {
+  library_unavailable: "Choose a Motion Library folder on the PC first. Your marks are kept.",
+  variable_frame_rate: "This clip's frame rate varies. Re-encode it at a constant rate on the PC.",
+  frame_rate_unknown: "The frame rate is unknown. Harvest it on the PC by frame numbers.",
+  window_invalid: SET_END,
+  window_empty: SET_END,
+  window_outside: SET_END,
+  window_too_long: "Too long. Choose a shorter part.",
+  output_too_large: "Too large at this size. Choose a shorter part.",
+  source_changed: "The clip changed on the PC.",
+  probe_failed: "The PC could not read this clip.",
+  harvest_failed: "The PC could not save this movement.",
+};
+
+// The phone's words for a refused harvest, or "" when the answer is not about one.
+export function harvestRefusal(answer) {
+  const code = answer.receipt?.result?.motion_harvest?.code;
+  if (HARVEST_REFUSALS[code]) return HARVEST_REFUSALS[code];
+  return ["digest_mismatch", "unknown_item"].includes(answer.reason_code) ? HARVEST_REFUSALS.source_changed : "";
+}
 
 // What these details mean for Continue clip, which is about a video and the job that made it.
 const CLIP_DETAILS = {
@@ -102,6 +126,8 @@ export function refusalText(answer) {
     return "StableNew on the PC does not offer this action yet. Update it and try again.";
   }
   const code = answer.receipt && answer.receipt.detail;
+  const harvest = answer.control === "motion_harvest" && harvestRefusal(answer);
+  if (harvest) return harvest;
   if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
   const why = answer.receipt?.result?.[answer.control]?.why; // LOOP-3: the PC's own words
   if (why) return why;

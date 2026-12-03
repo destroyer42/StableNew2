@@ -13,6 +13,7 @@ from src.app.phone_control import (
     lane_ops,
     learned,
     learning,
+    motion_harvest,
     prompt_edit,
     queue_ops,
     recipes,
@@ -32,6 +33,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "queue_op": queue_ops.HANDLER,
         "lane_op": lane_ops.HANDLER,
         "learned": learned.HANDLER,
+        "motion_harvest": motion_harvest.HANDLER,
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

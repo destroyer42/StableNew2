@@ -14,6 +14,14 @@ never changed. Design record and limits: `docs/Subsystems/Video/MOTION_LIBRARY.m
 3. Have a good source in mind. Harvesting can only keep frames that already exist: a clip that never performed the action
    cannot be repaired by cutting it.
 
+## From the phone
+
+A clip in the review **Harvest** lane can be harvested from the phone (`REVIEW_GATEWAY.md` section 36). Choose the
+Motion Library folder on the PC first. On the phone press **Harvest ▸**, set **Start** and **End** on the frames you see
+(both are kept), then **Harvest…** and **Save movement**. The PC cuts it with the same service at the source frame rate,
+marks the lane item done, and queues nothing. A saved movement cannot be removed. Details beyond a name and a movement
+label are edited on the desktop. The content filter does not apply on the phone.
+
 ## Opening the workspace
 
 Open **Harvest Motion** from the video you want to cut. Each entry hands over exactly one file and never starts generation.

@@ -114,6 +114,26 @@ def test_the_seed_offers_lane_hold_only_to_a_gateway_that_takes_it() -> None:
     assert published({"catalog_sections", "review_lanes", "lane_hold"}) == (True, 2)
 
 
+def test_the_seed_offers_harvest_with_a_clip_in_the_lane_only_to_a_gateway_that_takes_it() -> None:
+    """PHONE-MOTION: staging shows the Harvest lane's button and screen."""
+
+    from tools.review_gateway_stage import seed
+
+    def published(features: set[str]) -> tuple[bool, list[str]]:
+        client = _Client(features)
+        seed(client)  # type: ignore[arg-type]
+        sections = dict(client.sections)
+        contract = Contract(SCHEMA_PATH)
+        contract.validate("section_body_review_lists", sections["review_lists"]["body"])
+        contract.validate("section_body_lanes", sections["lanes"]["body"])
+        lanes = {lane["id"]: lane for lane in sections["lanes"]["body"]["lanes"]}
+        clips = [item["media"] for item in lanes.get("harvest", {}).get("items", [])]
+        return sections["review_lists"]["body"].get("motion_harvest", False), clips
+
+    assert published({"catalog_sections", "review_lanes"}) == (False, [])
+    assert published({"catalog_sections", "review_lanes", "motion_harvest"}) == (True, ["clip"])
+
+
 def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
     """LANES-I: the owner's staging check needs a two-stage and a three-stage group, each labelled as LANES-H does."""
 

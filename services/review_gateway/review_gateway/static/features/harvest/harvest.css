@@ -1,0 +1,44 @@
+/* PHONE-MOTION PM-1: the harvest screen. The frame is core.css's item screen (.triage): the clip fills what the scrub
+   bar, the row of marks and Harvest… leave, at least three quarters of the height under the header. */
+.harvest .stage video { width: 100%; height: 100%; object-fit: contain; }
+.harvest-note {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background: rgb(0 0 0 / 0.85);
+  font-size: 0.85rem;
+}
+.harvest-note[hidden] { display: none; }
+.harvest-note span { flex: 1; }
+.harvest-note button { flex: none; padding: 0.2rem 0.65rem; }
+
+/* row 1: the scrub bar with the chosen part */
+.harvest-scrub { display: flex; align-items: center; gap: 0.5rem; height: 2rem; flex: none; padding: 0 0.6rem; }
+.harvest-track { position: relative; display: flex; flex: 1; align-items: center; min-width: 0; }
+.harvest-track input { position: relative; width: 100%; margin: 0; }
+.harvest-part {
+  position: absolute;
+  top: 50%;
+  height: 0.8rem;
+  transform: translateY(-50%);
+  border-radius: 0.2rem;
+  background: rgb(76 141 255 / 0.55);
+  pointer-events: none;
+}
+.harvest-part[hidden] { display: none; }
+.harvest-span { flex: none; font-size: 0.8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* row 2: one frame back, Start, End, one frame on */
+.harvest-marks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.35rem; height: 2.5rem; flex: none; padding: 0 0.5rem; }
+.harvest-marks button { padding: 0; font-size: 0.85rem; white-space: nowrap; }
+.harvest-marks button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+.harvest-marks button:disabled { opacity: 0.35; }
+.actions.harvest-actions { grid-template-columns: 1fr; padding-top: 0.25rem; }
+
+/* the sheet */
+.harvest-motions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.harvest-motions button { flex: none; }
+.harvest-confirm { flex-wrap: wrap; }

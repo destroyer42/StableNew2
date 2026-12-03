@@ -140,6 +140,9 @@ export async function showLaneItem(id, libraryId, view) {
     history.replaceState(null, "", `#/lanes/${chosen.id}/${item.library_id}`);
     showLaneItem(chosen.id, libraryId, view).then(() => bus.emit("item:tools", { item, place: chosen.id }));
   };
+  // PHONE-MOTION: a clip in the Harvest lane is harvested from here; a finished one can be cut again.
+  const harvest = lane.id === "harvest" || lane.id === DONE ? slots.render("item.tools", { item, place: "harvest" }) : [];
+  for (const node of harvest) node.classList.add("primary");
   show(
     lane.label,
     true,
@@ -150,6 +153,7 @@ export async function showLaneItem(id, libraryId, view) {
       el("div", { class: "actions lane-actions" }, [
         reworkable ? button("Rework ▸", () => bus.emit("item:tools", { item, place: "rework" }), "primary") : null,
         action ? button(`${actionLabel(action)} ▸`, () => bus.emit("item:suggest", { item, action, open: true }), "primary") : null,
+        ...harvest,
         ...choices,
       ]),
     ]),

@@ -1979,3 +1979,51 @@ desktop's helper validator).
 Rename and Delete as before, and the clip sheets show no negative box and no helpers on Continue. An older page ignores
 the new members.
 
+## 36. Harvest motion from the phone (PHONE-MOTION PM-1)
+
+Built and tested hermetically and in a headless browser; not deployed, not tried on a real phone, no staging run. Design
+and owner decisions: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 3.
+
+**The phone.** A clip in the **Harvest** lane has **Harvest ▸** (its row, its lane screen, and the lane's tools button
+under the picture); a clip on the **Finished** lane's screen has it too, for another cut. The screen: the clip (at least
+three quarters of the height under the header; tap to play or pause), a scrub bar with the chosen part, **‹ frame ·
+Start · End · frame ›**, then **Harvest…**. Start and End take the frame on screen and **both are included**. The sheet
+has a pre-filled name, an optional movement label (wave, turn, dance, walk, other), the PC's summary, and **Save
+movement**. A harvest is permanent. With the PC away or silent, **Harvest when the PC is back** queues it. Marks stay on
+the phone until the movement is saved.
+
+**Wire** (additive). Gateway feature `motion_harvest`; the `review_lists` section says `motion_harvest: true` only when
+the PC can harvest and the gateway lists the feature.
+
+| What | Meaning |
+|---|---|
+| `motion_harvest` (control) | `target {item}`, a video item only. Steps `prepare`, `confirm`, `queue`. |
+| `first_s`, `last_s` | Seconds of the first and last frame, both included. Both absent: a facts-only `prepare`. |
+| `name`, `label` | Optional, at most 120 and 40 characters. |
+| `result.motion_harvest` (facts) | `{fps, rate, frame_count?, seconds?, follow_max_s?, existing}`; with marks also `{start, end, frames, seconds, reuse}` (`end` exclusive). |
+| `result.motion_harvest` (saved) | `{status: harvested/reused/duplicate, asset_id, name, frames, seconds, start, end, not_applied, lane: done/kept/failed}`. |
+| `result.motion_harvest` (refused) | `{code}` only, with `choice_unavailable` or `source_changed`. The phone words each code; harvest messages can name PC paths and are never sent. |
+
+Codes: `library_unavailable`, `variable_frame_rate`, `frame_rate_unknown`, `window_invalid`, `window_empty`,
+`window_outside`, `window_too_long`, `output_too_large`, `source_changed`, `probe_failed`, `harvest_failed`. The PC's
+content filter is not applied (owner decision OD-M11).
+
+**On the PC** (`src/app/phone_control/motion_harvest.py`, `prep_worker.py`). The item's file is re-hashed, then the
+desktop's harvest service runs through the application's one Video Workflow controller, so phone and desktop share one
+Motion Library store. CPU FFmpeg only: no NJR, no queue, no runner, no GPU. The frames are
+`floor(first_s * rate + 1/2)` to `floor(last_s * rate + 1/2) + 1` (exclusive), at the source frame rate. The encode runs
+on a one-slot background thread; the record stays unanswered (`in_progress`) until it ends, and one request waits for
+another. On `harvested`, `reused` or `duplicate`, an item in the Harvest lane is marked done exactly as the desktop
+button does (a held item stays held). A finished harvest is written to `motion_harvest/<receipt>.json` beside the sync
+ledger, so a replayed request harvests nothing; a restart during the encode harvests again and the engine reuses an
+identical cut. Closing the application cancels FFmpeg and publishes nothing.
+
+**Limits.** The bounds of `MOTION_LIBRARY.md` 7.8. An item not published to the phone is harvested on the desk. A
+`confirm` still unanswered when its summary's 30 minutes end can be refused `prepare_required` although the movement is
+being saved; harvesting the same frames again reuses it.
+
+**Order of deployment.** Gateway first, then the PC. A new page with an older gateway or PC shows the Harvest lane "on
+the desk" as before; an older page ignores the new flag.
+
+**Not verified.** A real phone browser: whether its frame time (`requestVideoFrameCallback`) and frame stepping on the
+phone rendition match the PC's frame numbers; staging; a production harvest.

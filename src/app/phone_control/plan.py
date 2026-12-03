@@ -130,6 +130,11 @@ class ControlContext:
     output_root: Path | None = None
     records_path: Path | None = None
     ledger: Any = None
+    #: PHONE-MOTION: the application's one Video Workflow controller, resolved when the stack is built (its lazy
+    #: creation is not thread-safe). Its Motion Library store is the desktop's, so neither loses the other's change.
+    video: Any = None
+    #: The Review tab's batch reader for a job id, for a row a handler writes as the desktop does.
+    batch_of_job: Callable[[str], Mapping[str, Any] | None] | None = None
 
 
 class ControlHandler:
