@@ -1879,8 +1879,9 @@ every chosen engine takes them, and otherwise say *No helpers: not every chosen 
 **None** removes them. For a clip published before this change the phone does not know them: the row reads **As it was**,
 and the PC's summary names the helpers it keeps.
 
-**Continue clip** offers no choice: it keeps the source clip's helpers and strengths (CONT-1) and the summary names
-them, or says why the continuing engine cannot take them. The PC refuses helper settings there.
+**Continue clip** keeps the source clip's helpers and strengths (CONT-1) unless the phone chooses others
+(RECIPES-2, section 35); the summary names them, or says why the continuing engine cannot take them. A choice the
+engine cannot run is refused, never dropped.
 
 **The wire** (additive).
 - Gateway feature `clip_helpers`. Only such a gateway is sent the `engines` section's per-engine `helpers` and its
@@ -1894,8 +1895,8 @@ them, or says why the continuing engine cannot take them. The PC refuses helper 
 **Order of deployment.** Either side may go first. With an older gateway or PC there is no catalog, so the sheets show
 no Helpers choice and queue as before.
 
-**Limits.** Recipes do not store helpers (they are sent with the request). The PC-away form (section 10) offers none,
-and **More info** does not list them.
+**Limits.** The PC-away form (section 10) offers none, and **More info** does not list them. Recipes hold them since
+RECIPES-2 (section 35).
 
 ## 34. The Continue sheet edits all the prompts and picks the hand-off frame (CONT-EDIT)
 
@@ -1933,4 +1934,48 @@ prompt, motion words and Avoid are visible.
 **Order of deployment.** Either side may go first. A new page with an older PC gets no pre-filled prompts and keeps the
 one box (200 characters). An older page with a new PC sends what it did, and gets the sharpest frame instead of the
 last. No schema change and no gateway feature.
+
+## 35. Recipes hold everything, and are edited and ordered on the phone (RECIPES-2)
+
+Built and tested hermetically and in a headless browser; not deployed, drag not tried on a real phone, no clip made on
+the GPU. Design and open decisions: [RECIPES-2](../../work_packages/RECIPES-2_phone_recipe_editor_design.md). Extends
+section 23.
+
+**What a clip recipe holds.** Everything its sheet holds when it is saved: engine, length (when chosen), motion preset
+or step, motion words, scene prompt, negative prompt, seed (a number, or "same" on Again with changes), smoothing,
+helper LoRAs and strengths, and for Continue clip the hand-off (`sharpest` or `last`). Never a confirmation tick or the
+moment on screen. Saving a clip sheet under a name already used replaces that recipe with what the sheet holds. Image
+recipes hold what they did.
+
+**New clip settings** (set version 1; keys only added): `negative` on `make_video` and `rerun_clip` (empty: as before;
+shown *not applied* where the engine's graph reads none), and `helper_*` on `continue_clip` (absent: the source
+clip's own).
+
+**The phone.** **More › Recipes** lists Pictures and Clips in the owner's order; each row has a handle **≡** (drag, or
+Arrow Up and Down when focused), then **Save order** or **Cancel**. **New recipe** asks which clip form. A recipe's
+screen is its editor: the name and every field of its form, boxes growing with their words; **Check on the PC** (summary,
+then **Save**), **Copy**, **Delete**. A field left empty is removed. A profile saved in the desktop's model picker can
+only be renamed or deleted.
+
+**Wire.** Gateway feature `recipe_editor`; the PC sends what follows only to a gateway that lists it, and an older one
+gets section 23's single `recipes` section.
+
+| What | Meaning |
+|---|---|
+| `recipe_save.revision` | The revision the editor opened: `values` are the whole recipe. A newer one refuses `settings_stale`. |
+| `recipe_save.copy_of` | With `target {recipe: null}`: the recipe a new one copies its form and model from. |
+| `recipe_order` (control) | `target {recipe: null}`, `order` (1 to 200 ids), `order_revision` (0: never ordered). The phone sends one `queue` step. A different current revision refuses `settings_stale`; ids no longer present are dropped. `result.recipe_order`: `{order_revision, count}`. |
+| `recipes` section | Adds `order_revision` and `pages`. The owner's order; recipes never ordered first, newest first. |
+| `recipes/<n>` | n from 1 to `pages - 1`: the following entries; each document within 60 KiB. |
+| `recipe_forms` | `{forms}`: one descriptor set per recipe form the PC can check, without values. |
+
+**On the PC.** The order is `<profile dir>/recipe_order.json` (`src/generation_profiles/recipe_order.py`), written
+atomically; it spans image and clip recipes, a new revision keeps its place, and a replayed receipt writes nothing.
+The desktop's model picker keeps its own order. Saves keep the immutable-revision rule. Clip recipes are checked
+against `src/app/phone_control/recipe_forms.py` (every engine, the negative prompt, the helper slots, checked by the
+desktop's helper validator).
+
+**Order of deployment.** Gateway first, then the PC. A new page with an older PC (no `order_revision`) shows the list,
+Rename and Delete as before, and the clip sheets show no negative box and no helpers on Continue. An older page ignores
+the new members.
 

@@ -25,6 +25,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "run_pack": run_pack.HANDLER,
         "recipe_save": recipes.HANDLER,
         "recipe_delete": recipes.HANDLER,
+        "recipe_order": recipes.HANDLER,
         "learning_experiment": learning.HANDLER,
         "learning_proposal": learning.HANDLER,
         "assist": assist.HANDLER,

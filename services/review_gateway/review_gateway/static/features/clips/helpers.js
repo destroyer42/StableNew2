@@ -18,7 +18,7 @@ function strengths({ minimum, maximum, step }) {
 // ``keep``: "Again with changes". ``was`` is the source clip's [{id, high, low}] when the PC said it, else null (the
 // sheet then starts at "As it was" and sends nothing unless it is changed).
 export function helperPicker(catalog, { keep = false, was = null } = {}) {
-  if (!catalog?.helpers?.length) return { node: null, show: () => {}, settings: () => ({}) };
+  if (!catalog?.helpers?.length) return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set: () => {} };
   const unknown = keep && !was;
   const known = (id) => catalog.helpers.find((helper) => helper.id === id);
 
@@ -55,7 +55,19 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     select.value = before ? before.id : unknown && position === 0 ? AS_IT_WAS : NONE;
     reset(before);
     const read = () => ({ id: select.value, ...Object.fromEntries(halves.map((h) => [h.half, Number(h.input.value)])) });
-    return { node, select, tune, held, reset, read };
+    // A recipe's helper and strengths (a half it does not name keeps the helper's default).
+    const set = (id, given) => {
+      if (![...select.options].some((option) => option.value === id)) return;
+      select.value = id;
+      reset();
+      for (const { half, input } of halves) {
+        const value = given[half];
+        if (typeof value !== "number" || input.disabled) continue;
+        if (![...input.options].some((option) => Number(option.value) === value)) input.append(el("option", { value: String(value), text: String(value) }));
+        input.value = String(value);
+      }
+    };
+    return { node, select, tune, held, reset, read, set };
   };
 
   const rows = Array.from({ length: catalog.slots }, (_, position) => row(position));
@@ -84,10 +96,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
       text: `Strength ${catalog.minimum}–${catalog.maximum} or Off; two together at most ${catalog.combined_maximum} each for high and low.`,
     }),
   );
-  const settings = () => {
-    const now = value();
-    // Unchanged says nothing: the PC keeps a source clip's own, and a new clip has none.
-    if (node.hidden || now === null || JSON.stringify(now) === start) return {};
+  const keys = (now) => {
     if (!now.length) return { helper_1: NONE };
     return Object.fromEntries(
       now.flatMap((slot, position) => {
@@ -98,5 +107,17 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
       }),
     );
   };
-  return { node, show: (visible) => (node.hidden = !visible), settings };
+  // The whole choice as it stands (what a recipe holds); nothing while it is "As it was" or not offered.
+  const all = () => (node.hidden || value() === null ? {} : keys(value()));
+  // Unchanged says nothing: the PC keeps a source clip's own, and a new clip has none.
+  const settings = () => (JSON.stringify(value()) === start ? {} : all());
+  const set = (wanted) => {
+    if (!Object.hasOwn(wanted, "helper_1")) return; // the recipe says nothing about helpers
+    rows.forEach((each, position) => {
+      const key = `helper_${position + 1}`;
+      each.set(wanted[key] || NONE, Object.fromEntries(HALVES.map(([half]) => [half, wanted[`${key}_${half}`]])));
+    });
+    draw();
+  };
+  return { node, show: (visible) => (node.hidden = !visible), settings, all, set };
 }

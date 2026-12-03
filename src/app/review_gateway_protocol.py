@@ -178,8 +178,11 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset(
         {"rows", "row_edits", "settings", "settings_version", "recipe", "assist"}
     ),
-    "recipe_save": frozenset({"name", "for", "values", "settings_version", "item"}),
+    "recipe_save": frozenset(
+        {"name", "for", "values", "settings_version", "item", "revision", "copy_of"}
+    ),
     "recipe_delete": frozenset(),
+    "recipe_order": frozenset({"order", "order_revision"}),
     "learning_experiment": frozenset({"variable", "values", "images_per_value", "card"}),
     "learning_proposal": frozenset(),
     "assist": frozenset({"ask", "for", "text", "row", "settings"}),
@@ -193,6 +196,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "run_pack": frozenset({"pack"}),
     "recipe_save": frozenset({"recipe"}),
     "recipe_delete": frozenset({"recipe"}),
+    "recipe_order": frozenset({"recipe"}),
     "learning_experiment": frozenset({"item"}),
     "learning_proposal": frozenset({"proposal"}),
     "assist": frozenset({"item", "pack"}),
@@ -213,10 +217,11 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"op"}),
 }
 #: The catalog sections (design 5.1), each its own document. ``review_lists`` and ``lanes`` are REVIEW-LANES;
-#: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3.
+#: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
+#: RECIPES-2.
 SECTION_NAME = re.compile(
     r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
-    r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"
+    r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")

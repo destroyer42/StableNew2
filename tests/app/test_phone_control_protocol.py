@@ -20,6 +20,7 @@ CONTROLS = (
     "run_pack",
     "recipe_save",
     "recipe_delete",
+    "recipe_order",
     "learning_experiment",
     "learning_proposal",
     "assist",
@@ -51,6 +52,10 @@ EXAMPLES = {
         },
     ),
     "recipe_delete": ({"recipe": "custom-soft"}, {"step": "prepare"}),
+    "recipe_order": (
+        {"recipe": None},
+        {"step": "queue", "order": ["custom-soft", "clip-0123456789ab"], "order_revision": 0},
+    ),
     "learning_experiment": (
         {"item": ITEM},
         {"step": "prepare", "variable": "cfg_scale", "values": [5, 6.5, 8], "images_per_value": 2},

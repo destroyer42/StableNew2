@@ -486,7 +486,7 @@ class GatewayActions:
                     raise ActionRefused("compile_failed")  # nothing to queue, change or answer
         # P5: a recipe the form was filled from is resolved again now and said in the summary.
         named = (ask.control or ask.options).recipe
-        if named is not None and ask.name not in ("recipe_save", "recipe_delete"):
+        if named is not None and not ask.name.startswith("recipe_"):
             compiled = recipes.with_reference(self._context, named, compiled)
         # What is sent or stored must be writable: a handler's mistake is refused, never raised past the outbox.
         self._guarded(lambda: json.dumps([compiled.settings, compiled.result, compiled.adjustable]))

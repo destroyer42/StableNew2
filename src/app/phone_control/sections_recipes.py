@@ -5,6 +5,9 @@ recipe kept beside them (``generation_profiles.video_recipes``). Each entry is i
 the setting keys of the form it was saved for (``target``), and ``applies`` names every form it can fill. A profile
 saved on the desktop is offered for the forms that share its Base Generation settings. No path crosses: a model is
 named by the last part of its checkpoint name.
+
+RECIPES-2: a gateway with the ``recipe_editor`` feature gets the list in the owner's order and in pages
+(``recipes``, then ``recipes/<n>``), so recipes with long prompts all fit.
 """
 
 from __future__ import annotations
@@ -16,10 +19,15 @@ from typing import Any
 from src.app.phone_control.plan import Section
 from src.app.review_gateway_protocol import encode_json
 from src.generation_profiles.contract import KIND_CUSTOM, GenerationProfile
+from src.generation_profiles.recipe_order import load_order, ordered
 from src.generation_profiles.video_recipes import VideoRecipe
 
 MAX_RECIPES = 200
 MAX_SECTION_BYTES = 60 * 1024 - 512
+#: A technical bound on the documents of one list.
+MAX_PAGES = 40
+#: The gateway part that takes the order, the pages and the ``recipe_forms`` section.
+EDITOR_FEATURE = "recipe_editor"
 #: The forms that take the same settings, so a recipe saved on one fills the others. ``txt2img`` is the desktop's
 #: Base Generation (profiles saved in the model picker).
 GROUPS: tuple[tuple[str, ...], ...] = (
@@ -131,13 +139,63 @@ def clip_entry(recipe: VideoRecipe) -> dict[str, Any]:
     }
 
 
-def recipes_section(service: Any) -> Section:
-    """Every Custom profile and clip recipe, newest first, within the section's bounds (the oldest go first)."""
+def _entries(service: Any) -> list[dict[str, Any]]:
+    """Every recipe the phone is offered, newest first."""
 
     entries = [image_entry(profile) for profile in service.store.list_latest(KIND_CUSTOM)]
     entries += [clip_entry(recipe) for recipe in service.video_recipes.list_latest()]
     entries = [entry for entry in entries if entry["target"] in LABELS]
-    entries.sort(key=lambda entry: (entry["updated_at"], entry["id"]), reverse=True)
+    entries.sort(key=_newest, reverse=True)
+    return entries
+
+
+def _newest(entry: Mapping[str, Any]) -> tuple[str, str]:
+    return entry["updated_at"], entry["id"]
+
+
+def recipe_ids(service: Any) -> frozenset[str]:
+    return frozenset(entry["id"] for entry in _entries(service))
+
+
+def recipe_pages(service: Any) -> tuple[Section, ...]:
+    """The list in the owner's order, in pages within the section's bounds; the page that names them goes last."""
+
+    order = load_order(service.store)
+    entries = ordered(
+        _entries(service), order.order, ident=lambda entry: entry["id"], newest=_newest
+    )
+    truncated = len(entries) > MAX_RECIPES
+    pages: list[list[dict[str, Any]]] = [[]]
+
+    def fits(page: list[dict[str, Any]]) -> bool:
+        body = {"recipes": page, "order_revision": order.revision, "pages": MAX_PAGES}
+        return len(encode_json(body)) <= MAX_SECTION_BYTES
+
+    for entry in entries[:MAX_RECIPES]:
+        if fits([*pages[-1], entry]):
+            pages[-1].append(entry)
+        elif not fits([entry]) or len(pages) == MAX_PAGES:
+            truncated = True  # larger than a document, or past the last page
+        else:
+            pages.append([entry])
+    first = {"recipes": pages[0], "order_revision": order.revision, "pages": len(pages)}
+    rest = (Section(f"recipes/{n}", {"recipes": page}) for n, page in enumerate(pages[1:], 1))
+    return (*rest, Section("recipes", first, truncated))
+
+
+def forms_section(sets: list[dict[str, Any]]) -> Section:
+    """``recipe_forms``: the sets the editor draws, as many as one document holds (the clips' first)."""
+
+    kept = list(sets)
+    while kept and len(encode_json({"forms": kept})) > MAX_SECTION_BYTES:
+        kept.pop()
+    return Section("recipe_forms", {"forms": kept}, len(kept) < len(sets))
+
+
+def recipes_section(service: Any) -> Section:
+    """For a gateway without the editor: newest first, within one section's bounds (the oldest go first)."""
+
+    entries = _entries(service)
     truncated = len(entries) > MAX_RECIPES
     del entries[MAX_RECIPES:]
     while entries and len(encode_json({"recipes": entries})) > MAX_SECTION_BYTES:
@@ -151,13 +209,17 @@ __all__ = [
     "DESKTOP_TARGET",
     "GROUPS",
     "LABELS",
+    "EDITOR_FEATURE",
     "MAX_RECIPES",
     "PROFILE_KEYS",
     "PROFILE_TARGETS",
     "applies",
     "clip_entry",
+    "forms_section",
     "image_entry",
     "model_label",
     "profile_values",
+    "recipe_ids",
+    "recipe_pages",
     "recipes_section",
 ]

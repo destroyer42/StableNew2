@@ -308,7 +308,7 @@ def test_a_saved_recipe_is_sent_to_the_phone_on_the_next_sync_cycle(service, con
     """The recipes section is rebuilt after a save or delete, not only every 30 s, so the phone lists it at once."""
 
     handler = _handler(service)
-    [source] = handler.section_sources(ControlContext())
+    source = handler.section_sources(ControlContext())[0]  # the older gateway's list
     sent: list[dict] = []
     client = SimpleNamespace(
         send_catalog_section=lambda name, payload: sent.append(payload["body"]) or True
@@ -473,7 +473,7 @@ def test_the_section_keeps_its_bounds(service):
 
 
 def test_the_handler_publishes_nothing_without_the_app():
-    [source] = RecipeHandler().section_sources(ControlContext())
+    source = RecipeHandler().section_sources(ControlContext())[0]
     assert tuple(source.build()) == ()
 
 

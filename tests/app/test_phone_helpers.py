@@ -223,14 +223,14 @@ def test_an_engine_variant_that_takes_none_is_refused_with_the_reason(env) -> No
     assert env.submitted == []
 
 
-def test_continue_takes_no_helpers(env) -> None:
+def test_continue_takes_a_helper_choice(env) -> None:
     _parent, clip = finished(env)
 
     _record, outcome = env.ask("continue_clip", path=clip, settings={"helper_1": DR})
 
-    assert refusal(outcome) == (
-        "Continue clip keeps the source clip's helper LoRAs; it takes no helper choice."
-    )
+    assert outcome.outcome == "applied", outcome.receipt
+    changes = outcome.receipt["action_summary"]["changes"]
+    assert "helpers" in [item["key"] for item in changes]
 
 
 # -- Again with changes -----------------------------------------------------------------------------------------------

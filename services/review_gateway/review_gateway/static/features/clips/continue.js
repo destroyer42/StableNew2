@@ -1,14 +1,16 @@
 // The Continue sheet (CONT-EDIT): the motion words, the clip's scene and negative prompts, which frame to continue
 // from, and the length. On opening, an untouched "prepare" asks the PC for the clip's own words; its answer fills the
 // boxes without overwriting anything typed, and a box left as filled sends nothing. An older PC answers without them,
-// and the sheet is then the one box of what happens next.
+// and the sheet is then the one box of what happens next. RECIPES-2: with a PC that takes them, the sheet also
+// chooses helper LoRAs, and a recipe holds every field.
 
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
-import { refusalText } from "../../core/catalog.js";
+import { recipesEditable, refusalText, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { mediaPath, shownTime } from "../../core/media.js";
 import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
+import { helperPicker } from "./helpers.js";
 
 const ONE_BOX = 200; // an older PC takes the words only as the request's text, at most this long
 const MOTION_MAX = 1000;
@@ -50,7 +52,16 @@ function growing(label, heading, placeholder, max, counted = false) {
       note.hidden = false;
     }
   };
-  return { input, set, own, fit, node: field(heading, input, note) };
+  // A recipe's words replace whatever the box holds, a prompt too long to edit included.
+  const replace = (value) => {
+    if (input.readOnly) {
+      input.readOnly = false;
+      note.hidden = !counted;
+      note.textContent = "";
+    }
+    set(value);
+  };
+  return { input, set, own, replace, fit, node: field(heading, input, note) };
 }
 
 // The clip behind the sheet, paused: the moment on screen and a small picture of it, or null.
@@ -86,6 +97,11 @@ export function continueSheet(item, frame) {
   ]);
   const length = chipRow("Length", () => {});
   length.fill([["", "The clip's own"], ...SHORT]);
+  // The source clip's workflow must take helpers; the PC says which do, and what this clip ran.
+  const catalog = recipesEditable() ? section("engines")?.body?.helper_loras : null;
+  const was = item.info?.helpers?.length ? item.info.helpers : null;
+  const helpers = helperPicker(was || catalog?.workflows.includes(item.info?.model_name) ? catalog : null, { keep: true, was });
+  let filledByRecipe = false;
   const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
   const more = el("div", {}, [words.prompt.node, words.negative.node, field("Start from", start.node, seen?.picture)]);
   more.hidden = true;
@@ -138,14 +154,15 @@ export function continueSheet(item, frame) {
     Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {};
   const asked = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
   const read = () => {
+    if (own === null && filledByRecipe) return { problem: "Wait for the PC's answer: the recipe's prompts need it." };
     if (!own) {
       const text = cleanLine(words.motion.input.value);
       if (text.length > ONE_BOX) {
         return { problem: `Wait for the PC's answer, or shorten the motion words to ${ONE_BOX} characters.` };
       }
-      return { params: { ...(text ? { text } : {}), ...asParams(asked()) } };
+      return { params: { ...(text ? { text } : {}), ...asParams({ ...asked(), ...helpers.settings() }) } };
     }
-    const settings = asked();
+    const settings = { ...asked(), ...helpers.settings() };
     for (const [key, box] of Object.entries(words)) {
       const now = cleanLine(box.input.value);
       if (!box.input.readOnly && now !== cleanLine(own[key])) settings[key] = now;
@@ -154,12 +171,32 @@ export function continueSheet(item, frame) {
     if (start.value() === "at") settings.frame_s = Math.round(seen.time * 1000) / 1000;
     return { params: asParams(settings) };
   };
+  // What a recipe holds: every field as it stands (not a prompt shown cut, and not the moment on screen).
+  const held = () => {
+    if (!recipesEditable()) return asked();
+    const found = { ...asked(), ...helpers.all() };
+    for (const [key, box] of Object.entries(words)) {
+      const now = cleanLine(box.input.value);
+      if (now && !box.input.readOnly) found[key] = now;
+    }
+    if (start.value() !== "at") found.frame = start.value();
+    return found;
+  };
   const apply = (wanted) => {
     if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
+    for (const [key, box] of Object.entries(words)) {
+      if (typeof wanted[key] !== "string") continue;
+      box.replace(wanted[key]);
+      filledByRecipe = true;
+    }
+    if (typeof wanted.frame === "string") start.set(wanted.frame);
+    helpers.set(wanted);
+    if (own === null && filledByRecipe) more.hidden = false;
+    fit();
   };
   // MOTION-PROMPTS: a picked motion idea fills what happens next.
   const fill = { motion: (value) => words.motion.set(value) };
-  const fields = [words.motion.node, status, more, field("Length to add", length.node)];
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: asked, apply, shown: fit });
+  const fields = [words.motion.node, status, more, field("Length to add", length.node), helpers.node].filter(Boolean);
+  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: held, apply, shown: fit });
   askForWords();
 }

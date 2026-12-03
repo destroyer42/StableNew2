@@ -1,10 +1,16 @@
-// More › Recipes: the PC's recipes, one screen each, with Rename and Delete (PHONE-CONTROL 6, screen S7). A recipe is
-// used from a settings form ("Recipes" under it); this screen says where.
+// More › Recipes: the PC's recipes, one screen each (PHONE-CONTROL 6, screen S7). A recipe is used from a settings
+// form ("Recipes" under it). RECIPES-2: with a PC that keeps their order, they are made, edited, copied, deleted and
+// moved here; with an older one, and for a profile saved on the desktop, a screen has Rename and Delete.
 
 import { el, show } from "../../core/dom.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { FORMS, allRecipes, askPc, forLine, recipeById, sync, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, sync, valuesLine } from "./book.js";
+import { editRecipe } from "./editor.js";
+import { ordering } from "./order.js";
+
+const NEW_FORMS = ["make_video", "rerun_clip", "continue_clip"]; // an image recipe belongs to a model
+const DESKTOP = "txt2img";
 
 export function moreRow() {
   if (!canQueue()) return null;
@@ -31,8 +37,10 @@ export async function showList(params, view) {
   const found = allRecipes();
   const images = found.filter((recipe) => recipe.kind !== "clip");
   const clips = found.filter((recipe) => recipe.kind === "clip");
+  const may = canQueue() && editable();
+  const order = may ? ordering(row) : null;
   const group = (title, list) =>
-    list.length ? [el("h2", { class: "recipe-heading", text: title }), ...list.map(row)] : [];
+    list.length ? [el("h2", { class: "recipe-heading", text: title }), ...(order ? [order.list(list)] : list.map(row))] : [];
   show(
     "Recipes",
     true,
@@ -42,9 +50,24 @@ export async function showList(params, view) {
           class: "muted",
           text: "No recipes yet. Under any settings form, Save as recipe keeps those settings on the PC.",
         }),
+    may ? starter() : null,
+    order?.bar,
     ...group("Pictures", images),
     ...group("Clips", clips),
   );
+}
+
+// "New recipe" asks which clip form, then opens its empty editor.
+function starter() {
+  const forms = el("div", { class: "tools", role: "group", "aria-label": "New recipe for" }, NEW_FORMS.map((target) =>
+    el("button", { type: "button", class: "grow", text: FORMS[target], onclick: () => (location.hash = `#/recipes/new/${target}`) }),
+  ));
+  forms.hidden = true;
+  const open = el("button", { type: "button", class: "wide", "aria-expanded": "false", text: "New recipe", onclick: () => {
+    forms.hidden = !forms.hidden;
+    open.setAttribute("aria-expanded", String(!forms.hidden));
+  } });
+  return el("div", { class: "recipe-new" }, [open, forms]);
 }
 
 function renamer(recipe, place) {
@@ -74,15 +97,40 @@ function deleter(recipe, place) {
   });
 }
 
+const gone = (text) => show("Recipe", true, el("p", { class: "muted", text }));
+const NO_FORM = "The PC has not sent this recipe's form yet. Try again when it is on.";
+
+// The editor of a recipe, when this phone may queue and the PC publishes its form; else null.
+const formOf = (recipe) => (canQueue() && editable() && recipe.target !== DESKTOP ? formFor(recipe.target) : null);
+
+export async function showNew(params, view) {
+  await loadScopes();
+  await sync();
+  if (!view.alive()) return;
+  const descriptors = canQueue() && editable() && NEW_FORMS.includes(params.target) ? formFor(params.target) : null;
+  if (!descriptors) return gone(NO_FORM);
+  editRecipe({ recipe: null, target: params.target, title: `New recipe · ${FORMS[params.target]}`, descriptors, remove: deleter });
+}
+
+export async function showCopy(params, view) {
+  await loadScopes();
+  await sync();
+  if (!view.alive()) return;
+  const recipe = recipeById(params.id);
+  if (!recipe) return gone("This recipe is no longer on the PC.");
+  const descriptors = formOf(recipe);
+  if (!descriptors) return gone(NO_FORM);
+  editRecipe({ recipe, target: recipe.target, title: "Copy recipe", descriptors, copy: true, remove: deleter });
+}
+
 export async function showRecipe(params, view) {
   await loadScopes();
   await sync();
   if (!view.alive()) return;
   const recipe = recipeById(params.id);
-  if (!recipe) {
-    show("Recipe", true, el("p", { class: "muted", text: "This recipe is no longer on the PC." }));
-    return;
-  }
+  if (!recipe) return gone("This recipe is no longer on the PC.");
+  const descriptors = formOf(recipe);
+  if (descriptors) return editRecipe({ recipe, target: recipe.target, title: recipe.name, descriptors, remove: deleter });
   const place = el("div", { class: "recipe-ask" });
   const values = Object.entries(recipe.values || {});
   const may = canQueue();

@@ -14,6 +14,10 @@ so a recipe only ever holds what that form could send. A target ``{recipe: id}``
 an update), and so does a new save under the name of a recipe already saved for that form (and model); ``recipe_delete`` removes one of the operator's recipes, never a Research or Learning profile. Neither
 queues a job: a confirmed request is applied, idempotently by its receipt id. A recipe named on an action
 (``params.recipe``) is resolved again on arrival and said in the summary.
+
+RECIPES-2: the phone edits a recipe whole (``revision``, the one it opened), copies one (``copy_of``) and orders
+the list (``recipe_order``, kept by ``generation_profiles.recipe_order``). A clip recipe is checked against
+``recipe_forms``, which holds every setting its sheet has.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from src.app.phone_control import recipe_forms
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -35,11 +40,15 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_recipes import (
     CLIP_TARGETS,
     DESKTOP_TARGET,
+    EDITOR_FEATURE,
     LABELS,
     PROFILE_KEYS,
     PROFILE_TARGETS,
+    forms_section,
     model_label,
     profile_values,
+    recipe_ids,
+    recipe_pages,
     recipes_section,
 )
 from src.app.phone_control.validate import SettingError, SettingsOutcome, validate_settings
@@ -54,6 +63,7 @@ from src.generation_profiles.contract import (
     ProfileError,
     ProfileRef,
 )
+from src.generation_profiles.recipe_order import RecipeOrder, clean_order, load_order, save_order
 from src.generation_profiles.store import ProfileStoreError
 from src.generation_profiles.video_recipes import VideoRecipe
 
@@ -62,8 +72,11 @@ log = logging.getLogger(__name__)
 NAME_MAX = 60
 _HASH_LIMIT = max(VIDEO_LIMIT, 64 * 1024 * 1024)
 _VIDEO_SUFFIXES = frozenset({".mp4", ".webm"})
-#: Never part of a recipe: a confirmation is given for one ask (design 4.2), and a seed belongs to one picture.
-_NEVER_SAVED = frozenset({"licence_attestation", "attestation_version"})
+#: Never part of a recipe: a confirmation is given for one ask (design 4.2), and a moment belongs to one clip.
+_NEVER_SAVED = frozenset({"licence_attestation", "attestation_version", "frame_s"})
+#: A summary line's length, and how many of them say what is saved.
+_LINE_MAX = 200
+_SAVES_LINES = 3
 
 
 def _service(context: ControlContext) -> Any:
@@ -149,7 +162,9 @@ def _descriptor_set(
     from src.app.review_gateway_settings import SETTINGS, descriptors
 
     found: dict[str, Any] | None = None
-    if target in SETTINGS:
+    if target in CLIP_TARGETS:
+        found = recipe_forms.clip_form(target)
+    elif target in SETTINGS:
         samplers: tuple[str, ...] = ()
         if context.host is not None:
             samplers = tuple(context.host.gateway_samplers())
@@ -170,7 +185,7 @@ def _descriptor_set(
     settings = [
         s for s in found["settings"] if s.get("kind") != "attest" and s["key"] not in _NEVER_SAVED
     ]
-    return {**found, "settings": settings}
+    return {**found, "target": target, "settings": settings}
 
 
 def _item_file(context: ControlContext, item: Any) -> Path:
@@ -235,13 +250,22 @@ def _shown(value: Any) -> str:
     return text if len(text) <= 40 else text[:39] + "…"
 
 
-def _saves_line(spec: Mapping[str, Any], values: Mapping[str, Any]) -> str:
+def _saves_lines(spec: Mapping[str, Any], values: Mapping[str, Any]) -> list[str]:
     labels = {s["key"]: s.get("label") or s["key"] for s in spec["settings"]}
-    return (
-        "Saves: "
-        + ", ".join(f"{labels.get(key, key)} {_shown(value)}" for key, value in values.items())
-        + "."
-    )
+    parts = [f"{labels.get(key, key)} {_shown(value)}" for key, value in values.items()]
+    lines = [f"Saves: {parts[0]}"]
+    for position, part in enumerate(parts[1:], 1):
+        if len(lines[-1]) + len(part) + 3 <= _LINE_MAX:
+            lines[-1] += f", {part}"
+        elif len(lines) < _SAVES_LINES:
+            lines[-1] += ","
+            lines.append(part)
+        else:
+            more = f"…and {len(parts) - position} more."
+            lines[-1] = f"{lines[-1][: _LINE_MAX - len(more) - 2]}, {more}"
+            return lines
+    lines[-1] += "."
+    return lines
 
 
 def _by_receipt(service: Any, receipt_id: str) -> Any:
@@ -251,6 +275,10 @@ def _by_receipt(service: Any, receipt_id: str) -> Any:
         if recipe.provenance.get("receipt") == receipt_id:
             return recipe
     return None
+
+
+def _ordered_result(order: RecipeOrder) -> dict[str, Any]:
+    return {"order_revision": order.revision, "count": len(order.order)}
 
 
 def _result(recipe: Any) -> dict[str, Any]:
@@ -268,15 +296,47 @@ class RecipeHandler(ControlHandler):
         self._written = False
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        def build() -> tuple[Any, ...]:
-            self._written = False
-            try:
-                service = self._service(context)
-            except ActionRefused:
-                return ()  # no app (a test, or the gateway's own tools): nothing to publish
-            return (recipes_section(service),)
+        def listed(pages: Callable[[Any], tuple[Any, ...]]) -> Callable[[], tuple[Any, ...]]:
+            def build() -> tuple[Any, ...]:
+                self._written = False
+                try:
+                    service = self._service(context)
+                except ActionRefused:
+                    return ()  # no app (a test, or the gateway's own tools): nothing to publish
+                return pages(service)
 
-        return (SectionSource(build, build_every=30.0, due=lambda: self._written),)
+            return build
+
+        def source(pages: Callable[[Any], tuple[Any, ...]], **gate: str) -> SectionSource:
+            return SectionSource(listed(pages), build_every=30.0, due=lambda: self._written, **gate)
+
+        def forms() -> tuple[Any, ...]:
+            found = []
+            # The clips' first: they are what a new recipe is made from.
+            for target in sorted(LABELS, key=lambda name: name not in CLIP_TARGETS):
+                if target == DESKTOP_TARGET:
+                    continue
+                try:
+                    found.append(_descriptor_set(context, target, {}))
+                except ActionRefused:
+                    continue  # a form this PC cannot check now
+            return (forms_section(found),)
+
+        return (
+            source(lambda service: (recipes_section(service),), without=EDITOR_FEATURE),
+            source(recipe_pages, feature=EDITOR_FEATURE),
+            SectionSource(forms, build_every=60.0, feature=EDITOR_FEATURE),
+        )
+
+    def done_before(self, context: ControlContext, receipt_id: str) -> Mapping[str, Any] | None:
+        """A save or an order a restart already wrote: answered, not refused as out of date."""
+
+        service = self._service(context)
+        saved = _by_receipt(service, receipt_id)
+        if saved is not None:
+            return _result(saved)
+        order = load_order(service.store)
+        return _ordered_result(order) if order.receipt == receipt_id else None
 
     def compile(
         self,
@@ -291,6 +351,8 @@ class RecipeHandler(ControlHandler):
                 return self._delete(service, request)
             if request.settings or request.recipe is not None:
                 raise ActionRefused("setting_unknown")  # a recipe's values are its own ``values``
+            if request.control == "recipe_order":
+                return self._order(service, request)
             return self._save(context, service, request)
         except SettingError as error:
             raise ActionRefused(error.code) from error
@@ -334,6 +396,49 @@ class RecipeHandler(ControlHandler):
             apply=apply,
         )
 
+    # -- order -----------------------------------------------------------------------------------------------------
+
+    def _order(self, service: Any, request: ControlRequest) -> CompiledAction:
+        seen = request.params.get("order_revision")
+        if request.target.get("recipe") is not None or type(seen) is not int or seen < 0:
+            raise ActionRefused("setting_invalid")
+        try:
+            wanted = clean_order(request.params.get("order"))
+        except ProfileError as error:
+            raise ActionRefused("setting_invalid") from error
+        current = load_order(service.store)
+        if seen != current.revision:
+            raise ActionRefused("settings_stale")  # ordered elsewhere since this phone looked
+        known = recipe_ids(service)
+        kept = tuple(recipe_id for recipe_id in wanted if recipe_id in known)
+        if not kept:
+            raise ActionRefused("choice_unavailable")
+        if kept == current.order:
+            raise ActionRefused("no_change")
+
+        def apply(receipt_id: str) -> Mapping[str, Any]:
+            now = load_order(service.store)
+            if now.receipt != receipt_id:
+                if now.revision != seen:
+                    raise ActionRefused("settings_stale")
+                try:
+                    now = save_order(service.store, kept, receipt=receipt_id)
+                except ProfileStoreError as error:
+                    raise ActionRefused("compile_failed") from error
+            self._written = True
+            return _ordered_result(now)
+
+        return CompiledAction(
+            (),
+            (f"Saves the order of {len(kept)} recipes.",),
+            (),
+            ("recipe_order", str(seen), *kept),
+            reprocess=False,
+            kind="followup",
+            title="Order recipes",
+            apply=apply,
+        )
+
     # -- save ------------------------------------------------------------------------------------------------------
 
     def _save(
@@ -357,6 +462,23 @@ class RecipeHandler(ControlHandler):
                 )
             if _target_of(existing) != target:
                 raise ActionRefused("setting_invalid")  # a recipe keeps the form it was saved for
+        revision, copy_of = params.get("revision"), params.get("copy_of")
+        source = None
+        if revision is not None:
+            if type(revision) is not int or existing is None:
+                raise ActionRefused("setting_invalid")
+            if existing.revision != revision:
+                raise ActionRefused("settings_stale")  # changed since the editor opened it
+        if copy_of is not None:
+            if not isinstance(copy_of, str) or recipe_id is not None:
+                raise ActionRefused("setting_invalid")
+            source = find_recipe(service, copy_of)
+            if source is None:
+                raise ActionRefused("choice_unavailable")
+            if _target_of(source) != target:
+                raise ActionRefused("setting_invalid")
+        #: The editor sends the whole recipe: what it leaves out is not kept.
+        whole = revision is not None or copy_of is not None
         spec: dict[str, Any]
         if target == DESKTOP_TARGET:
             # A profile saved in the desktop's model picker: the phone has no form for it, so only its name changes.
@@ -382,6 +504,8 @@ class RecipeHandler(ControlHandler):
                 if path.suffix.lower() in _VIDEO_SUFFIXES:
                     raise ActionRefused("not_an_image")
                 base, model = _picture(context, path, target)
+        if isinstance(source, GenerationProfile) and not model:
+            model = source.model.display_name
         by_name = False
         if existing is None and target != DESKTOP_TARGET:
             existing = _named(service, name, target, model)
@@ -390,7 +514,7 @@ class RecipeHandler(ControlHandler):
                 recipe_id = (
                     existing.recipe_id if isinstance(existing, VideoRecipe) else existing.profile_id
                 )
-        if "item" not in params and existing is not None:
+        if "item" not in params and existing is not None and not whole:
             base = _values_of(existing)
         merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
         unknown = set(sent) - keys
@@ -401,8 +525,12 @@ class RecipeHandler(ControlHandler):
         else:
             outcome = validate_settings(spec, merged, request.settings_version)
         values = {key: value for key, value in outcome.values.items() if key not in _NEVER_SAVED}
+        if target == "rerun_clip" and merged.get("seed") == "keep":
+            values["seed"] = "keep"  # the sheet's "Same as this clip"
         if not values:
             raise ActionRefused("no_change")
+        if target in CLIP_TARGETS:
+            recipe_forms.check_helpers(target, values)
         version = int(spec.get("settings_version") or 1)
         clip = target in CLIP_TARGETS
         if not clip:
@@ -417,9 +545,11 @@ class RecipeHandler(ControlHandler):
             (
                 f"Renames “{existing.name}” to “{name}”."
                 if existing is not None and existing.name != name and not by_name
+                else f"Copies “{source.name}” as “{name}” for {label}."
+                if source is not None and existing is None
                 else f"{'Updates' if existing is not None else 'Saves'} “{name}” for {label}."
             ),
-            _saves_line(spec, values),
+            *_saves_lines(spec, values),
         ]
         if outcome.clamped:
             lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")
@@ -432,6 +562,8 @@ class RecipeHandler(ControlHandler):
             "recipe_save",
             str(recipe_id or ""),
             str(existing.revision) if existing is not None else "",
+            str(copy_of or ""),
+            "whole" if whole else "",
             target,
             model,
             name,

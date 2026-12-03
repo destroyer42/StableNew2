@@ -11,8 +11,7 @@ form the desktop would submit, for the existing Video Workflow NJR builder:
   (``continue_sets``).
 
 The settings and their check are ``clip_sets``, the summary and grouping ``clip_assembly``; the Wan2.2 helper LoRA
-choice of Make Video and "Again with changes" is ``clip_helpers`` (a continuation is a Storyboard take, which
-takes none).
+choice of the three sheets is ``clip_helpers``.
 
 Variants are compiled together, share the seed, are admitted by one call and carry one named batch, so the phone's
 inbox shows them as one group. An LTX-2.5 clip needs the owner's tick on the current sentence
@@ -194,7 +193,7 @@ def _animate_form(
         "end_anchor_path": "",
         "mid_anchor_paths": [],
         "prompt": compose_prompt(prompt, phrase),
-        "negative_prompt": "",
+        "negative_prompt": str(values.get("negative") or ""),
         "camera_intent": {"preset": "none", "strength": 0.35},
         "controlnet": {
             "model": "depth",
@@ -287,6 +286,7 @@ def _make_video(
         )
         record, sentence, version = attested(built.njr, engine.workflow_id)
         shown, was = _make_shown(default, engine, values, frames, clamped)
+        _unread_negative(engine.spec, values, was)
         if helpers:
             values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
             was["helpers"] = (clip_helpers.NO_HELPER, "")
@@ -302,6 +302,7 @@ def _make_video(
             version,
             digest,
             *((str(helpers),) if helpers else ()),
+            *(("negative", str(values["negative"])) if values.get("negative") else ()),
         )
         opted = engine.record.get("experimental")
         clips.append(
@@ -325,6 +326,13 @@ def _make_video(
     if vary not in ("motion", "prompt"):
         tail.append(f"Motion prompt: “{_prompt_of(clips[0].record)}”")
     return assemble(clips, vary, tail)
+
+
+def _unread_negative(spec: Any, values: Mapping[str, Any], was: dict[str, tuple[str, str]]) -> None:
+    """RECIPES-2: a negative prompt the engine's graph does not read is said to be not applied."""
+
+    if "negative" in values and "negative_prompt" not in spec.declared_input_names:
+        was["negative"] = (was.get("negative", ("", ""))[0], "not_applied")
 
 
 def _prompt_of(record: Any) -> str:
@@ -355,7 +363,7 @@ def _make_shown(
             shown[key], was[key] = str(value), ("new", "")
         elif key == "smooth":
             shown[key], was[key] = "on" if value else "off", ("on", "")
-        elif key in ("motion", "prompt"):
+        elif key in ("motion", "prompt", "negative"):
             shown[key] = short(value)
             was[key] = ("", "clamped" if key in clamped else "")
     return shown, was
@@ -417,6 +425,7 @@ def _rerun_clip(
             parent.workflow_id,
         )
         values = {key: value for key, value in values.items() if value is not False}
+        negative = values.pop("negative", None)  # not a V1 tweak: it replaces the clip's own
         tweak, chosen = _rerun_seed(asked.get("seed"), seed)
         if "seed" in asked:
             values["seed"] = asked["seed"] if chosen is None else chosen
@@ -431,6 +440,8 @@ def _rerun_clip(
                 SETTINGS_VERSION,
             )
             tweaked = replace(tweaked, helper_loras=tuple(helper_slots(helpers)))
+            if negative:
+                tweaked = replace(tweaked, negative_prompt=str(negative))
             driver = driver_rerun_plan(parent, tweaked.frame_count, verify=sha256_verifier)
             if driver is not None and driver.action != DRIVER_REUSE:
                 # Preparing a driving video again is the desktop's job; so is saying why it cannot be.
@@ -457,7 +468,10 @@ def _rerun_clip(
             batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
         )
         record, sentence, version = attested(built.njr, parent.workflow_id)
+        if negative:
+            values["negative"] = negative
         shown, was = _rerun_shown(parent, tweaked, values, policy, clamped)
+        _unread_negative(spec, values, was)
         helper_text = clip_helpers.text(helpers)
         if slots is not None and helper_text != clip_helpers.text(parent.helper_loras):
             values["helpers"] = shown["helpers"] = helper_text
@@ -480,6 +494,7 @@ def _rerun_clip(
             version,
             digest,
             *((str(helpers),) if helpers else ()),
+            *(("negative", str(negative)) if negative else ()),
         )
         clips.append(
             Clip(
@@ -534,8 +549,12 @@ def _rerun_shown(
             was[key] = ("" if parent.seed is None else str(parent.seed), "")
         elif key in ("more_motion", "less_motion"):
             shown[key], was[key] = "one step", ("", "")
-        elif key in ("motion", "prompt"):
-            old = parent.motion_phrase if key == "motion" else parent.prompt
+        elif key in ("motion", "prompt", "negative"):
+            old = {
+                "motion": parent.motion_phrase,
+                "prompt": parent.prompt,
+                "negative": parent.negative_prompt,
+            }[key]
             shown[key], was[key] = short(value), (short(old), note)
     return shown, was
 
@@ -544,9 +563,9 @@ def _rerun_shown(
 
 
 def _continue_ask(options: ActionInput) -> tuple[ContinueAsk, float | None, frozenset[str]]:
-    """``(the words and hand-off asked, the length in seconds, the keys moved to a bound)``."""
+    """``(the words, hand-off and helpers asked, the length in seconds, the keys moved to a bound)``."""
 
-    requested = dict(options.settings)
+    requested, slots = clip_helpers.split(dict(options.settings))
     # Taken out before the check: an emptied motion box means something, and the generic check drops empty text.
     words = {name: requested.pop(name) for name in WORD_LIMITS if name in requested}
     found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
@@ -556,7 +575,7 @@ def _continue_ask(options: ActionInput) -> tuple[ContinueAsk, float | None, froz
         raise ActionRefused(refused.code) from refused
     pick = str(outcome.values.get("frame", DEFAULT_PICK))
     at = outcome.values.get("frame_s") if pick == PICK_AT else None
-    ask = ContinueAsk(words, pick, None if at is None else float(at))
+    ask = ContinueAsk(words, pick, None if at is None else float(at), slots)
     return ask, outcome.values.get("duration_seconds"), outcome.clamped
 
 
@@ -570,12 +589,6 @@ def _continue_clip(
     root = context.output_root
     if root is None:
         raise ActionRefused("video_unavailable")
-    if clip_helpers.split(dict(options.settings))[1] is not None:
-        raise clip_helpers.refusal(
-            "continue_clip",
-            "Continue clip keeps the source clip's helper LoRAs; it takes no helper choice.",
-            SETTINGS_VERSION,
-        )
     ask, seconds, clamped = _continue_ask(options)
     jobs = context.app
     service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)

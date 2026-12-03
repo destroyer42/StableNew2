@@ -58,6 +58,8 @@ PAGE_LIMIT = 500
 #: section may say the PC takes it, and a lane item may be ``held``.
 #: ``clip_helpers`` (PHONE-HELPERS): the ``engines`` section may say which engines take helper LoRAs and publish their
 #: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
+#: ``recipe_editor`` (RECIPES-2): the ``recipe_order`` control, ``recipe_save``'s ``revision`` and ``copy_of``, the
+#: ``recipe_forms`` section and the pages ``recipes/<n>``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -80,6 +82,7 @@ FEATURES = (
     "clip_ratings",
     "lane_hold",
     "clip_helpers",
+    "recipe_editor",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

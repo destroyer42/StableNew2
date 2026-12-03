@@ -11,6 +11,7 @@ negative prompt, helper LoRAs and length go with it. The summary shows the whole
 
 CONT-EDIT: the phone may edit the scene, negative and motion words, and the continuation starts from the sharpest of
 the last frames, the last one, or the frame that was on screen (``src/video/handoff_frame.py``).
+RECIPES-2: the phone may choose the helper LoRAs; without a choice the source clip's go with it.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from src.app.phone_control import clip_helpers
+from src.app.phone_control.clip_sets import SETTINGS_VERSION
 from src.app.phone_control.continue_sets import ContinueAsk, ask_changes, resolve_words
 from src.app.site_media_files import SiteOutputError, inside
 from src.controller.continue_clip import (
@@ -43,7 +45,7 @@ from src.video.motion_intent import compose_prompt, frames_for_duration, length_
 from src.video.storyboard_import import resolve_published_clip
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
-from src.video.wan_helper_loras import carry_helper_loras
+from src.video.wan_helper_loras import carry_helper_loras, helper_slots
 from src.video.workflow_frame_count import frame_count_policy
 from src.video.workflow_warnings import accepted_workflow_warnings
 
@@ -183,6 +185,8 @@ class _Plan:
     replaced: frozenset[str]
     changes: tuple[Mapping[str, str], ...]
     values: Mapping[str, Any]
+    #: The helper slots the phone chose; ``None``: the clip's own.
+    helpers: Sequence[Mapping[str, Any]] | None = None
 
 
 def _plan(clip: ClipContinuation, text: str, ask: ContinueAsk) -> _Plan:
@@ -197,7 +201,24 @@ def _plan(clip: ClipContinuation, text: str, ask: ContinueAsk) -> _Plan:
         raise ContinueNeedsPrompt(own)
     changes, values = ask_changes(ask, words, own, cut)
     replaced = frozenset(change["key"].removesuffix("_removed") for change in changes)
-    return _Plan(clip, own, scene, negative, motion, prompt, replaced, changes, values)
+    return _Plan(clip, own, scene, negative, motion, prompt, replaced, changes, values, ask.helpers)
+
+
+def _chosen_helpers(
+    plan: _Plan, spec: Any
+) -> tuple[list[dict[str, Any]] | None, tuple[Mapping[str, str], ...], Mapping[str, Any]]:
+    """``(the slots the phone chose for ``spec``, or None for the clip's own; the summary's change; its value)``.
+
+    A choice the workflow cannot run is refused in the validator's words, never dropped."""
+
+    if plan.helpers is None:
+        return None, plan.changes, plan.values
+    record = clip_helpers.checked("continue_clip", spec, plan.helpers, SETTINGS_VERSION)
+    now, was = clip_helpers.text(record), clip_helpers.text(plan.clip.helper_record)
+    if now == was:
+        return helper_slots(record), plan.changes, plan.values
+    change = {"key": "helpers", "label": "Helpers", "from": was, "to": now}
+    return helper_slots(record), (*plan.changes, change), {**plan.values, "helpers": now}
 
 
 def _digest(frames: Sequence[str], handoff: Handoff) -> str:
@@ -252,6 +273,8 @@ def compile_continuation(
         asked = frames_for_duration(seconds, clip.policy)
     frame_count = clip.frame_count if asked is None else asked.frames
     spec = service.registry.get(clip.workflow_id, clip.workflow_version or None)
+    slots, changes, values = _chosen_helpers(plan, spec)
+    helpers = clip.helper_loras if slots is None else tuple(slots)
     # VID-CAND-LTX25: the phone's confirm of a summary that states the sentence is the operator's attestation.
     attestation = declared_attestation(clip.workflow_id)
 
@@ -266,6 +289,7 @@ def compile_continuation(
             negative_prompt=now.negative,
             seed=str(seed),
             frame_count=None if asked is None else asked.frames,
+            helper_loras=None if slots is None else tuple(slots),
             handoff=handoff,
             experimental_opt_in=clip.experimental,
             admit=admit,
@@ -289,10 +313,11 @@ def compile_continuation(
             *_carried(
                 clip,
                 length=own,
-                helpers=clip.helper_loras,
-                dropped=clip.helpers_dropped,
+                helpers=clip.helper_loras if slots is None else (),
+                dropped=clip.helpers_dropped if slots is None else "",
                 replaced=plan.replaced,
             ),
+            *(() if slots is None else (f"Helpers: {clip_helpers.text(helpers)}.",)),
             *(() if attestation is None else (attestation.text,)),
         ),
         warnings=accepted_workflow_warnings(spec, opted_in=clip.experimental),
@@ -304,7 +329,7 @@ def compile_continuation(
             str(frame_count),
             plan.prompt,
             plan.negative,
-            clip_helpers.text(clip.helper_loras),
+            clip_helpers.text(helpers),
             digest,
             handoff.pick,
             str(handoff.index),
@@ -316,8 +341,8 @@ def compile_continuation(
         length_before=_length(clip, clip.frame_count),
         length_clamped=bool(asked is not None and asked.clamped),
         own=plan.own,
-        changes=plan.changes,
-        values=plan.values,
+        changes=changes,
+        values=values,
     )
 
 
@@ -371,9 +396,12 @@ def _from_frame(
         seconds=wanted,
         negative_prompt=plan.negative,
         motion_phrase=plan.motion,
-        helper_loras=clip.helper_record,
+        helper_loras=clip.helper_record if plan.helpers is None else plan.helpers,
     )
-    helpers, dropped = carry_helper_loras(spec, clip.helper_record)
+    slots, changes, values = _chosen_helpers(plan, spec)
+    helpers, dropped = (
+        carry_helper_loras(spec, clip.helper_record) if slots is None else (slots, "")
+    )
     # The fallback runs the Make Video workflow, so its legal lengths apply.
     policy = length_policy(frame_count_policy(spec))
     length = before = ""
@@ -392,7 +420,14 @@ def _from_frame(
             f"Makes a new clip from {handoff.describe()} instead.",
             " · ".join(part for part in (spec.display_name, length, "new seed") if part),
             f"Prompt: {_shown(plan.prompt, plan.motion)}",
-            *_carried(clip, length=own, helpers=helpers, dropped=dropped, replaced=plan.replaced),
+            *_carried(
+                clip,
+                length=own,
+                helpers=helpers if slots is None else (),
+                dropped=dropped,
+                replaced=plan.replaced,
+            ),
+            *(() if slots is None else (f"Helpers: {clip_helpers.text(helpers)}.",)),
         ),
         warnings=(),
         identity=(
@@ -412,8 +447,8 @@ def _from_frame(
         length_before="" if seconds is None else before or length,
         length_clamped=seconds is not None and clamped,
         own=plan.own,
-        changes=plan.changes,
-        values=plan.values,
+        changes=changes,
+        values=values,
     )
 
 

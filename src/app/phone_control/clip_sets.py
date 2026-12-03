@@ -32,6 +32,7 @@ LABELS: Final[Mapping[str, str]] = {
     "preset": "Motion preset",
     "motion": "Motion words",
     "prompt": "Prompt",
+    "negative": "Negative prompt",
     "seed": "Seed",
     "smooth": "Smooth playback",
     "helpers": "Helpers",
@@ -113,6 +114,7 @@ def make_video_set(
         ),
         _words_entry("motion", MOTION_PHRASE_MAX),
         _words_entry("prompt", PROMPT_MAX, group="advanced"),
+        _words_entry("negative", PROMPT_MAX, group="advanced"),
         _seed_entry(),
         entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced"),
     ]
@@ -124,6 +126,7 @@ def rerun_set() -> list[dict[str, Any]]:
         length_entry(0.5, DURATION_MAX_SECONDS),
         _words_entry("motion", MOTION_PHRASE_MAX),
         _words_entry("prompt", PROMPT_MAX, group="advanced"),
+        _words_entry("negative", PROMPT_MAX, group="advanced"),
         _seed_entry(),
         entry("more_motion", LABELS["more_motion"], "toggle", default=False),
         entry("less_motion", LABELS["less_motion"], "toggle", default=False),
