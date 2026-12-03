@@ -90,7 +90,10 @@ def test_preparing_writes_and_queues_nothing(tmp_path: Path) -> None:
     )
 
     assert compiled.build is not None and compiled.video is None
-    assert compiled.lines[0] == "Continues from the clip's last frame, in a new Storyboard."
+    # CONT-EDIT: the sharpest of the last 8; these frames are alike, so the latest of them.
+    assert compiled.lines[0] == (
+        "Continues from frame 17 of 17 (sharpest of the last 8), in a new Storyboard."
+    )
     # CONT-1: the words are what happens next; the clip's scene prompt stays.
     assert "Prompt: the person waves, she turns" in compiled.lines
     assert env.service.store.list_trees() == []
@@ -157,7 +160,7 @@ def test_a_driving_video_clip_is_offered_as_a_video_of_its_last_frame(tmp_path: 
     assert compiled.video is preview and compiled.build is None
     assert compiled.lines[:2] == (
         "This clip's engine cannot continue in a Storyboard.",
-        "Makes a new clip from its last frame instead.",
+        "Makes a new clip from frame 17 of 17 (sharpest of the last 8) instead.",
     )
     ((root, frame, digest, prompt, seed),) = calls
     assert (Path(frame), prompt, seed) == (env.frames[-1], "the person dances, on she goes", 9)
@@ -311,7 +314,7 @@ def test_a_confirmed_phone_request_queues_one_take_once(tmp_path: Path, monkeypa
     runner.run_njr.side_effect = AssertionError("a phone job reached the runner directly")
     jobs = JobService(JobQueue(repository=repository), runner=runner)
     monkeypatch.setattr(
-        "src.app.site_phone_continue.phone_storyboard_service", lambda *_args: env.service
+        "src.app.phone_control.clips.phone_storyboard_service", lambda *_args: env.service
     )
     ledger = SyncLedger(tmp_path / "ledger.sqlite3")
     actions = _gateway_actions(

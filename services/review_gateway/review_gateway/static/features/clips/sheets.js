@@ -6,12 +6,13 @@ import { section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
-import { chipRow, cleanLine, field, seedControl, selectBox, tickBox, variantPicker, wordsInput } from "./form.js";
+import { continueSheet } from "./continue.js";
+import {
+  chipRow, cleanLine, field, seedControl, selectBox, SETTINGS_VERSION, SHORT, tickBox, variantPicker, wordsInput,
+} from "./form.js";
 import { helperPicker } from "./helpers.js";
 
-const SETTINGS_VERSION = 1; // the version of the clip sets these keys are from
 const MAX_VARIANTS = 4;
-const SHORT = [["2", "2 s"], ["3", "3 s"], ["5", "5 s"]];
 
 const engines = () => section("engines")?.body?.engines || [];
 // PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
@@ -24,8 +25,9 @@ const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : 
 // The sheet around a form: shown again after "Back" or a refusal, with what the owner had chosen. "form:apply" fills
 // it: ``fill`` sets a field from a suggestion by the PC's setting key (PHONE-CONTROL P7); a recipe goes to
 // ``apply(values)``, which also sets the length, the seed and an experimental engine, and is named in the request
-// (P5). ``values()`` is what the sheet holds, for "Save as recipe".
-function frame(item, action, title, fields, read, attest, fill = {}, { values = () => ({}), apply = () => {} } = {}) {
+// (P5). ``values()`` is what the sheet holds, for "Save as recipe"; ``shown()`` runs each time the form is drawn.
+function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
+  const { values = () => ({}), apply = () => {}, shown = () => {} } = hooks;
   const error = el("p", { class: "error", role: "alert" });
   let recipe = null;
   const applied = ({ target, values: wanted = {}, recipe: named }) => {
@@ -63,6 +65,7 @@ function frame(item, action, title, fields, read, attest, fill = {}, { values = 
         el("button", { type: "button", class: "primary", text: "Ask the PC", onclick: send }),
       ]),
     );
+    shown();
   };
   show();
 }
@@ -346,34 +349,6 @@ function againSheet(item) {
   frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values, apply });
 }
 
-function continueSheet(item) {
-  const next = wordsInput("Continue clip", "she sits down", 200);
-  const length = chipRow("Length", () => {});
-  length.fill([["", "The clip's own"], ...SHORT]);
-  const read = () => {
-    const text = cleanLine(next.value);
-    const asked = length.value();
-    return {
-      params: {
-        ...(text ? { text } : {}),
-        ...(asked ? { settings: { duration_seconds: Number(asked) }, settings_version: SETTINGS_VERSION } : {}),
-      },
-    };
-  };
-  const fields = [
-    el("p", { class: "muted", text: "What happens next? Leave it empty to keep the clip's own prompt." }),
-    next,
-    field("Length to add", length.node),
-  ];
-  const values = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
-  const apply = (wanted) => {
-    if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
-  };
-  // MOTION-PROMPTS: a picked motion idea fills what happens next.
-  const fill = { motion: (value) => (next.value = String(value).slice(0, 200)) };
-  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values, apply });
-}
-
-const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: continueSheet };
+const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: (item) => continueSheet(item, frame) };
 
 export const openClipSheet = (item, action) => SHEETS[action](item);

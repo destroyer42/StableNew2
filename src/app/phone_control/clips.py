@@ -7,7 +7,8 @@ form the desktop would submit, for the existing Video Workflow NJR builder:
 * **make_video**: the Prompt-only motion form, from the same suggestion, preset and motion-intent functions the tab
   uses, so equal values give the desktop's job (``tests/gui_v2/test_phone_clip_parity.py``);
 * **rerun_clip**: V1's tweak vocabulary on the finished clip's own intent (``src/video/motion_rerun.py``);
-* **continue_clip**: V1-6's continuation, with a length.
+* **continue_clip**: V1-6's continuation, with a length; CONT-EDIT adds its prompts and hand-off frame
+  (``continue_sets``).
 
 The settings and their check are ``clip_sets``, the summary and grouping ``clip_assembly``; the Wan2.2 helper LoRA
 choice of Make Video and "Again with changes" is ``clip_helpers`` (a continuation is a Storyboard take, which
@@ -49,7 +50,7 @@ from src.app.phone_control.clip_sets import (
     published_sets,
     rerun_set,
 )
-from src.app.phone_control.descriptors import setting_set
+from src.app.phone_control.continue_sets import WORD_LIMITS, ContinueAsk, continue_set
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -62,6 +63,7 @@ from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput, ActionRequest
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import (
+    ContinueNeedsPrompt,
     compile_continuation,
     phone_storyboard_service,
     published_clip_job,
@@ -70,6 +72,7 @@ from src.app.site_phone_video import build_phone_clip, gateway_make_video
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, HandoffError
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -537,7 +540,24 @@ def _rerun_shown(
     return shown, was
 
 
-# -- Continue, with a length -------------------------------------------------------------------------------------------
+# -- Continue ----------------------------------------------------------------------------------------------------------
+
+
+def _continue_ask(options: ActionInput) -> tuple[ContinueAsk, float | None, frozenset[str]]:
+    """``(the words and hand-off asked, the length in seconds, the keys moved to a bound)``."""
+
+    requested = dict(options.settings)
+    # Taken out before the check: an emptied motion box means something, and the generic check drops empty text.
+    words = {name: requested.pop(name) for name in WORD_LIMITS if name in requested}
+    found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
+    try:
+        outcome = validate_settings(found, requested, options.settings_version)
+    except SettingError as refused:
+        raise ActionRefused(refused.code) from refused
+    pick = str(outcome.values.get("frame", DEFAULT_PICK))
+    at = outcome.values.get("frame_s") if pick == PICK_AT else None
+    ask = ContinueAsk(words, pick, None if at is None else float(at))
+    return ask, outcome.values.get("duration_seconds"), outcome.clamped
 
 
 def _continue_clip(
@@ -556,33 +576,36 @@ def _continue_clip(
             "Continue clip keeps the source clip's helper LoRAs; it takes no helper choice.",
             SETTINGS_VERSION,
         )
-    found = setting_set(
-        "continue_clip",
-        [length_entry(0.5, DURATION_MAX_SECONDS)],
-        version=SETTINGS_VERSION,
-    )
-    try:
-        outcome = validate_settings(found, dict(options.settings), options.settings_version)
-    except SettingError as refused:
-        raise ActionRefused(refused.code) from refused
-    seconds = outcome.values.get("duration_seconds")
+    ask, seconds, clamped = _continue_ask(options)
     jobs = context.app
     service = phone_storyboard_service(context.repository, root, lambda: jobs.job_service)
 
-    done = compile_continuation(
-        service,
-        root,
-        path,
-        digest,
-        " ".join(options.text.split()),
-        seed,
-        video=gateway_make_video,
-        seconds=seconds,
-    )
-    changes: tuple[Mapping[str, str], ...] = ()
-    values: dict[str, Any] = {}
+    def shown(own: Mapping[str, str] | None = None, hint: str = "") -> dict[str, Any]:
+        length = length_entry(0.5, DURATION_MAX_SECONDS)
+        return continue_set(length, version=SETTINGS_VERSION, own=own, hint=hint)
+
+    try:
+        done = compile_continuation(
+            service,
+            root,
+            path,
+            digest,
+            " ".join(options.text.split()),
+            seed,
+            video=gateway_make_video,
+            seconds=seconds,
+            ask=ask,
+        )
+    except ContinueNeedsPrompt as empty:
+        raise ActionRefused("prompt_required", settings=shown(empty.own)) from empty
+    except HandoffError as unplaced:
+        raise ActionRefused("setting_invalid", settings=shown(hint=str(unplaced))) from unplaced
+    except SettingError as refused:
+        raise ActionRefused(refused.code) from refused
+    changes: tuple[Mapping[str, str], ...] = done.changes
+    values: dict[str, Any] = dict(done.values)
     if seconds is not None and done.length:
-        note = "clamped" if "duration_seconds" in outcome.clamped or done.length_clamped else ""
+        note = "clamped" if "duration_seconds" in clamped or done.length_clamped else ""
         change = {
             "key": "duration_seconds",
             "label": LABELS["duration_seconds"],
@@ -590,7 +613,7 @@ def _continue_clip(
             "to": done.length,
             **({"note": note} if note else {}),
         }
-        changes, values = (change,), {"duration_seconds": seconds}
+        changes, values = (*changes, change), {**values, "duration_seconds": seconds}
     elif seconds is not None:
         raise ActionRefused("setting_invalid")  # this engine has one length
     lines = (*done.lines, "The clip comes back to the inbox when it is published.")
@@ -600,6 +623,7 @@ def _continue_clip(
         "changes": changes,
         "settings": values,
         "settings_version": SETTINGS_VERSION,
+        "adjustable": shown(done.own),
     }
     if done.build is not None:
         return CompiledAction((), lines, done.warnings, done.identity, build=done.build, **common)

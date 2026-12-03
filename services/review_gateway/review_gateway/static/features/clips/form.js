@@ -3,6 +3,8 @@
 import { el } from "../../core/dom.js";
 
 export const NOTHING = ""; // "as the PC has it"
+export const SETTINGS_VERSION = 1; // the version of the clip sets these keys are from
+export const SHORT = [["2", "2 s"], ["3", "3 s"], ["5", "5 s"]]; // lengths offered without the PC's engine
 
 export const field = (label, ...parts) =>
   el("div", { class: "setting" }, [el("span", { class: "setting-name", text: label }), ...parts]);

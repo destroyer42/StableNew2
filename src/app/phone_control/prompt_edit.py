@@ -94,17 +94,17 @@ class _Source:
     seed: int
 
 
-def _unchanged(sent: str, recorded: str, limit: int) -> bool:
+def unchanged_words(sent: str, recorded: str, limit: int) -> bool:
     """Whether ``sent`` says what the picture recorded, or what the phone was shown of it."""
 
     def line(text: str) -> str:
         return " ".join(text.split())
 
-    seen = (recorded, _shown(recorded, len(recorded)), _shown(recorded, limit))
+    seen = (recorded, shown_words(recorded, len(recorded)), shown_words(recorded, limit))
     return line(sent) in {line(text) for text in seen}
 
 
-def _shown(text: str, limit: int) -> str:
+def shown_words(text: str, limit: int) -> str:
     """A recorded prompt as the phone is sent it: no drive or share path, within the transport bound."""
 
     reduced = _PATH.sub(lambda found: PureWindowsPath(found.group(0)).name, text)
@@ -119,7 +119,7 @@ def _edit(name: str, words: Mapping[str, Any], recorded: str) -> tuple[str | Non
     raw = words[name]
     if not isinstance(raw, str):
         raise ActionRefused("setting_invalid")
-    if _unchanged(raw, recorded, LIMITS[name]):
+    if unchanged_words(raw, recorded, LIMITS[name]):
         return None, False
     try:
         text, cut = plain_words(raw, LIMITS[name])
@@ -141,13 +141,15 @@ def _brief(terms: list[str]) -> str:
     return text if len(text) <= 200 else text[:199].rstrip() + "…"
 
 
-def _diff(name: str, old: str, new: str, note: str = "") -> list[dict[str, str]]:
+def diff_words(
+    name: str, old: str, new: str, note: str = "", *, label: str = ""
+) -> list[dict[str, str]]:
     """Which words a changed prompt gains and loses, as summary ``changes`` (design 5.5)."""
 
-    before, after = _terms(_shown(old, 10**9)), _terms(new)  # what the phone saw, so no path
+    before, after = _terms(shown_words(old, 10**9)), _terms(new)  # what the phone saw, so no path
     added = list((Counter(after) - Counter(before)).elements())
     removed = list((Counter(before) - Counter(after)).elements())
-    label = _LABELS[name]
+    label = label or _LABELS[name]
     found = []
     if added:
         found.append({"key": name, "label": label, "from": "", "to": _brief(added)})
@@ -437,7 +439,7 @@ class PromptEditHandler(ControlHandler):
                 )
                 continue
             prompts[name] = text
-            changes += _diff(name, recorded[name], text, "clamped" if cut else "")
+            changes += diff_words(name, recorded[name], text, "clamped" if cut else "")
         lines = [_diff_line(found) for found in changes if found.get("note") != "policy_owned"]
         for key, label in (("steps", "Steps"), ("cfg", "CFG"), ("seed", "Seed")):
             if key not in values:
@@ -538,7 +540,7 @@ class PromptEditHandler(ControlHandler):
             if text is None:
                 continue
             prompts[name] = text
-            changes += _diff(name, recorded[name], text, "clamped" if cut else "")
+            changes += diff_words(name, recorded[name], text, "clamped" if cut else "")
         if not prompts.get("positive", recorded["positive"]).strip():
             raise ActionRefused("prompt_required")
         lines = [_diff_line(found) for found in changes]
@@ -646,7 +648,7 @@ def _editor(
             item = {**item, "default": mode, **({"help": note[:200]} if note else {})}
         elif key in LIMITS:
             limit = LIMITS[key]
-            shown = _shown(recorded[key], limit + 1)
+            shown = shown_words(recorded[key], limit + 1)
             item = {**item, "value": shown[:limit]}
             if len(shown) > limit:
                 item["cut"] = True
@@ -679,4 +681,13 @@ def _recorded_as(settings: Mapping[str, Any], lines: list[str]) -> dict[str, Any
 
 HANDLER = PromptEditHandler()
 
-__all__ = ["ACTION", "HANDLER", "LIMITS", "SETTINGS_VERSION", "PromptEditHandler"]
+__all__ = [
+    "ACTION",
+    "HANDLER",
+    "LIMITS",
+    "SETTINGS_VERSION",
+    "PromptEditHandler",
+    "diff_words",
+    "shown_words",
+    "unchanged_words",
+]

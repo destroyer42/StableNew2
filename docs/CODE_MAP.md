@@ -113,6 +113,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_helpers.py`: PHONE-HELPERS: the phone's Wan2.2 helper LoRA choice (WAN-LORA), beside the clip settings
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
+- `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
@@ -1144,6 +1145,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `driving_video_inspection.py`: Bounded, read-only inspection of a driving video (PR-VID-196)
 - `frame_retention.py`: Move a clip's retained PNG frames to the Recycle Bin 7 days after the clip exists
 - `frames_out.py`: Frames-out Comfy workflows: StableNew encodes the PNG frames Comfy saved (PR-VID-WAN-324)
+- `handoff_frame.py`: CONT-EDIT: which frame a continuation starts from (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `history_media_projection.py`: Read-only media-selection decisions over existing Job History entries
 - `licence_attestation.py`: The per-job licence attestation (owner decision 2026-11-28, VID-CAND-LTX25)
 - `loop_export.py`: Loop and ping-pong frame sequences for export (PR-VID-LOOP-303)

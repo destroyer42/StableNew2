@@ -4,10 +4,15 @@
 be. :class:`ContinueClipHost` reads the clip and queues the continuation through the Tk-free
 ``src.controller.continue_clip`` facade on a worker owned by the ``ThreadRegistry``; results return to the Tk thread
 through ``TkUiDispatcher`` and are dropped when a newer request superseded them or the tab is gone.
+
+CONT-EDIT: the frame starts on the sharpest of the clip's last ones (``src/video/handoff_frame.py``), and the
+Advanced fold opens so the scene prompt, motion words and Avoid are all in sight.
 """
 
 from __future__ import annotations
 
+import shutil
+import tempfile
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -15,12 +20,19 @@ from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
-from src.controller.continue_clip import ClipContinuation, continue_clip, inspect_continuation
+from src.controller.continue_clip import (
+    ClipContinuation,
+    choose_handoff,
+    continuation_frames,
+    continue_clip,
+    inspect_continuation,
+)
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.utils.thread_registry import get_thread_registry
+from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, PICK_LAST, PICK_SHARPEST, Handoff
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
 from src.video.video_workflow_intent import EXPERIMENTAL_OPT_IN_FIELD
@@ -32,10 +44,12 @@ FRAMES_FOLDER = "continue_frames"
 
 @dataclass(frozen=True)
 class ContinueOpening:
-    """A clip read for the tab: what it offers and the last frame to show ("" when none could be read)."""
+    """A clip read for the tab: what it offers, the frame it starts on ("" when none could be read) and how that
+    frame was chosen (``None`` when its frames could not be read)."""
 
     clip: ClipContinuation
     last_frame: str
+    handoff: Handoff | None = None
 
 
 class ContinueClipPanel(ttk.Frame):
@@ -51,6 +65,8 @@ class ContinueClipPanel(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self._on_frame = on_frame
         self._frames: tuple[str, ...] = ()
+        #: How the shown frame was chosen, for a clip with no frames to scrub.
+        self._start: Handoff | None = None
         self.clip_var = tk.StringVar(value=CHOOSE_A_CLIP)
         self.frame_var = tk.IntVar(value=0)
         self.frame_text_var = tk.StringVar(value="")
@@ -87,19 +103,30 @@ class ContinueClipPanel(ttk.Frame):
 
     def clear(self, text: str = CHOOSE_A_CLIP) -> None:
         self._frames = ()
+        self._start = None
         self.clip_var.set(text)
         self.frame_row.grid_remove()
         self.prompt_only_button.grid_remove()
         self.end_picture_button.grid_remove()
 
-    def show(self, text: str, frames: tuple[str, ...], *, prompt_only: bool, picture: bool) -> None:
+    def show(
+        self,
+        text: str,
+        frames: tuple[str, ...],
+        *,
+        prompt_only: bool,
+        picture: bool,
+        start: Handoff | None = None,
+    ) -> None:
         self._frames = frames
+        self._start = start
         self.clip_var.set(text)
         if len(frames) > 1:
+            index = len(frames) - 1 if start is None or start.index is None else start.index
             self.frame_scale.configure(to=len(frames) - 1)
-            self.frame_scale.set(len(frames) - 1)
-            self.frame_var.set(len(frames) - 1)
-            self._label(len(frames) - 1)
+            self.frame_var.set(index)  # first, so setting the scale does not report a move
+            self.frame_scale.set(index)
+            self._label(index)
             self.frame_row.grid()
         else:
             self.frame_row.grid_remove()
@@ -115,12 +142,21 @@ class ContinueClipPanel(ttk.Frame):
     def chosen_index(self) -> int | None:
         """The chosen frame, or ``None`` for the last one."""
 
-        index = self.frame_var.get()
-        return None if len(self._frames) < 2 or index >= len(self._frames) - 1 else index
+        if len(self._frames) > 1:
+            index = self.frame_var.get()
+            return None if index >= len(self._frames) - 1 else index
+        start = self._start
+        if start is None or start.index is None or start.index >= start.frame_count - 1:
+            return None
+        return start.index
 
     def _label(self, index: int) -> None:
-        last = " (last)" if index == len(self._frames) - 1 else ""
-        self.frame_text_var.set(f"frame {index + 1} of {len(self._frames)}{last}")
+        note = ""
+        if index == len(self._frames) - 1:
+            note = " (last)"
+        elif self._start is not None and index == self._start.index:
+            note = f" (sharpest of the last {self._start.window})"
+        self.frame_text_var.set(f"frame {index + 1} of {len(self._frames)}{note}")
 
     def _on_scale(self, value: str) -> None:
         if not self._frames:
@@ -132,8 +168,55 @@ class ContinueClipPanel(ttk.Frame):
             self._on_frame(self._frames[index])
 
 
+def _origin(clip: ClipContinuation, handoff: Handoff | None) -> str:
+    """What the Source card says the starting picture is."""
+
+    if handoff is None or handoff.index is None or handoff.index >= handoff.frame_count - 1:
+        return f"last frame of job {clip.job_id[:8]}"
+    return f"frame {handoff.index + 1} of job {clip.job_id[:8]}, the sharpest near its end"
+
+
+def _open(service: Any, job_id: str) -> ContinueOpening:
+    """Read the clip and choose the frame it starts on; a decoded frame is kept under the Output root."""
+
+    clip = inspect_continuation(service, job_id)
+    folder = Path(service.output_root()) / FRAMES_FOLDER / clip.job_id
+    with tempfile.TemporaryDirectory(prefix="stablenew-continue-") as scratch:
+        frames = continuation_frames(service, clip, scratch)
+        handoff = choose_handoff(clip, frames, DEFAULT_PICK) if frames else None
+        if handoff is not None and handoff.index is not None:
+            shown = Path(frames[handoff.index])
+            if shown.is_relative_to(scratch):
+                folder.mkdir(parents=True, exist_ok=True)
+                kept = folder / f"frame_{handoff.index + 1:04d}.png"
+                shutil.copyfile(shown, kept)
+                shown = kept
+            return ContinueOpening(clip, str(shown), handoff)
+    last = clip.frame_paths[-1] if clip.frame_paths else ""
+    if not last:
+        try:
+            last = clip_last_frame(service.job_repository(), clip.job_id, folder)
+        except StoryboardRootError:
+            if not clip.takes_storyboard:
+                raise
+    return ContinueOpening(clip, last)
+
+
+def _chosen_handoff(opening: ContinueOpening, frame_index: int | None) -> Handoff | None:
+    """How the frame about to be queued was chosen (``frame_index`` as ``chosen_index`` gives it)."""
+
+    start = opening.handoff
+    if start is None or start.index is None:
+        return None
+    index = start.frame_count - 1 if frame_index is None else frame_index
+    if index == start.index:
+        return start
+    pick = PICK_LAST if index == start.frame_count - 1 else PICK_AT
+    return Handoff(pick if start.pick == PICK_SHARPEST else start.pick, index, start.frame_count)
+
+
 def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
-    """Fill the Video Workflow tab from a read clip: its engine, last frame, scene prompt, motion words, negative
+    """Fill the Video Workflow tab from a read clip: its engine, hand-off frame, scene prompt, motion words, negative
     prompt, length and helper LoRAs (a new seed)."""
 
     clip = opening.clip
@@ -141,7 +224,7 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
         return
     with tab._pins.applying():
         # VUX-3: the Source card's writer; its badge then says which frame of the clip will run.
-        tab._write_source(opening.last_frame, origin=f"last frame of job {clip.job_id[:8]}")
+        tab._write_source(opening.last_frame, origin=_origin(clip, opening.handoff))
         tab.prompt_text.delete("1.0", "end")
         tab.prompt_text.insert("1.0", clip.prompt)
         tab.motion_intent_panel.phrase_var.set(clip.motion_phrase)
@@ -171,13 +254,17 @@ def apply_continuation(tab: Any, opening: ContinueOpening) -> None:
         clip.frame_paths if clip.takes_storyboard else (),
         prompt_only=not clip.takes_storyboard,
         picture=bool(opening.last_frame),
+        start=opening.handoff,
     )
+    tab.advanced_section.set_expanded(
+        True
+    )  # Avoid, the negative prompt, is part of what is carried
     tab._sync_duration()
     tab._refresh_composed()
     tab._refresh_workspace_summary()
     tab._refresh_queue_gate()
     tab.status_var.set(
-        "Say what happens next in Motion words (the Prompt keeps the scene), choose the length, then Queue."
+        "Say what happens next in Motion words (Prompt keeps the scene, Avoid is below), choose the length, then Queue."
     )
 
 
@@ -239,16 +326,7 @@ class ContinueClipHost:
         self._on_status(f"Reading job {job_id} to continue it...")
 
         def work() -> WorkOutcome:
-            clip = inspect_continuation(service, job_id)
-            last = clip.frame_paths[-1] if clip.frame_paths else ""
-            if not last:
-                folder = Path(service.output_root()) / FRAMES_FOLDER / clip.job_id
-                try:
-                    last = clip_last_frame(service.job_repository(), clip.job_id, folder)
-                except StoryboardRootError:
-                    if not clip.takes_storyboard:
-                        raise
-            return WorkOutcome(value=ContinueOpening(clip, last))
+            return WorkOutcome(value=_open(service, job_id))
 
         def finish(outcome: WorkOutcome) -> None:
             if token != self._token:
@@ -295,6 +373,7 @@ class ContinueClipHost:
         self.queueing = True
         self._on_status("Queueing the continuation...")
         values = dict(form)
+        handoff = _chosen_handoff(opening, frame_index)
 
         def work() -> WorkOutcome:
             result = continue_clip(
@@ -306,6 +385,7 @@ class ContinueClipHost:
                 negative_prompt=str(values.get("negative_prompt") or ""),  # empty: the clip's own
                 helper_loras=values.get("helper_loras") or (),  # the form's rows are the choice
                 frame_index=frame_index,
+                handoff=handoff,
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,
                 motion_intent=values.get(MOTION_INTENT_FIELD),
                 licence_attestation=attestation or None,

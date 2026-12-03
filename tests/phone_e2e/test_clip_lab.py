@@ -287,10 +287,13 @@ def test_continue_adds_a_chosen_length(phone, gateway) -> None:
     phone.get_by_role("button", name="Review all (1)").click()
 
     open_action(phone, "Continue clip")
-    phone.get_by_role("textbox", name="Continue clip").fill("she sits down")
+    # CONT-EDIT: opening sends an untouched prepare; asked before its answer, the words go as the request's text.
+    wait_for(lambda: len(actions(gateway, "prepare")) == 1, what="the opening prepare", page=phone)
+    phone.get_by_role("textbox", name="Motion", exact=True).fill("she sits down")
     phone.get_by_role("button", name="3 s", exact=True).click()
     phone.get_by_role("button", name="Ask the PC", exact=True).click()
 
+    wait_for(lambda: len(actions(gateway, "prepare")) == 2, what="the owner's prepare", page=phone)
     assert latest(gateway, "prepare")["action_request"] == {
         "action": "continue_clip",
         "params": {

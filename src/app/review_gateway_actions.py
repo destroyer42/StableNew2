@@ -777,7 +777,6 @@ class GatewayActions:
 # -- the running application ------------------------------------------------------------------------------------------
 
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
-_VIDEO_SUFFIXES = frozenset({".mp4", ".webm"})
 _HASH_LIMIT = 256 * 1024 * 1024
 
 
@@ -855,7 +854,6 @@ class AppActionCompiler:
         output_root: Path,
         *,
         video: GatewayVideo = _default_video,
-        storyboards: Callable[[], Any] | None = None,
         context: ControlContext | None = None,
         extensions: Mapping[str, ControlHandler] = registry.ACTIONS,
     ) -> None:
@@ -863,7 +861,6 @@ class AppActionCompiler:
         self._context = context or ControlContext(
             host=host, repository=repository, output_root=output_root
         )
-        self._storyboards = storyboards
         self._host = host
         self._repository = repository
         self._root = output_root
@@ -900,14 +897,14 @@ class AppActionCompiler:
         settings = dict(options.settings)
         # PHONE-CONTROL: a package compiles its new actions, and any of its others that carry more than before.
         extension = self._extensions.get(action)
-        if extension is not None and (action in EXTENSION_ACTIONS or settings or options.variants):
+        # CONT-EDIT: a clip action too, so an untouched Continue also answers with what fills the phone's sheet.
+        always = EXTENSION_ACTIONS | CLIP_ACTIONS
+        if extension is not None and (action in always or settings or options.variants):
             return extension.compile_action(self._context, action, path, digest, seeds, options)
         if options.variants:
             raise ActionRefused("control_unavailable")
         if settings and action not in SETTINGS:
             raise ActionRefused("setting_unknown")
-        if action in CLIP_ACTIONS:
-            return self._continue_clip(path, digest, seeds, options.text)
         if path.suffix.lower() not in _IMAGE_SUFFIXES:
             raise ActionRefused("not_an_image")
         if action in _PASSES:
@@ -1280,49 +1277,6 @@ class AppActionCompiler:
                 f"img2img of this exact image{self._denoise(job)}, same checkpoint.",
             ),
             (words, digest),
-        )
-
-    def _continue_clip(
-        self, path: Path, digest: str, seeds: tuple[int, ...], text: str
-    ) -> CompiledAction:
-        """V1-6: continue a published video through the shared facade (``site_phone_continue``)."""
-
-        if path.suffix.lower() not in _VIDEO_SUFFIXES:
-            raise ActionRefused("operation_unsupported")
-        if len(seeds) != 1:
-            raise ActionRefused("compile_failed")
-        if self._storyboards is None:
-            raise ActionRefused("video_unavailable")
-        from src.app.site_phone_continue import compile_continuation
-
-        found = compile_continuation(
-            self._storyboards(),
-            self._root,
-            path,
-            digest,
-            " ".join(text.split()),
-            seeds[0],
-            video=self._video,
-        )
-        lines = (*found.lines, "The clip comes back to the inbox when it is published.")
-        if found.build is not None:
-            return CompiledAction(
-                (),
-                lines,
-                found.warnings,
-                found.identity,
-                reprocess=False,
-                kind="video",
-                build=found.build,
-            )
-        return CompiledAction(
-            tuple(found.video.records),
-            lines,
-            found.warnings,
-            found.identity,
-            reprocess=False,
-            kind="video",
-            require_current=found.video.require_current,
         )
 
     def _make_video(

@@ -176,7 +176,7 @@ def test_continue_fills_what_happens_next_and_has_no_star(phone, gateway) -> Non
     expect(phone.get_by_role("button", name="Save to my motion prompts")).to_have_count(0)
     phone.get_by_role("button", name="Motion ideas ▸").click()
     phone.get_by_text("a small wave at the camera").click()
-    expect(phone.get_by_role("textbox", name="Continue clip")).to_have_value(
+    expect(phone.get_by_role("textbox", name="Motion", exact=True)).to_have_value(
         "a small wave at the camera"
     )
     fits_the_phone(phone)

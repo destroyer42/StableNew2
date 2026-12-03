@@ -359,14 +359,31 @@ def check_clip_job(repository: Any, job_id: str, registry: Any) -> None:
 
 
 def recorded_clip_frames(repository: Any, job_id: str) -> tuple[str, ...]:
-    """The generated frames a single clip job recorded, in order, when every one is still on disk; else empty."""
+    """The generated frames a single clip job recorded, in order, when every one is still on disk; else empty.
+
+    Fewer than the job generated are not its frames: an engine that keeps only its video records a preview still.
+    """
 
     job = repository.get_job_model(job_id)
     artifact = _metadata(getattr(job, "result", None)).get("video_workflow_artifact")
     if not isinstance(artifact, Mapping):
         return ()
     paths = [str(path) for path in natural_frame_order(artifact.get("frame_paths") or ())]
-    return tuple(paths) if paths and all(Path(path).is_file() for path in paths) else ()
+    if not paths or len(paths) < _generated_count(job):
+        return ()
+    return tuple(paths) if all(Path(path).is_file() for path in paths) else ()
+
+
+def _generated_count(job: Any) -> int:
+    """The frame count the clip was asked for (a sequence's: one segment's), or 0 when it records none."""
+
+    for stage in getattr(getattr(job, "_normalized_record", None), "stage_chain", ()):
+        if stage.stage_type == STAGE_VIDEO_WORKFLOW:
+            try:
+                return int(thaw_json(stage.extra).get("frame_count") or 0)
+            except (TypeError, ValueError):
+                return 0
+    return 0
 
 
 def clip_last_frame(
@@ -374,7 +391,7 @@ def clip_last_frame(
     job_id: str,
     folder: str | Path,
     *,
-    decode_clip: ClipDecoder = decode_clip_to_frames,
+    decode_clip: ClipDecoder | None = None,
 ) -> str:
     """The last generated frame of a clip job, for engines that cannot make Storyboard takes (V1-6).
 
@@ -385,6 +402,19 @@ def clip_last_frame(
     frames = recorded_clip_frames(repository, job_id)
     if frames:
         return frames[-1]
+    target = Path(folder) / "last_frame.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+        decoded = decode_job_frames(repository, job_id, Path(scratch) / "frames", decode_clip)
+        shutil.copyfile(decoded[-1], target)
+    return str(target)
+
+
+def decode_job_frames(
+    repository: Any, job_id: str, folder: str | Path, decode_clip: ClipDecoder | None = None
+) -> tuple[str, ...]:
+    """The job's un-smoothed clip decoded into ``folder``, its frames in order: for a clip with none recorded."""
+
     job = repository.get_job_model(job_id)
     artifact = _metadata(getattr(job, "result", None)).get("video_workflow_artifact")
     if not isinstance(artifact, Mapping):
@@ -404,17 +434,13 @@ def clip_last_frame(
     )
     if clip is None or not clip.is_file():
         raise StoryboardRootError(f"the clip of job {job_id} is missing: {clip}")
-    target = Path(folder) / "last_frame.png"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
-        try:
-            decoded = decode_clip(clip, Path(scratch) / "frames", None)
-        except SequenceFrameError as exc:
-            raise StoryboardRootError(f"Job {job_id}: {exc}") from exc
-        if not decoded:
-            raise StoryboardRootError(f"decoding {clip.name} gave no frames")
-        shutil.copyfile(decoded[-1], target)
-    return str(target)
+    try:
+        decoded = (decode_clip or decode_clip_to_frames)(clip, Path(folder), None)
+    except SequenceFrameError as exc:
+        raise StoryboardRootError(f"Job {job_id}: {exc}") from exc
+    if not decoded:
+        raise StoryboardRootError(f"decoding {clip.name} gave no frames")
+    return tuple(str(path) for path in decoded)
 
 
 def _clip_settings(job: _ClipJob) -> dict[str, Any]:
@@ -707,7 +733,7 @@ def prepare_clip_root(
     output_root: str | Path,
     registry: Any,
     hash_file: FileHasher = sha256_of,
-    decode_clip: ClipDecoder = decode_clip_to_frames,
+    decode_clip: ClipDecoder | None = None,
     cancel_token: CancelToken | None = None,
 ) -> PreparedRoot:
     """Turn the finished clip job ``job_id`` into storyboard ``storyboard_id``'s root (see the module docstring).
@@ -717,9 +743,74 @@ def prepare_clip_root(
     """
 
     folder = root_target(output_root, storyboard_id)
+    plan = _clip_root_plan(
+        repository, job_id, output_root, registry, hash_file, decode_clip, cancel_token
+    )
+    pinned, manifest = publish_root(folder, plan.build)
+    return PreparedRoot(
+        kind="clip",
+        job_id=job_id,
+        image_path=None,
+        image_sha256=None,
+        manifest=pinned,
+        settings=_clip_settings(plan.job),
+        fps=plan.job.fps,
+        width=manifest.width,
+        height=manifest.height,
+        smoothing=None
+        if plan.smoothed_fps is None
+        else SmoothingNote(
+            smoothed_fps=plan.smoothed_fps, fps=plan.job.fps, frame_count=len(manifest.frames)
+        ),
+    )
+
+
+def read_root_frames(
+    *,
+    repository: Any,
+    job_id: str,
+    folder: str | Path,
+    output_root: str | Path,
+    registry: Any,
+    hash_file: FileHasher = sha256_of,
+    decode_clip: ClipDecoder | None = None,
+    cancel_token: CancelToken | None = None,
+) -> tuple[str, ...]:
+    """CONT-EDIT: the frames a root made from this clip would hold, without publishing one.
+
+    Recorded frames are named where they are; a clip that must be decoded is decoded into ``folder`` (the caller's,
+    usually temporary). Raises :class:`StoryboardRootError` as :func:`prepare_clip_root` does.
+    """
+
+    plan = _clip_root_plan(
+        repository, job_id, output_root, registry, hash_file, decode_clip, cancel_token
+    )
+    target = Path(folder).resolve()
+    target.mkdir(parents=True, exist_ok=True)
+    return tuple(frame.path for frame in plan.build(target, target).frames)
+
+
+@dataclass(frozen=True)
+class _RootPlan:
+    job: _ClipJob
+    build: RootBuild
+    smoothed_fps: int | None
+
+
+def _clip_root_plan(
+    repository: Any,
+    job_id: str,
+    output_root: str | Path,
+    registry: Any,
+    hash_file: FileHasher,
+    decode_clip: ClipDecoder | None,
+    cancel_token: CancelToken | None,
+) -> _RootPlan:
+    """How the frames of a clip root are made; only reads until its ``build`` is called."""
+
+    decoder = decode_clip or decode_clip_to_frames
     output = Path(output_root).expanduser().resolve()
     job = _load_clip_job(repository, job_id, registry)
-    settings = _clip_settings(job)
     smoothed_fps: int | None = None
     build: RootBuild
     if job.stage.get(PLAN_KEY):
@@ -749,7 +840,7 @@ def prepare_clip_root(
                         unsmoothed,
                         staging,
                         final,
-                        decode_clip=decode_clip,
+                        decode_clip=decoder,
                         hash_file=hash_file,
                         cancel_token=cancel_token,
                     )
@@ -777,29 +868,13 @@ def prepare_clip_root(
                     clip,
                     staging,
                     final,
-                    decode_clip=decode_clip,
+                    decode_clip=decoder,
                     hash_file=hash_file,
                     cancel_token=cancel_token,
                 )
 
             build = build_decoded
-    pinned, manifest = publish_root(folder, build)
-    return PreparedRoot(
-        kind="clip",
-        job_id=job_id,
-        image_path=None,
-        image_sha256=None,
-        manifest=pinned,
-        settings=settings,
-        fps=job.fps,
-        width=manifest.width,
-        height=manifest.height,
-        smoothing=None
-        if smoothed_fps is None
-        else SmoothingNote(
-            smoothed_fps=smoothed_fps, fps=job.fps, frame_count=len(manifest.frames)
-        ),
-    )
+    return _RootPlan(job, build, smoothed_fps)
 
 
 def resolve_root_workflow(
@@ -886,6 +961,8 @@ __all__ = [
     "StoryboardRootError",
     "check_clip_job",
     "clip_last_frame",
+    "decode_job_frames",
+    "read_root_frames",
     "recorded_clip_frames",
     "prepare_clip_root",
     "prepare_image_root",

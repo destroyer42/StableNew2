@@ -41,6 +41,8 @@ class ContinueRequest:
     motion_intent: Mapping[str, Any] | None = None
     #: CONT-1: the helper LoRA slots the takes run with (a continued clip's own); ``None`` or empty: none.
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
+    #: CONT-EDIT: the provenance record of how the hand-off frame was chosen (``handoff_frame.Handoff.record``).
+    handoff: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

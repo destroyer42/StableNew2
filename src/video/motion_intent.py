@@ -31,6 +31,9 @@ if TYPE_CHECKING:
 MOTION_INTENT_FIELD: Final = "motion_intent"
 MOTION_INTENT_SCHEMA: Final = "stablenew.motion-intent.v1"
 MOTION_PHRASE_MAX: Final = 300
+#: CONT-EDIT: how much of the phrase the provenance record keeps, so a long continuation phrase can be split off
+#: again.
+MOTION_RECORD_MAX: Final = 1000
 _BASIS_TEXT_MAX: Final = 300
 _BASIS_ENTRIES_MAX: Final = 16
 _BASIS_KEY = re.compile(r"^[a-z][a-z0-9_:]{0,39}$")
@@ -298,7 +301,7 @@ def motion_intent_record(
         "preset": None
         if preset is None
         else {**preset.identity(), "modified": bool(preset_modified)},
-        "motion_phrase": _bounded(motion_phrase, MOTION_PHRASE_MAX),
+        "motion_phrase": _bounded(motion_phrase, MOTION_RECORD_MAX),
         "basis": _basis(basis),
     }
     if duration is not None:
@@ -341,7 +344,7 @@ def normalize_motion_intent_record(
         "schema": MOTION_INTENT_SCHEMA,
         "intent": intent,
         "preset": preset,
-        "motion_phrase": _bounded(value.get("motion_phrase"), MOTION_PHRASE_MAX),
+        "motion_phrase": _bounded(value.get("motion_phrase"), MOTION_RECORD_MAX),
         "basis": _basis(value.get("basis")),
     }
     if frame_count is not None and fps:
@@ -368,6 +371,7 @@ __all__ = [
     "MOTION_INTENT_FIELD",
     "MOTION_INTENT_SCHEMA",
     "MOTION_PHRASE_MAX",
+    "MOTION_RECORD_MAX",
     "DurationChoice",
     "DurationOption",
     "LengthPolicy",

@@ -171,7 +171,6 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
     from src.app.review_gateway_actions import AppActionCompiler, GatewayActions, admission_claim
     from src.app.site_media_files import SiteOutputError
     from src.app.site_phone_admission import admit_phone_records
-    from src.app.site_phone_continue import phone_storyboard_service
     from src.app.site_phone_preview_host import PhonePreviewHost
     from src.app.site_phone_queue import PhoneQueueView, gateway_owner
     from src.controller.submission_policy_v26 import SubmissionPolicy
@@ -225,7 +224,6 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         host,
         repository,
         root,
-        storyboards=lambda: phone_storyboard_service(repository, root, lambda: app.job_service),
         context=context,
     )
     return GatewayActions(

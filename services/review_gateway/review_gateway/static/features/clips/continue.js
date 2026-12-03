@@ -1,0 +1,165 @@
+// The Continue sheet (CONT-EDIT): the motion words, the clip's scene and negative prompts, which frame to continue
+// from, and the length. On opening, an untouched "prepare" asks the PC for the clip's own words; its answer fills the
+// boxes without overwriting anything typed, and a box left as filled sends nothing. An older PC answers without them,
+// and the sheet is then the one box of what happens next.
+
+import { idempotencyKey } from "../../core/api.js";
+import { sendRequest, waitFor } from "../../core/ask.js";
+import { refusalText } from "../../core/catalog.js";
+import { el } from "../../core/dom.js";
+import { mediaPath, shownTime } from "../../core/media.js";
+import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
+
+const ONE_BOX = 200; // an older PC takes the words only as the request's text, at most this long
+const MOTION_MAX = 1000;
+const WORDS_MAX = 4000;
+const SHARPEST = "sharpest";
+const CUT = "Too long to edit here; leaving it keeps all of it.";
+
+// A multi-line box that grows with its text, so none of it scrolls out of sight inside the box.
+function growing(label, heading, placeholder, max, counted = false) {
+  const input = el("textarea", {
+    "aria-label": label,
+    class: "clip-words",
+    placeholder,
+    maxlength: String(max),
+    autocomplete: "off",
+    rows: "3",
+  });
+  const note = el("p", { class: "muted" });
+  note.hidden = !counted;
+  const fit = () => {
+    if (counted && !input.readOnly) note.textContent = `${input.value.length} / ${input.maxLength}`;
+    if (!input.isConnected) return;
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight + 2}px`;
+  };
+  input.addEventListener("input", fit);
+  const set = (value) => {
+    if (input.readOnly) return;
+    input.value = String(value).slice(0, input.maxLength);
+    fit();
+  };
+  // The PC's own words, into a box nobody has typed in.
+  const own = (value, cut) => {
+    if (input.value) return;
+    input.value = value;
+    if (cut) {
+      input.readOnly = true;
+      note.textContent = CUT;
+      note.hidden = false;
+    }
+  };
+  return { input, set, own, fit, node: field(heading, input, note) };
+}
+
+// The clip behind the sheet, paused: the moment on screen and a small picture of it, or null.
+function onScreen(item) {
+  const prefix = `${mediaPath(item)}/`;
+  const video = [...document.querySelectorAll("video")].find((v) => v.getAttribute("src")?.startsWith(prefix));
+  if (!video) return null;
+  video.pause();
+  const time = shownTime(video);
+  if (!(time > 0)) return null;
+  let picture = null;
+  if (video.videoWidth) {
+    picture = el("canvas", { class: "clip-still", role: "img", "aria-label": "This frame" });
+    picture.width = 160;
+    picture.height = Math.round((160 * video.videoHeight) / video.videoWidth);
+    picture.getContext("2d").drawImage(video, 0, 0, picture.width, picture.height);
+  }
+  return { time, picture };
+}
+
+export function continueSheet(item, frame) {
+  const seen = onScreen(item);
+  const words = {
+    motion: growing("Motion", "Motion · what happens next", "she sits down", MOTION_MAX, true),
+    prompt: growing("Scene prompt", "Scene prompt", "Empty: the clip's own", WORDS_MAX),
+    negative: growing("Negative prompt", "Negative prompt", "Empty: the clip's own", WORDS_MAX),
+  };
+  const start = chipRow("Start from", () => {});
+  start.fill([
+    [SHARPEST, "Sharpest near end"],
+    ["last", "Last frame"],
+    ...(seen ? [["at", `This frame (${seen.time.toFixed(1)} s)`]] : []),
+  ]);
+  const length = chipRow("Length", () => {});
+  length.fill([["", "The clip's own"], ...SHORT]);
+  const status = el("p", { class: "muted", role: "status", text: "Asking the PC for this clip's prompts…" });
+  const more = el("div", {}, [words.prompt.node, words.negative.node, field("Start from", start.node, seen?.picture)]);
+  more.hidden = true;
+  // The PC's words once it answered; null while asking or when it could not say, false for an older PC.
+  let own = null;
+
+  const fit = () => Object.values(words).forEach((box) => box.fit());
+  const tell = (text) => (status.textContent = text);
+  const older = () => {
+    own = false;
+    words.motion.input.maxLength = ONE_BOX;
+    words.motion.fit();
+    tell("What happens next? Leave it empty to keep the clip's own prompt.");
+  };
+  const filled = (descriptors) => {
+    const found = Object.fromEntries((descriptors || []).map((each) => [each.key, each]));
+    if (typeof found.prompt?.value !== "string") return false;
+    own = {};
+    for (const [key, box] of Object.entries(words)) {
+      own[key] = found[key]?.value || "";
+      box.own(own[key], found[key]?.cut);
+    }
+    more.hidden = false;
+    status.hidden = true;
+    fit();
+    return true;
+  };
+  const askForWords = async () => {
+    const alive = () => Boolean(document.getElementById("sheet"));
+    try {
+      const { record_id: recordId } = await sendRequest({
+        library_id: item.library_id,
+        sha256: item.sha256,
+        action: "continue_clip",
+        params: { step: "prepare" },
+        idempotency_key: idempotencyKey(),
+      });
+      const answer = await waitFor(recordId, alive);
+      if (!answer) return;
+      if (answer.state === "pending") return tell("The PC has not answered, so this clip's prompts are not shown.");
+      if (filled(answer.receipt?.settings?.settings)) return;
+      if (answer.state === "applied") older();
+      else tell(`Not possible: ${refusalText(answer)}`);
+    } catch {
+      tell("This clip's prompts could not be read from the PC.");
+    }
+  };
+
+  const asParams = (settings) =>
+    Object.keys(settings).length ? { settings, settings_version: SETTINGS_VERSION } : {};
+  const asked = () => (length.value() ? { duration_seconds: Number(length.value()) } : {});
+  const read = () => {
+    if (!own) {
+      const text = cleanLine(words.motion.input.value);
+      if (text.length > ONE_BOX) {
+        return { problem: `Wait for the PC's answer, or shorten the motion words to ${ONE_BOX} characters.` };
+      }
+      return { params: { ...(text ? { text } : {}), ...asParams(asked()) } };
+    }
+    const settings = asked();
+    for (const [key, box] of Object.entries(words)) {
+      const now = cleanLine(box.input.value);
+      if (!box.input.readOnly && now !== cleanLine(own[key])) settings[key] = now;
+    }
+    if (start.value() !== SHARPEST) settings.frame = start.value();
+    if (start.value() === "at") settings.frame_s = Math.round(seen.time * 1000) / 1000;
+    return { params: asParams(settings) };
+  };
+  const apply = (wanted) => {
+    if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
+  };
+  // MOTION-PROMPTS: a picked motion idea fills what happens next.
+  const fill = { motion: (value) => words.motion.set(value) };
+  const fields = [words.motion.node, status, more, field("Length to add", length.node)];
+  frame(item, "continue_clip", "Continue clip", fields, read, { reset: () => {} }, fill, { values: asked, apply, shown: fit });
+  askForWords();
+}
