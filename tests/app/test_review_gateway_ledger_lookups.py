@@ -66,6 +66,35 @@ def test_a_file_digest_is_searched_in_both_tables(ledger, name):
     assert not any("SCAN" in step for step in plan)
 
 
+@pytest.mark.parametrize(
+    ("call", "index"),
+    [
+        (lambda ledger: ledger.published_total(), "published_sent"),
+        (lambda ledger: ledger.without_rendition(8), "published_sent"),
+        (lambda ledger: ledger.without_input_check(8), "published_sent"),
+        (
+            lambda ledger: ledger.missing_marked_between("2026-01-01", "2026-02-01"),
+            "published_missing",
+        ),
+    ],
+    ids=["total", "without-rendition", "without-input-check", "missing-due"],
+)
+def test_what_every_cycle_asks_is_answered_from_a_partial_index(ledger, call, index):
+    plan = plan_of(ledger, lambda: call(ledger))
+
+    assert any("published" in step and index in step for step in plan), plan
+    assert not any(step == "SCAN published" for step in plan), plan
+
+
+def test_the_missing_rows_of_a_span_of_time_are_those_marked_after_its_start_up_to_its_end(ledger):
+    for day in (1, 2, 3):
+        ledger.mark_published(f"day{day}", "1", "p", "", "image", "missing", f"2026-02-0{day}")
+    ledger.mark_published("sent", "1", "p", "s", "image", "published", "2026-02-02")
+
+    assert ledger.missing_marked_between("2026-02-01", "2026-02-03") == ["day2", "day3"]
+    assert ledger.published_total() == 2  # the row of the old ledger and "sent"
+
+
 def test_a_path_gives_its_newest_published_row(ledger):
     for key, state, at in (
         ("newer", "published", "2026-02-01T00:00:00Z"),
