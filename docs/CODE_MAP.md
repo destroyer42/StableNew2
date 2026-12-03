@@ -123,6 +123,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
+- `recipe_forms.py`: RECIPES-2: the form of each clip recipe: what ``recipe_save`` checks against and what the phone's editor draws
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section
 - `registry.py`: Which module handles each control and extended action (design 5.3)
 - `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
@@ -307,6 +308,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `evidence_refresh.py`: Explicit, bounded public-source lookups
 - `evidence_report.py`: Portable, informational exports
 - `identity.py`: Resolve which model a selected checkpoint is, and whether a saved profile belongs to it (PR-IMG-PROFILE-630)
+- `recipe_order.py`: RECIPES-2: the order the owner gave the recipes, one small file beside the profiles
 - `research.py`: Built-in Research profiles: sourced starting values for the models StableNew can actually support (PR-IMG-PRO…
 - `service.py`: Tk-free session service for generation-settings profiles (PR-IMG-PROFILE-630)
 - `startup.py`: Startup defaults: the operator's saved starting configuration, and how it is restored (PR-IMG-PROFILE-630)

@@ -46,8 +46,8 @@ the pre-filled ones: that is what a recipe with them means; the owner can edit b
 Up and Down on the focused handle). After a move, **Save order** and **Cancel** appear. **New recipe** asks which clip
 form and opens an empty editor.
 
-**A recipe's screen** is its editor: the name, then every field of its form (multi-line boxes that grow, chips and
-selects, helper rows), filled from the recipe. Buttons: **Check on the PC** (the PC's summary, then **Save**), **Copy**
+**A recipe's screen** is its editor: the name, then every field of its form (multi-line boxes that grow, selects and
+number boxes, helper rows), filled from the recipe. Buttons: **Check on the PC** (the PC's summary, then **Save**), **Copy**
 (a new recipe from this one, editable), **Delete**. Leaving a field empty removes it from the recipe. A profile saved
 in the desktop's model picker can only be renamed or deleted, as today.
 

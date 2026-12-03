@@ -2,7 +2,7 @@
 // lengths, presets and confirmations are the PC's "engines" section; the PC checks every value again.
 
 import { bus } from "../../core/bus.js";
-import { section, settingsFor } from "../../core/catalog.js";
+import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
@@ -26,6 +26,7 @@ const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : 
 // it: ``fill`` sets a field from a suggestion by the PC's setting key (PHONE-CONTROL P7); a recipe goes to
 // ``apply(values)``, which also sets the length, the seed and an experimental engine, and is named in the request
 // (P5). ``values()`` is what the sheet holds, for "Save as recipe"; ``shown()`` runs each time the form is drawn.
+// RECIPES-2: a recipe holds everything the form holds, so ``values`` is not only what a request would send.
 function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
   const { values = () => ({}), apply = () => {}, shown = () => {} } = hooks;
   const error = el("p", { class: "error", role: "alert" });
@@ -116,6 +117,9 @@ function ready(settings, tries, attest) {
   };
 }
 
+// RECIPES-2: the negative prompt, where the PC takes one; else no box.
+const negativeBox = (placeholder) => (recipesEditable() ? wordsInput("Negative prompt", placeholder, 2000, true) : null);
+
 const put = (settings, key, value) => {
   if (value !== undefined && value !== "" && value !== false) settings[key] = value;
 };
@@ -134,6 +138,7 @@ function makeSheet(item) {
   const preset = selectBox("Motion preset", presets(standard));
   const motion = wordsInput("Motion words", "she waves at the camera", 300);
   const prompt = wordsInput("Prompt", "Empty: the picture's own prompt", 2000, true);
+  const negative = negativeBox("Empty: the engine's own");
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
   smooth.input.checked = true; // on unless turned off; only the "off" is sent
@@ -211,12 +216,17 @@ function makeSheet(item) {
     put(settings, "preset", preset.value === "none" ? undefined : preset.value);
     put(settings, "motion", cleanLine(motion.value));
     put(settings, "prompt", cleanLine(prompt.value));
+    if (negative) put(settings, "negative", cleanLine(negative.value));
     put(settings, "seed", seed.read());
     if (!smooth.input.checked) settings.smooth = false;
     return settings;
   };
-  // Helpers are sent with the request, not kept in a recipe.
   const read = () => ready({ ...values(), ...helpers.settings() }, tries, attest);
+  // What a recipe holds: the settings left at their default too.
+  const held = () =>
+    recipesEditable()
+      ? { ...values(), workflow_id: chosen().id, preset: preset.value, smooth: smooth.input.checked, ...helpers.all() }
+      : values();
   const offers = (select, value) => typeof value === "string" && [...select.options].some((option) => option.value === value);
   // A recipe's engine (shown even when it is experimental), length, preset, words, seed and smoothing.
   const apply = (wanted) => {
@@ -235,9 +245,11 @@ function makeSheet(item) {
     if (offers(preset, wanted.preset)) preset.value = wanted.preset;
     if (typeof wanted.motion === "string") motion.value = wanted.motion;
     if (typeof wanted.prompt === "string") prompt.value = wanted.prompt;
+    if (negative && typeof wanted.negative === "string") negative.value = wanted.negative;
     smooth.input.checked = wanted.smooth !== false;
     seed.set(wanted.seed);
     refresh();
+    helpers.set(wanted);
   };
   const fields = [
     field("Engine", picker),
@@ -247,6 +259,7 @@ function makeSheet(item) {
     field("Motion preset", preset),
     field("Motion words", motion),
     field("Prompt", prompt),
+    negative && field("Negative prompt", negative),
     field("Seed", ...seed.nodes),
     smooth.node,
     helpers.node,
@@ -268,7 +281,7 @@ function makeSheet(item) {
     prompt: (value) => (prompt.value = value),
     smooth: (value) => (smooth.input.checked = value === true),
   };
-  frame(item, "make_video", "Make a clip", fields, read, attest, suggested, { values, apply });
+  frame(item, "make_video", "Make a clip", fields, read, attest, suggested, { values: held, apply });
 }
 
 function againSheet(item) {
@@ -280,6 +293,7 @@ function againSheet(item) {
   step.fill([["", "As it was"], ["more_motion", "More motion"], ["less_motion", "Less motion"]]);
   const motion = wordsInput("Motion words", "Empty: as it was", 300);
   const prompt = wordsInput("Prompt", "Empty: as it was", 2000, true);
+  const negative = negativeBox("Empty: as it was");
   const seed = seedControl("Seed", true, () => {});
   const total = el("p", { class: "muted", text: count(1) });
   const attest = confirmation();
@@ -306,6 +320,7 @@ function againSheet(item) {
     put(settings, "duration_seconds", length.value() ? Number(length.value()) : undefined);
     put(settings, "motion", cleanLine(motion.value));
     put(settings, "prompt", cleanLine(prompt.value));
+    if (negative) put(settings, "negative", cleanLine(negative.value));
     put(settings, "seed", seed.read());
     if (step.value()) settings[step.value()] = true;
     return settings;
@@ -317,7 +332,10 @@ function againSheet(item) {
     }
     return ready({ ...values(), ...helpers.settings() }, tries, attest);
   };
+  const held = () => (recipesEditable() ? { ...values(), ...helpers.all() } : values());
   const apply = (wanted) => {
+    helpers.set(wanted);
+    if (negative && typeof wanted.negative === "string") negative.value = wanted.negative;
     if (typeof wanted.preset === "string" && [...preset.options].some((o) => o.value === wanted.preset)) preset.value = wanted.preset;
     if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
     if (wanted.more_motion === true) step.set("more_motion");
@@ -333,6 +351,7 @@ function againSheet(item) {
     field("Length", length.node),
     field("Motion words", motion),
     field("Prompt", prompt),
+    negative && field("Negative prompt", negative),
     field("Seed", ...seed.nodes),
     helpers.node,
     tries.node,
@@ -346,7 +365,7 @@ function againSheet(item) {
     motion: (value) => (motion.value = value),
     prompt: (value) => (prompt.value = value),
   };
-  frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values, apply });
+  frame(item, "rerun_clip", "Again with changes", fields, read, attest, suggested, { values: held, apply });
 }
 
 const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: (item) => continueSheet(item, frame) };

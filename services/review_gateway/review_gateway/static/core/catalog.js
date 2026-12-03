@@ -67,6 +67,7 @@ const OTHER_LABELS = {
   run_pack: "Run pack",
   recipe_save: "Save recipe",
   recipe_delete: "Delete recipe",
+  recipe_order: "Order recipes",
   learning_experiment: "Test a setting",
   learning_proposal: "Suggested test",
   assist: "Ask the AI",
@@ -120,7 +121,7 @@ export function refusalText(answer) {
 const SECTION = "rg.section.";
 // The gateway's own names; anything else is not put into an address.
 const SECTION_NAME =
-  /^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
+  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.
@@ -141,6 +142,10 @@ export async function refreshSection(name, maxAgeMs = 60000) {
   writeSetting(SECTION + name, found);
   bus.emit("catalog:changed", name);
 }
+
+// RECIPES-2: a PC (and gateway) that keeps the recipes' order also takes whole recipes, a negative prompt on the
+// clip sheets and helpers on Continue. An older one gets none of those.
+export const recipesEditable = () => Number.isInteger(section("recipes")?.body?.order_revision);
 
 // The descriptors for one target: the "settings" section's, else the choice catalog's list (PHONE-CONTROL 5.9).
 export function settingsFor(target, choices) {

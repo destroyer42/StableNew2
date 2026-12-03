@@ -8,7 +8,7 @@ Pure functions.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Final
 
@@ -39,11 +39,13 @@ _SHOWN: Final = 200
 
 @dataclass(frozen=True)
 class ContinueAsk:
-    """What the phone asked beside the length: the words as it sent them, and the hand-off."""
+    """What the phone asked beside the length: the words as it sent them, the hand-off and the helper slots."""
 
     words: Mapping[str, Any] = field(default_factory=dict)
     pick: str = DEFAULT_PICK
     at_seconds: float | None = None
+    #: RECIPES-2: ``None`` keeps the source clip's own; empty asks for none.
+    helpers: Sequence[Mapping[str, Any]] | None = None
 
 
 def _short(text: str) -> str:

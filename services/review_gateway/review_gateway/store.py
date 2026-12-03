@@ -70,6 +70,7 @@ PHONE_CONTROLS = frozenset(
         "run_pack",
         "recipe_save",
         "recipe_delete",
+        "recipe_order",
         "learning_experiment",
         "learning_proposal",
         "assist",

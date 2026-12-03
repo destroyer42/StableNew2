@@ -1,10 +1,11 @@
-// The PC's recipes as this phone keeps them (the "recipes" catalog section), and asking the PC to save or delete
+// The PC's recipes as this phone keeps them (the "recipes" catalog section, and its pages recipes/<n>), the forms of
+// their editor ("recipe_forms"), and asking the PC to save or delete
 // one. A recipe is the PC's: an image recipe is a Custom profile of the desktop's model picker, a clip recipe sits
 // beside them. The phone only shows, fills forms from and asks; the PC checks every value again.
 
 import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
-import { refreshSection, refusalText, section, settingsFor } from "../../core/catalog.js";
+import { recipesEditable, refreshSection, refusalText, section, settingsFor } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
 
@@ -25,15 +26,38 @@ export const FORMS = {
 };
 const CLIP_FORMS = new Set(["make_video", "rerun_clip", "continue_clip"]);
 export const isClipForm = (target) => CLIP_FORMS.has(target);
-// Never saved: a tick is given for one ask.
-const NEVER = new Set(["licence_attestation", "attestation_version"]);
+// Never saved: a tick is given for one ask, and a moment belongs to one clip.
+const NEVER = new Set(["licence_attestation", "attestation_version", "frame_s"]);
 
+export const editable = recipesEditable;
+export const orderRevision = () => section("recipes")?.body?.order_revision || 0;
+export const isRecipeList = (name) => name === "recipes" || String(name).startsWith("recipes/");
+export const formFor = (target) => (section("recipe_forms")?.body?.forms || []).find((form) => form.target === target) || null;
+const pageCount = () => section("recipes")?.body?.pages || 1;
+const pageNames = () => Array.from({ length: pageCount() - 1 }, (_, n) => `recipes/${n + 1}`);
+
+// In the PC's order. A recipe moving between pages while they are read is listed once.
 export const allRecipes = () => {
-  const found = section("recipes")?.body?.recipes;
-  return Array.isArray(found) ? found : [];
+  const found = new Map();
+  for (const name of ["recipes", ...pageNames()]) {
+    const listed = section(name)?.body?.recipes;
+    for (const recipe of Array.isArray(listed) ? listed : []) if (!found.has(recipe.id)) found.set(recipe.id, recipe);
+  }
+  return [...found.values()];
 };
 export const recipeById = (id) => allRecipes().find((recipe) => recipe.id === id) || null;
-export const sync = (now = false) => refreshSection("recipes", now ? 0 : 60000);
+
+// ``order``: the order revision waited for, so that its pages are read again even when just read.
+export async function sync(now = false, order = 0) {
+  const before = section("recipes")?.revision;
+  await refreshSection("recipes", now ? 0 : 60000);
+  if (!editable()) return;
+  const age = now || order > orderRevision() || section("recipes")?.revision !== before ? 0 : 60000;
+  await Promise.all(["recipe_forms", ...pageNames()].map((name) => refreshSection(name, age)));
+}
+
+const folded = (name) => String(name).replace(/\s+/g, " ").trim().toLowerCase();
+export const sameName = (one, other) => folded(one) === folded(other);
 
 // The PC sends its recipes on a sync cycle after it applied a save or delete, so the first look may still find the
 // list from before. Look again a few times until it shows ``result``; each change is "catalog:changed", which the
@@ -81,7 +105,7 @@ export const forLine = (recipe) =>
 
 // The values as their form's labels say them: "Denoise 0.45 · Steps 30". ``descriptors`` are the form's, when drawn.
 export function valuesLine(target, values, descriptors) {
-  const specs = (descriptors || settingsFor(target))?.settings || [];
+  const specs = [...((descriptors || settingsFor(target))?.settings || []), ...(formFor(target)?.settings || [])];
   const label = (key) => specs.find((spec) => spec.key === key)?.label || key.replace(/_/g, " ");
   const shown = (value) => (value === true ? "on" : value === false ? "off" : String(value));
   return Object.entries(values || {})

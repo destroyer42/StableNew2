@@ -4,7 +4,7 @@
 import { bus } from "../../core/bus.js";
 import { canQueue } from "../../core/session.js";
 import { el, toast } from "../../core/dom.js";
-import { FORMS, askPc, isClipForm, recipesFor, saveable, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, recipesFor, sameName, saveable, valuesLine } from "./book.js";
 
 const MAX_NAME = 60;
 const cleanName = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -50,6 +50,7 @@ function picker(target, item, descriptors, note, shown = false) {
 // The item the PC reads the rest of the settings from: the picture for an image form, the clip for a clip's own.
 function sourceOf(target, item) {
   if (!item || !item.library_id) return null;
+  if (target === "continue_clip" && editable()) return null; // its sheet holds all of it
   const video = item.kind === "video";
   if (isClipForm(target) ? !video || target === "make_video" : video) return null;
   return { library_id: item.library_id, sha256: item.sha256 };
@@ -84,16 +85,19 @@ function saver(target, item, descriptors, read) {
       const values = saveable(read());
       line.textContent = saves(valuesLine(target, values, descriptors));
       editing = false;
+      // RECIPES-2: a clip recipe saved again under its name becomes what the sheet holds now, nothing more.
+      const same = editable() && isClipForm(target) ? allRecipes().find((r) => r.target === target && sameName(r.name, named)) : null;
       const params = {
         name: named,
         for: target,
         values,
         ...(descriptors?.settings_version ? { settings_version: descriptors.settings_version } : {}),
         ...(source ? { item: source } : {}),
+        ...(same ? { revision: same.revision } : {}),
       };
       askPc(ask, {
         control: "recipe_save",
-        target: { recipe: null },
+        target: { recipe: same ? same.id : null },
         params,
         confirmText: "Save",
         done: (result) => {
@@ -138,7 +142,7 @@ export function formTools({ target, descriptors, read, item }) {
   const node = el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note]);
   let seen = false;
   const changed = (name) => {
-    if (name !== "recipes") return;
+    if (!isRecipeList(name)) return;
     if (!node.isConnected) {
       if (seen) bus.off("catalog:changed", changed); // its sheet or form is gone
       return;

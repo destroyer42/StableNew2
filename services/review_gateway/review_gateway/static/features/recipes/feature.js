@@ -1,18 +1,18 @@
-// PHONE-CONTROL P5 (CTL-RECIPES): save a form's settings under a name and use them again. More › Recipes lists,
-// renames and deletes them; every settings form gets "Recipes" and "Save as recipe" ("form.tools"). The recipes are
+// PHONE-CONTROL P5 (CTL-RECIPES): save a form's settings under a name and use them again. More › Recipes lists them,
+// and (RECIPES-2) makes, edits, copies, deletes and orders them; every settings form gets "Recipes" and "Save as recipe" ("form.tools"). The recipes are
 // the PC's ("recipes" catalog section); until the PC has published them a form shows Save as recipe only.
 
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { sync } from "./book.js";
-import { moreRow, showList, showRecipe } from "./list.js";
+import { isRecipeList, sync } from "./book.js";
+import { moreRow, showCopy, showList, showNew, showRecipe } from "./list.js";
 import { formTools } from "./tools.js";
 
-// More › Recipes is drawn again when the PC's recipes change (a rename or delete there lists the PC's answer once the
-// PC sends it), unless a rename or delete is being asked on it.
+// More › Recipes is drawn again when the PC's recipes change (a save or delete there lists the PC's answer once the
+// PC sends it), unless that would lose what the owner is doing: an editor, a question to the PC, an unsaved order.
 function changed(name) {
-  if (name !== "recipes" || !location.hash.startsWith("#/recipes")) return;
-  if (document.querySelector(".recipe-ask > *")) return;
+  if (!isRecipeList(name) || !location.hash.startsWith("#/recipes")) return;
+  if (document.querySelector(".recipe-editor, .recipe-ask > *, .recipe-order-save:not([hidden])")) return;
   route();
 }
 
@@ -27,6 +27,8 @@ export default {
   routes: [
     { pattern: "#/recipes", tab: "more", render: showList, back: () => "#/more" },
     { pattern: "#/recipes/:id", tab: "more", render: showRecipe, back: () => "#/recipes" },
+    { pattern: "#/recipes/new/:target", tab: "more", render: showNew, back: () => "#/recipes" },
+    { pattern: "#/recipes/:id/copy", tab: "more", render: showCopy, back: (p) => `#/recipes/${encodeURIComponent(p.id)}` },
   ],
   start({ bus, slots }) {
     slots.contribute("more.rows", moreRow);
