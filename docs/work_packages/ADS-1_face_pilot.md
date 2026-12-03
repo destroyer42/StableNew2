@@ -1,7 +1,7 @@
 # ADS-1: ADetailer fix-strength pilot (face, one SDXL checkpoint)
 
-Status: pilot run and judged (2026-12-01 and 2026-12-02); see [Results](#results-2026-12-02). The go or no-go waits for
-the owner's answer on the sittings. No preset and no Learning record was written.
+Status: pilot run and judged (2026-12-01 and 2026-12-02); see [Results](#results-2026-12-02). All four go criteria are
+met: **go** for ADS-2. No preset and no Learning record was written.
 Date: 2026-11-30 (harness), 2026-12-02 (results). Design:
 [ADETAILER-STUDY](ADETAILER-STUDY_fix_strength_design.md), sections 4, 5 and 8.
 
@@ -125,10 +125,10 @@ run) and 8.8 s at 40.
 | Stage A shows both too-weak and destructive pictures | Yes |
 | At least one strength is acceptable for minor faces | Yes, 0.5 |
 | Verdicts survive a second seed in at least 3 of 4 | Yes (4 of 4), measured at 0.35 only |
-| The owner finds the sittings tolerable | Open |
+| The owner finds the sittings tolerable | Yes (owner, 2026-12-02) |
 
-Recommended if it is a go, for ADS-2: run the second seed at the strength that wins, and pick sources so that each
-severity has both small and large faces.
+**Go.** Recommended for ADS-2: run the second seed at the strength that wins, and pick sources so that each severity has
+both small and large faces.
 
 ## Run plan (each GPU phase needs the owner's authorization)
 
