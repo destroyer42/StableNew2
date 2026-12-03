@@ -8,7 +8,7 @@ import pytest
 
 from src.video.motion_intent import (
     MOTION_INTENT_SCHEMA,
-    MOTION_PHRASE_MAX,
+    MOTION_RECORD_MAX,
     compose_prompt,
     duration_label,
     duration_options,
@@ -200,7 +200,7 @@ def test_normalize_keeps_known_fields_and_takes_the_frozen_length():
             "schema": MOTION_INTENT_SCHEMA,
             "intent": "animate",
             "preset": {"id": "gesture", "version": 1, "modified": False, "extra": "x"},
-            "motion_phrase": "y" * (MOTION_PHRASE_MAX + 50),
+            "motion_phrase": "y" * (MOTION_RECORD_MAX + 50),
             "duration": {"requested_seconds": 3.0, "frames": 999, "fps": 1},
             "basis": {"frame_count": "Gesture preset", "bogus": 3},
             "unknown": {"anything": 1},
@@ -211,7 +211,8 @@ def test_normalize_keeps_known_fields_and_takes_the_frozen_length():
     assert record is not None
     assert set(record) == {"schema", "intent", "preset", "motion_phrase", "duration", "basis"}
     assert record["preset"] == {"id": "gesture", "version": 1, "modified": False}
-    assert len(record["motion_phrase"]) == MOTION_PHRASE_MAX
+    # CONT-EDIT: the record keeps more than a form takes, so a long continuation phrase can be split off again.
+    assert len(record["motion_phrase"]) == MOTION_RECORD_MAX
     assert record["duration"] == {"requested_seconds": 3.0, "frames": 49, "fps": 16}
     assert record["basis"] == {"frame_count": "Gesture preset"}
 

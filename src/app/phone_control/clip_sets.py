@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
+from src.app.phone_control.continue_sets import continue_set
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import ActionRefused
 from src.app.phone_control.sections_engines import Engine, engine_catalog
@@ -141,12 +142,7 @@ def published_sets() -> list[dict[str, Any]]:
     ]
     found = [
         setting_set("rerun_clip", rerun_set(), version=SETTINGS_VERSION, action="rerun_clip"),
-        setting_set(
-            "continue_clip",
-            [length_entry(0.5, DURATION_MAX_SECONDS)],
-            version=SETTINGS_VERSION,
-            action="continue_clip",
-        ),
+        continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION),
     ]
     if offline and catalog.default is not None:
         settings = make_video_set(

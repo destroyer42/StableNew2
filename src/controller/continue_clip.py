@@ -4,7 +4,8 @@
 frames, the Storyboard it already belongs to, and why it cannot make a Storyboard take when it cannot.
 :func:`continue_clip` queues one sequential take through :class:`StoryboardSubmissionService`, from the clip's last
 generated frame (or a chosen earlier one), extending the clip's Storyboard or creating one (D6). There is no second
-builder, queue or lineage store here.
+builder, queue or lineage store here. CONT-EDIT: :func:`continuation_frames` and :func:`choose_handoff` pick that
+frame (``src/video/handoff_frame.py``).
 
 CONT-1 (``docs/work_packages/CONT-1_continue_keeps_identity.md``): what made the clip that clip goes with it. The
 scene prompt stays and new words replace only the motion phrase, which is recorded so the next continuation can do the
@@ -26,6 +27,8 @@ from src.controller.storyboard_submission_service import (
     StoryboardSubmissionService,
 )
 from src.pipeline.njr_core_v26 import thaw_json
+from src.video.clip_finishing import FINISHING_KEY, LOOP_OFF, ClipFinishError, normalize_finishing
+from src.video.handoff_frame import Handoff, choose
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -36,7 +39,13 @@ from src.video.motion_intent import (
     split_composed_prompt,
 )
 from src.video.sequence_plan import ROOT_PARENT, STAGE_VIDEO_WORKFLOW
-from src.video.storyboard_root import StoryboardRootError, check_clip_job, recorded_clip_frames
+from src.video.storyboard_root import (
+    StoryboardRootError,
+    check_clip_job,
+    decode_job_frames,
+    read_root_frames,
+    recorded_clip_frames,
+)
 from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
@@ -81,6 +90,11 @@ class ClipContinuation:
     #: The clip's own length in seconds (``None`` when it records none), and whether the engine's limits moved it.
     seconds: float | None = None
     length_clamped: bool = False
+    #: CONT-EDIT, to place a time of the published video on its generated frames: their rate, what was trimmed off
+    #: the start, and whether the video was looped (then no time can be placed).
+    fps: float = 0.0
+    trim_start: float = 0.0
+    looped: bool = False
 
     @property
     def takes_storyboard(self) -> bool:
@@ -134,6 +148,61 @@ def _own_seconds(stage: Mapping[str, Any]) -> float | None:
     frames = int(own.get("frame_count") or stage.get("frame_count") or 0)
     fps = float(own.get("fps") or plan.get("fps") or stage.get("fps") or 0)
     return frames / fps if frames > 0 and fps > 0 else None
+
+
+def _finishing(stage: Mapping[str, Any]) -> tuple[float, bool]:
+    """``(seconds trimmed off the start, whether looped)`` of the job's own finished video."""
+
+    try:
+        asked = normalize_finishing(stage.get(FINISHING_KEY))
+    except ClipFinishError:
+        return 0.0, True  # unreadable: no time of that video can be trusted
+    if asked is None:
+        return 0.0, False
+    return asked.trim_start_seconds, asked.loop_mode != LOOP_OFF
+
+
+def continuation_frames(
+    service: StoryboardSubmissionService, clip: ClipContinuation, scratch: str
+) -> tuple[str, ...]:
+    """The frames a continuation of ``clip`` starts among, in order. A clip with none on disk is read into
+    ``scratch`` (the caller's temporary folder). Empty when they cannot be read; nothing else is written.
+    """
+
+    if clip.frame_paths:
+        return clip.frame_paths
+    try:
+        repository = service.job_repository()
+        if not clip.takes_storyboard:
+            return recorded_clip_frames(repository, clip.job_id) or decode_job_frames(
+                repository, clip.job_id, scratch
+            )
+        if clip.storyboard_id:
+            return ()
+        return read_root_frames(
+            repository=repository,
+            job_id=clip.job_id,
+            folder=scratch,
+            output_root=service.output_root(),
+            registry=service.registry,
+        )
+    except (StoryboardRootError, OSError):
+        return ()
+
+
+def choose_handoff(
+    clip: ClipContinuation, frames: Sequence[str], pick: str, at_seconds: float | None = None
+) -> Handoff:
+    """Which of ``frames`` the continuation of ``clip`` starts from; raises ``HandoffError`` (see ``choose``)."""
+
+    return choose(
+        frames,
+        pick,
+        fps=clip.fps,
+        at_seconds=at_seconds,
+        trim_start=clip.trim_start,
+        looped=clip.looped,
+    )
 
 
 def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> ClipContinuation:
@@ -190,6 +259,8 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         frames_wanted, clamped = choice.frames, bool(choice.clamped)
     record = tuple(item for item in stage.get(HELPER_LORAS_KEY) or () if isinstance(item, Mapping))
     slots, dropped = carry_helper_loras(spec, record)
+    rate = found[0].root.fps if found is not None else (declared or {}).get("fps")
+    trim_start, looped = _finishing(stage)
     return ClipContinuation(
         job_id=job_id,
         reason=reason,
@@ -211,6 +282,9 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
         helpers_dropped=dropped,
         seconds=seconds,
         length_clamped=clamped,
+        fps=float(rate or own.get("fps") or stage.get("fps") or 0),
+        trim_start=trim_start,
+        looped=looped,
     )
 
 
@@ -224,13 +298,15 @@ def continue_clip(
     seed: str = "",
     negative_prompt: str = "",
     frame_index: int | None = None,
+    handoff: Handoff | None = None,
     experimental_opt_in: bool = False,
     motion_intent: Mapping[str, Any] | None = None,
     helper_loras: Sequence[Mapping[str, Any]] | None = None,
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     licence_attestation: Mapping[str, Any] | None = None,
 ) -> ContinueResult:
-    """Queue one take that continues ``clip`` from its last frame (or ``frame_index``, 0-based).
+    """Queue one take that continues ``clip`` from its last frame, ``frame_index`` (0-based) or a chosen ``handoff``,
+    which also records how it was picked.
 
     ``prompt`` is the scene and ``motion_phrase`` what happens next; a caller keeping the clip's scene passes
     ``clip.prompt``. A blank ``seed`` draws a new one. A ``frame_count`` of ``None``, a blank ``negative_prompt`` and
@@ -257,6 +333,8 @@ def continue_clip(
     cut = service.parent_cut(tree, parent_id)
     if cut is None:
         raise ContinueRefused("This clip has no frames to continue from.")
+    if handoff is not None:
+        frame_index = handoff.index
     index = len(cut.frames) - 1 if frame_index is None else frame_index
     if frame_count is None and clip.policy is not None and clip.frame_count:
         frame_count = clip.frame_count
@@ -285,6 +363,7 @@ def continue_clip(
             motion_intent=motion_intent,
             helper_loras=helpers or None,
             licence_attestation=licence_attestation,
+            handoff=None if handoff is None else handoff.record(),
         ),
         admit=admit,
     )
@@ -293,6 +372,8 @@ def continue_clip(
 __all__ = [
     "ClipContinuation",
     "ContinueRefused",
+    "choose_handoff",
+    "continuation_frames",
     "continue_clip",
     "find_clip_in_storyboards",
     "inspect_continuation",

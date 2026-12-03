@@ -8,27 +8,36 @@ says so. Refusals are the schema's closed detail codes (``SiteOutputError``). Wo
 
 CONT-1: the words typed on the phone replace only the clip's motion phrase; the scene prompt stays, and the clip's
 negative prompt, helper LoRAs and length go with it. The summary shows the whole prompt and says what is carried.
+
+CONT-EDIT: the phone may edit the scene, negative and motion words, and the continuation starts from the sharpest of
+the last frames, the last one, or the frame that was on screen (``src/video/handoff_frame.py``).
 """
 
 from __future__ import annotations
 
 import hashlib
+import shutil
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
 from src.app.phone_control import clip_helpers
+from src.app.phone_control.continue_sets import ContinueAsk, ask_changes, resolve_words
 from src.app.site_media_files import SiteOutputError, inside
 from src.controller.continue_clip import (
     ClipContinuation,
     ContinueRefused,
+    choose_handoff,
+    continuation_frames,
     continue_clip,
     inspect_continuation,
 )
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.pipeline.policy_warnings import PolicyWarning
+from src.video.handoff_frame import Handoff
 from src.video.licence_attestation import attestation_record, declared_attestation
 from src.video.motion_intent import compose_prompt, frames_for_duration, length_policy
 from src.video.storyboard_import import resolve_published_clip
@@ -74,6 +83,18 @@ class PhoneContinuation:
     length: str = ""
     length_before: str = ""
     length_clamped: bool = False
+    #: CONT-EDIT: the clip's own words (what fills the sheet), and what the phone changed.
+    own: Mapping[str, str] = field(default_factory=dict)
+    changes: tuple[Mapping[str, str], ...] = ()
+    values: Mapping[str, Any] = field(default_factory=dict)
+
+
+class ContinueNeedsPrompt(SiteOutputError):
+    """Neither the clip nor the phone gives any words; ``own`` fills the sheet so some can be typed."""
+
+    def __init__(self, own: Mapping[str, str]) -> None:
+        super().__init__("prompt_required")
+        self.own = own
 
 
 def phone_storyboard_service(
@@ -118,15 +139,20 @@ def _shown(prompt: str, motion: str) -> str:
 
 
 def _carried(
-    clip: ClipContinuation, *, length: str, helpers: Sequence[Mapping[str, Any]], dropped: str
+    clip: ClipContinuation,
+    *,
+    length: str,
+    helpers: Sequence[Mapping[str, Any]],
+    dropped: str,
+    replaced: frozenset[str] = frozenset(),
 ) -> tuple[str, ...]:
     """The summary's lines saying what of the clip goes with the continuation, and what cannot."""
 
     kept = [
         part
         for part in (
-            "scene prompt" if clip.prompt else "",
-            "negative prompt" if clip.negative_prompt else "",
+            "scene prompt" if clip.prompt and "prompt" not in replaced else "",
+            "negative prompt" if clip.negative_prompt and "negative" not in replaced else "",
             f"length {length}" if length else "",
             f"helpers {clip_helpers.text(helpers)}" if helpers else "",
         )
@@ -144,6 +170,42 @@ def _length(clip: ClipContinuation, frames: int) -> str:
     return f"{clip.policy.seconds(frames):.1f} s"
 
 
+@dataclass(frozen=True)
+class _Plan:
+    """What a continuation would run with: the clip's own words, replaced by whatever the phone changed."""
+
+    clip: ClipContinuation
+    own: Mapping[str, str]
+    scene: str
+    negative: str
+    motion: str
+    prompt: str
+    replaced: frozenset[str]
+    changes: tuple[Mapping[str, str], ...]
+    values: Mapping[str, Any]
+
+
+def _plan(clip: ClipContinuation, text: str, ask: ContinueAsk) -> _Plan:
+    own = {"prompt": clip.prompt, "negative": clip.negative_prompt, "motion": clip.motion_phrase}
+    words, cut = resolve_words(ask.words, own)
+    # ``motion`` as edited; else the words typed in the one box of an older page; else the clip's own.
+    motion = words["motion"] if "motion" in words else text.strip() or clip.motion_phrase
+    scene = words.get("prompt") or clip.prompt
+    negative = words.get("negative") or clip.negative_prompt
+    prompt = compose_prompt(scene, motion)
+    if not prompt:
+        raise ContinueNeedsPrompt(own)
+    changes, values = ask_changes(ask, words, own, cut)
+    replaced = frozenset(change["key"].removesuffix("_removed") for change in changes)
+    return _Plan(clip, own, scene, negative, motion, prompt, replaced, changes, values)
+
+
+def _digest(frames: Sequence[str], handoff: Handoff) -> str:
+    if handoff.index is None:
+        return ""
+    return hashlib.sha256(Path(frames[handoff.index]).read_bytes()).hexdigest()
+
+
 def compile_continuation(
     service: StoryboardSubmissionService,
     root: Path,
@@ -154,11 +216,14 @@ def compile_continuation(
     *,
     video: MakeVideo,
     seconds: float | None = None,
+    ask: ContinueAsk | None = None,
 ) -> PhoneContinuation:
-    """Continue the clip at ``path`` (already re-hashed as ``digest``): its scene prompt with ``text`` as what happens
-    next, or its own prompt when blank.
+    """Continue the clip at ``path`` (already re-hashed as ``digest``): its scene prompt with ``text`` or the edited
+    words of ``ask``, from the frame ``ask`` chooses.
 
-    ``seconds`` asks for another length than the clip's own: the engine's nearest legal one (V1 5.3).
+    ``seconds`` asks for another length than the clip's own: the engine's nearest legal one (V1 5.3). Raises
+    ``SiteOutputError`` (:class:`ContinueNeedsPrompt` when there are no words), ``HandoffError`` when the frame asked
+    for cannot be placed, and ``SettingError`` for words that may not be used.
     """
 
     repository = service.job_repository()
@@ -167,13 +232,21 @@ def compile_continuation(
         clip = inspect_continuation(service, job_id)
     except ContinueRefused as exc:
         raise SiteOutputError("operation_unsupported") from exc
-    typed = text.strip()
-    motion = typed or clip.motion_phrase
-    prompt = compose_prompt(clip.prompt, motion)
-    if not prompt:
-        raise SiteOutputError("prompt_required")
-    if not clip.takes_storyboard:
-        return _from_last_frame(service, root, clip, motion, seed, video=video, seconds=seconds)
+    ask = ask or ContinueAsk()
+    plan = _plan(clip, text, ask)
+    with tempfile.TemporaryDirectory(prefix="stablenew-continue-") as scratch:
+        # A clip not yet in a Storyboard is read for this only; preparing publishes and queues nothing.
+        frames = continuation_frames(service, clip, scratch)
+        handoff = choose_handoff(clip, frames, ask.pick, ask.at_seconds)
+        try:
+            frame_digest = _digest(frames, handoff)
+        except OSError as exc:
+            raise SiteOutputError("operation_unsupported") from exc
+        if not clip.takes_storyboard:
+            chosen = None if handoff.index is None else Path(frames[handoff.index])
+            return _from_frame(
+                service, root, plan, handoff, chosen, Path(scratch), seed, video, seconds
+            )
     asked = None
     if seconds is not None and clip.policy is not None:
         asked = frames_for_duration(seconds, clip.policy)
@@ -184,13 +257,16 @@ def compile_continuation(
 
     def build(admit: AdmitRecords) -> list[str]:
         fresh = inspect_continuation(service, job_id)
+        now = _plan(fresh, text, ask)
         result = continue_clip(
             service,
             fresh,
-            prompt=fresh.prompt,
-            motion_phrase=typed or fresh.motion_phrase,
+            prompt=now.scene,
+            motion_phrase=now.motion,
+            negative_prompt=now.negative,
             seed=str(seed),
             frame_count=None if asked is None else asked.frames,
+            handoff=handoff,
             experimental_opt_in=clip.experimental,
             admit=admit,
             licence_attestation=None if attestation is None else attestation_record(attestation),
@@ -203,14 +279,20 @@ def compile_continuation(
         own += " (the engine's limit)"
     return PhoneContinuation(
         lines=(
-            f"Continues from the clip's last frame, in {where}.",
+            f"Continues from {handoff.describe()}, in {where}.",
             " · ".join(
                 part
                 for part in (clip.workflow_label, _length(clip, frame_count), "new seed")
                 if part
             ),
-            f"Prompt: {_shown(prompt, motion)}",
-            *_carried(clip, length=own, helpers=clip.helper_loras, dropped=clip.helpers_dropped),
+            f"Prompt: {_shown(plan.prompt, plan.motion)}",
+            *_carried(
+                clip,
+                length=own,
+                helpers=clip.helper_loras,
+                dropped=clip.helpers_dropped,
+                replaced=plan.replaced,
+            ),
             *(() if attestation is None else (attestation.text,)),
         ),
         warnings=accepted_workflow_warnings(spec, opted_in=clip.experimental),
@@ -220,47 +302,75 @@ def compile_continuation(
             clip.workflow_id,
             clip.workflow_version,
             str(frame_count),
-            prompt,
-            clip.negative_prompt,
+            plan.prompt,
+            plan.negative,
             clip_helpers.text(clip.helper_loras),
             digest,
+            handoff.pick,
+            str(handoff.index),
+            frame_digest,
             *(() if attestation is None else (attestation.version,)),
         ),
         build=build,
         length="" if asked is None else _length(clip, asked.frames),
         length_before=_length(clip, clip.frame_count),
         length_clamped=bool(asked is not None and asked.clamped),
+        own=plan.own,
+        changes=plan.changes,
+        values=plan.values,
     )
 
 
-def _from_last_frame(
+def _kept_frame(
     service: StoryboardSubmissionService,
     root: Path,
-    clip: ClipContinuation,
-    motion: str,
+    job_id: str,
+    handoff: Handoff,
+    chosen: Path | None,
+    scratch: Path,
+) -> Path:
+    """The still a Make Video starts from, under the Output root: where it is, or a kept copy of a decoded frame."""
+
+    folder = root / FRAMES_FOLDER / job_id
+    if chosen is None or handoff.index is None:
+        return Path(clip_last_frame(service.job_repository(), job_id, folder))
+    if not chosen.resolve().is_relative_to(scratch.resolve()):
+        return chosen
+    last = handoff.index == handoff.frame_count - 1
+    kept = folder / ("last_frame.png" if last else f"frame_{handoff.index + 1:04d}.png")
+    kept.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(chosen, kept)
+    return kept
+
+
+def _from_frame(
+    service: StoryboardSubmissionService,
+    root: Path,
+    plan: _Plan,
+    handoff: Handoff,
+    chosen: Path | None,
+    scratch: Path,
     seed: int,
-    *,
     video: MakeVideo,
-    seconds: float | None = None,
+    seconds: float | None,
 ) -> PhoneContinuation:
-    folder = root / FRAMES_FOLDER / clip.job_id
+    clip = plan.clip
     try:
-        frame = Path(clip_last_frame(service.job_repository(), clip.job_id, folder))
+        frame = _kept_frame(service, root, clip.job_id, handoff, chosen, scratch)
         inside(root, frame)
         frame_digest = hashlib.sha256(frame.read_bytes()).hexdigest()
     except (StoryboardRootError, OSError) as exc:
         raise SiteOutputError("operation_unsupported") from exc
-    prompt = compose_prompt(clip.prompt, motion)
     wanted = clip.seconds if seconds is None else seconds
     spec, preview = video(
         root,
         frame,
         frame_digest,
-        prompt,
+        plan.prompt,
         seed,
         seconds=wanted,
-        negative_prompt=clip.negative_prompt,
-        motion_phrase=motion,
+        negative_prompt=plan.negative,
+        motion_phrase=plan.motion,
         helper_loras=clip.helper_record,
     )
     helpers, dropped = carry_helper_loras(spec, clip.helper_record)
@@ -279,31 +389,37 @@ def _from_last_frame(
     return PhoneContinuation(
         lines=(
             "This clip's engine cannot continue in a Storyboard.",
-            "Makes a new clip from its last frame instead.",
+            f"Makes a new clip from {handoff.describe()} instead.",
             " · ".join(part for part in (spec.display_name, length, "new seed") if part),
-            f"Prompt: {_shown(prompt, motion)}",
-            *_carried(clip, length=own, helpers=helpers, dropped=dropped),
+            f"Prompt: {_shown(plan.prompt, plan.motion)}",
+            *_carried(clip, length=own, helpers=helpers, dropped=dropped, replaced=plan.replaced),
         ),
         warnings=(),
         identity=(
             "continue_clip",
             clip.job_id,
             *spec.registry_key,
-            prompt,
-            clip.negative_prompt,
+            plan.prompt,
+            plan.negative,
             clip_helpers.text(helpers),
             frame_digest,
+            handoff.pick,
+            str(handoff.index),
             length,
         ),
         video=preview,
         length="" if seconds is None else length,
         length_before="" if seconds is None else before or length,
         length_clamped=seconds is not None and clamped,
+        own=plan.own,
+        changes=plan.changes,
+        values=plan.values,
     )
 
 
 __all__ = [
     "AdmitRecords",
+    "ContinueNeedsPrompt",
     "PhoneContinuation",
     "compile_continuation",
     "phone_storyboard_service",

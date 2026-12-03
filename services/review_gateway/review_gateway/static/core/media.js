@@ -10,6 +10,18 @@ export const mediaPath = (item) =>
 
 export const mediaUrl = (item, variant) => `${mediaPath(item)}/${variant}`;
 
+// CONT-EDIT: the presentation time of the frame last drawn, where the browser says; else the player's position.
+export const shownTime = (video) => (Number.isFinite(video.shownAt) ? video.shownAt : video.currentTime);
+
+function watchFrames(video) {
+  if (!video.requestVideoFrameCallback) return;
+  const seen = (_, frame) => {
+    video.shownAt = frame.mediaTime;
+    video.requestVideoFrameCallback(seen);
+  };
+  video.requestVideoFrameCallback(seen);
+}
+
 export function mediaElement(item) {
   const poster = mediaUrl(item, "thumb");
   if (item.kind === "video") {
@@ -17,6 +29,7 @@ export function mediaElement(item) {
     const video = el("video", { src: mediaUrl(item, variant), poster, controls: "", loop: "", playsinline: "", preload: "auto" });
     video.muted = true;
     video.autoplay = true;
+    watchFrames(video);
     return video;
   }
   const variant = item.variants.includes("preview") ? "preview" : "original";

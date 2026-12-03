@@ -275,3 +275,27 @@ def test_a_clip_without_helpers_does_not_inherit_the_forms_last_choice(env):
     tab._on_submit()
     (njr,) = env.jobs.njrs
     assert "helper_loras" not in _stage(njr)
+
+
+def test_the_slider_starts_on_the_sharpest_frame_and_the_take_records_how(env, monkeypatch):
+    """CONT-EDIT: the sharpest of the last 8 by default, with the scene, motion words and Avoid in sight."""
+
+    monkeypatch.setattr(
+        "src.video.handoff_frame.sharpness", lambda path: float(path.endswith("_00078_.png"))
+    )
+    tab = env.tab
+    tab.open_continue(env.job_id)
+
+    assert tab.continue_panel.frame_text_var.get() == "frame 78 of 81 (sharpest of the last 8)"
+    assert tab.source_image_var.get() == str(env.frames[77])
+    assert tab.advanced_section.is_expanded()
+    tab._on_submit()
+    tab.continue_panel._on_scale("9")
+    tab._on_submit()
+
+    first, second = env.jobs.njrs
+    assert sha256_of(Path(first.input_image_paths[0])) == sha256_of(env.frames[77])
+    assert first.extra_metadata["continue_handoff"]["pick"] == "sharpest"
+    assert first.extra_metadata["continue_handoff"]["index"] == 77
+    assert (second.extra_metadata["continue_handoff"]["pick"]) == "at"
+    assert second.extra_metadata["continue_handoff"]["index"] == 9

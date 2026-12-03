@@ -1182,7 +1182,7 @@ again later; the phone then keeps today's screens.
 |---|---|---|
 | `make_video` | `workflow_id`, `duration_seconds`, `preset`, `motion`, `prompt`, `seed`, `smooth` | The Video Workflow tab's Prompt-only form, from the same suggestion, preset and motion-intent functions; equal values give the desktop's job (`tests/gui_v2/test_phone_clip_parity.py`). With no setting and no variant, the action is what it was. |
 | `rerun_clip` | `preset`, `more_motion`, `less_motion`, `duration_seconds`, `motion`, `prompt`, `seed` (`keep` is the clip's own) | V1's re-run with tweaks on the finished clip's own job; the new job names it as parent. |
-| `continue_clip` | `duration_seconds` | V1-6's continuation. Without it the length is the source clip's own; with it, the engine's nearest legal one. Negative prompt and helper LoRAs are the clip's (section 9). Still never left waiting. |
+| `continue_clip` | `prompt`, `negative`, `motion`, `frame`, `frame_s`, `duration_seconds` (section 34) | V1-6's continuation. Without a length it is the source clip's own; with one, the engine's nearest legal one. Words not sent and helper LoRAs are the clip's (CONT-1). Still never left waiting. |
 
 A length outside the engine is clamped and marked. Smoothing is on unless turned off (section 28), as on the desktop. A re-run of a driving-video clip is offered only where the desktop would
 reuse the prepared driver; one that needs preparing again is `operation_unsupported`.
@@ -1896,3 +1896,41 @@ no Helpers choice and queue as before.
 
 **Limits.** Recipes do not store helpers (they are sent with the request). The PC-away form (section 10) offers none,
 and **More info** does not list them.
+
+## 34. The Continue sheet edits all the prompts and picks the hand-off frame (CONT-EDIT)
+
+Built and tested hermetically and in a headless browser; not deployed, not tried on a phone, no clip made on the GPU.
+Design and open decisions: [CONT-EDIT](../../work_packages/CONT-EDIT_continue_sheet_design.md).
+
+**The phone** (`static/features/clips/continue.js`). The Continue sheet has **Motion** (multi-line, grows, at most
+1,000 characters), **Scene prompt** and **Negative prompt** (multi-line, grow, at most 4,000), **Start from**
+(**Sharpest near end**, the default; **Last frame**; **This frame (3.2 s)** with a small picture, when the clip behind
+the sheet was past its start) and the length. The sheet scrolls. On opening it sends an untouched `prepare`; the answer
+fills the boxes, never over typed words. A box left as filled sends nothing. An emptied Motion means no motion words; an
+empty scene or negative keeps the clip's own. A prompt too long to send back is shown cut and read-only. Without the
+PC's `engines` section the plain RG-140 sheet is used as before.
+
+**Settings** of `continue_clip` (set version 1; keys only added): `prompt`, `negative`, `motion` (text), `frame`
+(`sharpest`, `last`, `at`), `frame_s` (the presentation time seen, with `at`), `duration_seconds`. `params.text` is
+still the motion words when `motion` is not sent.
+
+**Pre-fill.** Every `continue_clip` prepare is compiled by the clip package, so an untouched one too: its
+`receipt.settings` is the set above with `value` (and `cut`) on the three text entries, drive and share paths reduced. A
+`prompt_required` refusal carries it; a `frame` that cannot be placed refuses `setting_invalid` with the reason in the
+set's `hint` (a looped clip, or frames the PC cannot read).
+
+**The hand-off** (`src/video/handoff_frame.py`). Sharpest is the highest variance of the Laplacian of luminance among
+the last 8 frames, a tie going to the later. `at` is `floor(t * fps)` on the generated frames (a smoothed in-between is
+the frame before it; a trimmed clip adds its trim start). The take's lead-in ends at the chosen frame, so later frames
+are not in the joined video. The summary's first line says which (`Continues from frame 79 of 81 (sharpest of the last
+8; 2 later frames left out), in its Storyboard.`), and a take records `continue_handoff` in its provenance. Preparing
+writes and queues nothing in a Storyboard: a clip with no frames on disk is decoded into a temporary folder. Engines that
+cannot make takes make a new clip from the chosen frame (kept under `<output>/continue_frames/<job>/`).
+
+**Desktop.** The V1-6 form starts its frame slider on the sharpest of the last 8 and opens Advanced, so the scene
+prompt, motion words and Avoid are visible.
+
+**Order of deployment.** Either side may go first. A new page with an older PC gets no pre-filled prompts and keeps the
+one box (200 characters). An older page with a new PC sends what it did, and gets the sharpest frame instead of the
+last. No schema change and no gateway feature.
+

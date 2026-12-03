@@ -310,4 +310,6 @@ def test_continue_offers_no_helpers(phone, gateway) -> None:
 
     expect(phone.get_by_role("heading", name="Continue clip")).to_be_visible()
     expect(phone.get_by_label("Helper 1", exact=True)).to_have_count(0)
-    assert actions(gateway, "prepare") == []
+    # Only the untouched prepare that reads the clip's prompts: nothing the owner did not ask.
+    (opened,) = wait_for(lambda: actions(gateway, "prepare"), what="the opening prepare")
+    assert opened["action_request"]["params"] == {"step": "prepare"}

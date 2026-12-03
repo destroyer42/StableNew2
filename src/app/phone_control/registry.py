@@ -33,7 +33,8 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "learned": learned.HANDLER,
     }
 )
-#: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) always.
+#: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and
+#: ``continue_clip`` always.
 ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
     {
         "prompt_edit": prompt_edit.HANDLER,
