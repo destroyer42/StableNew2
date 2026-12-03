@@ -8,6 +8,7 @@ licence restricts what may be generated; it is shown and recorded the same way a
 
 from __future__ import annotations
 
+import struct
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -171,6 +172,48 @@ def end_frame_crop_warning(
     )
 
 
+def _png_may_turn_after_its_pixels(path: str) -> bool:
+    """Whether a PNG holds something behind its pixel data that could say how it is turned, or does not end properly.
+    Only the chunk headers are read."""
+
+    with open(path, "rb") as stream:
+        stream.seek(8)  # the signature, which ``Image.open`` has checked
+        pixels = False
+        while len(head := stream.read(8)) == 8:
+            length, kind = struct.unpack(">I4s", head)
+            start = stream.tell()
+            if kind == b"IEND":
+                return False
+            if kind == b"IDAT":
+                pixels = True
+            elif pixels and kind == b"eXIf":
+                return True
+            elif pixels and kind in (b"tEXt", b"zTXt", b"iTXt"):
+                keyword = stream.read(min(length, 80)).partition(b"\0")[0]
+                if keyword in (b"XML:com.adobe.xmp", b"Raw profile type exif"):
+                    return True
+            stream.seek(start + length + 4)  # past the data and its checksum
+    return True
+
+
+def _orientation(image: Image.Image, path: str) -> int:
+    """The EXIF orientation of an opened image.
+
+    Pillow's PNG ``getexif`` decodes every pixel, to look behind them, unless an ``eXIf`` chunk came first; a large
+    source then stalls the Tk thread for seconds. The header alone answers when nothing relevant follows the pixels.
+    """
+
+    if (
+        image.format == "PNG"
+        and "exif" not in image.info
+        and not _png_may_turn_after_its_pixels(path)
+    ):
+        exif = Image.Image.getexif(image)
+    else:
+        exif = image.getexif()
+    return int(exif.get(0x0112, 1) or 1)
+
+
 def image_size(path: str) -> tuple[int, int] | None:
     """A source image's displayed size from its header, or ``None`` when it cannot be read."""
 
@@ -179,7 +222,7 @@ def image_size(path: str) -> tuple[int, int] | None:
     try:
         with Image.open(path) as image:
             width, height = image.size
-            if int(image.getexif().get(0x0112, 1) or 1) >= 5:  # rotated a quarter turn on load
+            if _orientation(image, path) >= 5:  # rotated a quarter turn on load
                 width, height = height, width
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return None

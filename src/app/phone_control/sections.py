@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any
@@ -24,12 +25,15 @@ from src.app.review_gateway_protocol import (
     utc_text,
 )
 from src.app.review_gateway_settings import SETTINGS, descriptors
+from src.utils import LogContext, log_with_ctx
 
 log = logging.getLogger(__name__)
 
 #: A transport bound per document (the gateway's JSON limit is 64 KiB).
 MAX_SECTION_BYTES = 60 * 1024
 RESEND_SECONDS = 600.0
+#: A source that takes this long to build is worth a warning: it runs beside the Tk thread and holds it up.
+SLOW_BUILD_SECONDS = 2.0
 _ENVELOPE_ROOM = 512
 
 
@@ -118,10 +122,15 @@ class SectionPublisher:
     """Sends each section when it changed or is due again. Called by the sync worker; ``now`` is monotonic."""
 
     def __init__(
-        self, sources: Sequence[SectionSource], *, clock: Callable[[], datetime] = utc_now
+        self,
+        sources: Sequence[SectionSource],
+        *,
+        clock: Callable[[], datetime] = utc_now,
+        timer: Callable[[], float] = time.monotonic,
     ) -> None:
         self._sources = tuple(sources)
         self._clock = clock
+        self._timer = timer
         self.forget()
 
     def forget(self) -> None:
@@ -141,13 +150,33 @@ class SectionPublisher:
             if not early and now - self._built.get(index, float("-inf")) < source.build_every:
                 continue
             self._built[index] = now
+            started = self._timer()
+            sections: tuple[Section, ...] = ()
             try:
                 sections = tuple(source.build())
             except Exception as error:  # noqa: BLE001 - the phone's choices never stop its decisions
                 log.warning("A phone catalog section could not be built (%s)", type(error).__name__)
-                continue
+            self._note_slow(source, sections, self._timer() - started)
             for section in sections:
                 self._send(client, section, now)
+
+    @staticmethod
+    def _note_slow(source: SectionSource, sections: Sequence[Section], seconds: float) -> None:
+        if seconds < SLOW_BUILD_SECONDS:
+            return
+        # Named by what it built (``packs``, ``lanes``); a source that failed, by the module that made it.
+        name = sections[0].name.partition("/")[0] if sections else source.build.__module__
+        log_with_ctx(
+            log,
+            logging.WARNING,
+            "PHONE_SECTION_SLOW | A phone catalog section source took a long time to build",
+            ctx=LogContext(subsystem="phone_sections"),
+            extra_fields={
+                "event": "phone_section_slow",
+                "section_source": name,
+                "seconds": round(seconds, 1),
+            },
+        )
 
     def _send(self, client: Any, section: Section, now: float) -> None:
         # A package's section is checked here, so a wrong one is left out instead of stopping every sync cycle.
@@ -172,6 +201,7 @@ class SectionPublisher:
 
 __all__ = [
     "MAX_SECTION_BYTES",
+    "SLOW_BUILD_SECONDS",
     "SectionPublisher",
     "envelope",
     "section_sources",

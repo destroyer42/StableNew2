@@ -242,6 +242,8 @@ CREATE TABLE IF NOT EXISTS published (
     kind TEXT NOT NULL, state TEXT NOT NULL, at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS published_digest ON published (sha256);
+-- The lane sections look items up by path every few seconds, over a table of hundreds of thousands of rows.
+CREATE INDEX IF NOT EXISTS published_path ON published (rel_path, state, at);
 -- PHONE-FAST: images whose phone rendition has been sent (a table, so an older app's inserts still work).
 CREATE TABLE IF NOT EXISTS renditions (library_id TEXT PRIMARY KEY);
 -- PHONE-FAST: images already looked at for the input image they were made from.
@@ -255,6 +257,7 @@ CREATE TABLE IF NOT EXISTS rework_result (
 CREATE TABLE IF NOT EXISTS public_digest (
     library_id TEXT PRIMARY KEY, public_sha256 TEXT NOT NULL, file_sha256 TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS public_digest_file ON public_digest (file_sha256);
 CREATE TABLE IF NOT EXISTS records (
     record_id TEXT PRIMARY KEY, idempotency_key TEXT, outcome TEXT NOT NULL, reason TEXT NOT NULL,
     receipt TEXT NOT NULL, ack_sent INTEGER NOT NULL, at TEXT NOT NULL
@@ -294,6 +297,18 @@ CREATE TABLE IF NOT EXISTS action_prepares (
     admitted_by TEXT, receipt TEXT, options TEXT
 );
 """
+
+
+#: The published rows whose file on this PC has the digest ``?1``: as sent, or as it was before its metadata was
+#: scrubbed. Two indexed searches; one ``OR`` across the join would read the whole table.
+_BY_FILE_DIGEST = (
+    "SELECT * FROM published WHERE sha256 = ?1 AND state = 'published'{kind}"
+    " UNION ALL"
+    " SELECT published.* FROM public_digest"
+    " JOIN published ON published.library_id = public_digest.library_id"
+    " WHERE public_digest.file_sha256 = ?1 AND published.state = 'published'{kind}"
+    " ORDER BY at LIMIT 1"
+)
 
 
 def _add_prepare_options(db: sqlite3.Connection) -> None:
@@ -478,13 +493,7 @@ class SyncLedger:
     def published_by_file(self, file_sha256: str) -> sqlite3.Row | None:
         """The published item (image or video) whose file on this PC has this digest."""
 
-        rows = self._read(
-            "SELECT published.* FROM published"
-            " LEFT JOIN public_digest ON public_digest.library_id = published.library_id"
-            " WHERE published.state = 'published'"
-            " AND (published.sha256 = ? OR public_digest.file_sha256 = ?) ORDER BY published.at LIMIT 1",
-            (file_sha256, file_sha256),
-        )
+        rows = self._read(_BY_FILE_DIGEST.format(kind=""), (file_sha256,))
         return rows[0] if rows else None
 
     def published_by_path(self, rel_path: str) -> sqlite3.Row | None:
@@ -613,11 +622,7 @@ class SyncLedger:
         """``(library_id, sha256 sent)`` of a published image whose file on this PC has this digest."""
 
         rows = self._read(
-            "SELECT published.library_id, published.sha256 FROM published"
-            " LEFT JOIN public_digest ON public_digest.library_id = published.library_id"
-            " WHERE published.state = 'published' AND published.kind = 'image'"
-            " AND (published.sha256 = ? OR public_digest.file_sha256 = ?) ORDER BY published.at LIMIT 1",
-            (file_sha256, file_sha256),
+            _BY_FILE_DIGEST.format(kind=" AND published.kind = 'image'"), (file_sha256,)
         )
         return (str(rows[0]["library_id"]), str(rows[0]["sha256"])) if rows else None
 

@@ -18,6 +18,8 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
+from itertools import product
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -84,6 +86,19 @@ class Pack:
     digest: str
     rows: tuple[PackRow, ...]
 
+    @cached_property
+    def words(self) -> tuple[tuple[str, str], ...]:
+        """``row_words`` of each row a section can carry, worked out once: a build reads them many times over, and
+        their path and space cleanup is most of what it costs."""
+
+        return tuple(row_words(row) for row in self.rows[:MAX_ROWS])
+
+    @cached_property
+    def labels(self) -> tuple[str, ...]:
+        return tuple(
+            _label(positive, f"Row {index}") for index, (positive, _) in enumerate(self.words, 1)
+        )
+
 
 def read_pack(info: PromptPackInfo) -> Pack | None:
     """The pack's rows, or ``None`` when it cannot be read whole (changed while reading, too large, invalid)."""
@@ -123,10 +138,10 @@ def _shown(text: str, limit: int) -> tuple[str, bool]:
     return text[:limit].rstrip(), len(text) > limit
 
 
-def page_row(index: int, row: PackRow) -> dict[str, Any]:
-    """One row in full (as far as the bounds allow), numbered from 1."""
+def page_row(index: int, row: PackRow, words: tuple[str, str]) -> dict[str, Any]:
+    """One row in full (as far as the bounds allow), numbered from 1; ``words`` are its ``row_words``."""
 
-    positive, negative = row_words(row)
+    positive, negative = words
     shown_positive, cut_positive = _shown(positive, LIMITS["positive"])
     shown_negative, cut_negative = _shown(negative, LIMITS["negative"])
     found: dict[str, Any] = {
@@ -141,19 +156,32 @@ def page_row(index: int, row: PackRow) -> dict[str, Any]:
     return found
 
 
+def _room(empty: dict[str, Any]) -> int:
+    """The bytes a section body has for the entries of its one list, ``empty`` being the body without any: each entry
+    then adds its own encoding, and a comma after the first."""
+
+    return _BODY_BYTES - len(encode_json(empty))
+
+
 def pack_pages(pack: Pack) -> list[list[dict[str, Any]]]:
     """The rows in pages that each fit one section."""
 
     pages: list[list[dict[str, Any]]] = [[]]
-    for index, row in enumerate(pack.rows[:MAX_ROWS], 1):
-        entry = page_row(index, row)
-        trial = pages[-1] + [entry]
-        if pages[-1] and len(encode_json(_page_body(pack, trial, 1, 1))) > _BODY_BYTES:
-            if len(pages) >= MAX_PAGES:
-                break
+    room = left = _room(_page_body(pack, [], 1, 1))
+    for index, (row, words) in enumerate(zip(pack.rows, pack.words, strict=False), 1):
+        entry = page_row(index, row, words)
+        size = len(encode_json(entry))
+        if not pages[-1]:  # a page takes its first row whatever its size
+            pages[-1].append(entry)
+            left -= size
+        elif size + 1 <= left:
+            pages[-1].append(entry)
+            left -= size + 1
+        elif len(pages) < MAX_PAGES:
             pages.append([entry])
+            left = room - size
         else:
-            pages[-1] = trial
+            break
     return pages
 
 
@@ -174,51 +202,64 @@ def page_sections(pack: Pack, pages: list[list[dict[str, Any]]]) -> list[Section
     ]
 
 
-def _listing(packs: Sequence[tuple[Pack, int]], preview: int, rows: int) -> dict[str, Any]:
-    listed = []
+def _listing(pack: Pack, pages: int, preview: int, rows: int) -> dict[str, Any]:
+    """One pack in the ``packs`` section: its first ``rows`` rows, each with ``preview`` characters of its words."""
+
+    shown = []
+    for index, ((positive, negative), label) in enumerate(
+        zip(pack.words[:rows], pack.labels, strict=False), 1
+    ):
+        text, cut = _shown(positive, preview)
+        entry: dict[str, Any] = {
+            "index": index,
+            "label": label,
+            "positive": text,
+            "has_negative": bool(negative),
+        }
+        if cut:
+            entry["cut"] = True
+        shown.append(entry)
+    return {
+        "id": pack.id,
+        "label": pack.label,
+        "digest": pack.digest,
+        "row_count": len(pack.rows),
+        "pages": pages,
+        "rows": shown,
+    }
+
+
+def _fitting(packs: Sequence[tuple[Pack, int]], preview: int, rows: int) -> list[dict[str, Any]]:
+    """The listings of as many packs, from the first, as fit one section together at this preview and row count."""
+
+    left = _room({"packs": []})
+    found: list[dict[str, Any]] = []
     for pack, pages in packs:
-        shown = []
-        for index, row in enumerate(pack.rows[:rows], 1):
-            positive, negative = row_words(row)
-            text, cut = _shown(positive, preview)
-            entry: dict[str, Any] = {
-                "index": index,
-                "label": _label(positive, f"Row {index}"),
-                "positive": text,
-                "has_negative": bool(negative),
-            }
-            if cut:
-                entry["cut"] = True
-            shown.append(entry)
-        listed.append(
-            {
-                "id": pack.id,
-                "label": pack.label,
-                "digest": pack.digest,
-                "row_count": len(pack.rows),
-                "pages": pages,
-                "rows": shown,
-            }
-        )
-    return {"packs": listed}
+        entry = _listing(pack, pages, preview, rows)
+        left -= len(encode_json(entry)) + bool(found)
+        if left < 0:
+            break
+        found.append(entry)
+    return found
 
 
 def packs_section(packs: Sequence[tuple[Pack, int]]) -> Section:
     """Every pack with the start of each row, fitted into one section: previews shorten first, then fewer rows are
     listed, then packs go from the end (``truncated``)."""
 
-    kept = list(packs)
-    full = all(len(pack.rows) <= MAX_ROWS for pack, _pages in kept)
-    while True:
-        for rows in (MAX_ROWS, 50, 20):
-            for preview in _PREVIEW_STEPS:
-                body = _listing(kept, preview, rows)
-                if len(encode_json(body)) <= _BODY_BYTES:
-                    whole = full and preview == PREVIEW_CHARS and rows == MAX_ROWS
-                    return Section("packs", body, not whole or len(kept) < len(packs))
-        if not kept:
-            return Section("packs", {"packs": []}, bool(packs))
-        kept.pop()
+    best: list[dict[str, Any]] = []
+    whole = False
+    # The first choice that lists the most packs. Every choice is tried: a shorter preview is not always smaller,
+    # because it marks more rows as cut.
+    choices = product((MAX_ROWS, 50, 20), _PREVIEW_STEPS)
+    for number, (rows, preview) in enumerate(choices):
+        listed = _fitting(packs, preview, rows)
+        if not number or len(listed) > len(best):
+            best, whole = listed, preview == PREVIEW_CHARS and rows == MAX_ROWS
+        if len(listed) == len(packs):
+            break
+    whole = whole and all(len(pack.rows) <= MAX_ROWS for pack, _pages in packs)
+    return Section("packs", {"packs": best}, not whole or len(best) < len(packs))
 
 
 def build_sections(context: ControlContext) -> list[Section]:
