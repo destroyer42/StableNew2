@@ -6,6 +6,7 @@ import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { el, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
+import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
 import { fixAll, fixable, rateThese, ratable } from "./fix.js";
 import { decideMany, deleteSheet, moveSheet } from "./item.js";
@@ -90,9 +91,10 @@ export async function showLanes(view, again = false) {
 
 const reasonText = (lists, id) => lists.body.reasons.find((reason) => reason.id === id)?.label || id;
 
-function itemText(model, lane, item) {
+function itemText(model, lane, item, here) {
   const what = item.reasons.map((id) => reasonText(model.lists, id));
-  const doing = item.action === "desk" ? "on the desk" : item.action ? actionLabel(item.action) || item.action : item.album;
+  const desk = here ? "" : "on the desk"; // ``here``: the phone can do what this lane is for
+  const doing = item.action === "desk" ? desk : item.action ? actionLabel(item.action) || item.action : item.album;
   const state = item.mark === "unsent" ? "not yet sent" : item.mark === "sent" ? "waiting for the PC" : item.laneState === "started" ? "started" : "";
   const held = item.held ? "not decided" : "";
   return [what.join(", "), doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
@@ -102,6 +104,9 @@ function itemRow(model, lane, item) {
   // Every picture in Rework has Fix ▸ (its whole sheet); the other lanes ask their one suggested action.
   const reworkable = lane.id === "rework" && item.media === "image" && item.laneState !== "done";
   const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
+  // PHONE-MOTION: a clip in the Harvest lane is harvested from its row, where the PC takes that.
+  const harvest = lane.id === "harvest" && item.laneState !== "done" ? slots.render("item.tools", { item, place: "harvest" })[0] : null;
+  harvest?.classList.add("lane-fix");
   const fix = reworkable || action
     ? el("button", {
         type: "button",
@@ -113,7 +118,7 @@ function itemRow(model, lane, item) {
           else bus.emit("item:suggest", { item, action, open: true });
         },
       })
-    : null;
+    : harvest;
   const chosen = choosing?.keys.has(key(item));
   const tap = () => {
     if (!choosing) return (location.hash = `#/lanes/${lane.id}/${encodeURIComponent(item.library_id)}`);
@@ -125,7 +130,7 @@ function itemRow(model, lane, item) {
     { class: `lane-item${chosen ? " selected" : ""}${item.mark ? " moved" : ""}`, role: "button", tabindex: "0", "data-anchor": item.library_id, onclick: tap, ...(choosing ? { "aria-pressed": String(Boolean(chosen)) } : {}) },
     [
       el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
-      el("span", { class: "lane-item-text", text: itemText(model, lane, item) }),
+      el("span", { class: "lane-item-text", text: itemText(model, lane, item, Boolean(harvest)) }),
       choosing ? null : fix,
     ],
   );

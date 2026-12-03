@@ -15,8 +15,9 @@ export const PLACES = {
   rework: { title: "Rework", open: "Fix ▸" },
   clip: { title: "Make clip", open: "Make video ▸" },
   continue: { title: "Continue", open: "Continue ▸" },
+  harvest: { title: "Harvest", open: "Harvest ▸" },
 };
-const BY_MEDIA = { image: ["rework", "clip"], clip: ["continue"] };
+const BY_MEDIA = { image: ["rework", "clip"], clip: ["continue", "harvest"] };
 
 const toolsFor = (item, place) => slots.render("item.tools", { item, place });
 

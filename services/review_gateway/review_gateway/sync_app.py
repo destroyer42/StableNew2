@@ -60,6 +60,8 @@ PAGE_LIMIT = 500
 #: catalog, and a manifest's ``info`` may carry a clip's ``helpers``.
 #: ``recipe_editor`` (RECIPES-2): the ``recipe_order`` control, ``recipe_save``'s ``revision`` and ``copy_of``, the
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
+#: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
+#: may say the PC takes it.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -83,6 +85,7 @@ FEATURES = (
     "lane_hold",
     "clip_helpers",
     "recipe_editor",
+    "motion_harvest",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

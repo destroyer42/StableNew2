@@ -672,6 +672,8 @@ class GatewayActions:
                     shown_warnings(compiled),
                     summary.queue_position == "next",
                 )
+        except StillWorking:
+            raise  # PHONE-MOTION: a background harvest has not ended; the record stays unanswered
         except ActionRefused as refusal:
             why = {"result": {ask.name: dict(refusal.result)}} if refusal.result else {}
             return _refused(ADMISSION_REFUSED, detail=refusal.detail, **why)

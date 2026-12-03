@@ -189,6 +189,7 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
     "learned": frozenset({"act", "revision", "decision"}),
+    "motion_harvest": frozenset({"first_s", "last_s", "name", "label"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -203,6 +204,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "queue_op": frozenset({"job", ""}),
     "lane_op": frozenset({"lane"}),
     "learned": frozenset({"proposal"}),
+    "motion_harvest": frozenset({"item"}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names.
 MAX_LANE_ITEMS = 50

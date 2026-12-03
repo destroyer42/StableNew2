@@ -77,8 +77,11 @@ PHONE_CONTROLS = frozenset(
         "queue_op",
         "lane_op",
         "learned",
+        "motion_harvest",
     }
 )
+#: PHONE-MOTION: controls about a video item.
+VIDEO_CONTROLS = frozenset({"motion_harvest"})
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
 #: far above a person's use (a whole 300-item batch fixed while the PC sleeps fits). It protects the outbox and the PC's
 #: next sync from a phone stuck resending in a loop with fresh keys; answered requests never count.
@@ -892,7 +895,12 @@ class Store:
             raise GatewayError(422, "invalid_record")
         item = control_request["target"].get("item")
         key = (item["library_id"], item["sha256"]) if item else ("", "")
-        return self._add_request(record, key, (lambda _item: None) if item else None)
+
+        def fits(row: sqlite3.Row) -> None:
+            if control_request["control"] in VIDEO_CONTROLS and row["kind"] != "video":
+                raise GatewayError(422, "invalid_record")
+
+        return self._add_request(record, key, fits if item else None)
 
     def _add_request(
         self,

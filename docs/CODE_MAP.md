@@ -119,8 +119,10 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
 - `learning_source.py`: The picture a phone Learning test starts from: the txt2img job under it, looked up by job id in History
+- `motion_harvest.py`: PHONE-MOTION PM-1: ``motion_harvest``, Harvest from the phone's Harvest lane (design section 3)
 - `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
+- `prep_worker.py`: PHONE-MOTION PM-1: one background slot for a phone request whose answer takes work
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
 - `recipe_forms.py`: RECIPES-2: the form of each clip recipe: what ``recipe_save`` checks against and what the phone's editor draws

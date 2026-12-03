@@ -99,6 +99,7 @@ _LANE_ITEMS = (
     ("rate", "", (), review_lanes.WAITING),
     ("inbox", "", (), review_lanes.WAITING),
 )
+_HARVEST_CLIP = "stage-video-0001"  # PHONE-MOTION: the fixture clip, in the Harvest lane
 _HELD_LANE_ITEMS = (1, 9)  # LANE-FREE: a Rework and a Later item that are not decided yet
 
 
@@ -238,7 +239,7 @@ def fixture_items(features: frozenset[str]) -> list[tuple[dict[str, Any], dict[s
             )
     if "item_stage_group" in features:
         items.extend(stage_group_items())
-    items.append(video_item("stage-video-0001"))
+    items.append(video_item(_HARVEST_CLIP))
     return items
 
 
@@ -321,6 +322,29 @@ def lanes_sections(
         states[digest] = state
         if ref is not away:
             published[digest] = (ref["library_id"], ref["sha256"])
+    if "motion_harvest" in features:
+        # PHONE-MOTION: the fixture clip waits in the Harvest lane, so the harvest screen can be looked at.
+        ref = video_item(_HARVEST_CLIP)[0]["item"]
+        digest = f"{len(entries) + 1:064x}"
+        entries.append(
+            review_lanes.LaneEntry(
+                digest=digest,
+                library_id=ref["library_id"],
+                media=review_lists.CLIP,
+                lane="harvest",
+                action="desk",
+                album=None,
+                since=stamp,
+                evidence_id="stage-evidence-harvest",
+                source="phone",
+                record_id="",
+                reasons=(),
+                image_path="",
+                held=False,
+            )
+        )
+        states[digest] = review_lanes.WAITING
+        published[digest] = (ref["library_id"], ref["sha256"])
     lists = review_lists.default_lists()
     documents = review_lanes.lane_documents(
         entries,
@@ -418,6 +442,9 @@ def review_lists_section(features: frozenset[str] = frozenset()) -> dict[str, An
     if "lane_hold" in features:
         # LANE-FREE: lane chips that decide nothing, as from a PC that takes a hold.
         body["lane_hold"] = True
+    if "motion_harvest" in features:
+        # PHONE-MOTION: as from a PC that can harvest; staging has no PC, so a request stays waiting.
+        body["motion_harvest"] = True
     return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
 
 

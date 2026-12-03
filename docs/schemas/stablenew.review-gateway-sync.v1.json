@@ -1685,6 +1685,9 @@
                 },
                 "learned": {
                   "$ref": "#/$defs/control_result_learned"
+                },
+                "motion_harvest": {
+                  "$ref": "#/$defs/control_result_motion_harvest"
                 }
               }
             }
@@ -2895,7 +2898,8 @@
         "assist",
         "queue_op",
         "lane_op",
-        "learned"
+        "learned",
+        "motion_harvest"
       ]
     },
     "control_target": {
@@ -3889,6 +3893,104 @@
         }
       ]
     },
+    "control_params_motion_harvest": {
+      "description": "PHONE-MOTION PM-1: harvest a movement from the item's clip. first_s and last_s are the times of the first and last frame included, both or neither (neither only on a prepare, which then answers the clip's facts). A confirm sends only its prepare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "first_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "last_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 40
+        }
+      },
+      "dependentRequired": {
+        "first_s": [
+          "last_s"
+        ],
+        "last_s": [
+          "first_s"
+        ]
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "queue"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "first_s",
+              "last_s"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
     "control_result_run_pack": {
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
@@ -4095,6 +4197,140 @@
           "type": "string",
           "maxLength": 300,
           "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "control_result_motion_harvest": {
+      "description": "PHONE-MOTION PM-1: what the PC says about a clip and a harvest. A prepare answers the clip's facts, and with marks the frames it would cut (end is exclusive; seconds is then the cut's length, else the clip's). A confirm or queue answers what was saved. A refusal carries only code, which the phone words itself: harvest messages can name PC paths and are never sent.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "library_unavailable",
+            "variable_frame_rate",
+            "frame_rate_unknown",
+            "window_invalid",
+            "window_empty",
+            "window_outside",
+            "window_too_long",
+            "output_too_large",
+            "source_changed",
+            "probe_failed",
+            "harvest_failed"
+          ]
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "rate": {
+          "type": "string",
+          "pattern": "^[0-9]{1,12}/[0-9]{1,12}$"
+        },
+        "frame_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "follow_max_s": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 86400
+        },
+        "existing": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "asset_id",
+              "name",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "asset_id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\/]*$"
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000000
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000000
+              }
+            }
+          }
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "reuse": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "harvested",
+            "reused",
+            "duplicate"
+          ]
+        },
+        "asset_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\/]*$"
+        },
+        "not_applied": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "enum": [
+              "name",
+              "label"
+            ]
+          }
+        },
+        "lane": {
+          "enum": [
+            "done",
+            "kept",
+            "failed"
+          ]
         }
       }
     },
@@ -4408,6 +4644,32 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_learned"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "motion_harvest"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {}
+                }
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_motion_harvest"
               }
             }
           }
@@ -5975,6 +6237,10 @@
         },
         "clip_ratings": {
           "description": "CLIP-REVIEW: this PC takes decision.clip_review. Sent only to a gateway whose health lists clip_ratings.",
+          "const": true
+        },
+        "motion_harvest": {
+          "description": "PHONE-MOTION PM-1: this PC takes the motion_harvest control. Sent only to a gateway whose health lists motion_harvest.",
           "const": true
         },
         "rate_criteria": {

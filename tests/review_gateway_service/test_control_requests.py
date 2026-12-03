@@ -214,6 +214,24 @@ def test_the_new_item_actions_go_to_the_kind_of_item_they_work_on(queue_rig) -> 
     assert prepare(queue_rig, video, "prompt_edit").status_code == 422
 
 
+def test_a_harvest_is_about_a_video_and_waits_for_an_away_pc(queue_rig) -> None:
+    video = queue_rig.publish("clip", kind="video")
+    marks = {"step": "queue", "first_s": 1.208333, "last_s": 3.083333, "label": "wave"}
+
+    def harvest(item, params):
+        target = {"item": {"library_id": item["library_id"], "sha256": item["sha256"]}}
+        return control(queue_rig, "motion_harvest", target, params)
+
+    assert harvest(video, {"step": "prepare"}).status_code == 200
+    queued = harvest(video, marks)
+    assert queued.status_code == 200, queued.text
+    assert read(queue_rig, queued.json()["record_id"])["params"] == marks
+    assert harvest(queue_rig.item, {"step": "prepare"}).status_code == 422  # a picture
+    assert control(queue_rig, "motion_harvest", PACK, {"step": "prepare"}).status_code == 422
+    assert harvest(video, {"step": "queue"}).status_code == 422  # nothing marked
+    assert harvest(video, {"step": "prepare", "first_s": 1.0}).status_code == 422
+
+
 def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
     params = {
         "settings": {"upscale": True},

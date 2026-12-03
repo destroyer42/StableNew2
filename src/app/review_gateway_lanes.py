@@ -39,6 +39,8 @@ log = logging.getLogger(__name__)
 UNAVAILABLE_FEATURE = "lane_item_unavailable"
 #: LANE-FREE: the gateway takes verdict ``hold`` and ``held`` on a lane item.
 LANE_HOLD_FEATURE = "lane_hold"
+#: PHONE-MOTION: the gateway takes the ``motion_harvest`` control, and ``review_lists`` may say this PC does too.
+MOTION_HARVEST_FEATURE = "motion_harvest"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -84,6 +86,9 @@ class LedgerLaneFacts:
         self.clip_ratings = False
         #: LANE-FREE: the gateway takes ``lane_hold``.
         self.lane_hold = False
+        #: PHONE-MOTION: this PC can harvest (it has its Video Workflow controller), and the gateway takes it.
+        self.can_harvest = False
+        self.motion_harvest = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
 
     def unavailable(self, entry: LaneEntry, ref: tuple[str, str]) -> Mapping[str, Any] | None:
@@ -181,6 +186,8 @@ def lane_section_sources(
             body["clip_ratings"] = True
         if facts.lane_hold:
             body["lane_hold"] = True
+        if facts.motion_harvest:
+            body["motion_harvest"] = True
         return (Section("review_lists", body, truncated),)
 
     def lanes_sections() -> tuple[Section, ...]:
@@ -218,6 +225,9 @@ class LaneSections(SectionPublisher):
         self._facts.list_unavailable = UNAVAILABLE_FEATURE in client.features
         self._facts.clip_ratings = CLIP_RATINGS_FEATURE in client.features
         self._facts.lane_hold = LANE_HOLD_FEATURE in client.features
+        self._facts.motion_harvest = (
+            self._facts.can_harvest and MOTION_HARVEST_FEATURE in client.features
+        )
         super().step(client, now)
 
 

@@ -13,6 +13,7 @@ service make up the stack. Two things stay out of this module on purpose: the fu
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -164,6 +165,21 @@ def assemble_runtime_stack(
     return stack
 
 
+def _gateway_video_controller(app: Any) -> Any:
+    """The application's Video Workflow controller, or ``None`` when it has none or cannot make one."""
+
+    getter = getattr(app, "get_video_workflow_controller", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter()
+    except Exception as error:  # noqa: BLE001 - phone harvest is then refused; the sync still runs
+        logging.getLogger(__name__).warning(
+            "Phone harvest is unavailable (%s)", type(error).__name__
+        )
+        return None
+
+
 def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
     """RG-140 phone actions over the running application, or ``None`` when it has no job repository."""
 
@@ -173,6 +189,7 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
     from src.app.site_phone_admission import admit_phone_records
     from src.app.site_phone_preview_host import PhonePreviewHost
     from src.app.site_phone_queue import PhoneQueueView, gateway_owner
+    from src.controller.app_controller_services.pack_model_batch_service import batch_identity
     from src.controller.submission_policy_v26 import SubmissionPolicy
     from src.queue.job_model import JobPriority
     from src.review.review_lineage import repository_of
@@ -219,7 +236,17 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         return list(found["job_ids"]) if found["state"] == "admitted" else []
 
     host = PhonePreviewHost(app, repository, records)
-    context = ControlContext(app, host, repository, root, records, ledger)
+    context = ControlContext(
+        app,
+        host,
+        repository,
+        root,
+        records,
+        ledger,
+        # PHONE-MOTION: resolved here, on the composing (Tk) thread; the sync thread never creates it.
+        video=_gateway_video_controller(app),
+        batch_of_job=_gateway_batch_of_job(app, batch_identity),
+    )
     compiler = AppActionCompiler(
         host,
         repository,
@@ -282,6 +309,7 @@ def _gateway_lane_sections(app: Any, ledger: Any, lanes: Any, root: Path, record
     from src.review.review_lists import load_review_lists
 
     facts = LedgerLaneFacts(ledger, root, job_outputs_reader(lambda: repository_of(app)))
+    facts.can_harvest = _gateway_video_controller(app) is not None  # PHONE-MOTION
     return LaneSections(lane_section_sources(lanes, records, facts, load_review_lists), facts)
 
 
