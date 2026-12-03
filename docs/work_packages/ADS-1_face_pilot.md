@@ -1,7 +1,9 @@
 # ADS-1: ADetailer fix-strength pilot (face, one SDXL checkpoint)
 
-Status: harness built and tested with fakes. No GPU, app, Forge or ComfyUI run was made. Nothing is published.
-Date: 2026-11-30. Design: [ADETAILER-STUDY](ADETAILER-STUDY_fix_strength_design.md), sections 4, 5 and 8.
+Status: pilot run and judged (2026-12-01 and 2026-12-02); see [Results](#results-2026-12-02). All four go criteria are
+met: **go** for ADS-2. No preset and no Learning record was written.
+Date: 2026-11-30 (harness), 2026-12-02 (results). Design:
+[ADETAILER-STUDY](ADETAILER-STUDY_fix_strength_design.md), sections 4, 5 and 8.
 
 Execution class: Standard (operator-only tooling under `tools/qualification/adetailer_study/`; no production code).
 Model recommendation: Claude Code Sonnet 5.5 High; Codex GPT-6.1 Sol High.
@@ -50,6 +52,83 @@ dilate 4, blur 4, only masked, padding 32, the checkpoint's sampler recipe, the 
   run is not evidence for any strength and its pictures were not sent for judging.
 - The one repeated arm that had a face was not pixel-identical to its original run: about 1% of pixels differed, by
   at most 3 of 255 levels.
+
+## Results (2026-12-02)
+
+Small samples: counts, not a preset. The design's rule needs 8 sources per cell; the pilot has 6.
+
+### Runs
+
+The owner authorized the trial and, after the void run, the Stage A rerun. No job failed.
+
+| Run | Jobs | Median job | Longest job | Peak VRAM | Lowest free RAM | Peak temperature |
+|---|---|---|---|---|---|---|
+| Base batch 1 | 80 | 8.4 s | 14.3 s | 11151 MiB | 23.7 GB | 83 °C |
+| Stage A, void (above) | 62 | not used | | 11436 MiB | 16.9 GB | 72 °C |
+| Stage A | 62 | 7.4 s | 22.3 s | 11455 MiB | 13.3 GB | 77 °C |
+| Stage B | 24 | 8.4 s | 23.4 s | 11689 MiB | 14.2 GB | 78 °C |
+
+84 pictures were classified (face: generated 41 minor, 23 major, 16 fine; owner 2 minor, 2 fine). Stage A took 6 minor
+faces (2 of them owner pictures) and 6 major ones; base batch 2 was not needed. 76 fixed pictures were judged. No
+source was excluded, no pass left its picture unchanged and no two outputs were identical.
+
+### Stage A: strength (28 steps)
+
+| Severity | Denoise | n | Good | Too weak | Destructive |
+|---|---|---|---|---|---|
+| Minor | 0.2 | 6 | 0 | 6 | 0 |
+| Minor | 0.35 | 6 | 0 | 6 | 0 |
+| Minor | 0.5 | 6 | 6 | 0 | 0 |
+| Minor | 0.65 | 6 | 2 | 1 | 3 |
+| Major | 0.2 | 6 | 0 | 6 | 0 |
+| Major | 0.35 | 6 | 0 | 6 | 0 |
+| Major | 0.5 | 6 | 5 | 1 | 0 |
+| Major | 0.65 | 6 | 6 | 0 | 0 |
+
+By the design's fractions, 0.5 is the weakest acceptable strength for both severities (0.65 is also acceptable for
+major). Both owner pictures were good at 0.5; at 0.65 one was destructive and one too weak.
+
+### Stage B: steps at denoise 0.5
+
+The 28-step rows are Stage A's pictures.
+
+| Severity | Steps | n | Good | Too weak | Changed, not fixed | Destructive |
+|---|---|---|---|---|---|---|
+| Minor | 20 | 6 | 6 | 0 | 0 | 0 |
+| Minor | 28 | 6 | 6 | 0 | 0 | 0 |
+| Minor | 40 | 6 | 6 | 0 | 0 | 0 |
+| Major | 20 | 6 | 4 | 1 | 1 | 0 |
+| Major | 28 | 6 | 5 | 1 | 0 | 0 |
+| Major | 40 | 6 | 6 | 0 | 0 | 0 |
+
+Steps made no difference for minor faces. For major faces more steps did slightly better, by one picture at each step
+up, which is too few to call. Median job time over both severities was 6.6 s at 20 steps, 7.4 s at 28 (from the Stage A
+run) and 8.8 s at 40.
+
+### Limits of this evidence
+
+- **Severity and face size go together.** The mask covered 0.5% to 1.5% of the picture on major faces and 1.1% to 8.5%
+  on minor ones; 5 of the 6 smallest are major. All 3 destructive results at 0.65 were on faces covering 1.2% or more.
+  The pilot cannot say whether 0.65 suits major faults or only small faces. Apart from 2 faces at about 8%, none
+  covered much more than 2%.
+- **The seed check says little about 0.5.** It ran at 0.35: 4 compared, no verdict bucket changed, but all 4 were too
+  weak with the first seed (one answer moved from *not fixed* to *partly*). Whether a good result survives another
+  seed was not tested.
+- **Repeats were close, not identical.** 2 compared, 0 pixel-identical, no pixel more than 5 of 255 levels apart.
+- One checkpoint, faces only, one seed per source. Owner time per picture and the actual sampling step count per
+  denoise were not recorded.
+
+### Go or no-go (design section 8)
+
+| Criterion | Result |
+|---|---|
+| Stage A shows both too-weak and destructive pictures | Yes |
+| At least one strength is acceptable for minor faces | Yes, 0.5 |
+| Verdicts survive a second seed in at least 3 of 4 | Yes (4 of 4), measured at 0.35 only |
+| The owner finds the sittings tolerable | Yes (owner, 2026-12-02) |
+
+**Go.** Recommended for ADS-2: run the second seed at the strength that wins, and pick sources so that each severity has
+both small and large faces.
 
 ## Run plan (each GPU phase needs the owner's authorization)
 
