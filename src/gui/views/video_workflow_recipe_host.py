@@ -392,7 +392,7 @@ class VideoRecipeHost:
         """The mode a recipe made for ``target`` is used in: the form it was saved for, else the one shown."""
 
         tab = self._tab
-        task = tab.current_task()
+        task = str(tab.current_task())
         if target == "continue_clip":
             return TASK_CONTINUE
         if target == "rerun_clip" and self.rerunning():
