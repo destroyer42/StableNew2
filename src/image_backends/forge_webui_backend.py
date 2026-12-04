@@ -480,11 +480,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             features.append("an input image (txt2img only)")
         if int(request.image_count or 1) != 1:
             features.append(f"image count {request.image_count}")
-        # Z-Image admits ADetailer only after this job's own txt2img, so that stage is judged with the job's chain.
+        # Z-Image admits ADetailer after this job's own txt2img, or alone on one picture (a re-work), so that stage is
+        # judged with the job's chain; a chain that does not name it is not a Z-Image mode.
         stage_names: tuple[str, ...] = (request.stage_name,)
         if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
-            if "adetailer" in request.stage_chain:
-                stage_names = request.stage_chain
+            if "adetailer" not in request.stage_chain:
+                raise ZImageProfileError(
+                    "Z-Image supports only Forge txt2img, with ADetailer after it from v2 "
+                    "(or ADetailer alone on one picture); this job's chain does not include its ADetailer stage"
+                )
+            stage_names = request.stage_chain
         validate_profile_intent(
             profile,
             backend_id=request.backend_id,
@@ -895,7 +900,13 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             )
         self._assert_assets_listed(pipeline, profile)
         if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
-            # The txt2img of this job selected the checkpoint and modules; read back that they still are.
+            if "txt2img" not in request.stage_chain:
+                # A re-work (ADetailer alone): nothing earlier in this job loaded the Z-Image files, so select the
+                # checkpoint and modules here, as this profile's txt2img stage would, then read them back.
+                pipeline._ensure_model_and_vae(
+                    profile.transformer.filename, None, [asset.filename for asset in profile.modules]
+                )
+            # Otherwise the txt2img of this job selected them; read back that they still are.
             verify_zimage_dispatch_state({"backend_options": request.backend_options}, pipeline.client)
         lora_tags = self._lora_evidence.get(request.job_id, ((), ()))[1]
         if lora_tags and isinstance(profile, ZImageProfile):

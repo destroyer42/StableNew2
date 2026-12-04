@@ -190,6 +190,8 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         raise ZImageProfileError(
             "Z-Image unsupported features: " + "; ".join(intent["unsupported_features"])
         )
+    # A re-work (ADetailer alone) keeps its source picture's own size; the txt2img size rule does not apply to it.
+    rework = tuple(intent["stage_names"]) == ("adetailer",)
     validate_zimage_config(
         {
             "model": intent["model_name"],
@@ -197,17 +199,17 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
             "scheduler": intent["scheduler"],
             "steps": intent["steps"],
             "cfg_scale": intent["cfg_scale"],
-            "width": intent["width"],
-            "height": intent["height"],
+            "width": None if rework else intent["width"],
+            "height": None if rework else intent["height"],
         },
         negative=str(intent.get("negative_prompt") or ""),
         profile=profile,
     )
+    required = ("sampler", "scheduler", "steps", "cfg_scale") + (
+        () if rework else ("width", "height")
+    )
     if (
-        any(
-            intent[key] is None
-            for key in ("sampler", "scheduler", "steps", "cfg_scale", "width", "height")
-        )
+        any(intent[key] is None for key in required)
         or zimage_profile_for_model(intent["model_name"]) is None
     ):
         raise ZImageProfileError("Z-Image immutable sampling and model values are required")

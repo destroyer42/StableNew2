@@ -23,6 +23,8 @@ from src.pipeline.adetailer_checkpoint import resolve_adetailer_checkpoint
 #: ``provenance.metadata`` key; the executor copies it into each stage manifest.
 LOCK_METADATA_KEY = "sampling_lock"
 LOCK_CONTRACT = "sampling_lock/1"
+#: The ADetailer stage setting that carries a lock's shift (Forge's ``distilled_cfg_scale``) to the request.
+SHIFT_KEY = "distilled_cfg_scale"
 
 _SETTINGS = ("sampler_name", "scheduler", "steps", "cfg_scale")
 #: The spellings of each setting in an ADetailer section: face pass, then hand pass.
@@ -240,7 +242,11 @@ def _lock_adetailer(
     if not inherits:
         values["adetailer_negative_prompt"] = " "
     stage.update(lock.values)
-    stage.setdefault("extra", {}).update(values)
+    extra = stage.setdefault("extra", {})
+    extra.update(values)
+    if lock.shift is not None:
+        # Forge runs a masked inpaint at its own default shift unless the request names one; the executor sends this.
+        extra[SHIFT_KEY] = lock.shift
     section = config.get("adetailer")
     if isinstance(section, dict):
         _put(section, values, every=True)

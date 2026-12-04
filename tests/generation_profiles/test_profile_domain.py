@@ -34,6 +34,7 @@ from src.generation_profiles.identity import (
 from src.generation_profiles.research import (
     KLEIN_RESEARCH_ID,
     SDXL_RESEARCH_ID,
+    ZIMAGE_BF16_RESEARCH_ID,
     ZIMAGE_RESEARCH_ID,
     research_profiles,
 )
@@ -44,7 +45,11 @@ from src.generation_profiles.store import (
     resolve_generation_profile_dir,
 )
 from src.image_backends.forge_klein_profile import latest_klein_profile
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
+from src.image_backends.forge_zimage_profile import (
+    ZIMAGE_BF16_PROFILE_V1,
+    ZIMAGE_PROFILE_V1,
+    ZIMAGE_TURBO_LOCK,
+)
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -151,6 +156,7 @@ def test_research_profiles_cover_only_supported_models_and_cite_sources() -> Non
         SDXL_RESEARCH_ID,
         KLEIN_RESEARCH_ID,
         ZIMAGE_RESEARCH_ID,
+        ZIMAGE_BF16_RESEARCH_ID,
     }  # no Qwen / invented family
     for profile in profiles.values():
         assert profile.kind == KIND_RESEARCH
@@ -181,6 +187,23 @@ def test_exact_research_values_equal_the_executable_profiles() -> None:
         ZIMAGE_PROFILE_V1.steps,
         ZIMAGE_PROFILE_V1.cfg_scale,
     )
+
+
+def test_the_full_precision_zimage_file_has_the_same_locked_recipe_as_fp8() -> None:
+    fp8 = next(p for p in research_profiles() if p.profile_id == ZIMAGE_RESEARCH_ID)
+    full = next(p for p in research_profiles() if p.profile_id == ZIMAGE_BF16_RESEARCH_ID)
+
+    assert dict(full.settings) == dict(
+        fp8.settings
+    )  # no repo evidence says otherwise: the profile is the same recipe
+    assert {k: full.settings[k] for k in ZIMAGE_TURBO_LOCK.values} == ZIMAGE_TURBO_LOCK.values
+    assert (full.settings["width"], full.settings["height"]) == ZIMAGE_BF16_PROFILE_V1.geometries[0]
+    assert (
+        full.model.key == "exact:z_image_turbo_bf16"
+        and fp8.model.key == "exact:z_image_turbo_fp8_scaled"
+    )
+    assert dict(full.executable_profile) == dict(ZIMAGE_BF16_PROFILE_V1.reference())
+    assert "not GPU-qualified" in full.evidence_for("cfg_scale").rationale
 
 
 def test_sdxl_research_does_not_invent_sampler_steps_or_cfg() -> None:

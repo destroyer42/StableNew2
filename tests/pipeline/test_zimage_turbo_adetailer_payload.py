@@ -138,6 +138,9 @@ def assert_locked_passes(payload: dict) -> None:
         "Beta",
     )
     assert payload["negative_prompt"] == ""
+    assert (
+        payload["distilled_cfg_scale"] == 9.0
+    )  # the shift txt2img ran at, not Forge's default (3.5)
     face, hands = payload["alwayson_scripts"]["ADetailer"]["args"][2:]
     for args in (face, hands):
         assert args["ad_use_steps"] and args["ad_use_cfg_scale"] and args["ad_use_sampler"]
@@ -211,6 +214,7 @@ def test_the_localized_request_fresh_jobs_send_is_locked_too(tmp_path):
         "Beta",
     )
     assert request["negative_prompt"] == ""
+    assert request["distilled_cfg_scale"] == 9.0  # the companion applies it to each masked inpaint
     passes = {entry["label"]: entry["args"] for entry in request["passes"]}
     assert set(passes) == {"face", "hands"}
     for args in passes.values():
@@ -226,6 +230,19 @@ def test_the_localized_request_fresh_jobs_send_is_locked_too(tmp_path):
             "Beta",
         )
     assert passes["face"]["ad_denoising_strength"] == 0.27
+
+
+def test_another_model_sends_no_shift_with_its_adetailer_request(tmp_path):
+    image = tmp_path / "source.png"
+    Image.new("RGB", (64, 64)).save(image)
+    record = ReprocessJobBuilder().build_reprocess_job(
+        input_image_paths=[image],
+        stages=["adetailer"],
+        config={"adetailer": dict(STATED)},
+        prompt="a ceramic teapot",
+        model="someSdxl_v1.safetensors",
+    )
+    assert "distilled_cfg_scale" not in forge_payload(tmp_path, record, localized=True)
 
 
 def test_curation_and_photo_optimize_routes_are_the_same_builder_and_are_locked(tmp_path):

@@ -31,13 +31,14 @@ from src.generation_profiles.startup import (
 )
 from src.generation_profiles.store import GenerationProfileStore
 from src.image_backends.forge_klein_profile import KLEIN_PROFILE_V1
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1
+from src.image_backends.forge_zimage_profile import ZIMAGE_BF16_PROFILE_V1, ZIMAGE_PROFILE_V1
 
 SDXL_MODEL = "juggernaut.safetensors"
 OTHER_SDXL = "pony.safetensors"
 SD15_MODEL = "sd15.safetensors"
 KLEIN = KLEIN_PROFILE_V1.transformer.filename
 ZIMAGE = ZIMAGE_PROFILE_V1.transformer.filename
+ZIMAGE_FULL = ZIMAGE_BF16_PROFILE_V1.transformer.filename
 
 
 def _compat(family: str):
@@ -94,6 +95,31 @@ def test_exact_model_policy_remains_final_for_fixed_controls(tmp_path: Path) -> 
         n.status for n in plan.notes if n.key in ("sampler_name", "scheduler", "steps", "cfg_scale")
     } == {NOTE_POLICY}
     assert state.selected.profile_id == KLEIN_RESEARCH_ID
+
+
+@pytest.mark.parametrize(
+    ("model", "research_id"),
+    [(ZIMAGE, "research-z_image_turbo_fp8_scaled"), (ZIMAGE_FULL, "research-z_image_turbo_bf16")],
+    ids=["fp8", "full-precision"],
+)
+def test_each_zimage_file_selects_its_own_locked_recipe(
+    tmp_path: Path, model: str, research_id: str
+) -> None:
+    plan, state = _service(tmp_path).on_model_changed(model, WORKING)
+
+    assert plan.status == STATUS_APPLIED and plan.profile.profile_id == research_id
+    assert state.selected.profile_id == research_id and not state.modified
+    assert dict(plan.changes) == {
+        "width": 1024,
+        "height": 1024,
+    }  # the size rule; the VAE is the profile's own
+    # the four sampling controls belong to the lock, so the recipe never writes them and says why
+    assert {
+        n.status for n in plan.notes if n.key in ("sampler_name", "scheduler", "steps", "cfg_scale")
+    } == {NOTE_POLICY}
+    # the other file's recipe is never offered for this one
+    offered = {o.profile.profile_id for o in state.options if o.profile.kind == "research"}
+    assert offered == {research_id}
 
 
 def test_never_carries_a_vae_across_families_or_a_sampler_the_runtime_lacks(tmp_path: Path) -> None:
