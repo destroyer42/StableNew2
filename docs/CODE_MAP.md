@@ -758,6 +758,9 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `experiment_reconciliation.py`: Exact admitted Learning identity and repository evidence projections; never dispatches
 - `experiment_store.py`: Persist Learning sessions and their index while preserving closure decisions and batch associations
 - `feedback_save.py`: Post-append projections cannot change the authoritative feedback save outcome
+- `fix_strength.py`: ADETAILER-STUDY (ADS-2): the ``fix_strength`` Learning study type, its frozen cells and its record kind
+- `fix_strength_outcome.py`: ADETAILER-STUDY (ADS-2): what the verdicts of a fix-strength study say, as counts and the design's decision r…
+- `fix_strength_rating.py`: ADETAILER-STUDY ADS-2: the RG-170 result adapter ``fix_strength``, a phone sitting's answers as study evidence
 - `grid_contact_sheet.py`: Labeled PNG contact sheet for a Two-Axis Grid, rendered only from recorded artifacts
 - `grid_results.py`: Toolkit-neutral projection of a Two-Axis Grid experiment: cell coordinates, exact artifacts, placeholders
 - `guided_workflow.py`: Toolkit-neutral guide for the Designed Experiments workflow: Design, Preview, Run, Compare, Rate
@@ -835,6 +838,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `controlled_studies.py`: Dispatch for the controlled single-position studies; each owns its own snapshot, NJR and evidence service
 - `embedding_experiment.py`: Embedding experiment coordination over existing snapshot, ordinary NJR and Learning state owners
 - `experiment_persistence.py`: experiment_persistence — pure serialisation helpers for LearningController resume state
+- `fix_strength.py`: Fix Strength coordination over the existing snapshot, Learning compiler and Experiment Library owners (ADS-2)
 - `lora_composition.py`: LoRA Composition coordination over existing snapshot, ordinary NJR and Learning state owners
 - `prompt_model_matrix.py`: Prompt x Model Matrix coordination over the existing snapshot, ordinary NJR and Learning state owners
 - `prompt_slot.py`: Prompt Slot coordination over existing snapshot, ordinary NJR and Learning state owners

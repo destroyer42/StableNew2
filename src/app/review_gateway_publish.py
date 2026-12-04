@@ -405,8 +405,10 @@ def job_batch_reader(
 
 @dataclass
 class _Quiet:
-    """The last look read the whole window and found nothing to publish. Until the index changes or a ledger row is
-    deleted, only a row whose daily retry or whose deferral has fallen due since can be work, so only those are read.
+    """The window was read whole, and every row in it was looked at. Until the index is rebuilt or a ledger row is
+    deleted, only these can be work: a row whose daily retry or whose deferral has fallen due since, a row the index
+    has written since (``LibraryIndex.changed_since``), and ``work``. A new artifact is one row to read, not the
+    window (some hundred thousand rows) again.
     """
 
     index: tuple[str, int]  # the index's epoch and revision, taken before its rows were read
@@ -417,10 +419,13 @@ class _Quiet:
     set_aside: dict[
         str, int
     ]  # rows with work to do that were passed over as deferred: key -> index time
+    #: Rows the last look offered, or read and did not get to: looked at again.
+    work: frozenset[str] = frozenset()
 
     def holds(self, index: tuple[str, int], deletions: str, since: int, now: float) -> bool:
+        # The same index (its epoch): its revision moving on is read from the change log, not a reason to start over.
         return (
-            self.index == index
+            self.index[0] == index[0]
             and self.deletions == deletions
             and since >= self.since  # a window that reaches further back has rows not looked at
             and now - self.read_at < QUIET_REREAD_S
@@ -456,6 +461,8 @@ class GatewayPublisher:
         #: key -> (index version, failures, not before): rows set aside so they never keep older rows waiting.
         self._deferred: dict[str, tuple[str, int, float]] = {}
         self._quiet: _Quiet | None = None
+        #: The keys of the rows the last ``_due_pages`` read (the look that is under way fills it).
+        self._fetched: set[str] = set()
 
     def _batch(self, client: GatewayClient, path: Path) -> Mapping[str, Any] | None:
         """The item's batch, only for a gateway that groups by it (an older one's schema refuses the field)."""
@@ -605,16 +612,29 @@ class GatewayPublisher:
         index, deletions = self._index_revision(), self._ledger.published_deletions()
         retried_to = utc_text(self._now() - timedelta(seconds=MISSING_RETRY_S))
         quiet = self._quiet if newer_than is None else None
+        written: set[str] = set()
         if quiet is not None and not quiet.holds(index, deletions, since, now):
             quiet = None
+        if quiet is not None and quiet.index != index:
+            # Artifacts were written since: read those rows, not the window. A revision not in the change log (it was
+            # forgotten, or written by another process) cannot be answered, so the window is read.
+            changes = self._library.store.changed_since(quiet.index[0], quiet.index[1], index[1])
+            if changes is None:
+                quiet = None
+            else:
+                written = changes
         found: list[tuple[str, LibraryItem]] = []
         checks = 0
         waiting = False
         set_aside: dict[str, int] = {}
+        due: set[str] = set()
+        fetched: set[str] = set()
+        examined: set[str] = set()
         if quiet is None:
             pages = self._window_pages(since)
         else:
             due = set(self._ledger.missing_marked_between(quiet.retried_to, retried_to))
+            due |= written | quiet.work
             for key, stamp in quiet.set_aside.items():
                 if stamp < since:
                     continue  # it has left the window
@@ -624,15 +644,19 @@ class GatewayPublisher:
                 else:
                     set_aside[key] = stamp
                     waiting = waiting or deferred[1] < 5
+            self._fetched = fetched
             pages = self._due_pages(due, since)
         for rows in pages:
             known_rows = self._ledger.published_many([str(row["key"]) for row in rows])
             gone: list[tuple[str, str, str, str]] = []
             for row in rows:
                 key, version = str(row["key"]), str(row["version"])
+                examined.add(key)
                 known = known_rows.get(key)
                 if known is not None and known["version"] == version and not self._retry(known):
                     continue
+                if self._unrecorded(known, str(row["path"])):
+                    continue  # a pass's temporary file: nothing to publish, and no ledger row for it, gone or not
                 deferred = self._deferred.get(key)
                 if deferred is not None and deferred[0] == version and now < deferred[2]:
                     # A row that has only just started failing still counts as work to do.
@@ -657,18 +681,22 @@ class GatewayPublisher:
                 break
         nothing_left = not found and checks < MAX_FILE_CHECKS
         if newer_than is None:
-            self._quiet = (
-                _Quiet(
+            stopped = len(found) >= limit or checks >= MAX_FILE_CHECKS
+            if not stopped or quiet is not None:
+                # Everything in the window was looked at (or, from a quiet state, everything that could be work, bar
+                # the rows read but not got to): what was offered, and what was not got to, is looked at again.
+                work = frozenset({key for key, _item in found} | (fetched - examined))
+                self._quiet = _Quiet(
                     index,
                     deletions,
                     since,
                     now if quiet is None else quiet.read_at,
                     retried_to,
                     set_aside,
+                    work,
                 )
-                if nothing_left
-                else None
-            )
+            else:
+                self._quiet = None
             if nothing_left and not waiting:
                 self._note_caught_up(since)
         return found
@@ -684,9 +712,7 @@ class GatewayPublisher:
         """The window's rows, newest first. Each page starts after the last row of the one before: an ``OFFSET``
         read every earlier row again for each page."""
 
-        select = (
-            "SELECT key, version, timestamp, body FROM media WHERE enriched = 1 AND timestamp >= ?1"
-        )
+        select = "SELECT key, version, timestamp, path, body FROM media WHERE enriched = 1 AND timestamp >= ?1"
         order = f" ORDER BY timestamp DESC, key LIMIT {WINDOW_PAGE}"
         query = select + order
         values: tuple[object, ...] = (since,)
@@ -708,13 +734,14 @@ class GatewayPublisher:
         with self._library.store.connection() as db:
             rows = list(
                 db.execute(
-                    "SELECT media.key, media.version, media.timestamp, media.body"
+                    "SELECT media.key, media.version, media.timestamp, media.path, media.body"
                     " FROM json_each(?) AS wanted CROSS JOIN media ON media.key = wanted.value"
                     " WHERE +media.enriched = 1 AND +media.timestamp >= ?"
                     " ORDER BY +media.timestamp DESC, media.key",
                     (json.dumps(sorted(keys)), since),
                 )
             )
+        self._fetched.update(str(row["key"]) for row in rows)
         for offset in range(0, len(rows), WINDOW_PAGE):
             yield rows[offset : offset + WINDOW_PAGE]
 
@@ -987,6 +1014,12 @@ class GatewayPublisher:
             elif state == EARLIER_HELD_BACK:
                 self._ledger.set_rendition(key)  # "Final only": it is not sent again
 
+    def _unrecorded(self, known: sqlite3.Row | None, path: str) -> bool:
+        """A file in a pass's temporary folder (``is_temporary_path``) that is not on the phone is not recorded: its
+        row would be one more of the tens of thousands a day that the ledger holds for frames that are gone."""
+
+        return self._sources.is_temporary(path) and (known is None or known["state"] != "published")
+
     def _skip(self, key: str, item: LibraryItem, state: str) -> str:
         known = self._ledger.published(key)
         if known is not None and known["state"] == "published":
@@ -1016,6 +1049,8 @@ class GatewayPublisher:
             return self._skip(key, item, "skipped")
         if item.role == OUTPUT_ROLE_RETAINED_SOURCE:
             return self._skip(key, item, RETAINED)
+        if self._unrecorded(self._ledger.published(key), item.path):
+            return "temporary"
         excluded = self._sources.exclusion(item)
         if excluded:
             return self._skip(key, item, excluded)

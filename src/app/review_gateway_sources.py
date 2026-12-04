@@ -195,6 +195,23 @@ def _is_working(parts: tuple[str, ...]) -> bool:
     )
 
 
+def is_temporary_path(rel_path: str) -> bool:
+    """Whether this Output-relative path is in a folder a pass makes for itself and removes when it ends: a hidden
+    folder (``.ffmpeg_frames_x``, ``.asm_x``), ``_svd_temp``, and an upscale's or a RIFE smoothing pass's work
+    folder (``frames``, ``rife/rife_input`` and ``rife/rife_output`` are inside it). Judged by the path alone, so
+    it answers the same for a file that is gone. These are the per-clip PNG frame folders: tens of thousands of
+    files a day, none of them anything to review, and each gone within the hour."""
+
+    parts = Path(rel_path).parts
+    folders = [part.casefold() for part in parts[:-1]]
+    if not folders:
+        return False
+    if any(name == _SVD_TEMP_FOLDER or name.startswith(".") for name in folders):
+        return True
+    in_job_folders = folders[0] in _ROUTES or RUN_ID.fullmatch(parts[0]) is not None
+    return in_job_folders and any(name.endswith(_WORK_SUFFIXES) for name in folders[1:])
+
+
 def _sequence_retained(payload: Mapping[str, Any]) -> set[str]:
     """The segment clips and the native-rate movie a sequence ledger records, once it records the assembled movie."""
 
@@ -270,6 +287,12 @@ class SourceFilter:
         #: The eval run files seen (folder, mtime) and the job ids they list.
         self._eval_seen: tuple[tuple[str, int], ...] = ()
         self._eval_ids: frozenset[str] = frozenset()
+
+    @staticmethod
+    def is_temporary(relative: str) -> bool:
+        """``is_temporary_path``: never recorded in the ledger (its file is gone soon, and was never work)."""
+
+        return is_temporary_path(relative)
 
     def is_eval_output(self, relative: str) -> bool:
         """Whether the file at this Output-relative path belongs to a video eval."""

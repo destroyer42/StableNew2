@@ -18,7 +18,7 @@ _CARD = {
     "ad_inpaint_only_masked_padding": 48,
 }
 _FALLBACK: dict[str, Any] = {"adetailer": _CARD, "adetailer_denoising_strength": 0.4}
-# A Z-Image Turbo checkpoint outside the two exact profile files (those have no re-work mode).
+# A Z-Image Turbo checkpoint outside the two exact profile files (which are admitted too, further below).
 _ZIMAGE = "otherZImageTurbo_v2.safetensors"
 _SDXL = "someSdxl_v1.safetensors"
 
@@ -60,6 +60,19 @@ def test_a_zimage_rework_uses_the_profile_strength_not_the_card(tmp_path: Any) -
 
     assert _strengths(stage) == (0.2, 0.2, 0.2)
     assert stage.extra["ad_inpaint_only_masked_padding"] == 48  # the rest of the card still applies
+
+
+@pytest.mark.parametrize(
+    "model", ["zImageTurboQuantized_fp8ScaledE4m3fnKJ.safetensors", "zImageTurbo_turbo.safetensors"]
+)
+def test_a_re_work_of_either_exact_zimage_file_that_only_fixes_the_face_is_admitted(
+    tmp_path: Any, model: str
+) -> None:
+    stage = _compile(tmp_path, model)  # asserts the preview is not blocked
+
+    assert _strengths(stage) == (0.2, 0.2, 0.2)
+    assert (stage.extra["adetailer_steps"], stage.extra["adetailer_cfg"]) == (9, 1.0)
+    assert stage.extra["distilled_cfg_scale"] == 9.0
 
 
 def test_other_models_keep_the_card_strength(tmp_path: Any) -> None:

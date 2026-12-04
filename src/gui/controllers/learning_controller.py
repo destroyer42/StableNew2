@@ -2232,6 +2232,13 @@ class LearningController:
         Pure with respect to controller state, so a rating committed from a stored session builds the same record
         as one saved live.
         """
+        from src.learning.model_comparison import study_type as _study_type
+
+        if _study_type(experiment) == "fix_strength":
+            raise ValueError(
+                "A fix-strength study is judged with its two questions per picture (a phone sitting), "
+                "not with a 1-5 rating; no score is invented from them."
+            )
         # Ratings are evidence about an execution, not about the current GUI.
         # Retain the exact frozen/effective configuration carried by the NJR.
         executed_config = dict(target_variant.executed_config or {})

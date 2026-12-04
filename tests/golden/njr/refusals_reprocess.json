@@ -17,7 +17,7 @@
  },
  "exact_profile_unsupported_img2img_at_reprocess_wrapper": {
   "wrapper": {
-   "message": "Z-Image-Turbo FP8 (limited support) cannot run this request: stage(s) img2img are outside its qualified envelope (supported: txt2img, txt2img followed by ADetailer); no stage is omitted or rewritten for you. Nothing was queued and no setting was changed.",
+   "message": "Z-Image-Turbo FP8 (limited support) cannot run this request: stage(s) img2img are outside its qualified envelope (supported: txt2img, txt2img followed by ADetailer, or ADetailer alone on one existing picture); no stage is omitted or rewritten for you. Nothing was queued and no setting was changed.",
    "outcome": "refused",
    "type": "OperationNotSupportedError"
   }

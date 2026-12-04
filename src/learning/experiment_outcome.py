@@ -147,7 +147,12 @@ def _study_slug(view: ExperimentView) -> str:
     return descriptor.slug if descriptor else view.study_type
 
 
-def _fingerprint(study: str, view: ExperimentView, overall: Mapping[str, float]) -> str:
+def _fingerprint(
+    study: str,
+    view: ExperimentView,
+    overall: Mapping[str, float],
+    verdicts: Mapping[str, Any] | None = None,
+) -> str:
     """Digest of the evidence a conclusion rests on: outcomes of each variant and each saved rating of its images."""
     refs = sorted({ref for variant in view.variants for ref in variant.image_refs})
     return (
@@ -160,6 +165,8 @@ def _fingerprint(study: str, view: ExperimentView, overall: Mapping[str, float])
                     for v in view.variants
                 ],
                 "ratings": [[ref, overall[ref]] for ref in refs if ref in overall],
+                # Present only for a fix-strength study (its raw answers), so other fingerprints are unchanged.
+                **({"verdicts": sorted(verdicts.items())} if verdicts else {}),
             }
         )[:24]
     )
@@ -344,11 +351,18 @@ def derive_outcome(
             detail="The saved experiment could not be read; open it to reconcile.",
         )
     study = _study_slug(view)
-    fingerprint = _fingerprint(study, view, overall)
+    verdicts = None
+    if study == "fix_strength":
+        from src.learning.fix_strength_outcome import answers_from_details
+
+        verdicts = {
+            path: sorted(answer.items()) for path, answer in answers_from_details(ratings).items()
+        }
+    fingerprint = _fingerprint(study, view, overall, verdicts)
     descriptor = study_catalog.lookup(study)
     base: dict[str, Any] = {"study": study, "fingerprint": fingerprint}
     base["unrated"] = len(_unrated_images(view, overall))
-    outcome = _derive_base(payload, view, study, descriptor, overall, base)
+    outcome = _derive_base(payload, view, study, descriptor, overall, base, ratings)
     if block is None:
         return outcome
     changed = block.get("evidence_fingerprint") != fingerprint
@@ -377,6 +391,7 @@ def _derive_base(
     descriptor: study_catalog.StudyDescriptor | None,
     overall: Mapping[str, float],
     base: dict[str, Any],
+    raw_ratings: Mapping[str, Any] | None = None,
 ) -> ExperimentOutcome:
     if not has_successful_admission(payload):
         return ExperimentOutcome(
@@ -405,6 +420,18 @@ def _derive_base(
             OUTCOME_INCONCLUSIVE,
             detail=f"No outcome rule is cataloged for study type {study!r}.",
             **base,
+        )
+    if study == "fix_strength":
+        # Two raw answers per picture and counts, never a 1-5 score: the study's own rule decides.
+        from src.learning.fix_strength_outcome import derive
+
+        code, detail, needed, next_test, claim = derive(payload, raw_ratings)
+        return ExperimentOutcome(
+            code,
+            detail=detail,
+            ratings_needed=needed,
+            next_test=next_test,
+            **{**base, "claim": claim, "unrated": needed},
         )
     if descriptor.evidence_class == study_catalog.CLASS_CONTROLLED:
         return _ordinary(

@@ -26,7 +26,7 @@ from typing import Any
 
 from modules import script_callbacks
 
-COMPANION_VERSION = "1.0.0"
+COMPANION_VERSION = "1.1.0"
 SCHEMA = "stablenew.adetailer-localized.v1"
 ROUTE = "/stablenew/v1/adetailer/localized"
 MAX_PASSES = 2
@@ -81,9 +81,12 @@ def _script_defaults(script_runner: Any) -> list[Any]:
 class _Capture:
     """Stand-in ``self`` for the pinned per-pass routine: everything is the real script except three seams."""
 
-    def __init__(self, script: Any, overrides: dict[str, Any]) -> None:
+    def __init__(
+        self, script: Any, overrides: dict[str, Any], distilled_cfg_scale: float | None = None
+    ) -> None:
         self._script = script
         self._overrides = overrides
+        self._distilled_cfg_scale = distilled_cfg_scale
         self.masks: list[Any] = []
         self.sampled_masks = 0
 
@@ -100,6 +103,9 @@ class _Capture:
         # (the request's overrides, then the pass's own) because Forge consumes entries from it while processing.
         self._script.fix_p2(p, p2, pp, args, pred, j)
         p2.override_settings = {**self._overrides, **self._script.get_override_settings(args)}
+        if self._distilled_cfg_scale is not None:
+            # The pinned extension builds each inpaint without it, so Forge would use its default shift (3.5).
+            p2.distilled_cfg_scale = self._distilled_cfg_scale
         self.sampled_masks += 1
 
 
@@ -170,6 +176,15 @@ def _localized(body: dict[str, Any]) -> dict[str, Any]:
     if isinstance(expected, dict) and expected.get("sha256") not in (None, source["sha256"]):
         raise _reject(422, "the decoded image does not match the declared source identity")
 
+    distilled = body.get("distilled_cfg_scale")
+    if distilled is not None:
+        if (
+            isinstance(distilled, bool)
+            or not isinstance(distilled, (int, float))
+            or not 0 < distilled <= 24
+        ):
+            raise _reject(422, "distilled_cfg_scale must be a number above 0 and at most 24")
+        distilled = float(distilled)
     overrides = dict(body.get("override_settings") or {})
     p = StableDiffusionProcessingImg2Img(
         sd_model=shared.sd_model,
@@ -187,6 +202,8 @@ def _localized(body: dict[str, Any]) -> dict[str, Any]:
     )
     if body.get("scheduler"):
         p.scheduler = str(body["scheduler"])
+    if distilled is not None:
+        p.distilled_cfg_scale = distilled
     p.is_api = True
     p.scripts = script_runner
     p.script_args = tuple(_script_defaults(script_runner))
@@ -208,7 +225,7 @@ def _localized(body: dict[str, Any]) -> dict[str, Any]:
             shared.state.begin(job="stablenew_adetailer_localized")
             p.extra_generation_params.update(script.extra_params([args for _, args in parsed]))
             for n, (label, args) in enumerate(parsed):
-                capture = _Capture(script, overrides)
+                capture = _Capture(script, overrides, distilled)
                 refined |= bool(inner(capture, p, pp, args, n=n))
                 results.append(
                     {

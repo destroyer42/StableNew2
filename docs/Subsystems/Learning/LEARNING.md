@@ -896,6 +896,49 @@ a favourite; it uses the Pipeline tab's current settings.
 `sections_learned.py`). Decision rows from it carry channel `phone` and the gateway receipt id. There a `test_this`
 card does prepare a test: **Test it** is the phone's Learning test (P6) naming the card.
 
+### 3.24 Fix Strength (ADETAILER-STUDY ADS-2)
+
+A programmatic study, `fix_strength` (record kind `learning_fix_strength_rating`), for the question "how strong
+should an ADetailer face or hand fix be?". It is registered in `study_catalog.PROGRAMMATIC_STUDIES` (so
+`all_studies()` and the service table know it) and not in `STUDIES`, so the Tk chooser shows no button for it.
+Authored as a design (`fix_strength.fix_strength_payload`) and run through the same freeze, compile and admission as
+every other study: there is no second runner, queue or compiler.
+
+- **Design** (`src/learning/fix_strength.py`): one region (face or hands), exactly one varied setting (Denoise
+  Strength, Steps or CFG Scale; `stage_capabilities.fix_strength_variables()`), 2 to 8 values and the sources. Each
+  source is a picture with its own prompt, severity (minor, major) and size class, bound to its SHA-256. The design
+  refuses a second varied value or setting, a non-fixed seed (one concrete seed per source, outside 0 to
+  2^32-1-1000003), a missing prompt and anything off the allow-list. An optional **second-seed** arm re-runs chosen
+  sources at a named strength (`value`, or `values` by severity) with seed + 1,000,003; the sources are picked
+  round-robin over (severity, size class) groups so each severity has small and large (ADS-1 lesson). Too few
+  sources and the like are **warnings, not blocks** (N1).
+- **Preview** (`learning_controller_services/fix_strength.py`, `phone_experiment.prepare_fix_strength_study`): freezes
+  the study once, compiles every cell with `ReprocessJobBuilder` as an ADetailer-only `localized_only` re-work of its
+  source, and refuses the whole Preview unless every record is localized, carries its frozen seed and differs from its
+  source's first cell only in the one varied value. SDXL only (Z-Image and other families are refused with the
+  reason). A source whose picture changed is refused at Preview and again at the later compile. The compiled-plan
+  digest is checked at admission; `admit_fix_strength_study` admits every cell in one `admit_entry` call, and a study
+  already admitted is `no_change`, so a restart never resubmits.
+- **Completion** (`experiment_reconciliation._interpret_completion_evidence` delegates to
+  `fix_strength.interpret_completion`): the stage result's `adetailer_localized` record (mask count and size, changed
+  pixels, output pixel hash, preservation) is the evidence; a job without it is `uncontrolled`.
+- **Sittings** (`fix_strength_rating.py`, RG-170 adapter `fix_strength`, registered in `video_eval_rating_task`): a
+  `verdict` sitting shows each distinct fixed picture, shuffled, with the original beside it and two questions (fixed:
+  fixed / partly / not fixed / worse; still the same picture: yes / slightly / no). The setting is never shown;
+  identical outputs of one source are shown once and answered for every cell; sources with no mask or masks that
+  differ between arms are left out. A `classify` sitting asks Fine, Minor or Major (and the kind) for candidate
+  source pictures; Minor and Major write the picture's `review_inspection` row unless it has one. Both are **all or
+  nothing**: changed bytes, an answer missing or a different answer to an already answered picture refuse the whole
+  submission with nothing written; the same answers again change nothing. The adapter lives in its own module rather
+  than `learning_rating.py` because it writes a different record kind.
+- **Rows and readers**: a verdict row carries the two raw answers and the facts of the pass and no `user_rating`, so
+  `get_ratings_for_experiment`, `RecommendationEngine`, `LearningAnalytics` and profile publication ignore it by
+  construction (the engine and analytics also list the study explicitly). The desktop 1-5 Save Rating refuses this
+  study. `fix_strength_outcome.py` derives the counts (good, too weak, destructive, unclear per strength and severity)
+  and the outcome; it reports counts and names no preset (at least 6 judged sources per cell to report, 8 to propose).
+- **Not built here**: the phone/PC trigger that registers a sitting for a finished study, a Tk designer, and any
+  GPU-proven hands-only run (hands behaviour is unproven; the face recipe is the ADS-1 pilot's).
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |

@@ -385,6 +385,53 @@ def verify_published(
         )
 
 
+def find_record(node: Any) -> tuple[Mapping[str, Any], Mapping[str, Any]] | None:
+    """``(stage result, localized record)`` wherever a finished job's result nests the record, else ``None``.
+
+    The stage result is the mapping that holds the ``adetailer_localized`` record; it also names the published path.
+    """
+
+    if isinstance(node, Mapping):
+        if isinstance(node.get("adetailer_localized"), Mapping):
+            return node, node["adetailer_localized"]
+        node = list(node.values())
+    if isinstance(node, list):
+        for value in node:
+            found = find_record(value)
+            if found is not None:
+                return found
+    return None
+
+
+def evidence_summary(record: Mapping[str, Any]) -> dict[str, Any]:
+    """The facts of one verified record a study keeps: mask size, what changed and the output's pixel identity.
+
+    ``mask_fraction`` is the effective masks' pixels over the picture's pixels (the authorized region, which also
+    holds the blend margin, is ``authorized_fraction``). ``output_pixel_sha256`` is ``None`` when nothing was sampled
+    (no mask, or a pass that left the picture as it was): there is then no fixed picture of its own.
+    """
+
+    source = record.get("source") or {}
+    total = int(source.get("width") or 0) * int(source.get("height") or 0)
+    masks = [mask for entry in record.get("passes") or [] for mask in entry.get("masks") or []]
+    pixels = sum(int(mask.get("pixels") or 0) for mask in masks)
+    return {
+        "execution_mode": record.get("execution_mode"),
+        "mask_count": int(record.get("effective_mask_count") or 0),
+        "mask_pixels": pixels,
+        "mask_fraction": (pixels / total) if total else 0.0,
+        "authorized_fraction": float(
+            (record.get("authorized_region") or {}).get("fraction") or 0.0
+        ),
+        "mask_signature": [[mask.get("pixels"), mask.get("bbox")] for mask in masks],
+        "sampled": bool(record.get("refinement_sampled")),
+        "changed_pixels": int((record.get("pixel_change") or {}).get("changed_pixels") or 0),
+        "preservation_verified": bool((record.get("preservation") or {}).get("verified")),
+        "output_pixel_sha256": record.get("output_pixel_sha256"),
+        "source_pixel_sha256": source.get("pixel_sha256"),
+    }
+
+
 __all__ = [
     "COMPANION_EXTENSION",
     "ENDPOINT",
@@ -400,7 +447,9 @@ __all__ = [
     "blend_margin",
     "build_request",
     "encode_png",
+    "evidence_summary",
     "execution_mode",
+    "find_record",
     "localized_refusals",
     "pixel_sha256",
     "stage_refusals",
