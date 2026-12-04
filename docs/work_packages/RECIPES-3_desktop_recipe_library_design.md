@@ -1,7 +1,8 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
 Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
-owner accepted every recommendation in section 13 ("Accept all"). **Nothing is built**; the slices start with RC-0.
+owner accepted every recommendation in section 13 ("Accept all"). **RC-0 is built** (2026-12-04, see "Slice status"
+below); RC-1 to RC-4 are not.
 
 Execution class: **Standard** per slice (a view and a service over the existing store; no queue, runner, compiler or
 store authority changes). Model recommendation, per slice: Claude Code Sonnet 5.5 High, Codex GPT-6.1 Sol High; for RC-0
@@ -401,6 +402,13 @@ RC-2 and RC-1 touch different files apart from navigation and can run one after 
 RC-0. RC-4 shares `static/features/clips/*` with PHONE-BATCH PB-2 and PHONE-MOTION PM-3: do not run them in parallel.
 Documentation per slice: a `REVIEW_GATEWAY.md` section where the phone changes (RC-0, RC-4),
 `docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4 for the desktop (RC-1 to RC-3), the `docs/CODEX_MAP.md` video row.
+
+### Slice status
+
+| Slice | Status |
+|---|---|
+| RC-0 | **Built, 2026-12-04**: `clip_recipe_library.py`; store lock, expected revision, no resurrection, archive and restore (clip recipes and Custom profiles), receipts in any revision, archive marker and the last 20 order receipts, newest-revision read and parse cache, change count to `due`, carried unused keys and unchanged unavailable values, `recipes` pages cached by what they were built from; phone handler and the motion-prompt star call the library. Phone side in `REVIEW_GATEWAY.md` section 37. Also fixed: the order file's second save always failed (it was published no-replace). **Not in RC-0:** the order bound of 1,000 and the merge of a phone order into a longer stored one (6.7, with the desktop reorder in RC-1); the phone's smoothing default on apply (G8, a page change in RC-4). |
+| RC-1 to RC-6 | Not started. |
 
 ## 11. Acceptance criteria and tests
 

@@ -410,6 +410,7 @@ class GenerationProfileService:
         phone_values: Mapping[str, Any] | None = None,
         provenance: Mapping[str, Any] | None = None,
         select: bool = True,
+        expected_revision: int | None = None,
     ) -> GenerationProfile:
         """Save the working Base Generation values as a Custom profile (new, or the next revision of ``update_ref``).
 
@@ -445,6 +446,7 @@ class GenerationProfileService:
             unavailable=dict.fromkeys(owned, "Owned by this model's executable profile."),
             phone_values=phone_values,
             provenance=provenance,
+            expected_revision=expected_revision,
         )
         if select:
             self._selected[resolved.identity.key] = profile.ref
@@ -466,8 +468,10 @@ class GenerationProfileService:
         }
         return dict(previous.phone_values), carried or None
 
-    def delete_custom(self, profile_id: str) -> bool:
-        removed = self._store.delete_custom(profile_id)
+    def delete_custom(self, profile_id: str, *, surface: str = "", receipt: str = "") -> bool:
+        """Move the profile to the recipe archive (RC-0); it is restorable and never purged."""
+
+        removed = self._store.delete_custom(profile_id, surface=surface, receipt=receipt)
         self._selected = {
             k: v
             for k, v in self._selected.items()

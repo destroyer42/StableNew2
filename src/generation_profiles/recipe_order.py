@@ -15,13 +15,15 @@ from dataclasses import dataclass
 from typing import Any, Final, TypeVar
 
 from src.generation_profiles.contract import ProfileError
-from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
-from src.utils.atomic_io import atomic_publish_json
+from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError, RecipeChanged
+from src.utils.atomic_io import atomic_write_json
 
 SCHEMA_VERSION: Final = 1
 FILE_NAME: Final = "recipe_order.json"
 #: The most ids one order holds (a transport bound, as the recipes section's).
 ORDER_MAX: Final = 200
+#: How many of the latest receipts the file remembers, so a replayed order is answered and not applied twice.
+RECEIPTS_KEPT: Final = 20
 _ID_RE: Final = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 _Item = TypeVar("_Item")
 
@@ -32,6 +34,8 @@ class RecipeOrder:
     order: tuple[str, ...] = ()
     #: The receipt of the request that wrote it, so a repeated apply writes nothing more.
     receipt: str = ""
+    #: The receipts of the last ``RECEIPTS_KEPT`` writes, newest last (RC-0).
+    receipts: tuple[str, ...] = ()
 
 
 def clean_order(order: Any) -> tuple[str, ...]:
@@ -57,29 +61,58 @@ def load_order(store: GenerationProfileStore) -> RecipeOrder:
         revision = data["revision"]
         if data["schema_version"] != SCHEMA_VERSION or type(revision) is not int or revision < 1:
             raise ProfileError("unsupported recipe order")
-        return RecipeOrder(revision, clean_order(data["order"]), str(data.get("receipt") or ""))
+        receipt = str(data.get("receipt") or "")
+        listed = data.get("receipts")
+        kept = (
+            tuple(str(item) for item in listed if item)
+            if isinstance(listed, list)
+            else ((receipt,) if receipt else ())
+        )
+        return RecipeOrder(revision, clean_order(data["order"]), receipt, kept[-RECEIPTS_KEPT:])
     except (OSError, ValueError, KeyError, TypeError) as error:
         store._note(f"ignored {FILE_NAME}: {error}")
         return RecipeOrder()
 
 
-def save_order(store: GenerationProfileStore, order: Sequence[str], *, receipt: str) -> RecipeOrder:
-    """The next revision of the order. The caller has checked the revision it replaces."""
+def save_order(
+    store: GenerationProfileStore,
+    order: Sequence[str],
+    *,
+    receipt: str,
+    expected_revision: int | None = None,
+) -> RecipeOrder:
+    """The next revision of the order, under the directory's write lock.
 
-    saved = RecipeOrder(load_order(store).revision + 1, clean_order(order), receipt)
-    try:
-        atomic_publish_json(
-            store.root / FILE_NAME,
-            {
-                "schema_version": SCHEMA_VERSION,
-                "revision": saved.revision,
-                "order": list(saved.order),
-                "receipt": saved.receipt,
-            },
-            indent=2,
-        )
-    except (OSError, TypeError, ValueError) as error:
-        raise ProfileStoreError(f"Could not save the recipe order: {error}") from error
+    ``expected_revision`` is the revision the writer read: a different one raises ``RecipeChanged`` and nothing is
+    written. A receipt the file already remembers is answered with the current order, not applied again (RC-0).
+    """
+
+    wanted = clean_order(order)
+    with store.state.lock:
+        current = load_order(store)
+        if receipt and receipt in current.receipts:
+            return current
+        if expected_revision is not None and current.revision != expected_revision:
+            raise RecipeChanged(
+                f"the recipe order is at revision {current.revision}, not {expected_revision}"
+            )
+        receipts = (*current.receipts, receipt) if receipt else current.receipts
+        saved = RecipeOrder(current.revision + 1, wanted, receipt, receipts[-RECEIPTS_KEPT:])
+        try:
+            atomic_write_json(
+                store.root / FILE_NAME,
+                {
+                    "schema_version": SCHEMA_VERSION,
+                    "revision": saved.revision,
+                    "order": list(saved.order),
+                    "receipt": saved.receipt,
+                    "receipts": list(saved.receipts),
+                },
+                indent=2,
+            )
+        except (OSError, TypeError, ValueError) as error:
+            raise ProfileStoreError(f"Could not save the recipe order: {error}") from error
+    store.state.wrote()
     return saved
 
 
@@ -102,6 +135,7 @@ def ordered(
 __all__ = [
     "FILE_NAME",
     "ORDER_MAX",
+    "RECEIPTS_KEPT",
     "RecipeOrder",
     "clean_order",
     "load_order",
