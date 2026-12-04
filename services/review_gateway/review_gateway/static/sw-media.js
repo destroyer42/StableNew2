@@ -164,15 +164,18 @@ function load(url, ahead) {
     if (response.status === 401) await wipe();
     const blob = await response.blob();
     const image = (response.headers.get("Content-Type") || "").startsWith("image/");
-    if (response.status === 200 && response.type === "basic" && image) {
-      inOrder(() => keep(url, response.headers, blob, ahead, asked));
-    }
-    return { response, blob };
+    const kept =
+      response.status === 200 && response.type === "basic" && image
+        ? inOrder(() => keep(url, response.headers, blob, ahead, asked))
+        : null;
+    return { response, blob, kept };
   })();
   const entry = { ahead, answer };
+  // Only once it is saved (its row is what `fresh` reads) is it no longer on its way: a view in between would find
+  // neither and ask again, and be told "network" for a picture that was fetched ahead.
   const settled = () => loading.get(url) === entry && loading.delete(url);
   loading.set(url, entry);
-  answer.then(settled, settled);
+  answer.then(({ kept }) => Promise.resolve(kept).then(settled), settled);
   return answer;
 }
 
