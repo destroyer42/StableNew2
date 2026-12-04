@@ -28,7 +28,7 @@ export const PICKERS = {
 export const WORDS = {
   prompt_tweak: { required: true, hint: "Words added to this image's prompt, then img2img of the image.", placeholder: "smiling, golden hour" },
   make_video: { required: false, hint: "What should move? Leave it empty to use the image's own prompt.", placeholder: "she turns towards the window" },
-  continue_clip: { required: false, hint: "What happens next? Leave it empty to keep the clip's own prompt.", placeholder: "she sits down" },
+  continue_clip: { required: false, hint: "What happens next? Your words replace the clip's motion words and the scene stays. Leave it empty to keep the clip's own prompt.", placeholder: "she sits down" },
 };
 // PHONE-FAST: actions that replace the image (the gateway holds the same list). The original then counts as reviewed
 // until the result arrives and one of the two is kept.
