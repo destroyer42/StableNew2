@@ -10,6 +10,7 @@ from types import MappingProxyType
 from src.app.phone_control import (
     assist,
     clips,
+    follow,
     lane_ops,
     learned,
     learning,
@@ -46,6 +47,7 @@ ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
         "rerun_clip": clips.HANDLER,
         "make_video": clips.HANDLER,
         "continue_clip": clips.HANDLER,
+        "follow_motion": follow.HANDLER,
     }
 )
 

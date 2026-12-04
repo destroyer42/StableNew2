@@ -19,7 +19,7 @@ The **Compatibility** panel names these mismatches (always as advice, never as a
 
 ## What you need
 
-A workflow that takes a driving video and whose resize is verified for alignment (today: **Wan-Animate-2 Driving Video Motion**; other workflows say why they are not offered), a source image, a driving video (a Motion Library clip is fine), and the length you want. In **Follow a driving video**, the **Line up the movement** card appears under the Driving video card.
+A workflow that takes a driving video and whose resize is verified for alignment (today: **Wan-Animate-2 Driving Video Motion**, in the version the catalog offers, 1.3.0; each workflow version is checked on its own and the others say why they are not offered), a source image, a driving video (a Motion Library clip is fine), and the length you want. In **Follow a driving video**, the **Line up the movement** card appears under the Driving video card.
 
 ## Using the Line up card (VUX-5)
 

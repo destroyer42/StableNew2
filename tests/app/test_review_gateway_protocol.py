@@ -251,7 +251,9 @@ def test_slice_two_params_parse():
     }
     assert protocol.CLIP_ACTIONS == {"continue_clip"} <= protocol.PHONE_ACTIONS  # V1-6
     # PHONE-CONTROL: reserved for its clip package; refused until then (control_unavailable).
-    assert {"rerun_clip", "prompt_edit"} == protocol.EXTENSION_ACTIONS <= protocol.PHONE_ACTIONS
+    # PHONE-MOTION PM-3 adds follow_motion, compiled by its own package.
+    assert {"rerun_clip", "prompt_edit", "follow_motion"} == protocol.EXTENSION_ACTIONS
+    assert protocol.EXTENSION_ACTIONS <= protocol.PHONE_ACTIONS
 
 
 def test_action_choices_are_bounded_scrubbed_and_match_the_schema():

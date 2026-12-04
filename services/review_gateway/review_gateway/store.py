@@ -60,10 +60,13 @@ PHONE_ACTIONS = frozenset(
         "continue_clip",
         "prompt_edit",
         "rerun_clip",
+        "follow_motion",
     }
 )
 #: The actions on a video; every other one takes an image.
 VIDEO_ACTIONS = frozenset({"continue_clip", "rerun_clip"})
+#: PHONE-MOTION PM-3: an action on an image or on a video (the PC checks which it can follow).
+EITHER_KIND_ACTIONS = frozenset({"follow_motion"})
 #: PHONE-CONTROL: the item-less requests, as the schema lists them (``control_name``).
 PHONE_CONTROLS = frozenset(
     {
@@ -862,7 +865,10 @@ class Store:
         key = (target["library_id"], target["sha256"])
 
         def fits(item: sqlite3.Row) -> None:
-            if action_request["action"] in VIDEO_ACTIONS:
+            if action_request["action"] in EITHER_KIND_ACTIONS:
+                if item["kind"] not in ("image", "video"):
+                    raise GatewayError(422, "invalid_record")
+            elif action_request["action"] in VIDEO_ACTIONS:
                 if item["kind"] != "video":
                     raise GatewayError(422, "invalid_record")
             elif item["kind"] != "image":

@@ -25,6 +25,7 @@ const NAMES = Object.freeze([
   "item.result", // render ({item}): lines under a result, beside its original
   // PHONE-MOTION.
   "movement.tools", // render ({movement}): buttons in the row under a movement's preview (Follow this ▸)
+  "clip.modes", // render ({item}): the chips at the top of the Make a clip sheet (From words, Follow a movement; PM-3)
   // REVIEW-LANES.
   "review.home", // render ({status}): the Review home's rows after the folders (the Lanes row)
 ]);

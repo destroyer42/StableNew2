@@ -64,6 +64,7 @@ ACTIONS = frozenset(
         "rerun_clip",
         "continue_clip",
         "prompt_edit",
+        "follow_motion",
     }
 )
 #: ``admin`` (LAUNCH-UPDATE-2, D2) is only ever put in an offer the desktop creates for remote update.
@@ -151,7 +152,7 @@ SLICE_TWO_ACTIONS = frozenset({"another_model", "aspect_ratio", "prompt_tweak", 
 #: V1-6: actions on a video item (all the others take an image). Never offline: no ``queue`` step (RG-160).
 CLIP_ACTIONS = frozenset({"continue_clip"})
 #: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
-EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip"})
+EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion"})
 PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS
 #: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
 CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
@@ -222,7 +223,8 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine"
+    r"|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
