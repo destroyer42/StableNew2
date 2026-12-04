@@ -56,13 +56,17 @@ async function inTurn(work, step, progress) {
 const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: entry.item.sha256, action: entry.action, params, idempotency_key: idempotencyKey() });
 export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
 
-// ``job``: {name, heading(n), entries: [{item, action}], settings(action), recipe?, finished(), back?, deferrable?, mark?}
+// ``job``: {name, heading(n), entries: [{item, action}], settings(action), recipe?, finished(), back?, deferrable?, mark?,
+// review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
+// refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
+// waiting twice (words differ), unit? is the noun of a saved request}
 export async function runFixes(job) {
   const chosen = job.entries.slice(0, Math.min(MAX_ACTION, batchOffer()?.max_items || MAX_ACTION));
   const batchId = batchOffer() ? newId() : "";
   const refs = (index) => (batchId ? { batch: { id: batchId, index, count: chosen.length } } : {});
   const flows = chosen.map((entry, index) => ({ ...entry, ...refs(index) }));
   const sent = new Set(); // prepares the PC may still be working on
+  const refuse = job.refusal || refusalText;
 
   const request = (flow, step) => {
     const settings = job.settings(flow.action);
@@ -81,9 +85,10 @@ export async function runFixes(job) {
       if (!answer) return { ...flow, gone: true };
       const summary = answer.receipt && answer.receipt.action_summary;
       if (answer.state === "applied" && summary) {
-        return { ...flow, recordId, summary, before: answer.receipt.result?.[flow.action]?.runs_before };
+        const result = answer.receipt.result?.[flow.action];
+        return { ...flow, recordId, summary, before: result?.runs_before, notes: result?.notes || [], settings: answer.receipt.settings };
       }
-      return { ...flow, failed: answer.state === "pending" ? "The PC has not answered yet." : refusalText(answer) };
+      return { ...flow, failed: answer.state === "pending" ? "The PC has not answered yet." : refuse(answer) };
     } catch (error) {
       return { ...flow, failed: notSent(error) };
     }
@@ -96,7 +101,7 @@ export async function runFixes(job) {
       if (!answer) return { ...found, gone: true };
       if (answer.state === "applied") return { ...found, jobs: (answer.receipt && answer.receipt.job_ids) || [] };
       if (answer.reason_code === "summary_changed") return { ...found, changed: true };
-      return { ...found, failed: answer.state === "pending" ? "The PC has not answered yet." : refusalText(answer) };
+      return { ...found, failed: answer.state === "pending" ? "The PC has not answered yet." : refuse(answer) };
     } catch (error) {
       return { ...found, failed: notSent(error) };
     }
@@ -160,9 +165,9 @@ export async function runFixes(job) {
       });
     sheet(
       el("h2", { text: `${job.name}: ${queued.length} queued` }),
-      el("p", { text: `${plural(jobs, "job")} admitted on the PC. When the results arrive, compare each and keep one.` }),
+      el("p", { text: `${plural(jobs, "job")} admitted on the PC. ${job.arrival || "When the results arrive, compare each and keep one."}` }),
       changed.length ? el("p", { class: "error", text: `The PC's summary changed for ${plural(changed.length, "item")}, so ${changed.length === 1 ? "it was" : "they were"} not queued:` }) : null,
-      ...changed.map((found) => itemLine(found, check(found))),
+      ...changed.map((found) => itemLine(found, job.review ? null : check(found))), // a reviewed batch asks again as a whole
       refused.length ? el("p", { class: "error", text: `${plural(refused.length, "item")} not queued:` }) : null,
       ...refused.map((found) => itemLine(found)),
       actions(button("Close", closeSheet, true)),
@@ -172,13 +177,13 @@ export async function runFixes(job) {
   // The batch left in the outbox as N "queue" steps, for the PC to compile and admit when it is back; a picture that
   // already waits for the same fix is left out.
   function later() {
-    const fresh = flows.filter((flow) => !queuedAlready(flow.item, flow.action));
+    const fresh = job.again ? flows : flows.filter((flow) => !queuedAlready(flow.item, flow.action));
     changeList(QUEUE_KEY, (list) => [...list, ...fresh.map((flow) => request(flow, "queue"))]);
     if (job.mark) for (const flow of fresh.filter((one) => REWORK.has(one.action))) markRework(flow.item, true);
     flush();
     closeSheet();
     const left = flows.length - fresh.length;
-    toast(`Saved ${plural(fresh.length, "fix", "fixes")}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);
+    toast(`Saved ${plural(fresh.length, ...(job.unit || ["fix", "fixes"]))}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);
     job.finished();
   }
 
@@ -210,5 +215,8 @@ export async function runFixes(job) {
   const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Asking the PC… ${count} / ${flows.length}`);
   const found = await inTurn(flows, (flow) => prepare(flow, alive), progress);
   if (!alive() || found.some((one) => one.gone)) return;
-  combined(found.filter((one) => one.summary), found.filter((one) => one.failed));
+  const ready = found.filter((one) => one.summary);
+  const failed = found.filter((one) => one.failed);
+  if (job.review) job.review({ ready, failed, queue: (chosen) => queueAll(chosen, failed) });
+  else combined(ready, failed);
 }

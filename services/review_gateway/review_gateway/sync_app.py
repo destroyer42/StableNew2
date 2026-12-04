@@ -71,6 +71,7 @@ PAGE_LIMIT = 500
 #: target ``{items}``), its ``result.clip_batch`` and the ``engines`` section's ``batch`` member.
 #: ``phone_batch`` (PHONE-BATCH PB-3a): ``params.batch`` on ``fix_face``, ``fix_hands`` and ``fix_both`` (prepare or
 #: queue), their ``result.<fix>.runs_before`` and the ``settings`` section's ``batch`` member.
+#: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -99,6 +100,7 @@ FEATURES = (
     "follow_motion",
     "clip_batch",
     "phone_batch",
+    "batch_tweak",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

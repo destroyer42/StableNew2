@@ -156,6 +156,8 @@ EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion"})
 PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS
 #: PHONE-BATCH PB-3a: the actions whose requests may name the batch they belong to (``params.batch``).
 BATCH_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both"})
+#: PHONE-BATCH PB-3b: Tweak prompt for many pictures is ``prompt_edit`` with edits (``params.settings``) and a batch.
+TWEAK_BATCH_ACTIONS = frozenset({"prompt_edit"})
 #: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
 CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
 #: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
@@ -790,7 +792,7 @@ def _action_request(value: Any) -> ActionRequest:
     if "variants" in params:
         references["variants"] = _variants(params["variants"])
     if "batch" in params:
-        if action not in BATCH_ACTIONS:
+        if action not in BATCH_ACTIONS | TWEAK_BATCH_ACTIONS:
             raise _fail()
         references["batch"] = _batch_ref(params["batch"])
     count = params.get("count")

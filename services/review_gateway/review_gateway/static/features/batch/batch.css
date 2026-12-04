@@ -1,0 +1,10 @@
+/* PHONE-BATCH PB-3b: the summary of a batched Tweak prompt, one row for each picture */
+.tweak-row { display: flex; gap: 0.6rem; align-items: flex-start; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.sheet-body .tweak-row input[type="checkbox"] { width: 1.5rem; height: 1.5rem; flex: none; margin: 0.2rem 0 0; }
+.tweak-row img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
+.tweak-text { flex: 1; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
+.tweak-words { font-weight: 600; }
+.tweak-notes { font-size: 0.85rem; }
+.tweak-more { display: block; margin-top: 0.25rem; font-size: 0.85rem; padding: 0.25rem 0.6rem; }
+.tweak-full { margin-top: 0.3rem; }
+.tweak-full[hidden] { display: none; }

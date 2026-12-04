@@ -129,6 +129,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prep_worker.py`: PHONE-MOTION PM-1: one background slot for a phone request whose answer takes work
+- `prompt_batch.py`: PHONE-BATCH PB-3b: the word edits of Tweak prompt for many pictures (settings of ``prompt_edit``)
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
 - `queue_depth.py`: How many jobs wait in the queue, for a phone summary's "runs before N queued jobs" line
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
@@ -1029,6 +1030,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `improvement_evidence.py`: Verify Review comparison evidence and prepare bounded judgments for the existing feedback writer
 - `inspection.py`: Bounded inspection and explicit Smart Review imports for the guided finding workspace
 - `output_info.py`: NAME-INFO: what "More info" says about one output, for the phone and the desktop Review
+- `prompt_ops.py`: PHONE-BATCH PB-3b: edit a prompt by operations, so one edit can be applied to pictures whose prompts differ
 - `review_desk_lanes.py`: REVIEW-LANES on the desktop (design 6.1, 6.2): what a Review decision says about reasons and lanes, and the l…
 - `review_evidence.py`: Non-mutating, digest-bound Review evidence (PR-REVIEW-EVIDENCE-620)
 - `review_lanes.py`: REVIEW-LANES: the lane index (a projection of the review decisions), each lane's state and the ``lanes`` sect…

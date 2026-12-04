@@ -2335,3 +2335,69 @@ the summary as sent.
 tests assert were read from the page's code, not from a running page. No job has run on the GPU: whether N fixes submitted at
 once behave under a real queue is untried. Compiling 50 pictures takes about 50 x 0.14 s, during which other phone requests
 wait (as section 42).
+
+## 44. Tweak prompt for many pictures on the phone (PHONE-BATCH PB-3b)
+
+Built and tested hermetically (`tests/review/test_prompt_ops.py`, `tests/app/test_phone_batch_tweak.py`, the gateway,
+section and static-rule tests, `node --check`) and written as headless-browser tests (`tests/phone_e2e/test_batch_tweak.py`)
+that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no tweaked picture made on the GPU. Design and
+owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.2 and 10 (OD-B4,
+OD-B10). One edit of words applies to N selected pictures whose prompts differ and produces N canonical jobs, as one group,
+over the same gateway, controller and JobService path as a single **Edit prompt**.
+
+**The flow.** Select pictures (section 41), **Do ▾ > Tweak prompt** ("k of n": clips are counted out), a sheet "Tweak prompt: N
+pictures" with five fields (**Replace** / **with**, **Remove (whole terms)**, **Add at the end**, **Add to the negative prompt**)
+and **How** (**Each picture's best**, **Regenerate**, **Rework**), **Ask the PC**, the same N prepares as the fixes (four at a time,
+section 43's loop), and one summary: "Tweak 9 prompts", "6 new pictures, same seed · 3 reworks", then **a row for each picture**
+with a tick, its thumbnail, the words it gains and loses ("+ sharp eyes  − blurry"), the PC's notes ("blurry" not found), and
+**▸ full prompt** (what its prompt becomes). A picture the edit does nothing to or cannot be made for is listed with its reason
+("No change: the words are already there, or were not found.") and the rest go on. Unticking a row leaves it out; **Queue N**
+sends one confirm for each ticked row; **Edit words** returns to the sheet with what was typed. A row whose summary changed in the
+meantime is named and not queued. With the PC away, **Queue when the PC is back** saves one `queue` step per picture (a picture
+may wait for more than one tweak, since the words differ). The receipt says the results arrive as one inbox group.
+
+**The edits** (setting keys of `prompt_edit`, applied by `src/review/prompt_ops.py` through `phone_control/prompt_batch.py`; the phone
+never rewrites a prompt):
+
+| Key | Meaning | Bound |
+|---|---|---|
+| `replace_from`, `replace_to` | Replace a word or phrase wherever it appears as whole words; `replace_to` empty takes it out | 200 each; no comma in `replace_from` |
+| `remove` | Comma-separated terms taken out, whole terms only | 1,000, at most 50 terms |
+| `add` | Comma-separated terms added at the end, skipping any already there | 1,000, at most 50 terms |
+| `negative_add` | Terms added to the negative prompt | 1,000, at most 50 terms |
+
+Order: replace, remove, add. A prompt is read as comma-separated terms (a comma inside brackets does not split); matching ignores case
+and a term's weight wrapper, so `(blue eyes:1.2)` matches "blue eyes" and keeps its weight when a word in it is replaced. `<...>` tags
+are never matched or changed. "eyes" never cuts into "bright blue eyes": the note says "inside a longer phrase: left as it is". A value
+is refused, never cut, when it is over its bound or names a file (`setting_invalid`, the same tag rule as everywhere); a result over
+4,000 characters (2,000 for the negative) is `setting_invalid`; every word gone is `prompt_required`; nothing changed is `no_change`;
+`positive` or `negative` (a whole prompt) beside the edits is `setting_invalid`. A model that takes no negative prompt says "Negative
+prompt: set by this model" and the positive edit goes on.
+
+**Mode** (OD-B10). Unnamed, each picture takes **Regenerate** (same seed, so only the words differ) where its history allows and
+**Rework** (img2img of this picture) otherwise; a named mode applies to all and a picture that cannot is refused with its reason
+(`recipe_not_variable` for Regenerate). The builders are `prompt_edit`'s own `_regenerate` and `_rework`, one picture each; the edit
+only decides the words they are given.
+
+**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change).
+
+| Member | Value |
+|---|---|
+| `action_request.params.batch` | Now also allowed on `prompt_edit` (prepare or queue), with the edits in `params.settings`; sent only to a gateway whose health lists `batch_tweak` |
+| `receipt.settings` of a prepare | The `positive` and `negative` descriptors carry `preview` beside the recorded `value`: the prompt the edits make of this picture's own |
+| `receipt.result.prompt_edit` | `{notes: [at most 3 strings]}`, beside the summary and not in its revision |
+| settings section `batch.actions` | `prompt_edit` is named in it (at most 4 members), only to a gateway that lists `batch_tweak`; a gateway that lists only `phone_batch` is sent today's section |
+
+**Inbox and History.** These results do not replace their originals (a prompt edit is not put into compare), so they would land in N run
+folders. Each job records `phone_batch: {schema: "stablenew.phone-batch.v1", batch_id, name}` in its metadata ("Tweaked prompts · N
+pictures", never the words), and the publisher's batch reader (`job_batch_reader`) uses it for the inbox group, ahead of any `batch` the
+source carried, only while it agrees with the job's own `phone_control.batch.id` (a job made from a batched picture inherits the block
+and is no member). The Rework-mode jobs also share one Review batch (`prepare_review_batch(batch=...)`, as the fixes), so History shows
+them as one **Review** batch; the regenerated ones are not a History batch (design 5.2). `metadata.batch` is never written.
+
+**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them); the strings they assert were
+read from the page's code. No job has run on the GPU, so whether tweaked prompts of a real batch group in the inbox as intended is
+untried; the rules were tried on prompts written as comma-separated terms, not on prompts written as sentences (Replace works on
+phrases, and the preview shows every result before Queue). Compiling 50 pictures takes about 50 x 0.14 s (as sections 42 and 43), a
+Rework picture compiling its plain job once more to learn whether its model takes a negative prompt. An older PC answers
+`setting_unknown`; it is never sent a batch, because its settings section does not name `prompt_edit`.

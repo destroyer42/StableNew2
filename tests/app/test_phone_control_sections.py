@@ -159,7 +159,7 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     extra = SectionSource(lambda: ())
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
-    assert len(sources) == 3 and sources[2] is extra
+    assert len(sources) == 4 and sources[3] is extra  # plain, batched, tweaked, then the package's
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():
@@ -242,7 +242,14 @@ def test_the_settings_section_names_the_batch_fixes_only_when_asked():
 
 @pytest.mark.parametrize(
     "features, batch",
-    [(["catalog_sections"], False), (["catalog_sections", "phone_batch"], True)],
+    [
+        (["catalog_sections"], None),
+        (["catalog_sections", "phone_batch"], ["fix_both", "fix_face", "fix_hands"]),
+        (
+            ["catalog_sections", "phone_batch", "batch_tweak"],
+            ["fix_both", "fix_face", "fix_hands", "prompt_edit"],
+        ),
+    ],
 )
 def test_each_gateway_gets_the_settings_section_it_can_take(features, batch):
     client = Client()
@@ -251,8 +258,21 @@ def test_each_gateway_gets_the_settings_section_it_can_take(features, batch):
 
     SectionPublisher(sources).step(client, 0.0)
 
-    [(name, payload)] = client.sent
-    assert name == "settings" and ("batch" in payload["body"]) is batch
+    [(name, payload)] = client.sent  # one settings section for each gateway, never two
+    assert name == "settings"
+    assert (payload["body"].get("batch") or {}).get("actions") == batch
+    _valid(payload["body"], "section_body_settings")
+
+
+def test_the_settings_section_names_tweak_prompt_only_when_asked():
+    plain = settings_section(ControlContext(), lambda: SAMPLERS, handlers=(), batch=True)
+    tweaked = settings_section(
+        ControlContext(), lambda: SAMPLERS, handlers=(), batch=True, tweak=True
+    )
+
+    assert plain.body["batch"]["actions"] == ["fix_both", "fix_face", "fix_hands"]
+    assert tweaked.body["batch"]["actions"] == ["fix_both", "fix_face", "fix_hands", "prompt_edit"]
+    _valid(envelope(tweaked, utc_now())["body"], "section_body_settings")
 
 
 def test_a_section_a_package_built_wrongly_is_left_out_not_raised():

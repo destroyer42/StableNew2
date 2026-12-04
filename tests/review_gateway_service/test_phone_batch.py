@@ -42,7 +42,8 @@ def put_settings(rig, body) -> object:
 
 
 def test_health_lists_the_feature(rig) -> None:
-    assert "phone_batch" in rig.sync.get("/sync/v1/health").json()["features"]
+    features = rig.sync.get("/sync/v1/health").json()["features"]
+    assert "phone_batch" in features and "batch_tweak" in features
 
 
 @pytest.mark.parametrize("action", ["fix_face", "fix_hands", "fix_both"])
@@ -82,6 +83,36 @@ def test_a_batch_outside_the_contract_never_reaches_the_pc(rig, action, params) 
 
     assert response.status_code == 422, response.text
     assert rig.outbox()["records"] == []
+
+
+def test_a_tweak_prompt_names_its_batch_and_its_word_edits_and_the_pc_reads_them_back(rig) -> None:
+    """PB-3b: ``prompt_edit`` carries the same reference, with edits as plain settings (the PC applies them)."""
+
+    item = queueing(rig)
+    settings = {
+        "replace_from": "blurry",
+        "replace_to": "sharp",
+        "add": "golden hour",
+        "mode": "rework",
+    }
+
+    for step in ("prepare", "queue"):
+        response = post(
+            rig, item, "prompt_edit", {"step": step, "batch": BATCH, "settings": settings}
+        )
+        assert response.status_code == 200, response.text
+
+    records = rig.outbox()["records"]
+    assert [r["action_request"]["params"]["batch"] for r in records] == [BATCH, BATCH]
+    assert all(r["action_request"]["params"]["settings"] == settings for r in records)
+
+
+def test_the_settings_section_may_also_name_tweak_prompt(rig) -> None:
+    queueing(rig)
+    body = {"sets": [], "batch": {"max_items": 50, "actions": ["fix_face", "prompt_edit"]}}
+
+    assert put_settings(rig, body).status_code == 200
+    assert rig.phone.get("/api/catalog/settings").json()["body"]["batch"] == body["batch"]
 
 
 def test_the_settings_section_may_say_which_fixes_take_a_batch(rig) -> None:

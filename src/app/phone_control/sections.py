@@ -22,6 +22,7 @@ from src.app.review_gateway_protocol import (
     MAX_LANE_ITEMS,
     SCHEMA_VERSION,
     SECTION_NAME,
+    TWEAK_BATCH_ACTIONS,
     encode_json,
     utc_now,
     utc_text,
@@ -33,6 +34,8 @@ log = logging.getLogger(__name__)
 
 #: PHONE-BATCH PB-3a: the gateway part that takes ``params.batch`` on a fix (its health feature).
 BATCH_FEATURE = "phone_batch"
+#: PHONE-BATCH PB-3b: the gateway part that also takes ``prompt_edit`` in the ``batch`` member's actions.
+TWEAK_FEATURE = "batch_tweak"
 #: A transport bound per document (the gateway's JSON limit is 64 KiB).
 MAX_SECTION_BYTES = 60 * 1024
 RESEND_SECONDS = 600.0
@@ -94,11 +97,13 @@ def settings_section(
     *,
     handlers: Sequence[ControlHandler] | None = None,
     batch: bool = False,
+    tweak: bool = False,
 ) -> Section:
     """Every descriptor set, without values: what a setting is now depends on the item, which only the PC reads.
 
     ``batch`` (PHONE-BATCH PB-3a, ``phone_batch``): for a gateway that takes ``params.batch``; the section then says
-    which actions this PC fixes many pictures with, and how many at once.
+    which actions this PC fixes many pictures with, and how many at once. ``tweak`` (PB-3b, ``batch_tweak``): it also
+    names ``prompt_edit``, Tweak prompt for many pictures.
     """
 
     listed = tuple(samplers())
@@ -118,7 +123,10 @@ def settings_section(
         return fitted
     body = {
         **fitted.body,
-        "batch": {"max_items": MAX_LANE_ITEMS, "actions": sorted(BATCH_ACTIONS)},
+        "batch": {
+            "max_items": MAX_LANE_ITEMS,
+            "actions": sorted(BATCH_ACTIONS | (TWEAK_BATCH_ACTIONS if tweak else frozenset())),
+        },
     }
     return Section("settings", body, fitted.truncated)
 
@@ -137,10 +145,16 @@ def section_sources(
     batched = SectionSource(
         lambda: (settings_section(context, samplers, handlers=found, batch=True),),
         feature=BATCH_FEATURE,
+        without=TWEAK_FEATURE,
+    )
+    tweaked = SectionSource(  # PB-3b: a gateway that also lists ``batch_tweak`` takes ``prompt_edit`` in it
+        lambda: (settings_section(context, samplers, handlers=found, batch=True, tweak=True),),
+        feature=TWEAK_FEATURE,
     )
     return (
         plain,
         batched,
+        tweaked,
         *(source for handler in found for source in handler.section_sources(context)),
     )
 
