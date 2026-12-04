@@ -80,7 +80,6 @@
       "src/learning/experiment_conclusion.py",
       "src/learning/experiment_freeze.py",
       "src/learning/experiment_naming.py",
-      "src/learning/lora_variant.py",
       "src/learning/model_comparison.py",
       "src/learning/model_evidence_readiness.py",
       "src/learning/output_scanner.py",

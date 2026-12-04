@@ -356,7 +356,13 @@ def test_the_section_says_what_can_vary_what_is_proposed_and_the_objectives(env)
     body = section(env)
 
     assert body["model"] == "test.safetensors"
-    assert [v["key"] for v in body["variables"]] == ["cfg_scale", "steps", "sampler", "scheduler"]
+    assert [v["key"] for v in body["variables"]] == [
+        "cfg_scale",
+        "steps",
+        "sampler",
+        "scheduler",
+        "lora_strength",
+    ]
     sampler = body["variables"][2]
     assert [c["id"] for c in sampler["choices"]] == ["Euler", "DPM++ 2M"]  # no path-like name
     assert body["limits"] == {"values": [2, 8], "images": [1, 4]}
