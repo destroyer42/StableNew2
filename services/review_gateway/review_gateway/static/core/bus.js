@@ -21,6 +21,8 @@ const TOPICS = Object.freeze([
   "decision:undone", // (keys) Undo took those decisions back
   "item:tools", // ({item, place}) open a workflow's sheet for the item (a lane's Rework ▸)
   "item:suggest", // ({item, action, open?}) the action an item's lane suggests; open: ask it now (Fix ▸)
+  // PHONE-BATCH.
+  "fixes:run", // ({name, heading, entries, settings, finished, ...}) fix many pictures: ask, one summary, confirm
 ]);
 
 export function createBus() {
