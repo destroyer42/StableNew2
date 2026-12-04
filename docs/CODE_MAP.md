@@ -59,6 +59,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Shared application bootstrap and capability helpers
 - `bootstrap.py`: Build the shared GUI and CLI application kernel with injected configuration and runtime adapters
+- `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``

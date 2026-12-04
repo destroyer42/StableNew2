@@ -17,6 +17,12 @@ whose ``values`` hold ``motion`` and, optionally, ``preset``; keys are the clip 
 are plain scalars. ``provenance`` is the caller's own small mapping (``surface``: ``phone`` or ``desktop`` decides the
 ``recipes`` section's ``source``; other keys, such as where a prompt came from, are kept as written). Such a recipe
 appears in the phone's ``recipes`` section and fills the clip sheets like any other.
+
+RC-0 (RECIPES-3): every write happens under the profile directory's lock (``store.state``); a save may name the
+revision it read (``RecipeChanged`` when another writer got there first) and never recreates a deleted recipe
+(``RecipeGone``); a delete moves the recipe, every revision, to ``archive/video/<id>__<time>/`` where ``restore`` finds
+it; a list reads each recipe's newest revision only, from a cache of the immutable revision files. The one write path
+the desktop and the phone share is ``src.app.clip_recipe_library``.
 """
 
 from __future__ import annotations
@@ -24,7 +30,6 @@ from __future__ import annotations
 import copy
 import json
 import re
-import shutil
 import uuid
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -32,7 +37,12 @@ from pathlib import Path
 from typing import Any
 
 from src.generation_profiles.contract import ProfileError, validate_phone_values
-from src.generation_profiles.store import GenerationProfileStore, ProfileStoreError
+from src.generation_profiles.store import (
+    GenerationProfileStore,
+    ProfileStoreError,
+    RecipeChanged,
+    RecipeGone,
+)
 from src.utils.atomic_io import atomic_publish_json
 
 SCHEMA_VERSION = 1
@@ -42,6 +52,9 @@ VIDEO_TARGETS = ("make_video", "rerun_clip", "continue_clip")
 NAME_MAX = 60
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _REVISION_RE = re.compile(r"^r(\d{4,})\.json$")
+#: Parsed revision files by path, kept while the file's size and time are as they were (a revision is immutable).
+_PARSED: dict[str, tuple[int, int, VideoRecipe]] = {}
+_PARSED_MAX = 8192
 
 
 def _whole(value: Any, label: str) -> int:
@@ -121,16 +134,91 @@ class VideoRecipe:
         )
 
 
+@dataclass(frozen=True)
+class ArchivedRecipe:
+    """A deleted clip recipe waiting in the archive (RC-0): every revision is still there."""
+
+    entry_id: str
+    recipe_id: str
+    deleted_at: str
+    surface: str
+    receipt: str
+    #: The newest readable revision (``None`` when no revision file could be read).
+    latest: VideoRecipe | None
+    revisions: int
+
+
 class VideoRecipeShelf:
     """Clip recipes in a ``GenerationProfileStore``'s directory, kept by its rules."""
 
     def __init__(self, store: GenerationProfileStore) -> None:
         self._store = store
 
+    @property
+    def store(self) -> GenerationProfileStore:
+        return self._store
+
+    def _base(self) -> Path:
+        return self._store.root / "profiles" / KIND_VIDEO
+
     def _directory(self, recipe_id: str) -> Path:
         if not _ID_RE.match(recipe_id):
             raise ProfileError(f"'{recipe_id}' is not a storable clip recipe id")
-        return self._store.root / "profiles" / KIND_VIDEO / recipe_id
+        return self._base() / recipe_id
+
+    # ------------------------------------------------------------------ reading
+
+    def _parse(self, path: Path) -> VideoRecipe:
+        """One revision file, from the cache while its size and time are unchanged."""
+
+        info = path.stat()
+        key = str(path)
+        cached = _PARSED.get(key)
+        if cached is not None and cached[0] == info.st_mtime_ns and cached[1] == info.st_size:
+            return cached[2]
+        with path.open(encoding="utf-8") as handle:
+            recipe = VideoRecipe.from_dict(json.load(handle))
+        if len(_PARSED) >= _PARSED_MAX:
+            _PARSED.pop(next(iter(_PARSED)), None)
+        _PARSED[key] = (info.st_mtime_ns, info.st_size, recipe)
+        return recipe
+
+    def _numbered(self, directory: Path) -> list[tuple[int, Path]]:
+        """The revision files of a directory by name, newest first (not read)."""
+
+        if not directory.is_dir():
+            return []
+        found = [
+            (int(match.group(1)), path)
+            for path in directory.iterdir()
+            if (match := _REVISION_RE.match(path.name))
+        ]
+        return sorted(found, key=lambda item: item[0], reverse=True)
+
+    def _read(self, directory: Path, recipe_id: str, number: int, path: Path) -> VideoRecipe | None:
+        try:
+            recipe = self._parse(path)
+            if recipe.recipe_id != recipe_id or recipe.revision != number:
+                raise ProfileError("file name and content disagree")
+            return recipe
+        except (OSError, ValueError, ProfileError) as exc:
+            self._store._note(f"skipped {KIND_VIDEO}/{recipe_id}/{path.name}: {exc}")
+            return None
+
+    def _revisions_in(self, directory: Path, recipe_id: str) -> list[VideoRecipe]:
+        found = [
+            recipe
+            for number, path in self._numbered(directory)
+            if (recipe := self._read(directory, recipe_id, number, path)) is not None
+        ]
+        return sorted(found, key=lambda item: item.revision)
+
+    def _latest_in(self, directory: Path, recipe_id: str) -> VideoRecipe | None:
+        for number, path in self._numbered(directory):
+            recipe = self._read(directory, recipe_id, number, path)
+            if recipe is not None:
+                return recipe
+        return None
 
     def revisions(self, recipe_id: str) -> list[VideoRecipe]:
         """Valid revisions, oldest first; a malformed file is skipped and reported, as profiles are."""
@@ -139,42 +227,72 @@ class VideoRecipeShelf:
             directory = self._directory(recipe_id)
         except ProfileError:
             return []
-        if not directory.is_dir():
-            return []
-        found: dict[int, VideoRecipe] = {}
-        for path in sorted(directory.iterdir()):
-            match = _REVISION_RE.match(path.name)
-            if not match:
-                continue
-            try:
-                with path.open(encoding="utf-8") as handle:
-                    recipe = VideoRecipe.from_dict(json.load(handle))
-                if recipe.recipe_id != recipe_id or recipe.revision != int(match.group(1)):
-                    raise ProfileError("file name and content disagree")
-                found[recipe.revision] = recipe
-            except (OSError, ValueError, ProfileError) as exc:
-                self._store._note(f"skipped {KIND_VIDEO}/{recipe_id}/{path.name}: {exc}")
-        return [found[number] for number in sorted(found)]
+        return self._revisions_in(directory, recipe_id)
+
+    def latest(self, recipe_id: str) -> VideoRecipe | None:
+        """The newest valid revision, reading only as many files as it takes to find it."""
+
+        try:
+            directory = self._directory(recipe_id)
+        except ProfileError:
+            return None
+        return self._latest_in(directory, recipe_id)
 
     def load(self, recipe_id: str, revision: int | None = None) -> VideoRecipe | None:
-        history = self.revisions(recipe_id)
-        if not history:
-            return None
         if revision is None:
-            return history[-1]
+            return self.latest(recipe_id)
+        history = self.revisions(recipe_id)
         return next((item for item in history if item.revision == revision), None)
 
     def list_latest(self) -> list[VideoRecipe]:
-        base = self._store.root / "profiles" / KIND_VIDEO
+        base = self._base()
         if not base.is_dir():
             return []
         latest = []
         for directory in sorted(base.iterdir()):
-            if directory.is_dir():
-                history = self.revisions(directory.name)
-                if history:
-                    latest.append(history[-1])
+            if directory.is_dir() and _ID_RE.match(directory.name):
+                newest = self._latest_in(directory, directory.name)
+                if newest is not None:
+                    latest.append(newest)
         return latest
+
+    def scan(self) -> dict[str, int]:
+        """Each recipe directory and the number of its newest revision file, from names alone (nothing is read).
+
+        A reader keeps what it built from ``(id, number)`` pairs: a revision file never changes.
+        """
+
+        base = self._base()
+        if not base.is_dir():
+            return {}
+        found: dict[str, int] = {}
+        for directory in base.iterdir():
+            if directory.is_dir() and _ID_RE.match(directory.name):
+                numbers = [
+                    int(m.group(1))
+                    for entry in directory.iterdir()
+                    if (m := _REVISION_RE.match(entry.name))
+                ]
+                found[directory.name] = max(numbers, default=0)
+        return found
+
+    def find_by_receipt(self, receipt: str) -> VideoRecipe | None:
+        """The revision a request with this receipt wrote, in whichever revision of whichever recipe it is."""
+
+        if not receipt:
+            return None
+        base = self._base()
+        if not base.is_dir():
+            return None
+        for directory in sorted(base.iterdir()):
+            if not directory.is_dir() or not _ID_RE.match(directory.name):
+                continue
+            for recipe in reversed(self._revisions_in(directory, directory.name)):
+                if recipe.provenance.get("receipt") == receipt:
+                    return recipe
+        return None
+
+    # ------------------------------------------------------------------ writing
 
     def save(
         self,
@@ -185,54 +303,156 @@ class VideoRecipeShelf:
         settings_version: int = 1,
         recipe_id: str | None = None,
         provenance: Mapping[str, Any] | None = None,
+        expected_revision: int | None = None,
     ) -> VideoRecipe:
-        """A new clip recipe, or the next revision of ``recipe_id``; the revision written before is never touched."""
+        """A new clip recipe, or the next revision of ``recipe_id``; the revision written before is never touched.
 
-        revision = 1
-        if recipe_id is not None:
-            history = self.revisions(recipe_id)
-            directory = self._directory(recipe_id)
-            if not history and directory.is_dir():
-                raise ProfileStoreError(
-                    f"{recipe_id} has stored files but no valid revision; it was not overwritten."
-                )
-            numbers = [
-                int(m.group(1))
-                for p in (directory.iterdir() if directory.is_dir() else ())
-                if (m := _REVISION_RE.match(p.name))
-            ]
-            revision = max(numbers, default=0) + 1
-        recipe = VideoRecipe(
-            recipe_id=recipe_id or f"clip-{uuid.uuid4().hex[:12]}",
-            revision=revision,
-            name=name,
-            target=target,
-            values=dict(values),
-            settings_version=settings_version,
-            provenance={**dict(provenance or {}), "owner": "operator"},
-            created_at=self._store.now(),
-        )
-        path = self._directory(recipe.recipe_id) / f"r{recipe.revision:04d}.json"
-        try:
-            atomic_publish_json(path, recipe.to_dict(), indent=2, ensure_ascii=False)
-        except (OSError, TypeError, ValueError) as exc:
-            raise ProfileStoreError(f"Could not save the clip recipe: {exc}") from exc
+        Under the directory's lock: ``recipe_id`` must still be stored (``RecipeGone``: a save never brings a deleted
+        recipe back), ``expected_revision`` must be its newest (``RecipeChanged``), and a ``provenance`` receipt a
+        revision already carries returns that revision instead of writing another.
+        """
+
+        state = self._store.state
+        with state.lock:
+            receipt = str((provenance or {}).get("receipt") or "")
+            replayed = self.find_by_receipt(receipt)
+            if replayed is not None:
+                return replayed
+            revision = 1
+            if recipe_id is not None:
+                directory = self._directory(recipe_id)
+                if not directory.is_dir():
+                    raise RecipeGone(f"{recipe_id} is no longer stored; it was not recreated.")
+                newest = self._latest_in(directory, recipe_id)
+                if newest is None:
+                    raise ProfileStoreError(
+                        f"{recipe_id} has stored files but no valid revision; it was not overwritten."
+                    )
+                if expected_revision is not None and newest.revision != expected_revision:
+                    raise RecipeChanged(
+                        f"{recipe_id} is at revision {newest.revision}, not {expected_revision}."
+                    )
+                numbers = [number for number, _path in self._numbered(directory)]
+                revision = max(numbers, default=0) + 1
+            recipe = VideoRecipe(
+                recipe_id=recipe_id or f"clip-{uuid.uuid4().hex[:12]}",
+                revision=revision,
+                name=name,
+                target=target,
+                values=dict(values),
+                settings_version=settings_version,
+                provenance={**dict(provenance or {}), "owner": "operator"},
+                created_at=self._store.now(),
+            )
+            path = self._directory(recipe.recipe_id) / f"r{recipe.revision:04d}.json"
+            try:
+                atomic_publish_json(path, recipe.to_dict(), indent=2, ensure_ascii=False)
+            except (OSError, TypeError, ValueError) as exc:
+                raise ProfileStoreError(f"Could not save the clip recipe: {exc}") from exc
+        state.wrote()
         return recipe
 
-    def delete(self, recipe_id: str) -> bool:
-        directory = self._directory(recipe_id)
-        if not directory.is_dir():
-            return False
+    def archive(
+        self,
+        recipe_id: str,
+        *,
+        expected_revision: int | None = None,
+        surface: str = "",
+        receipt: str = "",
+    ) -> ArchivedRecipe | None:
+        """Move the recipe, every revision, to the archive. ``None`` when it is not stored.
+
+        ``expected_revision`` is the newest revision the deleter saw (``RecipeChanged`` when it is not).
+        """
+
+        state = self._store.state
+        with state.lock:
+            directory = self._directory(recipe_id)
+            if not directory.is_dir():
+                return None
+            if expected_revision is not None:
+                newest = self._latest_in(directory, recipe_id)
+                if newest is not None and newest.revision != expected_revision:
+                    raise RecipeChanged(
+                        f"{recipe_id} is at revision {newest.revision}, not {expected_revision}."
+                    )
+            moved = self._store.archive_profile(
+                KIND_VIDEO, recipe_id, surface=surface, receipt=receipt
+            )
+            if moved is None:
+                return None
+            entry = self._entry(moved)
+        state.wrote()
+        return entry
+
+    def delete(
+        self,
+        recipe_id: str,
+        *,
+        expected_revision: int | None = None,
+        surface: str = "",
+        receipt: str = "",
+    ) -> bool:
+        """Archive the recipe (nothing is purged); whether there was one."""
+
+        return (
+            self.archive(
+                recipe_id, expected_revision=expected_revision, surface=surface, receipt=receipt
+            )
+            is not None
+        )
+
+    def _entry(self, directory: Path) -> ArchivedRecipe:
+        marker: Any = {}
         try:
-            shutil.rmtree(directory)
-        except OSError as exc:
-            raise ProfileStoreError(f"Could not delete {recipe_id}: {exc}") from exc
-        return True
+            with (directory / "deleted.json").open(encoding="utf-8") as handle:
+                marker = json.load(handle)
+        except (OSError, ValueError):
+            marker = {}
+        marker = marker if isinstance(marker, dict) else {}
+        recipe_id = str(marker.get("profile_id") or directory.name.rsplit("__", 1)[0])
+        history = self._revisions_in(directory, recipe_id)
+        return ArchivedRecipe(
+            entry_id=directory.name,
+            recipe_id=recipe_id,
+            deleted_at=str(marker.get("deleted_at") or ""),
+            surface=str(marker.get("surface") or ""),
+            receipt=str(marker.get("receipt") or ""),
+            latest=history[-1] if history else None,
+            revisions=len(history),
+        )
+
+    def deleted(self) -> list[ArchivedRecipe]:
+        """The deleted recipes, newest deletion first."""
+
+        return [self._entry(Path(item["path"])) for item in self._store.archived(KIND_VIDEO)]
+
+    def archived_by_receipt(self, receipt: str) -> ArchivedRecipe | None:
+        """The archive entry a delete with this receipt made, so a replayed delete is answered."""
+
+        if not receipt:
+            return None
+        for item in self._store.archived(KIND_VIDEO):
+            if item["receipt"] == receipt:
+                return self._entry(Path(item["path"]))
+        return None
+
+    def restore(self, entry_id: str) -> VideoRecipe | None:
+        """Move an archived recipe back with every revision as it was; its newest revision.
+
+        ``RecipeGone`` when the entry is not in the archive; ``ProfileStoreError`` when its id is in use again.
+        """
+
+        recipe_id = self._store.restore_archived(KIND_VIDEO, entry_id)
+        return self.latest(recipe_id)
 
 
 __all__ = [
     "KIND_VIDEO",
     "VIDEO_TARGETS",
+    "ArchivedRecipe",
+    "RecipeChanged",
+    "RecipeGone",
     "VideoRecipe",
     "VideoRecipeShelf",
 ]

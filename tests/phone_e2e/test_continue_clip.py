@@ -219,7 +219,9 @@ def test_an_older_pc_gets_the_one_box_it_understands(phone, gateway) -> None:
     answer(gateway, opened)  # a summary, but no settings
 
     expect(
-        phone.get_by_text("What happens next? Leave it empty to keep the clip's own prompt.")
+        phone.get_by_text(
+            "What happens next? Your words replace the clip's motion words and the scene stays. Leave it empty to keep the clip's own prompt."
+        )
     ).to_be_visible()
     expect(box(phone, "Scene prompt")).to_be_hidden()
     expect(box(phone, "Motion")).to_have_attribute("maxlength", "200")

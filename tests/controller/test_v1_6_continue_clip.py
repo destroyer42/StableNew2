@@ -239,3 +239,17 @@ def test_last_frame_refuses_a_missing_clip(tmp_path: Path) -> None:
 
     with pytest.raises(StoryboardRootError, match="missing"):
         clip_last_frame(repo, job_id, tmp_path / "continue", decode_clip=FakeDecoder(count=17))
+
+
+def test_smooth_playback_box_controls_the_frozen_cut_smoothing(tmp_path: Path) -> None:
+    # SMOOTH-DEFAULT: ticked asks for smoothing; unticked is an explicit off the job records.
+    repo, job_id, _frames = frames_out_job(tmp_path, count=17)
+    service, jobs = _service(tmp_path, repo)
+
+    continue_clip(service, inspect_continuation(service, job_id), prompt="walks on", smooth=True)
+    continue_clip(service, inspect_continuation(service, job_id), prompt="walks on", smooth=False)
+
+    on, off = (_stage(njr).get("cut_interpolation") for njr in jobs.njrs)
+    assert on and on["enabled"] is True
+    # An off freezes as no block at all (the builder's convention), not as the SMOOTH-DEFAULT smoothing.
+    assert off is None
