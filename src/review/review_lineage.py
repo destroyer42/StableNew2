@@ -133,6 +133,20 @@ def batch_of_job_reader(
     return read
 
 
+def phone_batch_of_job_reader(repository: Any) -> Callable[[str], tuple[str, str] | None]:
+    """``(batch id, name)`` of the phone batch a job belongs to (PHONE-BATCH PB-3b: a batched Tweak prompt records the
+    group its results arrive in), read from the repository's immutable snapshot (read only); ``None`` for any other job."""
+
+    from src.pipeline.phone_settings_provenance import read_phone_batch
+
+    def read(job_id: str) -> tuple[str, str] | None:
+        entry = repository.get_job(job_id)
+        snapshot = getattr(entry, "snapshot", None)
+        return read_phone_batch(snapshot_metadata(snapshot)) if snapshot else None
+
+    return read
+
+
 def _batch_id(row: BatchCandidateRow) -> str:
     resolution = resolve_batch_membership(snapshot_metadata(row.snapshot))
     if resolution.state is MembershipState.MEMBER and resolution.membership is not None:

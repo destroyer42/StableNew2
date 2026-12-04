@@ -31,6 +31,7 @@ from src.app.phone_control.plan import (
     ControlContext,
     ControlHandler,
 )
+from src.app.phone_control.prompt_batch import edited_words, take_edits
 from src.app.phone_control.validate import (
     SEED_MAX,
     SettingError,
@@ -56,12 +57,15 @@ from src.app.review_gateway_settings import (
 from src.app.site_media_files import SiteOutputError, open_scoped
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.phone_settings_provenance import (
+    PHONE_BATCH_KEY,
     PHONE_SETTINGS_CHANGES_KEY,
     PHONE_SETTINGS_KEY,
     PHONE_SETTINGS_VERSION_KEY,
+    phone_batch_block,
 )
 from src.pipeline.reprocess_config import rework_notice_lines
 from src.pipeline.sampling_lock import lock_summary
+from src.review.prompt_ops import PromptEdits
 
 log = logging.getLogger(__name__)
 
@@ -111,14 +115,20 @@ def shown_words(text: str, limit: int) -> str:
     return reduced[:limit]
 
 
-def _edit(name: str, words: Mapping[str, Any], recorded: str) -> tuple[str | None, bool]:
-    """``(the replacement prompt, whether it was cut)``; ``None`` keeps the recorded one."""
+def _edit(
+    name: str, words: Mapping[str, Any], recorded: str, *, exact: bool = False
+) -> tuple[str | None, bool]:
+    """``(the replacement prompt, whether it was cut)``; ``None`` keeps the recorded one.
+
+    ``exact`` (PB-3b): the PC made ``words`` itself from the recorded prompt, so they are not phone text to check."""
 
     if name not in words:
         return None, False
     raw = words[name]
     if not isinstance(raw, str):
         raise ActionRefused("setting_invalid")
+    if exact:
+        return (None if " ".join(raw.split()) == " ".join(recorded.split()) else raw), False
     if unchanged_words(raw, recorded, LIMITS[name]):
         return None, False
     try:
@@ -323,6 +333,12 @@ class PromptEditHandler(ControlHandler):
         if mode not in ("", *MODES):
             raise ActionRefused("setting_invalid")
         words = {name: requested.pop(name) for name in LIMITS if name in requested}
+        # PB-3b: edits (replace, remove, add) are applied to this picture's own prompts, so a whole prompt beside them
+        # would say two things.
+        edits, requested = take_edits(requested)
+        if edits is not None and words:
+            raise ActionRefused("setting_invalid")
+        batch = _Batch.of(options.batch) if edits is not None else None
         source, why_not = self._source(context, path, digest)
         mode = mode or ("regenerate" if source is not None else "rework")
         modes = tuple(MODES) if source is not None else ("rework",)
@@ -332,10 +348,14 @@ class PromptEditHandler(ControlHandler):
             modes = ("regenerate",)
         try:
             if mode == "rework":
-                return self._rework(context, path, digest, words, requested, modes, why_not)
+                return self._rework(
+                    context, path, digest, words, requested, modes, why_not, edits, batch
+                )
             if source is None:
                 raise ActionRefused("recipe_not_variable")
-            compiled = self._regenerate(context, path, digest, source, words, requested, options)
+            compiled = self._regenerate(
+                context, path, digest, source, words, requested, options, edits, batch
+            )
             return _without_rework(compiled) if unreworkable else compiled
         except SettingError as error:
             raise ActionRefused(error.code) from error
@@ -384,6 +404,8 @@ class PromptEditHandler(ControlHandler):
         words: Mapping[str, Any],
         requested: Mapping[str, Any],
         options: ActionInput,
+        edits: PromptEdits | None = None,
+        batch: _Batch | None = None,
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
         from src.pipeline.history_variation_compiler import (
@@ -421,10 +443,13 @@ class PromptEditHandler(ControlHandler):
             if key in outcome.clamped or (-1 if value == "random" else value) != current[key]
         }
         editable = negative_prompt_editable(record)
+        notes: list[str] = []
+        if edits is not None:
+            words, notes = edited_words(edits, recorded, editable)
         changes: list[dict[str, str]] = []
         prompts: dict[str, str] = {}
         for name in LIMITS:
-            text, cut = _edit(name, words, recorded[name])
+            text, cut = _edit(name, words, recorded[name], exact=edits is not None)
             if text is None:
                 continue
             if name == "negative" and not editable:
@@ -457,18 +482,18 @@ class PromptEditHandler(ControlHandler):
         seed = -1 if seed == "random" else seed
 
         draft = HistoryVariationDraft.from_source(record, parent_artifact_id=f"sha256:{digest}")
-        edits: dict[str, Any] = {"seed": seed}
+        changed: dict[str, Any] = {"seed": seed}
         if "positive" in prompts:
-            edits["positive_prompt"] = prompts["positive"]
+            changed["positive_prompt"] = prompts["positive"]
         if "negative" in prompts:
-            edits["negative_prompt"] = prompts["negative"]
+            changed["negative_prompt"] = prompts["negative"]
         if "steps" in values:
-            edits["steps"] = values["steps"]
+            changed["steps"] = values["steps"]
         if "cfg" in values:
-            edits["cfg_scale"] = values["cfg"]
+            changed["cfg_scale"] = values["cfg"]
         try:
             job = compile_history_variation(
-                draft.with_edits(**edits), metadata=_recorded_as(settings, lines)
+                draft.with_edits(**changed), metadata=_recorded_as(settings, lines, batch)
             )
         except (ValueError, RuntimeError) as error:  # HistoryVariationRefused is a ValueError
             raise ActionRefused("recipe_not_variable") from error
@@ -497,6 +522,7 @@ class PromptEditHandler(ControlHandler):
                 seed_line,
                 f"Checkpoint {_model(job)}.",
                 *((summary[:200],) if (summary := lock_summary(job.extra_metadata)) else ()),
+                *(line[:200] for line in notes),
             ),
             tuple(shown_model_warnings(job)),
             (ACTION, "regenerate", record.job_id, source.snapshot, digest, _fingerprint(job)),
@@ -507,10 +533,17 @@ class PromptEditHandler(ControlHandler):
             changes=tuple(changes),
             settings=settings,
             settings_version=SETTINGS_VERSION,
-            adjustable=_editor(form, "regenerate", recorded, negative_editable=editable),
+            adjustable=_editor(
+                form,
+                "regenerate",
+                recorded,
+                negative_editable=editable,
+                preview=prompts if edits is not None else None,
+            ),
             resolved={
                 key: {"value": value, "source": "recorded"} for key, value in current.items()
             },
+            result={"notes": notes} if edits is not None else None,
         )
 
     # -- rework ---------------------------------------------------------------------------------------------------
@@ -524,6 +557,8 @@ class PromptEditHandler(ControlHandler):
         requested: Mapping[str, Any],
         modes: tuple[str, ...],
         why_not: str,
+        edits: PromptEdits | None = None,
+        batch: _Batch | None = None,
     ) -> CompiledAction:
         from src.image_backends.model_policy_warnings import shown_model_warnings
 
@@ -533,10 +568,19 @@ class PromptEditHandler(ControlHandler):
             "positive": str(baseline.get("prompt") or ""),
             "negative": str(baseline.get("negative_prompt") or ""),
         }
+        plain = None
+        notes: list[str] = []
+        if (
+            edits is not None
+        ):  # PB-3b: whether the model takes a negative prompt is read from the plain compile
+            plain = host.compile_gateway_img2img(path, digest)
+            words, notes = edited_words(
+                edits, recorded, not locked_settings(_REWORK, plain.records[0])
+            )
         prompts: dict[str, str] = {}
         changes: list[dict[str, str]] = []
         for name in LIMITS:
-            text, cut = _edit(name, words, recorded[name])
+            text, cut = _edit(name, words, recorded[name], exact=edits is not None)
             if text is None:
                 continue
             prompts[name] = text
@@ -548,7 +592,8 @@ class PromptEditHandler(ControlHandler):
         if "sampler" in requested and not samplers:
             raise ActionRefused("app_busy")  # the backend's lists are not loaded yet
 
-        plain = host.compile_gateway_img2img(path, digest)  # says what each setting is now
+        if plain is None:
+            plain = host.compile_gateway_img2img(path, digest)  # says what each setting is now
         [job] = plain.records
         before = effective_values(_REWORK, job)
         locked = locked_settings(_REWORK, job)
@@ -571,7 +616,7 @@ class PromptEditHandler(ControlHandler):
         adjust = ReworkAdjustment(
             base.overrides,
             "",
-            _recorded_as(settings, lines),
+            _recorded_as(settings, lines, batch),
             base.denoise,
         )
         draft = host.compile_gateway_img2img(
@@ -580,6 +625,7 @@ class PromptEditHandler(ControlHandler):
             prompt=prompts.get("positive"),
             negative=prompts.get("negative"),
             adjust=adjust,
+            **({"batch": batch.review} if batch else {}),  # the N reworks are one Review batch
         )
         [job] = draft.records
         if (
@@ -607,6 +653,7 @@ class PromptEditHandler(ControlHandler):
                 "The original stays as it is; the result is a new image in Reprocess.",
                 f"Checkpoint {_model(job)}.",
                 *((note[:200],) if note else ()),
+                *(line[:200] for line in notes),
                 *(line[:200] for line in rework_notice_lines(job.extra_metadata)),
             ),
             tuple(shown_model_warnings(job)),
@@ -626,8 +673,10 @@ class PromptEditHandler(ControlHandler):
                 recorded,
                 negative_editable=negative_editable,
                 note=note,
+                preview=prompts if edits is not None else None,
             ),
             resolved=resolved,
+            result={"notes": notes} if edits is not None else None,
         )
 
 
@@ -638,8 +687,11 @@ def _editor(
     *,
     negative_editable: bool = True,
     note: str = "",
+    preview: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
-    """``form`` with what the phone's editor starts from (see the module's description)."""
+    """``form`` with what the phone's editor starts from (see the module's description).
+
+    ``preview`` (PB-3b): the prompts a batch edit makes of this picture's own, beside the recorded ``value``."""
 
     found = []
     for item in form["settings"]:
@@ -654,6 +706,8 @@ def _editor(
                 item["cut"] = True
             if key == "negative" and not negative_editable:
                 item["editable"] = False
+            if preview is not None:
+                item["preview"] = shown_words(preview.get(key, recorded[key]), limit)
         found.append(item)
     return {**form, "settings": found}
 
@@ -669,13 +723,41 @@ def _fingerprint(record: NormalizedJobRecord) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def _recorded_as(settings: Mapping[str, Any], lines: list[str]) -> dict[str, Any]:
-    """What the job records about this request, over what an earlier phone job left on its source."""
+@dataclass(frozen=True)
+class _Batch:
+    """PB-3b: the phone batch a Tweak prompt belongs to: its id and how many pictures were selected."""
+
+    id: str
+    count: int
+
+    @classmethod
+    def of(cls, reference: tuple[str, int, int] | None) -> _Batch | None:
+        return None if reference is None else cls(reference[0], reference[2])
+
+    @property
+    def review(self) -> tuple[str, int]:
+        """What ``prepare_review_batch`` takes: the N reworks are one Review batch."""
+
+        return self.id, self.count
+
+    @property
+    def name(self) -> str:
+        return f"Tweaked prompts · {self.count} {'picture' if self.count == 1 else 'pictures'}"
+
+
+def _recorded_as(
+    settings: Mapping[str, Any], lines: list[str], batch: _Batch | None = None
+) -> dict[str, Any]:
+    """What the job records about this request, over what an earlier phone job left on its source.
+
+    A batched Tweak prompt also records the group its picture arrives in (``phone_batch``; the words never go into the
+    name)."""
 
     return {
         PHONE_SETTINGS_KEY: dict(settings),
         PHONE_SETTINGS_VERSION_KEY: SETTINGS_VERSION,
         PHONE_SETTINGS_CHANGES_KEY: list(lines),
+        **({PHONE_BATCH_KEY: phone_batch_block(batch.id, batch.name)} if batch else {}),
     }
 
 

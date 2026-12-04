@@ -377,7 +377,7 @@ def job_batch_reader(
     def read(path: Path) -> Mapping[str, Any] | None:
         from src.review.output_info import recorded_clip_job
         from src.review.review_evidence import image_source_job
-        from src.review.review_lineage import batch_of_job_reader
+        from src.review.review_lineage import batch_of_job_reader, phone_batch_of_job_reader
 
         suffix = path.suffix.lower()
         if suffix not in _IMAGE_SUFFIXES | _CLIP_SUFFIXES:
@@ -385,6 +385,10 @@ def job_batch_reader(
         try:
             clip = suffix in _CLIP_SUFFIXES
             job_id = (job_id_of or (recorded_clip_job if clip else image_source_job))(path)
+            # PB-3b: a batched Tweak prompt names its own group, ahead of any batch the source picture carried.
+            phone = phone_batch_of_job_reader(repository)(job_id) if job_id else None
+            if phone is not None:
+                return {"batch_id": phone[0], "name": phone[1], "cell": {}}
             batch = batch_of_job_reader(repository, identity)(job_id) if job_id else None
         except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
             log.debug("Review gateway publish could not read an item's batch")

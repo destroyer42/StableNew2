@@ -576,7 +576,7 @@
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1712,6 +1712,9 @@
                 },
                 "fix_both": {
                   "$ref": "#/$defs/action_result_fix_batch"
+                },
+                "prompt_edit": {
+                  "$ref": "#/$defs/action_result_tweak_batch"
                 }
               }
             }
@@ -2877,7 +2880,7 @@
       }
     },
     "action_batch_ref": {
-      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch.",
+      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with the word edits of Tweak prompt in params.settings (replace_from, replace_to, remove, add, negative_add: text, applied by the PC to each picture's own prompt); the PC then records the group the results arrive in (phone_batch: schema stablenew.phone-batch.v1, batch_id, name) and sends it as the item's batch. Sent only to a gateway whose health lists batch_tweak.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -4896,12 +4899,14 @@
             "actions": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 3,
+              "maxItems": 4,
+              "description": "fix_face, fix_hands and fix_both; PHONE-BATCH PB-3b adds prompt_edit (Tweak prompt for many pictures), named only to a gateway whose health lists batch_tweak.",
               "items": {
                 "enum": [
                   "fix_face",
                   "fix_hands",
-                  "fix_both"
+                  "fix_both",
+                  "prompt_edit"
                 ]
               }
             }
@@ -7074,6 +7079,21 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
+        }
+      }
+    },
+    "action_result_tweak_batch": {
+      "description": "PHONE-BATCH PB-3b: what the PC adds to the answer of a prompt_edit that carried word edits and a batch. notes (at most 3) say what an edit could not do to this picture's prompt (a word not found, one inside a longer phrase left as it is, a negative prompt the model does not take); they also appear among the summary's lines.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "notes": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 200
+          }
         }
       }
     },

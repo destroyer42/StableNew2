@@ -330,8 +330,12 @@ class PhonePreviewHost:
         prompt: str | None = None,
         negative: str | None = None,
         adjust: ReworkAdjustment | None = None,
+        batch: tuple[str, int] | None = None,
     ) -> PhonePreviewInput:
         """RG-140 slice 2: the Review img2img re-work of exactly the image at ``path``.
+
+        ``batch`` (PHONE-BATCH PB-3b) is ``(batch id, how many pictures)`` of a phone batch: its jobs share one Review
+        batch, so History shows one.
 
         ``model`` swaps the checkpoint ("another model"); ``prompt_add`` is appended to the recorded prompt ("prompt
         tweak"). PHONE-CONTROL P2: ``prompt`` and ``negative`` replace the recorded ones (an empty ``negative`` leaves
@@ -356,6 +360,7 @@ class PhonePreviewHost:
             model_override=model,
             config_overrides=adjust.overrides if adjust else None,
             extra_metadata=adjust.metadata if adjust else None,
+            batch=batch,
         )
         if preview.blocked or len(preview.jobs) != 1:
             blocked = preview.blocked[0] if preview.blocked else None

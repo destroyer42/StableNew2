@@ -71,3 +71,40 @@ def phone_settings_text(metadata: Any) -> str:
     if not isinstance(lines, list | tuple):
         return ""
     return " · ".join(str(line) for line in lines if str(line).strip())
+
+
+#: PHONE-BATCH PB-3b: the group the pictures of one batched Tweak prompt arrive in (the phone's inbox groups by it).
+PHONE_BATCH_KEY = "phone_batch"
+PHONE_BATCH_SCHEMA = "stablenew.phone-batch.v1"
+_PHONE_BATCH_NAME = 120
+
+
+def phone_batch_block(batch_id: str, name: str) -> dict[str, Any]:
+    """``{schema, batch_id, name}`` as a job records it under ``phone_batch``. The name never holds prompt words."""
+
+    return {
+        "schema": PHONE_BATCH_SCHEMA,
+        "batch_id": batch_id,
+        "name": name[:_PHONE_BATCH_NAME],
+    }
+
+
+def read_phone_batch(metadata: Any) -> tuple[str, str] | None:
+    """``(batch id, name)`` of the phone batch a job belongs to, or ``None``.
+
+    The block counts only while it agrees with the job's own ``phone_control`` reference: a job made from a batched
+    picture carries its source's block in its metadata, and is no member of that batch unless its own request named it.
+    """
+
+    if not isinstance(metadata, Mapping):
+        return None
+    block, own = metadata.get(PHONE_BATCH_KEY), metadata.get(PHONE_CONTROL_KEY)
+    if not isinstance(block, Mapping) or block.get("schema") != PHONE_BATCH_SCHEMA:
+        return None
+    batch_id, name = block.get("batch_id"), block.get("name")
+    named = own.get("batch") if isinstance(own, Mapping) else None
+    if not isinstance(batch_id, str) or not isinstance(name, str) or not name.strip():
+        return None
+    if not isinstance(named, Mapping) or named.get("id") != batch_id:
+        return None
+    return batch_id, name
