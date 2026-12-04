@@ -15,6 +15,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+from PIL import Image, ImageOps
+
 from src.curation.curation_workflow_builder import (
     CurationAdvancementPlan,
     CurationSourceSelection,
@@ -107,8 +109,8 @@ from src.learning.recommendation_engine import RecommendationEngine
 from src.learning.resource_access import get_projected_resources
 from src.learning.review_workspace import build_review_projection
 from src.learning.staged_recommendations import (
-    apply_derived_recommendation_patch,
     build_derived_recommendation_patch,
+    derived_patch_values,
 )
 from src.learning.variable_selection_contract import normalize_resource_entries
 from src.pipeline.artifact_contract import extract_artifact_paths
@@ -120,7 +122,11 @@ from src.pipeline.job_models_v2 import (
     LoRATag,
     NormalizedJobRecord,
 )
-from src.pipeline.reprocess_builder import ReprocessJobBuilder, ReprocessSourceItem
+from src.pipeline.reprocess_builder import (
+    ReprocessEffectiveSettingsPreview,
+    ReprocessSourceItem,
+)
+from src.pipeline.reprocess_config import generation_config
 from src.review.artifact_metadata_inspector import ArtifactMetadataInspector
 from src.review.improvement_evidence import ImprovementPair
 from src.review.review_evidence import (
@@ -3212,6 +3218,8 @@ class LearningController:
         self,
         group_id: str,
         candidate_id: str,
+        *,
+        recommendation_patch: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """Return read-only source prompt and plan-preview context for one candidate."""
         payload = self.load_staged_curation_group(group_id)
@@ -3256,45 +3264,19 @@ class LearningController:
                         baseline.get("negative_prompt") or ""
                     )
                     source_model = source_model or str(baseline.get("model") or "")
-            elif item is not None:
-                image_path = Path(
-                    resolve_output_artifact_path(
-                        str(getattr(item, "artifact_path", "") or "").strip()
-                    )
-                )
-                if image_path.exists():
-                    baseline = self._extract_reprocess_baseline_from_image(image_path)
 
             decision = str(replay_summary.get("decision") or "")
             target_stage = self._resolve_staged_curation_target_stage_for_decision(decision)
             effective_settings_summary = ""
             if target_stage:
-                stage_flags = ReviewWorkflowAdapter._TARGET_TO_STAGE_FLAGS(target_stage)
-                if stage_flags:
-                    fallback_builder = getattr(self.app_controller, "build_reprocess_config", None)
-                    if callable(fallback_builder):
-                        fallback_config = fallback_builder(stage_flags)
-                    else:
-                        fallback_config = self._get_baseline_config()
-                    metadata_config = (
-                        baseline.get("config") if isinstance(baseline.get("config"), dict) else {}
-                    )
-                    preview = ReprocessJobBuilder().build_effective_settings_preview(
-                        source_stage=str(replay_summary.get("source_stage") or "unknown"),
-                        source_model=source_model or None,
-                        source_vae=baseline.get("vae"),
-                        stages=list(stage_flags),
-                        fallback_config=fallback_config,
-                        metadata_config=metadata_config,
-                        prompt=source_prompt,
-                        negative_prompt=source_negative_prompt,
-                        prompt_mode="append",
-                        negative_prompt_mode="append",
-                        prompt_delta="",
-                        negative_prompt_delta="",
-                        source_baseline_label="staged curation source baseline",
-                        fallback_source_label="target-stage preset",
-                    )
+                # The same builder, fallback and patch as "Queue ... Now", so what is shown is what runs.
+                preview = self.preview_staged_curation_advancement(
+                    group_id,
+                    str(candidate_id or ""),
+                    target_stage,
+                    recommendation_patch=recommendation_patch,
+                )
+                if preview is not None:
                     effective_settings_summary = (
                         ReviewWorkflowAdapter().format_effective_settings_summary(preview)
                     )
@@ -3461,19 +3443,14 @@ class LearningController:
             target_stage=target_stage_literal,
             candidate_ids=candidate_ids,
         )
-        fallback_config = self._get_baseline_config()
-        if recommendation_patch:
-            fallback_config = apply_derived_recommendation_patch(
-                fallback_config,
-                recommendation_patch,
-                target_stage=target_stage_literal,
-            )
         reprocess_plan = self._curation_workflow_builder.build_derived_stage_plan(
             workflow=workflow,
             target_stage=target_stage_literal,
             selections=selections,
-            fallback_config=fallback_config,
+            fallback_config=self._get_baseline_config(),
             output_dir=self._resolve_learning_output_root(),
+            stage_patch=derived_patch_values(recommendation_patch, target_stage=normalized_target),
+            samplers=self._listed_samplers(),
         )
         return CurationAdvancementPlan(
             workflow=workflow,
@@ -3483,6 +3460,47 @@ class LearningController:
             source_candidate_ids=[selection.candidate.candidate_id for selection in selections],
             source_items=[selection.source_item for selection in selections],
             selection_events=[selection.selection_event for selection in selections],
+        )
+
+    def preview_staged_curation_advancement(
+        self,
+        group_id: str,
+        candidate_id: str,
+        target_stage: str,
+        *,
+        recommendation_patch: dict[str, Any] | None = None,
+    ) -> ReprocessEffectiveSettingsPreview | None:
+        """The effective settings ``submit_staged_curation_advancement`` would run for one candidate.
+
+        Built by the same ``CurationWorkflowBuilder`` with the same Pipeline fallback, recorded-recipe inheritance and
+        confirmed patch as the submitted job; a patch confirmed for another candidate is not applied.
+        """
+        normalized_target = str(target_stage or "").strip().lower()
+        payload = self.load_staged_curation_group(group_id)
+        if normalized_target not in {"refine", "face_triage", "upscale"} or not isinstance(
+            payload, dict
+        ):
+            return None
+        patch = recommendation_patch or {}
+        if str(patch.get("candidate_id") or candidate_id) != str(candidate_id):
+            patch = {}
+        selections = self._build_curation_source_selections(
+            experiment=payload.get("experiment"),
+            candidates=list(payload.get("candidates") or []),
+            latest_events=dict(payload.get("latest_events") or {}),
+            target_stage=normalized_target,
+            candidate_ids=[str(candidate_id)],
+            require_image=False,
+        )
+        if not selections:
+            return None
+        return self._curation_workflow_builder.build_effective_settings_preview(
+            target_stage=cast(DerivedStage, normalized_target),
+            selection=selections[0],
+            fallback_config=self._get_baseline_config(),
+            stage_patch=derived_patch_values(patch, target_stage=normalized_target),
+            samplers=self._listed_samplers(),
+            source_stage=str(getattr(selections[0].source_item, "stage", "") or "unknown"),
         )
 
     def preview_staged_curation_suggestions(
@@ -3579,6 +3597,7 @@ class LearningController:
         latest_events: dict[str, SelectionEvent],
         target_stage: str,
         candidate_ids: list[str] | None = None,
+        require_image: bool = True,
     ) -> list[CurationSourceSelection]:
         decision_map = {
             "refine": "advanced_to_refine",
@@ -3611,12 +3630,21 @@ class LearningController:
             item = item_by_id.get(candidate_id)
             if item is None:
                 continue
-            reprocess_item = self._build_reprocess_source_item_from_discovered_item(item)
-            if reprocess_item is None:
+            built = self._build_reprocess_source_item_from_discovered_item(
+                item, require_image=require_image
+            )
+            if built is None:
                 continue
+            reprocess_item, baseline = built
             face_tier = str(getattr(item, "extra_fields", {}).get("face_triage_tier") or "medium")
             reprocess_item.metadata["curation_candidate"] = candidate
             reprocess_item.metadata["curation_selection_event"] = latest
+            # A picture that recorded how it was generated carries that recipe (and its pixel size) into Refine.
+            size, upright = (
+                self._picture_pixels(Path(reprocess_item.input_image_path))
+                if baseline.get("generation")
+                else (None, False)
+            )
             selections.append(
                 CurationSourceSelection(
                     candidate=candidate,
@@ -3624,6 +3652,9 @@ class LearningController:
                     selection_event=latest,
                     reprocess_item=reprocess_item,
                     face_triage_tier=face_tier,
+                    baseline=baseline,
+                    source_size=size,
+                    source_upright=upright,
                 )
             )
         return selections
@@ -3631,11 +3662,17 @@ class LearningController:
     def _build_reprocess_source_item_from_discovered_item(
         self,
         item: DiscoveredReviewItem,
-    ) -> ReprocessSourceItem | None:
+        *,
+        require_image: bool = True,
+    ) -> tuple[ReprocessSourceItem, dict[str, Any]] | None:
+        """The source item for a derived job and the picture's recorded baseline it was read from.
+
+        ``require_image=False`` is for a Preview only: a picture whose file is gone still shows the settings it would use.
+        """
         image_path = Path(
             resolve_output_artifact_path(str(getattr(item, "artifact_path", "") or "").strip())
         )
-        if not image_path.exists():
+        if require_image and not image_path.exists():
             return None
         baseline = self._extract_reprocess_baseline_from_image(image_path)
         positive_prompt = str(baseline.get("prompt") or getattr(item, "positive_prompt", "") or "")
@@ -3648,7 +3685,7 @@ class LearningController:
         metadata = {
             "baseline_source": "embedded_metadata" if baseline else "discovered_review",
         }
-        return ReprocessSourceItem(
+        source = ReprocessSourceItem(
             input_image_path=str(image_path),
             prompt=positive_prompt,
             negative_prompt=negative_prompt,
@@ -3657,6 +3694,7 @@ class LearningController:
             config=dict(config),
             metadata=metadata,
         )
+        return source, baseline
 
     def _extract_reprocess_baseline_from_image(self, image_path: Path) -> dict[str, Any]:
         try:
@@ -3688,13 +3726,35 @@ class LearningController:
         if not config and isinstance(generation, dict):
             config = dict(generation)
 
-        return {
+        baseline: dict[str, Any] = {
             "prompt": prompt_value,
             "negative_prompt": negative_prompt_value,
             "model": model_value,
             "vae": vae_value,
             "config": config,
         }
+        recorded = generation_config(payload, stage_manifest)
+        if recorded:  # what the picture was generated with: the recipe a Refine inherits
+            baseline["generation"] = recorded
+        return baseline
+
+    @staticmethod
+    def _picture_pixels(image_path: Path) -> tuple[tuple[int, int] | None, bool]:
+        """The picture's actual size (EXIF rotation applied) and whether it carries a rotation."""
+        try:
+            with Image.open(image_path) as image:
+                image.load()
+                rotated = image.getexif().get(0x0112) in range(2, 9)
+                return ImageOps.exif_transpose(image).size, rotated
+        except Exception:
+            return None, False
+
+    def _listed_samplers(self) -> tuple[str, ...]:
+        """The samplers the connected backend lists; empty when they are not loaded."""
+        resources = getattr(getattr(self.app_controller, "app_state", None), "resources", None)
+        entries = resources.get("samplers") if isinstance(resources, dict) else None
+        names = (str(getattr(entry, "name", entry) or "").strip() for entry in entries or ())
+        return tuple(name for name in names if name)
 
     def _get_job_service(self) -> Any | None:
         execution_controller = getattr(self, "execution_controller", None)
