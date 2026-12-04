@@ -9,6 +9,36 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import CONTROLLED, pair, png, ready, release_held, wait_for
 
+#: True once the service worker has saved the rendition at ``url`` as fetched ahead: the row it labels views by, which
+#: is written after the cached copy, so the cache alone is not yet the signal.
+SAVED_AHEAD = """(url) => new Promise((resolve) => {
+  const opened = indexedDB.open("rg");
+  opened.onerror = () => resolve(false);
+  opened.onsuccess = () => {
+    const db = opened.result;
+    if (!db.objectStoreNames.contains("media")) return resolve(false);
+    const request = db.transaction("media").objectStore("media").get(new URL(url, location.href).pathname);
+    request.onsuccess = () => {
+      db.close();
+      resolve(Boolean(request.result?.ahead));
+    };
+    request.onerror = () => {
+      db.close();
+      resolve(false);
+    };
+  };
+})"""
+
+
+def fetched_ahead(phone, second: dict) -> None:
+    ahead = f"/media/{second['library_id']}/{second['sha256']}/preview"
+    wait_for(
+        lambda: phone.evaluate(SAVED_AHEAD, ahead),
+        what="the next picture to be fetched ahead",
+        page=phone,
+    )
+
+
 #: The harness publishes this rendition for the first colour.
 PREVIEW_BYTES = len(png(120, 180, (200, 60, 60)))
 
@@ -51,7 +81,13 @@ def test_a_viewed_item_sends_one_open_time_once(phone, gateway) -> None:
 
 
 def test_an_item_fetched_ahead_or_seen_before_is_not_counted_as_network(phone, gateway) -> None:
-    review(phone, gateway, "one", "two")
+    gateway.publish("one")
+    second = gateway.publish("two")
+    pair(phone, gateway)
+    assert phone.evaluate(CONTROLLED)
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    fetched_ahead(phone, second)
     phone.get_by_role("button", name="Next item").click()
     expect(phone.locator(".status button")).to_contain_text("2 / 2")
     ready(phone)
@@ -73,11 +109,12 @@ def test_with_the_worker_in_control_a_saved_picture_is_labelled_as_what_it_was(
     # the worker says which. Four views: downloaded for the view, fetched ahead, then both again from the saved copy
     # after a reload that left the browser no memory of its own.
     gateway.publish("one")
-    gateway.publish("two")
+    second = gateway.publish("two")
     pair(phone, gateway)
     assert phone.evaluate(CONTROLLED)
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
+    fetched_ahead(phone, second)
     phone.get_by_role("button", name="Next item").click()
     expect(phone.locator(".status button")).to_contain_text("2 / 2")
     ready(phone)
@@ -107,14 +144,7 @@ def test_a_picture_fetched_ahead_before_a_reload_still_counts_as_fetched_ahead(
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
     expect(phone.locator(".status button")).to_contain_text("1 / 2")
-    ahead = f"/media/{second['library_id']}/{second['sha256']}/preview"
-    wait_for(
-        lambda: phone.evaluate(
-            "async (url) => Boolean(await caches.match(url, { cacheName: 'rg-media-1' }))", ahead
-        ),
-        what="the next picture to be fetched ahead",
-        page=phone,
-    )
+    fetched_ahead(phone, second)
     release_held(phone)
     sent(gateway, 1, page=phone)
 
@@ -148,27 +178,15 @@ def test_waiting_times_go_as_one_batch_and_not_before_thirty_seconds(phone, gate
     assert len(batches) == 1
 
 
-#: True once the rendition at ``url`` is saved by the worker or finished loading in the page (an image held ahead).
-FETCHED_AHEAD = """async (url) => {
-  const saved = await caches.match(url, { cacheName: 'rg-media-1' });
-  return Boolean(saved) || performance.getEntriesByName(new URL(url, location.href).href)
-    .some((entry) => entry.responseEnd > 0);
-}"""
-
-
 def test_open_times_are_dropped_when_the_phone_is_offline(phone, gateway) -> None:
     gateway.publish("one")
     second = gateway.publish("two")
     pair(phone, gateway)
+    assert phone.evaluate(CONTROLLED)
     phone.get_by_role("button", name="Review all (2)").click()
     ready(phone)
-    ahead = f"/media/{second['library_id']}/{second['sha256']}/preview"
     # Going offline before the second picture is fetched ahead would make its later open a network one.
-    wait_for(
-        lambda: phone.evaluate(FETCHED_AHEAD, ahead),
-        what="the next picture to be fetched ahead",
-        page=phone,
-    )
+    fetched_ahead(phone, second)
     phone.context.set_offline(True)
     release_held(phone)  # the first item's time cannot be sent
     phone.wait_for_timeout(300)
