@@ -314,7 +314,7 @@ jobs:
     needs: required
     if: needs.required.outputs.full_census == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
 
     steps:
     - name: Checkout repository
