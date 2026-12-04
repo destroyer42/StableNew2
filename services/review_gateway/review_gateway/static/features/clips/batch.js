@@ -17,13 +17,14 @@ const LABEL = "Make clips";
 const OFFER_AFTER_MS = 10000;
 const LONG_RUN_S = 3600; // above this the estimate is a warning line; it never refuses
 // Why the PC skipped a picture, in the PC's closed words (src/app/phone_control/clip_batch.py ITEM_DETAILS).
+// ``[one, several]``: "This picture has ..." and "2 pictures have ...".
 const SKIPPED = {
-  choice_unavailable: "is not on the PC any more",
-  source_changed: "changed on the PC after it was published",
-  not_an_image: "is not a picture",
-  prompt_required: "has no recorded prompt (type a prompt for all)",
-  no_change: "is the same picture as another one",
-  compile_failed: "could not be prepared",
+  choice_unavailable: ["is not on the PC any more", "are not on the PC any more"],
+  source_changed: ["changed on the PC after it was published", "changed on the PC after they were published"],
+  not_an_image: ["is not a picture", "are not pictures"],
+  prompt_required: ["has no recorded prompt", "have no recorded prompt"],
+  no_change: ["is the same picture as another one", "are the same picture as another one"],
+  compile_failed: ["could not be prepared", "could not be prepared"],
 };
 
 const button = (text, onclick, primary = false) =>
@@ -63,7 +64,7 @@ function skippedList(items, skipped) {
     const item = by.get(entry.library_id);
     return el("div", { class: "batch-row" }, [
       item ? el("img", { src: mediaUrl(item, "thumb"), alt: "" }) : null,
-      el("span", { class: "batch-row-text", text: SKIPPED[entry.detail] ? `This picture ${SKIPPED[entry.detail]}.` : "The PC skipped it." }),
+      el("span", { class: "batch-row-text", text: SKIPPED[entry.detail] ? `This picture ${SKIPPED[entry.detail][0]}.` : "The PC skipped it." }),
     ]);
   }));
   const open = button("See which ▸", () => {
@@ -93,8 +94,9 @@ function nothingText(answer) {
   const skipped = resultOf(answer).skipped || [];
   const counts = new Map();
   for (const entry of skipped) counts.set(entry.detail, (counts.get(entry.detail) || 0) + 1);
-  const why = [...counts].map(([detail, count]) => `${plural(count, "picture")} ${SKIPPED[detail] || "was skipped"}`);
-  return why.length ? `Nothing to make: ${why.join("; ")}.` : `Not possible: ${refusalText({ ...answer, control: CONTROL })}`;
+  const why = [...counts].map(([detail, count]) => `${plural(count, "picture")} ${SKIPPED[detail]?.[count === 1 ? 0 : 1] || "were skipped"}`);
+  const hint = counts.has("prompt_required") ? " Type a prompt to use for all of them." : "";
+  return why.length ? `Nothing to make: ${why.join("; ")}.${hint}` : `Not possible: ${refusalText({ ...answer, control: CONTROL })}`;
 }
 
 // ``back(refusal)`` shows the form again (a refusal carries {text, tick}); ``done()`` ends the selection once the PC

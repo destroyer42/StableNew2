@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from typing import Any
 
 from playwright.sync_api import expect
@@ -309,7 +308,5 @@ def test_a_pc_that_does_not_offer_batches_has_no_make_clips(phone, gateway) -> N
     long_press(phone, tiles.nth(0))
     tiles.nth(1).click()
 
-    expect(phone.locator(".selectbar").get_by_role("button")).to_have_text(
-        re.compile(r"^(Delete ▾|Keep ▾)$")
-    )
+    expect(phone.locator(".selectbar").get_by_role("button")).to_have_text(["Delete ▾", "Keep ▾"])
     expect(phone.get_by_role("button", name="Do ▾")).to_have_count(0)
