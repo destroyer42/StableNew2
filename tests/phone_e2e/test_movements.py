@@ -119,12 +119,22 @@ def test_scrolling_hands_the_loops_to_the_tiles_now_on_screen(phone, gateway) ->
     open_grid(phone, gateway)
     wait_for(lambda: playing(phone) == 4, what="four tiles looping", page=phone)
     phone.locator(".movement-tile").nth(11).scroll_into_view_if_needed()
+    # The first tiles have left the screen and stop; the loops pass to tiles now on it (the first four of those).
     wait_for(
-        lambda: phone.locator(".movement-grid video").nth(11).get_attribute("data-loop") == "on",
-        what="the last tile looping once it is seen",
+        lambda: phone.locator(".movement-grid video").nth(0).get_attribute("data-loop") == "off",
+        what="the first tile paused once it left the screen",
         page=phone,
     )
-    assert playing(phone) <= 4
+    wait_for(lambda: 1 <= playing(phone) <= 4, what="the tiles now on screen looping", page=phone)
+    height = phone.viewport_size["height"]
+    on_screen = phone.evaluate(
+        """(height) => [...document.querySelectorAll('.movement-grid video[data-loop="on"]')].every((video) => {
+          const box = video.getBoundingClientRect();
+          return box.bottom > 0 && box.top < height;
+        })""",
+        height,
+    )
+    assert on_screen
 
 
 @pytest.mark.parametrize("size", SIZES)

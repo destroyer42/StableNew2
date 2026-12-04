@@ -183,15 +183,15 @@ def test_bad_facts_are_left_out_not_sent(tmp_path: Path) -> None:
 def test_the_section_never_exceeds_sixty_kib_and_says_it_is_cut(tmp_path: Path) -> None:
     store = new_store(tmp_path)
     for index in range(MAX_MOTIONS + 5):
-        _add(
-            store,
-            tmp_path,
-            f"{index:03d}" + "\U0001f600" * 77,
-            harvested=True,
-            motion_label="x" * 40,
-        )
+        name = (
+            f"{index:03d}" + "\U0001f600" * 77
+        )  # the name is long; the file's own name stays short
+        clip = write_clip(tmp_path / "clips" / f"long-{index:03d}.mp4", name.encode())
+        _add(store, tmp_path, name, harvested=True, clip=clip, motion_label="x" * 40)
     found = candidates(store)
     assert len(found) == MAX_MOTIONS + 5
+    # No file the test or the library made is named after the long text (Linux refuses names over 255 bytes).
+    assert max(len(p.name.encode()) for p in tmp_path.rglob("*")) < 255
     # A preview and a poster for every one: the largest entries there can be.
     previews = {
         item.asset.sha256: PhonePreview(

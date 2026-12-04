@@ -17,7 +17,7 @@ function picture(movement) {
     video.muted = true;
     video.dataset.loop = "on";
     video.addEventListener("click", () => {
-      const paused = !video.paused;
+      const paused = video.dataset.loop === "on"; // what the page wants, not what a stalled video reports
       video.dataset.loop = paused ? "off" : "on";
       if (paused) video.pause();
       else video.play().catch(() => {});

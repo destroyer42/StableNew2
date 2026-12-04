@@ -32,8 +32,8 @@ PREVIEW_MAX_BYTES = 1024 * 1024
 POSTER_MAX_BYTES = 64 * 1024
 _CRF_STEPS = (28, 34)
 _POSTER_QUALITY_STEPS = (5, 12, 24)  # mjpeg -q:v, best first
-_ENCODE_TIMEOUT_S = 180
-_POSTER_TIMEOUT_S = 60
+_ENCODE_TIMEOUT_S = 60
+_POSTER_TIMEOUT_S = 20
 #: The input restrictions the review gateway's other transcodes use: only these containers, only the open file.
 _INPUT_OPTIONS = (
     "-hide_banner",
