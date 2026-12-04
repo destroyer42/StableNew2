@@ -63,6 +63,11 @@ class _RowRecipeHost:
     def forget(self) -> None:
         """Nothing is remembered about a row (no provenance is recorded for one)."""
 
+    def show_form_for(self, recipe: Any) -> str:
+        """A row is already on screen: there is no other form to show (Use in Video is the header bar's)."""
+
+        return ""
+
     def facts(self) -> FormFacts:
         return FormFacts(mode=self.mode)
 

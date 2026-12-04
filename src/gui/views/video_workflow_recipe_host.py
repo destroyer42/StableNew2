@@ -22,7 +22,7 @@ import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from tkinter import messagebox, simpledialog, ttk
-from typing import Any
+from typing import Any, Protocol
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts import recipe_library_contract as contract
@@ -113,6 +113,26 @@ def engine_ids(form: Mapping[str, Any] | None) -> tuple[str, ...]:
                 for item in setting.get("choices") or ()
             )
     return ()
+
+
+class RecipeHost(Protocol):
+    """What :class:`ClipRecipeBar` needs of the form it serves (the tab's host and the row hosts of RC-3 both are one)."""
+
+    def target(self) -> str: ...
+
+    def forget(self) -> None: ...
+
+    def is_visible(self, recipe: Any) -> bool: ...
+
+    def plan_for(self, recipe: Any) -> ApplyPlan: ...
+
+    def apply(self, applying: ApplyPlan) -> ApplyPlan: ...
+
+    def save_facts(self) -> SaveFacts: ...
+
+    def default_name(self) -> str: ...
+
+    def show_form_for(self, recipe: Any) -> str: ...
 
 
 def recipe_visible(content_mode: str, recipe: Any) -> bool:
@@ -438,7 +458,7 @@ class ClipRecipeBar(ttk.Frame):
         self,
         master: tk.Misc,
         *,
-        host: VideoRecipeHost,
+        host: RecipeHost,
         library_provider: Callable[[], Any],
         on_manage: Callable[[str], None] = lambda _recipe_id: None,
         runner: BackgroundWorkRunner | None = None,
@@ -920,6 +940,7 @@ __all__ = [
     "PICKER_TEXT",
     "SAVE_TEXT",
     "ClipRecipeBar",
+    "RecipeHost",
     "VideoRecipeHost",
     "clean_name",
     "engine_ids",
