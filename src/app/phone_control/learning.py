@@ -47,7 +47,10 @@ from src.app.phone_control.plan import (
     SectionSource,
 )
 from src.app.review_gateway_protocol import ControlRequest
+from src.learning import lora_composition as lc
+from src.learning import lora_variant
 from src.learning import phone_experiment as phone
+from src.learning.experiment_execution import thaw_snapshot
 from src.video.video_eval_rating_task import SCHEMA, RatingSpecError, register_rating_task
 
 log = logging.getLogger(__name__)
@@ -201,6 +204,33 @@ def _stage_line(source: TestSource, left_out: tuple[str, ...]) -> str:
     return plain(line, 200) if line else ""
 
 
+def _recipe_lines(recipe: phone.PictureRecipe, source: TestSource, varied: str) -> tuple[str, ...]:
+    """What a test keeps as the picture had it (every setting but ``varied``, the seeds) and the stage line."""
+
+    section = recipe.baseline["txt2img"]
+    kept = [
+        f"{name} {_value_text(section[key])}"
+        for name, key in (
+            ("CFG", "cfg_scale"),
+            ("Steps", "steps"),
+            ("Sampler", "sampler_name"),
+            ("Scheduler", "scheduler"),
+        )
+        if key in section and key != varied
+    ]
+    seeds_kept = f"seed {recipe.seed}"
+    if section.get("subseed_strength"):
+        strength = _value_text(section["subseed_strength"])
+        seeds_kept += f", variation seed {section['subseed']} at {strength}"
+    left_out = tuple(dict.fromkeys((*recipe.extra_stages, *source.later)))
+    stage_line = _stage_line(source, left_out)
+    name = PureWindowsPath(recipe.model).name
+    return (
+        plain(f"Kept as the picture had them: {name}, {', '.join(kept)}, {seeds_kept}.", 200),
+        *((stage_line,) if stage_line else ()),
+    )
+
+
 # -- the controls -------------------------------------------------------------------------------------------------
 
 
@@ -288,6 +318,8 @@ class LearningHandler(ControlHandler):
             raise ActionRefused("setting_invalid")
         tab = _tab(context)
         card = request.params.get("card")
+        if variable == lora_variant.PHONE_VARIABLE:
+            return self._lora_experiment(context, tab, (path, digest), values, images, card)
         learned_card = None
         if card is not None:
             from src.app.phone_control import learned  # it uses this module's helpers
@@ -303,28 +335,9 @@ class LearningHandler(ControlHandler):
         planning = phone.planning_context(recipe.model, recipe.baseline, resources)
         prepared = phone.prepare_picture_test(tab.qualification_batch, planning, payload)
         label = phone.variable_label(variable)
-        section = recipe.baseline["txt2img"]
-        kept = [
-            f"{name} {_value_text(section[key])}"
-            for name, key in (
-                ("CFG", "cfg_scale"),
-                ("Steps", "steps"),
-                ("Sampler", "sampler_name"),
-                ("Scheduler", "scheduler"),
-            )
-            if key in section and key != phone.VARIABLES[variable]
-        ]
-        seeds_kept = f"seed {recipe.seed}"
-        if section.get("subseed_strength"):
-            strength = _value_text(section["subseed_strength"])
-            seeds_kept += f", variation seed {section['subseed']} at {strength}"
-        left_out = tuple(dict.fromkeys((*recipe.extra_stages, *source.later)))
-        stage_line = _stage_line(source, left_out)
-        name = PureWindowsPath(recipe.model).name
         lines = [
             f"Tests {label} on this picture's recipe: {', '.join(_value_text(v) for v in chosen)}.",
-            plain(f"Kept as the picture had them: {name}, {', '.join(kept)}, {seeds_kept}.", 200),
-            *((stage_line,) if stage_line else ()),
+            *_recipe_lines(recipe, source, phone.VARIABLES[variable]),
             *(plain(note, 200) for note in notes),
         ]
         compiled = _compiled(
@@ -336,6 +349,68 @@ class LearningHandler(ControlHandler):
             None,
         )
         return compiled if learned_card is None else learned.noted_test(*learned_card, compiled)
+
+    def _lora_experiment(
+        self,
+        context: ControlContext,
+        tab: Any,
+        item: tuple[Path, str],
+        values: list[Any],
+        images: int,
+        card: Any,
+    ) -> CompiledAction:
+        """LOOP-5b: **Test a LoRA's strength** on a picture that has one LoRA: a LoRA Composition Add / Remove test
+        through the same Preview, frozen asset identity and admission as every phone test. The only new refusals are
+        the ones the picture and the strengths decide (``phone.lora_design``, ``phone.require_sdxl_target``)."""
+
+        if (
+            card is not None
+        ):  # no Learned card proposes a LoRA test (LOOP-3 maps CFG, steps and sampler only)
+            raise ActionRefused("operation_unsupported")
+        path, digest = item
+        source = test_source(context, path, digest)
+        recipe = phone.picture_recipe(source.record, seed=source.seed, run=source.run)
+        design = phone.lora_design(recipe, values, images)
+        resources = on_ui(context.app, lambda: _resources(tab))
+        planning = phone.planning_context(recipe.model, recipe.baseline, resources)
+        phone.require_sdxl_target(planning, recipe)
+        payload = phone.lora_payload(recipe, digest, design, images)
+        prepared = phone.prepare_lora_strength_test(tab.qualification_batch, planning, payload)
+        label = phone.variable_label(lora_variant.PHONE_VARIABLE)
+        shown = ", ".join(_value_text(weight) for weight in design.weights)
+        frozen = lc.frozen_section(thaw_snapshot(prepared.experiment.execution_snapshot_json))
+        asset = (frozen.get("assets") or {}).get(design.name) or {}
+        identity = str(asset.get("sha256") or "")
+        lines = [
+            plain(f"Tests the strength of {design.name} on this picture's recipe: {shown}.", 200),
+            *_recipe_lines(recipe, source, ""),
+            plain(
+                f"Only that LoRA's strength changes (the picture was made at "
+                f"{_value_text(design.picture_strength)}); the rest of the prompt is the same in every picture.",
+                200,
+            ),
+            plain(
+                f"The LoRA file is identified by SHA-256 {identity[:12]} and checked again before it runs.",
+                200,
+            )
+            if identity
+            else "",
+            *(plain(note, 200) for note in (*design.notes, *frozen.get("compatibility_notes", ()))),
+        ]
+        return _compiled(
+            tab,
+            prepared,
+            f"Test {label} on this picture",
+            tuple(line for line in lines if line),
+            (
+                EXPERIMENT,
+                digest,
+                lora_variant.PHONE_VARIABLE,
+                *map(str, design.weights),
+                str(images),
+            ),
+            None,
+        )
 
     def _proposal(self, context: ControlContext, request: ControlRequest) -> CompiledAction:
         proposal_id = str(request.target.get("proposal") or "")
@@ -406,11 +481,21 @@ def _experiment_entry(
     unrated = int(getattr(outcome, "unrated", 0) or 0)
     rated = max(images - unrated, 0)
     metadata = experiment.get("metadata") or {}
+    arms = _lora_arms(experiment)
     return {
         "id": identity,
         "title": plain(experiment.get("name") or "", 120),
-        "variable": plain(experiment.get("variable_under_test") or "", 40),
-        "values": [_value_text(value) for value in experiment.get("values") or ()][:8],
+        "variable": plain(
+            phone.variable_label(lora_variant.PHONE_VARIABLE)
+            if arms
+            else experiment.get("variable_under_test") or "",
+            40,
+        ),
+        "values": (
+            [plain(text, 40) for text in arms.values()][:8]
+            if arms
+            else [_value_text(value) for value in experiment.get("values") or ()][:8]
+        ),
         "state": _STATES.get(
             classify_experiment_lifecycle(payload, saved_rating_count=rated), "draft"
         ),
@@ -422,10 +507,22 @@ def _experiment_entry(
     }
 
 
-def _arm(label: str, item: Mapping[str, Any]) -> str:
-    """The reveal's name for a value; a value that is not a plain number or word is named by its variant."""
+def _lora_arms(experiment: Mapping[str, Any]) -> dict[str, str]:
+    """A phone LoRA test's candidate label (``A``, ``B``...) -> what it tested, written when the test was made."""
+
+    block = ((experiment.get("metadata") or {}).get(phone.PHONE_KEY) or {}).get("lora") or {}
+    arms = block.get("arms") if isinstance(block, Mapping) else None
+    return {str(k): str(v) for k, v in arms.items()} if isinstance(arms, Mapping) else {}
+
+
+def _arm(label: str, item: Mapping[str, Any], arms: Mapping[str, str] | None = None) -> str:
+    """The reveal's name for a value; a value that is not a plain number or word is named by its variant.
+
+    A phone LoRA test names its candidates by the LoRA strength they used (``arms``), not by their letter."""
 
     value = item.get("param_value")
+    if arms and str(value) in arms:
+        return plain(arms[str(value)], 120)
     if isinstance(value, str | int | float) and not isinstance(value, bool):
         return plain(f"{label} {_value_text(value)}", 120)
     return plain(f"{label} variant {item.get('variant_id') or ''}", 120)
@@ -601,7 +698,12 @@ class SittingBuilder:
         if phone.sitting_blocker(payload):
             return False
         experiment = payload.get("current_experiment") or {}
-        label = str(experiment.get("variable_under_test") or "Value")
+        arms = _lora_arms(experiment)
+        label = (
+            phone.variable_label(lora_variant.PHONE_VARIABLE)
+            if arms
+            else str(experiment.get("variable_under_test") or "Value")
+        )
         rated = learning_rating.current_ratings(self._records, str(experiment.get("experiment_id")))
         chosen = phone.sitting_pictures(
             payload,
@@ -614,7 +716,7 @@ class SittingBuilder:
         for ref, item in chosen:
             digest = file_sha256(Path(ref))
             if digest:
-                pictures.append((ref, digest, _arm(label, item)))
+                pictures.append((ref, digest, _arm(label, item, arms)))
         if not pictures:
             return False
         random.Random(task_id).shuffle(pictures)

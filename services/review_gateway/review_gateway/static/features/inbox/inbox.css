@@ -45,20 +45,6 @@
 .tile.selected { border-color: var(--accent); }
 .tile.selected img { opacity: 0.75; }
 .badge.chosen { top: 0.2rem; right: 0.2rem; background: var(--accent); }
-.select-tools { align-items: center; flex-wrap: wrap; }
 .select-hint { font-size: 0.8rem; text-align: center; }
-.selectbar {
-  position: fixed;
-  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0;
-  z-index: 4;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--bg);
-  border-top: 1px solid var(--line);
-}
-.selectbar button { min-height: 3rem; font-weight: 600; }
 .selectbar .delete { background: var(--delete); border-color: var(--delete); }
 .selectbar .keep { background: var(--keep); border-color: var(--keep); }
-body:has(.selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }

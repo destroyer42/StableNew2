@@ -28,6 +28,8 @@ const NAMES = Object.freeze([
   "clip.modes", // render ({item}): the chips at the top of the Make a clip sheet (From words, Follow a movement; PM-3)
   // REVIEW-LANES.
   "review.home", // render ({status}): the Review home's rows after the folders (the Lanes row)
+  // PHONE-BATCH.
+  "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet
 ]);
 
 export function createSlots() {

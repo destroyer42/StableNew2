@@ -12,7 +12,7 @@ import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, itemsOf, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
-import { isSelected, selectBar, selectHeader, selectable, selecting, stopSelecting } from "./select.js";
+import { isSelected, selectBar, selectHeader, selectable, selecting } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
@@ -239,8 +239,7 @@ export function gridUndone() {
 }
 
 export function leaveGrid() {
-  gridRun = null;
-  stopSelecting();
+  gridRun = null; // a selection ends with its screen (core/select.js)
 }
 
 export function renderGrid(runId) {
@@ -263,7 +262,7 @@ export function renderGrid(runId) {
   show(
     runName(runId),
     true,
-    choosing ? selectHeader(runId, items, () => renderGrid(runId)) : null,
+    choosing ? selectHeader(shown) : null,
     choosing ? null : el("div", { class: "tools" }, [
       toggle("todo", `To review (${todo.length})`),
       toggle("all", `All (${items.length})`),
@@ -292,7 +291,7 @@ export function renderGrid(runId) {
       ? el("div", { class: "grid" }, shown.map((item) => tile(runId, item)))
       : el("p", { class: "muted", text: "Nothing here any more." }),
     items.length && !choosing ? el("p", { class: "muted select-hint", text: "Press and hold a picture to select several." }) : null,
-    choosing ? selectBar(items, () => renderGrid(runId)) : null,
+    choosing ? selectBar(items, () => renderGrid(runId), shown) : null,
   );
   if (choosing) window.scrollTo(0, y);
 }
