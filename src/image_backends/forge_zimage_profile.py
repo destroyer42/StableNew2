@@ -663,6 +663,27 @@ def drop_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | 
     """
     if not zimage_selected(config):
         return config
+    return reset_seed_variation(config, changes)
+
+
+def has_seed_variation(config: Mapping[str, Any]) -> bool:
+    """Whether a configuration carries any seed-variation setting that is not "off" (read-only)."""
+
+    for section in (config, config.get("txt2img"), config.get("pipeline")):
+        if isinstance(section, Mapping) and any(
+            section.get(key) not in accepted for key, _off, accepted in _SEED_VARIATION_OFF
+        ):
+            return True
+    return False
+
+
+def reset_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Switch off every seed-variation setting a configuration carries (in place), whatever model it selects.
+
+    The shared step of :func:`drop_seed_variation` (Z-Image) and of the swap the other profiles that cannot apply a
+    variation seed make (``model_policy.drop_unsupported_seed_variation``). ``changes`` receives one
+    ``{"setting", "from", "to"}`` record per distinct change.
+    """
     for section in (config, config.get("txt2img"), config.get("pipeline")):
         if not isinstance(section, dict):
             continue

@@ -51,7 +51,11 @@ from src.image_backends.diffusers_ideogram4_profile import (
     ideogram4_selected,
     is_ideogram4_model_name,
 )
-from src.image_backends.exact_model_profile import ExactModelProfile, resolve_model_profile
+from src.image_backends.exact_model_profile import (
+    ExactModelProfile,
+    model_profile_for_model,
+    resolve_model_profile,
+)
 from src.image_backends.forge_flux1_profile import (
     Flux1Profile,
     apply_flux1_compile_policy,
@@ -74,11 +78,13 @@ from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     apply_zimage_compile_policy,
     drop_seed_variation,
+    has_seed_variation,
     is_zimage_transformer_name,
     latest_zimage_profile,
     override_locked_values,
     project_shared_baseline,
     require_zimage_options,
+    reset_seed_variation,
     snap_zimage_size,
     turbo_lock_for,
     turbo_lock_selected,
@@ -940,6 +946,47 @@ def normalize_profile_owned_values(
     return config
 
 
+def _backend_cannot_vary_seed(config: Mapping[str, Any]) -> bool:
+    """Whether the profile or backend this configuration will run on has no variation seed (LIM-IMAGE item 2).
+
+    Qwen-Image and Ideogram 4 (their frozen graphs and pipeline take one seed), and an ordinary checkpoint on the
+    managed ComfyUI image backend (the frozen ``sdxl_t2i`` graph has no variation node). Forge and A1111 apply
+    subseed and seed resize, and Z-Image has its own rule (``drop_seed_variation``), so none of them is touched here.
+    """
+
+    if (
+        qwen_image_selected(config)
+        or frozen_qwen_image_profile(config.get("backend_options"))
+        or ideogram4_selected(config)
+        or frozen_profile_is_ideogram4(config.get("backend_options"))
+    ):
+        return True
+    from src.image_backends.forge_flux1_profile import selected_model_name
+
+    model = selected_model_name(config)
+    if model_profile_for_model(model) is not None:  # Z-Image, Klein: their own rules
+        return False
+    options = normalize_image_backend_options(config.get("backend_options"), model_name=model or None)
+    return resolve_image_backend_id(options) == COMFY_IMAGE_BACKEND_ID
+
+
+def drop_unsupported_seed_variation(
+    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Switch off the seed-variation settings a fresh run carries for a model or backend that cannot apply them (in place).
+
+    The swap the Z-Image profile already makes (``drop_seed_variation``), for Qwen-Image, Ideogram 4 and SDXL on the
+    managed ComfyUI backend: a working subseed, subseed strength or seed resize left on by another model no longer
+    refuses the job. Each change is recorded as ``profile_value_normalized`` (``changes``) and shown in Preview.
+    A frozen job is never passed here, so its validator still refuses the value, and a controlled comparison arm
+    (``prepare_candidate_baseline``) does not call it either: arms share one seed request.
+    """
+
+    if has_seed_variation(config) and _backend_cannot_vary_seed(config):
+        reset_seed_variation(config, changes)
+    return config
+
+
 def prepare_candidate_baseline(config: dict[str, Any]) -> dict[str, Any]:
     """Independently prepare one candidate's run config from a *shared* comparison baseline (in place).
 
@@ -1174,6 +1221,7 @@ __all__ = [
     "VALUE_CONTROLS",
     "apply_model_compile_policy",
     "compile_model_policy",
+    "drop_unsupported_seed_variation",
     "normalize_profile_owned_values",
     "policy_for_model_profile_reference",
     "policy_for_profile",

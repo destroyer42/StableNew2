@@ -222,6 +222,11 @@ reached.
 `profile_value_normalized` and show it. Counts and sizes stay as they are until their own packages. *Accept:* a
 draft with `subseed_strength` 0.5 compiles for each of the three with one notice; validators still refuse the value
 in a frozen NJR; Model Comparison arms still refuse.
+*Status (2026-12-04, LIM-IMAGE): code done, no GPU needed.* `drop_unsupported_seed_variation` (model_policy.py) swaps
+subseed, subseed strength and seed resize off with a Preview notice for Qwen-Image (all three profiles), Ideogram 4 and
+an ordinary checkpoint on the ComfyUI backend (Q6, S2), from the generic builder and the PromptPack builder. Frozen
+NJR validators, `apply_model_compile_policy` and Model Comparison arms still refuse; Forge and A1111 are untouched
+(`tests/pipeline/test_variation_seed_swap_lim_image.py`).
 
 **3. Z-Image on existing pictures: img2img rework, ADetailer alone, upscale (Z3), plus a BF16 LoRA slot (Z9).
 C + G + S.** New profile versions admitting these chains under the sampling lock, including Review and phone "fix
