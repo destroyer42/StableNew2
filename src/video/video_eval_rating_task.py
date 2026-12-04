@@ -867,7 +867,300 @@ def _reveal(
     return [_table(title, ["Arm", *(c["label"] for c in shown)], rows), which]
 
 
+# --- outcome (LEARN-LOOP LOOP-4) ------------------------------------------------------------------------------------
+
+
+OUTCOME_SCHEMA = "stablenew.blind-sitting-outcome.v1"
+_VIDEO_SUFFIXES = frozenset({".mp4", ".webm", ".mov", ".mkv", ".gif"})
+
+
+class OutcomeRefused(ValueError):
+    """A sitting that has no outcome to record; the message says why and nothing was read into a result."""
+
+
+def _canonical(criterion: Mapping[str, Any], value: str, clips: list[str]) -> str | None:
+    """The value as the sitting spells it (a desk-edited sheet may differ in case), or ``None`` if it is no answer."""
+
+    text = value.strip()
+    kind = criterion["type"]
+    if kind == "score":
+        return text if text in {"1", "2", "3", "4", "5"} else None
+    if kind == "enum":
+        options = {option["value"].casefold(): option["value"] for option in criterion["options"]}
+        return options.get(text.casefold())
+    if kind == "choice":
+        if text.casefold() == "tie":
+            return "tie"
+        return next((clip for clip in clips if clip.casefold() == text.casefold()), None)
+    upper = {clip.upper(): clip for clip in clips}
+    if text.casefold() == "tie":
+        return "tie"
+    parts = re.split(r"[>=]", text.upper())
+    if sorted(parts) != sorted(upper):
+        return None
+    return re.sub(r"[A-Za-z0-9_-]+", lambda m: upper[m.group(0).upper()], text)
+
+
+def _answered(spec: RatingSpec) -> tuple[dict[tuple[str, str], dict[str, str]], dict[str, str]]:
+    """What the sitting's own result file holds, ``unit -> criterion -> raw value``, and any source it names.
+
+    Reads only. A file that is missing, unreadable or not in the expected shape is a refusal, never an empty result.
+    """
+
+    adapter = spec.adapter
+    if adapter in (REVIEW_SCORES, FIX_STRENGTH):
+        raise OutcomeRefused(
+            f"a {adapter} sitting writes its answers into their own record already; there is no outcome row for it"
+        )
+    names = [c["criterion_id"] for c in spec.criteria]
+    found: dict[tuple[str, str], dict[str, str]] = {}
+    source: dict[str, str] = {}
+    try:
+        if adapter == LEARNING_RATING:
+            from src.learning import learning_rating
+
+            return learning_rating.read_answers(spec), {
+                "experiment_id": learning_rating.experiment_id(spec)
+            }
+        if adapter == "answer_file":
+            path = spec.result_path("path")
+            if not path.is_file():
+                return found, source
+            if path.suffix.lower() == ".json":
+                document = json.loads(_read(path))
+                if not isinstance(document, dict) or document.get("task_id") != spec.task_id:
+                    raise OutcomeRefused("the answer file is not this sitting's")
+                for answer in document.get("answers") or ():
+                    unit = (answer["item_id"], answer.get("clip_id", ""))
+                    found[unit] = {k: str(v) for k, v in answer["values"].items()}
+            else:
+                lines = _read(path).decode("utf-8-sig").splitlines()
+                for item, line in zip(spec.items, lines, strict=False):
+                    found[(item["item_id"], "")] = {spec.required()[0]: line}
+        elif adapter == "ratings_csv":
+            rows = load_ratings(spec.result_path("ratings")).keyed()
+            for unit, (row_id, digest) in _score_rows(spec).items():
+                row = rows.get(row_id)
+                if row is None:
+                    continue
+                bound = row.get(ARTIFACT_COLUMN, "").strip()
+                if bound and bound.lower() != REBIND_TOKEN and bound != digest:
+                    raise OutcomeRefused(
+                        f"the rating for {unit[0]} {unit[1]} is bound to other bytes than the key names"
+                    )
+                found[unit] = {name: row.get(name, "") for name in names}
+        else:
+            pairwise = adapter == "pairwise_csv"
+            id_column, name_format = ("pair", "{}") if pairwise else ("item_id", "{}_order")
+            path = spec.result_path("sheet")
+            if not path.is_file():
+                return found, source
+            _raw, _header, sheet = _read_sheet(path)
+            by_item = {row.get(id_column, ""): row for row in sheet}
+            for item in spec.items:
+                row = by_item.get(item["item_id"], {})
+                found[(item["item_id"], "")] = {
+                    name: row.get(name_format.format(name), "") for name in names
+                }
+    except OutcomeRefused:
+        raise
+    except RatingConflict as error:
+        raise OutcomeRefused(str(error)) from None
+    except (OSError, KeyError, TypeError, ValueError, csv.Error, RatingsFileError) as error:
+        # Type only: a message may carry a path.
+        raise OutcomeRefused(f"the result file cannot be read ({type(error).__name__})") from error
+    return found, source
+
+
+def _checked_answers(
+    spec: RatingSpec, raw: Mapping[tuple[str, str], Mapping[str, str]]
+) -> dict[tuple[str, str], dict[str, str]]:
+    """Every unit answered on every required criterion, with valid values; anything less is a refusal.
+
+    Nothing is filled in: an unrated or partly rated sitting has no outcome.
+    """
+
+    criteria = {c["criterion_id"]: c for c in spec.criteria}
+    clips = {i["item_id"]: [c["clip_id"] for c in i.get("clips", [])] for i in spec.items}
+    units = spec.units()
+    required = spec.required()
+    missing = 0
+    checked: dict[tuple[str, str], dict[str, str]] = {}
+    for unit in units:
+        values: dict[str, str] = {}
+        for name, value in (raw.get(unit) or {}).items():
+            if name not in criteria or not isinstance(value, str) or not value.strip():
+                continue
+            canonical = _canonical(criteria[name], value, clips[unit[0]])
+            if canonical is None:
+                raise OutcomeRefused(
+                    f"an answer for {unit[0]} is not a value this sitting asks for"
+                )
+            values[name] = canonical
+        missing += sum(name not in values for name in required)
+        checked[unit] = values
+    if missing:
+        total = len(units) * len(required)
+        raise OutcomeRefused(
+            f"not rated yet: {missing} of {total} required answers are missing; nothing was recorded"
+        )
+    return checked
+
+
+def _leader(scores: Mapping[str, float], *, lowest: bool = False) -> str:
+    """The one arm with the best value, or ``""`` when the best is shared."""
+
+    if not scores:
+        return ""
+    best = min(scores.values()) if lowest else max(scores.values())
+    winners = [arm for arm, value in scores.items() if value == best]
+    return winners[0] if len(winners) == 1 and len(scores) > 1 else ""
+
+
+def _criterion_outcome(
+    criterion: Mapping[str, Any],
+    spec: RatingSpec,
+    answers: Mapping[tuple[str, str], Mapping[str, str]],
+    arms_of: Mapping[str, Mapping[str, str]],
+    arms: Sequence[str],
+) -> dict[str, Any]:
+    name, kind = criterion["criterion_id"], criterion["type"]
+    entry: dict[str, Any] = {"criterion": name, "label": criterion["label"], "type": kind}
+    answered = [(unit, values[name]) for unit, values in answers.items() if name in values]
+    entry["answered"] = len(answered)
+    per_arm: dict[str, dict[str, Any]] = {}
+    if spec.kind == "choice":
+        # A question: nothing is compared, the answer is the outcome.
+        labels = {o["value"]: o["label"] for o in criterion["options"]}
+        picked = answered[0][1] if answered else ""
+        entry["picked"] = picked
+        entry["picked_label"] = labels.get(picked, "")
+        return entry
+    if kind == "choice":
+        wins = dict.fromkeys(arms, 0)
+        ties = 0
+        for (item_id, _clip), value in answered:
+            if value == "tie":
+                ties += 1
+            else:
+                wins[arms_of[item_id][value]] += 1
+        per_arm = {arm: {"wins": wins[arm]} for arm in arms}
+        entry["ties"] = ties
+        entry["leader"] = _leader({arm: float(count) for arm, count in wins.items()})
+    elif kind in ("score", "rank"):
+        gathered: dict[str, list[float]] = {arm: [] for arm in arms}
+        for (item_id, clip_id), value in answered:
+            if kind == "score":
+                gathered[arms_of[item_id][clip_id]].append(float(value))
+            else:
+                for clip, place in _places(value, list(arms_of[item_id])).items():
+                    gathered[arms_of[item_id][clip]].append(place)
+        means = {arm: sum(v) / len(v) for arm, v in gathered.items() if v}
+        key = "mean" if kind == "score" else "mean_place"
+        per_arm = {
+            arm: {"n": len(v), key: round(means[arm], 3) if v else None}
+            for arm, v in gathered.items()
+        }
+        entry["leader"] = _leader(means, lowest=kind == "rank") if len(means) == len(arms) else ""
+    else:
+        counts: dict[str, dict[str, int]] = {arm: {} for arm in arms}
+        for (item_id, clip_id), value in answered:
+            arm = arms_of[item_id][clip_id]
+            counts[arm][value] = counts[arm].get(value, 0) + 1
+        per_arm = {arm: {"counts": dict(sorted(counts[arm].items()))} for arm in arms}
+        entry["leader"] = ""
+    entry["per_arm"] = per_arm
+    return entry
+
+
+def _verdict(criteria: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Counts only. ``ahead``: one arm leads every point that was measured; ``level``: no point has a leader; else
+    ``mixed``. No significance test is applied and none is implied."""
+
+    measured = [c for c in criteria if c["type"] != "enum" and c["answered"]]
+    if not measured:
+        return {"code": "none", "leader": "", "measured": 0, "led": 0}
+    leaders = [c["leader"] for c in measured if c["leader"]]
+    if not leaders:
+        return {"code": "level", "leader": "", "measured": len(measured), "led": 0}
+    if len(leaders) == len(measured) and len(set(leaders)) == 1:
+        return {
+            "code": "ahead",
+            "leader": leaders[0],
+            "measured": len(measured),
+            "led": len(leaders),
+        }
+    return {"code": "mixed", "leader": "", "measured": len(measured), "led": len(leaders)}
+
+
+def sitting_outcome(spec: RatingSpec) -> dict[str, Any]:
+    """The result of a fully rated sitting as a plain document, or ``OutcomeRefused``. Reads only; never writes.
+
+    Refuses a sitting that is unrated or partly rated, one whose answer file is missing or holds a value the
+    sitting did not ask for, one with no key (a sitting that cannot say which arm was which), and one whose key does
+    not give an arm for every clip or does not match its ratings. Arms stay the key's own names; no arm is ever
+    guessed.
+    """
+
+    raw, source = _answered(spec)
+    answers = _checked_answers(spec, raw)
+    has_key = spec.adapter != "answer_file" and bool(spec.data["result"].get("key"))
+    if spec.kind == "choice":
+        arms_of: dict[str, dict[str, str]] = {}
+    elif not has_key:
+        raise OutcomeRefused(
+            "this sitting has no key, so its arms cannot be named; an outcome is never guessed"
+        )
+    else:
+        try:
+            arms_of = _arm_map(spec)
+        except RatingConflict as error:
+            raise OutcomeRefused(f"the key does not match the sitting: {error}") from None
+        except (OSError, ValueError, KeyError, RecursionError, csv.Error) as error:
+            raise OutcomeRefused(f"the key cannot be read ({type(error).__name__})") from error
+    arms = sorted({arm for mapping in arms_of.values() for arm in mapping.values()})
+    if spec.kind != "choice" and len(arms) < 2:
+        raise OutcomeRefused("the key names fewer than two arms; there is nothing to compare")
+    criteria = [_criterion_outcome(c, spec, answers, arms_of, arms) for c in spec.criteria]
+    jobs: dict[str, set[str]] = {arm: set() for arm in arms}
+    clip_count = dict.fromkeys(arms, 0)
+    for mapping in arms_of.values():
+        for arm in mapping.values():
+            clip_count[arm] += 1
+    if spec.adapter == "ratings_csv":
+        for unit, (row_id, _digest) in _score_rows(spec).items():
+            jobs[arms_of[unit[0]][unit[1]]].add(row_id[2])
+    clips = [c["path"] for item in spec.items for c in item.get("clips", [])]
+    media = (
+        "video" if any(Path(path).suffix.lower() in _VIDEO_SUFFIXES for path in clips) else "image"
+    )
+    result = {
+        "answers": {f"{k[0]}/{k[1]}": answers[k] for k in sorted(answers)},
+        "arms": {item: dict(sorted(m.items())) for item, m in sorted(arms_of.items())},
+    }
+    return {
+        "schema": OUTCOME_SCHEMA,
+        "task_id": spec.task_id,
+        "title": str(spec.data["title"])[:120],
+        "kind": spec.kind,
+        "adapter": spec.adapter,
+        "media": media,
+        "items": len(spec.items),
+        "units": len(spec.units()),
+        "arms": [{"arm": arm, "clips": clip_count[arm], "jobs": sorted(jobs[arm])} for arm in arms],
+        "criteria": criteria,
+        "verdict": _verdict(criteria) if spec.kind != "choice" else {"code": "picked"},
+        "source": source,
+        "result_sha256": hashlib.sha256(
+            json.dumps(result, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest(),
+    }
+
+
 __all__ = [
+    "OUTCOME_SCHEMA",
+    "OutcomeRefused",
+    "sitting_outcome",
     "FIX_STRENGTH",
     "LEARNING_RATING",
     "REVIEW_SCORES",

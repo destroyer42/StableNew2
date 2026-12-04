@@ -816,6 +816,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_metadata.py`: Helpers for run metadata capture
 - `sdxl_study_target.py`: N1b target verdict for the SDXL-only Learning studies (Embedding, LoRA Composition, Prompt Slot, Two-Axis Gri…
 - `setting_evidence.py`: Frozen Research -> selection -> compiled -> dispatch -> reported comparison
+- `sitting_outcomes.py`: LEARN-LOOP LOOP-4: what a blind sitting showed, recorded once as durable evidence
 - `stage_capabilities.py`: Declare which stages and variables Learning experiment design can offer
 - `stage_picks.py`: REVIEW-LANES: "which version you kept"
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs

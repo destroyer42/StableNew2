@@ -73,6 +73,10 @@ REWORK_RESULT_KIND = "review_rework_result"
 #: LEARN-LOOP LOOP-2: the owner's act on a digest proposal (``src/learning/proposal_decisions.py``). Not a rating and not
 #: evidence about any picture; the recommendation engine and analytics skip it.
 PROPOSAL_DECISION_KIND = "learning_proposal_decision"
+#: LEARN-LOOP LOOP-4: what an unblinded, fully rated sitting showed (``src/learning/sitting_outcomes.py``). One row per
+#: sitting. Not a rating and not evidence about any picture; the recommendation engine and analytics skip it, and only
+#: the digest's findings read it. A video sitting's result sits under its own key (invariant 8a).
+SITTING_OUTCOME_KIND = "blind_sitting_outcome"
 
 
 def is_set_aside(metadata: Any) -> bool:
@@ -84,6 +88,7 @@ def is_set_aside(metadata: Any) -> bool:
         return False
     pair = metadata.get(REVIEW_PAIR_KEY)
     return isinstance(pair, Mapping) and pair.get("role") == "superseded"
+
 
 # Rating kinds where a later row for the same sample replaces the earlier one (an operator revising a
 # rating). Curation events are separate observations and are never collapsed.
@@ -329,7 +334,9 @@ class LearningRecordWriter:
                     os.fsync(dest.fileno())
             return True
         except Exception:
-            logger.warning("Failed to write learning record to %s", self.records_path, exc_info=True)
+            logger.warning(
+                "Failed to write learning record to %s", self.records_path, exc_info=True
+            )
             return False
         finally:
             try:
@@ -349,7 +356,9 @@ class LearningRecordWriter:
         line = (record.to_json() + "\n").encode("utf-8")
         path = self.records_path
         with evidence_file_lock(path):
-            descriptor, temporary = tempfile.mkstemp(prefix=f"{path.name}.", suffix=".tmp", dir=path.parent)
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=f"{path.name}.", suffix=".tmp", dir=path.parent
+            )
             try:
                 with os.fdopen(descriptor, "wb") as dest:
                     try:
@@ -371,7 +380,9 @@ class LearningRecordWriter:
             finally:
                 Path(temporary).unlink(missing_ok=True)
 
-    def remove_latest_review_feedback(self, *, run_id: str | None = None, image_path: str | None = None) -> bool:
+    def remove_latest_review_feedback(
+        self, *, run_id: str | None = None, image_path: str | None = None
+    ) -> bool:
         """Remove the latest review-tab record matching the optional ``run_id`` and ``image_path`` filters.
 
         A phone rating retains only its operation receipt so a late retry cannot restore the undone rating.
@@ -388,18 +399,27 @@ class LearningRecordWriter:
             with evidence_file_lock(self.records_path):
                 if not self.records_path.exists():
                     return False
-                lines = [line for line in self.records_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+                lines = [
+                    line
+                    for line in self.records_path.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
                 index = _latest_review_feedback_index(lines, target_run, target_image)
                 if index < 0:
                     return False
                 selected = json.loads(lines[index])
                 receipt = selected["metadata"].get(SITE_REVIEW_RECEIPT)
                 if isinstance(receipt, dict):
-                    lines[index] = json.dumps({
-                        "run_id": selected["run_id"],
-                        "timestamp": selected["timestamp"],
-                        "metadata": {"source": SITE_REVIEW_RECEIPT, SITE_REVIEW_RECEIPT: receipt},
-                    })
+                    lines[index] = json.dumps(
+                        {
+                            "run_id": selected["run_id"],
+                            "timestamp": selected["timestamp"],
+                            "metadata": {
+                                "source": SITE_REVIEW_RECEIPT,
+                                SITE_REVIEW_RECEIPT: receipt,
+                            },
+                        }
+                    )
                 else:
                     del lines[index]
                 text = "\n".join(lines)
@@ -409,7 +429,9 @@ class LearningRecordWriter:
                 return True
         except (OSError, ValueError):
             # OSError: the file could not be read or atomically replaced; ValueError: undecodable bytes.
-            logger.warning("Failed to remove review feedback from %s", self.records_path, exc_info=True)
+            logger.warning(
+                "Failed to remove review feedback from %s", self.records_path, exc_info=True
+            )
             return False
 
     def get_ratings_for_experiment(self, experiment_id: str) -> dict[str, int]:
@@ -519,7 +541,10 @@ class LearningRecordWriter:
                             or metadata.get("experiment_name")
                             or ""
                         )
-                        if record_experiment_id == experiment_id and metadata.get("variant_value") == variant_value:
+                        if (
+                            record_experiment_id == experiment_id
+                            and metadata.get("variant_value") == variant_value
+                        ):
                             rating = metadata.get("user_rating")
                             if rating is not None:
                                 ratings.append(int(rating))
