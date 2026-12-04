@@ -2027,3 +2027,38 @@ the desk" as before; an older page ignores the new flag.
 
 **Not verified.** A real phone browser: whether its frame time (`requestVideoFrameCallback`) and frame stepping on the
 phone rendition match the PC's frame numbers; staging; a production harvest.
+
+## 37. The recipe library is safe to share (RECIPES-3 RC-0)
+
+Built and tested hermetically on the PC; no phone page, gateway schema or wire member changed, so nothing here needs a
+gateway deploy and an older page or gateway behaves as before. Design:
+[RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6.3 to 6.7 and 10. Extends
+sections 23 and 35.
+
+**One write path.** `src/app/clip_recipe_library.py` is the only place clip recipes and their order are written: the
+phone's `recipe_save`, `recipe_delete` and `recipe_order` controls, the desktop's motion-prompt star and (from RC-1) the
+desktop's Recipes tab call it. It wraps the existing store (`generation_profiles/video_recipes.py`, `recipe_order.py`,
+`store.py`); it adds no store, and the pipeline never reads a recipe.
+
+**What the phone sees.**
+
+| Case | Before | Now |
+|---|---|---|
+| A recipe is edited or deleted on the desktop between the phone's prepare and its apply | The phone's write replaced it | Refused `settings_stale`; for a deleted recipe `choice_unavailable`. A save never brings a deleted recipe back. |
+| `recipe_delete` | Removed every revision | Moves the recipe, every revision, to `<profile dir>/archive/video/<id>__<time>/` with a `deleted.json` marker (`surface`, `receipt`); a Custom profile to `archive/custom/`. Nothing is purged; the restore screen arrives with RC-1. The confirm summary says so. |
+| A receipt replayed after a restart | Looked for in each recipe's newest revision only | Found in any revision, in the archive marker and in the last 20 order receipts: a replayed save, delete or order is answered with its first result, not applied again or refused. |
+| A desktop write | Reached the phone at the 30 s rebuild | The `recipes` sources are due on the next sync cycle (about 5 s): every writer of the profile directory bumps its change count. The phone page still reads `recipes` at most once a minute. |
+| A recipe names an engine, preset or helper this PC no longer offers, or a key the form dropped | Could not be renamed or edited from the phone | An unchanged value is kept as saved, with a line in the summary; choosing an unavailable value anew is still refused. A key the form no longer has is carried into the next revision. |
+| Two writers, one revision | Last write won, or a file error | Under one lock per profile directory, with the expected revision checked inside it: one wins, the other is refused. The order file is replaced atomically (its second save used to fail). |
+
+**Smoothing.** The PC never adds a setting the recipe did not hold: a clip recipe saved without `smooth` stays without
+it (tested), and a control that names no `smooth` gets the clip builder's default (on, SMOOTH-DEFAULT). The phone page still turns
+Smooth playback **on** when it applies a recipe that holds no `smooth` (`static/features/clips/sheets.js`, the
+`apply` line) and saves it as an explicit value; that is a page change, assigned to RC-4 (G8) with a gateway deploy.
+
+**Reading.** A list reads each recipe's newest revision only, from a cache of the immutable revision files, and the
+`recipes` pages are rebuilt only when a recipe, a revision or the order changed (names are scanned, nothing parsed): a
+200 x 10 library builds unchanged in under 30 ms (design 6.7 measured 265 ms before).
+
+**Not built here.** The desktop Recipes tab, the picker, the apply planner and the order bound of 1,000 (RC-1 to RC-3);
+the phone page fixes (RC-4).

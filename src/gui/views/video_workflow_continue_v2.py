@@ -202,6 +202,12 @@ def _open(service: Any, job_id: str) -> ContinueOpening:
     return ContinueOpening(clip, last)
 
 
+def _smooth_wanted(interpolation: Any) -> bool:
+    """The Smooth playback box as the form state records it (see ``get_video_workflow_state``)."""
+
+    return isinstance(interpolation, Mapping) and bool(interpolation.get("enabled"))
+
+
 def _chosen_handoff(opening: ContinueOpening, frame_index: int | None) -> Handoff | None:
     """How the frame about to be queued was chosen (``frame_index`` as ``chosen_index`` gives it)."""
 
@@ -389,6 +395,8 @@ class ContinueClipHost:
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,
                 motion_intent=values.get(MOTION_INTENT_FIELD),
                 licence_attestation=attestation or None,
+                # The form omits "interpolation" when Smooth playback is unticked: that is an explicit off.
+                smooth=_smooth_wanted(values.get("interpolation")),
             )
             return WorkOutcome(value=result)
 

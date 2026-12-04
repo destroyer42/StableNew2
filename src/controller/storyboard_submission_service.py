@@ -382,7 +382,7 @@ class StoryboardSubmissionService:
 
         form: dict[str, Any] = dict(tree.root.to_dict()["settings"])
         # VID-FRAME: a take's stitched cut is smoothed (SMOOTH-DEFAULT); without RIFE the job warns and runs.
-        form["interpolation"] = {"enabled": True}
+        form["interpolation"] = {"enabled": request.smooth}  # an explicit off wins
         if request.experimental_opt_in:
             form[EXPERIMENTAL_OPT_IN_FIELD] = True
         if request.frame_count is not None:

@@ -29,7 +29,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from src.app.phone_control import recipe_forms
+from src.app.clip_recipe_library import (
+    RecipeInvalid,
+    check_against,
+    library_for,
+)
+from src.app.phone_control import clip_helpers, recipe_forms
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -63,8 +68,8 @@ from src.generation_profiles.contract import (
     ProfileError,
     ProfileRef,
 )
-from src.generation_profiles.recipe_order import RecipeOrder, clean_order, load_order, save_order
-from src.generation_profiles.store import ProfileStoreError
+from src.generation_profiles.recipe_order import RecipeOrder, clean_order, load_order
+from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.generation_profiles.video_recipes import VideoRecipe
 
 log = logging.getLogger(__name__)
@@ -147,6 +152,10 @@ def _named(service: Any, name: str, target: str, model: str) -> Any:
         ),
         None,
     )
+
+
+def _helper_part(values: Mapping[str, Any]) -> dict[str, Any]:
+    return {key: value for key, value in values.items() if key in clip_helpers.KEYS}
 
 
 def _values_of(recipe: Any) -> dict[str, Any]:
@@ -269,11 +278,41 @@ def _saves_lines(spec: Mapping[str, Any], values: Mapping[str, Any]) -> list[str
 
 
 def _by_receipt(service: Any, receipt_id: str) -> Any:
-    """The revision a restart already wrote for this receipt, so a repeated apply writes nothing more."""
+    """The revision a restart already wrote for this receipt, so a repeated apply writes nothing more.
 
-    for recipe in (*service.store.list_latest(KIND_CUSTOM), *service.video_recipes.list_latest()):
-        if recipe.provenance.get("receipt") == receipt_id:
-            return recipe
+    Any revision counts, not only a recipe's newest: the recipe may have been edited since (RC-0).
+    """
+
+    if not receipt_id:
+        return None
+    found = library_for(service).find_by_receipt(receipt_id)
+    if found is not None:
+        return found
+    store = service.store
+    for profile in store.list_latest(KIND_CUSTOM):
+        for revision in reversed(store.revisions(KIND_CUSTOM, profile.profile_id)):
+            if revision.provenance.get("receipt") == receipt_id:
+                return revision
+    return None
+
+
+def _deleted_by_receipt(service: Any, receipt_id: str) -> dict[str, Any] | None:
+    """What a delete with this receipt already did (the archive entry's marker names its receipt)."""
+
+    if not receipt_id:
+        return None
+    gone = library_for(service).deleted_by_receipt(receipt_id)
+    if gone is not None:
+        return {
+            "recipe": {
+                "id": gone.recipe_id,
+                "revision": gone.latest.revision if gone.latest else 0,
+            },
+            "deleted": True,
+        }
+    for item in service.store.archived(KIND_CUSTOM):
+        if item["receipt"] == receipt_id:
+            return {"recipe": {"id": item["profile_id"], "revision": 0}, "deleted": True}
     return None
 
 
@@ -291,24 +330,32 @@ class RecipeHandler(ControlHandler):
 
     def __init__(self, service: Callable[[ControlContext], Any] = _service) -> None:
         self._service = service
-        # Set when a save or delete wrote the store: the section is built on the next sync cycle, so the phone that
-        # asked lists the change at once instead of up to 30 s later (owner report, 2026-11-29).
-        self._written = False
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        def listed(pages: Callable[[Any], tuple[Any, ...]]) -> Callable[[], tuple[Any, ...]]:
+        def source(pages: Callable[[Any], tuple[Any, ...]], **gate: str) -> SectionSource:
+            # RC-0: a write of the profile directory by any writer (the phone's control, the desktop, Motion ideas)
+            # makes the section due: it is built on the next sync cycle, not up to 30 s later. Each source
+            # remembers the change count it last built from.
+            built: list[int | None] = [None]
+
+            def token() -> int | None:
+                try:
+                    return library_for(self._service(context)).token
+                except ActionRefused:
+                    return None
+
             def build() -> tuple[Any, ...]:
-                self._written = False
+                built[0] = token()
                 try:
                     service = self._service(context)
                 except ActionRefused:
                     return ()  # no app (a test, or the gateway's own tools): nothing to publish
                 return pages(service)
 
-            return build
+            def due() -> bool:
+                return built[0] is not None and token() != built[0]
 
-        def source(pages: Callable[[Any], tuple[Any, ...]], **gate: str) -> SectionSource:
-            return SectionSource(listed(pages), build_every=30.0, due=lambda: self._written, **gate)
+            return SectionSource(build, build_every=30.0, due=due, **gate)
 
         def forms() -> tuple[Any, ...]:
             found = []
@@ -329,14 +376,18 @@ class RecipeHandler(ControlHandler):
         )
 
     def done_before(self, context: ControlContext, receipt_id: str) -> Mapping[str, Any] | None:
-        """A save or an order a restart already wrote: answered, not refused as out of date."""
+        """A save, a delete or an order already written: answered, not refused as out of date (any revision, the
+        archive marker and the last orders' receipts are looked in)."""
 
         service = self._service(context)
         saved = _by_receipt(service, receipt_id)
         if saved is not None:
             return _result(saved)
-        order = load_order(service.store)
-        return _ordered_result(order) if order.receipt == receipt_id else None
+        deleted = _deleted_by_receipt(service, receipt_id)
+        if deleted is not None:
+            return deleted
+        order = library_for(service).order_receipted(receipt_id)
+        return _ordered_result(order) if order is not None else None
 
     def compile(
         self,
@@ -368,20 +419,33 @@ class RecipeHandler(ControlHandler):
             )
         image = not isinstance(recipe, VideoRecipe)
 
-        def apply(_receipt_id: str) -> Mapping[str, Any]:
+        def apply(receipt_id: str) -> Mapping[str, Any]:
+            done = _deleted_by_receipt(service, receipt_id)
+            if done is not None:
+                return done
             try:
                 if image:
-                    service.delete_custom(recipe_id)
+                    if not service.delete_custom(recipe_id, surface="phone", receipt=receipt_id):
+                        raise ActionRefused("choice_unavailable")
                 else:
-                    service.video_recipes.delete(recipe_id)
+                    library_for(service).delete(
+                        recipe_id,
+                        expected_revision=recipe.revision,
+                        surface="phone",
+                        receipt=receipt_id,
+                    )
+            except RecipeChanged as error:
+                raise ActionRefused("settings_stale") from error  # edited since the phone asked
+            except RecipeGone as error:
+                raise ActionRefused("choice_unavailable") from error
             except ProfileStoreError as error:
                 raise ActionRefused("compile_failed") from error
-            self._written = True
             return {"recipe": {"id": recipe_id, "revision": recipe.revision}, "deleted": True}
 
         lines = [
             f"Deletes the recipe “{recipe.name}”.",
             "What was made with it keeps its own settings.",
+            "It is kept in the recipe archive on the PC and can be restored there.",
         ]
         if image:
             lines.append("It also leaves the desktop's model picker.")
@@ -417,15 +481,14 @@ class RecipeHandler(ControlHandler):
             raise ActionRefused("no_change")
 
         def apply(receipt_id: str) -> Mapping[str, Any]:
-            now = load_order(service.store)
-            if now.receipt != receipt_id:
-                if now.revision != seen:
-                    raise ActionRefused("settings_stale")
-                try:
-                    now = save_order(service.store, kept, receipt=receipt_id)
-                except ProfileStoreError as error:
-                    raise ActionRefused("compile_failed") from error
-            self._written = True
+            try:
+                now = library_for(service).reorder(kept, seen, surface="phone", receipt=receipt_id)
+            except RecipeChanged as error:
+                raise ActionRefused("settings_stale") from error
+            except RecipeInvalid as error:
+                raise ActionRefused(error.code) from error
+            except ProfileStoreError as error:
+                raise ActionRefused("compile_failed") from error
             return _ordered_result(now)
 
         return CompiledAction(
@@ -516,23 +579,45 @@ class RecipeHandler(ControlHandler):
                 )
         if "item" not in params and existing is not None and not whole:
             base = _values_of(existing)
-        merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
-        unknown = set(sent) - keys
-        if unknown:
-            raise ActionRefused("setting_unknown")
-        if target == DESKTOP_TARGET:
-            outcome = SettingsOutcome(merged)
+        clip = target in CLIP_TARGETS
+        warnings: tuple[str, ...] = ()
+        if clip:
+            # RC-0: a key the form no longer has, and a value the PC no longer offers, stay as the recipe holds them
+            # unless they are being changed; a rename or an edit never loses them.
+            previous = _values_of(existing) if existing is not None else {}
+            from_item = {key: value for key, value in base.items() if key in keys}
+            merged = {
+                **(base if existing is not None and "item" not in params else from_item),
+                **sent,
+            }
+            if any(key not in keys and previous.get(key, object()) != sent[key] for key in sent):
+                raise ActionRefused("setting_unknown")
+            try:
+                checked = check_against(spec, merged, previous, request.settings_version)
+            except SettingError as error:
+                raise ActionRefused(error.code) from error
+            outcome = SettingsOutcome(
+                {key: value for key, value in checked.values.items() if key not in _NEVER_SAVED},
+                checked.clamped,
+            )
+            warnings = checked.warnings
         else:
-            outcome = validate_settings(spec, merged, request.settings_version)
+            merged = {key: value for key, value in {**base, **dict(sent)}.items() if key in keys}
+            unknown = set(sent) - keys
+            if unknown:
+                raise ActionRefused("setting_unknown")
+            if target == DESKTOP_TARGET:
+                outcome = SettingsOutcome(merged)
+            else:
+                outcome = validate_settings(spec, merged, request.settings_version)
         values = {key: value for key, value in outcome.values.items() if key not in _NEVER_SAVED}
         if target == "rerun_clip" and merged.get("seed") == "keep":
             values["seed"] = "keep"  # the sheet's "Same as this clip"
         if not values:
             raise ActionRefused("no_change")
-        if target in CLIP_TARGETS:
+        if clip and _helper_part(values) != _helper_part(previous):
             recipe_forms.check_helpers(target, values)
         version = int(spec.get("settings_version") or 1)
-        clip = target in CLIP_TARGETS
         if not clip:
             if isinstance(existing, GenerationProfile):
                 model = (
@@ -553,6 +638,7 @@ class RecipeHandler(ControlHandler):
         ]
         if outcome.clamped:
             lines.append("Kept within the PC's limits: " + ", ".join(sorted(outcome.clamped)) + ".")
+        lines.extend(warnings)
         lines.append(
             "Kept on the PC beside the desktop's profiles."
             if clip
@@ -570,7 +656,14 @@ class RecipeHandler(ControlHandler):
             json.dumps(values, sort_keys=True),
         )
         apply = self._applier(
-            service, name, target, values, version, str(recipe_id or "") or None, model
+            service,
+            name,
+            target,
+            values,
+            version,
+            str(recipe_id or "") or None,
+            model,
+            existing.revision if existing is not None else None,
         )
         return CompiledAction(
             (),
@@ -593,6 +686,7 @@ class RecipeHandler(ControlHandler):
         version: int,
         recipe_id: str | None,
         model: str,
+        expected_revision: int | None,
     ) -> Callable[[str], Mapping[str, Any]]:
         def apply(receipt_id: str) -> Mapping[str, Any]:
             done = _by_receipt(service, receipt_id)
@@ -606,13 +700,16 @@ class RecipeHandler(ControlHandler):
             }
             try:
                 if target in CLIP_TARGETS:
-                    saved = service.video_recipes.save(
+                    saved = library_for(service).save(
                         name,
                         target,
                         values,
-                        settings_version=version,
+                        expected_revision=expected_revision,
                         recipe_id=recipe_id,
-                        provenance=origin,
+                        surface="phone",
+                        receipt=receipt_id,
+                        settings_version=version,
+                        provenance={"for": target, "settings_version": version},
                     )
                 else:
                     profile_part = (
@@ -629,12 +726,20 @@ class RecipeHandler(ControlHandler):
                         phone_values={k: v for k, v in values.items() if k not in mapped},
                         provenance=origin,
                         select=False,
+                        expected_revision=expected_revision,
                     )
-            except ProfileError as error:
+            except RecipeChanged as error:
+                raise ActionRefused(
+                    "settings_stale"
+                ) from error  # saved by someone else since this was prepared
+            except RecipeGone as error:
+                raise ActionRefused(
+                    "choice_unavailable"
+                ) from error  # deleted since: never brought back
+            except (ProfileError, RecipeInvalid) as error:
                 raise ActionRefused("setting_invalid") from error
             except ProfileStoreError as error:
                 raise ActionRefused("compile_failed") from error
-            self._written = True
             return _result(saved)
 
         return apply

@@ -359,6 +359,39 @@ def test_a_clip_sheet_is_filled_from_a_clip_recipe_at_phone_width(phone, gateway
     assert FULL not in json.dumps(params)  # the recommended engine is the PC's default, not sent
 
 
+def test_a_recipe_without_smoothing_leaves_the_smooth_toggle_alone(phone, gateway) -> None:
+    # RECIPES-3 G8: applying a recipe that does not name smoothing never turns it back on.
+    gateway.publish("one")
+    publish_engines(gateway)
+    publish_recipes(gateway, [WAVE, SOFT])
+    pair(phone, gateway, scopes=("review", "queue"))
+    recipes_kept(phone)
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.section.engines') !== null"),
+        what="the engines list on the phone",
+        page=phone,
+    )
+
+    phone.get_by_role("link", name="Create").click()
+    phone.get_by_role("button", name="Clip lab").click()
+    phone.get_by_role("button", name="Make a clip from picture 1").click()
+    smooth = phone.get_by_label("Smooth playback")
+    smooth.uncheck()
+
+    phone.get_by_role("button", name="Recipes (1) ▾").click()
+    phone.locator(".recipe-pick", has_text="Little wave").click()
+    expect(phone.get_by_label("Motion preset")).to_have_value("gesture")
+    expect(smooth).not_to_be_checked()
+
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    asked = wait_for(
+        lambda: [r for r in gateway.outbox() if r["kind"] == "action_request"],
+        what="the clip",
+        page=phone,
+    )[-1]
+    assert asked["action_request"]["params"]["settings"]["smooth"] is False
+
+
 def test_a_review_only_phone_has_no_recipes(phone, gateway) -> None:
     publish_recipes(gateway, [SOFT])
     pair(phone, gateway)
