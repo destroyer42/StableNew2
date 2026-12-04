@@ -633,6 +633,8 @@ class GatewayPublisher:
                 known = known_rows.get(key)
                 if known is not None and known["version"] == version and not self._retry(known):
                     continue
+                if self._unrecorded(known, str(row["path"])):
+                    continue  # a pass's temporary file: nothing to publish, and no ledger row for it, gone or not
                 deferred = self._deferred.get(key)
                 if deferred is not None and deferred[0] == version and now < deferred[2]:
                     # A row that has only just started failing still counts as work to do.
@@ -684,9 +686,7 @@ class GatewayPublisher:
         """The window's rows, newest first. Each page starts after the last row of the one before: an ``OFFSET``
         read every earlier row again for each page."""
 
-        select = (
-            "SELECT key, version, timestamp, body FROM media WHERE enriched = 1 AND timestamp >= ?1"
-        )
+        select = "SELECT key, version, timestamp, path, body FROM media WHERE enriched = 1 AND timestamp >= ?1"
         order = f" ORDER BY timestamp DESC, key LIMIT {WINDOW_PAGE}"
         query = select + order
         values: tuple[object, ...] = (since,)
@@ -708,7 +708,7 @@ class GatewayPublisher:
         with self._library.store.connection() as db:
             rows = list(
                 db.execute(
-                    "SELECT media.key, media.version, media.timestamp, media.body"
+                    "SELECT media.key, media.version, media.timestamp, media.path, media.body"
                     " FROM json_each(?) AS wanted CROSS JOIN media ON media.key = wanted.value"
                     " WHERE +media.enriched = 1 AND +media.timestamp >= ?"
                     " ORDER BY +media.timestamp DESC, media.key",
@@ -987,6 +987,12 @@ class GatewayPublisher:
             elif state == EARLIER_HELD_BACK:
                 self._ledger.set_rendition(key)  # "Final only": it is not sent again
 
+    def _unrecorded(self, known: sqlite3.Row | None, path: str) -> bool:
+        """A file in a pass's temporary folder (``is_temporary_path``) that is not on the phone is not recorded: its
+        row would be one more of the tens of thousands a day that the ledger holds for frames that are gone."""
+
+        return self._sources.is_temporary(path) and (known is None or known["state"] != "published")
+
     def _skip(self, key: str, item: LibraryItem, state: str) -> str:
         known = self._ledger.published(key)
         if known is not None and known["state"] == "published":
@@ -1016,6 +1022,8 @@ class GatewayPublisher:
             return self._skip(key, item, "skipped")
         if item.role == OUTPUT_ROLE_RETAINED_SOURCE:
             return self._skip(key, item, RETAINED)
+        if self._unrecorded(self._ledger.published(key), item.path):
+            return "temporary"
         excluded = self._sources.exclusion(item)
         if excluded:
             return self._skip(key, item, excluded)
