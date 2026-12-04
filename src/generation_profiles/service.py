@@ -433,6 +433,10 @@ class GenerationProfileService:
                     "Only a Custom profile can be updated; use Save as Custom to keep a copy."
                 )
             profile_id = update_ref.profile_id
+            if phone_values is None and provenance is None:
+                # The desktop's Update Custom edits the Base Generation settings only: what a phone recipe adds
+                # (its own values, and the form it was saved for) stays with the next revision.
+                phone_values, provenance = self._carried_phone_part(profile_id)
         profile = self._store.save_custom(
             name.strip() or "Custom profile",
             resolved.identity,
@@ -445,6 +449,22 @@ class GenerationProfileService:
         if select:
             self._selected[resolved.identity.key] = profile.ref
         return profile
+
+    #: The provenance keys that say which phone form a recipe was saved for.
+    _PHONE_PROVENANCE = ("surface", "for", "settings_version")
+
+    def _carried_phone_part(
+        self, profile_id: str
+    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        previous = self._store.load(ProfileRef(KIND_CUSTOM, profile_id))
+        if previous is None:
+            return None, None
+        carried = {
+            key: previous.provenance[key]
+            for key in self._PHONE_PROVENANCE
+            if key in previous.provenance
+        }
+        return dict(previous.phone_values), carried or None
 
     def delete_custom(self, profile_id: str) -> bool:
         removed = self._store.delete_custom(profile_id)
