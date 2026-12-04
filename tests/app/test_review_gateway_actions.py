@@ -193,10 +193,17 @@ class Env:
             transport_factory=lambda _settings: self.gateway,
         )
         self.sync.configure("192.168.1.50", FINGERPRINT, SECRET)
-        deadline = time.monotonic() + 30
-        while not self.gateway.manifests:
-            assert time.monotonic() < deadline, "the image was not published"
+        # The wait is on the publish itself, run cycle by cycle. The ceiling only ends a publish that never comes: a
+        # slow Windows runner has taken 30 s over one setup (job_repository lock contention), so it is generous, and
+        # it is checked after a cycle so that a slow first cycle never fails a publish that then succeeded.
+        deadline = time.monotonic() + 240
+        while True:
             self.sync.run_cycle()
+            if self.gateway.manifests:
+                break
+            assert time.monotonic() < deadline, (
+                f"the image was not published (sync state: {self.sync.status().state})"
+            )
         self.library_id, manifest = next(iter(self.gateway.manifests.items()))
         self.sha = manifest["item"]["sha256"]
 

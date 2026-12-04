@@ -31,8 +31,20 @@ export function keep(map) {
 export const unitKey = (taskId, itemId, clipId) => `${taskId}|${itemId}|${clipId}`;
 export const waitingFor = (taskId) => Object.keys(unsent()).filter((k) => k.startsWith(`${taskId}|`));
 
+// A flush asked for while one is under way runs another pass after it: the running pass read its list when it began,
+// so an answer kept since (the last tap before Submit) would otherwise be reported as sent when it was not.
+let again = false;
 export function flush() {
-  if (!sending) sending = sendAll().finally(() => (sending = null));
+  if (sending) {
+    again = true;
+    return sending;
+  }
+  sending = (async () => {
+    do {
+      again = false;
+      await sendAll();
+    } while (again);
+  })().finally(() => (sending = null));
   return sending;
 }
 

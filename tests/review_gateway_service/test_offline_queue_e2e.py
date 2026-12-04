@@ -141,10 +141,14 @@ def world(rig, tmp_path):
     rig.clock.now = datetime.now(UTC)  # pairing offers carry the PC's real time
     pc = Pc(tmp_path / "pc", rig)
     pc.pair(rig)
-    deadline = time.monotonic() + 30
-    while not rig.phone.get("/api/runs").json()["runs"]:
-        assert time.monotonic() < deadline, "the image was not published"
+    deadline = (
+        time.monotonic() + 240
+    )  # generous: a slow Windows runner has taken 30 s over one setup
+    while True:
         pc.cycle()
+        if rig.phone.get("/api/runs").json()["runs"]:
+            break
+        assert time.monotonic() < deadline, "the image was not published"
     [item] = rig.phone.get(f"/api/runs/{RUN}").json()["items"]
     yield rig, pc, {"library_id": item["library_id"], "sha256": item["sha256"]}
     pc.close()
