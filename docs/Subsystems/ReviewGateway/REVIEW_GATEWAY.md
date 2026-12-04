@@ -2197,3 +2197,39 @@ gateway without `follow_motion` sends neither the section nor the action.
 unproven until one owner-authorized job runs. The browser tests have not run here (Playwright is not installed locally; CI
 runs them) and Chromium as Playwright ships it cannot decode H.264, so they check what the page sends and shows, not moving
 pictures. A real phone browser, staging and the "about 7 minutes" figure are untried.
+
+## 41. Select many on the phone (PHONE-BATCH PB-1)
+
+Built and syntax-checked (`node --check`, `tests/review_gateway_service/test_static_rules.py` and the style tests) and
+written as headless-browser tests (`tests/phone_e2e/test_batch_select.py`) that the hosted `phone-e2e` job runs; not
+deployed, not tried on a real phone, no staging run. Phone only: **no wire, gateway, PC or schema change**. Design and owner
+decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 3 and 10.
+
+**The phone.** One selection at a time, the same way on a run's grid (a run folder or a named `batch:` group) and on a lane's
+list, by `static/core/select.js` (moved out of `features/inbox/select.js`).
+
+* A **long press** (500 ms, a finger that moves more than 10 px is scrolling) starts selecting; a right click or the menu key
+  does too. A **tap** adds or takes away; the lane keeps its **Select** button. On a lane row a press that begins on the row's
+  own button (Fix ▸) is that button's.
+* The header reads "N selected" and has **Select all** and **Select undecided** (grid) or **Select waiting** (lane), and ✕
+  ("Stop selecting"). In a grid Select all is every tile the grid shows; in a lane it is every listed row, every page
+  included, in the order the screen lists them (Waiting, Started, Finished).
+* **Leaving.** ✕, **Escape**, the header's **back button** (the first press leaves selecting and stays on the screen; the next
+  goes back, so the "To review" and every other back button work as before, also after leaving), taking the last item away,
+  and moving to another screen (`route:start`). The back button is only taken by selecting while the selection's header is on
+  screen. Escape closes an open sheet first and keeps the selection. The phone's own back gesture changes the address, which
+  ends the selection with its screen; no history entry is added.
+* **Bars.** Grid **Delete ▾ · Do ▾ · Keep ▾**; lane **Move to… · Do ▾ · Mark done · Delete**: one `.selectbar` line (core.css),
+  each button as wide as its words, so a wide font does not wrap one. The lane bar lost its count text to the header.
+* **Do ▾** (new slot `select.actions`). A feature contributes entries `{label, applies?, note?, run({items, done})}` for a
+  context `{items, total, place}`: `items` is the selection in screen order (a stage group as its final), at most 50
+  (OD-B1); with more, the sheet says "Actions take 50 at a time" and the rest stay selected. The sheet shows each entry with
+  "k of n" and its note; Cancel keeps the selection; `done()` ends it. The button is built only for a phone with the `queue`
+  grant and at least one entry. **No feature contributes yet**, so no phone shows Do ▾ today (PB-2 and PB-3a add Make clips
+  and the fixes); the e2e tests contribute through the page's own slots module.
+* Keyboard: a lane row (a `div` with `role=button`) answers Enter and Space; the focused item stays focused when the screen is
+  drawn again.
+
+**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The bar's one-line
+fit at 375 and 412 px is asserted in them, not measured on a real phone; the long press against a real phone's own gestures
+and the focus behaviour with a screen reader are untried (design section 9).
