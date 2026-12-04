@@ -61,9 +61,13 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
         assert assessment.codes() == (STAGE_UNSUPPORTED,)
         assert "Z-Image" in assessment.explain()
     assert assess_operation(policy, request("txt2img", "img2img")).codes() == (STAGE_UNSUPPORTED,)
-    # v2: ADetailer only after txt2img in the same job, never on its own.
+    # v2: ADetailer after txt2img in the same job, or alone on exactly one existing picture (a face-fix re-work).
     assert assess_operation(policy, request("txt2img", "adetailer")).ready
-    assert not assess_operation(policy, request("adetailer", input_image_count=1)).ready
+    assert assess_operation(policy, request("adetailer", input_image_count=1)).ready
+    assert assess_operation(policy, request("adetailer", input_image_count=2)).codes() == (SOURCE_IMAGE_COUNT,)
+    assert assess_operation(policy, request("adetailer")).codes() == (SOURCE_IMAGE_COUNT,)
+    # v1 has no ADetailer stage at all, so it never gains one
+    assert not assess_operation(policy_for_profile(ZP), request("adetailer", input_image_count=1)).ready
 
 
 def test_zimage_never_treats_img2img_as_an_edit_even_when_requested():
@@ -129,7 +133,7 @@ def _njr(tmp_path, model, stages, *, metadata=None):
     return plan.jobs[0]
 
 
-@pytest.mark.parametrize("stage", ["img2img", "adetailer", "upscale"])
+@pytest.mark.parametrize("stage", ["img2img", "upscale"])
 def test_assessment_and_backend_agree_for_a_zimage_reprocess_njr(tmp_path, stage):
     njr = _njr(tmp_path, ZIMAGE, [stage])
     assert not assess_njr(njr).ready

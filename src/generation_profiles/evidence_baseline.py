@@ -145,9 +145,9 @@ def baseline_catalog() -> EvidenceCatalog:
             )
         )
     # These are projections of immutable executable authorities, never competing defaults.
-    from src.generation_profiles.research import _klein, _zimage
+    from src.generation_profiles.research import _klein, _zimage, _zimage_bf16
 
-    for profile in (_klein(), _zimage()):
+    for profile in (_klein(), _zimage(), _zimage_bf16()):
         records.append(
             _record(
                 profile.model.key,

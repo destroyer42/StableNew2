@@ -21,7 +21,8 @@ from tests.app.test_review_gateway_lanes_a import _decide, _sections, env  # noq
 
 ZIMAGE = ZIMAGE_PROFILE_V2.transformer.filename
 BASELINE = {**rework.NESTED, "model": ZIMAGE, "config": {"seed": 1234}}
-REFUSED = ("fix_face", "fix_hands", "fix_both", "aspect_ratio", "prompt_tweak")
+REFUSED = ("aspect_ratio", "prompt_tweak")
+FIXES = ("fix_face", "fix_hands", "fix_both")
 
 
 @pytest.fixture(autouse=True)
@@ -44,7 +45,7 @@ def image(tmp_path):
     return path
 
 
-def test_a_zimage_picture_cannot_be_fixed_or_img2imged_and_an_sdxl_one_can() -> None:
+def test_a_zimage_picture_can_be_fixed_but_not_img2imged_and_an_sdxl_one_can_do_both() -> None:
     assert unavailable_rework(BASELINE) == ("z_image", REFUSED)
     assert unavailable_rework({"model": "sdxl", "config": {}})[1] == ()
     assert unavailable_rework({}) == ("", ())
@@ -59,6 +60,23 @@ def test_what_is_greyed_is_what_the_compile_refuses(tmp_path, image, action) -> 
 
     with pytest.raises((ActionRefused, SiteOutputError)):
         compiler.compile(action, image, rework._digest(image), (), options)
+
+
+@pytest.mark.parametrize("action", FIXES)
+def test_a_zimage_picture_is_fixed_with_an_adetailer_only_job_under_the_locked_recipe(
+    tmp_path, image, action
+) -> None:
+    compiler = rework._compiler(tmp_path, BASELINE)
+
+    compiled = compiler.compile(action, image, rework._digest(image), (), ActionInput("", "", ()))
+
+    record = compiled.records[0]
+    assert record.base_model == ZIMAGE and record.stage_chain_labels == ["adetailer"]
+    extra = record.stage_chain[0].extra
+    assert (extra["adetailer_steps"], extra["adetailer_cfg"]) == (9, 1.0)
+    assert (
+        extra["distilled_cfg_scale"] == 9.0
+    )  # the phone's Fix face runs at the shift the picture was made at
 
 
 def test_another_checkpoint_still_reworks_a_zimage_picture(tmp_path, image, monkeypatch) -> None:
