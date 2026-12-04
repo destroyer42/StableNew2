@@ -142,14 +142,23 @@ ZIMAGE_PROFILE_V3 = replace(
 ZIMAGE_PROFILE_V4 = replace(ZIMAGE_PROFILE_V3, version=4, size_range=ZIMAGE_SIZE_RANGE)
 #: Full precision v2 (2026-11-30): its v1 with the same sizes.
 ZIMAGE_BF16_PROFILE_V2 = replace(ZIMAGE_BF16_PROFILE_V1, version=2, size_range=ZIMAGE_SIZE_RANGE)
+#: v5 (2026-12-04, LIM-IMAGE item 3): v4 plus img2img on one existing picture (Review's re-work, with or without the
+#: ADetailer pass after it), under the sampling lock. Full precision v3 is its bf16 v2 with the same mode. Both still
+#: refuse upscale, masks, outpaint and any txt2img chain that includes img2img.
+ZIMAGE_PROFILE_V5 = replace(ZIMAGE_PROFILE_V4, version=5, modes=(*ZIMAGE_PROFILE_V4.modes, "img2img"))
+ZIMAGE_BF16_PROFILE_V3 = replace(
+    ZIMAGE_BF16_PROFILE_V2, version=3, modes=(*ZIMAGE_BF16_PROFILE_V2.modes, "img2img")
+)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V4,
+    ZIMAGE_PROFILE_V5,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
+    ZIMAGE_BF16_PROFILE_V3,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
@@ -166,7 +175,7 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V4
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V5
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -182,12 +191,26 @@ def zimage_chain_allowed(profile: ZImageProfile, stages: Any) -> bool:
     """txt2img alone, or (v2 on) txt2img followed by ADetailer, or ADetailer alone on one existing picture (v2 on).
 
     The last is the re-work that only runs the face fix (Review, phone "Fix face"); it is judged with one source picture.
+    From the versions with the ``img2img`` mode (FP8 v5, full precision v3) a re-work may also run img2img on that one
+    picture, alone or followed by ADetailer. Upscale and a txt2img chain with img2img after it stay refused.
     """
 
     chain = tuple(stages)
-    return chain == ("txt2img",) or (
-        chain in {("txt2img", "adetailer"), ("adetailer",)} and "adetailer" in profile.modes
-    )
+    if chain == ("txt2img",):
+        return True
+    if chain in {("txt2img", "adetailer"), ("adetailer",)}:
+        return "adetailer" in profile.modes
+    return chain in REWORK_IMG2IMG_CHAINS and all(stage in profile.modes for stage in chain)
+
+
+#: The img2img re-work chains of a version with the ``img2img`` mode: one existing picture, no txt2img.
+REWORK_IMG2IMG_CHAINS = {("img2img",), ("img2img", "adetailer")}
+
+
+def zimage_needs_source_picture(stages: Any) -> bool:
+    """A chain with no txt2img stage works on one existing picture, whose own size the record does not state."""
+
+    return "txt2img" not in tuple(stages)
 
 
 @dataclass(frozen=True, slots=True)
@@ -479,17 +502,21 @@ def _judging_profile(config: Mapping[str, Any]) -> ZImageProfile | None:
 
 def validate_zimage_config(
     config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False,
-    profile: ZImageProfile | None = None,
+    profile: ZImageProfile | None = None, img2img: bool = False,
 ) -> None:
     """Reject every represented conflict before projection/adaptation; missing values get the profile's defaults.
 
     ``adetailer`` admits the ADetailer stage after txt2img (its own settings: ``validate_zimage_adetailer``).
-    ``profile`` names the one transformer the configuration may name; without it, that is the one it selects itself,
+    ``img2img`` admits the img2img stage of a re-work of one existing picture (its own settings:
+    ``zimage_img2img_problems``). ``profile`` names the one transformer the configuration may name; without it, that is the one it selects itself,
     so a configuration naming both exact files is refused either way.
     """
     p = profile or zimage_selected_profile(config) or ZIMAGE_PROFILE_V1
     allowed_stage = {"adetailer_enabled", "adetailer"} if adetailer else set()
     chains = {("txt2img",), ("txt2img", "adetailer"), ("adetailer",)} if adetailer else {("txt2img",)}
+    if img2img:
+        allowed_stage |= {"img2img_enabled", "img2img"}
+        chains |= REWORK_IMG2IMG_CHAINS
     problems: list[str] = []
     fixed = {
         "sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler,
@@ -560,6 +587,114 @@ def validate_zimage_config(
             problems.append("use a natural-language positive prompt without weighted syntax or adapter/embedding tokens")
     if problems:
         raise ZImageProfileError(f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems)))
+
+
+#: Keys that make an img2img request a masked edit or an outpaint (Review's mask and canvas editors).
+_MASK_KEYS = ("mask_image_path", "mask_path", "mask", "image_edit_inputs")
+
+
+def zimage_img2img_problems(stage: Mapping[str, Any], denoise: Any = None) -> list[str]:
+    """Why a Z-Image img2img stage cannot run (empty when it can). The sampling values are the lock's, judged elsewhere.
+
+    Denoise is the operator's: Forge takes 0 to 1 and the lock (``ZIMAGE_TURBO_LOCK``) does not fix it. Nothing in the
+    repository or on the model card gives a narrower range, so none is enforced here; the Preview warning says it is
+    untested (``docs/Subsystems/Image/MODEL_PROFILES.md`` section 2.2g). A mask or canvas extension is another
+    operation (masked inpaint, outpaint) that has not been admitted for this model.
+    """
+
+    problems: list[str] = []
+    value = denoise if denoise is not None else stage.get("denoising_strength")
+    if value is not None and (
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 < float(value) <= 1.0
+    ):
+        problems.append(f"img2img denoise {value!r} must be above 0 and at most 1")
+    for key in _MASK_KEYS:
+        if stage.get(key):
+            problems.append("masked editing and outpainting are not admitted for Z-Image; use img2img without a mask")
+            break
+    return problems
+
+
+def validate_zimage_img2img(stage: Mapping[str, Any], denoise: Any = None, profile: ZImageProfile | None = None) -> None:
+    """Refuse a Z-Image img2img stage the version cannot run: the locked recipe, the size rule, a plain request."""
+
+    p = profile or ZIMAGE_PROFILE_V5
+    problems = zimage_img2img_problems(stage, denoise)
+    if "img2img" not in p.modes:
+        problems.append(f"{p.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)")
+    if problems:
+        raise ZImageProfileError(f"{p.display_name} cannot run this img2img stage: " + "; ".join(dict.fromkeys(problems)))
+    validate_zimage_config(stage, profile=p, img2img=True)
+
+
+def _rework_size(sections: list[dict[str, Any]]) -> tuple[Any, Any] | None:
+    for section in sections:
+        if section.get("width") is not None or section.get("height") is not None:
+            return section.get("width"), section.get("height")
+    return None
+
+
+def normalize_zimage_rework(
+    config: dict[str, Any], model: str | None, changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Swap the values a re-work picture's recorded settings carry for another model with the profile's own (in place).
+
+    LIM-IMAGE item 3: an img2img re-work inherits its source picture's size, CLIP skip, VAE and any variation seed
+    (``inherit_recorded_img2img``). A Z-Image profile owns CLIP skip and the VAE, cannot apply a variation seed and
+    admits sizes in multiples of 16 within a pixel range, so each is swapped (size: for the nearest admitted one by
+    aspect ratio) and recorded, not refused. Other models, and a configuration with no img2img block, are untouched.
+    ``changes`` receives one ``{"setting", "from", "to"}`` record per distinct change.
+    """
+
+    profile = zimage_profile_for_model(model)
+    if profile is None or "img2img" not in profile.modes:
+        return config
+    block = config.get("img2img")
+    sections = [section for section in (block, config) if isinstance(section, dict)]
+
+    def note(record: dict[str, Any]) -> None:
+        if changes is not None and record not in changes:
+            changes.append(record)
+
+    asked = _rework_size(sections)
+    swap = zimage_size_swap(profile, *asked) if asked is not None else None
+    if asked is not None and swap is not None:
+        note({"setting": "size", "from": "x".join(str(side) for side in _sides(profile, *asked)), "to": f"{swap[0]}x{swap[1]}"})
+        for section in sections:
+            if "width" in section or "height" in section or section is block:
+                section["width"], section["height"] = swap
+    for section in sections:
+        value = section.get("clip_skip")
+        if value is not None and value != FIXED_CLIP_SKIP:
+            note({"setting": "clip_skip", "from": value, "to": FIXED_CLIP_SKIP})
+            section["clip_skip"] = FIXED_CLIP_SKIP
+        for key in _BASELINE_VAE_KEYS:
+            name = str(section.get(key) or "").strip()
+            if name.lower() not in {"", "none", "automatic", "no vae (model default)"} and _model_key(name) != _model_key(
+                profile.vae.filename
+            ):
+                note({"setting": key, "from": "set", "to": ""})
+                section[key] = ""
+    reset_seed_variation(config, changes)
+    if isinstance(block, dict):
+        reset_seed_variation(block, changes)
+    return config
+
+
+def zimage_rework_notice_lines(changes: list[dict[str, Any]]) -> list[str]:
+    """One plain Preview line per change :func:`normalize_zimage_rework` made."""
+
+    lines = []
+    for change in changes:
+        if change["setting"] == "size":
+            lines.append(f"Size {change['from']} is not one Z-Image admits (multiples of 16), so {change['to']} is used.")
+        elif change["setting"] == "clip_skip":
+            lines.append(f"CLIP skip {change['from']} is set to {change['to']}: Z-Image fixes it.")
+        elif change["to"] == "":
+            lines.append(f"{change['setting']} is cleared: the Z-Image profile pins its own VAE.")
+        else:
+            lines.append(f"{change['setting']} {change['from']} is switched off: Z-Image has no variation seed.")
+    return lines
 
 
 def validate_zimage_adetailer(stage: Mapping[str, Any], profile: ZImageProfile = ZIMAGE_PROFILE_V2) -> None:
@@ -799,12 +934,15 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     profile = zimage_profile_for_reference(reference)
     if profile is None or resolve_image_backend_id(options) != profile.backend_id or not zimage_chain_allowed(profile, stages):
         raise ZImageProfileError(
-            "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2; no other stage)"
+            "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2, img2img on one existing "
+            "picture needs FP8 v5 or full precision v3; no other stage)"
         )
     detailed = "adetailer" in stages
-    rework = tuple(stages) == ("adetailer",)  # it keeps its picture's own size, which the record does not state
+    reworked = "img2img" in stages
+    rework = zimage_needs_source_picture(stages)  # it keeps its picture's own size, which the record does not state
     validate_zimage_config(
-        njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed, profile=profile
+        njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed, profile=profile,
+        img2img=reworked,
     )
     from src.image_backends.exact_model_profile import validate_profile_intent
 
@@ -818,12 +956,12 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
                             "width": None if rework else njr.width, "height": None if rework else njr.height,
                             "seed": njr.seed, "images_per_prompt": njr.images_per_prompt}, profile=profile)
     refused_loras = njr.lora_tags and not profile.max_loras
-    # ADetailer alone is a re-work of one existing picture; every other chain makes its own picture.
-    wrong_inputs = len(njr.input_image_paths or ()) != (1 if tuple(stages) == ("adetailer",) else 0)
+    # A chain with no txt2img is a re-work of one existing picture; every other chain makes its own picture.
+    wrong_inputs = len(njr.input_image_paths or ()) != (1 if rework else 0)
     if not str(njr.positive_prompt or "").strip() or wrong_inputs or refused_loras or njr.positive_embeddings or njr.negative_embeddings:
         raise ZImageProfileError(
             "Z-Image requires a positive natural-language prompt, no LoRA/embeddings, and no input image "
-            "(ADetailer alone takes exactly one)"
+            "(a re-work with no txt2img takes exactly one)"
         )
     rendered = {(tag.name, tag.weight) for tag in split_zimage_loras(njr.positive_prompt)[0]}
     for declared in njr.lora_tags or ():
@@ -835,6 +973,10 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
     for stage in njr.stage_chain:
         if stage.enabled and stage.stage_type == "adetailer":
             validate_zimage_adetailer(dict(stage.extra or {}), profile)
+        elif stage.enabled and stage.stage_type == "img2img":
+            validate_zimage_img2img(dict(stage.extra or {}), stage.denoising_strength, profile)
+            validate_zimage_config({k: getattr(stage, k, None) for k in
+                                   ("model", "sampler_name", "scheduler", "steps", "cfg_scale")}, profile=profile)
         elif stage.enabled:
             validate_zimage_config(stage.extra or {}, profile=profile)
             validate_zimage_config({k: getattr(stage, k, None) for k in

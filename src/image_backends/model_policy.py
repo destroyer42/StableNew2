@@ -966,7 +966,9 @@ def _backend_cannot_vary_seed(config: Mapping[str, Any]) -> bool:
     model = selected_model_name(config)
     if model_profile_for_model(model) is not None:  # Z-Image, Klein: their own rules
         return False
-    options = normalize_image_backend_options(config.get("backend_options"), model_name=model or None)
+    options = normalize_image_backend_options(
+        config.get("backend_options"), model_name=model or None
+    )
     return resolve_image_backend_id(options) == COMFY_IMAGE_BACKEND_ID
 
 

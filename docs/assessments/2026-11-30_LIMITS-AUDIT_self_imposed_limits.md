@@ -233,6 +233,13 @@ C + G + S.** New profile versions admitting these chains under the sampling lock
 face/hands" and the Learning stage list. Settle the ADetailer shift (Z5) in the same run. *Accept:* executor-path
 tests (not only admission, which passed while dispatch refused in v2's first wiring) for each chain; one GPU run per
 chain on FP8 and one LoRA run on BF16; a blind sitting for rework against the source.
+*Status (2026-12-04, LIM-IMAGE): img2img code done; GPU run and sitting not run.* FP8 v5 and bf16 v3 admit img2img on
+one existing picture, alone or before ADetailer, under the lock with the shift on the request (executor-path test
+captures the real payload), the picture's size swapped to an admitted one with a notice, any denoise in (0, 1] and an
+N1 "not qualified" warning; masks, outpaint, upscale and chains with txt2img stay refused (`MODEL_PROFILES.md` 2.2g).
+ADetailer alone on one picture landed earlier (ZIMAGE-FU 2). Still open: upscale (Z3), the BF16 LoRA slot (Z9: needs
+its own bf16 LoRA run first, not a pure profile change), the Learning stage list, and the GPU matrix and blind
+sitting in `docs/work_packages/LIM-IMAGE_gpu_plan.md`.
 
 **4. Helper LoRAs in sequences, storyboards and two-shot A14B segments (V20). C + one G.** Freeze the same pinned
 helper block into each eligible segment; refuse only segments on engines without helpers, naming them. *Accept:* a

@@ -168,7 +168,8 @@ def target_verdict(action: Action, target: CorrectionTarget) -> SdxlTarget:
 
 #: Phone Rework actions that run an ADetailer pass, or img2img, on the existing picture.
 _ADETAILER_ACTIONS = ("fix_face", "fix_hands", "fix_both")
-_IMG2IMG_ACTIONS = ("aspect_ratio", "prompt_tweak")
+_PLAIN_IMG2IMG_ACTION = "prompt_tweak"
+_MASKED_IMG2IMG_ACTION = "aspect_ratio"  # outpainting: the canvas extension is a masked img2img
 
 
 def unavailable_rework(
@@ -185,8 +186,10 @@ def unavailable_rework(
     refused: tuple[str, ...] = ()
     if not target_verdict(Action.FACE, target).allowed:
         refused += _ADETAILER_ACTIONS
-    if not assess_operation(target.policy, OperationRequest(("img2img",), target.backend)).ready:
-        refused += _IMG2IMG_ACTIONS
+    for masked, action in ((True, _MASKED_IMG2IMG_ACTION), (False, _PLAIN_IMG2IMG_ACTION)):
+        request = OperationRequest(("img2img",), target.backend, input_image_count=1, masked=masked)
+        if not assess_operation(target.policy, request).ready:
+            refused += (action,)
     return str(target.policy.family or "other"), refused
 
 
@@ -202,7 +205,10 @@ def target_refusal(
     stage = "adetailer" if action in (Action.FACE, Action.HANDS) else "img2img"
     size = (source_size or (None, None)) if action is Action.MASK else (target.width, target.height)
     assessment = assess_operation(
-        target.policy, OperationRequest((stage,), target.backend, *size, input_image_count=1)
+        target.policy,
+        OperationRequest(
+            (stage,), target.backend, *size, input_image_count=1, masked=action is Action.MASK
+        ),
     )
     if not assessment.ready:
         return assessment.explain()
