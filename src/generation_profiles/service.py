@@ -447,6 +447,7 @@ class GenerationProfileService:
             phone_values=phone_values,
             provenance=provenance,
             expected_revision=expected_revision,
+            must_exist=update_ref is not None,
         )
         if select:
             self._selected[resolved.identity.key] = profile.ref

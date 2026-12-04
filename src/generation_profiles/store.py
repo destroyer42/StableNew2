@@ -410,13 +410,14 @@ class GenerationProfileStore:
         phone_values: Mapping[str, Any] | None = None,
         provenance: Mapping[str, Any] | None = None,
         expected_revision: int | None = None,
+        must_exist: bool = False,
     ) -> GenerationProfile:
         """Save ``settings`` as a new Custom profile, or as the next revision of ``profile_id``.
 
         A Custom profile belongs to the model it was created for; it cannot be re-pointed at another checkpoint.
         PHONE-CONTROL P5: a phone recipe adds the values a profile setting cannot hold (``phone_values``) and where
         it came from (``provenance``, beside the operator ownership every Custom profile records).
-        RC-0: ``profile_id`` must still exist (``RecipeGone``), and ``expected_revision`` is checked under the
+        RC-0: with ``must_exist`` (an update) ``profile_id`` must still exist (``RecipeGone``), and ``expected_revision`` is checked under the
         directory's lock (``RecipeChanged``), so a save can neither bring back a deleted profile nor supersede an edit.
         """
 
@@ -428,23 +429,25 @@ class GenerationProfileStore:
             revision = 1
             if profile_id is not None:
                 directory = self._profile_dir(KIND_CUSTOM, profile_id)
-                if not directory.is_dir():
+                if not directory.is_dir() and (must_exist or expected_revision is not None):
                     # Deleted (or never saved): a save never brings a profile back at revision 1.
                     raise RecipeGone(f"{profile_id} is no longer stored; it was not recreated.")
                 history = self.revisions(KIND_CUSTOM, profile_id)
-                if not history:
+                if not history and directory.is_dir():
                     raise ProfileStoreError(
                         f"{profile_id} has stored files but no valid revision; it was not overwritten."
                     )
-                if expected_revision is not None and history[-1].revision != expected_revision:
-                    raise RecipeChanged(
-                        f"{profile_id} is at revision {history[-1].revision}, not {expected_revision}."
-                    )
-                if history[-1].model.key != model.key:
-                    raise ProfileError(
-                        "A Custom profile cannot be moved to another model; save a new one."
-                    )
-                name = name or history[-1].name
+                if history and expected_revision is not None:
+                    if history[-1].revision != expected_revision:
+                        raise RecipeChanged(
+                            f"{profile_id} is at revision {history[-1].revision}, not {expected_revision}."
+                        )
+                if history:
+                    if history[-1].model.key != model.key:
+                        raise ProfileError(
+                            "A Custom profile cannot be moved to another model; save a new one."
+                        )
+                    name = name or history[-1].name
                 revision = self._next_revision(KIND_CUSTOM, profile_id)
             profile = GenerationProfile(
                 profile_id=new_id,

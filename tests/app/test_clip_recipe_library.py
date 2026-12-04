@@ -106,7 +106,9 @@ def test_a_picture_recipe_is_not_brought_back_either(service):
     service.delete_custom(profile.profile_id, surface="phone")
 
     with pytest.raises(RecipeGone):
-        service.store.save_custom("Look", model, {"steps": 25}, profile_id=profile.profile_id)
+        service.store.save_custom(
+            "Look", model, {"steps": 25}, profile_id=profile.profile_id, must_exist=True
+        )
     assert service.store.list_latest(KIND_CUSTOM) == []
 
 
