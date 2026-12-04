@@ -221,6 +221,7 @@ class TestGateway:
         colour: int = 0,
         info: dict[str, Any] | None = None,
         stage_group: dict[str, Any] | None = None,
+        batch: dict[str, Any] | None = None,
     ) -> dict[str, str]:
         """Publish one image item with real thumb, preview and original PNGs; return its ``item_ref``."""
 
@@ -251,6 +252,8 @@ class TestGateway:
             manifest["info"] = info
         if stage_group is not None:  # REVIEW-LANES: one of a job's stage versions
             manifest["stage_group"] = stage_group
+        if batch is not None:  # a named batch: the inbox groups its items across run folders
+            manifest["batch"] = batch
         response = self.sync.post("/sync/v1/items", json=manifest)
         assert response.status_code == 200, response.text
         by_digest = {sha(data): data for data in blobs.values()}

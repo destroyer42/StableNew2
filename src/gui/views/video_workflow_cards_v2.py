@@ -18,10 +18,12 @@ from collections.abc import Iterable, Mapping, Sequence
 from tkinter import ttk
 from typing import Any, Final
 
+from src.app.clip_recipe_library import library_of
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
 from src.gui.theme_v2 import style_text_widget
 from src.gui.view_contracts.video_sequence_contract import SequenceSession
+from src.gui.views.clip_row_recipes_v2 import ShotRecipeSupport
 from src.gui.views.video_eval_panel_v2 import VideoEvalPanel
 from src.gui.views.video_workflow_align_card_v2 import AlignCard
 from src.gui.views.video_workflow_alignment_host import AlignmentHost
@@ -39,6 +41,7 @@ from src.gui.views.video_workflow_source_card_v2 import (
     build_end_image_row,
     build_source_card,
 )
+from src.video.clip_recipe_apply import ApplyContext
 from src.video.make_modes import MakeCard
 
 #: Every card the Create form can show, in screen order (``make_modes`` ids); the "run" card is the Run summary
@@ -156,6 +159,10 @@ def build_shots_card(tab: Any, body: tk.Misc) -> None:
     """The Shots card ("Multi-shot" only), built after the settings because the panel reads the form as it is
     created.  Its own Queue button is gone: the one Queue calls the same submission."""
 
+    def seconds_for(frames: int | None) -> float | None:
+        policy = tab._length_policy()
+        return None if policy is None or not frames else float(policy.seconds(frames))
+
     # PR-VID-SEQ-331A: an ordered list of shots becomes one multi-segment job.
     tab.sequence_panel = WorkflowSequencePanel(
         body,
@@ -169,6 +176,15 @@ def build_shots_card(tab: Any, body: tk.Misc) -> None:
         on_queued=tab._on_sequence_queued,
         restore_form=tab._restore_form_for_storyboard,
         show_queue_button=False,
+        # RECIPES-3 RC-3: each shot has Recipes and Save shot... (fills that shot only; the form is untouched).
+        recipe_support=ShotRecipeSupport(
+            library_provider=lambda: library_of(tab.app_controller),
+            content_mode=tab._content_mode,
+            engine_id=lambda: tab.workflow_var.get().strip(),
+            context=lambda: ApplyContext(records=tab._workflow_map),
+            seconds_for=seconds_for,
+            on_manage=tab._manage_recipes,
+        ),
     )
     tab.sequence_panel.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 6))
     tab.sequence_panel.grid_remove()

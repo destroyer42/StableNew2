@@ -37,21 +37,10 @@
 .lane-fix { flex: none; font-size: 0.85rem; padding: 0.35rem 0.7rem; }
 .lane-combined { font-weight: 600; }
 
-/* select mode: the bar over the tabs, clear of the list */
-.lane-selectbar {
-  position: fixed;
-  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--card);
-  border-top: 1px solid var(--line);
-}
-.lane-selectbar .muted { flex: 1; font-size: 0.85rem; }
-body:has(.lane-selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
+/* select mode: the bar is the shared .selectbar (core.css); a lane's keeps Undo clear of it, and a row is not text to
+   select when it is pressed and held */
 body:has(.lane-selectbar) #undo { bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
+.lane-item { -webkit-touch-callout: none; user-select: none; }
 
 /* the item screen: the picture fills at least 75% of the screen below the header (owner, 2026-11-29), then one row of
    choices at the bottom */

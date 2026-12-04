@@ -362,8 +362,25 @@ and a malformed record is dropped, never a refusal. On a form the same values gi
 (`tests/gui_v2/test_recipe_apply_parity_rc2.py`). **Use in Video** on the Recipes tab selects Video Workflow, shows the form the
 recipe was made for and applies the saved revision (never queues).
 
-Not built yet: the Storyboard and Multi-shot rows (RC-3), the phone's cross-form picker (RC-4), and drag-to-reorder in the list
-(buttons only).
+**One row (RC-3).** Each Storyboard Continue row and each Multi-shot shot has the same bar, compact, under it (**Recipes** and
+**Save row...** / **Save shot...**; `src/gui/views/clip_row_recipes_v2.py`, the hosts only; the planner and the one write path
+are RC-2's, there is no second of either). Applying fills **that row only**, never the other rows or the form, never queues and
+never records consent. A row has one prompt, so the recipe's motion words are **added to it as `compose_prompt` does** (alone,
+they are the prompt) and the cut is said. A **Storyboard row** takes prompt, Avoid and seed (a number makes it Fixed, "new"
+makes it Random, "keep" is named as skipped, a number above 2147483647 is named); a **shot** takes prompt, seed and the nearest
+legal length on the form's engine (said when moved) and has no Avoid. Everything else is *named*, as in RC-2: engine ("a
+Storyboard row keeps the take's engine"), Movement and More/Less motion (no chip), helper LoRAs, the hand-off frame (the take's
+slider), a row's length, and **Smooth playback** (not per row: "a joined clip's cut smoothing is the take's"; for a shot, the
+form's Smooth playback sets the whole sequence's cuts). Multi-shot's **shared words** are still filled from the header bar
+(shared words and Avoid only, RC-2). **Save row...** saves a Storyboard row as a Continue clip recipe (prompt and Avoid; the
+seed is named as not kept, the Continue form having no seed key) and a shot as a Make a clip recipe (prompt, seed, length; the
+keyframe is named as not kept). A row's recipe is not recorded on the queued job (`video_workflow.recipe` stays the Video
+Workflow form's). The Storyboard rows now take two grid rows each (fields, then the bar). **Motion ideas** lists the saved words
+in the library's order (`saved_ideas` reads `ClipRecipeLibrary.snapshot()`, so reordering a recipe in Create > Recipes reorders
+Motion ideas on the desktop and the phone's saved list; a shelf without a library keeps newest first). Tests:
+`tests/video/test_clip_recipe_apply_rc3.py`, `tests/gui_v2/test_recipe_rows_rc3.py`.
+
+Not built yet: the phone's cross-form picker (RC-4), and drag-to-reorder in the list (buttons only).
 
 ## 5. Motion sources and guidance
 
