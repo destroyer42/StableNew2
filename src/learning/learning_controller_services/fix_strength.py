@@ -183,7 +183,7 @@ def build_variant(controller: Any, experiment: Any, variant: Any) -> NormalizedJ
     if saved.model_key != current.model_key or (saved.sha256 and saved.sha256 != current.sha256):
         raise ValueError("The frozen fix-strength checkpoint identity is no longer verified.")
     try:
-        record = study.materialize(controller, experiment, snapshot, variant)
+        record: NormalizedJobRecord = study.materialize(controller, experiment, snapshot, variant)
     except study.FixStrengthRefused as exc:
         raise ValueError(str(exc)) from exc
     if digest(study.projection(record)) != snapshot[_PLAN][index]["input_digest"]:

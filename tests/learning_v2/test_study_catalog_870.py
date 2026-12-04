@@ -85,9 +85,7 @@ def test_non_recommending_set_equals_local_only_plus_engine_exclusions():
     }
 
 
-@pytest.mark.parametrize(
-    "descriptor", study_catalog.all_studies(), ids=study_catalog.all_slugs()
-)
+@pytest.mark.parametrize("descriptor", study_catalog.all_studies(), ids=study_catalog.all_slugs())
 def test_the_engine_scores_a_study_only_when_the_catalog_says_it_feeds_recommendations(
     descriptor, tmp_path
 ):

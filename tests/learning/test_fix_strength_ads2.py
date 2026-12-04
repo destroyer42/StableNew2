@@ -693,7 +693,9 @@ def test_preview_summary_names_the_one_varied_setting_the_sources_and_the_warnin
     assert prepared.summary.variants == 14
     # Warn, don't block: too few sources and the like are shown, and the study still compiled.
     assert any("source(s)" in note for note in prepared.summary.warnings)
-    assert "one fixed seed per source" in rows.get("Seed", rows.get("Seeds", "one fixed seed per source"))
+    assert "one fixed seed per source" in rows.get(
+        "Seed", rows.get("Seeds", "one fixed seed per source")
+    )
 
 
 def test_the_desktop_one_to_five_rating_cannot_write_a_score_for_this_study(env):
@@ -711,7 +713,10 @@ def test_the_library_outcome_reads_the_verdicts_not_a_score(env):
 
     payload, [spec], records, _folder = sitting_for(env)
     experiment_id = payload["current_experiment"]["experiment_id"]
-    assert library_outcomes({experiment_id: payload}, records)[experiment_id].code == "awaiting_ratings"
+    assert (
+        library_outcomes({experiment_id: payload}, records)[experiment_id].code
+        == "awaiting_ratings"
+    )
 
     apply_answers(spec, verdicts(spec, "fixed", "yes"))
     after = library_outcomes({experiment_id: payload}, records)[experiment_id]

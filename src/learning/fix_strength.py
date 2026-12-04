@@ -238,9 +238,14 @@ def parse_design(spec: Any) -> Design:
     if second is not None:
         if not isinstance(second, Mapping) or set(second) - {"count", "value", "values"}:
             raise _refuse("second_seed has count and one of value or values.")
-        count = second.get("count")
-        if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= len(sources):
+        raw_count = second.get("count")
+        if (
+            isinstance(raw_count, bool)
+            or not isinstance(raw_count, int)
+            or not 1 <= raw_count <= len(sources)
+        ):
             raise _refuse("second_seed.count must be a whole number of sources, at least 1.")
+        count = raw_count
         if ("value" in second) == ("values" in second):
             raise _refuse(
                 f"Name the {varied} for the second-seed arms: the strength that won the first round."
@@ -728,7 +733,8 @@ def materialize(controller: Any, experiment: Any, snapshot: Mapping[str, Any], v
         config=config,
     )
     job_id = f"learning_{snapshot['experiment_id']}_{uuid.uuid4().hex}"
-    plan = ReprocessJobBuilder(id_fn=lambda: job_id).build_grouped_reprocess_jobs(
+    builder = ReprocessJobBuilder(id_fn=lambda: job_id)  # type: ignore[no-untyped-call]
+    plan = builder.build_grouped_reprocess_jobs(
         items=[item],
         stages=["adetailer"],
         pack_name=f"learning_{experiment.name}",
