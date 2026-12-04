@@ -35,6 +35,8 @@ from typing import Any
 
 from src.gui.learning_state import LearningExperiment, LearningState
 from src.learning import baseline_authoring as authoring
+from src.learning import lora_composition as lc
+from src.learning import lora_variant
 from src.learning.design_estimate import range_values
 from src.learning.evidence_autopilot import (
     VARIABLES as PROPOSAL_VARIABLES,
@@ -150,6 +152,22 @@ def test_variables(resources: Mapping[str, Sequence[Any]]) -> list[dict[str, Any
             plain = [name for name in names if "/" not in name and "\\" not in name][:200]
             entry.update(kind="choice", choices=[{"id": name, "label": name} for name in plain])
         found.append(entry)
+    # LOOP-5b: LoRA strength, for a picture that has exactly one LoRA (refused with why for any other). Its bounds are
+    # LoRA Composition's own (0 to 2); the step is the Learning variable's default.
+    lora = get_variable_by_internal_name(lora_variant.PHONE_VARIABLE)
+    if lora is not None:
+        low, high = lora_variant.strength_bounds()
+        found.append(
+            {
+                "key": lora_variant.PHONE_VARIABLE,
+                "label": lora.display_name,
+                "stage": STAGE,
+                "kind": "number",
+                "min": low,
+                "max": high,
+                "step": lora.constraints.get("default_step", 0.1),
+            }
+        )
     return found
 
 
@@ -439,6 +457,138 @@ def prepare_picture_test(
     ) != experiment.get("values"):
         raise TestRefused("compile_failed", "a different draft is saved under this id")
     return _frozen(service, context, identity, lambda: payload)
+
+
+# -- LOOP-5b: LoRA strength on a picture's own LoRA ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class LoraDesign:
+    """A checked phone LoRA test: the picture's one LoRA, the strengths in test order and the experiment's spec."""
+
+    name: str
+    picture_strength: float
+    weights: tuple[float, ...]
+    notes: tuple[str, ...]
+    spec: Mapping[str, Any]
+
+    @property
+    def arms(self) -> dict[str, str]:
+        return lora_variant.arm_texts(self.name, list(self.weights))
+
+
+def lora_design(recipe: PictureRecipe, values: Sequence[Any], images: int) -> LoraDesign:
+    """The LoRA test a picture and the asked strengths make, or ``TestRefused`` saying why not.
+
+    Refuses a picture with no LoRA (or more than one: the phone cannot name which), a strength outside 0 to 2, fewer
+    than two or more than eight strengths, and a design LoRA Composition would refuse (images per strength 1 to 3).
+    """
+
+    try:
+        weights, notes = lora_variant.checked_weights(list(values))
+        if isinstance(images, bool) or not MIN_IMAGES <= images <= MAX_IMAGES:
+            raise lora_variant.LoraVariantRefused("setting_invalid", "Choose 1 to 4 pictures.")
+        name, own = lora_variant.picture_lora(recipe.prompt)
+        spec = lora_variant.composition_spec(name, weights, recipe.negative, images)
+    except lora_variant.LoraVariantRefused as refused:
+        raise TestRefused(refused.code, refused.why, why=refused.why) from refused
+    if own not in weights:
+        notes.append(f"The picture was made at {own:g}, which is not one of the strengths tested.")
+    return LoraDesign(name, own, tuple(weights), tuple(notes), spec)
+
+
+def require_sdxl_target(context: ProposalPlanningContext, recipe: PictureRecipe) -> None:
+    """N1b (LEARNING.md 3.19), the verdict LoRA Composition's Preview would give, asked before anything is saved: a
+    checkpoint that is positively another family is ``model_family_refused`` with the reason."""
+
+    try:
+        lc.require_target(context.target.policy, recipe.baseline)
+    except ValueError as error:
+        raise TestRefused("model_family_refused", str(error), why=str(error)) from error
+
+
+def lora_payload(
+    recipe: PictureRecipe, sha256: str, design: LoraDesign, images: int
+) -> dict[str, Any]:
+    """The Learning draft of a phone LoRA test: a LoRA Composition Add / Remove experiment, in the shape the
+    Experiment Library saves (nothing is frozen yet). Its id is a digest of the picture, the LoRA, the strengths and
+    the pictures per strength, so asking again finds it."""
+
+    identity = experiment_id_for(
+        sha256,
+        f"{lora_variant.PHONE_VARIABLE}:{design.name.casefold()}",
+        list(design.weights),
+        images,
+    )
+    shown = " vs ".join(f"{weight:g}" for weight in design.weights)
+    metadata: dict[str, Any] = {
+        "study_type": lc.STUDY_TYPE,
+        lc.STUDY_TYPE: copy.deepcopy(dict(design.spec)),
+        "prompt_source": "custom",
+        "selected_prompt_negative_text": recipe.negative,
+        PHONE_KEY: {
+            "source_sha256": sha256,
+            "surface": "phone",
+            "lora": {
+                "name": design.name,
+                "picture_strength": design.picture_strength,
+                "arms": design.arms,
+            },
+        },
+    }
+    authored = authoring.new_authoring(authoring.ORIGIN_LEARNING, source="phone_picture")
+    state = LearningState()
+    state.baseline_draft = {"config": copy.deepcopy(dict(recipe.baseline)), "authoring": authored}
+    state.current_experiment = LearningExperiment(
+        name=f"Phone test: LoRA strength {shown} on {recipe.model or 'the recorded model'}",
+        experiment_id=identity,
+        description=(
+            f"Does a different strength of {design.name} make a better picture? Started from the phone; the "
+            "baseline is the picture's own recorded recipe and only this LoRA's strength changes."
+        ),
+        baseline_config=copy.deepcopy(dict(recipe.baseline)),
+        baseline_authoring=copy.deepcopy(authored),
+        prompt_text=recipe.prompt,
+        stage=STAGE,
+        variable_under_test=lc.VARIABLE,
+        values=[],  # LoRA Composition's Preview labels the candidates (A, B, ...)
+        images_per_value=images,
+        metadata=metadata,
+    )
+    payload = state.to_dict()
+    payload.update(workflow_state="designing", learning_enabled=True, resume_schema_version=1)
+    return payload
+
+
+def prepare_lora_strength_test(
+    service: QualificationBatchService,
+    context: ProposalPlanningContext,
+    payload: Mapping[str, Any],
+) -> PreparedTest:
+    """Build Preview for a phone LoRA test through LoRA Composition's own freeze (``_frozen``, as a picture test): the
+    LoRA's registry SHA-256 is frozen into the snapshot, the N1b target rule applies, and every compile after the
+    first re-checks the frozen identity, so a LoRA that went missing or changed since is refused with why and nothing
+    is queued. A test already admitted is ``no_change``."""
+
+    experiment = payload.get("current_experiment") or {}
+    identity = str(experiment.get("experiment_id") or "")
+    if not identity.startswith(PHONE_PREFIX) or not _ID.fullmatch(identity):
+        raise TestRefused("compile_failed")
+    spec = (experiment.get("metadata") or {}).get(lc.STUDY_TYPE)
+    saved = service.store.load_session(identity)
+    if saved is not None:
+        saved_spec = ((saved.get("current_experiment") or {}).get("metadata") or {}).get(
+            lc.STUDY_TYPE
+        )
+        if saved_spec != spec:
+            raise TestRefused("compile_failed", "a different draft is saved under this id")
+    try:
+        return _frozen(service, context, identity, lambda: payload)
+    except TestRefused as refused:
+        text = str(refused)
+        if refused.code == "compile_failed" and text and text != refused.code and not refused.why:
+            raise TestRefused(refused.code, text, why=text) from refused
+        raise
 
 
 def prepare_fix_strength_study(
@@ -908,6 +1058,7 @@ __all__ = [
     "CloseEntry",
     "CloseResult",
     "PictureRecipe",
+    "LoraDesign",
     "PreparedTest",
     "TestRefused",
     "VARIABLES",
@@ -918,14 +1069,18 @@ __all__ = [
     "bulk_close_plan",
     "finished_blocker",
     "is_phone_test",
+    "lora_design",
+    "lora_payload",
     "plan_close_entry",
     "plan_id",
+    "require_sdxl_target",
     "planning_context",
     "checked_values",
     "experiment_id_for",
     "picture_payload",
     "picture_recipe",
     "prepare_fix_strength_study",
+    "prepare_lora_strength_test",
     "prepare_picture_test",
     "prepare_proposal_test",
     "runnable_proposals",

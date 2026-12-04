@@ -1,7 +1,8 @@
 # LEARN-LOOP: closing Learning's loop (design)
 
-Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 to LOOP-4 and LOOP-5a implemented (LOOP-4: LEARNING.md section 3.25, `record-outcome`; not yet run on live sittings); LOOP-5b
-not started. LOOP-3 is not yet looked at on a real phone. LOOP-5a (LEARNING.md section 3.21): every finished
+Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 to LOOP-4, LOOP-5a and LOOP-5b implemented (LOOP-4: LEARNING.md section 3.25, `record-outcome`; not yet run on live sittings;
+LOOP-5b: LEARNING.md section 3.26, LoRA Strength in the phone test picker, one-LoRA pictures only, not yet tried on a real
+phone). LOOP-3 is not yet looked at on a real phone. LOOP-5a (LEARNING.md section 3.21): every finished
 ordinary or controlled experiment registers one blind sitting of at most 16 pictures; the stale open ones are closed
 with `python -m tools.learning_close_finished` (dry run by default, applied by plan id). The phone one-tap for the bulk
 close is not built (it needs a gateway control and page change); pairwise sittings are not built.
@@ -177,7 +178,7 @@ It emits **findings**. Each finding carries its class (`controlled`, `observatio
 
 | Kind | When | Accept does |
 |---|---|---|
-| `test_this` | An observational difference or a model-level signal exists on a factor that has no controlled evidence. Or a model has no controlled recipe evidence and the owner keeps using it (the 3 models that differ) | Prepares a phone Learning test (P6 `prepare_picture_test` / `prepare_proposal_test`). Admission is still the owner's separate confirm. Today this is limited to the P6 variables; LOOP-5b adds LoRA weight |
+| `test_this` | An observational difference or a model-level signal exists on a factor that has no controlled evidence. Or a model has no controlled recipe evidence and the owner keeps using it (the 3 models that differ) | Prepares a phone Learning test (P6 `prepare_picture_test` / `prepare_proposal_test`). Admission is still the owner's separate confirm. Today this is limited to the P6 variables for a card; LOOP-5b added LoRA strength to the phone test picker (LEARNING 3.26) but no card proposes it |
 | `make_default` | A controlled finding is publishable or already published for a model (§3.10 rule unchanged), or an accepted blind-sitting outcome names a profile | Publishes the Learning profile if needed, then `set_favorite(identity, ref)` for that model. The previous favourite is kept in the decision row so that Undo restores it |
 | `prompt_note` | An observational difference on an embedding, LoRA, slot or PromptPack (all 10 of today's differences) | Records "noted" only. It never edits a pack (Q2). Its "Test it" routes to the existing LoRA Composition or Embedding frame on the desktop |
 | `finish_or_close` | Experiments are awaiting ratings, or were left open after their jobs ended | Opens Learning Review, or closes them as "insufficient evidence, closed by operator" (OD-1), each one confirmed |

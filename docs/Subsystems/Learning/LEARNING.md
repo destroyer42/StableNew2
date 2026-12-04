@@ -847,8 +847,8 @@ authority. `src/learning/phone_experiment.py` is Tk-free and uses what the Model
   no one working in the Learning tab. The design (section 7) names this a one-tap action; the phone tap needs a new
   control in the gateway schema and page, which LOOP-5a did not touch, so it is a PC command until then.
 
-Not offered from the phone: other stages (img2img denoise, ADetailer, upscale), LoRA strength, prompt slots and the
-other study types. Contract and phone screens: `docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20.
+Not offered from the phone: other stages (img2img denoise, ADetailer, upscale), prompt slots and the
+other study types. LoRA strength is offered since LOOP-5b (section 3.26). Contract and phone screens: `docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20.
 
 ### 3.22 Learning digest and proposals (LEARN-LOOP LOOP-1)
 
@@ -1027,6 +1027,56 @@ appears under the digest's findings (What You Keep, Suggestions), never as a car
 
 Not built: the journal link "default changed by PR n" (the PR number exists only after the sitting), and a one-off
 import of the sittings rated before this command (each is one `record-outcome` call, if the owner wants it).
+
+### 3.26 LoRA strength as a phone test (LEARN-LOOP LOOP-5b; owner decision OD-3, "B + D + A")
+
+The owner varies LoRA strength more than any other factor (section 3.20's variation counts), and the four phone variables
+of section 3.21 are ones production never varies. **Test a setting on a picture** therefore also offers **LoRA Strength**
+(`lora_strength`): the picture's one LoRA at two to eight strengths, everything else held. It adds no study, compiler,
+runner, admission or rating authority. `src/learning/lora_variant.py` (rules) and `src/learning/phone_experiment.py`
+(`lora_design`, `lora_payload`, `prepare_lora_strength_test`) turn the request into a **LoRA Composition Add / Remove
+experiment** (section 3.12) whose designated original is the picture's LoRA and whose candidates are that LoRA at each
+strength, so everything below is LoRA Composition's own, not a copy:
+
+- **Which LoRA.** The picture's recorded prompt is the executable LoRA authority (`lora_variant.picture_lora`). The
+  picture must declare exactly one distinct `<lora:name:weight>`. No LoRA, two or more (the phone cannot name which to
+  vary), a LyCORIS tag, a malformed tag or the same LoRA twice is refused `recipe_not_variable` with the reason. The
+  picture's own strength is shown and noted when it is not one of the strengths tested. The rest of the recorded recipe
+  (checkpoint, settings, prompts, the picture's seed) is the baseline, as for the other phone variables. A strength 0
+  candidate is *No LoRA* (the token is absent, never `<lora:x:0>`).
+- **Which strengths.** Two to eight distinct numbers inside LoRA Composition's bound, 0 to 2 (`MAX_STRENGTH`, also the
+  `lora_strength` variable's `min_strength` and `max_strength`); three decimals, tested lowest first. One outside the bound
+  is **refused `setting_invalid`, not moved** (the other phone variables are moved and noted, because a different CFG
+  is the same question; a different strength is not). One to three pictures per strength (LoRA Composition's bound, so 4
+  is refused with the reason), the same seeds for every strength. The phone sends an even sweep from the section's
+  `min`, `max` and `step` (0, 2, 0.1), so the picker needed no change.
+- **Frozen asset identity (3.12).** Preview freezes the LoRA's registry SHA-256, family and compatibility into the
+  snapshot (`lora_composition.assets`). A LoRA that is missing, ambiguous, incompatible or without a verified SHA-256
+  refuses Preview with the reason, and nothing is saved. Every later compile, the confirm's included, re-resolves the
+  LoRA against the registry and refuses `compile_failed` ("asset identity changed or is unavailable") if the hash moved
+  or the file vanished, so nothing is admitted. The phone's resolver is the cache-only registry snapshot, as
+  `learning_controller_services.lora_composition.asset_resolver` uses without a discovery; it never scans or hashes,
+  and the desktop's refreshed in-memory discovery is not used. If the registry has never seen a LoRA, run it once
+  (the backend refreshes the registry on a LoRA run) or refresh in LoRA Composition on the desktop.
+- **N1b (3.19).** The target rule is asked before anything is saved (`require_sdxl_target`): a checkpoint that is
+  positively another family is refused `model_family_refused` with the fix; an unclassified one runs with the warning
+  frozen into the snapshot and recorded on every job, as for any SDXL study.
+- **Readback (invariant 7).** Each job's prompt carries exactly one token at its strength and the NJR LoRA provenance
+  and `txt2img.lora_strengths` equal the expected set. On completion the executed prompt is read back and checked
+  against the whole frozen set (`lora_composition.readback_reason`); a different strength is
+  `lora_composition_strength_mismatch`, the rating is `controlled_evidence_valid: false`, and it does not count as
+  controlled evidence. It proves the requested intent in the prompt, not that the backend loaded the file's bytes.
+- **Experiment-local.** The study stays `local` in the catalog: no `RecommendationEngine`, Apply, profile publication or
+  digest input, and no universal LoRA claim (section 3.12's conclusion). `learning_digest` is unchanged: its
+  `test_this` cards still prepare only CFG, steps and sampler (section 3.22), and a card never starts a LoRA test.
+- **Sitting.** It is a phone test, so the same blind sitting registers (section 3.21): up to 32 pictures, the score is
+  the 1-5 Overall a Learning rating is, and the reveal names each arm by what it tested ("add-detail at 0.6", "add-detail
+  left out"), not by its candidate letter. The Experiment Library lists it as LoRA Composition.
+
+Not built, and why: a picture with several LoRAs cannot be tested from the phone, because naming the LoRA needs a new
+`learning_experiment` parameter in the wire schema and a LoRA picker on the phone page (a gateway change). The desktop's
+LoRA Composition does it. LoRA strength on a Learned card ("Test it") and LoRA weight as an observational digest factor
+are not built (they would change `learning_digest`).
 
 ## 4. Data and persistence
 
