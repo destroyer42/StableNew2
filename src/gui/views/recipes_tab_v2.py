@@ -417,8 +417,8 @@ class RecipesTabFrameV2(ttk.Frame):
             if self._lib is not None:
                 try:
                     self._lib.remove_listener(self._on_library_change)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception:  # noqa: BLE001 - closing: a listener already gone is fine
+                    logger.debug("recipes tab listener was already removed", exc_info=True)
 
     def on_content_visibility_mode_changed(self, mode: str | None = None) -> None:
         if self._closed:
