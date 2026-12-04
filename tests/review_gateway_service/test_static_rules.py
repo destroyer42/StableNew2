@@ -53,6 +53,30 @@ def test_the_page_has_modules_to_check() -> None:
     assert {"core/main.js", "core/store.js", "core/router.js"} <= set(sources(".js"))
 
 
+def registered(file: str, constant: str) -> set[str]:
+    block = re.search(
+        rf"const {constant} = Object\.freeze\(\[(.*?)\]\);", sources(".js")[file], re.DOTALL
+    )
+    assert block, f"{file} no longer lists its {constant}"
+    return set(re.findall(r'^\s*"([\w:.]+)",', block[1], re.MULTILINE))
+
+
+def test_every_bus_topic_and_slot_a_module_uses_is_registered_by_the_core() -> None:
+    """The bus and the slots throw on a name they do not know, at the first call: a feature that listens to a topic the
+    core never listed fails the page at start-up for every phone (PB-3a)."""
+
+    topics = registered("core/bus.js", "TOPICS")
+    slot_names = registered("core/slots.js", "NAMES")
+    assert {"app:started", "fixes:run"} <= topics and "select.actions" in slot_names
+    uses = re.compile(
+        r'\b(?P<who>bus|hooks|slots)\.(?P<call>on|off|emit|contribute|render|ask|claim)\(\s*"(?P<name>[\w:.]+)"'
+    )
+    for file, source in sources(".js").items():
+        for found in uses.finditer(source):
+            known = topics if found["call"] in ("on", "off", "emit") else slot_names
+            assert found["name"] in known, (file, found["name"])
+
+
 def test_nothing_writes_markup_or_evaluates_text() -> None:
     for name, source in {**sources(".js"), **sources(".html")}.items():
         assert not SINKS.search(source), name

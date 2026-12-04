@@ -159,7 +159,7 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     extra = SectionSource(lambda: ())
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
-    assert len(sources) == 2 and sources[1] is extra
+    assert len(sources) == 3 and sources[2] is extra
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():
@@ -225,6 +225,34 @@ def test_the_catalog_remembers_the_samplers_the_section_lists(tmp_path):
     assert catalog.sampler_names() == ("Euler",)
     listed.clear()
     assert catalog.sampler_names() == ("Euler",)
+
+
+def test_the_settings_section_names_the_batch_fixes_only_when_asked():
+    plain = settings_section(ControlContext(), lambda: SAMPLERS, handlers=())
+    batched = settings_section(ControlContext(), lambda: SAMPLERS, handlers=(), batch=True)
+
+    assert "batch" not in plain.body
+    assert batched.body["batch"] == {
+        "max_items": 50,
+        "actions": ["fix_both", "fix_face", "fix_hands"],
+    }
+    assert batched.body["sets"] == plain.body["sets"]
+    _valid(envelope(batched, utc_now())["body"], "section_body_settings")
+
+
+@pytest.mark.parametrize(
+    "features, batch",
+    [(["catalog_sections"], False), (["catalog_sections", "phone_batch"], True)],
+)
+def test_each_gateway_gets_the_settings_section_it_can_take(features, batch):
+    client = Client()
+    client.features = features
+    sources = section_sources(ControlContext(), lambda: SAMPLERS, handlers=())
+
+    SectionPublisher(sources).step(client, 0.0)
+
+    [(name, payload)] = client.sent
+    assert name == "settings" and ("batch" in payload["body"]) is batch
 
 
 def test_a_section_a_package_built_wrongly_is_left_out_not_raised():

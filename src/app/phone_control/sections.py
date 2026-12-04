@@ -18,6 +18,8 @@ from typing import Any
 from src.app.phone_control import registry
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
 from src.app.review_gateway_protocol import (
+    BATCH_ACTIONS,
+    MAX_LANE_ITEMS,
     SCHEMA_VERSION,
     SECTION_NAME,
     encode_json,
@@ -29,6 +31,8 @@ from src.utils import LogContext, log_with_ctx
 
 log = logging.getLogger(__name__)
 
+#: PHONE-BATCH PB-3a: the gateway part that takes ``params.batch`` on a fix (its health feature).
+BATCH_FEATURE = "phone_batch"
 #: A transport bound per document (the gateway's JSON limit is 64 KiB).
 MAX_SECTION_BYTES = 60 * 1024
 RESEND_SECONDS = 600.0
@@ -89,8 +93,13 @@ def settings_section(
     samplers: Callable[[], Sequence[str]],
     *,
     handlers: Sequence[ControlHandler] | None = None,
+    batch: bool = False,
 ) -> Section:
-    """Every descriptor set, without values: what a setting is now depends on the item, which only the PC reads."""
+    """Every descriptor set, without values: what a setting is now depends on the item, which only the PC reads.
+
+    ``batch`` (PHONE-BATCH PB-3a, ``phone_batch``): for a gateway that takes ``params.batch``; the section then says
+    which actions this PC fixes many pictures with, and how many at once.
+    """
 
     listed = tuple(samplers())
     sets: list[dict[str, Any]] = []
@@ -104,7 +113,14 @@ def settings_section(
         {**found, "settings": [_plain_choices(dict(entry)) for entry in found["settings"]]}
         for found in sets
     ]
-    return _fitted(sets)
+    fitted = _fitted(sets)
+    if not batch:
+        return fitted
+    body = {
+        **fitted.body,
+        "batch": {"max_items": MAX_LANE_ITEMS, "actions": sorted(BATCH_ACTIONS)},
+    }
+    return Section("settings", body, fitted.truncated)
 
 
 def section_sources(
@@ -114,8 +130,19 @@ def section_sources(
     handlers: Sequence[ControlHandler] | None = None,
 ) -> tuple[SectionSource, ...]:
     found = registry.handlers() if handlers is None else tuple(handlers)
-    own = SectionSource(lambda: (settings_section(context, samplers, handlers=found),))
-    return (own, *(source for handler in found for source in handler.section_sources(context)))
+    # One ``settings`` section for each gateway: with the batch member for one that lists ``phone_batch``, else without.
+    plain = SectionSource(
+        lambda: (settings_section(context, samplers, handlers=found),), without=BATCH_FEATURE
+    )
+    batched = SectionSource(
+        lambda: (settings_section(context, samplers, handlers=found, batch=True),),
+        feature=BATCH_FEATURE,
+    )
+    return (
+        plain,
+        batched,
+        *(source for handler in found for source in handler.section_sources(context)),
+    )
 
 
 class SectionPublisher:

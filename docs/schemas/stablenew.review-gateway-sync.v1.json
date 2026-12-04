@@ -576,7 +576,7 @@
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -638,6 +638,9 @@
             },
             "assist": {
               "$ref": "#/$defs/assist_ref"
+            },
+            "batch": {
+              "$ref": "#/$defs/action_batch_ref"
             }
           },
           "allOf": [
@@ -694,6 +697,11 @@
                     {
                       "required": [
                         "assist"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "batch"
                       ]
                     }
                   ]
@@ -1695,6 +1703,15 @@
                 },
                 "clip_batch": {
                   "$ref": "#/$defs/control_result_clip_batch"
+                },
+                "fix_face": {
+                  "$ref": "#/$defs/action_result_fix_batch"
+                },
+                "fix_hands": {
+                  "$ref": "#/$defs/action_result_fix_batch"
+                },
+                "fix_both": {
+                  "$ref": "#/$defs/action_result_fix_batch"
                 }
               }
             }
@@ -2856,6 +2873,32 @@
         "suggestion_id": {
           "type": "string",
           "pattern": "^[A-Za-z0-9_-]{8,64}$"
+        }
+      }
+    },
+    "action_batch_ref": {
+      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "index",
+        "count"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 49
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
         }
       }
     },
@@ -4834,6 +4877,34 @@
           "maxItems": 40,
           "items": {
             "$ref": "#/$defs/setting_set"
+          }
+        },
+        "batch": {
+          "description": "PHONE-BATCH PB-3a: this PC fixes many pictures at once (params.batch on these actions), at most max_items of them. Sent only to a gateway whose health lists phone_batch.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_items",
+            "actions"
+          ],
+          "properties": {
+            "max_items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
+            },
+            "actions": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "enum": [
+                  "fix_face",
+                  "fix_hands",
+                  "fix_both"
+                ]
+              }
+            }
           }
         }
       }
@@ -6993,6 +7064,18 @@
           }
         }
       ]
+    },
+    "action_result_fix_batch": {
+      "description": "PHONE-BATCH PB-3a: what the PC adds to the answer of a fix that carried params.batch. runs_before is how many queued jobs the fix runs ahead of (fixes keep HIGH priority); it travels beside the summary, never in it, so a queue that moved does not force a second confirm.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "runs_before": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
     },
     "control_result_clip_batch": {
       "description": "PHONE-BATCH PB-2: what the PC answers for clip_batch beside the summary and job ids (also with a refusal, so the phone can name the items that were skipped). queued_count is the number of jobs; skipped lists the pictures that were left out, each with the closed code of why. estimate_s is the median-based GPU time estimate and is absent with too few samples; queued_ahead is how many jobs were waiting or running.",

@@ -130,6 +130,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prep_worker.py`: PHONE-MOTION PM-1: one background slot for a phone request whose answer takes work
 - `prompt_edit.py`: PHONE-CONTROL P2 (CTL-PROMPT): the ``prompt_edit`` action, editing one picture's prompt from the phone
+- `queue_depth.py`: How many jobs wait in the queue, for a phone summary's "runs before N queued jobs" line
 - `queue_ops.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue_op`` control (design 5.3 and W9; owner decision Q8)
 - `recipe_forms.py`: RECIPES-2: the form of each clip recipe: what ``recipe_save`` checks against and what the phone's editor draws
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section

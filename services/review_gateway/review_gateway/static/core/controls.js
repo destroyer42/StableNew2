@@ -79,12 +79,13 @@ bus.on("form:apply", (wanted) => {
 // ``read()`` is what differs from the PC's own: {key: value}. ``unticked()`` names the ticks still needed to queue,
 // ``version`` is the set's settings_version, ``assist()`` the {suggestion_id} that filled it last, or null. ``changed`` is called after every edit, reset or apply, ``resolved`` is
 // the summary's settings_resolved (what the picture was made with), and ``context`` ({item, action}) is handed to the
-// "form.tools" buttons with {target, descriptors, read}. ``recipe()`` is the recipe last applied, until a reset.
-export function settingFields(descriptors, values = {}, { changed = () => {}, reset = () => {}, resolved, context = {} } = {}) {
+// "form.tools" buttons with {target, descriptors, read}. ``recipe()`` is the recipe last applied, until a reset. ``unset`` words a field
+// left alone where the PC states no value of its own (the batch sheet: "As each picture has it").
+export function settingFields(descriptors, values = {}, { changed = () => {}, reset = () => {}, resolved, context = {}, unset } = {}) {
   const fields = [];
   const rows = { basic: [], advanced: [] };
   for (const spec of (descriptors && descriptors.settings) || []) {
-    const field = buildField(spec, values[spec.key]);
+    const field = buildField(spec, values[spec.key], unset);
     if (!field) continue;
     if (field.unticked) ticks.add(spec.key);
     const node = row(spec, field, resolved);

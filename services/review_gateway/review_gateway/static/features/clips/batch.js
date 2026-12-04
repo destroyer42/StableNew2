@@ -4,12 +4,11 @@
 // outbox instead. Nothing is queued until the PC's receipt says so; its receipt is shown as it is.
 
 import { api, idempotencyKey } from "../../core/api.js";
-import { sendRequest, summaryView, waitFor } from "../../core/ask.js";
+import { pcAway, sendRequest, summaryView, waitFor } from "../../core/ask.js";
 import { refusalText, warningBlock } from "../../core/catalog.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
-import { STATUS_STALE_MS } from "../../core/status.js";
 
 export const CONTROL = "clip_batch";
 const LABEL = "Make clips";
@@ -33,16 +32,6 @@ const actions = (...buttons) => el("div", { class: "sheet-actions" }, buttons);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const refs = (items) => items.map((item) => ({ library_id: item.library_id, sha256: item.sha256 }));
 const resultOf = (answer) => (answer.receipt && answer.receipt.result && answer.receipt.result[CONTROL]) || {};
-
-// True when the PC has not been seen lately (or the gateway cannot be reached): asking it would only wait.
-async function pcAway() {
-  try {
-    const { pc_seen_at: seen, now } = await api("/api/requests");
-    return !seen || Date.parse(now) - Date.parse(seen) > STATUS_STALE_MS;
-  } catch (error) {
-    return !error.status; // anything the gateway answered is not "away"
-  }
-}
 
 export function duration(seconds) {
   const minutes = Math.max(1, Math.round(seconds / 60));

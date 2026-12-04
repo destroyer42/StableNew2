@@ -69,6 +69,8 @@ PAGE_LIMIT = 500
 #: ``result.follow_motion`` and the ``follow_engine`` section.
 #: ``clip_batch`` (PHONE-BATCH PB-2): the ``clip_batch`` control (Make clips: one settings set for up to 50 pictures,
 #: target ``{items}``), its ``result.clip_batch`` and the ``engines`` section's ``batch`` member.
+#: ``phone_batch`` (PHONE-BATCH PB-3a): ``params.batch`` on ``fix_face``, ``fix_hands`` and ``fix_both`` (prepare or
+#: queue), their ``result.<fix>.runs_before`` and the ``settings`` section's ``batch`` member.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -96,6 +98,7 @@ FEATURES = (
     "motion_media",
     "follow_motion",
     "clip_batch",
+    "phone_batch",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
