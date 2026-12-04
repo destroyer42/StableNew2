@@ -228,14 +228,15 @@ def test_refusals_reprocess(tmp_path: Path, copy_asset: Callable[..., Path]) -> 
         )
 
     def through_reprocess_wrapper() -> Any:
-        job = reprocess(model=ZIMAGE_MODEL)()
+        # img2img on one picture is a Z-Image mode from FP8 v5 (LIM-IMAGE item 3); upscale is still refused
+        job = reprocess(stages=["upscale"], model=ZIMAGE_MODEL)()
         return submit_reprocess_njrs(CapturingJobService(), [job])
 
     table = {
         "exact_profile_unsupported_img2img_at_builder": case(
             tmp_path, reprocess(model=ZIMAGE_MODEL), "r1"
         ),
-        "exact_profile_unsupported_img2img_at_reprocess_wrapper": {
+        "exact_profile_unsupported_upscale_at_reprocess_wrapper": {
             "wrapper": observe(through_reprocess_wrapper)
         },
         "retired_stage": case(tmp_path, reprocess(stages=["animatediff"]), "r2"),

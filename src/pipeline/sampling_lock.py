@@ -204,6 +204,9 @@ def _lock_plain_stage(config: dict[str, Any], stage: dict[str, Any], lock: Sampl
     # The executor reads the later stages' settings from ``extra``, over the stage's own fields.
     if name != "txt2img":
         _put(extra, {**lock.values, "negative_prompt": ""}, every=True)
+    if name == "img2img" and lock.shift is not None:
+        # The re-work request carries the family's shift too (the executor sends it); Forge's own default is 3.5.
+        extra[SHIFT_KEY] = lock.shift
     section = config.get(name)
     if isinstance(section, dict):
         _put(section, lock.values, every=True)

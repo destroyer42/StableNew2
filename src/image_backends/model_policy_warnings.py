@@ -23,7 +23,11 @@ from src.image_backends.model_readiness import (
     ModelReadiness,
     ReadinessStatus,
 )
-from src.pipeline.policy_warnings import CODE_IMAGE_MODEL_UNQUALIFIED, PolicyWarning
+from src.pipeline.policy_warnings import (
+    CODE_IMAGE_MODE_UNQUALIFIED,
+    CODE_IMAGE_MODEL_UNQUALIFIED,
+    PolicyWarning,
+)
 from src.utils.checkpoint_identity import checkpoint_key
 
 #: Forge Neo's folders for separately supplied modules, relative to the WebUI root.
@@ -113,6 +117,30 @@ def unqualified_model_warning(
         why=_why(readiness),
         fix=_fix(readiness, webui_root),
         source_gate="forge.dependency_gate",
+    )
+
+
+def zimage_img2img_warning(model: str | None) -> PolicyWarning | None:
+    """N1: Z-Image img2img (FP8 v5 / full precision v3) is admitted under the locked recipe but not yet rated.
+
+    ``None`` for any other model. No block: the job runs; the Preview says the denoise range is the owner's to find.
+    """
+
+    from src.image_backends.forge_zimage_profile import zimage_profile_for_model
+
+    profile = zimage_profile_for_model(model)
+    if profile is None or "img2img" not in profile.modes:
+        return None
+    return PolicyWarning(
+        code=CODE_IMAGE_MODE_UNQUALIFIED,
+        subject=f"{profile.display_name}: img2img",
+        title="Z-Image img2img is not qualified yet.",
+        why=(
+            "StableNew runs it under Z-Image Turbo's locked recipe (Euler, Beta, 9 steps, CFG 1, shift 9), but no "
+            "denoise strength has been rated for it, so there is no recommended range."
+        ),
+        fix="Try a few strengths between 0.4 and 0.85 on the same picture and keep the one you like.",
+        source_gate="forge.zimage_profile",
     )
 
 

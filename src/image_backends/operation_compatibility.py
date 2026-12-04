@@ -39,6 +39,7 @@ STAGE_CHAIN_UNSUPPORTED = "stage_chain_unsupported"
 MODE_NOT_REQUESTED = "mode_not_requested"
 SOURCE_IMAGE_COUNT = "source_image_count"
 GEOMETRY_UNSUPPORTED = "geometry_unsupported"
+MASKED_EDIT_UNSUPPORTED = "masked_edit_unsupported"
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,6 +56,8 @@ class OperationRequest:
     input_image_count: int = 0
     #: The explicit single-reference edit request (Review's checkbox); never derived from an image or a file name.
     single_reference_edit: bool = False
+    #: The img2img carries a mask or a canvas extension (Review's mask and outpaint editors), not a plain re-work.
+    masked: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,8 +101,13 @@ def _modes_text(policy: ModelPolicy) -> str:
         MODE_TXT2IMG: "txt2img",
         MODE_SINGLE_REFERENCE_EDIT: "explicit single-reference edit (img2img)",
         "adetailer": "txt2img followed by ADetailer, or ADetailer alone on one existing picture",
+        "img2img": "img2img on one existing picture (a re-work), with or without ADetailer after it",
     }
     return ", ".join(labels.get(mode, mode) for mode in policy.modes) or "no qualified mode"
+
+
+_REWORK_IMG2IMG_CHAINS = {("img2img",), ("img2img", "adetailer")}
+_MASK_KEYS = ("mask_image_path", "mask_path", "image_edit_inputs")
 
 
 def assess_operation(policy: ModelPolicy, request: OperationRequest) -> OperationAssessment:
@@ -124,6 +132,14 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
         expected_inputs = 0
     elif stages == ("adetailer",) and "adetailer" in policy.modes:
         expected_inputs = 1  # a face fix on one picture: the re-work of a Z-Image picture that only runs ADetailer
+    elif stages in _REWORK_IMG2IMG_CHAINS and all(stage in policy.modes for stage in stages):
+        # Z-Image FP8 v5 and full precision v3 (LIM-IMAGE item 3): img2img on one existing picture, a plain re-work.
+        expected_inputs = 1
+        if request.masked:
+            problems.append(OperationProblem(
+                MASKED_EDIT_UNSUPPORTED,
+                "masked editing and outpainting are not admitted for this model; use img2img without a mask",
+            ))
     elif stages == EDIT_STAGE_CHAIN and MODE_SINGLE_REFERENCE_EDIT in policy.modes:
         if request.single_reference_edit:
             expected_inputs = 1
@@ -199,7 +215,19 @@ def request_from_njr(njr: Any, metadata: Mapping[str, Any] | None = None) -> Ope
         backend_id=resolve_image_backend_id(getattr(njr, "backend_options", None) or {}),
         input_image_count=len(getattr(njr, "input_image_paths", ()) or ()),
         single_reference_edit=explicit_single_reference_edit(metadata),
+        masked=_njr_is_masked(njr),
     )
+
+
+def _njr_is_masked(njr: Any) -> bool:
+    """Whether an img2img stage of the NJR carries a mask or a frozen canvas edit (never read from a file)."""
+
+    config = getattr(njr, "config", None)
+    sources: list[Any] = [config.get("img2img")] if isinstance(config, Mapping) else []
+    for stage in getattr(njr, "stage_chain", None) or ():
+        if getattr(stage, "stage_type", None) == "img2img" and getattr(stage, "enabled", False):
+            sources.append(getattr(stage, "extra", None))
+    return any(isinstance(item, Mapping) and any(item.get(key) for key in _MASK_KEYS) for item in sources)
 
 
 def assess_njr(njr: Any, metadata: Mapping[str, Any] | None = None) -> OperationAssessment:
@@ -217,6 +245,7 @@ def require_njr_operation(njr: Any, metadata: Mapping[str, Any] | None = None) -
 __all__ = [
     "BACKEND_MISMATCH",
     "GEOMETRY_UNSUPPORTED",
+    "MASKED_EDIT_UNSUPPORTED",
     "MODE_NOT_REQUESTED",
     "SOURCE_IMAGE_COUNT",
     "STAGE_CHAIN_UNSUPPORTED",

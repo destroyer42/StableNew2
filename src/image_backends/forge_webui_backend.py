@@ -120,6 +120,7 @@ from src.image_backends.forge_zimage_profile import (
     split_zimage_loras,
     validate_zimage_adetailer,
     validate_zimage_config,
+    validate_zimage_img2img,
     validate_zimage_njr,
     verify_zimage_dispatch_state,
     zimage_size_allowed,
@@ -431,6 +432,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             raise ZImageProfileError("Z-Image requires its immutable execution profile; no generic fallback")
         if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
             self._validate_zimage_adetailer_request(profile, request)
+        elif isinstance(profile, ZImageProfile) and request.stage_name == "img2img":
+            self._validate_zimage_img2img_request(profile, request)
         elif isinstance(profile, ZImageProfile):
             validate_zimage_config(
                 request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
@@ -480,14 +483,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             features.append("an input image (txt2img only)")
         if int(request.image_count or 1) != 1:
             features.append(f"image count {request.image_count}")
-        # Z-Image admits ADetailer after this job's own txt2img, or alone on one picture (a re-work), so that stage is
-        # judged with the job's chain; a chain that does not name it is not a Z-Image mode.
+        # Z-Image admits ADetailer after this job's own txt2img, or alone on one picture (a re-work), and from FP8 v5 /
+        # full precision v3 img2img on one picture, so those stages are judged with the job's chain; a chain that does
+        # not name the stage is not a Z-Image mode.
         stage_names: tuple[str, ...] = (request.stage_name,)
-        if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
-            if "adetailer" not in request.stage_chain:
+        if isinstance(profile, ZImageProfile) and request.stage_name in ("adetailer", "img2img"):
+            if request.stage_name not in request.stage_chain:
                 raise ZImageProfileError(
                     "Z-Image supports only Forge txt2img, with ADetailer after it from v2 "
-                    "(or ADetailer alone on one picture); this job's chain does not include its ADetailer stage"
+                    "(or ADetailer alone on one picture) and img2img on one picture from FP8 v5 or full precision v3; "
+                    f"this job's chain does not include its {request.stage_name} stage"
                 )
             stage_names = request.stage_chain
         validate_profile_intent(
@@ -647,6 +652,25 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         validate_zimage_adetailer({**stage, **(extra if isinstance(extra, Mapping) else {})}, profile)
         if request.input_image_path is None:
             raise ZImageProfileError("Z-Image ADetailer needs the picture txt2img made")
+
+    @staticmethod
+    def _validate_zimage_img2img_request(profile: ZImageProfile, request: ImageExecutionRequest) -> None:
+        """FP8 v5 / full precision v3: img2img on the one existing picture of a re-work, under the sampling lock."""
+
+        if "img2img" not in profile.modes:
+            raise ZImageProfileError(f"{profile.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)")
+        validate_zimage_config(
+            request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
+            adetailer="adetailer" in profile.modes, profile=profile, img2img=True,
+        )
+        stage = dict(request.stage_config or {})
+        extra = stage.pop("extra", {})
+        validate_zimage_img2img({**stage, **(extra if isinstance(extra, Mapping) else {})}, None, profile)
+        validate_zimage_config(
+            {"seed": request.seed, "images_per_prompt": request.image_count, "vae": request.selected_vae}, profile=profile
+        )
+        if not request.prompt.strip() or request.input_image_path is None:
+            raise ZImageProfileError("Z-Image img2img needs a positive prompt and the one picture it re-works")
 
     def _controlnet_root(self) -> Path | None:
         if self._controlnet_root_override is not None:
@@ -899,9 +923,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 else verify_klein_assets(profile, endpoint=endpoint)
             )
         self._assert_assets_listed(pipeline, profile)
-        if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
+        if isinstance(profile, ZImageProfile) and request.stage_name in ("adetailer", "img2img"):
             if "txt2img" not in request.stage_chain:
-                # A re-work (ADetailer alone): nothing earlier in this job loaded the Z-Image files, so select the
+                # A re-work (no txt2img): nothing earlier in this job loaded the Z-Image files, so select the
                 # checkpoint and modules here, as this profile's txt2img stage would, then read them back.
                 pipeline._ensure_model_and_vae(
                     profile.transformer.filename, None, [asset.filename for asset in profile.modules]
@@ -915,7 +939,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             )
         elif lora_tags:
             self._identity[request.job_id]["lora_served"] = self._assert_lora_served(pipeline, request)
-        if request.stage_name == "img2img":
+        if request.stage_name == "img2img" and isinstance(profile, KleinProfile):
             self._verified_source[request.job_id] = self._verify_frozen_source(request)
 
     @staticmethod
@@ -1021,6 +1045,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             "apply_global_positive_txt2img",
             "apply_global_negative_txt2img",
             "apply_global_negative_img2img",
+            # complete, so the executor reads the frozen (empty) global terms of a re-work (no txt2img compile froze them)
+            # rather than the mutable legacy default: a locked family sends no negative
+            "apply_global_negative_adetailer",
+            "apply_global_negative_upscale",
         ):
             pipeline[key] = False
         # A family profile runs the selected (structurally verified) transformer; an exact profile its pinned file.
@@ -1046,6 +1074,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             size = (request.width, request.height)
             size_ok = None not in size and zimage_size_allowed(profile, *size)
             width, height = size if size_ok else profile.geometries[0]
+            if request.stage_name == "img2img":
+                # A re-work keeps the size its stage froze (the picture's own, already judged); it has no txt2img size.
+                width, height = projected.get("width", width), projected.get("height", height)
+                for key in ("mask_image_path", "mask_path", "negative_adjust", "prompt_adjust"):
+                    projected.pop(key, None)
             projected.update(
                 backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
                 width=width, height=height, clip_skip=1,
@@ -1113,7 +1146,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if profile is None or result is None:
             return result
         mode = (
-            MODE_SINGLE_REFERENCE_EDIT if request.stage_name == "img2img" else request.stage_name
+            ("img2img" if isinstance(profile, ZImageProfile) else MODE_SINGLE_REFERENCE_EDIT)
+            if request.stage_name == "img2img"
+            else request.stage_name
         )
         lora_blocks = self._lora_blocks(lora_state, identity)
         for block in lora_blocks:

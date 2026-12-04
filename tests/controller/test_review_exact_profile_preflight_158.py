@@ -48,7 +48,7 @@ def _baseline(model: str, **config) -> dict:
             "config": config}
 
 
-@pytest.mark.parametrize("stages", [["img2img"], ["upscale"], ["img2img", "adetailer", "upscale"]])
+@pytest.mark.parametrize("stages", [["upscale"], ["img2img", "adetailer", "upscale"]])  # img2img alone: FP8 v5 admits it
 def test_zimage_reprocess_is_refused_before_any_queue_insertion(tmp_path, stages):
     image = _image(tmp_path, "z.png")
     controller, service, queue = _controller({"z.png": _baseline(ZIMAGE)})

@@ -21,7 +21,10 @@ from tests.app.test_review_gateway_lanes_a import _decide, _sections, env  # noq
 
 ZIMAGE = ZIMAGE_PROFILE_V2.transformer.filename
 BASELINE = {**rework.NESTED, "model": ZIMAGE, "config": {"seed": 1234}}
-REFUSED = ("aspect_ratio", "prompt_tweak")
+REFUSED = (
+    "aspect_ratio",
+)  # outpainting is a masked edit; a Z-Image re-work admits img2img without a mask
+KLEIN = "flux-2-klein-4b-fp8.safetensors"
 FIXES = ("fix_face", "fix_hands", "fix_both")
 
 
@@ -45,8 +48,23 @@ def image(tmp_path):
     return path
 
 
-def test_a_zimage_picture_can_be_fixed_but_not_img2imged_and_an_sdxl_one_can_do_both() -> None:
+def test_a_zimage_picture_can_be_fixed_and_prompt_tweaked_but_not_outpainted() -> None:
     assert unavailable_rework(BASELINE) == ("z_image", REFUSED)
+    assert unavailable_rework({"model": KLEIN, "config": {}}) == (
+        "flux2_klein",
+        (*FIXES, "aspect_ratio", "prompt_tweak"),
+    )
+    # a stored v4 reference predates the img2img mode, so the phone is told it can do neither
+    stored = {
+        **BASELINE,
+        "config": {
+            **BASELINE["config"],
+            "backend_options": {
+                "image": {"model_profile": {"id": "z_image_turbo_fp8_scaled", "version": 4}}
+            },
+        },
+    }
+    assert unavailable_rework(stored) == ("z_image", ("aspect_ratio", "prompt_tweak"))
     assert unavailable_rework({"model": "sdxl", "config": {}})[1] == ()
     assert unavailable_rework({}) == ("", ())
 
@@ -117,7 +135,26 @@ def test_only_a_gateway_that_takes_it_is_told_what_a_picture_cannot_do(
     assert item.get("unavailable") == expected
 
 
-def test_the_prompt_editor_offers_a_zimage_picture_regenerate_only_and_says_why(
+def test_a_zimage_prompt_tweak_compiles_to_img2img_under_the_locked_recipe(tmp_path, image) -> None:
+    compiler = rework._compiler(tmp_path, BASELINE)
+
+    compiled = compiler.compile(
+        "prompt_tweak", image, rework._digest(image), (), ActionInput("", "smiling", ())
+    )
+
+    record = compiled.records[0]
+    assert record.base_model == ZIMAGE and record.stage_chain_labels == ["img2img"]
+    stage = record.stage_chain[0]
+    assert (stage.steps, stage.cfg_scale, stage.sampler_name, stage.scheduler) == (
+        9,
+        1.0,
+        "Euler",
+        "Beta",
+    )
+    assert stage.extra["distilled_cfg_scale"] == 9.0
+
+
+def test_the_prompt_editor_offers_a_picture_that_cannot_be_reworked_regenerate_only_and_says_why(
     tmp_path, image, monkeypatch
 ) -> None:
     prompt_edit._source(monkeypatch)
@@ -127,7 +164,7 @@ def test_the_prompt_editor_offers_a_zimage_picture_regenerate_only_and_says_why(
     monkeypatch.setattr(
         site_phone_followup, "verified_history_source", lambda *_args: (record, "fp")
     )
-    compiler = prompt_edit._compiler(tmp_path, baseline={"model": ZIMAGE, "prompt": "a fox"})
+    compiler = prompt_edit._compiler(tmp_path, baseline={"model": KLEIN, "prompt": "a fox"})
 
     compiled = prompt_edit._compile(tmp_path, image, compiler)
 

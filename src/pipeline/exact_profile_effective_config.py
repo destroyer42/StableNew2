@@ -7,7 +7,9 @@ replaced through the one profile projection, and enabled stored global positive 
 with the executor's own merge rule so neither the executor nor the backend applies them again. Unresolved inline syntax and
 every genuine envelope conflict are left for the profile validator, which still refuses them.
 
-Pure over the config copy it is given. Every other model is returned untouched.
+Qwen-Image, Ideogram 4 and SDXL on the managed ComfyUI backend get only the seed-variation swap (their frozen graphs
+take one seed); the notice is the same ``profile_value_normalized`` record. Pure over the config copy it is given.
+Every other model is returned untouched.
 """
 
 from __future__ import annotations
@@ -15,7 +17,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from src.image_backends.model_policy import normalize_profile_owned_values
+from src.image_backends.model_policy import (
+    drop_unsupported_seed_variation,
+    normalize_profile_owned_values,
+)
 from src.pipeline.global_prompt_policy import (
     GLOBAL_NEGATIVE_STAGE_FLAGS,
     GLOBAL_POSITIVE_STAGE_FLAG,
@@ -69,7 +74,11 @@ def prepare_effective_config(config: dict[str, Any]) -> EffectiveProfileConfig:
     from src.image_backends.forge_zimage_profile import zimage_selected
 
     if not zimage_selected(config):
-        return EffectiveProfileConfig(config)
+        # Qwen-Image, Ideogram 4 and ComfyUI SDXL cannot apply a variation seed: it is switched off with a notice
+        # (LIM-IMAGE item 2), the same swap Z-Image makes below. Everything else is returned untouched.
+        swapped: list[dict[str, Any]] = []
+        drop_unsupported_seed_variation(config, swapped)
+        return EffectiveProfileConfig(config, tuple(swapped))
     status = ""
     if has_frozen_global_prompt_policy(config):
         terms = str(config.get("global_positive_prompt") or "").strip()
