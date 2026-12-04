@@ -89,29 +89,41 @@ and keyed apart.
 
 ## Harness command
 
-There is no img2img harness yet. The ADS-1 harness is the template, and it already covers the pieces this plan needs
-(plan digest, `--approved-plan-sha256` gate, managed Forge start and stop, key file, phone sittings). The follow-up
-(code only, no GPU, reviewed before any run) adds `tools/qualification/zimage_img2img/` with the same shape:
+The harness is `tools/qualification/zimage_img2img/` (ADS-1 shape: plan digest, `--approved-plan-sha256` gate, managed
+Forge start and stop, key file, phone sittings). Jobs are compiled by `ReprocessJobBuilder` and run through
+JobService, the queue and `run_njr`; nothing calls Forge directly. `DIR` is under the evidence area
+(`D:\StableNew-Assets`, behind the C: junctions), outside the repository. Run from the repository root with the
+project interpreter.
 
-    python -m tools.qualification.zimage_img2img init --root DIR --source-a PATH --source-b PATH
+    python -m tools.qualification.zimage_img2img init --root DIR --source-a A.png --prompt-a "A's prompt" --source-b B.png --prompt-b "B's prompt"
     python -m tools.qualification.zimage_img2img plan --root DIR
-    python -m tools.qualification.zimage_img2img run --root DIR --file fp8 [--approved-plan-sha256 DIGEST]
-    python -m tools.qualification.zimage_img2img run --root DIR --file bf16 [--approved-plan-sha256 DIGEST]
+    python -m tools.qualification.zimage_img2img run --root DIR --file fp8 --approved-plan-sha256 DIGEST --pcie-x16-confirmed
+    python -m tools.qualification.zimage_img2img run --root DIR --file bf16 --approved-plan-sha256 DIGEST --pcie-x16-confirmed
     python -m tools.qualification.zimage_img2img sittings --root DIR
     python -m tools.qualification.zimage_img2img report --root DIR
 
-`DIR` is under the evidence area (`D:\StableNew-Assets`, behind the C: junctions), outside the repository. `plan` and
-`run` without `--approved-plan-sha256` compile and check the 22 jobs and print the plan digest and start nothing; with
-the matching digest, `run` starts managed Forge (StableNew closed), runs the group and stops it. Until that module
-exists, the same 22 jobs can be run by hand from Review's re-work in the app, but then the blind key has to be made by
-hand, so the harness is the better route.
+- `init` copies the two pictures in (originals only read). A must be an admitted size; B must have a side that is not a
+  multiple of 16, or `init` refuses (the size swap would not run).
+- `plan` (and `run` without the digest) compiles and checks all 22 jobs, prints cell, denoise, file, source hash, run
+  size, seed and expected warnings/notices, and the plan digest. It contacts nothing. A missing or changed source
+  refuses the plan. The digest covers all 22 jobs: the owner approves it once for both `run`s.
+- `run` needs the matching digest and `--pcie-x16-confirmed` (the owner has checked x16 Gen4), then starts managed
+  Forge (StableNew must be closed; the application lock refuses otherwise), runs the group, stops Forge and writes
+  `runs/<file>/results.json` (per-job wall time, flags for a black frame, wrong size or unreadable output; peak VRAM and
+  host-RAM low from the sampler, recorded, never a stop) and `manifest.json`. A group is never submitted twice.
+- `sittings` registers the blind sheet from both results files: 22 items in 2 sittings of at most 11, ids are digests
+  in shuffled order, result pictures are re-saved without metadata, and the labels stay in `sittings/*.key.json`.
+  `report` reads the answers against the key.
+
+Not automatic yet: the per-job `/options` readback of the request check (the request itself is checked at compile
+time: locked recipe, profile, denoise, seed, admission).
 
 ## Needs before it can run
 
 - The owner's go-ahead for this plan (matrix, sources, the 22 jobs and the digest).
 - StableNew and any other Forge or ComfyUI process closed; the GPU link width confirmed.
 - The two source pictures chosen and copied in.
-- The `tools/qualification/zimage_img2img/` module written and reviewed (follow-up PR).
+- The `tools/qualification/zimage_img2img/` harness (the follow-up PR) reviewed and merged.
 
 ## Left out on purpose
 
