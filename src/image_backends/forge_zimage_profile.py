@@ -205,6 +205,9 @@ class SamplingLock:
     cfg_scale: float
     reason: str
     sources: tuple[str, ...]
+    #: Forge's ``distilled_cfg_scale`` (the flow shift of a Z-Image model), when the family fixes it. It is not part of
+    #: ``values``: the four controls above are the ones every stage card shows; this one only goes on the wire.
+    shift: float | None = None
 
     @property
     def note(self) -> str:
@@ -234,6 +237,7 @@ ZIMAGE_TURBO_LOCK = SamplingLock(
     scheduler=ZIMAGE_PROFILE_V1.scheduler,
     steps=ZIMAGE_PROFILE_V1.steps,
     cfg_scale=ZIMAGE_PROFILE_V1.cfg_scale,
+    shift=ZIMAGE_PROFILE_V1.distilled_cfg_scale,
     reason=(
         f"Z-Image Turbo is distilled for CFG {ZIMAGE_PROFILE_V1.cfg_scale:g}, {ZIMAGE_PROFILE_V1.steps} steps, "
         f"{ZIMAGE_PROFILE_V1.sampler}, {ZIMAGE_PROFILE_V1.scheduler}; higher CFG adds artifacts and a negative prompt "

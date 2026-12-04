@@ -2708,6 +2708,10 @@ class Pipeline:
                 }
             },
         }
+        # A locked family's shift (Z-Image Turbo: 9.0) is frozen in the stage at compile; without it on the request the
+        # masked inpaints run at Forge's default (3.5), not the shift the picture was made at.
+        if config.get("distilled_cfg_scale") is not None:
+            payload["distilled_cfg_scale"] = float(config["distilled_cfg_scale"])
         override_settings: dict[str, Any] = {}
         if use_request_local_pinning:
             if requested_model:
@@ -2805,6 +2809,7 @@ class Pipeline:
                         "seed",
                         "scheduler",
                         "override_settings",
+                        "distilled_cfg_scale",
                     )
                     if key in payload
                 },
