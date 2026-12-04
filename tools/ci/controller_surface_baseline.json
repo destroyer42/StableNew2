@@ -9,6 +9,6 @@
     "src/controller/pipeline_controller.py": 1562
   },
   "module_ceilings": {
-    "src/pipeline/executor.py": 4858
+    "src/pipeline/executor.py": 4856
   }
 }

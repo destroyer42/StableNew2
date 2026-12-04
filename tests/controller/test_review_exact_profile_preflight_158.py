@@ -48,7 +48,7 @@ def _baseline(model: str, **config) -> dict:
             "config": config}
 
 
-@pytest.mark.parametrize("stages", [["img2img"], ["adetailer"], ["upscale"], ["img2img", "adetailer", "upscale"]])
+@pytest.mark.parametrize("stages", [["img2img"], ["upscale"], ["img2img", "adetailer", "upscale"]])
 def test_zimage_reprocess_is_refused_before_any_queue_insertion(tmp_path, stages):
     image = _image(tmp_path, "z.png")
     controller, service, queue = _controller({"z.png": _baseline(ZIMAGE)})
@@ -76,7 +76,7 @@ def test_one_unsupported_image_refuses_the_whole_mixed_request_atomically(tmp_pa
     controller, service, queue = _controller({"a.png": _baseline(SDXL), "z.png": _baseline(ZIMAGE)})
     images = [_image(tmp_path, "a.png"), _image(tmp_path, "z.png")]
     with pytest.raises(OperationNotSupportedError):
-        controller.on_reprocess_images_with_prompt_delta(image_paths=images, stages=["adetailer"], batch_size=2)
+        controller.on_reprocess_images_with_prompt_delta(image_paths=images, stages=["upscale"], batch_size=2)
     service.submit_njrs.assert_not_called()
     assert queue.list_jobs() == []  # the ordinary SDXL image was not admitted either
 
@@ -126,7 +126,7 @@ def test_review_preview_projects_the_same_readiness_without_changing_settings(tm
     original = dict(FALLBACK)
 
     refused = controller.get_review_reprocess_effective_settings_preview(
-        image_path=z_image, stages=["adetailer"]
+        image_path=z_image, stages=["upscale"]
     )
     assert refused.effective_model == ZIMAGE
     assessment = adapter.assess_readiness(refused, backend_id="forge_webui")

@@ -134,6 +134,8 @@ _SCAN_HINT = (
 class TargetStatus(str, Enum):
     OBSERVED = "observed"
     REGISTRY = "registry"
+    #: An exact profile whose own envelope admits the operation (Z-Image from v2: ADetailer on one existing picture).
+    PROFILE = "profile"
     WARNING = "warning"
     BLOCKED = "blocked"
 
@@ -167,6 +169,8 @@ class SdxlTarget:
         if self.status is TargetStatus.OBSERVED:
             times = "time" if self.observed_runs == 1 else "times"
             return f"{self.model}: ran {self.observed_runs} {times} here ({operation_label(self.operation)})."
+        if self.status is TargetStatus.PROFILE:
+            return f"{self.model}: {self.policy.display_name} admits {operation_label(self.operation)}."
         if self.status is TargetStatus.REGISTRY:
             ran = ""
             if self.observed_runs:
@@ -277,6 +281,10 @@ def assess_sdxl_target(
     name = str(model or "").strip()
     shown = name or "the selected checkpoint"
     exact_profile = policy.profile_ref is not None or bool(policy.refusal)
+    if operation == OP_ADETAILER and policy.profile_ref is not None and "adetailer" in policy.modes:
+        # An exact profile that lists ADetailer as one of its own modes (Z-Image v2 on) is no SDXL-only case: the
+        # profile's compile and backend checks judge the pass, so this is neither a block nor a warning.
+        return SdxlTarget(TargetStatus.PROFILE, policy, operation, shown)
     runs = 0 if exact_profile else _count(observed, name, operation, backend_id)
     if policy.family == FAMILY_SDXL and policy.evidence == EVIDENCE_REGISTRY and not exact_profile:
         return SdxlTarget(TargetStatus.REGISTRY, policy, operation, shown, observed_runs=runs)

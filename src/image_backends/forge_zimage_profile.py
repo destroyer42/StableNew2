@@ -179,10 +179,15 @@ def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
 
 
 def zimage_chain_allowed(profile: ZImageProfile, stages: Any) -> bool:
-    """txt2img alone, or (v2 on) txt2img followed by ADetailer. ADetailer alone is not a qualified mode."""
+    """txt2img alone, or (v2 on) txt2img followed by ADetailer, or ADetailer alone on one existing picture (v2 on).
+
+    The last is the re-work that only runs the face fix (Review, phone "Fix face"); it is judged with one source picture.
+    """
 
     chain = tuple(stages)
-    return chain == ("txt2img",) or (chain == ("txt2img", "adetailer") and "adetailer" in profile.modes)
+    return chain == ("txt2img",) or (
+        chain in {("txt2img", "adetailer"), ("adetailer",)} and "adetailer" in profile.modes
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,6 +210,9 @@ class SamplingLock:
     cfg_scale: float
     reason: str
     sources: tuple[str, ...]
+    #: Forge's ``distilled_cfg_scale`` (the flow shift of a Z-Image model), when the family fixes it. It is not part of
+    #: ``values``: the four controls above are the ones every stage card shows; this one only goes on the wire.
+    shift: float | None = None
 
     @property
     def note(self) -> str:
@@ -234,6 +242,7 @@ ZIMAGE_TURBO_LOCK = SamplingLock(
     scheduler=ZIMAGE_PROFILE_V1.scheduler,
     steps=ZIMAGE_PROFILE_V1.steps,
     cfg_scale=ZIMAGE_PROFILE_V1.cfg_scale,
+    shift=ZIMAGE_PROFILE_V1.distilled_cfg_scale,
     reason=(
         f"Z-Image Turbo is distilled for CFG {ZIMAGE_PROFILE_V1.cfg_scale:g}, {ZIMAGE_PROFILE_V1.steps} steps, "
         f"{ZIMAGE_PROFILE_V1.sampler}, {ZIMAGE_PROFILE_V1.scheduler}; higher CFG adds artifacts and a negative prompt "
@@ -480,7 +489,7 @@ def validate_zimage_config(
     """
     p = profile or zimage_selected_profile(config) or ZIMAGE_PROFILE_V1
     allowed_stage = {"adetailer_enabled", "adetailer"} if adetailer else set()
-    chains = {("txt2img",), ("txt2img", "adetailer")} if adetailer else {("txt2img",)}
+    chains = {("txt2img",), ("txt2img", "adetailer"), ("adetailer",)} if adetailer else {("txt2img",)}
     problems: list[str] = []
     fixed = {
         "sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler,
@@ -772,6 +781,7 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
             "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2; no other stage)"
         )
     detailed = "adetailer" in stages
+    rework = tuple(stages) == ("adetailer",)  # it keeps its picture's own size, which the record does not state
     validate_zimage_config(
         njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed, profile=profile
     )
@@ -779,14 +789,21 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
 
     validate_profile_intent(profile, backend_id=resolve_image_backend_id(options), stage_names=stages,
                            model_name=njr.base_model, sampler=njr.sampler_name, scheduler=njr.scheduler,
-                           steps=njr.steps, cfg_scale=njr.cfg_scale, width=njr.width, height=njr.height,
+                           steps=njr.steps, cfg_scale=njr.cfg_scale,
+                           width=None if rework else njr.width, height=None if rework else njr.height,
                            negative_prompt=njr.negative_prompt)
     validate_zimage_config({"model": njr.base_model, "sampler_name": njr.sampler_name, "scheduler": njr.scheduler,
-                            "steps": njr.steps, "cfg_scale": njr.cfg_scale, "width": njr.width, "height": njr.height,
+                            "steps": njr.steps, "cfg_scale": njr.cfg_scale,
+                            "width": None if rework else njr.width, "height": None if rework else njr.height,
                             "seed": njr.seed, "images_per_prompt": njr.images_per_prompt}, profile=profile)
     refused_loras = njr.lora_tags and not profile.max_loras
-    if not str(njr.positive_prompt or "").strip() or njr.input_image_paths or refused_loras or njr.positive_embeddings or njr.negative_embeddings:
-        raise ZImageProfileError("Z-Image requires a positive natural-language prompt and no input images/LoRA/embeddings")
+    # ADetailer alone is a re-work of one existing picture; every other chain makes its own picture.
+    wrong_inputs = len(njr.input_image_paths or ()) != (1 if tuple(stages) == ("adetailer",) else 0)
+    if not str(njr.positive_prompt or "").strip() or wrong_inputs or refused_loras or njr.positive_embeddings or njr.negative_embeddings:
+        raise ZImageProfileError(
+            "Z-Image requires a positive natural-language prompt, no LoRA/embeddings, and no input image "
+            "(ADetailer alone takes exactly one)"
+        )
     rendered = {(tag.name, tag.weight) for tag in split_zimage_loras(njr.positive_prompt)[0]}
     for declared in njr.lora_tags or ():
         if (str(declared.name), float(declared.weight)) not in rendered:

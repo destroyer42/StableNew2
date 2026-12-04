@@ -97,7 +97,7 @@ def _modes_text(policy: ModelPolicy) -> str:
     labels = {
         MODE_TXT2IMG: "txt2img",
         MODE_SINGLE_REFERENCE_EDIT: "explicit single-reference edit (img2img)",
-        "adetailer": "txt2img followed by ADetailer",
+        "adetailer": "txt2img followed by ADetailer, or ADetailer alone on one existing picture",
     }
     return ", ".join(labels.get(mode, mode) for mode in policy.modes) or "no qualified mode"
 
@@ -122,6 +122,8 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
     detailed = stages == (*T2I_STAGE_CHAIN, "adetailer") and "adetailer" in policy.modes  # Z-Image v2
     if detailed or (stages == T2I_STAGE_CHAIN and MODE_TXT2IMG in policy.modes):
         expected_inputs = 0
+    elif stages == ("adetailer",) and "adetailer" in policy.modes:
+        expected_inputs = 1  # a face fix on one picture: the re-work of a Z-Image picture that only runs ADetailer
     elif stages == EDIT_STAGE_CHAIN and MODE_SINGLE_REFERENCE_EDIT in policy.modes:
         if request.single_reference_edit:
             expected_inputs = 1
