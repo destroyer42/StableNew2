@@ -45,6 +45,8 @@ class ContinueRequest:
     handoff: Mapping[str, Any] | None = None
     #: SMOOTH-DEFAULT: smoothing of the takes' cut; only an explicit ``False`` records an off.
     smooth: bool = True
+    #: RECIPES-3: the clip recipe the form was filled from (id, revision, edited keys); provenance only.
+    recipe: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True, slots=True)

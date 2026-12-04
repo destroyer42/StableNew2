@@ -305,6 +305,7 @@ def continue_clip(
     admit: Callable[[list[Any]], Sequence[str]] | None = None,
     licence_attestation: Mapping[str, Any] | None = None,
     smooth: bool = True,
+    recipe: Mapping[str, Any] | None = None,
 ) -> ContinueResult:
     """Queue one take that continues ``clip`` from its last frame, ``frame_index`` (0-based) or a chosen ``handoff``,
     which also records how it was picked.
@@ -366,6 +367,7 @@ def continue_clip(
             licence_attestation=licence_attestation,
             handoff=None if handoff is None else handoff.record(),
             smooth=smooth,
+            recipe=recipe,
         ),
         admit=admit,
     )

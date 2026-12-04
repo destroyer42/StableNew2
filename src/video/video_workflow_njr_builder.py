@@ -43,6 +43,7 @@ from src.video.clip_finishing import (
     frozen_finishing,
     normalize_finishing,
 )
+from src.video.clip_recipe_apply import RECIPE_FIELD, normalize_recipe_record
 from src.video.continuity_models import normalize_continuity_link
 from src.video.frames_out import frames_output_fps
 from src.video.motion_alignment_preparation import (
@@ -995,6 +996,9 @@ class VideoWorkflowNjrBuilder:
         )
         if intent_record is not None:
             extra_metadata["video_workflow"][MOTION_INTENT_FIELD] = intent_record
+        recipe_record = normalize_recipe_record(form_data.get(RECIPE_FIELD))  # RECIPES-3: provenance only
+        if recipe_record is not None:
+            extra_metadata["video_workflow"][RECIPE_FIELD] = recipe_record
         if sequence_plan is not None:
             extra_metadata["video_workflow"]["sequence"] = {
                 "sequence_id": sequence_plan.get("sequence_id"),
