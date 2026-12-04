@@ -146,8 +146,9 @@ export async function runFixes(job) {
     const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Queuing… ${count} / ${ready.length}`);
     const answers = (await inTurn(ready, (found) => confirm(found, alive), progress)).filter((found) => !found.gone);
     if (job.mark) for (const found of answers.filter((one) => one.jobs && REWORK.has(one.action))) markRework(found.item, true);
+    const watching = alive(); // ``finished`` ends the selection, which closes this sheet: the receipt follows it
     job.finished();
-    if (!alive()) return;
+    if (!watching) return;
     const queued = answers.filter((found) => found.jobs);
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
