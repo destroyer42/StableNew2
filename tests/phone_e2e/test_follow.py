@@ -61,8 +61,22 @@ def summary(gateway, jobs: int = 1) -> dict[str, Any]:
         "lines": ["Movement: Movement 01. Uses all 1.9 s.", "Lined up: size 118%, moved 6% right."],
         "job_count": jobs,
         "queue_position": "last",
-        "warnings": [{"title": WARNING, "why": "", "fix": ""}],
+        "warnings": [
+            {
+                "code": "wan_animate2_experimental",
+                "subject": "wan_animate2_drive_i2v_v1",
+                "title": WARNING,
+                "why": "",
+                "fix": "",
+            }
+        ],
     }
+
+
+def is_seconds(value: object) -> bool:
+    """A frame time is a JSON number: the page cannot tell 0 from 0.0, so 0 arrives as an int."""
+
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
 
 
 def latest(gateway, step: str) -> dict[str, Any]:
@@ -237,7 +251,7 @@ def test_a_clip_follows_from_its_last_frame_or_the_frame_on_screen(phone, gatewa
     phone.get_by_role("button", name="Check and queue").click()
 
     settings = latest(gateway, "prepare")["action_request"]["params"]["settings"]
-    assert settings["frame"] == "at" and isinstance(settings["frame_s"], float)
+    assert settings["frame"] == "at" and is_seconds(settings["frame_s"])
 
 
 def test_an_older_pc_has_none_of_it(phone, gateway) -> None:
