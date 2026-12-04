@@ -157,10 +157,38 @@ def recipe_ids(service: Any) -> frozenset[str]:
     return frozenset(entry["id"] for entry in _entries(service))
 
 
+#: The pages last built for each profile directory, with what they were built from (RC-0). A revision file never
+#: changes, so the ids and newest revision numbers of both kinds, and the order's revision, say when they are stale.
+_PAGES: dict[str, tuple[tuple[Any, ...], tuple[Section, ...]]] = {}
+
+
+def _built_from(service: Any, order_revision: int) -> tuple[Any, ...]:
+    clips = service.video_recipes.scan()
+    images = service.store.scan(KIND_CUSTOM)
+    return (order_revision, tuple(sorted(clips.items())), tuple(sorted(images.items())))
+
+
 def recipe_pages(service: Any) -> tuple[Section, ...]:
-    """The list in the owner's order, in pages within the section's bounds; the page that names them goes last."""
+    """The list in the owner's order, in pages within the section's bounds; the page that names them goes last.
+
+    Unchanged since the last build (the same recipes at the same revisions, the same order), it is the same pages:
+    only the directory names are read (RC-0).
+    """
 
     order = load_order(service.store)
+    key = str(service.store.root)
+    built_from = _built_from(service, order.revision)
+    cached = _PAGES.get(key)
+    if cached is not None and cached[0] == built_from:
+        return cached[1]
+    pages = _recipe_pages(service, order)
+    if len(_PAGES) > 16 and key not in _PAGES:
+        _PAGES.pop(next(iter(_PAGES)), None)
+    _PAGES[key] = (built_from, pages)
+    return pages
+
+
+def _recipe_pages(service: Any, order: Any) -> tuple[Section, ...]:
     entries = ordered(
         _entries(service), order.order, ident=lambda entry: entry["id"], newest=_newest
     )

@@ -43,6 +43,8 @@ class ContinueRequest:
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
     #: CONT-EDIT: the provenance record of how the hand-off frame was chosen (``handoff_frame.Handoff.record``).
     handoff: Mapping[str, Any] | None = None
+    #: SMOOTH-DEFAULT: smoothing of the takes' cut; only an explicit ``False`` records an off.
+    smooth: bool = True
 
 
 @dataclass(frozen=True, slots=True)

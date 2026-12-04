@@ -96,7 +96,9 @@ take turns. Video and Flux-class models stay on the desktop.
 
 RG-145 changes queue concurrency and the "single-node, same-process" wording in `AGENTS.md` section 2 and
 `docs/ARCHITECTURE_v2.6.md` sections 1 and 5. D8 approves the direction; RG-145 must present the exact amended invariant
-text for owner approval before implementation.
+text for owner approval before implementation. That text, the lane's rules and open decisions are proposed in
+[RG-145](RG-145_touchup_lane_rule.md). The RAM precondition is met: **CT 110 has been raised to 24 GiB (owner,
+2026-12-04)**, above the about 16 GB Forge needs.
 
 ## Security controls (acceptance criteria)
 
@@ -133,7 +135,7 @@ hosted relay keeps its Site-wide credential until it is retired (RG-150, owner d
 | RG-120 | StableNew sync worker: publish from the Library index, pull/validate/apply/acknowledge, phone Discard to archive, Favorite flag, desktop pair/revoke/status, tests against a fake gateway. | RG-100; parallel with RG-110 | Architectural (security boundary); Claude Code Opus 5.5 High; Codex GPT-6 Astra High |
 | RG-130 | Immich uploader in the gateway: upload on Keep, album per run, favorite flag, checksum dedupe, receipts to the PC. | RG-110, RG-120 | Standard; Sonnet 5.5 High; GPT-6.1 Sol High |
 | RG-140 | Phone actions (N4, N8) as outbox requests compiled and admitted on the PC, with a one-screen summary and receipts; phone touch-ups take front-of-queue priority. | RG-120; N1 for warnings | Standard-high; Opus 5.5 High; GPT-6 Astra High |
-| RG-145 | Touch-up lane on the AI worker (D8). Changes queue concurrency; needs owner approval of the amended invariant text. | RG-140, N9 | Architectural; Opus 5.5 High; GPT-6 Astra High |
+| RG-145 | Touch-up lane on the AI worker (D8). Changes queue concurrency; needs owner approval of the amended invariant text (proposed in [RG-145](RG-145_touchup_lane_rule.md)). CT 110 is at 24 GiB (owner, 2026-12-04). | RG-140, N9 | Architectural; Opus 5.5 High; GPT-6 Astra High |
 | RG-150 | Eval ratings on the phone (N15); retire the hosted relay once nothing needs it (owner decision). | RG-140 | Standard; Sonnet 5.5 High; GPT-6.1 Sol High |
 
 The sync schema is the contract between RG-110 and RG-120 so they can be built in parallel. A change to it bumps

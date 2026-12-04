@@ -23,6 +23,7 @@ import os
 import platform
 import re
 import shutil
+import threading
 import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -49,12 +50,79 @@ GENERATION_PROFILE_DIR_ENV = "STABLENEW_GENERATION_PROFILE_DIR"
 _FAVORITES_FILE = "favorites.json"
 _STARTUP_FILE = "startup_defaults.json"
 _REVISION_RE = re.compile(r"^r(\d{4,})\.json$")
+_ARCHIVE_DIR = "archive"
+_MARKER_FILE = "deleted.json"
+_ENTRY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}__[A-Za-z0-9T-]{1,40}$")
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 _FILE_SCHEMA = 1
 
 
 class ProfileStoreError(RuntimeError):
     """A write could not be completed; the previous stored content is unchanged."""
+
+
+class RecipeChanged(ProfileStoreError):
+    """The recipe (or the order) was written by someone else since the writer read it (RC-0)."""
+
+
+class RecipeGone(ProfileStoreError):
+    """The recipe the writer meant is no longer in the store: it was deleted, and a save never brings it back."""
+
+
+class StoreState:
+    """What every writer of one profile directory shares: one re-entrant write lock, a change count and listeners.
+
+    The Tk worker, the phone outbox thread and the controller's lazily created services each build their own store
+    object, so the lock lives here, keyed by directory, and not on an object (RC-0).
+    """
+
+    def __init__(self) -> None:
+        self.lock = threading.RLock()
+        self._changes = 0
+        self._count = threading.Lock()
+        self._listeners: list[Callable[[], None]] = []
+
+    @property
+    def changes(self) -> int:
+        """Grows with every write of the directory by any writer; a reader compares it to know what it shows is old."""
+
+        return self._changes
+
+    def add_listener(self, callback: Callable[[], None]) -> None:
+        if callback not in self._listeners:
+            self._listeners.append(callback)
+
+    def remove_listener(self, callback: Callable[[], None]) -> None:
+        if callback in self._listeners:
+            self._listeners.remove(callback)
+
+    def wrote(self) -> None:
+        """A write happened: bump the count and tell the listeners, on the writer's thread (never raises).
+
+        Called after the writer has let go of the lock, so a listener may read the store."""
+
+        with self._count:
+            self._changes += 1
+        for callback in list(self._listeners):
+            try:
+                callback()
+            except Exception:  # noqa: BLE001 - a listener never stops a write
+                logger.exception("generation profile listener failed")
+
+
+_STATES: dict[str, StoreState] = {}
+_STATES_LOCK = threading.Lock()
+
+
+def store_state(root: str | Path) -> StoreState:
+    """The shared state of one profile directory (the same for every store object over it)."""
+
+    key = os.path.normcase(os.path.abspath(str(root)))
+    with _STATES_LOCK:
+        found = _STATES.get(key)
+        if found is None:
+            found = _STATES[key] = StoreState()
+        return found
 
 
 def resolve_generation_profile_dir(
@@ -102,6 +170,115 @@ class GenerationProfileStore:
 
     def now(self) -> str:
         return self._clock()
+
+    @property
+    def state(self) -> StoreState:
+        """The lock, change count and listeners shared by every writer of this directory."""
+
+        return store_state(self._root)
+
+    # ------------------------------------------------------------------ the archive (RC-0)
+
+    def archive_root(self, kind: str) -> Path:
+        """``<profile dir>/archive/<kind>``: deleted recipes wait here with every revision, never purged."""
+
+        return self._root / _ARCHIVE_DIR / kind
+
+    def archive_profile(
+        self, kind: str, profile_id: str, *, surface: str = "", receipt: str = ""
+    ) -> Path | None:
+        """Move one profile's directory (every revision, unchanged) to the archive, with a marker file.
+
+        ``None`` when there is no such profile. The caller notifies listeners once it holds no lock.
+        """
+
+        if kind not in (KIND_CUSTOM, "video") or not _ID_RE.match(profile_id):
+            raise ProfileError(f"'{profile_id}' is not an archivable {kind} profile id")
+        source = self._root / "profiles" / kind / profile_id
+        with self.state.lock:
+            if not source.is_dir():
+                return None
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+            target = self.archive_root(kind) / f"{profile_id}__{stamp}"
+            number = 1
+            while target.exists():
+                number += 1
+                target = self.archive_root(kind) / f"{profile_id}__{stamp}-{number}"
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(source, target)
+            except OSError as exc:
+                raise ProfileStoreError(f"Could not delete {profile_id}: {exc}") from exc
+            marker = {
+                "schema_version": _FILE_SCHEMA,
+                "profile_id": profile_id,
+                "deleted_at": self._clock(),
+                "surface": surface,
+                "receipt": receipt,
+            }
+            try:
+                atomic_publish_json(target / _MARKER_FILE, marker, indent=2)
+            except (OSError, TypeError, ValueError) as exc:
+                os.replace(target, source)  # nothing is deleted without its marker
+                raise ProfileStoreError(f"Could not delete {profile_id}: {exc}") from exc
+            return target
+
+    def archived(self, kind: str) -> list[dict[str, Any]]:
+        """The archive entries of ``kind``, newest first: ``entry_id``, ``profile_id``, ``deleted_at``, ``surface``,
+        ``receipt`` and the entry's ``path``. An unreadable marker still lists the entry."""
+
+        base = self.archive_root(kind)
+        if not base.is_dir():
+            return []
+        found: list[dict[str, Any]] = []
+        for directory in base.iterdir():
+            if not directory.is_dir() or "__" not in directory.name:
+                continue
+            marker: Any = {}
+            try:
+                marker = self._read_json(directory / _MARKER_FILE)
+            except (OSError, ValueError):
+                self._note(f"archive entry {kind}/{directory.name} has no readable marker")
+            marker = marker if isinstance(marker, dict) else {}
+            found.append(
+                {
+                    "entry_id": directory.name,
+                    "profile_id": str(
+                        marker.get("profile_id") or directory.name.rsplit("__", 1)[0]
+                    ),
+                    "deleted_at": str(marker.get("deleted_at") or ""),
+                    "surface": str(marker.get("surface") or ""),
+                    "receipt": str(marker.get("receipt") or ""),
+                    "path": directory,
+                }
+            )
+        found.sort(key=lambda item: (item["deleted_at"], item["entry_id"]), reverse=True)
+        return found
+
+    def restore_archived(self, kind: str, entry_id: str) -> str:
+        """Move an archive entry back, every revision as it was; returns the profile id.
+
+        ``RecipeGone`` when the entry is not there; the profile is never overwritten when its id is in use again.
+        """
+
+        if kind not in (KIND_CUSTOM, "video") or not _ENTRY_RE.match(entry_id):
+            raise RecipeGone(f"'{entry_id}' is not an archive entry")
+        with self.state.lock:
+            source = self.archive_root(kind) / entry_id
+            if not source.is_dir():
+                raise RecipeGone(f"'{entry_id}' is not in the archive")
+            profile_id = entry_id.rsplit("__", 1)[0]
+            target = self._root / "profiles" / kind / profile_id
+            if target.exists():
+                raise ProfileStoreError(f"{profile_id} exists again; it was not overwritten.")
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(source, target)
+                (target / _MARKER_FILE).unlink(missing_ok=True)
+            except OSError as exc:
+                raise ProfileStoreError(f"Could not restore {profile_id}: {exc}") from exc
+        self.state.wrote()
+        return profile_id
 
     # ------------------------------------------------------------------ paths and files
 
@@ -182,6 +359,25 @@ class GenerationProfileStore:
                     latest.append(history[-1])
         return latest
 
+    def scan(self, kind: str) -> dict[str, int]:
+        """Each stored profile of ``kind`` and the number of its newest revision file, from names alone (nothing is
+        read or parsed): a reader that built something from ``(id, number)`` pairs knows it is still current while
+        they are unchanged, because a revision file never changes."""
+
+        base = self._root / "profiles" / kind
+        if not base.is_dir():
+            return {}
+        found: dict[str, int] = {}
+        for directory in base.iterdir():
+            if directory.is_dir():
+                numbers = [
+                    int(m.group(1))
+                    for entry in directory.iterdir()
+                    if (m := _REVISION_RE.match(entry.name))
+                ]
+                found[directory.name] = max(numbers, default=0)
+        return found
+
     def _next_revision(self, kind: str, profile_id: str) -> int:
         directory = self._profile_dir(kind, profile_id)
         numbers = (
@@ -213,65 +409,79 @@ class GenerationProfileStore:
         unavailable: Mapping[str, str] | None = None,
         phone_values: Mapping[str, Any] | None = None,
         provenance: Mapping[str, Any] | None = None,
+        expected_revision: int | None = None,
+        must_exist: bool = False,
     ) -> GenerationProfile:
         """Save ``settings`` as a new Custom profile, or as the next revision of ``profile_id``.
 
         A Custom profile belongs to the model it was created for; it cannot be re-pointed at another checkpoint.
         PHONE-CONTROL P5: a phone recipe adds the values a profile setting cannot hold (``phone_values``) and where
         it came from (``provenance``, beside the operator ownership every Custom profile records).
+        RC-0: with ``must_exist`` (an update) ``profile_id`` must still exist (``RecipeGone``), and ``expected_revision`` is checked under the
+        directory's lock (``RecipeChanged``), so a save can neither bring back a deleted profile nor supersede an edit.
         """
 
         if model.kind == IDENTITY_FAMILY:
             raise ProfileError("A Custom profile belongs to one model, not a whole family.")
         clean = validate_settings(settings)
         new_id = profile_id or f"custom-{uuid.uuid4().hex[:12]}"
-        revision = 1
-        if profile_id is not None:
-            history = self.revisions(KIND_CUSTOM, profile_id)
-            if not history and self._profile_dir(KIND_CUSTOM, profile_id).is_dir():
-                raise ProfileStoreError(
-                    f"{profile_id} has stored files but no valid revision; it was not overwritten."
-                )
-            if history:
-                if history[-1].model.key != model.key:
-                    raise ProfileError(
-                        "A Custom profile cannot be moved to another model; save a new one."
+        with self.state.lock:
+            revision = 1
+            if profile_id is not None:
+                directory = self._profile_dir(KIND_CUSTOM, profile_id)
+                if not directory.is_dir() and (must_exist or expected_revision is not None):
+                    # Deleted (or never saved): a save never brings a profile back at revision 1.
+                    raise RecipeGone(f"{profile_id} is no longer stored; it was not recreated.")
+                history = self.revisions(KIND_CUSTOM, profile_id)
+                if not history and directory.is_dir():
+                    raise ProfileStoreError(
+                        f"{profile_id} has stored files but no valid revision; it was not overwritten."
                     )
-                name = name or history[-1].name
-            revision = self._next_revision(KIND_CUSTOM, profile_id)
-        profile = GenerationProfile(
-            profile_id=new_id,
-            revision=revision,
-            kind=KIND_CUSTOM,
-            name=name,
-            model=model,
-            settings=clean,
-            unavailable={k: v for k, v in dict(unavailable or {}).items() if k not in clean},
-            evidence=(
-                EvidenceNote(
-                    fields=tuple(clean) or ("steps",),
-                    source_class=SOURCE_OPERATOR,
-                    rationale="Values the operator saved from their working configuration.",
-                ),
+                if history and expected_revision is not None:
+                    if history[-1].revision != expected_revision:
+                        raise RecipeChanged(
+                            f"{profile_id} is at revision {history[-1].revision}, not {expected_revision}."
+                        )
+                if history:
+                    if history[-1].model.key != model.key:
+                        raise ProfileError(
+                            "A Custom profile cannot be moved to another model; save a new one."
+                        )
+                    name = name or history[-1].name
+                revision = self._next_revision(KIND_CUSTOM, profile_id)
+            profile = GenerationProfile(
+                profile_id=new_id,
+                revision=revision,
+                kind=KIND_CUSTOM,
+                name=name,
+                model=model,
+                settings=clean,
+                unavailable={k: v for k, v in dict(unavailable or {}).items() if k not in clean},
+                evidence=(
+                    EvidenceNote(
+                        fields=tuple(clean) or ("steps",),
+                        source_class=SOURCE_OPERATOR,
+                        rationale="Values the operator saved from their working configuration.",
+                    ),
+                )
+                if clean
+                else (),
+                provenance={**dict(provenance or {}), "owner": "operator"},
+                created_at=self._clock(),
+                phone_values=dict(phone_values or {}),
             )
-            if clean
-            else (),
-            provenance={**dict(provenance or {}), "owner": "operator"},
-            created_at=self._clock(),
-            phone_values=dict(phone_values or {}),
-        )
-        return self._publish(profile)
+            saved = self._publish(profile)
+        self.state.wrote()
+        return saved
 
-    def delete_custom(self, profile_id: str) -> bool:
-        """Remove one Custom profile's files. Jobs already frozen keep their own settings; nothing else is touched."""
+    def delete_custom(self, profile_id: str, *, surface: str = "", receipt: str = "") -> bool:
+        """Move one Custom profile, every revision, to the archive (RC-0). Jobs already frozen keep their own
+        settings; nothing else is touched."""
 
-        directory = self._profile_dir(KIND_CUSTOM, profile_id)
-        if not directory.is_dir():
+        moved = self.archive_profile(KIND_CUSTOM, profile_id, surface=surface, receipt=receipt)
+        if moved is None:
             return False
-        try:
-            shutil.rmtree(directory)
-        except OSError as exc:
-            raise ProfileStoreError(f"Could not delete {profile_id}: {exc}") from exc
+        self.state.wrote()
         return True
 
     # ------------------------------------------------------------------ learning seam

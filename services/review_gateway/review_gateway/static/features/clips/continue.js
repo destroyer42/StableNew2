@@ -114,7 +114,7 @@ export function continueSheet(item, frame) {
     own = false;
     words.motion.input.maxLength = ONE_BOX;
     words.motion.fit();
-    tell("What happens next? Leave it empty to keep the clip's own prompt.");
+    tell("What happens next? Your words replace the clip's motion words and the scene stays. Leave it empty to keep the clip's own prompt.");
   };
   const filled = (descriptors) => {
     const found = Object.fromEntries((descriptors || []).map((each) => [each.key, each]));
