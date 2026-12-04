@@ -148,8 +148,27 @@ def test_waiting_times_go_as_one_batch_and_not_before_thirty_seconds(phone, gate
     assert len(batches) == 1
 
 
+#: True once the rendition at ``url`` is saved by the worker or finished loading in the page (an image held ahead).
+FETCHED_AHEAD = """async (url) => {
+  const saved = await caches.match(url, { cacheName: 'rg-media-1' });
+  return Boolean(saved) || performance.getEntriesByName(new URL(url, location.href).href)
+    .some((entry) => entry.responseEnd > 0);
+}"""
+
+
 def test_open_times_are_dropped_when_the_phone_is_offline(phone, gateway) -> None:
-    review(phone, gateway, "one", "two")
+    gateway.publish("one")
+    second = gateway.publish("two")
+    pair(phone, gateway)
+    phone.get_by_role("button", name="Review all (2)").click()
+    ready(phone)
+    ahead = f"/media/{second['library_id']}/{second['sha256']}/preview"
+    # Going offline before the second picture is fetched ahead would make its later open a network one.
+    wait_for(
+        lambda: phone.evaluate(FETCHED_AHEAD, ahead),
+        what="the next picture to be fetched ahead",
+        page=phone,
+    )
     phone.context.set_offline(True)
     release_held(phone)  # the first item's time cannot be sent
     phone.wait_for_timeout(300)
