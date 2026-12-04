@@ -1,0 +1,154 @@
+{
+  "schema": "stablenew.video-eval-suite.v2",
+  "suite_id": "motion-pilot-two-engine",
+  "description": "Unexecuted draft (MOTION-PILOT, docs/work_packages/MOTION-PILOT_two_engine_plan.md). Placeholder relative paths: bind the real files listed in the plan; no media is committed and a physical run needs the owner's separate authorization of this exact suite (separate authorization of the suite digest, inputs, matrix and time window). Multi-engine comparison: Wan-Animate-2 Driving Video 1.2.0 (baseline) against Wan2.2 Fun Control 5B Canny 1.1.0 (trial, not qualified); the conditioning mechanism, controls (Fun Control takes no separate motion prompt), prepared derivative and noise semantics differ together and the report discloses that. One seed, 33 frames at 24 FPS (inside the shared 17-49 envelope), alignment off in both arms (Align Motion exists only for Animate-2, so it is not a variable here). 5 cases x 2 arms = 10 jobs.",
+  "seed": 430,
+  "baseline_arm": "animate2",
+  "cases": [
+    {
+      "case_id": "walk_fullbody",
+      "image": "images/source_fullbody.png",
+      "prompt": "a woman in a dark athletic top and leggings standing in a plain, evenly lit studio, seen from the front, photorealistic",
+      "tags": ["walk", "engine-conditioning", "fullbody", "character-render"],
+      "motion": {
+        "driving": {"path": "motion/Walking_character_reference_b6e43346b708.mp4"},
+        "action": "Walks in place toward the camera for about one and a third seconds.",
+        "motion_prompt": "the woman walks forward with a natural stride, arms swinging, camera static",
+        "category": "walk_forward",
+        "expected_outcome": "The intended subject takes natural walking steps with alternating legs and swinging arms; she stays inside the frame and keeps her appearance.",
+        "direction": "toward the camera",
+        "phases": ["first step", "stride", "last step"],
+        "window": {"start_frame": 0, "end_frame": null},
+        "preparation": {"mode": "workflow_prepared", "fps_conversion": "workflow_rate"},
+        "annotations": {
+          "framing": "full body",
+          "viewpoint": "front",
+          "start_pose": "standing facing the camera, arms down (matches the source)",
+          "compatibility": ["single subject", "static camera"],
+          "source_compatibility": "full_body_front"
+        }
+      }
+    },
+    {
+      "case_id": "touch_chest_fullbody",
+      "image": "images/source_fullbody.png",
+      "prompt": "a woman in a dark athletic top and leggings standing in a plain, evenly lit studio, seen from the front, photorealistic",
+      "tags": ["gesture", "engine-conditioning", "fullbody", "character-render"],
+      "motion": {
+        "driving": {"path": "motion/Touch_chest_-Thankful_character_reference_bff99d9107c7.mp4"},
+        "action": "Brings a hand to the chest in a thankful gesture and settles.",
+        "motion_prompt": "the woman places a hand on her chest in a thankful gesture, body otherwise still, camera static",
+        "category": "other",
+        "expected_outcome": "The intended subject raises a hand to her chest and lowers it; the legs stay planted and the hand keeps five fingers.",
+        "direction": "hand to chest",
+        "phases": ["raise hand", "touch chest", "settle"],
+        "window": {"start_frame": 0, "end_frame": 33},
+        "preparation": {"mode": "workflow_prepared", "fps_conversion": "workflow_rate"},
+        "annotations": {
+          "framing": "full body",
+          "viewpoint": "front",
+          "start_pose": "standing facing the camera, arms down (matches the source)",
+          "compatibility": ["single subject", "static camera"],
+          "source_compatibility": "full_body_front"
+        }
+      }
+    },
+    {
+      "case_id": "left_turn_fullbody",
+      "image": "images/source_fullbody.png",
+      "prompt": "a woman in a dark athletic top and leggings standing in a plain, evenly lit studio, seen from the front, photorealistic",
+      "tags": ["turn", "engine-conditioning", "fullbody", "character-render"],
+      "motion": {
+        "driving": {"path": "motion/Left_Turn_character_reference_be3c7d6cf1fd.mp4"},
+        "action": "Turns the body to the left in place, about one second.",
+        "motion_prompt": "the woman turns her body to the left in place, camera static",
+        "category": "turn_around",
+        "expected_outcome": "The intended subject rotates her body to the left in place without travelling; the clothing and face stay consistent.",
+        "direction": "to the left",
+        "phases": ["start turn", "turn", "settle"],
+        "window": {"start_frame": 0, "end_frame": null},
+        "preparation": {"mode": "workflow_prepared", "fps_conversion": "workflow_rate"},
+        "annotations": {
+          "framing": "full body",
+          "viewpoint": "front",
+          "start_pose": "standing facing the camera (matches the source); the 25-frame driver is held for its last 8 frames at 33 frames",
+          "compatibility": ["single subject", "static camera"],
+          "source_compatibility": "full_body_front"
+        }
+      }
+    },
+    {
+      "case_id": "touch_chest_portrait_a",
+      "image": "images/subject_a.png",
+      "prompt": "a woman in polished plate armour over a dark tunic, standing in a stone archway, seen from the front, photorealistic",
+      "tags": ["gesture", "engine-conditioning", "upper-body", "character-render", "subject-a"],
+      "motion": {
+        "driving": {"path": "motion/Touch_chest_-Thankful_character_reference_bff99d9107c7.mp4"},
+        "action": "Brings a hand to the chest in a thankful gesture and settles.",
+        "motion_prompt": "the woman places a hand on her chest in a thankful gesture, body otherwise still, camera static",
+        "category": "other",
+        "expected_outcome": "The intended subject raises a hand to her chest and lowers it; the head and shoulders stay in place.",
+        "direction": "hand to chest",
+        "phases": ["raise hand", "touch chest", "settle"],
+        "window": {"start_frame": 0, "end_frame": 33},
+        "preparation": {"mode": "workflow_prepared", "fps_conversion": "workflow_rate"},
+        "annotations": {
+          "framing": "upper body",
+          "viewpoint": "front",
+          "start_pose": "standing facing the camera, arms down; the source is framed chest-up with the hands out of frame",
+          "compatibility": ["single subject", "static camera"],
+          "source_compatibility": "upper_body_front"
+        }
+      }
+    },
+    {
+      "case_id": "touch_chest_portrait_b",
+      "image": "images/subject_b.png",
+      "prompt": "a woman in polished plate armour over a blue tunic, standing in a pillared hall, seen from the front, photorealistic",
+      "tags": ["gesture", "engine-conditioning", "upper-body", "character-render", "subject-b"],
+      "motion": {
+        "driving": {"path": "motion/Touch_chest_-Thankful_character_reference_bff99d9107c7.mp4"},
+        "action": "Brings a hand to the chest in a thankful gesture and settles.",
+        "motion_prompt": "the woman places a hand on her chest in a thankful gesture, body otherwise still, camera static",
+        "category": "other",
+        "expected_outcome": "The intended subject raises a hand to her chest and lowers it; the head and shoulders stay in place.",
+        "direction": "hand to chest",
+        "phases": ["raise hand", "touch chest", "settle"],
+        "window": {"start_frame": 0, "end_frame": 33},
+        "preparation": {"mode": "workflow_prepared", "fps_conversion": "workflow_rate"},
+        "annotations": {
+          "framing": "upper body",
+          "viewpoint": "front",
+          "start_pose": "standing facing the camera, arms down; the source is framed chest-up with the hands out of frame",
+          "compatibility": ["single subject", "static camera"],
+          "source_compatibility": "upper_body_front"
+        }
+      }
+    }
+  ],
+  "arms": [
+    {
+      "arm_id": "animate2",
+      "label": "Wan-Animate-2 Driving Video 1.2.0 (baseline)",
+      "backend": "video_workflow",
+      "form": {
+        "workflow_id": "wan_animate2_drive_i2v_v1",
+        "workflow_version": "1.2.0",
+        "frame_count": 33,
+        "experimental_opt_in": true,
+        "operator_controls": {"pose_strength": 1.0, "reference_image_strength": 1.0}
+      }
+    },
+    {
+      "arm_id": "fun_control",
+      "label": "Wan2.2 Fun Control 5B Canny trial 1.1.0",
+      "backend": "video_workflow",
+      "form": {
+        "workflow_id": "wan22_fun_control_5b_canny_i2v_v1",
+        "workflow_version": "1.1.0",
+        "frame_count": 33,
+        "experimental_opt_in": true
+      }
+    }
+  ]
+}
