@@ -211,7 +211,7 @@ sittings (`zimage-hands-ad`, the upscale pairs) cost only the owner's time and s
 Every GPU step below needs the owner's authorization, records peak VRAM, lowest free RAM and wall time, and stops
 only on a real failure.
 
-**1. A14B start/end image and SVI at the full-picture sizes (V7). C + short G.** Give the FLF, SVI and remaining
+**1. A14B start/end image and SVI at the full-picture sizes (V7). C + short G.** *Status 2026-12-04: code done (LIM-VIDEO, branch `claude/lim-video-sizes`): FLF 1.1.0 and SVI 1.3.0 take the seven sizes, an unrun size warns with its figure and runs, 1.0.0 to 1.2.0 stay for replay; offline tests pass. The GPU matrix is planned and not run: `docs/work_packages/LIM-VIDEO_gpu_plan.md` (needs the owner's go-ahead and StableNew closed). The base A14B 1.0.0 and CK ids were not changed.* Give the FLF, SVI and remaining
 fixed-orientation ids the seven `WAN_A14B_ASPECT_TARGETS` as new versions, end image prepared to the same size;
 stored jobs replay unchanged. *Accept:* offline tests show a square and a 3:4 source choose the matching size for
 each id; one 81-frame run per id at 624x624 and 544x720 completes, with the full picture kept and the end image

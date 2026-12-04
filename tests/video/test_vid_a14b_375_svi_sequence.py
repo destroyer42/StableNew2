@@ -154,9 +154,10 @@ def _no_encode(monkeypatch):
 def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() -> None:
     registry = build_default_workflow_registry()
 
-    assert registry.list_versions(WAN_A14B_SVI_ID) == list(WAN_A14B_SVI_VERSIONS)
+    # LIM-VIDEO added 1.3.0 (1.0.0's recipe with the full-picture sizes) beside the three original arms.
+    assert registry.list_versions(WAN_A14B_SVI_ID) == [*WAN_A14B_SVI_VERSIONS, "1.3.0"]
     assert WAN_A14B_SVI_VERSIONS == ("1.0.0", "1.1.0", "1.2.0")
-    for version in WAN_A14B_SVI_VERSIONS:
+    for version in (*WAN_A14B_SVI_VERSIONS, "1.3.0"):
         spec = _spec(version)
         assert spec.governance_state == "experimental" and spec.is_experimental
         assert spec.pinned_revision == f"catalog:{WAN_A14B_SVI_ID}@{version}"
@@ -184,7 +185,7 @@ def test_the_approved_a14b_stays_the_picker_default_and_its_versions_are_unchang
         WAN_A14B_FULL_PICTURE_CK_VERSION,
     )
     svi = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_SVI_ID]
-    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == [CFG1]
+    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == ["1.3.0"]  # LIM-VIDEO
 
 
 @pytest.mark.parametrize("version", WAN_A14B_SVI_VERSIONS)

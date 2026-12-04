@@ -25,7 +25,11 @@ sequence, and each version pins exactly the files it loads):
 * **1.1.0** Kijai's fp16 repacks of the same LoRAs (``Kijai/WanVideo_comfy``), CFG 1.5;
 * **1.2.0** the derived copies at CFG 1.0 (the approved graph's CFG).
 
-All three are EXPERIMENTAL and need the job's own opt-in.  They are never the picker entry or the Make Video default and
+* **1.3.0** (LIM-VIDEO) 1.0.0's recipe (derived copies, CFG 1.5) with the full-picture size family (a new revision; the
+  first three stay registered for stored jobs and keep their two sizes).  Physical runs: 480x832 only; any other size
+  warns with its figure and runs.
+
+All four are EXPERIMENTAL and need the job's own opt-in.  They are never the picker entry or the Make Video default and
 share the approved 1.0.0's frame policy, ``--disable-pinned-memory`` launch requirement, keep-warm grace, source
 preparation, timeout and readiness floors (unmeasured for SVI).  Nothing downloads the adapters; a missing file is a
 dependency the readiness probe and preflight refuse.  SVI Pro (custom nodes) is out of scope.
@@ -47,6 +51,7 @@ from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_TEXT_ENCODER,
     WAN_A14B_VAE,
     build_wan_a14b_spec,
+    with_full_picture_sizes,
 )
 from src.video.workflow_contracts import (
     WORKFLOW_GOVERNANCE_EXPERIMENTAL,
@@ -59,11 +64,16 @@ WAN_A14B_SVI_ID = "wan22_i2v_a14b_svi"
 WAN_A14B_SVI_VERSION = "1.0.0"
 WAN_A14B_SVI_KIJAI_VERSION = "1.1.0"
 WAN_A14B_SVI_CFG1_VERSION = "1.2.0"
+#: The three original adapter/CFG arms, which keep the approved A14B's two sizes (the sequence evals pin them).
 WAN_A14B_SVI_VERSIONS = (
     WAN_A14B_SVI_VERSION,
     WAN_A14B_SVI_KIJAI_VERSION,
     WAN_A14B_SVI_CFG1_VERSION,
 )
+#: LIM-VIDEO: 1.0.0's recipe with the full-picture size family, as a new revision.
+WAN_A14B_SVI_FULL_PICTURE_VERSION = "1.3.0"
+#: The sizes a physical run has completed with SVI through StableNew (SVI-TEST, 2026-11-28: 480x832, 81 frames).
+WAN_A14B_SVI_RUN_SIZES = ((480, 832),)
 
 WAN_A14B_SVI_DEFAULT_CFG = 1.5
 WAN_A14B_SVI_LIGHTX2V_HIGH_STRENGTH = 0.5
@@ -150,6 +160,11 @@ _VERSIONS: dict[str, tuple[str, float, str]] = {
     WAN_A14B_SVI_VERSION: (ADAPTER_DERIVED, WAN_A14B_SVI_DEFAULT_CFG, "derived bf16, CFG 1.5"),
     WAN_A14B_SVI_KIJAI_VERSION: (ADAPTER_KIJAI, WAN_A14B_SVI_DEFAULT_CFG, "Kijai fp16, CFG 1.5"),
     WAN_A14B_SVI_CFG1_VERSION: (ADAPTER_DERIVED, 1.0, "derived bf16, CFG 1.0"),
+    WAN_A14B_SVI_FULL_PICTURE_VERSION: (
+        ADAPTER_DERIVED,
+        WAN_A14B_SVI_DEFAULT_CFG,
+        "derived bf16, CFG 1.5, full picture",
+    ),
 }
 
 
@@ -340,6 +355,24 @@ def build_wan_a14b_svi_spec(version: str = WAN_A14B_SVI_VERSION) -> WorkflowSpec
         workflow_identity="stock ComfyUI Wan2.2 I2V-A14B two-expert + SVI 2.0, catalog-pinned",
         hardware="NOT QUALIFIED; readiness floors are the approved A14B 1.0.0's (321F) and unmeasured with SVI",
     )
+    full_picture = version == WAN_A14B_SVI_FULL_PICTURE_VERSION
+    if full_picture:
+        run_sizes = ", ".join(f"{width}x{height}" for width, height in WAN_A14B_SVI_RUN_SIZES)
+        with_full_picture_sizes(
+            defaults,
+            run_sizes=WAN_A14B_SVI_RUN_SIZES,
+            run_note=f"Run with SVI so far: {run_sizes}; any other size warns and runs.",
+        )
+        provenance["qualification"] = (
+            "NOT QUALIFIED: VID-A14B-SVI-375 experimental SVI 2.0 graph with the full-picture sizes (LIM-VIDEO); "
+            f"run through StableNew at {run_sizes} only (SVI-TEST, 2026-11-28); the other sizes are unrun"
+        )
+        size_note = (
+            " 1.3.0 is 1.0.0's recipe with the full-picture size family: the size is chosen from the source's "
+            f"shape, physical runs so far are {run_sizes} only, and any other size warns with its figure and runs."
+        )
+    else:
+        size_note = ""
     return WorkflowSpec(
         workflow_id=WAN_A14B_SVI_ID,
         workflow_version=version,
@@ -365,16 +398,19 @@ def build_wan_a14b_svi_spec(version: str = WAN_A14B_SVI_VERSION) -> WorkflowSpec
             "requirement, source preparation, history timeout and readiness floors as the approved A14B 1.0.0; the "
             "floors are not measured with SVI. NOT QUALIFIED: offline catalog, graph and readiness tests only, no "
             "physical run through StableNew (WAN-BENCH-373 ran the recipe once, exploratory). Never the picker entry "
-            "or the Make Video default."
+            "or the Make Video default." + size_note
         ),
         backend_defaults=defaults,
     )
 
 
 def build_wan_a14b_svi_specs() -> tuple[WorkflowSpec, ...]:
-    """The three experimental SVI versions, in version order."""
+    """The experimental SVI versions, in version order."""
 
-    return tuple(build_wan_a14b_svi_spec(version) for version in WAN_A14B_SVI_VERSIONS)
+    return tuple(
+        build_wan_a14b_svi_spec(version)
+        for version in (*WAN_A14B_SVI_VERSIONS, WAN_A14B_SVI_FULL_PICTURE_VERSION)
+    )
 
 
 __all__ = [
@@ -384,12 +420,14 @@ __all__ = [
     "WAN_A14B_SVI_ADAPTER_FILES",
     "WAN_A14B_SVI_CFG1_VERSION",
     "WAN_A14B_SVI_DEFAULT_CFG",
+    "WAN_A14B_SVI_FULL_PICTURE_VERSION",
     "WAN_A14B_SVI_ID",
     "WAN_A14B_SVI_KIJAI_VERSION",
     "WAN_A14B_SVI_OFFICIAL_ORIGINALS",
     "WAN_A14B_SVI_REF_PAD_INPUT",
     "WAN_A14B_SVI_REF_PAD_NODE",
     "WAN_A14B_SVI_REF_PAD_SOURCE",
+    "WAN_A14B_SVI_RUN_SIZES",
     "WAN_A14B_SVI_VERSION",
     "WAN_A14B_SVI_VERSIONS",
     "build_wan_a14b_svi_spec",

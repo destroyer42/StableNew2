@@ -101,6 +101,7 @@ from src.video.workflow_warnings import (
     end_frame_crop_warning,
     smoothing_unavailable_warning,
     source_crop_warning,
+    source_size_warning,
 )
 
 _DRIVING_VIDEO_SUFFIXES = {".mp4", ".webm", ".mov", ".mkv"}
@@ -1017,6 +1018,9 @@ class VideoWorkflowNjrBuilder:
             crop = source_crop_warning(spec, size["width"], size["height"])
             if crop is not None:
                 accepted.append(crop)
+            not_run = source_size_warning(spec, size["width"], size["height"])
+            if not_run is not None:
+                accepted.append(not_run)  # LIM-VIDEO: a size not yet run on this workflow warns and runs
         if frozen.end_frame:
             end_size = frozen.end_frame["source_dimensions"]
             end_crop = end_frame_crop_warning(
