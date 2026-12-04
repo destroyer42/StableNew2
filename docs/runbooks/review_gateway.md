@@ -316,6 +316,22 @@ reads the Immich receipts from the start (a new name is made at the next start):
 python3 -c 'import sqlite3; d=sqlite3.connect("/var/lib/review-gateway/data/gateway.sqlite3"); d.execute("DELETE FROM gateway_meta WHERE key=?", ("receipt_epoch",)); d.commit()'
 ```
 
+## Prune the PC's sync ledger of temporary frame rows (once)
+
+Before SYNC-SPEED-3 the PC's sync ledger (`%LOCALAPPDATA%\StableNew\review-gateway\ledger.sqlite3`) recorded a row for
+every file in a pass's temporary folders (RIFE and upscale work folders, `.ffmpeg_frames_*`, `.asm_*`), most of them as
+`missing` once the pass had removed them: tens of thousands of rows a day, about 70% of one measured ledger. It no
+longer records them. The old rows are harmless but make the ledger large; this removes them. It never touches a row
+that is on the phone (`published`), a file, or the gateway.
+
+```powershell
+python -m tools.review_gateway_prune_temp_rows            # counts only, changes nothing
+python -m tools.review_gateway_prune_temp_rows --apply    # removes those rows
+```
+
+Run it with StableNew closed when you can (a write while the sync worker commits waits up to 30 s). The rows are only a
+record that the publisher looked at a file; nothing needs them again, so there is nothing to back up first.
+
 ## Troubleshooting
 
 | Symptom | Check |

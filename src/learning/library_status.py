@@ -106,12 +106,19 @@ def library_outcomes(
     One unreadable session reports "needs execution review" and never hides the others.
     """
     log = read_rating_log(records_path)
-    ratings: dict[str, dict[str, float]] = {}
+    ratings: dict[str, dict[str, Any]] = {}
     for row in (*log.rows, *log.study_rows):
         identity = rating_identity(row)
         if identity is None:
             continue
         meta = row["metadata"]
+        if meta.get("record_kind") == "learning_fix_strength_rating":
+            # ADS-2: two raw answers, no 1-5 score; the study's own outcome rule reads them.
+            facts = meta.get("fix_strength")
+            answers = facts.get("answers") if isinstance(facts, Mapping) else None
+            if isinstance(answers, Mapping):
+                ratings.setdefault(identity[0], {})[identity[2]] = {"fix_strength": dict(answers)}
+            continue
         overall = valid_rating(meta.get("user_rating_raw"))
         if overall is None:
             overall = valid_rating(meta.get("user_rating"))

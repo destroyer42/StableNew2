@@ -200,8 +200,35 @@ STUDIES: tuple[StudyDescriptor, ...] = (
     ),
 )
 
+#: Studies that are started and run programmatically (the phone and PC preparation path), so the Tk study chooser, which
+#: iterates ``STUDIES``, never offers them as a radio button. They are cataloged the same way: one descriptor, one
+#: record kind, one coordination service, and the same exclusion from recommendations.
+PROGRAMMATIC_STUDIES: tuple[StudyDescriptor, ...] = (
+    StudyDescriptor(
+        slug="fix_strength",
+        label="Fix Strength",
+        objective="How strong an ADetailer face or hand fix should be: counts of fixed, too weak and destructive pictures per strength (descriptive).",
+        evidence_class=CLASS_EXPLORATORY,
+        rating_record_kind="learning_fix_strength_rating",
+        feeds_recommendations=False,
+        eligibility_ref="src.learning.fix_strength:parse_design",
+        target_check_ref="src.learning.fix_strength:require_target",
+        objective_group=OBJECTIVE_MORE,
+        nav_tier=TIER_MORE,
+        conclusion_ref="src.learning.fix_strength_outcome:conclusion",
+        service="fix_strength",
+        next_test="Rate the remaining pictures, add sources so each severity has at least 8, or run a second seed at the strength that won.",
+    ),
+)
+
+
+def all_studies() -> tuple[StudyDescriptor, ...]:
+    """Every cataloged study: the chooser's (``STUDIES``) and the programmatic ones."""
+    return (*STUDIES, *PROGRAMMATIC_STUDIES)
+
+
 _BY_SLUG: dict[str, StudyDescriptor] = {}
-for _descriptor in STUDIES:
+for _descriptor in all_studies():
     for _name in (_descriptor.slug, *_descriptor.aliases):
         if _name in _BY_SLUG:
             raise RuntimeError(f"Study literal {_name!r} is cataloged twice")
@@ -215,17 +242,22 @@ def lookup(study: str | None) -> StudyDescriptor | None:
 
 
 def slugs() -> tuple[str, ...]:
+    """The study literals the Tk chooser offers (programmatic studies are in ``all_slugs``)."""
     return tuple(descriptor.slug for descriptor in STUDIES)
+
+
+def all_slugs() -> tuple[str, ...]:
+    return tuple(descriptor.slug for descriptor in all_studies())
 
 
 def local_only_studies() -> frozenset[str]:
     """Experiment-local studies that own a coordination service (the set ``reports_setting_recommendations`` reads)."""
-    return frozenset(d.slug for d in STUDIES if d.service)
+    return frozenset(d.slug for d in all_studies() if d.service)
 
 
 def non_recommending_studies() -> frozenset[str]:
     """Every study whose ratings never feed ``RecommendationEngine``."""
-    return frozenset(d.slug for d in STUDIES if not d.feeds_recommendations)
+    return frozenset(d.slug for d in all_studies() if not d.feeds_recommendations)
 
 
 def rated_studies() -> frozenset[str]:
@@ -234,7 +266,7 @@ def rated_studies() -> frozenset[str]:
 
 
 def rating_record_kinds() -> frozenset[str]:
-    return frozenset(d.rating_record_kind for d in STUDIES)
+    return frozenset(d.rating_record_kind for d in all_studies())
 
 
 def resolve_ref(ref: str) -> Any:

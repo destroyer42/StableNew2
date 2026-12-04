@@ -28,6 +28,7 @@ STUDY_LABELS = {
     "lora_composition": "LoRA Composition",
     "embedding_experiment": "Embedding",
     "compatibility_probe": "Compatibility Probe",
+    "fix_strength": "Fix Strength",
 }
 
 
@@ -67,6 +68,8 @@ def _model_text(context: Mapping[str, Any]) -> str:
 
 
 def _prompt_text(source: Mapping[str, Any]) -> str:
+    if source.get("prompt_source") == "fix_strength":
+        return "Each source picture's own prompt (frozen)"
     if source.get("prompt_source") in ("lora_composition", "embedding_experiment"):
         return (
             f"Native PromptPack row {int(source.get('row_index', 0)) + 1} (frozen)"
@@ -88,6 +91,8 @@ def _prompt_text(source: Mapping[str, Any]) -> str:
 def _seed_text(seed_policy: Mapping[str, Any]) -> str:
     if not seed_policy:
         return "not recorded"
+    if seed_policy.get("policy") == "frozen_per_source_seed":
+        return "one fixed seed per source picture (a second-seed arm uses another)"
     base = seed_policy.get("requested_base_seed")
     strength = seed_policy.get("subseed_strength")
     text = f"requested seed {base} shared by every variant"
@@ -246,6 +251,27 @@ def build_preview_summary(
             )
         )
         rows.append(("Model", _model_text(context)))
+    elif study == "fix_strength":
+        block = snapshot.get("fix_strength") or {}
+        sources = block.get("sources") or []
+        rows.append(("Region", str(block.get("region", "?"))))
+        rows.append(("Setting tested", str(block.get("varied", "?"))))
+        rows.append(("Values", _values_text(list(block.get("values") or []))))
+        rows.append(
+            (
+                "Sources",
+                ", ".join(
+                    f"{sum(1 for s in sources if s.get('severity') == name)} {name}"
+                    for name in ("minor", "major")
+                ),
+            )
+        )
+        second = block.get("second_seed") or {}
+        if second:
+            rows.append(("Second-seed arms", f"{len(second.get('sources') or [])} sources"))
+        rows.append(("Model", _model_text(context)))
+        rows.extend(_baseline_rows(snapshot))
+        warnings.extend(str(note) for note in block.get("warnings") or [])
     else:
         rows.append(("Setting tested", str(snapshot.get("variable_under_test") or "not recorded")))
         rows.append(("Values", _values_text(list(snapshot.get("variant_values") or []))))

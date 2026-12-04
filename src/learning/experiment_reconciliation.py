@@ -206,6 +206,13 @@ def _interpret_completion_evidence(variant: Any, experiment: Any, result: dict[s
 
     snapshot_json = str(getattr(experiment, "execution_snapshot_json", "") or "")
     snapshot = thaw_snapshot(snapshot_json) if snapshot_json else {}
+    if isinstance(snapshot, dict) and snapshot.get("study_type") == "fix_strength":
+        # A fix-strength cell is a localized ADetailer re-work of a picture: its evidence is the stage's own
+        # localized record (mask, changed pixels, output hash), not a txt2img seed vector.
+        from src.learning import fix_strength
+
+        fix_strength.interpret_completion(variant, snapshot, result)
+        return
     policy = snapshot.get("seed_policy") if isinstance(snapshot, dict) else None
     metadata = result.get("metadata", {}) if isinstance(result, dict) else {}
     metadata = metadata if isinstance(metadata, dict) else {}
