@@ -122,6 +122,8 @@ def _default_ask_name_clash(name: str) -> str | None:
 class RecipesTabFrameV2(ttk.Frame):
     """The Recipes page. ``library_provider`` gives the app's ``ClipRecipeLibrary`` (or ``None`` without a store)."""
 
+    NEW_PROMPT = "New recipe..."
+
     def __init__(
         self,
         master: tk.Misc,
@@ -192,12 +194,18 @@ class RecipesTabFrameV2(ttk.Frame):
         bar = ttk.Frame(left, style="Panel.TFrame")
         bar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 6))
         bar.columnconfigure(1, weight=1)
-        self.new_button = ttk.Menubutton(bar, text="New")
-        menu = tk.Menu(self.new_button, tearoff=False)
-        for target, label in TARGET_LABELS.items():
-            menu.add_command(label=label, command=partial(self.new_recipe, target))
-        self.new_button.configure(menu=menu)
+        # A readonly list, not a tk.Menu: Tk allows a bounded number of menus per interpreter and every window
+        # of the app (and of the tests) would spend one.
+        self.new_var = tk.StringVar(self, value=self.NEW_PROMPT)
+        self.new_button = ttk.Combobox(
+            bar,
+            textvariable=self.new_var,
+            state="readonly",
+            width=14,
+            values=[self.NEW_PROMPT, *TARGET_LABELS.values()],
+        )
         self.new_button.grid(row=0, column=0, padx=(0, 6))
+        self.new_button.bind("<<ComboboxSelected>>", self._on_new_chosen, add="+")
         self.find_var = tk.StringVar(self)
         self.find_entry = ttk.Entry(bar, textvariable=self.find_var)
         self.find_entry.grid(row=0, column=1, sticky="ew")
@@ -599,6 +607,14 @@ class RecipesTabFrameV2(ttk.Frame):
             self._suppress_select = False
 
     # ------------------------------------------------------------------ the editor
+
+    def _on_new_chosen(self, _event: Any = None) -> None:
+        label = self.new_var.get()
+        self.new_var.set(self.NEW_PROMPT)
+        for target, name in TARGET_LABELS.items():
+            if name == label:
+                self.new_recipe(target)
+                return
 
     def new_recipe(self, target: str) -> bool:
         """An empty editor for a clip form."""

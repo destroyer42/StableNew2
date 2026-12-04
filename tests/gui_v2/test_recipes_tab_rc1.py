@@ -654,3 +654,18 @@ def test_no_library_call_runs_on_the_tk_thread(tk_root, tmp_path) -> None:
     names = {name for name, _ in calls}
     assert {"snapshot", "forms", "check", "save", "delete", "deleted"} <= names
     assert not [name for name, on_tk in calls if on_tk], "a library call ran on the Tk thread"
+
+
+def test_the_new_list_opens_an_empty_editor_for_the_chosen_form(env) -> None:
+    tab = env.show()
+    tab.new_var.set("Continue clip")
+    tab._on_new_chosen()  # noqa: SLF001
+    assert "frame" in tab.widgets and "workflow_id" not in tab.widgets
+    assert tab.new_var.get() == tab.NEW_PROMPT and not tab.is_dirty()
+
+
+def test_the_tab_spends_no_tk_menu(env) -> None:
+    def menus(widget) -> int:
+        return int(widget.winfo_class() == "Menu") + sum(menus(c) for c in widget.winfo_children())
+
+    assert menus(env.tab) == 0
