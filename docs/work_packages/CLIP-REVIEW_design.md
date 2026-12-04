@@ -286,7 +286,7 @@ The orchestrator assigns the `REVIEW_GATEWAY.md` section number. Deploy the gate
 | Ratings and reasons overlap and disagree | Reasons are derived from `✗` only when the owner gave none; the rating row keeps what was tapped |
 | Two chip rows plus three buttons crowd a short phone | Height check in CR-2; row 2 moves into **Then ▾** if it fails |
 | Playing 3 or 4 videos at once stutters | Flip is the default; side by side is opt-in; decided on the real phone on staging |
-| **Not verified, found in passing:** Rate these N is offered for clips, but its criteria are picture ones and its adapter writes a picture rating record (`review_scores.py` `revise_image_rating`). That may fail or leak video into image Learning | Check it as a separate fix before CR-5; clip review does not use that path |
+| **Verified: leaked, fixed in the RATE-N-CLIPS PR (see its number on the branch `claude/rate-n-clips`).** A Rate-these-N sitting with a clip reached `revise_image_rating` (`review_scores.py` `build_rating`) and wrote a `review_tab_feedback` row for the video bytes | PC now refuses clips at compile (`lane_ops.py`, `not_an_image`) and in `build_rating`; image Learning ignores video-path rating rows. Phone page should stop offering Rate these N for clips; clip review does not use that path |
 | An Again rescue turns a Delete into a Keep and uploads a bad clip | OD-C4 |
 | Not verified: the real phone's video sync accuracy, and frame-accurate "this frame" in the browser | CR-4 sends the paused time; the PC rounds to a frame and shows the picture it took |
 

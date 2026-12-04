@@ -374,3 +374,47 @@ def test_a_partial_write_is_completed_by_the_retry(rating, tmp_path, monkeypatch
     apply_answers(spec, answers)
 
     assert [row["metadata"]["user_rating_raw"] for row in _ratings(records)] == [3, 4]
+
+
+# -- RATE-N-CLIPS: Rate these N is a picture sitting; a clip is never written as a picture rating ---------------
+
+
+def test_rate_these_n_refuses_a_clip_and_registers_nothing(env, monkeypatch):
+    from src.app.review_gateway_protocol import ControlRequest
+
+    video = env.image.with_name("shot.mp4")
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 64)
+    item = review_scores.SittingItem("", "", video, file_sha256(video) or "", env.library_id)
+    monkeypatch.setattr(lane_ops, "_resolve", lambda *_args: item)
+    request = ControlRequest("lane_op", "prepare", env.target(), {"op": "rate_sitting"})
+
+    with pytest.raises(lane_ops.ActionRefused) as refusal:
+        LaneOpHandler(default_lists).compile(env.context, request, None, lambda: 1)
+
+    assert refusal.value.detail == "not_an_image"
+    assert load_rating_specs(env.folder) == []
+
+
+def test_an_already_registered_sitting_with_a_clip_writes_no_rating_at_all(rating, tmp_path):
+    pictures = _pictures(tmp_path, 1)
+    video = pictures[0].path.with_name("clip.mp4")
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 64)
+    items = [pictures[0], review_scores.SittingItem("", "", video, file_sha256(video) or "", "v")]
+    records = tmp_path / "learning" / "learning_records.jsonl"
+    context = ControlContext(
+        ledger=rating.ledger, output_root=tmp_path / "output", records_path=records
+    )
+    criteria = lane_ops._criteria(LaneOpHandler(default_lists)._lists())
+    SittingBuilder(context, items, criteria, "Rate lane: 2 items")("ef" * 16)
+    [(_path, spec, _error)] = load_rating_specs(rating.folder)
+    assert spec is not None
+    answers = [
+        {"item_id": i, "clip_id": "c1", "values": {"overall": "4"}, "notes": ""}
+        for i in ("i01", "i02")
+    ]
+
+    from src.video.video_eval_rating_task import RatingConflict
+
+    with pytest.raises(RatingConflict):
+        apply_answers(spec, answers)
+    assert _ratings(records) == [], "all or nothing: the picture is not written either"

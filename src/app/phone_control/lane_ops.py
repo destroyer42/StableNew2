@@ -232,8 +232,11 @@ class LaneOpHandler(ControlHandler):
         ]
         if len({found.sha256 for found in items}) != len(items):
             raise ActionRefused("operation_unsupported")  # two library ids for the same bytes
-        criteria = _criteria(lists)
         media = [media_of(str(found.path)) for found in items]
+        if any(kind != IMAGE for kind in media):
+            # The Rate criteria and the rating record are picture ones; a clip is reviewed by the clip lanes.
+            raise ActionRefused("not_an_image")
+        criteria = _criteria(lists)
         noun = _noun(len(items), media)
         title = f"Rate these {len(items)}"
         builder = SittingBuilder(context, items, criteria, f"Rate lane: {noun}")
