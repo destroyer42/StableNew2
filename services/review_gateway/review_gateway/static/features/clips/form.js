@@ -121,3 +121,32 @@ export function variantPicker(keys, choices, changed) {
   const node = el("details", { class: "clip-variants" }, [el("summary", { text: "Try variants" }), field("Vary", vary), area]);
   return { node, key: () => vary.value, values: () => reader(), rebuild: build };
 }
+
+// The owner's confirmation (LTX-2.5): the PC's sentence, ticked for this one ask and never remembered. For a batch
+// (``count`` > 1) the one tick covers every clip, and the sheet says so beside the sentence (PB-2, OD-B8).
+export function confirmation(count = 1) {
+  const node = el("div", {});
+  let wanted = null; // {version, text}
+  let box = null;
+  const need = (attest) => {
+    if (attest?.version === wanted?.version) return;
+    wanted = attest || null;
+    box = wanted ? tickBox(wanted.text) : null;
+    const all = count > 1 ? [el("p", { class: "muted", text: `One tick for all ${count} clips.` })] : [];
+    node.replaceChildren(...(box ? [box.node, ...all] : []));
+  };
+  return {
+    node,
+    need,
+    // After a refusal that names the sentence (the sheet could not know it), and always unticked again.
+    reset: (refused) => {
+      if (refused) need({ version: refused.version, text: refused.help });
+      if (box) box.input.checked = false;
+    },
+    settings: () => {
+      if (!wanted) return { settings: {} };
+      if (!box.input.checked) return { problem: "Tick the confirmation first." };
+      return { settings: { licence_attestation: true, attestation_version: wanted.version } };
+    },
+  };
+}

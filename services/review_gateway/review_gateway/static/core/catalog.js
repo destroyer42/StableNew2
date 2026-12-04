@@ -64,6 +64,7 @@ const DETAILS = {
 const OTHER_LABELS = {
   prompt_edit: "Edit prompt",
   rerun_clip: "Again with changes",
+  clip_batch: "Make clips",
   run_pack: "Run pack",
   recipe_save: "Save recipe",
   recipe_delete: "Delete recipe",

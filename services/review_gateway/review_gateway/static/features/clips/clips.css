@@ -1,4 +1,9 @@
 /* PHONE-CONTROL P4: the clip lab's sheets, its picture picker and the variants compare. */
+/* PHONE-BATCH PB-2: the pictures Make clips skipped. */
+.batch-skipped { margin: 0.4rem 0; }
+.batch-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+.batch-row img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
+.batch-row-text { flex: 1; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
 .clip-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.3rem 0; }
 .clip-chips button { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
 .clip-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }

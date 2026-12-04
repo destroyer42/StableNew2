@@ -76,6 +76,22 @@ class CompiledAction:
     provenance_extra: Mapping[str, Any] = field(default_factory=dict)
 
 
+#: Compiler and admission refusals that keep their own name on the phone; anything else is ``compile_failed``.
+DETAIL_ALIASES = {
+    "followup_provenance_unverified": "provenance_unverified",
+    "media_changed": "source_changed",
+    "preview_changed": "source_changed",
+    "preview_unavailable": "app_busy",
+}
+
+
+def closed_detail(error: BaseException | str) -> str:
+    """The closed ``receipt.detail`` code for an error or a code: never compiler text, which can name paths."""
+
+    code = DETAIL_ALIASES.get(str(error), str(error))
+    return code if code in DETAILS else "compile_failed"
+
+
 class ActionRefused(Exception):
     """A request this PC cannot prepare or admit now; ``detail`` is one of the schema's closed codes.
 
@@ -205,4 +221,5 @@ __all__ = [
     "Section",
     "SectionSource",
     "StillWorking",
+    "closed_detail",
 ]

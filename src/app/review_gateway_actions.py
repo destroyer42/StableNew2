@@ -52,13 +52,13 @@ from src.app.phone_control.plan import (
     ControlContext,
     ControlHandler,
     StillWorking,
+    closed_detail,
 )
 from src.app.review_gateway_protocol import (
     ACTION_UNAVAILABLE,
     ADMISSION_REFUSED,
     CHOICE_ACTIONS,
     CLIP_ACTIONS,
-    DETAILS,
     EXTENSION_ACTIONS,
     IN_PROGRESS,
     INVALID_RECORD,
@@ -133,13 +133,6 @@ _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (T
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
 #: gateway holds the same list.
 REWORK_ACTIONS = frozenset(_PASSES) | {"another_model", "aspect_ratio"}
-#: Compiler and admission refusals that keep their own name on the phone; anything else is ``compile_failed``.
-_DETAIL_ALIASES = {
-    "followup_provenance_unverified": "provenance_unverified",
-    "media_changed": "source_changed",
-    "preview_changed": "source_changed",
-    "preview_unavailable": "app_busy",
-}
 
 
 @dataclass(frozen=True)
@@ -208,9 +201,7 @@ def _refused(reason: str, **receipt: Any) -> ActionOutcome:
 
 
 def detail_of(error: BaseException) -> str:
-    code = str(error)
-    code = _DETAIL_ALIASES.get(code, code)
-    return code if code in DETAILS else "compile_failed"
+    return closed_detail(error)
 
 
 def _warning(item: PolicyWarning) -> SummaryWarning:
@@ -621,6 +612,8 @@ class GatewayActions:
             shown = (
                 {"settings": _receipt_settings(compiled.adjustable)} if compiled.adjustable else {}
             )
+            if compiled.result is not None:  # PB-2: a batch re-shows which pictures it now skips
+                shown["result"] = {ask.name: dict(compiled.result)}
             return _refused(SUMMARY_CHANGED, action_summary=summary.payload(), **shown)
         outcome = self._admit_compiled(
             record, ask, str(prepared["record_id"]).replace("-", ""), compiled, summary

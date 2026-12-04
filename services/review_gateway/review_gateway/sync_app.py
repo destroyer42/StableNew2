@@ -67,6 +67,8 @@ PAGE_LIMIT = 500
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
 #: ``follow_motion`` (PHONE-MOTION PM-3): the ``follow_motion`` item action (image or clip), its
 #: ``result.follow_motion`` and the ``follow_engine`` section.
+#: ``clip_batch`` (PHONE-BATCH PB-2): the ``clip_batch`` control (Make clips: one settings set for up to 50 pictures,
+#: target ``{items}``), its ``result.clip_batch`` and the ``engines`` section's ``batch`` member.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -93,6 +95,7 @@ FEATURES = (
     "motion_harvest",
     "motion_media",
     "follow_motion",
+    "clip_batch",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

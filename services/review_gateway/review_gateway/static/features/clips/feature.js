@@ -1,16 +1,19 @@
 // PHONE-CONTROL P4: the clip lab. "Make video", "Continue clip" and "Again with changes" open sheets with their
 // settings once the PC has published its video engines; Create has the Clip lab, and a group of variants is compared
-// clip by clip. Without that list (an older PC or gateway) the screens are as before.
+// clip by clip. Without that list (an older PC or gateway) the screens are as before. PHONE-BATCH PB-2: Do ▾ on a
+// selection of pictures has Make clips (batch.js), once the PC's engines section says it takes a batch.
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { showClipLab } from "./picker.js";
-import { openClipSheet } from "./sheets.js";
+import { openBatchSheet, openClipSheet } from "./sheets.js";
 import { claimVariants } from "./variants.js";
 
 const offered = () => Boolean(section("engines")?.body?.engines?.length);
+// PB-2: only a PC whose engines section says it makes clips of many pictures (an older PC or gateway has no "batch").
+const batchOffered = () => offered() && section("engines").body.batch?.max_items > 0;
 const OWN = new Set(["make_video", "continue_clip", "rerun_clip"]);
 
 async function sync() {
@@ -37,6 +40,19 @@ function again(item, place) {
   ]);
 }
 
+// Do ▾ → Make clips on a selection of pictures; a clip in it is not a picture and is left out (and said so).
+function makeClips({ items }) {
+  if (!batchOffered()) return null;
+  const pictures = items.filter((item) => item.kind === "image");
+  const left = items.length - pictures.length;
+  return {
+    label: "Make clips",
+    applies: pictures.length,
+    note: left ? `${left} ${left === 1 ? "is" : "are"} not ${left === 1 ? "a picture" : "pictures"}` : "",
+    run: ({ done }) => openBatchSheet(pictures, done),
+  };
+}
+
 // Only once the PC has published its engines; until then Create is as before.
 const card = () =>
   offered()
@@ -52,6 +68,7 @@ export default {
     hooks.contribute("action.open", takeAction);
     hooks.contribute("item.tools", ({ item, place }) => again(item, place));
     hooks.contribute("item.view", claimVariants);
+    hooks.contribute("select.actions", makeClips);
     // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.
     hooks.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);

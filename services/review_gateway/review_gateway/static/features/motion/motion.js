@@ -125,10 +125,11 @@ async function suggest(context, place, note) {
   }
 }
 
-function list(context, note) {
+function list(context, note, batch = false) {
   const panel = el("div", { class: "motion-panel", hidden: "" });
   const body = el("div", { class: "motion-body", "aria-live": "polite" });
   const suggested = el("div", {}, [button("Suggest ✦", () => suggest(context, suggested, note))]);
+  const tabsShown = batch ? TABS.filter(([key]) => key !== "suggested") : TABS;
   const tabs = new Map();
   const draw = (name) => {
     for (const [key, tab] of tabs) tab.setAttribute("aria-selected", String(key === name));
@@ -146,7 +147,7 @@ function list(context, note) {
   const row = el(
     "div",
     { class: "motion-tabs", role: "tablist" },
-    TABS.map(([key, label]) => {
+    tabsShown.map(([key, label]) => {
       const tab = button(label, () => draw((current = key)), { role: "tab", "aria-selected": "false" });
       tabs.set(key, tab);
       return tab;
@@ -218,10 +219,12 @@ function star(context, note) {
 
 // The slot's contribution under a clip form: {item, target, read}. Continue has no motion words to save, so no star.
 export function motionTools(context) {
-  if (!FORMS.has(context.target) || !context.item?.library_id) return null;
+  // PB-2: Make clips has no one picture, so no AI Suggested list and no ☆ (which saves for ``make_video``).
+  const batch = context.target === "clip_batch" && context.batch > 0;
+  if (!batch && (!FORMS.has(context.target) || !context.item?.library_id)) return null;
   const note = el("p", { class: "muted motion-note" });
-  const ideas = list(context, note);
-  const save = context.target === "continue_clip" ? null : star(context, note);
+  const ideas = list(context, note, batch);
+  const save = batch || context.target === "continue_clip" ? null : star(context, note);
   return el("div", { class: "motion-tool" }, [
     el("div", { class: "motion-row" }, [ideas.open, save?.open]),
     ideas.panel,

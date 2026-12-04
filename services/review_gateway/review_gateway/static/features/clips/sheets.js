@@ -6,9 +6,10 @@ import { recipesEditable, section, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { askClip } from "./ask.js";
+import { askBatch } from "./batch.js";
 import { continueSheet } from "./continue.js";
 import {
-  chipRow, cleanLine, field, seedControl, selectBox, SETTINGS_VERSION, SHORT, tickBox, variantPicker, wordsInput,
+  chipRow, cleanLine, confirmation, field, seedControl, selectBox, SETTINGS_VERSION, SHORT, tickBox, variantPicker, wordsInput,
 } from "./form.js";
 import { helperPicker } from "./helpers.js";
 
@@ -27,8 +28,11 @@ const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : 
 // ``apply(values)``, which also sets the length, the seed and an experimental engine, and is named in the request
 // (P5). ``values()`` is what the sheet holds, for "Save as recipe"; ``shown()`` runs each time the form is drawn.
 // RECIPES-2: a recipe holds everything the form holds, so ``values`` is not only what a request would send.
+// PB-2: a sheet about many pictures has no ``item``; its ``ask(params, back)`` and ``context`` (``batch``: how many)
+// stand in for the one picture's.
 function frame(item, action, title, fields, read, attest, fill = {}, hooks = {}) {
-  const { values = () => ({}), apply = () => {}, shown = () => {} } = hooks;
+  const { values = () => ({}), apply = () => {}, shown = () => {}, context = {} } = hooks;
+  const ask = hooks.ask || ((params, back) => askClip(item, action, params, back));
   const error = el("p", { class: "error", role: "alert" });
   let recipe = null;
   const applied = ({ target, values: wanted = {}, recipe: named }) => {
@@ -49,13 +53,13 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
       error.textContent = found.problem;
       return;
     }
-    askClip(item, action, recipe ? { ...found.params, recipe } : found.params, show);
+    ask(recipe ? { ...found.params, recipe } : found.params, show);
   };
   const show = (refusal) => {
     attest.reset(refusal && refusal.tick);
     error.textContent = refusal ? refusal.text : "";
     const descriptors = settingsFor(action) || { target: action };
-    const tools = slots.render("form.tools", { item, action, target: action, descriptors, read: values });
+    const tools = slots.render("form.tools", { item, action, target: action, descriptors, read: values, ...context });
     sheet(
       el("h2", { text: title }),
       ...fields,
@@ -69,33 +73,6 @@ function frame(item, action, title, fields, read, attest, fill = {}, hooks = {})
     shown();
   };
   show();
-}
-
-// The owner's confirmation (LTX-2.5): the PC's sentence, ticked for this one ask and never remembered.
-function confirmation() {
-  const node = el("div", {});
-  let wanted = null; // {version, text}
-  let box = null;
-  const need = (attest) => {
-    if (attest?.version === wanted?.version) return;
-    wanted = attest || null;
-    box = wanted ? tickBox(wanted.text) : null;
-    node.replaceChildren(...(box ? [box.node] : []));
-  };
-  return {
-    node,
-    need,
-    // After a refusal that names the sentence (the sheet could not know it), and always unticked again.
-    reset: (refused) => {
-      if (refused) need({ version: refused.version, text: refused.help });
-      if (box) box.input.checked = false;
-    },
-    settings: () => {
-      if (!wanted) return { settings: {} };
-      if (!box.input.checked) return { problem: "Tick the confirmation first." };
-      return { settings: { licence_attestation: true, attestation_version: wanted.version } };
-    },
-  };
 }
 
 function ready(settings, tries, attest) {
@@ -124,7 +101,10 @@ const put = (settings, key, value) => {
   if (value !== undefined && value !== "" && value !== false) settings[key] = value;
 };
 
-function makeSheet(item) {
+// ``batch``: the pictures of "Make clips" (PB-2), and then there is no ``item``. The sheet has the same fields, with no
+// "Try variants" and no "Follow a movement"; the PC checks every picture and says which it skipped.
+function makeSheet(item, batch = null, done = () => {}) {
+  const many = batch ? batch.length : 0;
   const all = engines();
   const standard = all.find((engine) => engine.recommended) || all[0];
   const picker = selectBox("Engine", []);
@@ -133,11 +113,17 @@ function makeSheet(item) {
   const warnings = el("div", {});
   const line = el("p", { class: "muted" });
   const total = el("p", { class: "muted" });
-  const attest = confirmation();
+  const attest = confirmation(many);
   const length = chipRow("Length", () => refresh());
   const preset = selectBox("Motion preset", presets(standard));
   const motion = wordsInput("Motion words", "she waves at the camera", 300);
-  const prompt = wordsInput("Prompt", "Empty: the picture's own prompt", 2000, true);
+  const prompt = wordsInput("Prompt", batch ? "Empty: each picture's own prompt" : "Empty: the picture's own prompt", 2000, true);
+  const promptNote = el("p", { class: "muted", role: "status" });
+  const showPromptNote = () => {
+    promptNote.textContent = cleanLine(prompt.value) ? `The same prompt for all ${many} pictures.` : "Empty: each picture's own prompt.";
+  };
+  prompt.addEventListener("input", showPromptNote);
+  showPromptNote();
   const negative = negativeBox("Empty: the engine's own");
   const seed = seedControl("Seed", false, () => {});
   const smooth = tickBox("Smooth playback");
@@ -151,19 +137,21 @@ function makeSheet(item) {
     if (key === "smooth") return [[true, "On"], [false, "Off"]];
     return chosen().length.presets_frames.map((_, index) => [seconds(chosen(), index), lengthText(chosen(), index)]);
   };
-  const tries = variantPicker(
-    [
-      ["workflow_id", "Engine"],
-      ["duration_seconds", "Length"],
-      ["preset", "Motion preset"],
-      ["motion", "Motion words"],
-      ["prompt", "Prompt"],
-      ["seed", "Seed"],
-      ["smooth", "Smooth playback"],
-    ],
-    choices,
-    () => refresh(),
-  );
+  const tries = batch
+    ? { node: null, key: () => "", values: () => [], rebuild: () => {} } // OD-B2: no variants across many pictures
+    : variantPicker(
+        [
+          ["workflow_id", "Engine"],
+          ["duration_seconds", "Length"],
+          ["preset", "Motion preset"],
+          ["motion", "Motion words"],
+          ["prompt", "Prompt"],
+          ["seed", "Seed"],
+          ["smooth", "Smooth playback"],
+        ],
+        choices,
+        () => refresh(),
+      );
 
   const fillEngines = () => {
     const kept = picker.value || standard.id;
@@ -193,7 +181,7 @@ function makeSheet(item) {
     const allTake = taking === (running.length || 1);
     helpers.show(allTake);
     noHelpers.hidden = allTake || !taking || tries.key() !== "workflow_id";
-    total.textContent = count(tries.key() ? Math.max(tries.values().length, 1) : 1);
+    total.textContent = count(batch ? many : tries.key() ? Math.max(tries.values().length, 1) : 1);
   }
   showAll.input.addEventListener("change", () => {
     fillEngines();
@@ -253,16 +241,16 @@ function makeSheet(item) {
     helpers.set(wanted);
   };
   const fields = [
-    ...slots.render("clip.modes", { item }), // PM-3: From words | Follow a movement
+    ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
     field("Engine", picker),
     showAll.node,
     warnings,
     field("Length", length.node, line),
     field("Motion preset", preset),
     field("Motion words", motion),
-    field("Prompt", prompt),
+    field("Prompt", prompt, ...(batch ? [promptNote] : [])),
     negative && field("Negative prompt", negative),
-    field("Seed", ...seed.nodes),
+    field("Seed", ...seed.nodes, ...(batch ? [el("p", { class: "muted", text: "New: each picture its own seed. A number: that seed for all." })] : [])),
     smooth.node,
     helpers.node,
     noHelpers,
@@ -283,6 +271,10 @@ function makeSheet(item) {
     prompt: (value) => (prompt.value = value),
     smooth: (value) => (smooth.input.checked = value === true),
   };
+  if (batch) {
+    const hooks = { values: held, apply, ask: (params, back) => askBatch(batch, params, back, done), context: { batch: many } };
+    return frame(null, "clip_batch", `Make ${many} clips`, fields, read, attest, suggested, hooks);
+  }
   frame(item, "make_video", "Make a clip", fields, read, attest, suggested, { values: held, apply });
 }
 
@@ -373,3 +365,4 @@ function againSheet(item) {
 const SHEETS = { make_video: makeSheet, rerun_clip: againSheet, continue_clip: (item) => continueSheet(item, frame) };
 
 export const openClipSheet = (item, action) => SHEETS[action](item);
+export const openBatchSheet = (items, done) => makeSheet(null, items, done);

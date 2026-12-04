@@ -191,6 +191,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
     "learned": frozenset({"act", "revision", "decision"}),
     "motion_harvest": frozenset({"first_s", "last_s", "name", "label"}),
+    # PHONE-BATCH PB-2: Make clips. No ``variants``: a batch has one setting set for N pictures.
+    "clip_batch": frozenset({"settings", "settings_version", "recipe"}),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -206,8 +208,9 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"lane"}),
     "learned": frozenset({"proposal"}),
     "motion_harvest": frozenset({"item"}),
+    "clip_batch": frozenset({"items"}),
 }
-#: REVIEW-LANES: the most items one ``lane_op`` names.
+#: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
 #: The steps a control takes, where not all of them.
 CONTROL_STEPS: Mapping[str, frozenset[str]] = {
@@ -686,9 +689,10 @@ def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef |
         raise _fail()
     if not kind:
         return {}, None
-    if kind == "lane":
-        body = _object(value, {"lane", "items"})
-        _text(body["lane"], ENTRY_ID)
+    if kind in ("lane", "items"):  # ``items``: PB-2, many pictures and no lane
+        body = _object(value, {"lane", "items"} if kind == "lane" else {"items"})
+        if kind == "lane":
+            _text(body["lane"], ENTRY_ID)
         items = body["items"]
         if not isinstance(items, list) or not 1 <= len(items) <= MAX_LANE_ITEMS:
             raise _fail()

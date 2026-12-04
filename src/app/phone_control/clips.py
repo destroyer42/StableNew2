@@ -57,7 +57,13 @@ from src.app.phone_control.plan import (
     ControlHandler,
     SectionSource,
 )
-from src.app.phone_control.sections_engines import Engine, engine_catalog, engines_section
+from src.app.phone_control.sections_engines import (
+    BATCH_FEATURE,
+    Engine,
+    EngineCatalog,
+    engine_catalog,
+    engines_section,
+)
 from src.app.phone_control.validate import SettingError, validate_settings
 from src.app.review_gateway_protocol import ActionInput, ActionRequest
 from src.app.site_media_files import SiteOutputError
@@ -225,6 +231,111 @@ def _animate_form(
     return form, frames, phrase
 
 
+def is_image(path: Path) -> bool:
+    return path.suffix.lower() in _IMAGE_SUFFIXES
+
+
+def default_engine(context: ControlContext, catalog: EngineCatalog) -> Engine:
+    """The recommended engine, or ``video_unavailable`` when there is none or no output root to freeze sources in."""
+
+    default = catalog.default
+    if default is None or context.output_root is None:
+        raise ActionRefused("video_unavailable")
+    return default
+
+
+def make_clip(
+    context: ControlContext,
+    catalog: EngineCatalog,
+    default: Engine,
+    path: Path,
+    digest: str,
+    seed: int,
+    asked: Mapping[str, Any],
+    version: int | None,
+    *,
+    text: str = "",
+    batch: dict[str, Any] | None = None,
+) -> Clip:
+    """One Make Video clip of the picture at ``path`` (already re-hashed as ``digest``) with the phone's ``asked``
+    settings. Shared by Make a clip and Make clips (``clip_batch``), so equal values give the same job."""
+
+    wanted = asked.get("workflow_id", default.workflow_id)
+    engine = catalog.get(wanted) if isinstance(wanted, str) else None
+    if engine is None:
+        raise ActionRefused("setting_invalid")
+    policy = engine.policy
+    asked, slots = clip_helpers.split(asked)
+    values, clamped = checked(
+        "make_video",
+        make_video_set(
+            catalog.engines,
+            default.workflow_id,
+            policy.seconds(policy.minimum),
+            policy.seconds(policy.maximum),
+        ),
+        asked,
+        version,
+        engine.workflow_id,
+    )
+    clip_seed, explicit = seed, None
+    if isinstance(values.get("seed"), int):
+        clip_seed = explicit = min(values["seed"], SEED_MAX - 1)
+        values["seed"] = explicit
+    words = str(values.get("prompt") or text)
+    prompt = words or _image_prompt(context, path)
+    if not prompt:
+        raise ActionRefused("prompt_required")
+    form, frames, phrase = _animate_form(catalog.records, engine, values, clip_seed, prompt)
+    helpers = (
+        []
+        if slots is None
+        else clip_helpers.checked("make_video", engine.spec, slots, SETTINGS_VERSION)
+    )
+    if helpers:
+        form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
+    assert context.output_root is not None  # default_engine
+    built, require_current = build_phone_clip(
+        context.output_root, path, digest, engine.spec, form, batch=batch
+    )
+    record, sentence, attest_version = attested(built.njr, engine.workflow_id)
+    shown, was = _make_shown(default, engine, values, frames, clamped)
+    _unread_negative(engine.spec, values, was)
+    if helpers:
+        values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
+        was["helpers"] = (clip_helpers.NO_HELPER, "")
+    identity = (
+        "make_video",
+        engine.workflow_id,
+        engine.spec.workflow_version,
+        str(frames),
+        form["prompt"],
+        str(bool(values.get("smooth", True))),
+        str(values.get("preset") or NO_PRESET_ID),
+        "" if explicit is None else str(explicit),
+        attest_version,
+        digest,
+        *((str(helpers),) if helpers else ()),
+        *(("negative", str(values["negative"])) if values.get("negative") else ()),
+    )
+    opted = engine.record.get("experimental")
+    return Clip(
+        record,
+        require_current,
+        identity,
+        values,
+        shown,
+        was,
+        accepted_workflow_warnings(engine.spec, opted_in=True) if opted else (),
+        sentence,
+        f"{engine.label}: a {frames}-frame clip from this image, "
+        f"about {policy.seconds(frames):.1f} s at {policy.fps} fps.",
+        engine.workflow_id,
+        frames,
+        policy.seconds(frames),
+    )
+
+
 def _make_video(
     context: ControlContext,
     path: Path,
@@ -235,90 +346,25 @@ def _make_video(
     if path.suffix.lower() not in _IMAGE_SUFFIXES:
         raise ActionRefused("not_an_image")
     catalog = engine_catalog()
-    default = catalog.default
-    if default is None or context.output_root is None:
-        raise ActionRefused("video_unavailable")
+    default = default_engine(context, catalog)
     vary, wanted_arms = arms("make_video", options)
     batch_id = str(uuid.uuid4())
-    clips: list[Clip] = []
-    for position, asked in enumerate(wanted_arms):
-        wanted = asked.get("workflow_id", default.workflow_id)
-        engine = catalog.get(wanted) if isinstance(wanted, str) else None
-        if engine is None:
-            raise ActionRefused("setting_invalid")
-        policy = engine.policy
-        asked, slots = clip_helpers.split(asked)
-        values, clamped = checked(
-            "make_video",
-            make_video_set(
-                catalog.engines,
-                default.workflow_id,
-                policy.seconds(policy.minimum),
-                policy.seconds(policy.maximum),
-            ),
-            asked,
-            options.settings_version,
-            engine.workflow_id,
-        )
-        clip_seed, explicit = seed, None
-        if isinstance(values.get("seed"), int):
-            clip_seed = explicit = min(values["seed"], SEED_MAX - 1)
-            values["seed"] = explicit
-        words = str(values.get("prompt") or " ".join(options.text.split()))
-        prompt = words or _image_prompt(context, path)
-        if not prompt:
-            raise ActionRefused("prompt_required")
-        form, frames, phrase = _animate_form(catalog.records, engine, values, clip_seed, prompt)
-        helpers = (
-            []
-            if slots is None
-            else clip_helpers.checked("make_video", engine.spec, slots, SETTINGS_VERSION)
-        )
-        if helpers:
-            form[HELPER_LORAS_KEY] = helper_slots(helpers)  # the tab's own form field
-        built, require_current = build_phone_clip(
-            context.output_root,
+    text = " ".join(options.text.split())
+    clips = [
+        make_clip(
+            context,
+            catalog,
+            default,
             path,
             digest,
-            engine.spec,
-            form,
+            seed,
+            asked,
+            options.settings_version,
+            text=text,
             batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
         )
-        record, sentence, version = attested(built.njr, engine.workflow_id)
-        shown, was = _make_shown(default, engine, values, frames, clamped)
-        _unread_negative(engine.spec, values, was)
-        if helpers:
-            values["helpers"] = shown["helpers"] = clip_helpers.text(helpers)
-            was["helpers"] = (clip_helpers.NO_HELPER, "")
-        identity = (
-            "make_video",
-            engine.workflow_id,
-            engine.spec.workflow_version,
-            str(frames),
-            form["prompt"],
-            str(bool(values.get("smooth", True))),
-            str(values.get("preset") or NO_PRESET_ID),
-            "" if explicit is None else str(explicit),
-            version,
-            digest,
-            *((str(helpers),) if helpers else ()),
-            *(("negative", str(values["negative"])) if values.get("negative") else ()),
-        )
-        opted = engine.record.get("experimental")
-        clips.append(
-            Clip(
-                record,
-                require_current,
-                identity,
-                values,
-                shown,
-                was,
-                accepted_workflow_warnings(engine.spec, opted_in=True) if opted else (),
-                sentence,
-                f"{engine.label}: a {frames}-frame clip from this image, "
-                f"about {policy.seconds(frames):.1f} s at {policy.fps} fps.",
-            )
-        )
+        for position, asked in enumerate(wanted_arms)
+    ]
     distinct(clips)
     tail = []
     if vary and vary != "workflow_id":
@@ -661,11 +707,20 @@ class ClipHandler(ControlHandler):
         return published_sets()
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        feature = clip_helpers.HELPERS_FEATURE
+        # One ``engines`` section for each gateway: without helpers, with them, and (PB-2) with Make clips as well.
+        helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
         return (
-            SectionSource(lambda: (engines_section(),), build_every=60.0, without=feature),
+            SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
-                lambda: (engines_section(helpers=True),), build_every=60.0, feature=feature
+                lambda: (engines_section(helpers=True),),
+                build_every=60.0,
+                feature=helpers,
+                without=batch,
+            ),
+            SectionSource(
+                lambda: (engines_section(helpers=True, batch=True),),
+                build_every=60.0,
+                feature=batch,
             ),
         )
 

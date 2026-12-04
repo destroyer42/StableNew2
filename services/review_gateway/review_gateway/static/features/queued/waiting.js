@@ -39,7 +39,10 @@ function describe(entry, backendReady) {
   if (entry.too_late) return "Queued (too late to cancel)";
   // PHONE-STUCK: past tense, since "Queued" alone was read as still waiting. A change that queues nothing names no jobs.
   const jobs = ((entry.receipt && entry.receipt.job_ids) || []).length;
-  return jobs ? `The PC queued ${jobs} job${jobs === 1 ? "" : "s"}` : "Done on the PC";
+  // PB-2: Make clips says how many pictures it left out.
+  const left = entry.receipt?.result?.clip_batch?.skipped?.length || 0;
+  const skipped = left ? `, ${left} picture${left === 1 ? "" : "s"} skipped` : "";
+  return jobs ? `The PC queued ${jobs} job${jobs === 1 ? "" : "s"}${skipped}` : "Done on the PC";
 }
 
 async function cancel(recordId) {
@@ -62,7 +65,7 @@ function changed(entry, summary) {
 
 function row(entry, text, buttons, warnings = []) {
   // A control request may be about no item, and then has no picture.
-  const item = entry.library_id ? entry : entry.target?.item;
+  const item = entry.library_id ? entry : entry.target?.item || entry.target?.items?.[0]; // PB-2: a batch shows its first
   return el("section", { class: `run request-row${item ? "" : " no-item"}` }, [
     item ? el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" }) : null,
     el("div", {}, [
