@@ -70,6 +70,19 @@ STAGE_CAPABILITIES: dict[str, StageCapability] = {
 }
 
 
+#: The one setting a fix-strength study varies per cell (ADETAILER-STUDY section 6.1). Kept apart from
+#: ``STAGE_CAPABILITIES`` so the study never appears as a stage option of the interactive designer; the labels are the
+#: variable names the designer already uses for the ADetailer stage.
+FIX_STRENGTH_VARIABLES: tuple[str, ...] = ("Denoise Strength", "Steps", "CFG Scale")
+
+
+def fix_strength_variables() -> list[str]:
+    """The variables a fix-strength study may vary, each one at a time."""
+
+    allowed = set(STAGE_CAPABILITIES["adetailer"].allowed_variables)
+    return [name for name in FIX_STRENGTH_VARIABLES if name in allowed]
+
+
 def get_stage_capability(stage_name: str | None) -> StageCapability:
     stage = str(stage_name or "txt2img").strip().lower() or "txt2img"
     return STAGE_CAPABILITIES.get(stage, STAGE_CAPABILITIES["txt2img"])

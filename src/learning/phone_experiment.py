@@ -440,6 +440,52 @@ def prepare_picture_test(
     return _frozen(service, context, identity, lambda: payload)
 
 
+def prepare_fix_strength_study(
+    service: QualificationBatchService,
+    context: ProposalPlanningContext,
+    payload: Mapping[str, Any],
+) -> PreparedTest:
+    """Build Preview for a ``fix_strength`` study (ADETAILER-STUDY ADS-2): the same freeze and compile as a picture
+    test, through the same ``_frozen`` pattern, so there is one Preview and one admission and no second runner.
+
+    ``payload`` is ``fix_strength.fix_strength_payload``. Preview refuses a design that varies more than one setting,
+    a non-fixed seed, a source whose picture changed, or a non-SDXL checkpoint (``compile_failed`` with the reason);
+    it freezes once, saves the draft in the Library and compiles every cell. A study already admitted is refused
+    ``no_change``, so asking again (or restarting) never queues it twice.
+    """
+
+    from src.learning import fix_strength
+
+    experiment = payload.get("current_experiment") or {}
+    identity = str(experiment.get("experiment_id") or "")
+    if not identity.startswith(fix_strength.ID_PREFIX) or not _ID.fullmatch(identity):
+        raise TestRefused("compile_failed")
+    spec = (experiment.get("metadata") or {}).get(fix_strength.STUDY_TYPE)
+    try:
+        fix_strength.parse_design(spec)
+    except fix_strength.FixStrengthRefused as error:
+        raise TestRefused("compile_failed", str(error)) from error
+    saved = service.store.load_session(identity)
+    if saved is not None:
+        saved_spec = ((saved.get("current_experiment") or {}).get("metadata") or {}).get(
+            fix_strength.STUDY_TYPE
+        )
+        if saved_spec != spec:
+            raise TestRefused("compile_failed", "a different study is saved under this id")
+    return _frozen(service, context, identity, lambda: payload)
+
+
+def admit_fix_strength_study(
+    service: QualificationBatchService,
+    prepared: PreparedTest,
+    records: Sequence[NormalizedJobRecord] | None = None,
+) -> list[str]:
+    """Admit every cell of a prepared fix-strength study at once (``QualificationBatchService.admit_entry``): one
+    confirmed admission or none. ``records`` default to the prepared jobs."""
+
+    return admit_test(service, prepared, prepared.records if records is None else records)
+
+
 def planning_context(
     model_name: str,
     baseline: Mapping[str, Any],
@@ -549,12 +595,14 @@ __all__ = [
     "PreparedTest",
     "TestRefused",
     "VARIABLES",
+    "admit_fix_strength_study",
     "admit_test",
     "planning_context",
     "checked_values",
     "experiment_id_for",
     "picture_payload",
     "picture_recipe",
+    "prepare_fix_strength_study",
     "prepare_picture_test",
     "prepare_proposal_test",
     "runnable_proposals",

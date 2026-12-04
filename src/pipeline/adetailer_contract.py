@@ -185,7 +185,91 @@ def detector_status(selected: str, available: Sequence[str] | None, role: str) -
     return "available" if name in set(available) else "unavailable"
 
 
+# ------------------------------------------------------------------------------------------------ fix-strength study
+
+#: ADETAILER-STUDY (ADS-2): the passes a fix-strength study runs, in StableNew's stored configuration spelling (the keys
+#: the Review re-work and the executor read, not the extension's ``ad_*`` arguments above). One region per study.
+FIX_STUDY_REGIONS: tuple[str, ...] = ("face", "hands")
+
+#: Held fixed on every arm of a fix-strength study (design section 5.1): the detector, confidence 0.3, dilate 4,
+#: mask blur 4, only masked, padding 32, one pass. No minimum mask size: the product default of 1% of the picture
+#: dropped the face of most full-body pictures in the ADS-1 pilot (9 of 12 sources had no mask), so a study holds it
+#: at 0. A hands study also caps the mask ratio at 0.2 against the oversized false boxes seen on 2026-11-30
+#: (judgement, recorded with the study).
+_FIX_STUDY_FACE_PASS: Mapping[str, Any] = {
+    "enable_face_pass": True,
+    "enable_hands_pass": False,
+    "ad_hands_enabled": False,
+    "adetailer_model": "face_yolov8n.pt",
+    "adetailer_confidence": 0.3,
+    "adetailer_padding": 32,
+    "ad_dilate_erode": 4,
+    "ad_mask_blur": 4,
+    "ad_mask_merge_invert": "None",
+    "ad_mask_filter_method": "Area",
+    "ad_mask_k_largest": 3,
+    "ad_mask_min_ratio": 0.0,
+    "ad_mask_max_ratio": 1.0,
+    "ad_inpaint_only_masked": True,
+    "ad_use_inpaint_width_height": False,
+}
+_FIX_STUDY_HAND_PASS: Mapping[str, Any] = {
+    "enable_face_pass": False,
+    "enable_hands_pass": True,
+    "ad_hands_enabled": True,
+    "adetailer_hands_model": "hand_yolov8n.pt",
+    "adetailer_hands_confidence": 0.3,
+    "ad_hands_padding": 32,
+    "ad_hands_dilate_erode": 4,
+    "ad_hands_mask_blur": 4,
+    "ad_hands_mask_merge_invert": "None",
+    "ad_hands_mask_filter_method": "Area",
+    "ad_hands_mask_k": 6,
+    "ad_hands_mask_min_ratio": 0.0,
+    "ad_hands_mask_max_ratio": 0.2,
+    "ad_hands_inpaint_only_masked": True,
+    "ad_hands_use_inpaint_width_height": False,
+}
+#: Where a region's varied or recipe values live in the stored pass section.
+_FIX_STUDY_KEYS: Mapping[str, Mapping[str, str]] = {
+    "face": {
+        "denoise": "adetailer_denoise",
+        "steps": "adetailer_steps",
+        "cfg": "adetailer_cfg",
+        "sampler": "adetailer_sampler",
+        "scheduler": "adetailer_scheduler",
+    },
+    "hands": {
+        "denoise": "adetailer_hands_denoise",
+        "steps": "adetailer_hands_steps",
+        "cfg": "adetailer_hands_cfg",
+        "sampler": "adetailer_hands_sampler",
+        "scheduler": "adetailer_hands_scheduler",
+    },
+}
+
+
+def fix_study_pass(region: str) -> dict[str, Any]:
+    """A copy of the held-fixed pass block of one region (``face`` or ``hands``); anything else is refused."""
+
+    if region == "face":
+        return dict(_FIX_STUDY_FACE_PASS)
+    if region == "hands":
+        return dict(_FIX_STUDY_HAND_PASS)
+    raise ValueError(
+        f"A fix-strength study covers {' or '.join(FIX_STUDY_REGIONS)}, not {region!r}"
+    )
+
+
+def fix_study_keys(region: str) -> Mapping[str, str]:
+    """``denoise`` / ``steps`` / ``cfg`` / ``sampler`` / ``scheduler`` -> the stored key that region's pass reads."""
+
+    fix_study_pass(region)
+    return _FIX_STUDY_KEYS[region]
+
+
 __all__ = [
+    "FIX_STUDY_REGIONS",
     "FRESH_PASS_DEFAULTS",
     "MASK_FILTER_METHODS",
     "MASK_MERGE_MODES",
@@ -194,6 +278,8 @@ __all__ = [
     "UNSUPPORTED_CONFIG_KEYS",
     "classify_detector",
     "detector_status",
+    "fix_study_keys",
+    "fix_study_pass",
     "schema_issues",
     "split_detectors",
 ]
