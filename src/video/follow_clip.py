@@ -1,0 +1,463 @@
+"""Follow a movement (PHONE-MOTION PM-3): the Tk-free composer that turns "this picture follows that movement" into the
+form the Video Workflow tab would submit, through the same pure functions the tab's driver host and Align Motion use.
+
+There is no second runner. ``follow_form`` only fills a form; the phone path builds it with ``build_phone_clip`` and the
+existing ``VideoWorkflowNjrBuilder``, which re-verifies the prepared or aligned record and the library hash, and the job
+is admitted through the usual queue (``Intent -> Compiler -> NJR -> JobService -> Queue -> PipelineRunner.run_njr``).
+
+Two parts, so a request asked again every few seconds does not repeat the heavy one:
+
+* ``prepare_follow`` (CPU: hashes, FFmpeg, DWPose; run it off the sync path) verifies the movement with
+  ``plan_driving_handoff``, plans the length (``plan_driver_clip``), runs Prepare Motion Source and, for ``fit``, the
+  detector and the aligned preparation. It never mirrors, and a fit that cannot be done refuses (``fit_failed``);
+  it never runs unaligned unasked.
+* ``follow_form`` is cheap: the engine's suggestions, the preset's controls, the prompt (the desktop's default when empty,
+  shown) and the opt-in the experimental warning stands for.
+
+Refusals are ``FollowRefused`` with a closed ``code``; the reason text of a detector is kept for the summary only after it
+is scrubbed by the caller. Nothing here touches Tk, a queue or a runtime.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+from PIL import Image
+
+from src.pipeline.policy_warnings import SURFACE_PHONE
+from src.state.output_routing import OUTPUT_ROUTE_REPROCESS
+from src.video.driver_intent import (
+    DEFAULT_DRIVER_PROMPT,
+    DriverPlan,
+    driver_seconds,
+    plan_driver_clip,
+    working_cover,
+)
+from src.video.motion_alignment import IDENTITY, AlignmentError, AlignmentIntent
+from src.video.motion_intent import (
+    MOTION_INTENT_FIELD,
+    LengthPolicy,
+    choice_for_frames,
+    length_policy,
+    motion_intent_record,
+)
+from src.video.motion_library.handoff import plan_driving_handoff
+from src.video.motion_library.store import LibraryError
+from src.video.motion_library.verification import FILE_CHANGED, FILE_MISSING, quick_check
+from src.video.motion_presets import (
+    CONTROL_FIELD_PREFIX,
+    INTENT_FOLLOW_DRIVER,
+    NO_PRESET_ID,
+    intent_suggestions,
+    preset_by_id,
+    preset_duration_seconds,
+    preset_is_modified,
+)
+from src.video.motion_source_preparation import STATUS_CANCELLED
+from src.video.rife_runtime import find_rife_executable
+from src.video.video_workflow_intent import WARNING_SURFACE_FIELD
+from src.video.video_workflow_njr_builder import (
+    MOTION_LIBRARY_ASSET_FIELD,
+    PREPARED_MOTION_SOURCE_FIELD,
+)
+from src.video.workflow_tasks import (
+    FIELD_ENGINE,
+    FIELD_LENGTH,
+    FIELD_MOTION,
+    TASK_FOLLOW_CLIP,
+    choose_workflow,
+    reconcile,
+    suggest_settings,
+)
+
+log = logging.getLogger(__name__)
+
+ALIGN_FIT: Final = "fit"
+ALIGN_NONE: Final = "none"
+ALIGNS: Final = (ALIGN_FIT, ALIGN_NONE)
+#: Why a follow cannot be prepared (``result.follow_motion.code``): closed, never tool text.
+CODES: Final = frozenset(
+    {
+        "engine_unavailable",
+        "movement_missing",
+        "movement_changed",
+        "align_unsupported",
+        "fit_failed",
+        "prepare_failed",
+        "cancelled",
+    }
+)
+_DETECTOR_FRAMES: Final = (0,)
+
+
+class FollowRefused(Exception):
+    """A follow that cannot be prepared. ``code`` is one of ``CODES``; ``why`` is a short reason for the summary."""
+
+    def __init__(self, code: str, why: str = "") -> None:
+        super().__init__(code)
+        self.code = code if code in CODES else "prepare_failed"
+        self.why = why
+
+
+@dataclass(frozen=True, slots=True)
+class FollowEngine:
+    """The engine a follow runs on: the Follow a driving video picker's default."""
+
+    record: Mapping[str, Any]
+    spec: Any
+    policy: LengthPolicy
+    #: Why the picker chose it (the motion intent record's basis for the engine).
+    reason: str = ""
+
+    @property
+    def workflow_id(self) -> str:
+        return str(self.record["workflow_id"])
+
+    @property
+    def workflow_version(self) -> str:
+        return str(self.record["workflow_version"])
+
+    @property
+    def label(self) -> str:
+        return str(self.record.get("display_name") or self.workflow_id)
+
+    @property
+    def aligns(self) -> bool:
+        from src.video.motion_alignment_support import alignment_support
+
+        return bool(alignment_support(self.spec).supported)
+
+
+def follow_engine(video: Any, registry: Any | None = None) -> FollowEngine | None:
+    """The default Follow engine, or ``None`` when the application has none (or no length policy for it)."""
+
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+
+    try:
+        records = video.list_workflow_specs()
+        chosen = choose_workflow(TASK_FOLLOW_CLIP, records)
+        if chosen is None or chosen.block_reason:
+            return None
+        record = next(item for item in records if item["workflow_id"] == chosen.workflow_id)
+        spec = (registry or DefaultWorkflowRegistryPort()).get(
+            record["workflow_id"], record.get("workflow_version") or None
+        )
+    except (KeyError, StopIteration, ValueError, OSError, RuntimeError) as error:
+        log.debug("The follow engine could not be resolved (%s)", type(error).__name__)
+        return None
+    policy = length_policy(record.get("frame_count"))
+    return None if policy is None else FollowEngine(record, spec, policy, chosen.reason)
+
+
+@dataclass(frozen=True, slots=True)
+class FollowPrepared:
+    """The result of the heavy part: everything a job needs from the movement, nothing about prompt or seed."""
+
+    movement_path: str
+    binding: Mapping[str, Any]
+    #: The prepared or aligned record (``None`` where the engine offers no preparation).
+    record: Mapping[str, Any] | None
+    frames: int
+    plan: DriverPlan
+    #: Seconds of motion the whole movement holds, when the file says.
+    movement_seconds: float | None
+    align: str
+    #: Words about the lining up for the summary, and the detector's warnings (scrubbed by the caller).
+    fit_line: str = ""
+    fit_warnings: tuple[str, ...] = ()
+    #: ``True`` when the fit used faces, which is less exact than body points.
+    faces: bool = False
+    #: ``True`` when mirrored would be closer (never applied: the owner does that on the PC).
+    mirror_closer: bool = False
+
+    @property
+    def used_seconds(self) -> float:
+        return float(self.plan.choice.seconds)
+
+
+def source_orientation(path: Path) -> str:
+    """``portrait``, ``landscape`` or ``square`` as displayed, or ``""`` when the picture cannot be read."""
+
+    try:
+        with Image.open(path) as image:
+            width, height = image.size
+            if image.getexif().get(0x0112) in (5, 6, 7, 8):
+                width, height = height, width
+    except (OSError, ValueError, SyntaxError):
+        return ""
+    if width == height:
+        return "square"
+    return "landscape" if width > height else "portrait"
+
+
+def _stop(cancel: threading.Event | None) -> None:
+    if cancel is not None and cancel.is_set():
+        raise FollowRefused("cancelled")
+
+
+def fit_words(intent: AlignmentIntent, width: int, height: int, faces: bool) -> str:
+    """ "Lined up: size 118%, moved 6% right", from the numbers the detector chose (percent of the picture)."""
+
+    parts = [f"size {intent.scale * 100:.0f}%"]
+    for amount, size, low, high in (
+        (intent.translate_x, width, "left", "right"),
+        (intent.translate_y, height, "up", "down"),
+    ):
+        percent = amount / size * 100 if size else 0.0
+        if abs(percent) >= 0.5:
+            parts.append(f"moved {abs(percent):.0f}% {high if percent > 0 else low}")
+    return (
+        ("Lined up from faces (less exact): " if faces else "Lined up: ") + ", ".join(parts) + "."
+    )
+
+
+def _movement(video: Any, engine: FollowEngine, asset_id: str, sha: str, cancel: Any) -> Any:
+    """The verified handoff of the library clip to the engine (re-hashes the whole clip)."""
+
+    try:
+        store = video.motion_library()
+        asset = store.get(asset_id)
+        if asset is None:
+            raise FollowRefused("movement_missing")
+        if sha and asset.sha256 != sha:
+            raise FollowRefused("movement_changed")
+        check = quick_check(asset, store.asset_path(asset))
+    except (LibraryError, OSError) as error:
+        raise FollowRefused("movement_missing") from error
+    if check.state == FILE_MISSING:
+        raise FollowRefused("movement_missing")
+    if check.state == FILE_CHANGED:
+        raise FollowRefused("movement_changed")
+    _stop(cancel)
+    plan = plan_driving_handoff(store, asset_id, engine.record, cancel=cancel)
+    _stop(cancel)
+    if not plan.ok:
+        raise FollowRefused("movement_changed")
+    return plan
+
+
+def prepare_follow(
+    video: Any,
+    engine: FollowEngine,
+    *,
+    asset_id: str,
+    asset_sha256: str,
+    start_picture: Path,
+    seconds: float | None,
+    align: str,
+    cancel: threading.Event | None = None,
+) -> FollowPrepared:
+    """Prepare the movement for ``start_picture`` (CPU; call it off the sync thread). Raises ``FollowRefused``."""
+
+    if align not in ALIGNS:
+        raise FollowRefused("prepare_failed")
+    handoff = _movement(video, engine, asset_id, asset_sha256, cancel)
+    inspection = video.inspect_driving_video(handoff.path, cancel)
+    facts = getattr(inspection, "facts", None)
+    if facts is None:
+        raise FollowRefused("prepare_failed")
+    movement = driver_seconds(facts)
+    try:
+        plan = plan_driver_clip(seconds, engine.policy, movement)
+    except ValueError as error:
+        raise FollowRefused("prepare_failed") from error
+    readiness = engine.record.get("motion_readiness") or {}
+    verified = bool((readiness.get("driving_frame_consumption") or {}).get("verified"))
+    cover = working_cover(readiness.get("source_preparation"), source_orientation(start_picture))
+    convert = bool(facts.reported_fps) and not facts.fps_is_variable_suspected
+    form: dict[str, Any] = {
+        "workflow_id": engine.workflow_id,
+        "workflow_version": engine.workflow_version,
+        "frame_count": plan.frames,
+        "pose_video_path": handoff.path,
+    }
+    window = {
+        "start": 0.0,
+        "end": None,
+        "unit": "seconds",
+        "fps_conversion": "workflow_rate" if convert else "none",
+    }
+    binding = dict(handoff.binding)
+    base: dict[str, Any] = {
+        "movement_path": handoff.path,
+        "binding": binding,
+        "frames": plan.frames,
+        "plan": plan,
+        "movement_seconds": movement,
+        "align": align,
+    }
+    if not verified:
+        if align == ALIGN_FIT:
+            raise FollowRefused("align_unsupported")
+        return FollowPrepared(record=None, **base)
+    if align == ALIGN_NONE:
+        request = {**window, **({"cover": list(cover)} if cover else {})}
+        outcome = video.prepare_motion_source(form, request, cancel)
+        return FollowPrepared(record=_prepared(outcome), **base)
+    return _fitted(video, engine, form, window, start_picture, base, cancel)
+
+
+def _prepared(outcome: Any) -> Mapping[str, Any]:
+    if getattr(outcome, "status", "") == STATUS_CANCELLED:
+        raise FollowRefused("cancelled")
+    record = getattr(outcome, "record", None)
+    if not getattr(outcome, "prepared", False) or not record:
+        raise FollowRefused("prepare_failed")
+    return record  # type: ignore[no-any-return]
+
+
+def _fitted(
+    video: Any,
+    engine: FollowEngine,
+    form: Mapping[str, Any],
+    window: Mapping[str, Any],
+    start_picture: Path,
+    base: Mapping[str, Any],
+    cancel: threading.Event | None,
+) -> FollowPrepared:
+    """``align=fit``: the detector over the driver's first used frames, then the aligned preparation."""
+
+    aligned_form = {**form, "source_image_path": str(start_picture)}
+    if not video.motion_alignment_support(aligned_form).supported:
+        raise FollowRefused("align_unsupported")
+    request = {**window, "intent": IDENTITY}
+    loaded = video.load_alignment_frames(aligned_form, request, _DETECTOR_FRAMES, cancel)
+    _stop(cancel)
+    if not getattr(loaded, "ok", False) or loaded.target is None:
+        raise FollowRefused("prepare_failed")
+    fit = video.detect_alignment_fit(aligned_form, request, loaded, False, cancel)
+    _stop(cancel)
+    if fit.intent is None:
+        raise FollowRefused("fit_failed", fit.message)
+    try:
+        intent = fit.intent.normalized(loaded.target)
+    except AlignmentError as error:
+        raise FollowRefused("fit_failed", str(error)) from error
+    outcome = video.prepare_aligned_motion_source(
+        aligned_form, {**window, "intent": intent}, cancel
+    )
+    faces = intent.origin == "detected_faces_yunet"
+    return FollowPrepared(
+        record=_prepared(outcome),
+        fit_line=fit_words(intent, loaded.target.width, loaded.target.height, faces),
+        fit_warnings=tuple(fit.warnings),
+        faces=faces,
+        mirror_closer=bool(fit.alternative is not None and fit.alternative.mirror),
+        **base,
+    )
+
+
+def _control_text(value: Any) -> str:
+    return f"{value:g}" if isinstance(value, float) else str(value if value is not None else "")
+
+
+def follow_form(
+    engine: FollowEngine,
+    prepared: FollowPrepared,
+    *,
+    prompt: str,
+    preset_id: str,
+    seed: int,
+    smooth: bool,
+    requested_seconds: float | None,
+    pinned: frozenset[str] = frozenset(),
+) -> dict[str, Any]:
+    """The form the tab would submit for a Follow a driving video job. ``pinned`` names the fields the owner chose
+    (``seed``, ``smooth``), which the motion intent record then says are the owner's own."""
+
+    record = engine.record
+    suggestions = suggest_settings(
+        TASK_FOLLOW_CLIP, record, rife_available=find_rife_executable() is not None
+    )
+    overlay, _notes = intent_suggestions(TASK_FOLLOW_CLIP, preset_id, record)
+    suggestions.update(overlay)
+    suggestions.pop(FIELD_LENGTH, None)  # the length follows the movement (plan_driver_clip)
+    controls = {
+        name.removeprefix(CONTROL_FIELD_PREFIX): _control_text(item.value)
+        for name, item in suggestions.items()
+        if name.startswith(CONTROL_FIELD_PREFIX)
+    }
+    filled, _clamped = reconcile(
+        {FIELD_LENGTH: prepared.frames}, {FIELD_LENGTH}, suggestions, record
+    )
+    basis = {field: item.reason for field, item in suggestions.items()}
+    basis[FIELD_ENGINE] = engine.reason
+    basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
+    preset = preset_by_id(preset_id)
+    modified = preset is not None and (
+        requested_seconds != preset_duration_seconds(preset)
+        or preset_is_modified(
+            preset,
+            INTENT_FOLLOW_DRIVER,
+            record,
+            {CONTROL_FIELD_PREFIX + name: value for name, value in controls.items()},
+        )
+    )
+    words = " ".join(prompt.split())
+    if not words:
+        words = DEFAULT_DRIVER_PROMPT  # shown on the summary: nothing is added unseen
+        basis["prompt"] = "The prompt box was empty: the default was sent."
+    form: dict[str, Any] = {
+        "workflow_id": engine.workflow_id,
+        "workflow_version": engine.workflow_version,
+        "end_anchor_path": "",
+        "mid_anchor_paths": [],
+        "prompt": words,
+        "negative_prompt": "",
+        "camera_intent": {"preset": "none", "strength": 0.35},
+        "controlnet": {
+            "model": "depth",
+            "weight": 1.0,
+            "guidance_start": 0.0,
+            "guidance_end": 1.0,
+        },
+        "depth_input": {"mode": "none", "path": ""},
+        "output_route": OUTPUT_ROUTE_REPROCESS,
+        "frame_count": prepared.frames,
+        "seed": str(seed),
+        "pose_video_path": prepared.movement_path,
+        MOTION_LIBRARY_ASSET_FIELD: dict(prepared.binding),
+        MOTION_INTENT_FIELD: motion_intent_record(
+            intent=TASK_FOLLOW_CLIP,
+            preset=preset,
+            preset_modified=modified,
+            motion_phrase="",
+            duration=choice_for_frames(prepared.frames, engine.policy, requested_seconds),
+            basis=basis,
+        ),
+        # N1: a Queue on a summary that shows the experimental warning is this job's opt-in.
+        "experimental_opt_in": bool(record.get("experimental")),
+        WARNING_SURFACE_FIELD: SURFACE_PHONE,
+    }
+    if prepared.record is not None:
+        form[PREPARED_MOTION_SOURCE_FIELD] = prepared.record
+    if controls:
+        form["operator_controls"] = controls
+    visible = record.get("form_visibility") or {}
+    if visible.get("motion_profile") and FIELD_MOTION in filled:
+        form["motion_profile"] = filled[FIELD_MOTION]
+    if smooth:
+        form["interpolation"] = {"enabled": True}
+    return form
+
+
+__all__ = [
+    "ALIGNS",
+    "ALIGN_FIT",
+    "ALIGN_NONE",
+    "CODES",
+    "NO_PRESET_ID",
+    "FollowEngine",
+    "FollowPrepared",
+    "FollowRefused",
+    "fit_words",
+    "follow_engine",
+    "follow_form",
+    "prepare_follow",
+    "source_orientation",
+]

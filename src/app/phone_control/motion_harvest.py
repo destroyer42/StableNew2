@@ -219,6 +219,12 @@ class MotionHarvestHandler(ControlHandler):
         self._lock = threading.Lock()
         self._opened: OrderedDict[tuple[str, str], HarvestSourceInfo] = OrderedDict()
 
+    @property
+    def worker(self) -> PrepWorker:
+        """The one background slot Harvest and Follow share (PM-3), so their CPU work never overlaps."""
+
+        return self._worker
+
     # -- the receipt --------------------------------------------------------------------------------------------
 
     def _result_file(self, context: ControlContext, receipt_id: str) -> Path | None:

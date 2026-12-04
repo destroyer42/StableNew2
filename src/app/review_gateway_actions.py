@@ -127,6 +127,7 @@ _TITLES = {
     "continue_clip": "Continue the clip",
     "prompt_edit": "Edit the prompt",
     "rerun_clip": "Make the clip again",
+    "follow_motion": "Follow a movement",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
@@ -293,7 +294,7 @@ def _provenance(ask: _Ask, compiled: CompiledAction) -> dict[str, Any] | None:
         settings=compiled.settings,
         settings_version=compiled.settings_version or source.settings_version,
         clamped=[entry["key"] for entry in compiled.changes if entry.get("note") == "clamped"],
-        references=references,
+        references={**references, **compiled.provenance_extra},
     )
 
 

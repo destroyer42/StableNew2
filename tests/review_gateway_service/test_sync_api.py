@@ -250,6 +250,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "recipe_editor",
             "motion_harvest",
             "motion_media",
+            "follow_motion",
         ],
     }
 

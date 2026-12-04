@@ -1,0 +1,46 @@
+// Follow this ▸ from a movement has no start picture yet: the newest pictures and clips are offered to choose from.
+
+import { api } from "../../core/api.js";
+import { el, show } from "../../core/dom.js";
+import { mediaUrl } from "../../core/media.js";
+import { loadRun } from "../../core/store.js";
+
+const SHOWN = 30;
+const GROUPS = 8; // the newest groups looked through
+
+async function recent() {
+  const found = [];
+  const { runs } = await api("/api/runs");
+  for (const run of runs.slice(0, GROUPS)) {
+    found.push(...(await loadRun(run.run_id)).filter((item) => ["image", "video"].includes(item.kind)));
+    if (found.length >= SHOWN) break;
+  }
+  return found.slice(0, SHOWN);
+}
+
+const note = (text) => el("p", { class: "muted", text });
+
+// ``chosen(item)`` is called with the item the owner taps.
+export async function pickStart(view, chosen) {
+  show("Follow a movement", true, note("Looking for recent pictures…"));
+  let items = [];
+  try {
+    items = await recent();
+  } catch {
+    return view.alive() && show("Follow a movement", true, note("The gateway is not reachable from this phone."));
+  }
+  if (!view.alive()) return;
+  const tiles = items.map((item, index) =>
+    el(
+      "button",
+      { type: "button", class: "clip-pick", "aria-label": `Start from ${item.kind === "video" ? "clip" : "picture"} ${index + 1}`, onclick: () => chosen(item) },
+      [el("img", { src: mediaUrl(item, "thumb"), alt: "", loading: "lazy" })],
+    ),
+  );
+  show(
+    "Follow a movement",
+    true,
+    note(items.length ? "Pick the picture or clip that should follow the movement." : "There are no pictures to start from yet."),
+    el("div", { class: "clip-grid" }, tiles),
+  );
+}

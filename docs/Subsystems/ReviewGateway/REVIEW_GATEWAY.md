@@ -2125,3 +2125,75 @@ nothing; a new page with an older PC shows no card; an older page ignores the se
 **Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them), and Chromium as
 Playwright ships it cannot decode H.264, so they check the page's `data-loop` marks, not moving pictures. A real phone
 browser, autoplay of muted inline video on it, staging and an end-to-end run with a real library are all untried.
+
+## 40. Follow a movement on the phone (PHONE-MOTION PM-3)
+
+Built and tested hermetically (gateway, PC, real FFmpeg, a stubbed pose detector) and written as headless-browser tests
+that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no staging run, **no GPU job run**. Design
+and owner decisions: [PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 5.
+
+**The phone** (`static/features/follow/`). A picture or a clip is made to follow one of the PC's harvested movements.
+Entry is from **Follow this ▸** under a movement (the `movement.tools` slot PM-2 left; the screen then offers recent
+pictures and clips to start from), from **Follow a movement ▸** on a picture's Make clip sheet or a clip's Continue sheet
+(`item.tools`), and from two chips at the top of the Make a clip sheet, **From words** and **Follow a movement** (the new
+slot `clip.modes`; `features/clips/sheets.js` gains one line). The screen: the start picture takes at least three quarters
+of the height under the header with the movement looping in a corner inset (a phone that asks for reduced motion sees the
+poster); row 1 is the movements as moving posters; row 2 is Line up (fit or not lined up), Length, Words, Seed and
+Variants, and for a clip **Start: last frame / this frame** (the frame on screen is sent as `frame_s`); **Check and
+queue** asks the PC for its summary, then **Queue**. Choices are kept on the phone until the owner is done. A fit that
+cannot be done is refused with the PC's short reason and **Queue without lining up** (OD-M7); the PC never runs
+unaligned unasked. With the PC away or silent the request can wait on the phone (RG-160); **Queue when the PC is back**
+is the same one tap. Nothing is offered until the PC has published a non-null `follow_engine` section, so an older PC or
+gateway leaves every screen as before.
+
+**Wire** (additive). Gateway feature `follow_motion`; the PC publishes `follow_engine` and accepts the action only on a
+gateway that lists it.
+
+| What | Meaning |
+|---|---|
+| `follow_motion` (item action) | An **image or a video** item (the gateway's new either-kind rule; every other action keeps its kind). Steps `prepare`, `confirm`, `queue`: a follow may wait for an away PC, unlike a continued clip. |
+| `settings` | `motion_asset` (and `motion_sha256`), `align` (`fit`, `none`), `frame` (`last`, `at`) and `frame_s` (clips only), `duration_seconds`, `prompt`, `preset`, `seed`, `smooth`. Variants differ in one of `motion_asset`, `align`, `preset`, `seed` (2 to 4). |
+| Section `follow_engine` | `{engine: null}` or `{engine: {id, version, label, experimental, warnings, length {min_s, max_s, default_s, fps}, align_supported, default_prompt, motion_presets}}`. No path. The engine is not a setting: it is the Follow a driving video picker's default. Driving engines stay out of `engines`. |
+| `result.follow_motion` | On a refusal: `{code, why?}`. `code` is closed: `engine_unavailable`, `movement_missing`, `movement_changed`, `align_unsupported`, `fit_failed`, `prepare_failed`, `frame_failed`. `why` is a short reason from the PC's line-up check, at most 300 characters, never a path (the schema forbids `\` and `/`). The phone words each code. |
+
+**On the PC** (`src/video/follow_clip.py`, `src/review/clip_frames.py`, `src/app/phone_control/follow.py`,
+`sections_follow.py`). The composer does what the Follow a driving video tab does with the same functions: the movement is
+verified and re-hashed (`plan_driving_handoff`), the driver's length is planned (`plan_driver_clip`, `working_cover`), the
+movement is prepared (Prepare Motion Source), and for `align=fit` the detector chooses the fit (`detect_alignment_fit`,
+never mirrored; if mirrored would be closer the summary says to do that on the PC) and the aligned source is prepared. The
+form it fills is the tab's, and `build_phone_clip` builds the job with the existing `VideoWorkflowNjrBuilder`, which
+re-verifies the prepared or aligned record and the library hash. There is **no second runner or queue**: the job is
+admitted through the PC's Preview/confirm and queue (`admit_phone_records`) like any clip. The summary gives the engine
+and version, the movement and how much of it is used, how it was lined up, the appearance words sent (an empty box sends
+the desktop's default, shown), the warnings, and "about 7 minutes a clip" (the design's estimate: unmeasured).
+
+* **Start picture.** An image item is the re-hashed file. A clip item gives its last frame, or the frame at `frame_s`, as a
+  new content-addressed PNG in `continue_frames/follow/`, a working folder the gateway never publishes as an item. The
+  frame the job recorded is used while it exists and the published video is exactly what the job generated; for a smoothed,
+  trimmed, looped or upscaled clip, or one with no recorded frames, the published video is decoded and the summary says
+  so. The decode is a bounded FFmpeg child handed the open file. The clip is never changed. The job's provenance records
+  `source_clip {job_id, sha256, frame}`.
+* **Time.** Preparation (hashes, FFmpeg, pose detection, for a clip a decoded frame) is CPU work of unmeasured length. It
+  runs on the one background slot Harvest uses (the small additive `PrepWorker` accessor `MotionHarvestHandler.worker`),
+  so the two never overlap; the request stays `in_progress` and is asked again, and the result is kept by its inputs so
+  Prepare and Confirm prepare once. Every compile still builds the job, which re-hashes the prepared files, so a movement
+  or picture changed in between is refused (`movement_changed`, `source_changed`).
+* **Consent (N1).** The Animate-2 workflow is experimental, which is a warning and not a block. The form carries
+  `experimental_opt_in` and the phone warning surface; Queue on the summary that shows the warning is the job's recorded
+  opt-in, frozen in the NJR's accepted warnings. A request made while the PC was away is that same one tap. There is no
+  extra tick and no global switch. A job built without the opt-in is refused by the builder.
+* **Again with changes** is today's rule: seed and words reuse the aligned clip, a new length is refused for a driven clip.
+
+**Limits.** Engine `wan_animate2_drive_i2v_v1` 1.3.0: 17 to 81 frames at 24 fps (up to 3.4 s), 480x832 or 832x480; a
+longer movement is cut to its start and the summary says so. Fun Control Canny is not offered (OD-M8). The aligned first
+frame is not shown before queuing. **Follow again** (a button on a followed clip that reopens this screen prefilled) is not
+built. Parity with the desktop tab is tested at controller level (the tab's own steps run by hand on the same controller),
+not through a Tk tab.
+
+**Order of deployment.** Gateway first, then the PC. A new page with an older PC shows nothing new; a PC that publishes to a
+gateway without `follow_motion` sends neither the section nor the action.
+
+**Not verified.** No ComfyUI or GPU job has run: whether an aligned 1.3.0 job from the phone produces good motion is
+unproven until one owner-authorized job runs. The browser tests have not run here (Playwright is not installed locally; CI
+runs them) and Chromium as Playwright ships it cannot decode H.264, so they check what the page sends and shows, not moving
+pictures. A real phone browser, staging and the "about 7 minutes" figure are untried.

@@ -71,6 +71,9 @@ class CompiledAction:
     #: LOOP-3: called with the receipt id and the admitted job ids once the jobs are admitted, to record what they
     #: were queued for. It MUST be idempotent by that id; a failure is logged and the jobs stay admitted.
     after_admit: Callable[[str, Sequence[str]], None] | None = None
+    #: PHONE-MOTION PM-3: members added to the ``phone_control`` block beside the usual ones (a followed clip's
+    #: ``source_clip``). Plain, bounded values only; they are provenance and never an input to a job.
+    provenance_extra: Mapping[str, Any] = field(default_factory=dict)
 
 
 class ActionRefused(Exception):
