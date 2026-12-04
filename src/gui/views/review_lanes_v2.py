@@ -31,11 +31,13 @@ from src.review.review_desk_lanes import (
     STORYBOARD_LANE,
     DeskLaneItem,
     DeskLanes,
+    LanesSeen,
     action_label,
     listed_lanes,
     offered_lanes,
     offered_reasons,
     read_desk_lanes,
+    read_desk_lanes_if_changed,
     save_lane_move,
 )
 from src.review.review_lanes import STARTED
@@ -194,6 +196,8 @@ class ReviewLaneTools:
         self._choices: list[str] = [""]
         self._refresh_id: str | None = None
         self._reads = 0
+        self._seen: LanesSeen | None = None  # what the lanes now shown were read from (Tk thread)
+        self._shown = False
         self.lane_var = tk.StringVar(value=ALL_LANES)
         self.lane_status_var = tk.StringVar(value="")
         self.reason_row: ReasonRow | None = None
@@ -413,28 +417,41 @@ class ReviewLaneTools:
 
         records = self._ports.records_path()
         self._reads += 1
+        seen = self._seen
 
-        def work() -> tuple[ReviewLists, DeskLanes]:
+        def work() -> tuple[ReviewLists, DeskLanes | None, LanesSeen | None]:
+            # ``None`` lanes: the evidence and the lane index are as they were, so nothing is read or shown again.
             lists = load_review_lists()
             if records is None:
-                return lists, DeskLanes(
-                    available=False, error="Learning evidence is not connected."
+                return (
+                    lists,
+                    DeskLanes(available=False, error="Learning evidence is not connected."),
+                    None,
                 )
-            return lists, read_desk_lanes(records)
+            lanes, taken = read_desk_lanes_if_changed(records, seen)
+            return lists, lanes, taken
 
         def failed(error: Exception) -> None:
             self.lane_status_var.set(f"Lanes could not be read: {error}")
 
+        def read(result: tuple[ReviewLists, DeskLanes | None, LanesSeen | None]) -> None:
+            lists, lanes, taken = result
+            self._seen = taken
+            self.show(lists, self.lanes if lanes is None else lanes)
+
         self._runner.submit(
             "review:lanes",
             work,
-            on_result=lambda result: self.show(*result),
+            on_result=read,
             on_error=failed,
             name="review-lanes-read",
             purpose="Read the review lists and the lane index",
         )
 
     def show(self, lists: ReviewLists, lanes: DeskLanes) -> None:
+        if self._shown and lists == self.lists and lanes == self.lanes:
+            return  # nothing changed: the filter and the lane view are not rebuilt (the lane tree can be 500 rows)
+        self._shown = True
         self.lists, self.lanes = lists, lanes
         chosen = self.current_lane()
         self._choices = [""]

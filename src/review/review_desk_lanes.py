@@ -11,6 +11,7 @@ No Tk. The lane read opens the index, catches it up and closes it, so it runs on
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -258,6 +259,54 @@ def read_desk_lanes(
     )
 
 
+#: Lanes read from the same evidence and index rows are kept this long; then they are read again (a finished item
+#: leaves the 7-day list by the clock alone).
+SEEN_FOR_SECONDS = 600.0
+
+
+@dataclass(frozen=True)
+class LanesSeen:
+    """What a ``DeskLanes`` was read from: the evidence file, the lane index's rows, and when."""
+
+    stamp: tuple[int, int] | None
+    index: str
+    at: float
+
+
+def read_desk_lanes_if_changed(
+    records_path: Path,
+    seen: LanesSeen | None,
+    *,
+    facts: review_lanes.LaneFacts | None = None,
+    index_path: Path | None = None,
+    now: datetime | None = None,
+    timer: Callable[[], float] = time.monotonic,
+) -> tuple[DeskLanes | None, LanesSeen]:
+    """``read_desk_lanes``, unless the evidence and the lane index are as they were when ``seen`` was taken.
+
+    Returns ``(lanes, seen)``; ``lanes`` is ``None`` when nothing changed (so nothing need be shown again). Blocking;
+    run it on a worker. The lane index is a few thousand rows, so asking is much cheaper than reading the lanes.
+    """
+
+    try:
+        info = Path(records_path).stat()
+        stamp: tuple[int, int] | None = (info.st_size, info.st_mtime_ns)
+    except OSError:
+        stamp = None
+    index = LaneIndex(index_path or review_lanes.default_index_path())
+    try:
+        if seen is not None and timer() - seen.at < SEEN_FOR_SECONDS and seen.stamp == stamp:
+            if seen.index == index.fingerprint():
+                return None, seen
+        # The stamp is taken before the evidence is replayed, the digest after it and before the rows are read, so
+        # that whatever changes meanwhile is read next time.
+        index.catch_up(Path(records_path))
+        taken = LanesSeen(stamp, index.fingerprint(), timer())
+    finally:
+        index.close()
+    return read_desk_lanes(records_path, facts=facts, index_path=index_path, now=now), taken
+
+
 def usage_counts(records_path: Path) -> tuple[dict[str, int], dict[str, int]]:
     """How many current decisions name each reason id and each lane id ("used by N decisions", design 5.3).
 
@@ -342,9 +391,11 @@ __all__ = [
     "ACTION_LABELS",
     "HARVEST_LANE",
     "MAX_LISTED",
+    "SEEN_FOR_SECONDS",
     "STORYBOARD_LANE",
     "DeskLaneItem",
     "DeskLanes",
+    "LanesSeen",
     "NoLaneFacts",
     "action_label",
     "decision_metadata",
@@ -354,6 +405,7 @@ __all__ = [
     "offered_lanes",
     "offered_reasons",
     "read_desk_lanes",
+    "read_desk_lanes_if_changed",
     "save_lane_move",
     "usage_counts",
 ]
