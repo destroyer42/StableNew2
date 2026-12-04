@@ -752,15 +752,16 @@ def materialize(controller: Any, experiment: Any, snapshot: Mapping[str, Any], v
         variable_under_test=block["varied"],
         variant_value=variant.param_value,
     )
-    return replace(
-        record,
-        provenance=replace(
-            record.provenance,
-            variant_index=index,
-            variant_total=total,
-            learning_context=context,
-        ),
+    from src.pipeline.njr_compiler import NjrDerivation, derive_njr
+
+    # The same identity with its provenance labelled for this variant (the one boundary that re-assembles a record).
+    labelled = replace(
+        record.provenance,
+        variant_index=index,
+        variant_total=total,
+        learning_context=context,
     )
+    return derive_njr(record, NjrDerivation(job_id=record.job_id, provenance=labelled))
 
 
 def _allowed_keys(
