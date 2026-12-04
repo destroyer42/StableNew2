@@ -157,6 +157,18 @@ def recipe_ids(service: Any) -> frozenset[str]:
     return frozenset(entry["id"] for entry in _entries(service))
 
 
+def display_ids(service: Any, order: Any) -> tuple[str, ...]:
+    """Every recipe the phone is offered, pictures and clips, in the order it shows them (RC-1: the stored order's
+    slots are what a phone or desktop reorder permutes)."""
+
+    return tuple(
+        entry["id"]
+        for entry in ordered(
+            _entries(service), order.order, ident=lambda entry: entry["id"], newest=_newest
+        )
+    )
+
+
 #: The pages last built for each profile directory, with what they were built from (RC-0). A revision file never
 #: changes, so the ids and newest revision numbers of both kinds, and the order's revision, say when they are stale.
 _PAGES: dict[str, tuple[tuple[Any, ...], tuple[Section, ...]]] = {}

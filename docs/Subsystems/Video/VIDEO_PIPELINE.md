@@ -300,6 +300,33 @@ Identity lives in `config/managed_comfy_runtime.json` (ComfyUI v0.38.0 at a pinn
 
 Cancellation and failure semantics (audit B7, fixed in P3-3/P3-4) [V]: the managed child runs in its own kill-on-close job object (`src/utils/managed_process.py`), so a crashed StableNew cannot orphan it. `ComfyApiClient` goes through the typed `HttpTransport` (`src/api/http_transport.py`): `EndpointUnavailable` (never reached the server), `DispatchOutcomeUnknown` (a read timeout or a drop after sending: Comfy may already be running the prompt), `DefiniteRefusal` (HTTP error, bounded body) and `MalformedResponse`. `queue_prompt` is non-idempotent and is never retried; a `DispatchOutcomeUnknown` from it fails the job and must be treated as "possibly running". The history wait checks the request's `cancel_token` every poll (0.5 s): on cancel it asks Comfy to stop only this job's prompt (`POST /interrupt` with the prompt id if the prompt is running, `POST /queue {delete: [id]}` if it is still pending, nothing otherwise; failures are logged, never raised) and raises `CancellationError`. A job cancelled before dispatch queues nothing. A Comfy orphaned by a build that predates containment still looks like a healthy external one and StableNew refuses to launch or stop it. Do not add retries around `queue_prompt`.
 
+### 4.6 Clip recipes and the Recipes tab (RECIPES-3)
+
+A clip recipe is a `video` record beside the Custom profiles (`profiles/video/<id>/rNNNN.json`, immutable per revision;
+targets `make_video`, `rerun_clip`, `continue_clip`; `src/generation_profiles/video_recipes.py`). **One write path:**
+`src/app/clip_recipe_library.py` (RC-0) is the only code that saves, archives, restores or orders them. The phone's
+recipe handler, the Motion ideas star and the desktop Recipes tab all call it; it adds no store, runs every write under the
+profile directory's lock with the expected revision checked inside it, never recreates a deleted recipe, moves a deleted
+recipe (every revision) to `archive/video/`, and tells listeners after each write. Nothing in it queues or builds a job.
+
+**Create > Recipes (RC-1)** is the desktop view over that library (`src/gui/views/recipes_tab_v2.py`; stable tab id
+`recipes`, appended to `LEGACY_TAB_ORDER`, shown in Simple and Advanced). The list is the owner's order grouped by clip
+form, with a closed **Saved motion words** group (recipes holding only `motion` and optionally `preset`), Find, a form
+filter, a warning mark where a recipe names an engine, preset or helper this PC does not offer, "Hidden" in SFW mode and
+at most 500 rows. The editor is built only from `recipe_forms.clip_form(target)`: one widget per descriptor, each with a
+*Not set* state (the recipe leaves that field alone); a test fails when a published key or kind has no widget. **Save**
+writes the next revision, a recipe changed or deleted elsewhere offers Load theirs / Save mine as the newest / Save mine as
+a copy (or Save as a new recipe), **Check** is the PC's own validation, **Copy**, rename and **History** (restore writes an
+old revision as a new one) lose nothing. **Delete** archives with **Undo**; **Deleted...** restores. Reordering permutes
+only the slots one group holds in the global order, so pictures and the other groups keep their places. A library write
+by the phone refreshes the list and reloads a clean editor; an edited one gets a banner. Every library call runs on a
+worker. The stored order holds up to 1,000 ids; the phone still sends at most 200 and its order is merged into the stored
+one (`recipe_order.merge_order`), leaving the ids it did not send where they were.
+
+Not built yet: applying a recipe in the Video Workflow forms and Save as recipe there (RC-2), the Storyboard and
+Multi-shot rows (RC-3), the phone's cross-form picker (RC-4), drag-to-reorder in the list (buttons only), and "Use in Video"
+and "Manage recipes..." (RC-2, which needs the Video Workflow bar).
+
 ## 5. Motion sources and guidance
 
 - Still source: prepared and frozen before admission (4.3). Landscape/portrait/square handling is declared per spec (`source_preparation`), not decided by the backend. `preview_declared_workflow_source` computes the exact pixels and crop rectangle without writing, using the same transform as admission.

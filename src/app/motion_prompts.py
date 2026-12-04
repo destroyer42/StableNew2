@@ -25,13 +25,9 @@ def recipe_shelf(app: Any) -> Any:
     saves as the recipe shelf does (``list_latest`` and ``save``), which is all the motion-prompt source uses.
     """
 
-    profiles = getattr(app, "generation_profiles", None) if app is not None else None
-    service = getattr(profiles, "service", None)
-    if getattr(service, "video_recipes", None) is None:
-        return None
-    from src.app.clip_recipe_library import library_for
+    from src.app.clip_recipe_library import library_of
 
-    return library_for(service)
+    return library_of(app)
 
 
 def _records_path() -> Any:

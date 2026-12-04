@@ -24,7 +24,15 @@ from tests.helpers.gui_harness_v2 import GuiV2Harness
 
 pytestmark = pytest.mark.gui
 
-SIMPLE_TABS = ["generate", "review", "video_workflow", "motion_library", "storyboard", "learning"]
+SIMPLE_TABS = [
+    "generate",
+    "recipes",
+    "review",
+    "video_workflow",
+    "motion_library",
+    "storyboard",
+    "learning",
+]
 
 
 @pytest.fixture

@@ -10,6 +10,7 @@ from src.gui.view_contracts import workspace_mode_contract as mode
 TODAY_TABS = (
     "prompt",
     "pipeline",
+    "recipes",  # RECIPES-3 RC-1: Create > Recipes, after Pipeline
     "review",
     "photo_optimize",
     "video_workflow",
@@ -41,6 +42,7 @@ def test_the_mode_is_read_from_and_merged_into_the_ui_state_payload() -> None:
 def test_simple_navigation_is_generate_review_video_storyboard_and_learning() -> None:
     assert nav.visible_tab_ids(mode.WORKSPACE_SIMPLE) == (
         "generate",
+        "recipes",
         "review",
         "video_workflow",
         "motion_library",
@@ -92,9 +94,11 @@ def test_the_historic_notebook_order_is_unchanged_and_generate_is_appended() -> 
         "storyboard",
         "generate",
         "motion_library",
+        "recipes",
     )
     assert nav.legacy_tab_id_for_index(10) == "generate"
     assert nav.legacy_tab_id_for_index(11) == "motion_library"
+    assert nav.legacy_tab_id_for_index(12) == "recipes"
 
 
 @pytest.mark.parametrize(
