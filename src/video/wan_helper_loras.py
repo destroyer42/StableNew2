@@ -22,6 +22,7 @@ from src.assets.wan_helper_lora_pins import WAN_HELPER_LORAS, WanHelperFile, Wan
 from src.video.motion_source_preparation import sha256_file
 from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CK_LAUNCH_ID,
+    WAN_A14B_FLF_FULL_PICTURE_VERSION,
     WAN_A14B_FLF_ID,
     WAN_A14B_FLF_VERSION,
     WAN_A14B_FULL_PICTURE_CK_VERSION,
@@ -54,6 +55,7 @@ HELPER_WORKFLOWS: Final = frozenset(
         (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_FULL_PICTURE_CK_VERSION),
         (WAN_A14B_FULL_PICTURE_STANDARD_ID, WAN_A14B_VERSION),
         (WAN_A14B_FLF_ID, WAN_A14B_FLF_VERSION),
+        (WAN_A14B_FLF_ID, WAN_A14B_FLF_FULL_PICTURE_VERSION),
     }
 )
 
