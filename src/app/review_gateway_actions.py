@@ -54,6 +54,7 @@ from src.app.phone_control.plan import (
     StillWorking,
     closed_detail,
 )
+from src.app.phone_control.queue_depth import queued_jobs
 from src.app.review_gateway_protocol import (
     ACTION_UNAVAILABLE,
     ADMISSION_REFUSED,
@@ -268,6 +269,11 @@ def _references(ask: _Ask) -> dict[str, Any]:
     if ask.control is None and ask.options.variants is not None:
         key, values = ask.options.variants
         found["variants"] = {"key": key, "values": list(values)}
+    if ask.control is None and ask.options.batch is not None:
+        batch_id, index, count = (
+            ask.options.batch
+        )  # PB-3a: recorded in provenance, never an input to the job
+        found["batch"] = {"id": batch_id, "index": index, "count": count}
     return found
 
 
@@ -708,7 +714,7 @@ class GatewayActions:
             stored = {"choice": options.choice, "text": options.text}
             if options.settings:
                 stored["settings"] = dict(options.settings)
-            for name in ("settings_version", "recipe", "variants", "suggestion"):
+            for name in ("settings_version", "recipe", "variants", "suggestion", "batch"):
                 value = getattr(options, name)
                 if value:
                     stored[name] = value
@@ -904,7 +910,7 @@ class AppActionCompiler:
         if path.suffix.lower() not in _IMAGE_SUFFIXES:
             raise ActionRefused("not_an_image")
         if action in _PASSES:
-            return self._fix(action, path, digest, settings)
+            return self._fix(action, path, digest, settings, options.batch)
         if action == "more_like_this":
             return self._more(path, digest, seeds)
         if action == "another_model":
@@ -999,14 +1005,25 @@ class AppActionCompiler:
         return tuned, _Tuned(entries, values, adjustable, resolved)
 
     def _fix(
-        self, action: str, path: Path, digest: str, requested: Mapping[str, Any]
+        self,
+        action: str,
+        path: Path,
+        digest: str,
+        requested: Mapping[str, Any],
+        batch: tuple[str, int, int] | None = None,
     ) -> CompiledAction:
         face, hands = _PASSES[action]
+        shared = (batch[0], batch[2]) if batch else None  # PB-3a: the N fixes are one Review batch
         draft, tuned = self._adjusted(
             action,
             path,
             lambda adjust: self._host.compile_gateway_fix(
-                path, digest, face=face, hands=hands, **_adjusting(adjust)
+                path,
+                digest,
+                face=face,
+                hands=hands,
+                **({"batch": shared} if shared else {}),
+                **_adjusting(adjust),
             ),
             requested,
         )
@@ -1035,6 +1052,9 @@ class AppActionCompiler:
             *detectors,
             digest,
         )
+        ahead = (
+            queued_jobs(self._repository) if batch else None
+        )  # how many queued jobs a HIGH fix runs before
         return tuned.apply(
             CompiledAction(
                 tuple(draft.records),
@@ -1044,6 +1064,8 @@ class AppActionCompiler:
                 reprocess=True,
                 kind="rework",
                 require_current=draft.require_current,
+                # PB-3a: beside the summary, not in it, so a queue that moved never forces a second confirm.
+                result=None if ahead is None else {"runs_before": ahead},
             )
         )
 

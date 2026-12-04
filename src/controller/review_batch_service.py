@@ -193,6 +193,7 @@ def prepare_review_batch(
     config_overrides: Mapping[str, Any] | None = None,
     extra_metadata: Mapping[str, Any] | None = None,
     clear_negative_prompt: bool = False,
+    batch: tuple[str, int] | None = None,
 ) -> ReviewBatchPreview:
     """Compile every source with the existing builder; report every refusal before admission.
 
@@ -204,7 +205,8 @@ def prepare_review_batch(
     (RG-140 phone fixes: face, hands or both on that exact image). ``model_override`` runs the re-work with that
     checkpoint instead of the recorded one, with the checkpoint's own VAE choice (RG-140 slice 2 "another model").
     ``config_overrides`` is laid over each source's config last (the phone's adjusted settings), and
-    ``extra_metadata`` goes into each job's provenance.
+    ``extra_metadata`` goes into each job's provenance. ``batch`` is ``(batch id, source count)``: a phone batch is
+    prepared one picture at a time and is one Review batch (PHONE-BATCH PB-3a); without it each call is its own.
     """
     if not image_paths or not stages:
         raise ValueError("Images and target stages are required for reprocessing")
@@ -231,7 +233,7 @@ def prepare_review_batch(
         raise ValueError("ADetailer passes need the ADetailer stage alone and at least one pass.")
     if model_override is not None and (guided is not None or not model_override.strip()):
         raise ValueError("A model override names one checkpoint and is not a guided correction.")
-    batch_id = str(uuid.uuid4())
+    batch_id, source_count = batch or (str(uuid.uuid4()), len(image_paths))
     builder, sources, rows, jobs = ReprocessJobBuilder(), [], [], []
     output_dir = review_output_dir(controller)
     hash_source = current_file_sha256 if guided is not None else _source_sha256
@@ -245,7 +247,7 @@ def prepare_review_batch(
             result[CORRECTION_KEY] = correction_context(
                 guided.source, guided.category, guided.region, guided.action
             )
-        result["review_batch"] = {"batch_id": batch_id, "source_count": len(image_paths),
+        result["review_batch"] = {"batch_id": batch_id, "source_count": source_count,
                                   "group_by_model": group_by_model}
         if metadata.get(REWORK_NOTICES_KEY):
             result[REWORK_NOTICES_KEY] = list(metadata[REWORK_NOTICES_KEY])

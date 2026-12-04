@@ -1,0 +1,213 @@
+// PHONE-BATCH PB-3a: the ask / summary / confirm loop for fixes of many pictures, shared by Do ▾ > Fix face, Fix hands
+// and Fix both (one settings sheet, the same values for every picture) and by Fix all N in a lane (each its own decided
+// fix). Every request is still about ONE picture with its own prepared record and summary revision: N prepares, four at
+// a time, ONE combined summary, then N confirms. A picture the PC cannot fix is named with its reason and the others
+// go on; one whose summary changed in between is not queued and is asked again on its own. With the PC away the
+// batch waits in the outbox as N "queue" steps. Nothing is queued until the PC's receipt says so.
+
+import { api, idempotencyKey } from "../../core/api.js";
+import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
+import { bus } from "../../core/bus.js";
+import { REWORK, actionLabel, refusalText, section, warningBlock } from "../../core/catalog.js";
+import { changeLine } from "../../core/controls.js";
+import { closeSheet, el, sheet, toast } from "../../core/dom.js";
+import { mediaUrl } from "../../core/media.js";
+import { QUEUE_KEY, changeList, flush, isRequest, readList } from "../../core/outbox.js";
+import { MAX_ACTION } from "../../core/select.js";
+import { key, markRework } from "../../core/store.js";
+
+const ASKING = 4; // requests in flight together
+// A PC that is there answers a summary within seconds; after this long the phone offers not to wait for it.
+const OFFER_AFTER_MS = 10000;
+
+const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
+const notSent = (error) => (error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
+const button = (text, onclick, primary = false) => el("button", { type: "button", text, onclick, ...(primary ? { class: "primary" } : {}) });
+const actions = (...buttons) => el("div", { class: "sheet-actions" }, buttons);
+
+// What the PC says about fixing many pictures at once (the settings section's "batch" member, sent only to a gateway
+// that takes it); null for an older PC or gateway, whose phone then sends no batch reference and offers no Do ▾ fixes.
+export const batchOffer = () => section("settings")?.body?.batch || null;
+
+// A random version-4 UUID: one for the whole selection, so the PC makes its N fixes one Review batch.
+function newId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+// Every one of ``work`` through ``step``, a few at a time, in order.
+async function inTurn(work, step, progress) {
+  const done = new Array(work.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < work.length) {
+      const at = next++;
+      done[at] = await step(work[at]);
+      progress(done.filter(Boolean).length);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(ASKING, work.length) }, worker));
+  return done;
+}
+
+const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: entry.item.sha256, action: entry.action, params, idempotency_key: idempotencyKey() });
+export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
+
+// ``job``: {name, heading(n), entries: [{item, action}], settings(action), recipe?, finished(), back?, deferrable?, mark?}
+export async function runFixes(job) {
+  const chosen = job.entries.slice(0, Math.min(MAX_ACTION, batchOffer()?.max_items || MAX_ACTION));
+  const batchId = batchOffer() ? newId() : "";
+  const refs = (index) => (batchId ? { batch: { id: batchId, index, count: chosen.length } } : {});
+  const flows = chosen.map((entry, index) => ({ ...entry, ...refs(index) }));
+  const sent = new Set(); // prepares the PC may still be working on
+
+  const request = (flow, step) => {
+    const settings = job.settings(flow.action);
+    const extra = { ...(Object.keys(settings).length ? { settings } : {}), ...(job.recipe ? { recipe: job.recipe } : {}), ...(flow.batch ? { batch: flow.batch } : {}) };
+    return body(flow, { step, ...extra });
+  };
+  const ask = async (payload, alive) => {
+    const { record_id: recordId } = await sendRequest(payload);
+    if (payload.params.step === "prepare") sent.add(recordId);
+    return { recordId, answer: await waitFor(recordId, alive) };
+  };
+
+  async function prepare(flow, alive) {
+    try {
+      const { recordId, answer } = await ask(request(flow, "prepare"), alive);
+      if (!answer) return { ...flow, gone: true };
+      const summary = answer.receipt && answer.receipt.action_summary;
+      if (answer.state === "applied" && summary) {
+        return { ...flow, recordId, summary, before: answer.receipt.result?.[flow.action]?.runs_before };
+      }
+      return { ...flow, failed: answer.state === "pending" ? "The PC has not answered yet." : refusalText(answer) };
+    } catch (error) {
+      return { ...flow, failed: notSent(error) };
+    }
+  }
+
+  async function confirm(found, alive) {
+    const params = { step: "confirm", prepared_record: found.recordId, summary_revision: found.summary.revision };
+    try {
+      const { answer } = await ask(body(found, params), alive);
+      if (!answer) return { ...found, gone: true };
+      if (answer.state === "applied") return { ...found, jobs: (answer.receipt && answer.receipt.job_ids) || [] };
+      if (answer.reason_code === "summary_changed") return { ...found, changed: true };
+      return { ...found, failed: answer.state === "pending" ? "The PC has not answered yet." : refusalText(answer) };
+    } catch (error) {
+      return { ...found, failed: notSent(error) };
+    }
+  }
+
+  const itemLine = (found, extra = null) =>
+    el("div", { class: "lane-item" }, [
+      el("img", { src: mediaUrl(found.item, "thumb"), alt: "" }),
+      el("span", { class: "lane-item-text", text: found.failed || actionLabel(found.action) }),
+      extra,
+    ]);
+
+  // "9 jobs · Fix hands 5, Fix face 4 · runs before 3 queued jobs"
+  function combinedLine(ready) {
+    const jobs = ready.reduce((sum, found) => sum + found.summary.job_count, 0);
+    const counts = new Map();
+    for (const found of ready) counts.set(found.action, (counts.get(found.action) || 0) + 1);
+    const what = counts.size === 1 ? actionLabel([...counts.keys()][0]) : [...counts].map(([action, count]) => `${actionLabel(action)} ${count}`).join(", ");
+    // Fixes keep HIGH priority (OD-B9): when the PC says how many queued jobs they pass, so does the line.
+    const passed = Math.max(0, ...ready.map((found) => (Number.isInteger(found.before) ? found.before : 0)));
+    const next = ready.every((found) => found.summary.queue_position === "next");
+    const where = !next ? "runs after queued work" : passed ? `runs before ${plural(passed, "queued job")}` : "runs next";
+    return `${plural(jobs, "job")} · ${what} · ${where}`;
+  }
+
+  function combined(ready, failed) {
+    const firstOf = new Map(ready.map((found) => [found.action, found.summary]));
+    const changes = [...firstOf.values()].flatMap((summary) => summary.changes || []);
+    const warnings = new Map(ready.flatMap((found) => found.summary.warnings).map((warning) => [warning.title, warning]));
+    const go = button(`Queue ${ready.length}`, () => queueAll(ready, failed), true);
+    go.disabled = ready.length === 0;
+    sheet(
+      el("h2", { text: job.heading(ready.length) }),
+      ready.length ? el("p", { class: "lane-combined", text: combinedLine(ready) }) : null,
+      changes.length ? el("p", { class: "muted", text: "Changed settings:" }) : null,
+      ...[...new Set(changes.map(changeLine))].map((text) => el("p", { class: "change", text })),
+      ...[...warnings.values()].map(warningBlock),
+      failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} cannot be fixed now:` }) : null,
+      ...failed.map((found) => itemLine(found)),
+      actions(button("Cancel", closeSheet), go),
+    );
+  }
+
+  async function queueAll(ready, failed) {
+    const node = sheet(el("h2", { text: job.heading(ready.length) }), el("p", { class: "muted", role: "status", text: "Queuing…" }));
+    const alive = () => document.getElementById("sheet") === node;
+    const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Queuing… ${count} / ${ready.length}`);
+    const answers = (await inTurn(ready, (found) => confirm(found, alive), progress)).filter((found) => !found.gone);
+    if (job.mark) for (const found of answers.filter((one) => one.jobs && REWORK.has(one.action))) markRework(found.item, true);
+    job.finished();
+    if (!alive()) return;
+    const queued = answers.filter((found) => found.jobs);
+    const changed = answers.filter((found) => found.changed);
+    const refused = [...failed, ...answers.filter((found) => found.failed)];
+    const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
+    const check = (found) =>
+      button("Check ▸", () => {
+        closeSheet();
+        bus.emit("item:suggest", { item: found.item, action: found.action, open: true });
+      });
+    sheet(
+      el("h2", { text: `${job.name}: ${queued.length} queued` }),
+      el("p", { text: `${plural(jobs, "job")} admitted on the PC. When the results arrive, compare each and keep one.` }),
+      changed.length ? el("p", { class: "error", text: `The PC's summary changed for ${plural(changed.length, "item")}, so ${changed.length === 1 ? "it was" : "they were"} not queued:` }) : null,
+      ...changed.map((found) => itemLine(found, check(found))),
+      refused.length ? el("p", { class: "error", text: `${plural(refused.length, "item")} not queued:` }) : null,
+      ...refused.map((found) => itemLine(found)),
+      actions(button("Close", closeSheet, true)),
+    );
+  }
+
+  // The batch left in the outbox as N "queue" steps, for the PC to compile and admit when it is back; a picture that
+  // already waits for the same fix is left out.
+  function later() {
+    const fresh = flows.filter((flow) => !queuedAlready(flow.item, flow.action));
+    changeList(QUEUE_KEY, (list) => [...list, ...fresh.map((flow) => request(flow, "queue"))]);
+    if (job.mark) for (const flow of fresh.filter((one) => REWORK.has(one.action))) markRework(flow.item, true);
+    flush();
+    closeSheet();
+    const left = flows.length - fresh.length;
+    toast(`Saved ${plural(fresh.length, "fix", "fixes")}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);
+    job.finished();
+  }
+
+  const heading = job.heading(flows.length);
+  const say = (text, ...buttons) => sheet(el("h2", { text: heading }), el("p", { class: "muted", role: "status", text }), actions(...(buttons.length ? buttons : [button("Cancel", closeSheet)])));
+  const away = (text) =>
+    say(text, button("Queue when the PC is back", later, true), ...(job.back ? [button("Back", () => job.back())] : []), button("Cancel", closeSheet));
+
+  if (job.deferrable) {
+    const checking = say("Checking that the PC is there…");
+    if (await pcAway()) {
+      if (document.getElementById("sheet") !== checking) return;
+      return away("The PC is away. It checks the pictures when it is back and queues what it can, with any warnings.");
+    }
+    if (document.getElementById("sheet") !== checking) return;
+  }
+  const node = say(`Asking the PC for ${plural(flows.length, "summary", "summaries")}…`);
+  const alive = () => document.getElementById("sheet") === node;
+  if (job.deferrable) {
+    setTimeout(() => {
+      if (!alive()) return;
+      const leave = async () => {
+        await Promise.all([...sent].map((id) => api(`/api/actions/${id}/cancel`, {}).catch(() => null))); // a prepare admits nothing
+        later();
+      };
+      node.querySelector(".sheet-actions").prepend(button("Queue when the PC is back", leave, true));
+    }, OFFER_AFTER_MS);
+  }
+  const progress = (count) => alive() && (node.querySelector("[role=status]").textContent = `Asking the PC… ${count} / ${flows.length}`);
+  const found = await inTurn(flows, (flow) => prepare(flow, alive), progress);
+  if (!alive() || found.some((one) => one.gone)) return;
+  combined(found.filter((one) => one.summary), found.filter((one) => one.failed));
+}

@@ -154,6 +154,8 @@ CLIP_ACTIONS = frozenset({"continue_clip"})
 #: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
 EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion"})
 PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS
+#: PHONE-BATCH PB-3a: the actions whose requests may name the batch they belong to (``params.batch``).
+BATCH_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both"})
 #: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
 CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
 #: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
@@ -445,6 +447,8 @@ class ActionRequest:
     recipe: tuple[str, int] | None = None
     variants: tuple[str, tuple[Any, ...]] | None = None
     suggestion: str = ""
+    #: PHONE-BATCH PB-3a: ``(batch id, this item's zero-based position, how many were selected)``.
+    batch: tuple[str, int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -458,6 +462,7 @@ class ActionInput:
     recipe: tuple[str, int] | None = None
     variants: tuple[str, tuple[Any, ...]] | None = None
     suggestion: str = ""
+    batch: tuple[str, int, int] | None = None
 
     @classmethod
     def of(cls, request: Any) -> ActionInput:
@@ -469,6 +474,7 @@ class ActionInput:
             request.recipe,
             getattr(request, "variants", None),
             request.suggestion,
+            getattr(request, "batch", None),
         )
 
 
@@ -659,6 +665,18 @@ def _references(params: Mapping[str, Any]) -> dict[str, Any]:
     return found
 
 
+def _batch_ref(value: Any) -> tuple[str, int, int]:
+    """PB-3a: ``{id, index, count}``: a lower-case UUID, and a zero-based ``index`` inside ``count`` (1 to 50)."""
+
+    body = _object(value, {"id", "index", "count"})
+    count, index = body["count"], body["index"]
+    if type(count) is not int or type(index) is not int:
+        raise _fail()
+    if not 1 <= count <= MAX_LANE_ITEMS or not 0 <= index < count:
+        raise _fail()
+    return parse_uuid(body["id"]), index, count
+
+
 def _variants(value: Any) -> tuple[str, tuple[Any, ...]]:
     body = _object(value, {"key", "values"})
     values = body["values"]
@@ -742,7 +760,7 @@ def _control_request(value: Any) -> tuple[ControlRequest, ItemRef | None]:
 def _action_request(value: Any) -> ActionRequest:
     body = _object(value, {"action", "params"})
     action = _choice(body["action"], ACTIONS)
-    added = {"settings", "settings_version", "recipe", "variants", "assist"}
+    added = {"settings", "settings_version", "recipe", "variants", "assist", "batch"}
     params = _object(
         body["params"],
         {"step"},
@@ -771,6 +789,10 @@ def _action_request(value: Any) -> ActionRequest:
     references = _references(params)
     if "variants" in params:
         references["variants"] = _variants(params["variants"])
+    if "batch" in params:
+        if action not in BATCH_ACTIONS:
+            raise _fail()
+        references["batch"] = _batch_ref(params["batch"])
     count = params.get("count")
     if count is not None and (
         action != "more_like_this"

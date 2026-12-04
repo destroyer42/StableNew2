@@ -6,6 +6,7 @@ import { api } from "./api.js";
 import { warningBlock } from "./catalog.js";
 import { changeLine } from "./controls.js";
 import { el } from "./dom.js";
+import { STATUS_STALE_MS } from "./status.js";
 
 const POLL_MS = 1000;
 const WAIT_MS = 10 * 60 * 1000;
@@ -45,6 +46,16 @@ export function waitFor(recordId, alive) {
     };
     tick();
   });
+}
+
+// True when the PC has not been seen lately (or the gateway cannot be reached): asking it would only wait.
+export async function pcAway() {
+  try {
+    const { pc_seen_at: seen, now } = await api("/api/requests");
+    return !seen || Date.parse(now) - Date.parse(seen) > STATUS_STALE_MS;
+  } catch (error) {
+    return !error.status; // anything the gateway answered is not "away"
+  }
 }
 
 // The PC's action_summary as it is read before "Queue"; its null parts are left for the sheet to drop.

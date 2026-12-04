@@ -1583,7 +1583,8 @@ turns the rows into a selection, with **Select all**, then **Move to…**, **Mar
   queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
   prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
   and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
-  model, Aspect ratio) are left to each item's own sheet.
+  model, Aspect ratio) are left to each item's own sheet. Since PB-3a (section 43) the loop is shared with Do ▾ > Fix
+  face / Fix hands / Fix both.
 - **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
   the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
 
@@ -2225,8 +2226,7 @@ list, by `static/core/select.js` (moved out of `features/inbox/select.js`).
   context `{items, total, place}`: `items` is the selection in screen order (a stage group as its final), at most 50
   (OD-B1); with more, the sheet says "Actions take 50 at a time" and the rest stay selected. The sheet shows each entry with
   "k of n" and its note; Cancel keeps the selection; `done()` ends it. The button is built only for a phone with the `queue`
-  grant and at least one entry. Make clips (section 42) is the first contribution; a phone shows Do ▾ only when the PC offers it (PB-3a adds the fixes
-  later); the e2e tests of PB-1 contribute through the page's own slots module.
+  grant and at least one entry. Make clips (section 42) is the first contribution; a phone shows Do ▾ only when the PC offers it (the fixes, section 43, are the second); the e2e tests of PB-1 contribute through the page's own slots module.
 * Keyboard: a lane row (a `div` with `role=button`) answers Enter and Space; the focused item stays focused when the screen is
   drawn again.
 
@@ -2289,3 +2289,44 @@ queue, `NORMAL`, deterministic ids): all or none.
 stored job snapshot (`normalized_job` stages and provenance); its layout is covered by a hermetic test against a real
 `JobRepository`, not against a job the GPU ran. Compiling 50 pictures takes about 50 x 0.14 s (design 4.2), during which other
 phone requests wait. A phone with this page and a PC or gateway without `clip_batch` shows no Make clips.
+
+## 43. Fix many pictures on the phone (PHONE-BATCH PB-3a)
+
+Built and tested hermetically (`tests/app/test_phone_batch_fixes.py`, `tests/review_gateway_service/test_phone_batch.py`, the
+protocol, schema and section tests, `node --check`, `test_static_rules.py`) and written as headless-browser tests
+(`tests/phone_e2e/test_batch_fixes.py`) that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no fix run on the GPU. Design and owner decisions:
+[PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.1 and 10. One settings sheet applies
+to N selected pictures and produces N canonical fix jobs as one group, over the same gateway, controller and JobService path as
+a single Fix.
+
+**The flow.** Select pictures (section 41), **Do ▾ > Fix face / Fix hands / Fix both**, a sheet "Fix hands: N pictures" with
+that fix's own fields (a field left alone says "As each picture has it" and stays as each picture has it), **Ask the PC**, ONE
+combined summary ("9 jobs · Fix hands 5 · runs before 3 queued jobs"; a picture the PC cannot fix is named with its reason and
+the rest go on), **Queue N**, and a receipt that names any picture whose summary changed meanwhile (its own **Check ▸** asks
+again). Each Do ▾ entry says "k of n": clips, pictures whose model cannot take the fix (Z-Image), and pictures already waiting
+for the same fix are counted out. With the PC away **Queue when the PC is back** saves one `queue` step per picture. Fix all N
+in a lane (section 25) runs through the same loop (`bus` event `fixes:run`, feature `static/features/batch/`), so its N
+prepares, one summary and N confirms are the same code.
+
+**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change). The phone still sends ONE
+`action_request` per picture, with its own prepared record and summary revision; nothing about the existing steps changed.
+
+| Member | Value |
+|---|---|
+| `params.batch` | `{id (uuid v4), index (0-based), count (1 to 50)}`, allowed only on `prepare` and `queue` of `fix_face`, `fix_hands`, `fix_both` (a codec and schema rule; `confirm` never carries it) |
+| `receipt.result.<fix>` | `{runs_before}`: how many QUEUED jobs the fix runs before (fixes keep HIGH priority); beside the summary, never in it, so the revision does not change as the queue does |
+| settings section | `batch: {max_items: 50, actions: [fix_both, fix_face, fix_hands]}`, sent only to a gateway that lists the health feature `phone_batch` |
+
+The batch reference is part of the summary's identity (`_references`), so a confirm that finds a different one answers
+`summary_changed`. An older PC or gateway has no `batch` member: the phone offers no Do ▾ fixes and sends no reference.
+
+**The PC.** Each picture is compiled by the same per-picture builders as a single Fix (`compile_gateway_fix`; Z-Image is
+refused as before, #665). `prepare_review_batch(batch=(id, count))` gives the N fixes one `review_batch.batch_id` and
+`source_count`, so History shows one Review batch. `metadata.batch` is not written (it would make History mark the jobs
+ambiguous); the reference is recorded in each job's `phone_control` provenance block. Priority stays HIGH (OD-B9). No second
+queue or runner: Intent, Compiler, NJR, JobService, Queue, `PipelineRunner.run_njr`.
+
+**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The strings the
+tests assert were read from the page's code, not from a running page. No job has run on the GPU: whether N fixes submitted at
+once behave under a real queue is untried. Compiling 50 pictures takes about 50 x 0.14 s, during which other phone requests
+wait (as section 42).

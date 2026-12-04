@@ -201,8 +201,12 @@ class PhonePreviewHost:
         face: bool,
         hands: bool,
         adjust: ReworkAdjustment | None = None,
+        batch: tuple[str, int] | None = None,
     ) -> PhonePreviewInput:
         """RG-140: the executor's ADetailer face and/or hand pass on exactly the image at ``path``.
+
+        ``batch`` (PHONE-BATCH PB-3a) is ``(batch id, how many pictures)`` of a phone batch: its jobs share one Review
+        batch, so History shows one.
 
         The current ADetailer settings and the backend's detector list are read on the Tk thread; the job is the
         existing Review re-work compile, so it writes under ``<output>/Reprocess`` and records its parent artifact.
@@ -239,6 +243,7 @@ class PhonePreviewHost:
             adetailer_passes=AdetailerPasses(faces, hand_models),
             config_overrides=adjust.overrides if adjust else None,
             extra_metadata=adjust.metadata if adjust else None,
+            batch=batch,
         )
         if preview.blocked or len(preview.jobs) != 1:
             blocked = preview.blocked[0] if preview.blocked else None

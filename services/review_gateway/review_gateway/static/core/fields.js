@@ -16,12 +16,12 @@ const choiceOf = (entry) => (typeof entry === "string" ? { id: entry, label: ent
 
 const option = (value, text) => el("option", { value, text });
 
-function numberField(spec, chosen) {
+function numberField(spec, chosen, unset) {
   const input = el("input", {
     type: "number",
     inputmode: spec.kind === "integer" ? "numeric" : "decimal",
     step: String(spec.step || (spec.kind === "integer" ? 1 : "any")),
-    placeholder: known(spec.default) ? String(spec.default) : UNSET,
+    placeholder: known(spec.default) ? String(spec.default) : unset,
   });
   if (spec.min !== undefined) input.min = String(spec.min);
   if (spec.max !== undefined) input.max = String(spec.max);
@@ -38,10 +38,10 @@ function numberField(spec, chosen) {
   };
 }
 
-function choiceField(spec, chosen) {
+function choiceField(spec, chosen, unset) {
   const choices = (Array.isArray(spec.choices) ? spec.choices : []).map(choiceOf);
   const named = choices.find((choice) => choice.id === spec.default);
-  const current = known(spec.default) ? `${named ? named.label : spec.default} (current)` : UNSET;
+  const current = known(spec.default) ? `${named ? named.label : spec.default} (current)` : unset;
   const text = (choice) => (choice.warnings && choice.warnings.length ? `${choice.label} ⚠` : choice.label);
   const input = el("select", {}, [option("", current), ...choices.map((choice) => option(choice.id, text(choice)))]);
   const set = (value) => (input.value = choices.some((choice) => choice.id === value) ? value : "");
@@ -93,9 +93,9 @@ function textField(spec, chosen) {
 }
 
 // On or off. Without a value from the PC there is a third answer: leave it as the image has it.
-function toggleField(spec, chosen) {
+function toggleField(spec, chosen, unset) {
   if (typeof spec.default !== "boolean") {
-    const input = el("select", {}, [option("", UNSET), option("on", "On"), option("off", "Off")]);
+    const input = el("select", {}, [option("", unset), option("on", "On"), option("off", "Off")]);
     const set = (value) => (input.value = typeof value === "boolean" ? (value ? "on" : "off") : "");
     set(chosen);
     return {
@@ -139,7 +139,7 @@ const KINDS = {
   choice: choiceField, seed: seedField, text: textField, toggle: toggleField, attest: attestField, fixed: fixedField,
 };
 
-export function buildField(spec, chosen) {
-  if (NUMBERS.has(spec.kind)) return numberField(spec, chosen);
-  return Object.hasOwn(KINDS, spec.kind) ? KINDS[spec.kind](spec, chosen) : null; // null: a kind from a newer PC
+export function buildField(spec, chosen, unset = UNSET) {
+  if (NUMBERS.has(spec.kind)) return numberField(spec, chosen, unset);
+  return Object.hasOwn(KINDS, spec.kind) ? KINDS[spec.kind](spec, chosen, unset) : null; // null: a kind from a newer PC
 }

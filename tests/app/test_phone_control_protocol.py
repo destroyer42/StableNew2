@@ -134,7 +134,11 @@ def test_the_lists_of_the_pc_and_the_schema_are_the_same():
     assert summary["job_count"]["maximum"] == protocol.MAX_SUMMARY_JOBS
     assert receipt["job_ids"]["maxItems"] == protocol.MAX_RECEIPT_JOBS
     # PHONE-MOTION PM-3: an item action that refuses with a closed code is the one result that is not a control's.
-    assert set(receipt["result"]["properties"]) == set(CONTROLS) | {"follow_motion"}
+    # PB-3a: and the fixes, which answer how many queued jobs they run before.
+    assert set(receipt["result"]["properties"]) == set(CONTROLS) | {
+        "follow_motion",
+        *protocol.BATCH_ACTIONS,
+    }
     for control in CONTROLS:
         assert f"control_params_{control}" in defs and f"control_result_{control}" in defs
         params = set(defs[f"control_params_{control}"]["properties"])
