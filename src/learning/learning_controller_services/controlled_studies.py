@@ -25,7 +25,7 @@ class ControlledStudyService(Protocol):
 
 
 #: study literal -> coordination module, read from the study catalog (the one place that names every study).
-_SERVICES = {d.slug: d.service for d in study_catalog.STUDIES if d.service}
+_SERVICES = {d.slug: d.service for d in study_catalog.all_studies() if d.service}
 #: Studies whose ratings stay experiment-local: no recommendations, Apply or profile publication.
 LOCAL_ONLY_STUDIES = study_catalog.local_only_studies()
 

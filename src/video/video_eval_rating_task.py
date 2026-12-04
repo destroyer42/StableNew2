@@ -75,9 +75,12 @@ _ADAPTERS = {
     "review_scores": ({"scores"}, ("records", "index")),
     # PHONE-CONTROL P6: the Learning records file and the sitting's item index (``src/learning/learning_rating.py``).
     "learning_rating": ({"scores"}, ("records", "index")),
+    # ADETAILER-STUDY ADS-2: fix-strength verdicts and the severity classification (``src/learning/fix_strength_rating.py``).
+    "fix_strength": ({"scores"}, ("records", "index")),
 }
 REVIEW_SCORES = "review_scores"
 LEARNING_RATING = "learning_rating"
+FIX_STRENGTH = "fix_strength"
 _CRITERION_TYPES = {
     "pairs": {"choice"},
     "scores": {"score", "enum"},
@@ -293,6 +296,10 @@ def _check_files(spec: RatingSpec) -> None:
         from src.learning import learning_rating
 
         learning_rating.check_registration(spec)
+    if spec.adapter == FIX_STRENGTH:
+        from src.learning import fix_strength_rating
+
+        fix_strength_rating.check_registration(spec)
     for item in spec.items:
         for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]:
             _need(not value or spec.path(value).is_file(), f"missing file: {value}")
@@ -457,6 +464,11 @@ def check_clip_identity(spec: RatingSpec) -> None:
 
         learning_rating.check_identity(spec)
         return
+    if spec.adapter == FIX_STRENGTH:
+        from src.learning import fix_strength_rating
+
+        fix_strength_rating.check_identity(spec)
+        return
     if spec.adapter != "ratings_csv":
         return
     try:
@@ -504,6 +516,10 @@ def is_rated(spec: RatingSpec) -> bool:
         from src.learning import learning_rating
 
         return learning_rating.is_rated(spec)
+    if spec.adapter == FIX_STRENGTH:
+        from src.learning import fix_strength_rating
+
+        return fix_strength_rating.is_rated(spec)
     try:
         if spec.adapter == "answer_file":
             return spec.result_path("path").is_file()
@@ -702,6 +718,10 @@ def apply_answers(spec: RatingSpec, answers: Any) -> list[dict[str, Any]]:
             from src.learning import learning_rating
 
             learning_rating.apply(spec, checked)
+        elif spec.adapter == FIX_STRENGTH:
+            from src.learning import fix_strength_rating
+
+            fix_strength_rating.apply(spec, checked)
         elif spec.adapter == "answer_file":
             _apply_file(spec, checked)
         else:
@@ -848,6 +868,7 @@ def _reveal(
 
 
 __all__ = [
+    "FIX_STRENGTH",
     "LEARNING_RATING",
     "REVIEW_SCORES",
     "SCHEMA",

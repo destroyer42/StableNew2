@@ -225,6 +225,50 @@ def apply_frozen_seed_policy(config: dict[str, Any], policy: Mapping[str, Any]) 
         section["subseed"] = requested_subseed
 
 
+#: A second-seed arm of a fix-strength study uses the source's frozen seed plus this offset (ADS-1 harness constant).
+SECOND_SEED_OFFSET = 1_000_003
+
+
+def freeze_source_seeds(
+    source_digests: Mapping[str, str],
+    *,
+    preserved: Mapping[str, Mapping[str, Any]] | None = None,
+) -> dict[str, dict[str, int]]:
+    """One concrete seed per source picture, plus its second seed, resolved once at Build Preview.
+
+    ``source_digests`` maps a source id to the sha256 of its file. A seed given in ``preserved`` (a rebuild of the
+    same study) is kept; otherwise it derives from the digest, so the same picture always gets the same seeds. The
+    base seed leaves room for the offset, so the second seed is always a valid seed too.
+    """
+
+    room = _MAX_A1111_SEED - SECOND_SEED_OFFSET
+    frozen: dict[str, dict[str, int]] = {}
+    for source_id, sha in source_digests.items():
+        kept = _valid_seed((preserved or {}).get(source_id, {}).get("seed"))
+        if kept is not None and kept <= room:
+            base = kept
+        else:
+            try:
+                base = int(str(sha)[:8], 16) % (2**31 - SECOND_SEED_OFFSET - 1)
+            except ValueError as exc:
+                raise ValueError(f"source {source_id!r} has no usable digest to derive a seed from") from exc
+        frozen[str(source_id)] = {"seed": base, "second_seed": base + SECOND_SEED_OFFSET}
+    return frozen
+
+
+def apply_source_seed(config: dict[str, Any], seeds: Mapping[str, Any], *, second: bool = False) -> int:
+    """Write one source's frozen seed (or its second seed) into an isolated execution config; returns it."""
+
+    value = _valid_seed(seeds.get("second_seed" if second else "seed"))
+    if value is None:
+        raise ValueError("fix-strength source has no frozen seed")
+    section = config.setdefault("txt2img", {})
+    if not isinstance(section, dict):
+        raise ValueError("txt2img config must be an object for controlled experiments")
+    section["seed"] = value
+    return value
+
+
 def normalize_actual_seed_vector(value: Any) -> list[int]:
     """Return a concrete backend vector, or an empty vector when unavailable."""
 

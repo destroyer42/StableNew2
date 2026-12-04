@@ -479,6 +479,13 @@ class LearningRecordWriter:
                             "context_flags": dict(normalized.get("context_flags") or {}),
                             "subscores": dict(normalized.get("subscores") or {}),
                         }
+                        if metadata.get("record_kind") == "learning_fix_strength_rating":
+                            # ADS-2: the two raw answers; ``overall_rating`` stays 0 (no 1-5 score exists).
+                            facts = metadata.get("fix_strength")
+                            answers = facts.get("answers") if isinstance(facts, dict) else None
+                            details[image_path]["fix_strength"] = (
+                                dict(answers) if isinstance(answers, dict) else {}
+                            )
                     except (json.JSONDecodeError, TypeError, ValueError):
                         continue
         except Exception:

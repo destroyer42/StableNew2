@@ -23,6 +23,8 @@ PREVIOUS_LOCAL_ONLY = {
     "compatibility_probe",
 }
 PREVIOUS_ENGINE_EXCLUSIONS = PREVIOUS_LOCAL_ONLY | {"model_comparison", "two_axis_grid"}
+#: ADS-2: a programmatic study (no chooser button) with its own coordination service; it never feeds the engine.
+PROGRAMMATIC = {"fix_strength"}
 
 
 def _declared_study_literals() -> set[str]:
@@ -34,8 +36,10 @@ def _declared_study_literals() -> set[str]:
 
 def test_every_study_literal_has_exactly_one_descriptor():
     declared = _declared_study_literals()
-    assert declared == set(study_catalog.slugs())
+    assert declared == set(study_catalog.all_slugs())
+    assert set(study_catalog.all_slugs()) == set(study_catalog.slugs()) | PROGRAMMATIC
     assert len(study_catalog.slugs()) == len(set(study_catalog.slugs())) == 8
+    assert len(study_catalog.all_slugs()) == len(set(study_catalog.all_slugs())) == 9
     for slug in declared:
         assert study_catalog.lookup(slug).slug == slug
     assert study_catalog.lookup("ordinary").slug == "controlled_variable"  # saved-data alias
@@ -43,7 +47,7 @@ def test_every_study_literal_has_exactly_one_descriptor():
 
 
 def test_every_reference_resolves_to_the_existing_function():
-    for descriptor in study_catalog.STUDIES:
+    for descriptor in study_catalog.all_studies():
         assert callable(study_catalog.resolve_ref(descriptor.eligibility_ref)), descriptor.slug
         if descriptor.conclusion_ref:
             assert callable(study_catalog.conclusion_function(descriptor.slug))
@@ -54,7 +58,7 @@ def test_every_reference_resolves_to_the_existing_function():
 
 
 def test_exclusions_are_read_from_the_existing_table():
-    for descriptor in study_catalog.STUDIES:
+    for descriptor in study_catalog.all_studies():
         assert study_catalog.exclusions(descriptor.slug) == STUDY_EXCLUSIONS.get(
             descriptor.slug, ()
         )
@@ -62,26 +66,28 @@ def test_exclusions_are_read_from_the_existing_table():
 
 
 def test_local_only_studies_equal_todays_set_and_the_controller_reads_the_catalog():
-    assert study_catalog.local_only_studies() == PREVIOUS_LOCAL_ONLY
-    assert controlled_studies.LOCAL_ONLY_STUDIES == PREVIOUS_LOCAL_ONLY
-    assert set(controlled_studies._SERVICES) == PREVIOUS_LOCAL_ONLY
-    for slug in PREVIOUS_LOCAL_ONLY:
+    assert study_catalog.local_only_studies() == PREVIOUS_LOCAL_ONLY | PROGRAMMATIC
+    assert controlled_studies.LOCAL_ONLY_STUDIES == PREVIOUS_LOCAL_ONLY | PROGRAMMATIC
+    assert set(controlled_studies._SERVICES) == PREVIOUS_LOCAL_ONLY | PROGRAMMATIC
+    for slug in PREVIOUS_LOCAL_ONLY | PROGRAMMATIC:
         assert controlled_studies.service_for(slug) is not None
     assert controlled_studies.service_for("controlled_variable") is None
     assert controlled_studies.service_for("model_comparison") is None
 
 
 def test_non_recommending_set_equals_local_only_plus_engine_exclusions():
-    assert study_catalog.non_recommending_studies() == PREVIOUS_ENGINE_EXCLUSIONS
+    assert study_catalog.non_recommending_studies() == PREVIOUS_ENGINE_EXCLUSIONS | PROGRAMMATIC
     assert study_catalog.non_recommending_studies() == (
         study_catalog.local_only_studies() | {"model_comparison", "two_axis_grid"}
     )
-    assert {d.slug for d in study_catalog.STUDIES if d.feeds_recommendations} == {
+    assert {d.slug for d in study_catalog.all_studies() if d.feeds_recommendations} == {
         "controlled_variable"
     }
 
 
-@pytest.mark.parametrize("descriptor", study_catalog.STUDIES, ids=study_catalog.slugs())
+@pytest.mark.parametrize(
+    "descriptor", study_catalog.all_studies(), ids=study_catalog.all_slugs()
+)
 def test_the_engine_scores_a_study_only_when_the_catalog_says_it_feeds_recommendations(
     descriptor, tmp_path
 ):

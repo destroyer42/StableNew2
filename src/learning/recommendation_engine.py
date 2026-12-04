@@ -472,6 +472,7 @@ class RecommendationEngine:
                 "embedding_experiment",
                 "prompt_model_matrix",
                 "compatibility_probe",
+                "fix_strength",
             )
             snapshot = _resolved_snapshot(metadata)
             if (metadata.get("study_type") in excluded_studies or
