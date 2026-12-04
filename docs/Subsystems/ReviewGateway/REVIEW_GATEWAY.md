@@ -2060,5 +2060,9 @@ Smooth playback **on** when it applies a recipe that holds no `smooth` (`static/
 `recipes` pages are rebuilt only when a recipe, a revision or the order changed (names are scanned, nothing parsed): a
 200 x 10 library builds unchanged in under 30 ms (design 6.7 measured 265 ms before).
 
-**Not built here.** The desktop Recipes tab, the picker, the apply planner and the order bound of 1,000 (RC-1 to RC-3);
-the phone page fixes (RC-4).
+**Since RC-1.** The stored order holds at most 1,000 entries, and a phone `recipe_order` (at most 200, the phone's own
+window) is merged into the longer stored order: the phone's entries take the phone's relative order and keep their slots,
+and recipes the phone does not list keep theirs. The phone's result `count` stays at most 200; the wire is unchanged.
+G8 was pulled forward into RC-0: a recipe that names no smoothing leaves the phone's Smooth playback toggle as it was.
+
+**Not built here.** The Video Workflow picker and the apply planner (RC-2, RC-3); the other phone page fixes (RC-4).
