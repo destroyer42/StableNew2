@@ -17,6 +17,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Any
 
+from src.app.clip_recipe_library import library_of
 from src.app.motion_prompts import source_for as motion_prompt_source_for
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.layout_v2 import configure_grid_columns
@@ -106,6 +107,7 @@ from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPrep
 from src.gui.views.video_workflow_motion_readiness_panel_v2 import WorkflowMotionReadinessPanel
 from src.gui.views.video_workflow_rate_review_v2 import RateReviewSection
 from src.gui.views.video_workflow_recent_outputs_panel_v2 import WorkflowRecentOutputsPanel
+from src.gui.views.video_workflow_recipe_host import ClipRecipeBar, VideoRecipeHost
 from src.gui.views.video_workflow_rerun_host import RerunHost
 from src.gui.views.video_workflow_run_summary_v2 import (
     ROUTE_BATCH,
@@ -729,6 +731,15 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         )
         self.visibility_banner = ttk.Label(header, text="", style="Dark.TLabel")
         self._header_frame = header
+        # RECIPES-3 RC-2: Recipes and Save as recipe, the same in every mode.
+        self.recipe_host = VideoRecipeHost(self)
+        self.recipe_bar = ClipRecipeBar(
+            header,
+            host=self.recipe_host,
+            library_provider=lambda: library_of(self.app_controller),
+            on_manage=self._manage_recipes,
+        )
+        self.recipe_bar.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(6, 0))
 
     def _build_run_summary(self) -> None:
         """VUX-2 (4.9): the sticky bar under the form with the one Queue, Preview plan and the readiness chips."""
@@ -1496,6 +1507,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             # N1: Queue on a header that shows the experimental warning is the job's opt-in; it is only ever part of
             # a submission, never saved state.
             state["experimental_opt_in"] = bool(workflow_meta.get("experimental"))
+            state.update(self.recipe_host.submission_fields())  # RECIPES-3: provenance only
         else:
             # PR-VID-UX-360: a GUI intent, saved with the form and never part of a job.
             state["task"] = self._task
@@ -1508,6 +1520,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def restore_video_workflow_state(self, state: dict[str, Any] | None) -> None:
         if not isinstance(state, dict):
             return
+        self.recipe_bar.forget()  # a restored form is shown as saved, not as filled from a recipe
         self._refresh_workflow_choices()
         if self._driver_host is not None:
             self._driver_host.release()  # a restored form is shown as saved, never re-prepared by itself
@@ -2245,6 +2258,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
         if task_id not in {task.task_id for task in TASKS}:
             return False
+        before = self._task
         leaves_list = (self._task == TASK_BATCH and task_id != TASK_BATCH) or (
             self._batch_session.active and task_id not in SEVERAL_IMAGES_TASKS
         )
@@ -2276,6 +2290,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         else:
             self._apply_suggestions()
         self._refresh_advanced_status()
+        if task_id != before:
+            self.recipe_bar.forget()  # the line named the form that was left
         return True
 
     def _on_task_selected(self, task_id: str) -> bool:
@@ -2767,6 +2783,23 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             )
         return host
 
+    def use_recipe(self, recipe_id: str) -> None:
+        """Use in Video: show the form the recipe was made for and fill it from the recipe's newest revision.
+
+        Fills the form only; nothing is queued."""
+
+        self.recipe_bar.use(recipe_id)
+
+    def _manage_recipes(self, recipe_id: str) -> None:
+        """Manage recipes...: the Recipes tab, on ``recipe_id`` when the form was filled from one."""
+
+        window = getattr(self.app_controller, "main_window", None)
+        show = getattr(window, "show_recipe", None)
+        if callable(show):
+            show(recipe_id)
+        else:
+            self.status_var.set("The Recipes tab is not available here.")
+
     @property
     def motion_ideas_host(self) -> MotionIdeasHost:
         """MOTION-PROMPTS: Motion ideas and the star beside the Motion field."""
@@ -3028,11 +3061,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.view_switch.set_view(view_id)
         if view_id == VIEW_EVALUATE:
             self._create_view.grid_remove()
+            self.recipe_bar.grid_remove()  # recipes fill the Create form
             self._run_summary.grid_remove()  # Queue shows only in Create (4.2)
             self.evaluate_view.grid()
         else:
             self.evaluate_view.grid_remove()
             self._create_view.grid()
+            self.recipe_bar.grid()
             self._run_summary.grid()
         self._sync_pane_switch()
         # One Primary per visible surface: Queue video is Create's; the eval panel's own Queue is Evaluate's.

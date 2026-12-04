@@ -32,6 +32,7 @@ from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.utils.thread_registry import get_thread_registry
+from src.video.clip_recipe_apply import RECIPE_FIELD
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, PICK_LAST, PICK_SHARPEST, Handoff
 from src.video.motion_intent import MOTION_INTENT_FIELD
 from src.video.storyboard_root import StoryboardRootError, clip_last_frame
@@ -149,6 +150,35 @@ class ContinueClipPanel(ttk.Frame):
         if start is None or start.index is None or start.index >= start.frame_count - 1:
             return None
         return start.index
+
+    def pick(self) -> str:
+        """``sharpest`` or ``last`` when the shown frame is one of those, ``""`` for a frame chosen by hand."""
+
+        chosen = self.chosen_index()
+        start = self._start
+        if chosen is None:
+            return PICK_LAST
+        if start is not None and start.pick == PICK_SHARPEST and chosen == start.index:
+            return PICK_SHARPEST
+        return ""
+
+    def choose_pick(self, pick: str) -> str:
+        """Move to the ``sharpest`` or ``last`` frame (a recipe's hand-off). ``""`` when it is there, else why not."""
+
+        start = self._start
+        count = len(self._frames)
+        if count < 2:
+            if start is None:
+                return "no clip is chosen yet"
+            return "" if self.pick() == pick else "this clip's frames could not be read"
+        if pick == PICK_LAST:
+            index = count - 1
+        elif start is not None and start.pick == PICK_SHARPEST and start.index is not None:
+            index = start.index
+        else:
+            return "this clip has no sharpest frame to return to"
+        self.frame_scale.set(index)  # reports the move, so the Source card follows
+        return ""
 
     def _label(self, index: int) -> None:
         note = ""
@@ -394,6 +424,7 @@ class ContinueClipHost:
                 handoff=handoff,
                 experimental_opt_in=values.get(EXPERIMENTAL_OPT_IN_FIELD) is True,
                 motion_intent=values.get(MOTION_INTENT_FIELD),
+                recipe=values.get(RECIPE_FIELD),  # provenance only
                 licence_attestation=attestation or None,
                 # The form omits "interpolation" when Smooth playback is unticked: that is an explicit off.
                 smooth=_smooth_wanted(values.get("interpolation")),

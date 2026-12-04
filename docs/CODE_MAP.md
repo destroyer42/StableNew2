@@ -593,6 +593,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_motion_readiness_panel_v2.py`: Tk rendering of the Video Workflow "Motion source readiness" panel (PR-VID-196)
 - `video_workflow_rate_review_v2.py`: Rate & review section of the Evaluate view (VID-UX-384 follow-up)
 - `video_workflow_recent_outputs_panel_v2.py`: Tk rendering of the Video Workflow "Recent outputs" section (PR-VID-UX-314)
+- `video_workflow_recipe_host.py`: The clip recipe bar of the Video Workflow tab and the adapter that lets it fill and read the form (RECIPES-3…
 - `video_workflow_rerun_host.py`: Re-run with tweaks for the Video Workflow tab (V1-2): read a finished job off the Tk thread, then fill the fo…
 - `video_workflow_run_summary_v2.py`: The Run summary bar of the Video Workflow tab: what will run, and the one Queue (VIDEO-UX, VUX-2)
 - `video_workflow_runtime_strip_v2.py`: Tk rendering of the Video Workflow "Runtime readiness" strip (PR-VID-UX-311)
@@ -1147,6 +1148,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `auto_fit.py`: Fit the driver's person over yours from detected points (VUX-10; VIDEO-UX 7.2)
 - `auto_fit_detection.py`: Run the detectors behind "Fit to my subject" and cache what DWPose found (VUX-10; VIDEO-UX 7.2)
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
+- `clip_recipe_apply.py`: RECIPES-3 RC-2: what a clip recipe does to a Video Workflow form, and what a form gives a recipe
 - `comfy_api_client.py`: Access local ComfyUI health, queue, history, and media endpoints through a typed client
 - `comfy_dependency_probe.py`: Check declared Comfy workflow dependencies against reported stock nodes and loader options
 - `comfy_healthcheck.py`: Probe ComfyUI health and wait for system statistics and object metadata readiness

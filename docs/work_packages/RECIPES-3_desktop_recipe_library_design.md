@@ -1,8 +1,8 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
 Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
-owner accepted every recommendation in section 13 ("Accept all"). **RC-0 and RC-1 are built** (2026-12-04, see
-"Slice status" below); RC-2 to RC-4 are not.
+owner accepted every recommendation in section 13 ("Accept all"). **RC-0, RC-1 and RC-2 are built** (2026-12-04, see
+"Slice status" below); RC-3 and RC-4 are not.
 
 Execution class: **Standard** per slice (a view and a service over the existing store; no queue, runner, compiler or
 store authority changes). Model recommendation, per slice: Claude Code Sonnet 5.5 High, Codex GPT-6.1 Sol High; for RC-0
@@ -119,7 +119,7 @@ Existing defects or hazards. Desktop editing makes several of them reachable far
 | G8 | Phone apply: absent `smooth` switches smoothing **on**; an unavailable engine, helper, preset or length is silently ignored while the request still names the recipe; Again and Continue accept only 2, 3 or 5 s. | `static/features/clips/sheets.js:232-252`, `:336-352`; `continue.js:185-196` | RC-4 |
 | G9 | A stale phone editor can only fail again ("ask again" resends the old revision); phone Rename sends no revision. | `static/features/recipes/editor.js:150-157`; `list.js:75-97` | RC-4 |
 | G10 | Outside this design, noted for the picture phase: the desktop's **Update Custom** on a profile saved from the phone writes a revision without `phone_values` or phone provenance, so its denoise or ADetailer values are dropped and its form becomes "New pictures". | `generation_profile_controller.py:283-285` → `generation_profiles/service.py:439-447`; `sections_recipes.py:104-107` | Follow-up |
-| G11 | The desktop's Continue mode shows **Smooth playback**, but the continuation call takes no such value and the joined clip is always smoothed. Read from source; not run. | `video_workflow_sections_v2.py:73-79`; `video_workflow_continue_v2.py:379-392`; `storyboard_submission_service.py:384-385` | RC-2 (show it as always on) |
+| G11 | The desktop's Continue mode shows **Smooth playback**, but the continuation call takes no such value and the joined clip is always smoothed. Read from source; not run. | `video_workflow_sections_v2.py:73-79`; `video_workflow_continue_v2.py:379-392`; `storyboard_submission_service.py:384-385` | RC-2 (resolved: PR #661 made the box real, so apply honours `smooth` in Continue) |
 
 ## 6. Design
 
@@ -409,7 +409,8 @@ Documentation per slice: a `REVIEW_GATEWAY.md` section where the phone changes (
 |---|---|
 | RC-0 | **Built, 2026-12-04**: `clip_recipe_library.py`; store lock, expected revision, no resurrection, archive and restore (clip recipes and Custom profiles), receipts in any revision, archive marker and the last 20 order receipts, newest-revision read and parse cache, change count to `due`, carried unused keys and unchanged unavailable values, `recipes` pages cached by what they were built from; phone handler and the motion-prompt star call the library. Phone side in `REVIEW_GATEWAY.md` section 37. Also fixed: the order file's second save always failed (it was published no-replace). G8 pulled forward from RC-4: a recipe that names no smoothing leaves the phone's toggle as it was. **Not in RC-0:** the order bound of 1,000 and the merge of a phone order into a longer stored one (6.7, with the desktop reorder in RC-1). |
 | RC-1 | **Built, 2026-12-04**: Create > Recipes (`recipes_tab_v2.py`, `recipes_tab_dialogs_v2.py`, `recipe_library_contract.py`): list grouped by clip form with a closed Saved motion words group, Find, form filter, warning marks, SFW "Hidden", 500-row cap; descriptor-built editor with *Not set*, Save, Check, Revert, Copy, rename, name-clash question, No longer used / Remove, History with Restore, Delete with Undo, Deleted..., group-only Up/Down with Undo, every conflict row of 6.3, live refresh from the library's listener (a phone write reloads a clean editor, banners an edited one). Also the two RC-0 deferrals: the stored order's bound is 1,000 and the phone's 200 are merged into it (`merge_order`, `ClipRecipeLibrary.reorder_slots`; the phone result `count` stays within its wire bound of 200). Tab id `recipes` appended; shown in Simple and Advanced. **Not in RC-1:** drag-to-reorder (Up/Down buttons only), **Use in Video** and **Manage recipes...** (they need RC-2's Video Workflow bar). |
-| RC-2 to RC-6 | Not started. |
+| RC-2 | **Built, 2026-12-04**: `src/video/clip_recipe_apply.py` (pure planner: `plan`, `values_to_save`, the provenance record), `ClipRecipeBar` + `VideoRecipeHost` in `video_workflow_recipe_host.py` (header row 1, every mode, hidden in Evaluate), Apply and Save as recipe through `clip_recipe_library.py` on workers, "Apply again"/"was deleted" notice, Use in Video (Recipes tab button, `MainWindowV2.use_recipe_in_video`) and Manage recipes... (`MainWindowV2.show_recipe`), `ContinueClipPanel.pick`/`choose_pick`, `video_workflow.recipe` provenance in the NJR (also through the Continue request). **G11 resolved differently from the design:** PR #661 made the Smooth playback box control smoothing, so `smooth` is a real recipe field in Continue (apply honours it; not "always on"). **Follow-up:** the `continue_clip` recipe form has no `smooth` key (`phone_control/recipe_forms.py`, PM-3's area), so Save in Continue names Smooth playback as not kept. Parity with the phone job: `test_recipe_apply_parity_rc2.py`. |
+| RC-3 to RC-6 | Not started. |
 
 ## 11. Acceptance criteria and tests
 
