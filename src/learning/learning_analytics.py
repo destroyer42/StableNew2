@@ -251,6 +251,7 @@ class LearningAnalytics:
                             "review_job_link",  # DATA-HOLES: names a decided clip's job, not a rating
                             "review_rework_result",  # DATA-HOLES: a re-work's outputs, not a rating
                             "learning_proposal_decision",  # LEARN-LOOP: an act on a proposal, not a rating
+                            "blind_sitting_outcome",  # LEARN-LOOP LOOP-4: a sitting's result, not a rating
                         )
                     ):
                         # PR-REVIEW-LEARN-622: a Review Retain / Discard carries a soft score for the recommendation

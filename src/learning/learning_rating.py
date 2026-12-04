@@ -157,6 +157,27 @@ def is_rated(spec: RatingSpec) -> bool:
         return False
 
 
+def experiment_id(spec: RatingSpec) -> str:
+    """The experiment this sitting is about (LOOP-4 names it in the sitting's outcome row)."""
+
+    return _index(spec).experiment_id
+
+
+def read_answers(spec: RatingSpec) -> dict[tuple[str, str], dict[str, str]]:
+    """``unit -> {overall: score}`` for each picture that has a saved Learning rating (read-only).
+
+    A picture with no saved rating is absent, never filled in; the caller decides what that means.
+    """
+
+    index = _index(spec)
+    rated = current_ratings(spec.result_path("records"), index.experiment_id)
+    return {
+        (item.item_id, item.clip_id): {OVERALL: str(rated[item.image_ref])}
+        for item in index.items
+        if item.image_ref in rated
+    }
+
+
 def _controller(index: SittingIndex, records: Path) -> Any:
     """Learning's own controller over the saved experiment: no execution binding, no widgets."""
 

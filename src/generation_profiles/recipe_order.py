@@ -4,6 +4,10 @@
 recipes. A recipe's id is its place, so a new revision keeps it; a deleted one leaves a stale id that is ignored and
 dropped at the next save. A missing or unreadable file means "never ordered" (revision 0). The desktop's model picker
 keeps its own order. Nothing here queues.
+
+RECIPES-3 RC-1: the stored order holds up to 1,000 ids so a desktop order never drops entries; the phone still sends at
+most 200 (``PHONE_ORDER_MAX``, its transport bound) and :func:`merge_order` puts what it sent into the slots those ids
+already hold, leaving every id it did not send where it was.
 """
 
 from __future__ import annotations
@@ -20,8 +24,10 @@ from src.utils.atomic_io import atomic_write_json
 
 SCHEMA_VERSION: Final = 1
 FILE_NAME: Final = "recipe_order.json"
-#: The most ids one order holds (a transport bound, as the recipes section's).
-ORDER_MAX: Final = 200
+#: The most ids one stored order holds (RC-1: the desktop's bound).
+ORDER_MAX: Final = 1000
+#: The most ids the phone sends in one order (a transport bound, as the recipes section's).
+PHONE_ORDER_MAX: Final = 200
 #: How many of the latest receipts the file remembers, so a replayed order is answered and not applied twice.
 RECEIPTS_KEPT: Final = 20
 _ID_RE: Final = re.compile(r"[A-Za-z0-9_.-]{1,64}")
@@ -38,16 +44,16 @@ class RecipeOrder:
     receipts: tuple[str, ...] = ()
 
 
-def clean_order(order: Any) -> tuple[str, ...]:
-    """1 to ``ORDER_MAX`` different recipe ids, or ``ProfileError``."""
+def clean_order(order: Any, limit: int = ORDER_MAX) -> tuple[str, ...]:
+    """1 to ``limit`` (default ``ORDER_MAX``) different recipe ids, or ``ProfileError``."""
 
     if (
         not isinstance(order, (list, tuple))
-        or not 1 <= len(order) <= ORDER_MAX
+        or not 1 <= len(order) <= limit
         or not all(isinstance(item, str) and _ID_RE.fullmatch(item) for item in order)
         or len(set(order)) != len(order)
     ):
-        raise ProfileError("a recipe order is 1 to 200 different recipe ids")
+        raise ProfileError(f"a recipe order is 1 to {limit} different recipe ids")
     return tuple(order)
 
 
@@ -132,13 +138,33 @@ def ordered(
     return [*fresh, *kept]
 
 
+def merge_order(display: Sequence[str], wanted: Sequence[str]) -> tuple[str, ...]:
+    """``display`` (every recipe in the order it is shown) with the ids of ``wanted`` put in ``wanted``'s order.
+
+    Only the slots those ids already hold are permuted: an id that is not in ``wanted`` keeps its place, and an id of
+    ``wanted`` that is not in ``display`` (deleted meanwhile) is ignored. This is how the phone's order of up to 200
+    recipes joins a longer stored one, and how the desktop reorders one group without moving the others.
+    Result is cut to ``ORDER_MAX``.
+    """
+
+    shown = list(display)
+    present = set(shown)
+    sequence = [item for item in dict.fromkeys(wanted) if item in present]
+    slots = set(sequence)
+    queue = iter(sequence)
+    merged = [next(queue) if item in slots else item for item in shown]
+    return tuple(merged[:ORDER_MAX])
+
+
 __all__ = [
     "FILE_NAME",
     "ORDER_MAX",
+    "PHONE_ORDER_MAX",
     "RECEIPTS_KEPT",
     "RecipeOrder",
     "clean_order",
     "load_order",
+    "merge_order",
     "ordered",
     "save_order",
 ]

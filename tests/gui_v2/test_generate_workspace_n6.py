@@ -24,7 +24,15 @@ from tests.helpers.gui_harness_v2 import GuiV2Harness
 
 pytestmark = pytest.mark.gui
 
-SIMPLE_TABS = ["generate", "review", "video_workflow", "motion_library", "storyboard", "learning"]
+SIMPLE_TABS = [
+    "generate",
+    "recipes",
+    "review",
+    "video_workflow",
+    "motion_library",
+    "storyboard",
+    "learning",
+]
 
 
 @pytest.fixture
@@ -108,7 +116,7 @@ def test_hidden_tabs_are_still_built_registered_and_selectable(build) -> None:
     _pump(window)
     window.task_navigation.group_button("create").invoke()
     _pump(window)
-    assert window.task_navigation.visible_destination_ids() == ["generate"]
+    assert window.task_navigation.visible_destination_ids() == ["generate", "recipes"]
 
 
 def test_a_handoff_to_the_queue_view_still_works_in_simple(build) -> None:

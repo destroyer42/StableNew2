@@ -12,6 +12,7 @@ from tkinter import messagebox, ttk
 from typing import Any
 
 from src.api.webui_process_manager import WebUIProcessManager
+from src.app.clip_recipe_library import library_of
 from src.controller.ports.presentation_actions import PresentationActions
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.dropdown_loader_v2 import DropdownLoader as DropdownLoaderV2
@@ -61,6 +62,7 @@ from src.gui.views.motion_library_tab_v2 import MotionLibraryTabFrameV2
 from src.gui.views.movie_clips_tab_frame_v2 import MovieClipsTabFrameV2
 from src.gui.views.photo_optimize_tab_frame_v2 import PhotoOptimizeTabFrame
 from src.gui.views.prompt_tab_frame_v2 import PromptTabFrame
+from src.gui.views.recipes_tab_v2 import RecipesTabFrameV2
 from src.gui.views.review_tab_frame_v2 import ReviewTabFrame
 from src.gui.views.storyboard_tab_frame_v2 import StoryboardTabFrameV2
 from src.gui.views.svd_tab_frame_v2 import SVDTabFrameV2
@@ -512,6 +514,17 @@ class MainWindowV2:
             self._support_tab_title("motion_library", "Motion Library"),
             _make_motion_library,
         )
+
+        # RECIPES-3 RC-1: Create > Recipes, the desktop list and editor of the clip recipe library (appended last so
+        # the historic notebook indices keep their meaning).
+        def _make_recipes(parent: tk.Misc) -> RecipesTabFrameV2:
+            return RecipesTabFrameV2(
+                parent,
+                library_provider=lambda: library_of(self.app_controller),
+                app_state=self.app_state,
+            )
+
+        self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
 
         # PR-GUI-410: task-first navigation over the one notebook (the stored tab is restored after the panels attach)
         self.workspace_mode = workspace_mode_from_state(get_ui_state_store().load_state())
@@ -1506,6 +1519,7 @@ class MainWindowV2:
             getattr(self, "movie_clips_tab", None),
             getattr(self, "video_workflow_tab", None),
             getattr(self, "motion_library_tab", None),
+            getattr(self, "recipes_tab", None),
             getattr(self, "generate_tab", None),
         ]
         pipeline_tab = getattr(self, "pipeline_tab", None)

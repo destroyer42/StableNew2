@@ -165,6 +165,7 @@ def test_navigation_ids_hold_state_and_unknown_ids():
         "generate",  # N6: the Simple workspace's Generate tab, listed first under Create
         "prompt",
         "pipeline",
+        "recipes",  # RECIPES-3 RC-1
         "review",
         "photo_optimize",
         "video_workflow",

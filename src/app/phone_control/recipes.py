@@ -68,7 +68,13 @@ from src.generation_profiles.contract import (
     ProfileError,
     ProfileRef,
 )
-from src.generation_profiles.recipe_order import RecipeOrder, clean_order, load_order
+from src.generation_profiles.recipe_order import (
+    PHONE_ORDER_MAX,
+    RecipeOrder,
+    clean_order,
+    load_order,
+    merge_order,
+)
 from src.generation_profiles.store import ProfileStoreError, RecipeChanged, RecipeGone
 from src.generation_profiles.video_recipes import VideoRecipe
 
@@ -317,7 +323,8 @@ def _deleted_by_receipt(service: Any, receipt_id: str) -> dict[str, Any] | None:
 
 
 def _ordered_result(order: RecipeOrder) -> dict[str, Any]:
-    return {"order_revision": order.revision, "count": len(order.order)}
+    # The wire result's ``count`` is bounded at what a phone sends (the stored order may hold more, RC-1).
+    return {"order_revision": order.revision, "count": min(len(order.order), PHONE_ORDER_MAX)}
 
 
 def _result(recipe: Any) -> dict[str, Any]:
@@ -467,7 +474,7 @@ class RecipeHandler(ControlHandler):
         if request.target.get("recipe") is not None or type(seen) is not int or seen < 0:
             raise ActionRefused("setting_invalid")
         try:
-            wanted = clean_order(request.params.get("order"))
+            wanted = clean_order(request.params.get("order"), PHONE_ORDER_MAX)
         except ProfileError as error:
             raise ActionRefused("setting_invalid") from error
         current = load_order(service.store)
@@ -477,12 +484,15 @@ class RecipeHandler(ControlHandler):
         kept = tuple(recipe_id for recipe_id in wanted if recipe_id in known)
         if not kept:
             raise ActionRefused("choice_unavailable")
-        if kept == current.order:
+        # RC-1: what the phone sent goes into the slots those recipes hold; the rest keeps its place.
+        if merge_order(library_for(service).display_order(), kept) == current.order:
             raise ActionRefused("no_change")
 
         def apply(receipt_id: str) -> Mapping[str, Any]:
             try:
-                now = library_for(service).reorder(kept, seen, surface="phone", receipt=receipt_id)
+                now = library_for(service).reorder_slots(
+                    kept, seen, surface="phone", receipt=receipt_id
+                )
             except RecipeChanged as error:
                 raise ActionRefused("settings_stale") from error
             except RecipeInvalid as error:

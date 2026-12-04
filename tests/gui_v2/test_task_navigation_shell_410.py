@@ -46,6 +46,7 @@ TAB_ATTRIBUTES = {
     "storyboard": "storyboard_tab",
     "generate": "generate_tab",
     "motion_library": "motion_library_tab",  # VUX-4, appended
+    "recipes": "recipes_tab",  # RECIPES-3 RC-1, appended
 }
 
 # N6: PR-GUI-410's full navigation is the Advanced workspace; the Simple default is covered in
@@ -130,7 +131,7 @@ def test_one_navigation_surface_replaces_the_native_tab_strip(build) -> None:
     assert window.center_notebook.grid_info().get("columnspan") == 3
     # a group choice plus only that group's destinations - never a second row of nine
     assert len(bar._group_buttons) == 5  # noqa: SLF001
-    assert len(bar.visible_destination_ids()) <= 3
+    assert len(bar.visible_destination_ids()) <= 4  # Create: Generate, Prompt, Pipeline, Recipes
 
 
 def test_native_strip_stays_when_the_navigation_bar_cannot_be_built(tk_root, monkeypatch) -> None:

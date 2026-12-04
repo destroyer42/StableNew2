@@ -26,6 +26,7 @@ from src.generation_profiles.contract import ProfileError
 from src.generation_profiles.recipe_order import (
     RecipeOrder,
     load_order,
+    merge_order,
     ordered,
     save_order,
 )
@@ -47,6 +48,7 @@ __all__ = [
     "RecipeInvalid",
     "check_against",
     "library_for",
+    "library_of",
 ]
 
 
@@ -357,6 +359,45 @@ class ClipRecipeLibrary:
         except ProfileError as error:
             raise RecipeInvalid("setting_invalid", str(error)) from error
 
+    def reorder_slots(
+        self,
+        ids: Sequence[str],
+        expected_order_revision: int,
+        *,
+        surface: str = "",
+        receipt: str = "",
+    ) -> RecipeOrder:
+        """Put ``ids`` in that order within the slots they already hold (RC-1, design 6.7).
+
+        The stored order is the whole list as shown (pictures and clips): the ids not named keep their places, so a
+        phone that sends 200 of 300 recipes, or a desktop group moved by one row, leaves everything else where it
+        was. ``RecipeChanged`` when the order was saved meanwhile; a receipt already saved answers with the order as
+        it is; ``RecipeInvalid`` when none of the ids is a recipe.
+        """
+
+        from src.app.phone_control.sections_recipes import display_ids
+
+        current = load_order(self._store)
+        if receipt and receipt in current.receipts:
+            return current
+        if current.revision != expected_order_revision:
+            raise RecipeChanged(
+                f"the recipe order is at revision {current.revision}, not {expected_order_revision}"
+            )
+        shown = display_ids(self._service, current)
+        if not set(ids) & set(shown):
+            raise RecipeInvalid("choice_unavailable", "none of those is a stored recipe")
+        return self.reorder(
+            merge_order(shown, ids), expected_order_revision, surface=surface, receipt=receipt
+        )
+
+    def display_order(self) -> tuple[str, ...]:
+        """Every recipe id, pictures and clips, in the order the owner sees them."""
+
+        from src.app.phone_control.sections_recipes import display_ids
+
+        return display_ids(self._service, load_order(self._store))
+
     # -- listeners -------------------------------------------------------------------------------------------------
 
     def add_listener(self, callback: Callable[[], None]) -> None:
@@ -366,6 +407,17 @@ class ClipRecipeLibrary:
 
     def remove_listener(self, callback: Callable[[], None]) -> None:
         self._store.state.remove_listener(callback)
+
+
+def library_of(app: Any) -> ClipRecipeLibrary | None:
+    """The clip recipe library of a running app (``app.generation_profiles.service``), or ``None`` without a profile
+    store (no app, or a StableNew from before the recipes)."""
+
+    profiles = getattr(app, "generation_profiles", None) if app is not None else None
+    service = getattr(profiles, "service", None)
+    if getattr(service, "video_recipes", None) is None:
+        return None
+    return library_for(service)
 
 
 def library_for(service: Any) -> ClipRecipeLibrary:
