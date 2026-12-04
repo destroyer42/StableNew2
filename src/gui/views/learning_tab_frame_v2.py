@@ -2066,6 +2066,7 @@ class LearningTabFrame(ttk.Frame):
             source_context = self.learning_controller.get_staged_curation_candidate_source_context(
                 self._staged_current_group_id,
                 candidate_id,
+                recommendation_patch=self._staged_applied_suggestion,
             )
         dimensions = ""
         if int(getattr(item, "width", 0) or 0) and int(getattr(item, "height", 0) or 0):
@@ -2507,6 +2508,7 @@ class LearningTabFrame(ttk.Frame):
             f"Confirmed for next {preview.get('requested_target_stage')} derived job: "
             + self._staged_suggestion_var.get()
         )
+        self._update_staged_preview(str(preview.get("candidate_id") or "") or None)
 
     def _open_staged_in_review(self, target_stage: str) -> None:
         if not self._staged_current_group_id:

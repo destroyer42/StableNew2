@@ -228,6 +228,11 @@ def _generation_config(
     return {}
 
 
+generation_config = (
+    _generation_config  # public name for callers that read a picture's recorded generation
+)
+
+
 def _number(value: Any, minimum: float) -> bool:
     return (
         isinstance(value, int | float) and not isinstance(value, bool) and minimum <= value < 10**6

@@ -21,8 +21,10 @@ _ALLOWED_PATCH_KEYS = frozenset(_PARAMETER_KEYS.values())
 
 
 def _config_stage(target_stage: str) -> str:
-    return "img2img" if target_stage == "refine" else (
-        "adetailer" if target_stage == "face_triage" else target_stage
+    return (
+        "img2img"
+        if target_stage == "refine"
+        else ("adetailer" if target_stage == "face_triage" else target_stage)
     )
 
 
@@ -54,6 +56,21 @@ def build_derived_recommendation_patch(
     return {"target_stage": stage, "stage_patch": patch, "changes": changes}
 
 
+def derived_patch_values(
+    recommendation_patch: dict[str, Any] | None, *, target_stage: str
+) -> dict[str, Any]:
+    """The confirmed patch's allowed settings when it is for ``target_stage``; ``{}`` otherwise."""
+    payload = dict(recommendation_patch or {})
+    stage = str(payload.get("target_stage") or "")
+    if not stage or stage != _config_stage(target_stage):
+        return {}
+    return {
+        str(key): value
+        for key, value in dict(payload.get("stage_patch") or {}).items()
+        if str(key) in _ALLOWED_PATCH_KEYS
+    }
+
+
 def apply_derived_recommendation_patch(
     config: dict[str, Any],
     recommendation_patch: dict[str, Any] | None,
@@ -65,11 +82,7 @@ def apply_derived_recommendation_patch(
     payload = dict(recommendation_patch or {})
     stage = str(payload.get("target_stage") or "")
     expected_stage = _config_stage(target_stage) if target_stage else stage
-    stage_patch = {
-        str(key): value
-        for key, value in dict(payload.get("stage_patch") or {}).items()
-        if str(key) in _ALLOWED_PATCH_KEYS
-    }
+    stage_patch = derived_patch_values(payload, target_stage=expected_stage)
     if stage and stage == expected_stage and stage_patch:
         result.setdefault(stage, {}).update(stage_patch)
     return result

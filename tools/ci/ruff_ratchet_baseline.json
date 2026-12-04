@@ -85,7 +85,6 @@
       "src/learning/output_scanner.py",
       "src/learning/recommendation_engine.py",
       "src/learning/review_workspace.py",
-      "src/learning/staged_recommendations.py",
       "src/main.py",
       "src/photo_optimize/models.py",
       "src/photo_optimize/paths.py",

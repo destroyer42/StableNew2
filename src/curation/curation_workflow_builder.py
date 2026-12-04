@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.reprocess_builder import (
+    ReprocessEffectiveSettingsPreview,
     ReprocessJobBuilder,
     ReprocessJobPlan,
     ReprocessSourceItem,
 )
+from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, inherit_recorded_img2img
 from src.state.output_routing import OUTPUT_ROUTE_LEARNING
 
 from .curation_manifest import (
@@ -35,6 +38,11 @@ class CurationSourceSelection:
     selection_event: SelectionEvent
     reprocess_item: ReprocessSourceItem
     face_triage_tier: str = "medium"
+    # The picture's own recorded recipe (``extract_reprocess_baseline`` shape, with ``generation``), its pixel size
+    # and whether it carries an EXIF rotation. Empty/None for a picture that recorded nothing.
+    baseline: dict[str, Any] = field(default_factory=dict)
+    source_size: tuple[int, int] | None = None
+    source_upright: bool = False
 
 
 @dataclass(slots=True)
@@ -130,17 +138,22 @@ class CurationWorkflowBuilder:
         selections: list[CurationSourceSelection],
         fallback_config: dict[str, Any] | None = None,
         output_dir: str = "output",
+        stage_patch: dict[str, Any] | None = None,
+        samplers: Sequence[str] = (),
     ) -> ReprocessJobPlan:
+        """Build the derived NJRs. ``stage_patch`` is the operator's confirmed Apply-to-Derived-Job choices."""
         if not selections:
             return ReprocessJobPlan()
 
         stages = list(self._TARGET_TO_STAGE[target_stage])
-        routed_config = self.apply_learning_output_route(fallback_config or {})
+        routed_config = self._routed_fallback(target_stage, fallback_config, stage_patch)
         working_items: list[ReprocessSourceItem] = []
         for selection in selections:
             item = self._build_reprocess_item_for_target(
                 target_stage=target_stage,
                 selection=selection,
+                stage_patch=stage_patch,
+                samplers=samplers,
             )
             if item is not None:
                 working_items.append(item)
@@ -163,11 +176,98 @@ class CurationWorkflowBuilder:
             ),
         )
 
+    def build_effective_settings_preview(
+        self,
+        *,
+        target_stage: DerivedStage,
+        selection: CurationSourceSelection,
+        fallback_config: dict[str, Any] | None = None,
+        stage_patch: dict[str, Any] | None = None,
+        samplers: Sequence[str] = (),
+        source_stage: str = "unknown",
+    ) -> ReprocessEffectiveSettingsPreview | None:
+        """What ``build_derived_stage_plan`` runs for one selection: same item, same fallback, same merge."""
+        item = self._build_reprocess_item_for_target(
+            target_stage=target_stage,
+            selection=selection,
+            stage_patch=stage_patch,
+            samplers=samplers,
+        )
+        if item is None:
+            return None
+        return self._builder.build_effective_settings_preview(
+            source_stage=source_stage,
+            source_model=item.model,
+            source_vae=item.vae,
+            stages=list(self._TARGET_TO_STAGE[target_stage]),
+            fallback_config=self._routed_fallback(target_stage, fallback_config, stage_patch),
+            metadata_config=item.config,
+            prompt=str(item.prompt or ""),
+            negative_prompt=str(item.negative_prompt or ""),
+            prompt_mode="append",
+            negative_prompt_mode="append",
+            prompt_delta="",
+            negative_prompt_delta="",
+            source_baseline_label="staged curation source baseline",
+            fallback_source_label="target-stage preset",
+        )
+
+    def _routed_fallback(
+        self,
+        target_stage: DerivedStage,
+        fallback_config: dict[str, Any] | None,
+        stage_patch: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        routed = self.apply_learning_output_route(fallback_config or {})
+        if (
+            stage_patch and target_stage != "refine"
+        ):  # Refine lays the patch over the picture's own settings
+            stage = self._TARGET_TO_STAGE[target_stage][0]
+            block = routed.get(stage)
+            routed[stage] = {**(block if isinstance(block, dict) else {}), **stage_patch}
+        return routed
+
+    _FLAT_IMG2IMG_KEYS = ("steps", "cfg_scale", "sampler_name", "denoising_strength")
+
+    def _refine_config(
+        self,
+        config: dict[str, Any],
+        metadata: dict[str, Any],
+        selection: CurationSourceSelection,
+        stage_patch: dict[str, Any] | None,
+        samplers: Sequence[str],
+    ) -> dict[str, Any]:
+        """Refine starts from the picture's recorded img2img settings, then the operator's confirmed choices.
+
+        The helper Review's re-work uses (``inherit_recorded_img2img``) puts the recorded sampler, scheduler, steps,
+        CFG and the picture's pixel size above the desktop Pipeline card. A picture that recorded no generation
+        settings is left exactly as it was: the card's values apply.
+        """
+        if selection.baseline.get("generation"):
+            config, notices = inherit_recorded_img2img(
+                config,
+                selection.baseline,
+                size=selection.source_size,
+                upright=selection.source_upright,
+                samplers=samplers,
+            )
+            if notices:
+                metadata[REWORK_NOTICES_KEY] = notices
+        if stage_patch:
+            block = config.get("img2img")
+            config["img2img"] = {**(block if isinstance(block, dict) else {}), **stage_patch}
+            for name in self._FLAT_IMG2IMG_KEYS:  # the flat ``img2img_*`` keys outrank the block
+                if name in stage_patch:
+                    config[f"img2img_{name}"] = stage_patch[name]
+        return config
+
     def _build_reprocess_item_for_target(
         self,
         *,
         target_stage: DerivedStage,
         selection: CurationSourceSelection,
+        stage_patch: dict[str, Any] | None = None,
+        samplers: Sequence[str] = (),
     ) -> ReprocessSourceItem | None:
         source = selection.reprocess_item
         metadata = deepcopy(source.metadata or {})
@@ -181,6 +281,9 @@ class CurationWorkflowBuilder:
         )
         metadata["curation_source_selection"]["target_stage"] = target_stage
         config = deepcopy(source.config or {})
+
+        if target_stage == "refine":
+            config = self._refine_config(config, metadata, selection, stage_patch, samplers)
 
         if target_stage == "face_triage":
             tier = str(selection.face_triage_tier or "medium").strip().lower()
@@ -233,4 +336,6 @@ class CurationWorkflowBuilder:
         )
         derived = payload.setdefault("curation_derived_stage", {})
         derived.setdefault("workflow_id", workflow.workflow_id)
+        if item.metadata.get(REWORK_NOTICES_KEY):
+            payload[REWORK_NOTICES_KEY] = list(item.metadata[REWORK_NOTICES_KEY])
         return payload

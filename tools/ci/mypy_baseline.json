@@ -33,7 +33,7 @@
     "src/gui/artifact_metadata_inspector_dialog.py": 1,
     "src/gui/base_generation_panel_v2.py": 11,
     "src/gui/batch_operations_panel_v2.py": 6,
-    "src/gui/controllers/learning_controller.py": 52,
+    "src/gui/controllers/learning_controller.py": 51,
     "src/gui/design_system_v2.py": 26,
     "src/gui/dropdown_loader_v2.py": 1,
     "src/gui/engine_settings_dialog.py": 2,
