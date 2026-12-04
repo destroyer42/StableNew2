@@ -8,6 +8,7 @@ import { sendLimits } from "./media-cache.js";
 import { buildTabs, registerTabScreens } from "./nav.js";
 import { flush, releaseHeld, showBadges } from "./outbox.js";
 import { backTarget, refresh, register, route } from "./router.js";
+import { goBack } from "./select.js";
 import { slots } from "./slots.js";
 import { applyUpdate, onUpdate, register as registerWorker } from "./sw-client.js";
 
@@ -49,7 +50,7 @@ async function start() {
   buildTabs();
   document.getElementById("rejected").before(...slots.render("header.badges"));
 
-  back.addEventListener("click", () => (location.hash = backTarget()));
+  back.addEventListener("click", () => goBack() || (location.hash = backTarget())); // selecting ends first
   window.addEventListener("hashchange", route);
   window.addEventListener("online", () => flush());
   window.addEventListener("storage", () => {

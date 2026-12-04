@@ -6,6 +6,7 @@ import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { el, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
+import { begin, chosenCount, doButton, isChosen, pressable, selecting, selectTools, stop } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
 import { fixAll, fixable, rateThese, ratable } from "./fix.js";
@@ -14,11 +15,10 @@ import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
 
 const MAX_AT_ONCE = 500; // the selection's bound, as for a run's grid (design 3.3)
 let drawn = null; // what redraws the lanes screen on show, when a move or a new copy of the section changes it
-let choosing = null; // {lane, keys: Set} while a lane's list is in select mode
+const scope = (lane) => `lanes:${lane.id}`; // a lane's list in select mode (core/select.js; PHONE-BATCH PB-1)
 
 export function leaveLanes() {
-  drawn = null;
-  if (choosing && !location.hash.startsWith(`#/lanes/${choosing.lane}`)) choosing = null;
+  drawn = null; // a selection ends with its screen
 }
 
 // Drawn again where it stands, so the list does not jump.
@@ -119,21 +119,21 @@ function itemRow(model, lane, item) {
         },
       })
     : harvest;
-  const chosen = choosing?.keys.has(key(item));
-  const tap = () => {
-    if (!choosing) return (location.hash = `#/lanes/${lane.id}/${encodeURIComponent(item.library_id)}`);
-    if (!choosing.keys.delete(key(item))) choosing.keys.add(key(item));
-    redraw();
-  };
-  return el(
+  const choosing = selecting(scope(lane));
+  const chosen = choosing && isChosen(key(item));
+  const node = el(
     "div",
-    { class: `lane-item${chosen ? " selected" : ""}${item.mark ? " moved" : ""}`, role: "button", tabindex: "0", "data-anchor": item.library_id, onclick: tap, ...(choosing ? { "aria-pressed": String(Boolean(chosen)) } : {}) },
+    { class: `lane-item${chosen ? " selected" : ""}${item.mark ? " moved" : ""}`, role: "button", tabindex: "0", "data-anchor": item.library_id, ...(choosing ? { "aria-pressed": String(Boolean(chosen)) } : {}) },
     [
       el("img", { src: mediaUrl(item, "thumb"), loading: "lazy", decoding: "async", alt: "" }),
       el("span", { class: "lane-item-text", text: itemText(model, lane, item, Boolean(harvest)) }),
       choosing ? null : fix,
     ],
   );
+  // A long press starts selecting, as in a run's grid; a press that begins on the row's own button is that button's.
+  const open = () => (location.hash = `#/lanes/${lane.id}/${encodeURIComponent(item.library_id)}`);
+  pressable(node, { scope: scope(lane), key: key(item), open, redraw, skip: (target) => Boolean(target.closest?.("button")) });
+  return node;
 }
 
 function group(title, rows, folded = false) {
@@ -142,28 +142,29 @@ function group(title, rows, folded = false) {
   return el("details", { class: "lane-group" }, [el("summary", { text: title }), ...rows]);
 }
 
+// The rows as the screen lists them, which is the order Do ▾ takes them in.
+const onScreen = (lane) => (lane.system ? ["done"] : ["waiting", "started", "done"]).flatMap((state) => lane.items.filter((item) => item.laneState === state));
+
 function laneTools(model, lane) {
-  if (choosing) {
-    const all = lane.items.filter((item) => !item.mark);
-    return el("div", { class: "tools" }, [
-      el("button", { type: "button", text: "Select all", onclick: () => ((choosing.keys = new Set(all.map(key))), redraw()) }),
-      el("span", { class: "grow" }),
-      el("button", { type: "button", text: "Done ✕", onclick: () => ((choosing = null), redraw()) }),
-    ]);
+  if (selecting(scope(lane))) {
+    const rows = onScreen(lane).filter((item) => !item.mark);
+    const choosers = [["Select all", () => rows.map(key)]];
+    if (!lane.system) choosers.push(["Select waiting", () => rows.filter((item) => item.laneState === "waiting").map(key)]);
+    return selectTools(choosers, chosenCount() > MAX_AT_ONCE ? `At most ${MAX_AT_ONCE} at once` : "");
   }
   return el("div", { class: "tools" }, [
     el("span", { class: "grow" }),
-    lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => ((choosing = { lane: lane.id, keys: new Set() }), redraw()) }) : null,
+    lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => begin(scope(lane), undefined, redraw) }) : null,
   ]);
 }
 
 function selectBar(model, lane) {
-  const items = lane.items.filter((item) => choosing.keys.has(key(item)));
+  const items = onScreen(lane).filter((item) => isChosen(key(item)));
   const count = items.length;
   const many = count > MAX_AT_ONCE;
   const media = [...new Set(items.map((item) => item.media))];
   const done = (text) => () => {
-    choosing = null;
+    stop();
     toast(text);
   };
   const button = (text, onclick, none = false) => {
@@ -172,9 +173,9 @@ function selectBar(model, lane) {
     return node;
   };
   const decided = items.filter((item) => !item.held); // LANE-FREE: Mark done is a Keep, never made for a held item
-  return el("div", { class: "lane-selectbar" }, [
-    el("span", { class: "muted", text: many ? `At most ${MAX_AT_ONCE} at once` : `${count} selected` }),
+  return el("div", { class: "selectbar lane-selectbar" }, [
     button("Move to…", () => moveSheet(model.lists, media, items, done(`${plural(count, "item")} moved`))),
+    doButton(items, "lane"),
     lane.system
       ? null
       : button("Mark done", () => (decideMany(model.lists, decided, { id: DONE }), done(`${plural(decided.length, "item")} done`)()), !decided.length),
@@ -183,7 +184,7 @@ function selectBar(model, lane) {
 }
 
 function laneOp(model, lane) {
-  if (choosing) return null;
+  if (selecting(scope(lane))) return null;
   const ready = lane.items.filter(fixable);
   if (lane.id === "rework" && ready.length) {
     return el("button", { type: "button", class: "primary wide", text: `Fix all ${Math.min(ready.length, 50)} ▸`, onclick: () => fixAll(ready, redraw) });
@@ -212,7 +213,7 @@ export async function showLane(id, view, again = false) {
       lane.system ? null : group(`Finished this week (${lane.done})`, rows("done"), true),
       lane.away ? el("p", { class: "muted", text: `${lane.away} more on the desk only.` }) : null,
       lane.items.length ? null : el("p", { class: "muted", text: "Nothing here." }),
-      choosing ? selectBar(model, lane) : null,
+      selecting(scope(lane)) ? selectBar(model, lane) : null,
     );
   };
   drawn();

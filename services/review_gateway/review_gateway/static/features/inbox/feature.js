@@ -19,7 +19,7 @@ export default {
   start({ bus, slots }) {
     slots.contribute("nav.tabs", () => ({ id: "review", label: "Review", order: 10, hash: "#/" }));
     bus.on("grid:wanted", renderGrid);
-    bus.on("route:start", leaveGrid); // REVIEW-LANES: a selection ends with its screen
+    bus.on("route:start", leaveGrid);
     bus.on("decision:undone", gridUndone);
   },
 };

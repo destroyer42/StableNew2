@@ -314,3 +314,22 @@ body:has(.triage) #undo {
 .laneline > .muted { margin: 0 auto; }
 .note-line { display: flex; gap: 0.4rem; padding: 0.2rem 0; }
 .note-line input { flex: 1; min-width: 0; }
+
+/* PHONE-BATCH PB-1: select many (core/select.js). The header over a list in select mode, the one-line bar under it and
+   the Do ▾ sheet: shared by the run grid and the lanes. A button sizes to its words, so a wide font never wraps one. */
+.select-tools { align-items: center; flex-wrap: wrap; }
+.selectbar {
+  position: fixed;
+  inset: auto 0 calc(var(--tabs) + env(safe-area-inset-bottom)) 0;
+  z-index: 4;
+  display: flex;
+  gap: 0.35rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.selectbar button { flex: 1 1 auto; min-width: 0; min-height: 3rem; padding: 0.4rem 0.5rem; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+body:has(.selectbar) #view { padding-bottom: calc(5rem + var(--tabs) + env(safe-area-inset-bottom)); }
+.do-entry { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.5rem; width: 100%; min-height: 3rem; margin-bottom: 0.4rem; text-align: left; }
+.do-entry[disabled] { opacity: 0.5; }
+.do-note { flex-basis: 100%; font-size: 0.8rem; }

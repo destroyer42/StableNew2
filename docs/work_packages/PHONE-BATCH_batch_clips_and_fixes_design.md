@@ -1,6 +1,8 @@
 # PHONE-BATCH: batch clips and batch fixes from the phone (design)
 
-Status: design accepted by the owner 2026-12-01 (section 10: OD-B1 to OD-B11 as recommended). Nothing is built.
+Status: design accepted by the owner 2026-12-01 (section 10: OD-B1 to OD-B11 as recommended). Slice status: **PB-1
+built** on branch `claude/phone-batch-pb1` (phone only, REVIEW_GATEWAY section 41; no feature contributes to Do ▾ yet, so it
+is hidden until PB-2 or PB-3a); PB-2, PB-3a, PB-3b, PB-4 and PB-5 are not built.
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `de1a2afc`). Nothing was run
 against the app, a phone, the gateway, ComfyUI or the GPU. One model wrote it; section 9 is self-critique, not an
 independent review.
