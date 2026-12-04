@@ -2801,15 +2801,8 @@ class Pipeline:
                 generation={
                     key: payload[key]
                     for key in (
-                        "prompt",
-                        "negative_prompt",
-                        "sampler_name",
-                        "steps",
-                        "cfg_scale",
-                        "seed",
-                        "scheduler",
-                        "override_settings",
-                        "distilled_cfg_scale",
+                        *("prompt", "negative_prompt", "sampler_name", "steps", "cfg_scale", "seed"),
+                        *("scheduler", "override_settings", "distilled_cfg_scale"),
                     )
                     if key in payload
                 },
