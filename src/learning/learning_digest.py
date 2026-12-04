@@ -46,6 +46,7 @@ from src.learning.intelligence_sources import read_rating_log
 from src.learning.library_status import library_outcomes
 from src.learning.profile_publication import LIMITATION as CONTROLLED_LIMITATION
 from src.learning.profile_publication import ProfilePublicationService, PublicationProposal
+from src.learning.sitting_outcomes import SittingOutcome, describe, read_outcomes
 from src.learning.stage_picks import StagePickReport, read_stage_picks
 from src.utils.checkpoint_identity import checkpoint_key
 from src.utils.experiment_snapshot_ref import SnapshotLookup
@@ -56,6 +57,8 @@ CLASS_CONTROLLED = "controlled"
 CLASS_OBSERVATIONAL = "observational"
 CLASS_ENVELOPE = "envelope"
 CLASS_VIDEO = "video"
+#: LEARN-LOOP LOOP-4: what a rated blind sitting of pictures showed (a video sitting is ``video``).
+CLASS_BLIND_SITTING = "blind_sitting"
 
 KIND_TEST_THIS = "test_this"
 KIND_MAKE_DEFAULT = "make_default"
@@ -85,6 +88,10 @@ ENVELOPE_LIMITATION = (
 EXPLORATORY_LIMITATION = "Descriptive only; it names no winner."
 LOCAL_LIMITATION = "It holds inside this experiment only and sets nothing."
 VIDEO_LIMITATION = "Clip counts with no significance rule; video evidence stays separate."
+SITTING_LIMITATION = (
+    "Counts from one rated blind sitting, with no significance rule. It names no default and feeds no "
+    "recommendation; a default changes only by the owner's decision."
+)
 FINISH_LIMITATION = (
     "Read from the saved sessions. A session saved while its jobs were still queued counts as not "
     "finished until it is opened."
@@ -192,6 +199,8 @@ class DigestInputs:
     #: ``checkpoint_key`` -> controlled evidence.
     models: Mapping[str, ModelEvidence] = field(default_factory=dict)
     problems: tuple[str, ...] = ()
+    #: LOOP-4: the recorded outcomes of rated blind sittings. They give findings only.
+    sitting_outcomes: tuple[SittingOutcome, ...] = ()
 
 
 # -- helpers ------------------------------------------------------------------------------------------------------
@@ -461,6 +470,26 @@ def _clip_findings(report: rates.Report) -> list[DigestFinding]:
     ]
 
 
+def _sitting_findings(outcomes: Sequence[SittingOutcome]) -> list[DigestFinding]:
+    """One finding per recorded sitting outcome (LOOP-4). Listed, never turned into a proposal."""
+
+    found = []
+    for row in outcomes:
+        document = row.document
+        title = str(document.get("title") or row.task_id)
+        supports = f" Backs {row.supports}." if row.supports else ""
+        found.append(
+            _finding(
+                CLASS_VIDEO if row.media == "video" else CLASS_BLIND_SITTING,
+                f"sitting:{row.task_id}",
+                f"Blind sitting {title}: {describe(document)}{supports}",
+                row.fingerprint,
+                SITTING_LIMITATION,
+            )
+        )
+    return found
+
+
 # -- controlled ---------------------------------------------------------------------------------------------------
 
 
@@ -648,6 +677,7 @@ def build_digest(inputs: DigestInputs) -> Digest:
         proposals.extend(built[1])
     findings.extend(_stage_pick_findings(inputs.stage_picks))
     findings.extend(_clip_findings(inputs.report))
+    findings.extend(_sitting_findings(inputs.sitting_outcomes))
     return Digest(tuple(findings), tuple(sorted(proposals, key=_rank)), inputs.problems)
 
 
@@ -678,6 +708,15 @@ def _load_experiments(
         ExperimentEntry(key, names[key], outcomes[key], not closure_blocker(payload))
         for key, payload in payloads.items()
     )
+
+
+def _load_sitting_outcomes(records: Path, problems: list[str]) -> tuple[SittingOutcome, ...]:
+    try:
+        return read_outcomes(records)
+    except OSError as exc:
+        logger.warning("Sitting outcomes unavailable", exc_info=True)
+        problems.append(f"Blind-sitting outcomes could not be read ({type(exc).__name__}).")
+        return ()
 
 
 def load_digest(
@@ -740,6 +779,7 @@ def load_digest(
             stage_picks=read_stage_picks(records, read_snapshots),
             experiments=_load_experiments(experiments_root, records, problems),
             models=models,
+            sitting_outcomes=_load_sitting_outcomes(records, problems),
             problems=tuple(problems),
         )
     )

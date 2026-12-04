@@ -46,6 +46,7 @@ Compile first, then admit once: `ExperimentAdmissionService.compile_all` builds 
 | Study eligibility (LEARN-NAV-871; pure, no Tk) | `study_eligibility.py` (`eligible_studies`, `EligibleStudies`, `StudyEligibility`, `describe`: each study available or unavailable for the Learning baseline's model with the study's own refusal, plus the testable variables; delegates to each descriptor's `target_check_ref`, adds no rule); section 3.18 |
 | Study catalog and outcome (LEARN-OUTCOME-870) | `study_catalog.py` (one frozen `StudyDescriptor` per study: objective, evidence class, eligibility/target-check/conclusion/exclusion references, objective group and navigation tier, rating record kind, feeds-recommendations flag, plus `OBJECTIVES`; data and references only); `experiment_outcome.py` (`derive_outcome`, `closure_blocker`, `build_closure`, `close_experiment`, `reopen_experiment`: a pure derivation that delegates to each study's own rule, plus the operator's closure); section 3.17 |
 | Digest and proposals (LEARN-LOOP LOOP-1; read-only) | `learning_digest.py` (`build_digest`, `load_digest`, `Digest`, `Proposal`, `DigestFinding`); `decision_rates.matched_model_rows`; section 3.22 |
+| Sitting outcomes (LEARN-LOOP LOOP-4; `record-outcome`) | `sitting_outcomes.py`, `video_eval_rating_task.sitting_outcome`, `tools/review_gateway_rating.py`; section 3.25 |
 | Evidence intelligence (AI-LEARN-830; read-only) | `evidence_intelligence.py` (`assess`, `load_sources`), `intelligence_contracts.py` (finding/action/report values), `intelligence_sources.py` (tolerant rating-log and experiment loaders), `intelligence_findings.py`, `preference_evidence.py`, `next_actions.py` (classification and ranking), `ai_evidence_summary.py` (bounded AI-facing summary); section 3.16 |
 | Evidence records and ratings | `learning_record.py` (`LearningRecord`, `LearningRecordWriter`, `extract_rating_detail`); `rating_schema.py`; `learning_record_builder.py` (record from a pipeline run result); `learning_profile_sidecar.py` |
 | Recommendations | `recommendation_engine.py` (`RecommendationEngine.recommend`, `RecommendationSet`, evidence tiers); `staged_recommendations.py` (`build_derived_recommendation_patch`, `apply_derived_recommendation_patch`); `model_profiles.py` (style priors, not `ModelPolicy`; the name-substring GUI defaults and `model_defaults_resolver.py` were removed. Generation recommendations now live in `src/generation_profiles/`, whose `GenerationProfileStore.publish_learning_profile` is the narrow seam a later Learning package uses to publish immutable Learning profile revisions) |
@@ -971,6 +972,62 @@ every other study: there is no second runner, queue or compiler.
 - **Not built here**: the phone/PC trigger that registers a sitting for a finished study, a Tk designer, and any
   GPU-proven hands-only run (hands behaviour is unproven; the face recipe is the ADS-1 pilot's).
 
+### 3.25 Sitting outcomes (LEARN-LOOP LOOP-4; owner decision OD-L3, 2026-11-30)
+
+A blind sitting that has been fully rated leaves its result as durable evidence: one `blind_sitting_outcome` row in the
+Learning records file, which the digest (section 3.22) lists as a finding. It feeds **no recommendation, no default and
+no proposal**; the recommendation engine, `LearningAnalytics`, the rating readers and profile publication skip the
+kind (`learning_record.SITTING_OUTCOME_KIND`).
+
+```
+python -m tools.review_gateway_rating record-outcome TASK_ID [TASK_ID ...] [--dry-run] [--supports REF] [--records FILE]
+```
+
+- **What it reads.** The registered sitting (the rating folder), the answers in the eval's own result file
+  (`pairwise_csv` sheet, `ranking_csv` sheet, `ratings_csv`, an `answer_file` question, or a `learning_rating`
+  sitting's saved Learning ratings) and its key file. `video_eval_rating_task.sitting_outcome` builds the document and
+  writes nothing; `src/learning/sitting_outcomes.py` appends the row. Nothing is queued, no gateway, backend or GPU is
+  contacted, and no eval file is rewritten.
+- **What the row holds.** The task id, title, kind, adapter and item count; the arms as the key names them (opaque
+  labels; for `ratings_csv` with their job ids); per criterion the wins and ties (pairs), mean score, mean place
+  (ranking) or answer counts per arm; the arm that leads each point; and a counted verdict: `ahead` (one arm leads
+  every measured point), `mixed`, `level` or, for a question, `picked`. **No significance test is applied or implied.**
+  It also holds the SHA-256 of the answers and arms it was built from, the experiment id for a `learning_rating`
+  sitting, and an optional `supports` ref (`--supports profile:NAME@REV` or `workflow:ID@VERSION`) naming the default
+  the sitting backs.
+- **Never invented.** An unrated or partly rated sitting is refused ("not rated yet: n of m required answers are
+  missing"), as is a value the sitting did not ask for, an answer file or sheet that is missing or unreadable, a key
+  that does not give an arm for every clip, one that names fewer than two arms, a `ratings_csv` row bound to other bytes
+  than the key names, and any sitting with no key (an `answer_file` pairs or scores sitting cannot say which arm was
+  which). Nothing is written then. A `review_scores` or `fix_strength` sitting writes its own record already and has no
+  outcome row.
+- **Idempotent.** One row per sitting. Running it again with the same result writes nothing and says so; with a result
+  that has changed since (the evidence file is append-only) it is refused and nothing is appended. A later `--supports`
+  does not change a written row.
+- **Video stays apart (invariant 8a).** A sitting of clips keeps its result under `metadata.video_blind_sitting` and is
+  a `video` finding; a sitting of pictures uses `metadata.blind_sitting` and is a `blind_sitting` finding. Neither row has
+  the image rating keys (`user_rating`, `image_path`, a top-level `experiment_id`).
+- **Where it writes.** `--records`, else the Learning records file the `learning_rating` sitting's ratings were read
+  from, else the app's (`learning_paths.get_learning_records_path`). `--dry-run` shows what would be recorded and writes
+  nothing.
+
+**Owner: recording the open Learning sittings once they are rated** (the `learn-...` sittings LOOP-5a registers). Rate
+them on the phone as usual; then run these from the checkout, ideally with the app closed (the evidence file's lock is
+process-local, as for the bulk close):
+
+```
+python -m tools.review_gateway_rating list
+python -m tools.review_gateway_rating record-outcome learn-AAAA learn-BBBB learn-CCCC --dry-run
+python -m tools.review_gateway_rating record-outcome learn-AAAA learn-BBBB learn-CCCC
+```
+
+`list` shows the registered ids. A sitting that is not fully rated is refused with the reason and the others still
+record; run the same line again after rating the rest and the ones already recorded say "already recorded". The result
+appears under the digest's findings (What You Keep, Suggestions), never as a card.
+
+Not built: the journal link "default changed by PR n" (the PR number exists only after the sitting), and a one-off
+import of the sittings rated before this command (each is one `record-outcome` call, if the owner wants it).
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |
@@ -1053,7 +1110,7 @@ Because both layers stay in the compiler, the invariant "randomization never hap
 6a. Two-Axis Grid ratings are exploratory and descriptive: record kind `learning_grid_rating`, excluded from `RecommendationEngine`, `LearningAnalytics.get_experiment_summary`, any winner/conclusion and Apply to Pipeline. A grid is refused whole rather than admitted with a dropped, clamped or overwritten axis, and cell identity comes from the frozen `cell_id`, never job or file order.
 7. Uncontrolled results (seed read-back missing or mismatched, tested LoRA not executed, backend restart boundary) are excluded from inference, not repaired.
 8. A rating shown as saved must be saved: do not ignore the `append_record` result. The converse holds too: a rating that was appended is reported as saved, and a later refresh failure is a warning, not a failed save.
-8a. Video review evidence never reaches image Learning: keep it under `metadata.video_quality_review`, never give it the image rating keys, and never feed it to `RecommendationEngine` or analytics (`tests/learning/test_video_quality_review_211.py` runs the real readers).
+8a. Video review evidence never reaches image Learning: keep it under `metadata.video_quality_review`, never give it the image rating keys, and never feed it to `RecommendationEngine` or analytics (`tests/learning/test_video_quality_review_211.py` runs the real readers). A video blind sitting's outcome row (section 3.25) sits under `metadata.video_blind_sitting` on the same terms.
 9. Persisted Learning state is written with `src/utils/atomic_io.py` (or the fsync append of the records file). UI-thread-only: Tk variables and widgets are touched on the Tk thread (`app_controller._run_in_gui_thread`); background work uses `get_thread_registry().spawn`.
 10. No image crops, detector frames or binary artifacts in records; adaptive-refinement context is stored only as compact scalar fields, mapped from the canonical `adaptive_refinement` carrier, and `face_detected` is nullable (a confirmed negative needs a successful zero-detection assessment).
 11. Learning tests must not contact a WebUI, model or GPU.
@@ -1080,6 +1137,7 @@ Configuration is `pyproject.toml` only; run focused tests first, then `python to
 | Objective chooser and study eligibility (LEARN-NAV-871) | `tests/learning_v2/test_study_eligibility_871.py` (verdict and message parity with each study's own target check for registry SDXL, unverified generic, exact-profile and unknown-family policies; the owner grouping as catalog data; toolkit neutrality); `tests/gui_v2/test_learning_objective_chooser_871.py` (real Tk: selector and shortcut buttons gone, every entry opens its existing frame, reasons shown, saved sessions of each study type reopen on their entry, staleness unchanged, Model Evidence details block) |
 | Study catalog, outcome and closure (LEARN-OUTCOME-870) | `tests/learning_v2/test_study_catalog_870.py` (one descriptor per study literal, parity with `LOCAL_ONLY_STUDIES` and the engine's exclusions), `test_experiment_outcome_870.py` (table-driven outcome per study, engine-threshold and 2 x 6 pilot parity, closure semantics), `test_experiment_closure_870.py` (store-level closure: only the block is written, restart, ordinary saves, no `JobService` or repository change, next actions for every study), `tests/gui_v2/test_learning_outcome_870.py` (real Tk: outcome line, Close/Reopen with injected confirmation, Library filter and Outcome column) | Temp store/records roots, a temp `JobRepository`, injected confirmation (a live messagebox hangs tests); no backend |
 | Digest and proposals (LEARN-LOOP LOOP-1) | `tests/learning_v2/test_learning_digest_loop1.py` (table-driven: observational data gives only tests and notes, controlled data gives make-default, matching removes a pack-mix artefact, ranking, fingerprints, video and envelope exclusion, loading writes nothing) | Synthetic decisions; temp records, store and `JobRepository`; injected publication service; no backend |
+| Sitting outcomes (LEARN-LOOP LOOP-4) | `tests/learning_v2/test_learning_loop_sitting_outcomes_loop4.py` (per adapter: pairs, ranking, scores, question and `learning_rating`; unrated, partly rated, missing or mismatched key and bound-bytes refusals; one row and idempotent re-run; a changed result refused; video under its own key; engine, analytics and rating readers unchanged; digest findings and no proposal; no queue, runner or gateway import) | Synthetic blind folders and records under `tmp_path`; never the live rating folder or records |
 | Accept, Undo and journal (LEARN-LOOP LOOP-2) | `tests/learning_v2/test_learning_loop_accept_loop2.py` (accept to `plan_for_model`, Undo, failed append, stale card, keep rate under the 30 floor, what a batch records, phone runs read no favourite, engine and analytics unchanged, no queue import), `tests/gui_v2/test_learning_loop_panes_loop2.py` (real Tk panes with injected confirmation) | Temp records, profile store and `JobRepository`; no backend |
 | Phone Learned section (LEARN-LOOP LOOP-3) | `tests/app/test_phone_control_learned.py`, `tests/review_gateway_service/test_learned_section.py`, `tests/phone_e2e/test_learned.py` | The P6 phone rig with temp records and profiles; the browser file needs Playwright |
 | Curation | `tests/curation/` | In-memory models |

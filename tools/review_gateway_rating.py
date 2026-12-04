@@ -6,11 +6,16 @@
     python -m tools.review_gateway_rating register RATING_SET.json
     python -m tools.review_gateway_rating list
     python -m tools.review_gateway_rating withdraw TASK_ID
+    python -m tools.review_gateway_rating record-outcome TASK_ID [TASK_ID ...] [--dry-run] [--supports REF] [--records FILE]
 
 ``pairs`` reads a folder with ``pairwise.csv``, ``pairwise_key.json`` and ``HOW_TO_RATE.txt``; ``scores`` reads one
 with ``rating_key.json``, ``clips/`` and ``sources/``. A registration is a file in this PC's rating folder; the running
 app's sync worker sends it to the gateway. Nothing is queued or generated, no eval file is written here, and prompts
 and arm ids are never printed.
+
+``record-outcome`` runs after a sitting is fully rated and unblinded (LEARN-LOOP LOOP-4, Learning section 3.25): it appends
+one ``blind_sitting_outcome`` row to the Learning records file, once per sitting, and refuses an unrated, partly rated or
+unkeyed one. Use ``--dry-run`` first. It reads the sitting's files and writes only that row.
 """
 
 from __future__ import annotations
@@ -27,6 +32,7 @@ from typing import Any
 from src.app.review_gateway_ratings import default_rating_folder
 from src.video.video_eval_rating_task import (
     SCHEMA,
+    OutcomeRefused,
     RatingSpecError,
     load_rating_specs,
     register_rating_task,
@@ -269,7 +275,58 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser("register").add_argument("file", type=Path)
     commands.add_parser("list")
     commands.add_parser("withdraw").add_argument("task_id")
+    outcome = commands.add_parser(
+        "record-outcome", help="record what a fully rated sitting showed (LEARN-LOOP LOOP-4)"
+    )
+    outcome.add_argument("task_ids", nargs="+", metavar="TASK_ID")
+    outcome.add_argument(
+        "--records", type=Path, help="the Learning records file (default: the app's)"
+    )
+    outcome.add_argument(
+        "--supports",
+        default="",
+        help="the default this backs: profile:NAME@REV or workflow:ID@VERSION",
+    )
+    outcome.add_argument(
+        "--dry-run", action="store_true", help="say what would be recorded and write nothing"
+    )
     return parser
+
+
+def _record_outcomes(args: argparse.Namespace) -> int:
+    """``record-outcome``: one ``blind_sitting_outcome`` row per fully rated sitting. See ``sitting_outcomes``."""
+
+    from src.learning import sitting_outcomes
+
+    if args.supports and len(args.task_ids) != 1:
+        print("review_gateway_rating: --supports goes with exactly one sitting", file=sys.stderr)
+        return 1
+    registered = {
+        spec.task_id: spec for _path, spec, _error in load_rating_specs(args.folder) if spec
+    }
+    failed = 0
+    for task_id in args.task_ids:
+        spec = registered.get(task_id)
+        try:
+            if spec is None:
+                raise OutcomeRefused(f"no registered task {task_id}")
+            records = args.records
+            if records is None and spec.adapter == "learning_rating":
+                # The ratings were read from this file, and the outcome belongs beside them.
+                records = spec.result_path("records")
+            if records is None:
+                from src.learning.learning_paths import get_learning_records_path
+
+                records = get_learning_records_path(create_parent=False)
+            result = sitting_outcomes.record_outcome(
+                spec, records, supports=args.supports, dry_run=args.dry_run
+            )
+        except (OutcomeRefused, sitting_outcomes.OutcomeNotRecorded) as error:
+            print(f"{task_id}: not recorded: {error}", file=sys.stderr)
+            failed += 1
+            continue
+        print(f"{task_id}: {result.message}")
+    return 1 if failed else 0
 
 
 def _status(folder: Path, task_id: str) -> str:
@@ -294,6 +351,8 @@ def main(argv: list[str] | None = None) -> int:
                         f"{_status(args.folder, spec.task_id)}"
                     )
             return 0
+        if args.command == "record-outcome":
+            return _record_outcomes(args)
         if args.command == "withdraw":
             target = args.folder / f"{args.task_id}.json"
             if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,63}", args.task_id) or not target.is_file():
