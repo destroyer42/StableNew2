@@ -46,6 +46,11 @@ _DOCUMENT_LIMIT = 512 * 1024
 _METADATA_PROMPT_LIMIT = 65536
 _POLL_SECONDS = 1.0
 _RESCAN_SECONDS = 120.0
+#: While a job runs the whole Output tree is walked this seldom (SYNC-SPEED-3): a pass over a library of some hundred
+#: thousand files is about 20 s of CPU, beside the job and Tk. A new or changed folder is found by the polls
+#: (``Reconciliation.inventory`` with ``full=False``, about 0.2 s) whatever the queue is doing; an explicit refresh
+#: still walks it at once, and so does the first look after start.
+_BUSY_RESCAN_SECONDS = 1800.0
 _WARM_COUNT = 200
 _PREVIEW_VERSION = "grid-320-v1"
 _MAX_PREVIEW_REQUESTS = 32
@@ -223,6 +228,19 @@ class Preview:
         return hashlib.sha256(self.data).hexdigest()
 
 
+def full_rescan_due(
+    now: float, next_full: float, last_full: float | None, *, requested: bool, idle: bool
+) -> bool:
+    """Whether to walk the whole Output tree now: when asked, or when the regular time has come and the queue is idle
+    (a busy queue waits ``_BUSY_RESCAN_SECONDS`` since the last walk, and the first walk never waits)."""
+
+    if requested:
+        return True
+    if now < next_full:
+        return False
+    return idle or last_full is None or now - last_full >= _BUSY_RESCAN_SECONDS
+
+
 class OutputLibrary:
     def __init__(
         self,
@@ -356,6 +374,7 @@ class OutputLibrary:
         warm_rows: list[sqlite3.Row] = []
         first = True
         pending = False
+        last_full: float | None = None
         while not cancel.is_set():
             try:
                 owner = OutputLibrary._owner(store)
@@ -363,7 +382,13 @@ class OutputLibrary:
                 return
             try:
                 now = monotonic()
-                full = now >= next_full or store.refresh.is_set()
+                full = full_rescan_due(
+                    now,
+                    next_full,
+                    last_full,
+                    requested=store.refresh.is_set(),
+                    idle=owner.preview_idle(),
+                )
                 if full or now >= next_inventory:
                     if full:
                         store.refresh.clear()
@@ -374,7 +399,8 @@ class OutputLibrary:
                         first = False
                     result = scan.inventory(cancel, ensure_active, owner._basic, full=full)
                     if full:
-                        next_full = monotonic() + _RESCAN_SECONDS
+                        last_full = monotonic()
+                        next_full = last_full + _RESCAN_SECONDS
                     if full or result != "complete":
                         state = result
                     next_inventory = monotonic() + _POLL_SECONDS

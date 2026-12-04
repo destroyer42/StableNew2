@@ -92,6 +92,30 @@ CREATE TABLE IF NOT EXISTS review_lane_sitting (
 """
 
 
+#: The tables ``LaneIndex.fingerprint`` digests and their columns (all text).
+_FINGERPRINTED: dict[str, tuple[str, ...]] = {
+    "review_lane": (
+        "digest",
+        "library_id",
+        "media",
+        "lane",
+        "action",
+        "album",
+        "since",
+        "evidence_id",
+        "source",
+        "record_id",
+        "reasons",
+        "image_path",
+    ),
+    "review_lane_decided": ("digest", "at"),
+    "review_lane_held": ("digest", "evidence_id"),
+    "review_lane_favorite": ("digest", "evidence_id"),
+    "review_lane_job": ("digest", "job_id", "at"),
+    "review_lane_sitting": ("task_id", "digest", "at", "done_at"),
+}
+
+
 @dataclass(frozen=True)
 class LaneEntry:
     """One item's current lane. ``digest`` is the PC file's SHA-256; ``image_path`` never leaves the PC."""
@@ -174,6 +198,8 @@ class LaneIndex:
         self.path = Path(path)
         self._lock = RLock()
         self._db: sqlite3.Connection | None = None
+        self._writes = 0
+        self._digested: tuple[tuple[int, int], str] | None = None
 
     def _connection(self) -> sqlite3.Connection:
         if self._db is None:
@@ -199,6 +225,7 @@ class LaneIndex:
                 db.execute("ROLLBACK")
                 raise
             db.execute("COMMIT")
+            self._writes += 1
 
     def _read(self, sql: str, params: tuple[Any, ...] = ()) -> list[sqlite3.Row]:
         with self._lock:
@@ -294,6 +321,32 @@ class LaneIndex:
                 " ORDER BY l.since, l.digest"
             )
         ]
+
+    def fingerprint(self) -> str:
+        """A digest of everything ``entries`` and ``lane_state`` are read from here (cheap: a few thousand short rows).
+
+        Equal digests mean the same lanes, so a caller that built something from them can keep it. The rows
+        themselves are digested, not their row ids or a count: a replaced row is a new row, but the newest row's id
+        is the one its replacement can take again.
+        """
+
+        digest = hashlib.blake2b(digest_size=16)
+        with self._lock:
+            db = self._connection()
+            # Nothing was committed here or by another connection since the last digest: it still holds. The
+            # token is read first, so a commit while the rows are read makes the next call read them again.
+            token = (int(db.execute("PRAGMA data_version").fetchone()[0]), self._writes)
+            if self._digested is not None and self._digested[0] == token:
+                return self._digested[1]
+            for table, columns in _FINGERPRINTED.items():
+                joined = " || char(31) || ".join(columns)
+                text = db.execute(
+                    "SELECT group_concat(line, char(30)) FROM"  # noqa: S608 - names are the constants above
+                    f" (SELECT {joined} AS line FROM {table} ORDER BY {', '.join(columns)})"
+                ).fetchone()[0]
+                digest.update(f"{table}\x1d{text or ''}\x1d".encode())
+            self._digested = (token, digest.hexdigest())
+        return self._digested[1]
 
     def decided_at(self, digest: str) -> str:
         rows = self._read("SELECT at FROM review_lane_decided WHERE digest = ?", (digest,))

@@ -10,6 +10,7 @@ import pytest
 from PIL import Image
 
 from src.app.review_gateway_client import GatewayClient
+from src.app.review_gateway_sources import is_temporary_path
 from src.app.site_output_library import LibraryItem, Preview, key_for
 from tests.app.test_review_gateway_sync import Env
 from tests.helpers.review_gateway_fakes import SECRET
@@ -210,7 +211,12 @@ def test_a_working_file_is_never_published(env, monkeypatch, relative, mime):
     item = make_item(env, relative, mime=mime, provenance="unknown")
     result = publish(env, monkeypatch, item)
     assert result.published == 0 and not env.gateway.manifests
-    assert state(env, item) in {"working_file", "frame"}
+    if is_temporary_path(
+        relative
+    ):  # a pass's own folder: never published, and no ledger row either (SYNC-SPEED-3)
+        assert state(env, item) is None
+    else:
+        assert state(env, item) in {"working_file", "frame"}
 
 
 @pytest.mark.parametrize(("relative", "mime"), FINAL_OUTPUTS + OWNER_FILES)
@@ -349,7 +355,8 @@ def test_a_finished_sequence_publishes_only_its_smoothed_movie(env, monkeypatch,
         assert state(env, make_item(env, f"{run}/{name}", mime="video/mp4")) == "retained"
     # Every image under movie_clips is a frame; under any other route each still says what it is.
     still = (lambda kind: "frame") if route == "movie_clips" else (lambda kind: kind)
-    assert state(env, outputs["smoothing"]) == state(env, outputs["rife"]) == still("working_file")
+    assert state(env, outputs["smoothing"]) is None  # the smoothing pass's folders are temporary:
+    assert state(env, outputs["rife"]) is None  # not recorded at all (SYNC-SPEED-3)
     assert state(env, outputs["anchor"]) == still("working_file")
     assert state(env, outputs["frame"]) == "frame"
 

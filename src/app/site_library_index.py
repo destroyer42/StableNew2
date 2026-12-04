@@ -7,7 +7,7 @@ import logging
 import os
 import sqlite3
 import stat
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 _SCHEMA = 4
 _DEFAULT_PREVIEW_BYTES = 2 * 1024**3
 _FACET_LIMIT = 64
+#: The most row keys the in-memory change log keeps (``LibraryIndex.changed_since``).
+_CHANGE_LOG_KEYS = 200_000
 _LOG = logging.getLogger(__name__)
 _CACHE_MARKER = b"StableNew Output Library cache v1\n"
 _DIRECTORY_LOCK = Lock()
@@ -352,20 +354,47 @@ class LibraryIndex(_Database):
         self.urgent_folders: dict[str, float] = {}
         self.urgent_budget = 0
         self.next_urgent_probe = 0.0
+        # SYNC-SPEED-3: which rows each revision wrote, newest last, so a reader that knows the revision it last
+        # read at can read only the rows written since (``changed_since``). In memory only, and bounded.
+        self._changes: deque[tuple[str, int, tuple[str, ...]]] = deque()
+        self._changed_keys = 0
+        self._changes_lock = Lock()
 
     def check_root(self) -> None:
         inside(self.root, self.root)
         if root_identity(self.root) != self.identity:
             raise SiteOutputError("output_folder_changed")
 
-    @staticmethod
-    def bump(db: sqlite3.Connection) -> None:
+    def bump(self, db: sqlite3.Connection, keys: Sequence[str] = ()) -> None:
+        """Move the revision on, and remember which rows (``keys``) this revision wrote."""
+
         db.execute("UPDATE status SET revision = revision + 1 WHERE singleton = 1")
+        epoch, revision = db.execute("SELECT epoch, revision FROM status").fetchone()
+        with self._changes_lock:
+            self._changes.append((str(epoch), int(revision), tuple(keys)))
+            self._changed_keys += len(keys)
+            while self._changed_keys > _CHANGE_LOG_KEYS and len(self._changes) > 1:
+                self._changed_keys -= len(self._changes.popleft()[2])
+
+    def changed_since(self, epoch: str, revision: int, up_to: int) -> set[str] | None:
+        """The keys of the rows written after ``revision`` up to ``up_to`` (the epoch's revisions), or ``None`` when
+        that cannot be said: a revision in between was not logged here (it was written by another process, or
+        has been forgotten), so the caller must read everything. A key may be named although its row has not
+        changed or has been deleted since; a changed row is never left out."""
+
+        with self._changes_lock:
+            entries = [
+                entry for entry in self._changes if entry[0] == epoch and revision < entry[1]
+            ]
+        revisions = {entry[1] for entry in entries}
+        if any(number not in revisions for number in range(revision + 1, up_to + 1)):
+            return None
+        return {key for entry in entries if entry[1] <= up_to for key in entry[2]}
 
     def write_rows(self, db: sqlite3.Connection, rows: Sequence[tuple[Any, ...]]) -> None:
         if rows:
             db.executemany(_UPSERT, rows)
-            self.bump(db)
+            self.bump(db, [str(row[0]) for row in rows])
 
     def get(self, key: str) -> sqlite3.Row | None:
         with self.connection() as db:

@@ -396,6 +396,21 @@ class SyncLedger:
         self.path = path if path is not None else _local_state_dir() / "ledger.sqlite3"
         self._lock = RLock()
         self._db: sqlite3.Connection | None = None
+        #: REVIEW-LANES: the keys (library ids, file digests, output paths, receipt ids) the lane sections have looked
+        #: up, and a count of the writes here that changed what such a lookup says.
+        self.lane_watch: set[str] = set()
+        self._lane_revision = 0
+
+    def lane_revision(self) -> tuple[int, str]:
+        """Changes when a publish row, public digest, rework result or Immich receipt that a lane section looked up is
+        written, or any publish row is deleted. Written by this object only: a writer in another process is not seen
+        (the lane sections build again every few minutes whatever this says)."""
+
+        return self._lane_revision, self.get_meta("published_deletions")
+
+    def _lanes_look_at(self, *keys: str) -> None:
+        if not self.lane_watch.isdisjoint(keys):
+            self._lane_revision += 1
 
     def _connection(self) -> sqlite3.Connection:
         if self._db is None:
@@ -471,6 +486,7 @@ class SyncLedger:
                 " kind=excluded.kind, state=excluded.state, at=excluded.at",
                 (library_id, version, rel_path, sha256, kind, state, at),
             )
+        self._lanes_look_at(library_id, sha256, rel_path)
 
     def set_public_digest(self, library_id: str, public_sha256: str, file_sha256: str) -> None:
         with self._transaction() as db:
@@ -478,6 +494,7 @@ class SyncLedger:
                 "INSERT OR REPLACE INTO public_digest VALUES (?, ?, ?)",
                 (library_id, public_sha256, file_sha256),
             )
+        self._lanes_look_at(library_id, file_sha256, public_sha256)
 
     def file_digest(self, library_id: str, public_sha256: str) -> str:
         """The SHA-256 of the PC's file for an item the gateway knows by ``public_sha256``."""
@@ -524,6 +541,8 @@ class SyncLedger:
                 " WHERE published.state <> 'published'",
                 [(key, version, path, kind, at) for key, version, path, kind in rows],
             )
+        for key, _version, path, _kind in rows:
+            self._lanes_look_at(key, path)
 
     def published_deletions(self) -> str:
         """Changes whenever a publish row is deleted (the ``published_deleted`` trigger)."""
@@ -671,6 +690,7 @@ class SyncLedger:
                 "INSERT OR REPLACE INTO rework_result VALUES (?, ?, ?)",
                 (library_id, original_id, original_sha256),
             )
+        self._lanes_look_at(library_id, original_id)
 
     def rework_original_of(self, library_id: str) -> tuple[str, str] | None:
         rows = self._read(
@@ -1013,6 +1033,7 @@ class SyncLedger:
                     at,
                 ),
             )
+        self._lanes_look_at(record_id)
 
     def immich_lane_album(self, record_id: str) -> str:
         rows = self._read("SELECT album FROM immich_lane_album WHERE record_id = ?", (record_id,))

@@ -9,6 +9,7 @@ Only items the gateway has are listed, by library id and SHA-256; no path crosse
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -44,6 +45,11 @@ MOTION_HARVEST_FEATURE = "motion_harvest"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
+#: Lanes built from the same inputs are kept this long; then they are built again whatever the inputs say (a finished
+#: item leaves the 7-day list by the clock alone, and a change nothing here sees is not kept for long).
+LANES_MAX_AGE_SECONDS = 600.0
+#: The most keys the facts ask the ledger to watch (a longer list starts over).
+MAX_WATCHED = 200_000
 _ENVELOPE_ROOM = 1024
 
 
@@ -91,12 +97,29 @@ class LedgerLaneFacts:
         self.motion_harvest = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
 
+    def revision(self) -> Any:
+        """Changes when the ledger is written in a way that can change what these facts say (``None``: this ledger
+        cannot tell, so nothing built from it is kept)."""
+
+        revision = getattr(self._ledger, "lane_revision", None)
+        return revision() if callable(revision) else None
+
+    def _watch(self, *keys: str) -> None:
+        """Have the ledger count its writes of these keys (library ids, digests, paths, receipt ids)."""
+
+        watch = getattr(self._ledger, "lane_watch", None)
+        if isinstance(watch, set):
+            if len(watch) > MAX_WATCHED:
+                watch.clear()  # looked up again by the build that follows (``revision`` moves on)
+            watch.update(key for key in keys if key)
+
     def unavailable(self, entry: LaneEntry, ref: tuple[str, str]) -> Mapping[str, Any] | None:
         """The phone Rework actions this picture's own model cannot run (REVIEW_GATEWAY section 30), or ``None``."""
 
         if not self.list_unavailable:
             return None
         if entry.digest not in self._unavailable:
+            self._watch(ref[0])
             row = self._ledger.published(ref[0])
             if row is None:
                 return None
@@ -114,6 +137,7 @@ class LedgerLaneFacts:
         return self._unavailable[entry.digest]
 
     def published(self, entry: LaneEntry) -> tuple[str, str] | None:
+        self._watch(entry.library_id, entry.digest)
         row = self._ledger.published(entry.library_id) if entry.library_id else None
         if row is None or row["state"] != "published":
             row = self._ledger.published_by_file(entry.digest)
@@ -125,7 +149,10 @@ class LedgerLaneFacts:
         found = self.published(entry)
         rows = []
         if found is not None:
-            rows = [self._ledger.published(key) for key in self._ledger.rework_results(found[0])]
+            self._watch(found[0])
+            keys = self._ledger.rework_results(found[0])
+            self._watch(*keys)
+            rows = [self._ledger.published(key) for key in keys]
         for job_id in job_ids:
             rows.extend(self._published_outputs(job_id))
         return [
@@ -135,12 +162,14 @@ class LedgerLaneFacts:
         ]
 
     def uploaded(self, entry: LaneEntry) -> tuple[str, str] | None:
+        self._watch(entry.record_id)
         row = self._ledger.immich_receipt(entry.record_id) if entry.record_id else None
         if row is None or row["status"] not in ("uploaded", "duplicate"):
             return None
         return str(row["at"]), self._ledger.immich_lane_album(entry.record_id)
 
     def _file_digest(self, row: Any) -> str:
+        self._watch(str(row["library_id"]), str(row["sha256"]))
         return str(self._ledger.file_digest(row["library_id"], row["sha256"]))
 
     def _published_outputs(self, job_id: str) -> list[Any]:
@@ -152,6 +181,7 @@ class LedgerLaneFacts:
                 path = Path(text)
                 if path.is_absolute():
                     path = path.resolve().relative_to(self._root)
+                self._watch(path.as_posix())
                 rows.append(self._ledger.published_by_path(path.as_posix()))
         except Exception as error:  # noqa: BLE001 - an unreadable job leaves its item "started"
             log.debug("A lane job's outputs could not be read (%s)", type(error).__name__)
@@ -165,6 +195,7 @@ def lane_section_sources(
     lists: Callable[[], ReviewLists],
     *,
     clock: Callable[[], datetime] = utc_now,
+    timer: Callable[[], float] = time.monotonic,
 ) -> tuple[SectionSource, ...]:
     """The two section sources the sync worker steps for a gateway that lists ``review_lanes``."""
 
@@ -190,8 +221,48 @@ def lane_section_sources(
             body["motion_harvest"] = True
         return (Section("review_lists", body, truncated),)
 
+    #: ``(what the build was made from, when, the sections)`` of the last build.
+    last: list[tuple[tuple[Any, ...], float, tuple[Section, ...]]] = []
+
+    def evidence_stamp() -> tuple[int, int] | None:
+        try:
+            stamp = records_path.stat()
+        except OSError:
+            return None
+        return stamp.st_size, stamp.st_mtime_ns
+
+    def inputs(lane_ids: Sequence[str], stamp: Any, revision: Any) -> tuple[Any, ...]:
+        """What a build is made from: the evidence file, the lists' lanes, what the gateway takes, the lane index's
+        rows and the ledger's writes of what the lane items look up."""
+
+        return (
+            stamp,
+            tuple(lane_ids),
+            facts.lane_hold,
+            facts.list_unavailable,
+            index.fingerprint(),
+            revision,
+        )
+
     def lanes_sections() -> tuple[Section, ...]:
+        # The lanes change when a decision, a job, a sitting or a publish row for a lane item does. A cycle that
+        # finds all of that as it was gives back the last build (the publisher still compares and re-sends it), so
+        # the ledger is not asked about every lane item every few seconds. It is built again at least this often.
+        lane_ids = [lane.id for lane in lists().lanes if not lane.retired]
+        stamp = evidence_stamp()
+        revision = facts.revision()
+        if last and revision is not None and timer() - last[0][1] < LANES_MAX_AGE_SECONDS:
+            if inputs(lane_ids, stamp, revision) == last[0][0]:
+                return last[0][2]
         index.catch_up(records_path)
+        # Taken before anything is read (the stamp before the evidence is replayed), so that what changes while the
+        # lanes are built shows next time.
+        made_from = inputs(lane_ids, stamp, revision)
+        sections = build_lanes(lane_ids)
+        last[:] = [(made_from, timer(), sections)]
+        return sections
+
+    def build_lanes(lane_ids: Sequence[str]) -> tuple[Section, ...]:
         entries = index.entries()
         if not facts.lane_hold:
             # A gateway without the feature (older, or rolled back) refuses ``held`` and ``favorite`` on a lane item,
@@ -199,7 +270,7 @@ def lane_section_sources(
             entries = [replace(entry, favorite=False) for entry in entries if not entry.held]
         documents = lane_documents(
             entries,
-            lane_ids=[lane.id for lane in lists().lanes if not lane.retired],
+            lane_ids=lane_ids,
             state_of=state_of,
             published_of=facts.published,
             now=clock(),
