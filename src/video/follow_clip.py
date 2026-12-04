@@ -294,11 +294,11 @@ def prepare_follow(
     if not verified:
         if align == ALIGN_FIT:
             raise FollowRefused("align_unsupported")
-        return FollowPrepared(record=None, **base)  # type: ignore[arg-type]
+        return FollowPrepared(record=None, **base)
     if align == ALIGN_NONE:
         request = {**window, **({"cover": list(cover)} if cover else {})}
         outcome = video.prepare_motion_source(form, request, cancel)
-        return FollowPrepared(record=_prepared(outcome), **base)  # type: ignore[arg-type]
+        return FollowPrepared(record=_prepared(outcome), **base)
     return _fitted(video, engine, form, window, start_picture, base, cancel)
 
 
@@ -348,7 +348,7 @@ def _fitted(
         fit_warnings=tuple(fit.warnings),
         faces=faces,
         mirror_closer=bool(fit.alternative is not None and fit.alternative.mirror),
-        **base,  # type: ignore[arg-type]
+        **base,
     )
 
 
