@@ -473,6 +473,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `pipeline_layout_contract.py`: Toolkit-agnostic layout contracts for Pipeline tab behavior
 - `prompt_editor_contract.py`: Prompt editor contracts independent of UI toolkit
 - `queue_status_contract.py`: Queue status display contract independent of toolkit
+- `recipe_library_contract.py`: RECIPES-3 RC-1: what the desktop Recipes tab shows and edits, without Tk
 - `review_selection_contract.py`: Toolkit-neutral revision bookkeeping for Review's asynchronous selection (PR-GUI-UX-580)
 - `review_workspace_contract.py`: Toolkit-neutral session for the task-first Review workspace (PR-REVIEW-LIFECYCLE-621)
 - `stale_pack_contract.py`: Toolkit-neutral rules for adding a PromptPack that has unsaved Prompt-tab edits (GUI-TRUTH-912)
@@ -547,6 +548,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_tab_frame_v2.py`: Prompt Tab Frame v2.6 - Main prompt editing interface with matrix integration
 - `qualification_rating_card.py`: One image's existing overall/details rating controls in guided qualification review
 - `qualification_review_window.py`: Guided Compare & Rate over verified qualification pairs and existing image ratings
+- `recipes_tab_dialogs_v2.py`: RECIPES-3 RC-1: the two windows of the Recipes tab, History and Deleted
+- `recipes_tab_v2.py`: The Recipes tab (RECIPES-3 RC-1): Create > Recipes, the one desktop place to see and manage clip recipes
 - `review_lanes_v2.py`: REVIEW-LANES on the Review tab (design 6.1, 6.2): the lane filter, the lane view, Lane ▾ and the reasons afte…
 - `review_lists_window_v2.py`: REVIEW-LANES 5.3: the "Review reasons and lanes" window (opened from Settings and from the Review tab's lane…
 - `review_set_picker.py`: A small picker for Review's Open menu (Recent job and Batch)
