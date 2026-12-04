@@ -264,6 +264,8 @@ def composition_spec(name: str, weights: list[float], negative: str, images: int
         "candidates": [{"name": name, "weight": weight} for weight in weights],
         "negative_prompt": negative,
         "fixed_slots": {},
+        # The phone offers 1 to 4 pictures for every setting; LoRA Composition's desktop bound stays 3.
+        "max_images": lc.PHONE_MAX_IMAGES,
     }
     problem = lc.validation_error(spec, "", images)
     if problem:

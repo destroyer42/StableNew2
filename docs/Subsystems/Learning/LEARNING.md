@@ -1047,8 +1047,10 @@ strength, so everything below is LoRA Composition's own, not a copy:
 - **Which strengths.** Two to eight distinct numbers inside LoRA Composition's bound, 0 to 2 (`MAX_STRENGTH`, also the
   `lora_strength` variable's `min_strength` and `max_strength`); three decimals, tested lowest first. One outside the bound
   is **refused `setting_invalid`, not moved** (the other phone variables are moved and noted, because a different CFG
-  is the same question; a different strength is not). One to three pictures per strength (LoRA Composition's bound, so 4
-  is refused with the reason), the same seeds for every strength. The phone sends an even sweep from the section's
+  is the same question; a different strength is not). One to four pictures per strength, as for the other phone
+  variables (at most 32): the phone's spec carries `max_images: 4`, which raises LoRA Composition's per-candidate bound
+  for that design only (`lora_composition.PHONE_MAX_IMAGES`); the desktop's bound stays three (24 pictures). The same
+  seeds for every strength. The phone sends an even sweep from the section's
   `min`, `max` and `step` (0, 2, 0.1), so the picker needed no change.
 - **Frozen asset identity (3.12).** Preview freezes the LoRA's registry SHA-256, family and compatibility into the
   snapshot (`lora_composition.assets`). A LoRA that is missing, ambiguous, incompatible or without a verified SHA-256

@@ -132,7 +132,8 @@ def test_the_phone_is_offered_the_variable_with_the_learning_bounds():
     ("values", "images", "code"),
     [
         ([0.5, 3.0], 1, "setting_invalid"),
-        ([0.5, 1.0], 4, "setting_invalid"),
+        ([0.5, 1.0], 5, "setting_invalid"),
+        ([0.5, 1.0], 0, "setting_invalid"),
         ([0.5], 1, "setting_invalid"),
     ],
 )
@@ -156,6 +157,30 @@ def test_the_id_depends_on_the_lora_the_strengths_and_the_picture():
 
 
 # -- freeze and admission ---------------------------------------------------------------------------------------
+
+
+def test_four_pictures_per_strength_are_accepted_for_eight_strengths(env):
+    weights = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6]
+
+    prepared = phone.prepare_lora_strength_test(
+        env.service, env.context, payload(values=weights, images=4)
+    )
+
+    assert len(prepared.records) == 8
+    assert prepared.experiment.images_per_value == 4
+    assert sum(v.planned_images for v in prepared.state.plan) == 32
+
+
+def test_the_desktop_bound_of_three_pictures_is_unchanged():
+    spec = {
+        "operation": lc.ADD_REMOVE,
+        "original": LORA,
+        "candidates": [{"name": LORA, "weight": 0.4}, {"name": LORA, "weight": 0.8}],
+    }
+    assert "three images" in lc.validation_error(spec, PROMPT, 4)
+    assert lc.validation_error(spec, PROMPT, 3) == ""
+    assert lc.validation_error({**spec, "max_images": 4}, PROMPT, 4) == ""
+    assert "four images" in lc.validation_error({**spec, "max_images": 4}, PROMPT, 5)
 
 
 def test_prepare_freezes_the_lora_identity_and_compiles_one_job_per_strength(env):

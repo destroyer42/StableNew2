@@ -53,6 +53,10 @@ OPERATION_RULES = {
     COMPARE: "Compares several LoRAs at the same strength; No LoRA may be included.",
 }
 MAX_STRENGTH = 2.0
+#: Pictures per candidate: the desktop's bound (24 pictures over eight candidates), and the phone's (LOOP-5b), which a
+#: spec asks for with ``max_images``: the phone's picker offers 1 to 4 pictures for every setting.
+MAX_IMAGES = 3
+PHONE_MAX_IMAGES = 4
 
 STATUS_COMPATIBLE = "compatible"
 STATUS_UNCERTAIN = "uncertain"
@@ -134,6 +138,8 @@ class LoraCompositionDesign:
     candidates: tuple[Candidate, ...]
     original: str | None = None
     images_per_candidate: int = 1
+    #: The most pictures per candidate this design may ask for (``MAX_IMAGES``, or ``PHONE_MAX_IMAGES`` when asked).
+    max_images: int = MAX_IMAGES
     #: Explicit, fixed resolution of any Matrix slots in the source; never an experimental axis.
     fixed_slots: Mapping[str, str] = field(default_factory=dict)
 
@@ -149,6 +155,7 @@ def design_from_spec(spec: Mapping[str, Any], prompt: str, images: int) -> LoraC
         candidates_from_spec(spec.get("candidates") or ()),
         str(spec["original"]).strip() if spec.get("original") else None,
         images,
+        PHONE_MAX_IMAGES if spec.get("max_images") == PHONE_MAX_IMAGES else MAX_IMAGES,
         dict(spec.get("fixed_slots") or {}),
     )
 
@@ -157,8 +164,15 @@ def validate_bounds(design: LoraCompositionDesign) -> None:
     if not 2 <= len(design.candidates) <= 8:
         raise ValueError("Choose two to eight distinct candidates; none were truncated.")
     images = design.images_per_candidate
-    if isinstance(images, bool) or not isinstance(images, int) or not 1 <= images <= 3:
-        raise ValueError("Choose one to three images per candidate (at most 24 images).")
+    if (
+        isinstance(images, bool)
+        or not isinstance(images, int)
+        or not 1 <= images <= design.max_images
+    ):
+        words = {3: "three", 4: "four"}[design.max_images]
+        raise ValueError(
+            f"Choose one to {words} images per candidate (at most {8 * design.max_images} images)."
+        )
     seen = {(c.name and _key(c.name), c.weight) for c in design.candidates}
     if len(seen) != len(design.candidates):
         raise ValueError("Candidates must be distinct; zero strength is the same as No LoRA.")

@@ -127,6 +127,19 @@ def test_a_prepare_shows_the_lora_test_and_queues_nothing(env):
     ]
 
 
+def test_the_phones_largest_choice_of_four_pictures_per_strength_is_prepared_and_admitted(env):
+    prepared, ack = lora_test(env, images_per_value=4)
+
+    summary = ack["receipt"]["action_summary"]
+    assert (summary["job_count"], ack["outcome"]) == (3, "applied"), ack
+    assert "12 pictures: 4 per value" in " ".join(summary["lines"])
+
+    done = env.confirm(prepared, ack)
+
+    assert done["outcome"] == "applied", done
+    assert len(done["receipt"]["job_ids"]) == 3
+
+
 def test_a_confirm_admits_one_job_per_strength_through_learning(env):
     prepared, ack = lora_test(env)
 
@@ -155,7 +168,6 @@ def test_a_confirm_admits_one_job_per_strength_through_learning(env):
     [
         ({"values": [0.5, 2.5]}, "setting_invalid", "outside"),
         ({"values": [-0.5, 1.0]}, "setting_invalid", "outside"),
-        ({"images_per_value": 4}, "setting_invalid", "images"),
         ({"card": {"id": "prp-" + "a" * 16, "revision": "b" * 24}}, "operation_unsupported", ""),
     ],
 )
