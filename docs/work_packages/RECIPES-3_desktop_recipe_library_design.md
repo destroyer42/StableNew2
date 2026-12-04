@@ -1,8 +1,8 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
 Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
-owner accepted every recommendation in section 13 ("Accept all"). **RC-0 is built** (2026-12-04, see "Slice status"
-below); RC-1 to RC-4 are not.
+owner accepted every recommendation in section 13 ("Accept all"). **RC-0 and RC-1 are built** (2026-12-04, see
+"Slice status" below); RC-2 to RC-4 are not.
 
 Execution class: **Standard** per slice (a view and a service over the existing store; no queue, runner, compiler or
 store authority changes). Model recommendation, per slice: Claude Code Sonnet 5.5 High, Codex GPT-6.1 Sol High; for RC-0
@@ -408,7 +408,8 @@ Documentation per slice: a `REVIEW_GATEWAY.md` section where the phone changes (
 | Slice | Status |
 |---|---|
 | RC-0 | **Built, 2026-12-04**: `clip_recipe_library.py`; store lock, expected revision, no resurrection, archive and restore (clip recipes and Custom profiles), receipts in any revision, archive marker and the last 20 order receipts, newest-revision read and parse cache, change count to `due`, carried unused keys and unchanged unavailable values, `recipes` pages cached by what they were built from; phone handler and the motion-prompt star call the library. Phone side in `REVIEW_GATEWAY.md` section 37. Also fixed: the order file's second save always failed (it was published no-replace). G8 pulled forward from RC-4: a recipe that names no smoothing leaves the phone's toggle as it was. **Not in RC-0:** the order bound of 1,000 and the merge of a phone order into a longer stored one (6.7, with the desktop reorder in RC-1). |
-| RC-1 to RC-6 | Not started. |
+| RC-1 | **Built, 2026-12-04**: Create > Recipes (`recipes_tab_v2.py`, `recipes_tab_dialogs_v2.py`, `recipe_library_contract.py`): list grouped by clip form with a closed Saved motion words group, Find, form filter, warning marks, SFW "Hidden", 500-row cap; descriptor-built editor with *Not set*, Save, Check, Revert, Copy, rename, name-clash question, No longer used / Remove, History with Restore, Delete with Undo, Deleted..., group-only Up/Down with Undo, every conflict row of 6.3, live refresh from the library's listener (a phone write reloads a clean editor, banners an edited one). Also the two RC-0 deferrals: the stored order's bound is 1,000 and the phone's 200 are merged into it (`merge_order`, `ClipRecipeLibrary.reorder_slots`; the phone result `count` stays within its wire bound of 200). Tab id `recipes` appended; shown in Simple and Advanced. **Not in RC-1:** drag-to-reorder (Up/Down buttons only), **Use in Video** and **Manage recipes...** (they need RC-2's Video Workflow bar). |
+| RC-2 to RC-6 | Not started. |
 
 ## 11. Acceptance criteria and tests
 

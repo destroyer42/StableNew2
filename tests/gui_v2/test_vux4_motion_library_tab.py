@@ -128,7 +128,7 @@ def test_the_library_is_a_motion_group_tab_and_no_saved_tab_id_moves() -> None:
     )  # under the Motion group button; the tab title is longer
     # Appended: every historic notebook index still names the tab it always did.
     assert nav.LEGACY_TAB_ORDER[: len(_BEFORE_VUX4)] == _BEFORE_VUX4
-    assert nav.LEGACY_TAB_ORDER[-1] == TAB_ID
+    assert nav.LEGACY_TAB_ORDER[len(_BEFORE_VUX4)] == TAB_ID  # then RECIPES-3 appended Recipes
     for index, tab_id in enumerate(_BEFORE_VUX4):
         assert nav.legacy_tab_id_for_index(index) == tab_id
     # The library was reachable in Simple (inside Video Workflow), so its tab is too.
