@@ -2294,7 +2294,8 @@ phone requests wait. A phone with this page and a PC or gateway without `clip_ba
 
 Built and tested hermetically (`tests/app/test_phone_batch_fixes.py`, `tests/review_gateway_service/test_phone_batch.py`, the
 protocol, schema and section tests, `node --check`, `test_static_rules.py`) and written as headless-browser tests
-(`tests/phone_e2e/test_batch_fixes.py`) that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no fix run on the GPU. Design and owner decisions:
+(`tests/phone_e2e/test_batch_fixes.py`, and `test_rate_clips_left_out.py` for the follow-up below) that the hosted `phone-e2e`
+job runs; not deployed, not tried on a real phone, no fix run on the GPU. Design and owner decisions:
 [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.1 and 10. One settings sheet applies
 to N selected pictures and produces N canonical fix jobs as one group, over the same gateway, controller and JobService path as
 a single Fix.
@@ -2325,6 +2326,10 @@ refused as before, #665). `prepare_review_batch(batch=(id, count))` gives the N 
 `source_count`, so History shows one Review batch. `metadata.batch` is not written (it would make History mark the jobs
 ambiguous); the reference is recorded in each job's `phone_control` provenance block. Priority stays HIGH (OD-B9). No second
 queue or runner: Intent, Compiler, NJR, JobService, Queue, `PipelineRunner.run_njr`.
+
+**Rate follow-up (PR #683).** The PC leaves clips out of a "Rate these N" sitting and says "N clips left out: clips are not
+rated here." A Rate lane of clips alone no longer offers **Rate these N** (`ratableIn`); a mix does, and the PC's line shows in
+the summary as sent.
 
 **Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The strings the
 tests assert were read from the page's code, not from a running page. No job has run on the GPU: whether N fixes submitted at

@@ -9,7 +9,7 @@ import { mediaUrl } from "../../core/media.js";
 import { begin, chosenCount, doButton, isChosen, pressable, selecting, selectTools, stop } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
-import { fixAll, fixable, rateThese, ratable } from "./fix.js";
+import { fixAll, fixable, rateThese, ratableIn } from "./fix.js";
 import { decideMany, deleteSheet, moveSheet } from "./item.js";
 import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
 
@@ -189,7 +189,7 @@ function laneOp(model, lane) {
   if (lane.id === "rework" && ready.length) {
     return el("button", { type: "button", class: "primary wide", text: `Fix all ${Math.min(ready.length, 50)} ▸`, onclick: () => fixAll(ready, redraw) });
   }
-  const rate = lane.actions.includes("rate_sitting") ? lane.items.filter(ratable) : [];
+  const rate = lane.actions.includes("rate_sitting") ? ratableIn(lane.items) : [];
   if (rate.length) return el("button", { type: "button", class: "primary wide", text: `Rate these ${Math.min(rate.length, 50)}`, onclick: () => rateThese(lane, rate) });
   return null;
 }

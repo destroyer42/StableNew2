@@ -17,6 +17,12 @@ const FIXES = new Set(["fix_face", "fix_hands", "fix_both"]);
 
 export const fixable = (item) => item.laneState === "waiting" && FIXES.has(item.action);
 export const ratable = (item) => item.laneState === "waiting" && !item.mark;
+// PR #683: the PC rates a sitting's pictures and says how many clips it left out, so a mix is still offered; clips
+// alone have nothing to rate here.
+export const ratableIn = (items) => {
+  const ready = items.filter(ratable);
+  return ready.some((item) => item.media !== "clip") ? ready : [];
+};
 
 const notSent = (error) => (error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
 
