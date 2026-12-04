@@ -1,6 +1,7 @@
 """The one motion-prompt source of a running app, shared by the desktop Video Workflow tab and the phone (MOTION-PROMPTS).
 
-Wiring only: saved motion prompts are the clip recipes of the app's generation profile store (PHONE-CONTROL P5), the
+Wiring only: saved motion prompts are the clip recipes of the app's generation profile store (PHONE-CONTROL P5), kept
+through the clip recipe library (RECIPES-3 RC-0), the
 kept-clip list reads the Learning evidence file and the app's job repository. See ``src.video.motion_prompt_ideas``.
 """
 
@@ -17,11 +18,20 @@ _SOURCES: weakref.WeakKeyDictionary[Any, MotionPromptSource] = weakref.WeakKeyDi
 
 
 def recipe_shelf(app: Any) -> Any:
-    """The app's clip recipe shelf, or ``None`` (no app, no profile store, or a StableNew from before P5)."""
+    """The app's clip recipe library, or ``None`` (no app, no profile store, or a StableNew from before P5).
+
+    RC-0: the library is the one write path for clip recipes, so a motion prompt saved from the star button is
+    written under the same lock, and announced to the same listeners, as one saved from the phone. It reads and
+    saves as the recipe shelf does (``list_latest`` and ``save``), which is all the motion-prompt source uses.
+    """
 
     profiles = getattr(app, "generation_profiles", None) if app is not None else None
     service = getattr(profiles, "service", None)
-    return getattr(service, "video_recipes", None)
+    if getattr(service, "video_recipes", None) is None:
+        return None
+    from src.app.clip_recipe_library import library_for
+
+    return library_for(service)
 
 
 def _records_path() -> Any:

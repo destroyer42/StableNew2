@@ -3,7 +3,8 @@
 Three sources, all read-only except an explicit save, and none of them queues anything:
 
 * **Saved**: motion words the operator kept. There is no store of its own: a saved motion prompt is a clip recipe
-  (``generation_profiles.video_recipes``, PHONE-CONTROL P5) holding only ``motion``, and every clip recipe that has
+  (``generation_profiles.video_recipes``, PHONE-CONTROL P5, written through the clip recipe library of RECIPES-3
+  RC-0) holding only ``motion``, and every clip recipe that has
   motion words is listed too. A star saves one.
 * **From kept clips**: the motion phrases of clips the operator kept or rated 4 or 5, ranked by how often they worked
   (:func:`rank`). Decisions and ratings come from the Learning evidence file; a clip's phrase comes from its job's
@@ -169,7 +170,11 @@ def saved_ideas(shelf: Any) -> list[MotionIdea]:
 
 
 def save_motion_prompt(shelf: Any, text: Any, *, surface: str, name: str = "") -> MotionIdea:
-    """Save motion words as a clip recipe (P5's store); words already saved are not saved twice."""
+    """Save motion words as a clip recipe (P5's store, through the library); words already saved are not saved twice.
+
+    ``shelf`` is the clip recipe library, or anything with ``list_latest()`` and ``save(name, target, values,
+    provenance=...)``.
+    """
 
     if shelf is None:
         raise MotionIdeaError(

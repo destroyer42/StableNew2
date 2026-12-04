@@ -204,6 +204,41 @@ def test_research_profiles_cannot_be_modified_through_the_service(tmp_path: Path
         )
 
 
+def test_update_custom_keeps_what_a_phone_recipe_added(tmp_path: Path) -> None:
+    """The desktop's Update Custom edits Base Generation settings only (RC-0)."""
+
+    service = _service(tmp_path)
+    phone = service.save_custom(
+        "Fix hands",
+        SDXL_MODEL,
+        WORKING,
+        phone_values={"denoise": 0.4, "ad_confidence": 0.3},
+        provenance={"surface": "phone", "for": "fix_hands", "settings_version": 2, "receipt": "r1"},
+        select=False,
+    )
+    # What the desktop's button does: the working values, an update reference, nothing about the phone.
+    updated = service.save_custom(
+        "Fix hands", SDXL_MODEL, {**WORKING, "steps": 40}, update_ref=phone.ref
+    )
+    assert updated.revision == 2 and updated.settings["steps"] == 40
+    assert dict(updated.phone_values) == {"denoise": 0.4, "ad_confidence": 0.3}
+    assert updated.provenance["surface"] == "phone"
+    assert updated.provenance["for"] == "fix_hands"
+    assert updated.provenance["settings_version"] == 2
+    assert "receipt" not in updated.provenance  # the receipt belongs to the revision it wrote
+    # A phone save still states its own part in full.
+    again = service.save_custom(
+        "Fix hands",
+        SDXL_MODEL,
+        WORKING,
+        update_ref=phone.ref,
+        phone_values={},
+        provenance={"surface": "phone", "for": "fix_hands", "settings_version": 2},
+        select=False,
+    )
+    assert dict(again.phone_values) == {}
+
+
 # ---------------------------------------------------------------- startup defaults
 
 
