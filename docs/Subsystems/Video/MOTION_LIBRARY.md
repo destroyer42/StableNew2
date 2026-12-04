@@ -314,6 +314,7 @@ A harvested or imported asset is reusable across source images. An **aligned** c
 | Tk window, window owner | `src/gui/views/motion_harvest_dialog.py`, `src/gui/views/video_workflow_harvest_host.py` |
 | Controller seam | `VideoMotionLibraryControllerMixin`: `open_harvest_source`, `preview_harvest_frames`, `harvest_motion_window`, `harvest_workflow_timing` |
 | Cross-tab handoff | `route_video_to_motion_harvest` in `src/gui/controllers/video_workspace_handoff.py` |
+| Phone previews (PHONE-MOTION PM-2) | `src/video/motion_library/phone_preview.py` (CPU FFmpeg loop and poster, cached by asset SHA-256 and recipe), `src/app/phone_control/sections_motions.py`, `src/app/review_gateway_motions.py`; wire and limits in `REVIEW_GATEWAY.md` section 39 |
 
 Tests: `tests/video/test_pr_vid_motion_400_harvest.py` (real FFmpeg: exact frames at 16, 24, 30, 60 and 30000/1001 fps, cadence,
 reuse, refusals, cancellation), `tests/video/test_pr_vid_motion_400_lifecycle.py` (manifest compatibility, lineage, search,

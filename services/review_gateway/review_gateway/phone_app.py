@@ -24,6 +24,8 @@ from . import catalog_sections
 from .deploy_inbox import deployed_commit
 from .errors import GatewayError
 from .media import is_digest
+from .motion_routes import phone_motion_routes
+from .motion_store import MotionStore
 from .rating_routes import phone_rating_routes
 from .rating_store import RatingStore
 from .static_files import STATIC_DIR, load_static
@@ -122,6 +124,7 @@ def build_phone_app(
     static_root: Path = STATIC_DIR,
     *,
     environment_label: str = "",
+    motions: MotionStore | None = None,
 ) -> Starlette:
     failures: deque = deque()
     site = load_static(static_root, environment_label=environment_label)
@@ -443,6 +446,7 @@ def build_phone_app(
             Route("/media/{library_id}/{sha256}/{variant}", media, methods=["GET"]),
             *phone_rating_routes(ratings, session),
             *phone_timing_routes(timings, session),
+            *(phone_motion_routes(motions, session) if motions is not None else []),
         ],
         middleware=[Middleware(_Guard)],
         exception_handlers=EXCEPTION_HANDLERS,

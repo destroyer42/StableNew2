@@ -5395,6 +5395,95 @@
         }
       }
     },
+    "section_body_motions": {
+      "description": "PHONE-MOTION PM-2: the PC's Motion Library clips the phone lists under Create > Movements (harvested ones and ones marked Good for motion driving), newest first, at most 100. id is the library asset id and sha256 the asset's own digest; name and label are what the operator called it. preview and poster are the SHA-256 of the looping preview video (at most 1 MiB) and the poster picture (at most 64 KiB) the PC uploaded to the gateway's motion media; an entry without them has none yet. total counts every clip that qualifies, truncated says fewer are listed. No path and no file name of the original.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "motions",
+        "total",
+        "truncated"
+      ],
+      "properties": {
+        "motions": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "sha256",
+              "name",
+              "harvested"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "pattern": "^[^/\\\\\\u0000-\\u001f\\u007f-\\u009f]+$"
+              },
+              "seconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 86400
+              },
+              "fps": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1000
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000000
+              },
+              "w": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "h": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "harvested": {
+                "type": "boolean"
+              },
+              "preview": {
+                "$ref": "#/$defs/sha256"
+              },
+              "poster": {
+                "$ref": "#/$defs/sha256"
+              }
+            }
+          }
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
     "section_body_learning": {
       "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text.",
       "type": "object",
@@ -6396,7 +6485,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"

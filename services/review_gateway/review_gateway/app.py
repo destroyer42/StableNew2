@@ -8,6 +8,7 @@ from .config import Settings, read_secret, running_release
 from .contract import Contract
 from .deploy_inbox import DeployInbox
 from .media import MediaStore
+from .motion_store import MotionStore
 from .phone_app import build_phone_app
 from .rating_store import RatingStore
 from .store import Clock, Store, utc_now
@@ -30,6 +31,7 @@ class Gateway:
             cache_warn_bytes=settings.cache_warn_gib * 1024**3,
         )
         self.ratings = RatingStore(self.store)
+        self.motions = MotionStore(self.store)
         self.timings = TimingStore(settings.data_dir / "timing.sqlite3", clock)
 
     def phone_app(self) -> Starlette:
@@ -41,6 +43,7 @@ class Gateway:
             self.timings,
             release,
             environment_label=self.settings.environment_label,
+            motions=self.motions,
         )
 
     def sync_app(self) -> Starlette:
@@ -56,10 +59,16 @@ class Gateway:
             deploys,
             self.ratings,
             self.timings,
+            self.motions,
         )
 
     def uploader(self) -> Uploader:
         return Uploader(self.store, self.settings.immich_url, self.settings.immich_key_path)
 
     def retention(self) -> dict[str, int]:
-        return {**self.store.retention(), **self.ratings.retention(), **self.timings.retention()}
+        return {
+            **self.store.retention(),
+            **self.ratings.retention(),
+            **self.timings.retention(),
+            **self.motions.retention(),
+        }
