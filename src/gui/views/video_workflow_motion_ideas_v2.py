@@ -36,8 +36,8 @@ from src.video.motion_prompt_ideas import (
 )
 
 IDEAS_HELP = (
-    "Motion words to pick from: ones you saved, ones the AI suggests for the source picture, and the motion of "
-    "clips you kept or rated 4 or 5. Use fills the Motion field; nothing is queued."
+    "Motion words to pick from: ones you saved (in the order of Create > Recipes), ones the AI suggests for the "
+    "source picture, and the motion of clips you kept or rated 4 or 5. Use fills the Motion field; nothing is queued."
 )
 STAR_HELP = "Save the Motion field's words to your motion prompts (also on the phone)."
 TABS = (("saved", "Saved"), ("suggested", "Suggested"), ("kept", "From kept clips"))
