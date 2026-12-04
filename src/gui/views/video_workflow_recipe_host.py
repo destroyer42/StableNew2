@@ -22,7 +22,7 @@ import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from tkinter import messagebox, simpledialog, ttk
-from typing import Any
+from typing import Any, Protocol
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts import recipe_library_contract as contract
@@ -115,6 +115,56 @@ def engine_ids(form: Mapping[str, Any] | None) -> tuple[str, ...]:
     return ()
 
 
+class RecipeHost(Protocol):
+    """What :class:`ClipRecipeBar` needs of the form it serves (the tab's host and the row hosts of RC-3 both are one)."""
+
+    def target(self) -> str: ...
+
+    def forget(self) -> None: ...
+
+    def is_visible(self, recipe: Any) -> bool: ...
+
+    def plan_for(self, recipe: Any) -> ApplyPlan: ...
+
+    def apply(self, applying: ApplyPlan) -> ApplyPlan: ...
+
+    def save_facts(self) -> SaveFacts: ...
+
+    def default_name(self) -> str: ...
+
+    def show_form_for(self, recipe: Any) -> str: ...
+
+
+def recipe_visible(content_mode: str, recipe: Any) -> bool:
+    """SFW mode hides a recipe the resolver does not classify as safe, as other prompt surfaces do."""
+
+    from src.controller.content_visibility_resolver import ContentVisibilityResolver
+
+    resolver = ContentVisibilityResolver(content_mode)
+    return bool(
+        resolver.is_visible({"name": recipe.name, "prompt": contract.words_of(recipe.values)})
+    )
+
+
+def write_plan(host: Any, applying: ApplyPlan) -> ApplyPlan:
+    """Make each write of ``applying`` through ``host._write_<key>`` (the planner's order). A write the form could not
+    make moves to the skipped list with its reason, so the plan returned is what was applied."""
+
+    kept: list[Write] = []
+    skipped = list(applying.skipped)
+    for write in applying.sets:
+        try:
+            problem = getattr(host, f"_write_{write.key}")(write)
+        except (tk.TclError, ValueError, TypeError):
+            logger.debug("a recipe write could not be made: %s", write.key, exc_info=True)
+            problem = "the form could not take it"
+        if problem:
+            skipped.append(Skipped(write.label, write.value, problem))
+        else:
+            kept.append(write)
+    return replace(applying, sets=tuple(kept), skipped=tuple(skipped))
+
+
 # -- the tab adapter ------------------------------------------------------------------------------------------------
 
 
@@ -173,12 +223,7 @@ class VideoRecipeHost:
     def is_visible(self, recipe: Any) -> bool:
         """SFW mode hides a recipe the resolver does not classify as safe, as other prompt surfaces do."""
 
-        from src.controller.content_visibility_resolver import ContentVisibilityResolver
-
-        resolver = ContentVisibilityResolver(self._tab._content_mode())
-        return bool(
-            resolver.is_visible({"name": recipe.name, "prompt": contract.words_of(recipe.values)})
-        )
+        return recipe_visible(self._tab._content_mode(), recipe)
 
     # -- writing a plan ------------------------------------------------------------------------------------------
 
@@ -187,19 +232,7 @@ class VideoRecipeHost:
         could not make is moved to the skipped list with its reason."""
 
         tab = self._tab
-        kept: list[Write] = []
-        skipped = list(applying.skipped)
-        for write in applying.sets:
-            try:
-                problem = getattr(self, f"_write_{write.key}")(write)
-            except (tk.TclError, ValueError, TypeError):
-                logger.debug("a recipe write could not be made: %s", write.key, exc_info=True)
-                problem = "the form could not take it"
-            if problem:
-                skipped.append(Skipped(write.label, write.value, problem))
-            else:
-                kept.append(write)
-        done = replace(applying, sets=tuple(kept), skipped=tuple(skipped))
+        done = write_plan(self, applying)
         tab._invalidate_experiment_preview()
         tab._refresh_advanced_status()
         tab._refresh_suggested_line()
@@ -425,15 +458,18 @@ class ClipRecipeBar(ttk.Frame):
         self,
         master: tk.Misc,
         *,
-        host: VideoRecipeHost,
+        host: RecipeHost,
         library_provider: Callable[[], Any],
         on_manage: Callable[[str], None] = lambda _recipe_id: None,
         runner: BackgroundWorkRunner | None = None,
         dispatch: Callable[[Callable[[], None]], None] | None = None,
         ask_name: Callable[[str, tk.Misc], str | None] = _default_ask_name,
         ask_clash: Callable[[str, tk.Misc], str | None] = _default_ask_clash,
+        compact: bool = False,
+        save_text: str = SAVE_TEXT,
         **kwargs: Any,
     ) -> None:
+        # RC-3: ``compact`` is the same bar for one Storyboard row or Multi-shot shot (a narrower picker and line).
         super().__init__(master, style="Panel.TFrame", **kwargs)
         self._host = host
         self._provider = library_provider
@@ -458,20 +494,24 @@ class ClipRecipeBar(ttk.Frame):
             self,
             textvariable=self.pick_var,
             state="readonly",
-            width=22,
+            width=16 if compact else 22,
             values=[PICKER_TEXT],
             postcommand=self._fill_menu,
         )
         self.picker.grid(row=0, column=0, padx=(0, 6))
         self.picker.bind("<<ComboboxSelected>>", self._on_picked, add="+")
-        self.save_button = ttk.Button(self, text=SAVE_TEXT, command=self.save_as_recipe)
+        self.save_button = ttk.Button(self, text=save_text, command=self.save_as_recipe)
         self.save_button.grid(row=0, column=1, padx=(0, 6))
         self.details_button = ttk.Button(self, text="Details", command=self.toggle_details)
         self.details_button.grid(row=0, column=2, padx=(0, 6))
         self.details_button.grid_remove()
         self.line_var = tk.StringVar(master=self, value="")
         self.line_label = ttk.Label(
-            self, textvariable=self.line_var, style="Muted.TLabel", justify="left", wraplength=640
+            self,
+            textvariable=self.line_var,
+            style="Muted.TLabel",
+            justify="left",
+            wraplength=420 if compact else 640,
         )
         self.line_label.grid(row=0, column=3, sticky="ew")
         self.details_var = tk.StringVar(master=self, value="")
@@ -480,13 +520,17 @@ class ClipRecipeBar(ttk.Frame):
             textvariable=self.details_var,
             style="Muted.TLabel",
             justify="left",
-            wraplength=760,
+            wraplength=520 if compact else 760,
         )
         self.details_label.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(4, 0))
         self.details_label.grid_remove()
         self.notice_var = tk.StringVar(master=self, value="")
         self.notice_label = ttk.Label(
-            self, textvariable=self.notice_var, style="Dark.TLabel", justify="left", wraplength=640
+            self,
+            textvariable=self.notice_var,
+            style="Dark.TLabel",
+            justify="left",
+            wraplength=420 if compact else 640,
         )
         self.notice_label.grid(row=2, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self.notice_label.grid_remove()
@@ -896,7 +940,10 @@ __all__ = [
     "PICKER_TEXT",
     "SAVE_TEXT",
     "ClipRecipeBar",
+    "RecipeHost",
     "VideoRecipeHost",
     "clean_name",
     "engine_ids",
+    "recipe_visible",
+    "write_plan",
 ]

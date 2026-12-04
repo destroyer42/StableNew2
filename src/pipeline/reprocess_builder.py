@@ -22,8 +22,13 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
+from src.image_backends.forge_zimage_profile import (
+    normalize_zimage_rework,
+    zimage_rework_adetailer_defaults,
+    zimage_rework_notice_lines,
+)
 from src.image_backends.image_backend_types import normalize_image_backend_options
+from src.image_backends.model_policy_warnings import zimage_img2img_warning
 from src.pipeline.animatediff_retirement import ANIMATEDIFF_STAGE, AnimateDiffRetiredError
 from src.pipeline.artifact_contract import extract_artifact_paths
 from src.pipeline.job_models_v2 import (
@@ -39,6 +44,8 @@ from src.pipeline.job_models_v2 import (
 )
 from src.pipeline.klein_edit_reprocess import is_klein_edit_item, prepare_klein_edit_item
 from src.pipeline.njr_compiler import NjrDraft, PolicyState, compile_njr, reprocess_source_kind
+from src.pipeline.policy_warnings import with_pending_warnings
+from src.pipeline.reprocess_config import REWORK_NOTICES_KEY
 from src.pipeline.sampling_lock import locked_stages
 
 REPROCESS_SCHEMA_VERSION = "stablenew.reprocess.v2.6"
@@ -261,6 +268,14 @@ class ReprocessJobBuilder:
         # Build stage chain with only the requested stages
         stage_chain = []
         config = config or {}
+        rework_notes: list[str] = []
+        if "img2img" in stages and zimage_img2img_warning(model or config.get("model")) is not None:
+            # A Z-Image re-work: the picture's size, CLIP skip, VAE and variation seed are swapped for the profile's own
+            # (LIM-IMAGE item 3) and said in Preview, never refused; the caller's config is left as it was.
+            config = deepcopy(config)
+            changes: list[dict[str, Any]] = []
+            normalize_zimage_rework(config, str(model or config.get("model") or ""), changes)
+            rework_notes = zimage_rework_notice_lines(changes)
 
         for stage_name in stages:
             stage_extra = config.get(stage_name, {})
@@ -300,6 +315,11 @@ class ReprocessJobBuilder:
         }
 
         metadata = self._merge_nested_dicts(base_metadata, extra_metadata or {})
+        if rework_notes:
+            metadata[REWORK_NOTICES_KEY] = [
+                *(metadata.get(REWORK_NOTICES_KEY) or ()),
+                *rework_notes,
+            ]
         video_stage_names = {"svd_native", "video_workflow", "movie_assembly"}
         is_video = bool(set(stages) & video_stage_names)
         workload_type = WorkloadKind.VIDEO if is_video else WorkloadKind.IMAGE
@@ -330,7 +350,7 @@ class ReprocessJobBuilder:
             )
         )
         # No construction-time checks: admission is the caller's (reprocess_admission, the edit services), as before.
-        return compile_njr(
+        record = compile_njr(
             NjrDraft(
                 job_id=self._id_fn(),
                 workload_kind=workload_type,
@@ -349,6 +369,12 @@ class ReprocessJobBuilder:
                 checks=(),
             )
         )
+        if (
+            "img2img" in stages
+        ):  # N1: Z-Image img2img runs under its locked recipe but is not rated yet
+            warning = zimage_img2img_warning(record.base_model)
+            record = with_pending_warnings(record, [warning] if warning else [])
+        return record
 
     @staticmethod
     def _first_present(*values: Any, default: Any = None) -> Any:

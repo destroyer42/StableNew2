@@ -37,6 +37,7 @@ from src.gui.view_contracts.storyboard_tree_contract import (
     SEED_RANDOM,
     StoryboardTreeContract,
 )
+from src.gui.views.clip_row_recipes_v2 import storyboard_row_bar
 from src.gui.views.storyboard_compare_window_v2 import StoryboardCompareWindowV2
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.gui.widgets.storyboard_columns_v2 import StoryboardColumnsV2
@@ -766,7 +767,9 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.continue_scroll.grid(row=3, column=0, sticky="nsew")
         scrolled = self.continue_scroll.inner
         scrolled.columnconfigure(0, weight=1)
-        self.rows_widget = ContinueRowsV2(scrolled, on_change=self._rows_changed)
+        self.rows_widget = ContinueRowsV2(
+            scrolled, on_change=self._rows_changed, recipe_bar=self._row_recipe_bar
+        )
         self.rows_frame = self.rows_widget
         self.rows_widget.grid(row=0, column=0, sticky="ew")
         self.add_row_button = ttk.Button(
@@ -795,6 +798,28 @@ class StoryboardTabFrameV2(ttk.Frame):
         self.queue_button.pack(side="left", padx=2)
         self.add_row()
         self._refresh_ai_button()
+
+    def _row_recipe_bar(self, parent: tk.Misc, row: ContinueRowFields) -> ttk.Frame:
+        """RECIPES-3 RC-3: Recipes and Save row... for one Continue row (fills that row only; nothing queues)."""
+
+        return storyboard_row_bar(
+            parent,
+            row,
+            app_controller=self.app_controller,
+            content_mode=lambda: str(
+                getattr(self.app_state, "content_visibility_mode", "nsfw") or "nsfw"
+            ),
+            on_manage=self._manage_recipes,
+        )
+
+    def _manage_recipes(self, recipe_id: str) -> None:
+        """Manage recipes...: the Recipes tab, on ``recipe_id`` when the row was filled from one."""
+
+        show = getattr(getattr(self.app_controller, "main_window", None), "show_recipe", None)
+        if callable(show):
+            show(recipe_id)
+        else:
+            self._say("The Recipes tab is not available here.")
 
     def _refresh_ai_button(self) -> None:
         """Write with AI… is always disabled in this package; the reason is the readiness record's when reachable."""

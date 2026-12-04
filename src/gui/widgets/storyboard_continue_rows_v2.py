@@ -1,7 +1,8 @@
 """The Continue panel's rows for the Storyboard tab (PR-VID-STORY-IMPORT). Presentation only.
 
 One grid owns the persistent header row and every Continue row, so a header and its column can never drift apart when rows
-are added, removed or the window is resized. The two prompt columns share the spare width; the number, seed and remove
+are added, removed or the window is resized. A row may carry a recipe bar (RC-3) on the grid row under it. The two
+prompt columns share the spare width; the number, seed and remove
 columns keep their natural size. The seed control is Random or Fixed: Random needs no number (a seed is drawn when the row
 is queued) and Fixed enables a whole-number entry. The widget owns no validation and builds no request; the tab reads
 each row's variables and the contract judges them.
@@ -43,6 +44,7 @@ class ContinueRowFields:
         *,
         on_remove: Callable[[ContinueRowFields], None],
         on_change: Callable[[], None],
+        recipe_bar: Callable[[tk.Misc, ContinueRowFields], tk.Widget] | None = None,
     ) -> None:
         self.prompt_var = tk.StringVar(value=prompt)
         self.negative_var = tk.StringVar(value=negative)
@@ -75,6 +77,8 @@ class ContinueRowFields:
         self.seed_tip = attach_tooltip(self.seed_entry, SEED_TIPS[SEED_FIXED])
         self.seed_mode_var.trace_add("write", lambda *_: self._mode_changed(on_change))
         self.sync_seed()
+        #: RC-3: Recipes and Save as recipe for this row alone (built by the tab; ``None`` without one).
+        self.recipe_bar = recipe_bar(parent, self) if recipe_bar is not None else None
 
     @property
     def seed_mode(self) -> str:
@@ -111,18 +115,31 @@ class ContinueRowFields:
         sticky = ("ne", "new", "new", "nw", "n")
         for column, (widget, edge) in enumerate(zip(self.widgets(), sticky, strict=True)):
             widget.grid(row=grid_row, column=column, sticky=edge, padx=2, pady=1)
+        if self.recipe_bar is not None:
+            self.recipe_bar.grid(
+                row=grid_row + 1, column=1, columnspan=4, sticky="w", padx=2, pady=(0, 4)
+            )
 
     def destroy(self) -> None:
         for widget in self.widgets():
             widget.destroy()
+        if self.recipe_bar is not None:
+            self.recipe_bar.destroy()
 
 
 class ContinueRowsV2(ttk.Frame):
     """The header row and the 1-6 Continue rows on one grid."""
 
-    def __init__(self, master: tk.Misc, *, on_change: Callable[[], None] = lambda: None) -> None:
+    def __init__(
+        self,
+        master: tk.Misc,
+        *,
+        on_change: Callable[[], None] = lambda: None,
+        recipe_bar: Callable[[tk.Misc, ContinueRowFields], tk.Widget] | None = None,
+    ) -> None:
         super().__init__(master, style="Panel.TFrame")
         self._on_change = on_change
+        self._recipe_bar = recipe_bar
         self.rows: list[ContinueRowFields] = []
         self.header_labels: dict[str, ttk.Label] = {}
         self.hint_var = tk.StringVar(value="")
@@ -137,7 +154,8 @@ class ContinueRowsV2(ttk.Frame):
             attach_tooltip(label, ROW_TIPS[text])
             self.header_labels[text] = label
         self.hint = ttk.Label(self, textvariable=self.hint_var, style="Dark.TLabel", wraplength=420)
-        self.hint.grid(row=MAX_ROWS + 1, column=0, columnspan=len(ROW_HEADERS), sticky="w")
+        # Every row takes two grid rows (its fields, then its recipe bar), so the hint sits below the last of them.
+        self.hint.grid(row=2 * MAX_ROWS + 1, column=0, columnspan=len(ROW_HEADERS), sticky="w")
         self.bind("<Configure>", self._rewrap, add="+")
 
     # ------------------------------------------------------------------ rows
@@ -156,6 +174,7 @@ class ContinueRowsV2(ttk.Frame):
             seed,
             on_remove=self.remove_row,
             on_change=self._on_change,
+            recipe_bar=self._recipe_bar,
         )
         self.rows.append(row)
         self._layout()
@@ -171,8 +190,9 @@ class ContinueRowsV2(ttk.Frame):
     def _layout(self) -> None:
         """Re-seat every row under the headers (rows 1..n), renumber, and enable Remove only while there are 2+."""
 
+        step = 2 if self._recipe_bar is not None else 1
         for position, row in enumerate(self.rows, start=1):
-            row.place(position, position)
+            row.place(1 + (position - 1) * step, position)
             row.remove_button.configure(state="normal" if len(self.rows) > 1 else "disabled")
         self._on_change()
 

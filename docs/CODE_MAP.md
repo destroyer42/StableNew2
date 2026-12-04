@@ -512,6 +512,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Views package for GUI v2
 - `character_training_frame.py`: Collect and validate character training form inputs for queued LoRA training
+- `clip_row_recipes_v2.py`: Clip recipes on one row: a Storyboard Continue row or a Multi-shot shot (RECIPES-3 RC-3)
 - `compatibility_probe_dialog.py`: Compatibility probe dialog (MEC-901): choose 2–4 lineage recipes, a prompt and an image budget, then queue
 - `diagnostics_dashboard_v2.py`: Diagnostics dashboard for StableNew V2
 - `discovered_review_inbox_panel.py`: DiscoveredReviewInboxPanel — lists discovered groups with status controls

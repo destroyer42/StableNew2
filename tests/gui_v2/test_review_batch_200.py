@@ -68,7 +68,7 @@ def images(tmp_path, count, *, incompatible=False):
         path = tmp_path / f"source-{index:02}.png"
         Image.new("RGB", (32, 32), (index, 20, 40)).save(path)
         if index % 5 != 4 or incompatible and index == count - 1:
-            model = ZIMAGE_PROFILE_V1.transformer.filename if incompatible and index == count - 1 else f"sdxl-{index % 3}.safetensors"
+            model = "flux-2-klein-4b-fp8.safetensors" if incompatible and index == count - 1 else f"sdxl-{index % 3}.safetensors"
             payload = {"generation": {"model": model}, "stage_manifest": {
                 "stage": "txt2img", "final_prompt": f"neutral source {index}",
                 "config": {"steps": 20, "cfg_scale": 7},
@@ -139,7 +139,7 @@ def test_incompatible_source_is_visible_excluded_only_explicitly_and_repreviewed
     preview = prepare(controller, paths)
     assert len(preview.items) == count and len(preview.blocked) == 1
     assert preview.blocked[0].path == str(paths[-1])
-    assert "stage(s) img2img are outside its qualified envelope" in preview.blocked[0].error
+    assert "never used as a free-form reprocess stage" in preview.blocked[0].error
     with pytest.raises(OperationNotSupportedError, match="Nothing was queued"):
         controller.submit_review_reprocess_batch(preview)
     assert not repository.list_jobs()
@@ -355,7 +355,7 @@ def test_same_stat_content_change_during_preparation_is_blocked(workflow, tmp_pa
 
 
 @pytest.mark.parametrize("model,ready", [
-    (ZIMAGE_PROFILE_V1.transformer.filename, False),
+    (ZIMAGE_PROFILE_V1.transformer.filename, True),
     ("flux-2-klein-4b-fp8.safetensors", False),
     ("ordinary.safetensors", True),
 ])
@@ -402,7 +402,7 @@ def test_even_a_forged_ready_preview_cannot_bypass_img158_final_admission(workfl
     preview = prepare(controller, paths)
     unsupported = ReprocessJobBuilder().build_reprocess_job(
         input_image_paths=[str(paths[0])], stages=["img2img"],
-        model=ZIMAGE_PROFILE_V1.transformer.filename,
+        model="flux-2-klein-4b-fp8.safetensors",
         config={"backend_options": {"image": {"backend_id": "forge_webui"}}},
     )
     forged = replace(preview, jobs=(unsupported,))

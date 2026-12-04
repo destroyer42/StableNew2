@@ -276,3 +276,15 @@ def test_recommendation_set_has_evidence_tier_and_automation_eligible(tmp_path: 
     result = engine.recommend("test", "txt2img")
     assert hasattr(result, "evidence_tier")
     assert hasattr(result, "automation_eligible")
+
+
+def test_a_picture_rating_row_of_video_bytes_is_not_image_evidence(tmp_path: Path) -> None:
+    """RATE-N-CLIPS: an old Rate-these-N sitting wrote review ratings for clips; image Learning ignores them."""
+    path = tmp_path / "r.jsonl"
+    rows = [_review_record(rating=5) for _ in range(3)]
+    for row in rows:
+        row["metadata"]["image_path"] = str(tmp_path / "clip.mp4")
+    _write(path, rows)
+    result = RecommendationEngine(path).recommend("portrait", "txt2img")
+    assert result.evidence_tier == EVIDENCE_TIER_NO_EVIDENCE
+    assert result.recommendations == []

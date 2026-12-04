@@ -33,7 +33,7 @@ from src.review.review_evidence import (
     normalize_digest,
     revise_image_rating,
 )
-from src.review.review_lanes import LaneIndex
+from src.review.review_lanes import IMAGE_SUFFIXES, LaneIndex
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.video_eval_rating_task import RatingConflict, RatingSpec, RatingSpecError
 
@@ -188,6 +188,9 @@ def build_rating(item: SittingItem, task_id: str, scores: Mapping[str, int], not
     A sitting answered with the overall score only is a basic rating.
     """
 
+    if item.path.suffix.lower() not in IMAGE_SUFFIXES:
+        # A sitting registered before clips were refused: never write a picture rating for video bytes.
+        raise RatingConflict("write_failed", "a Rate sitting can only rate pictures")
     record = revise_image_rating(
         item.path,
         item.sha256,

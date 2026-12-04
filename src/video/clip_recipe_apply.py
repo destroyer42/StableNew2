@@ -7,6 +7,10 @@ helper, preset or length this PC does not offer is *named*, never silently dropp
 form applies what fits (design 6.2: a Continue recipe in Make a clip fills prompt, negative, motion, length and
 helpers, and says the hand-off was skipped).
 
+RC-3 adds the two row forms (:data:`MODE_SHOT`, one Multi-shot shot, and :data:`MODE_ROW`, one Storyboard Continue row)
+to the same planner: a row has one prompt (the recipe's motion words are added to it as ``compose_prompt`` does), its
+seed and, for a shot, a length; everything else is named as not applied.
+
 Applying never blocks, never queues and never records consent: the experimental and licence confirmations stay at
 Queue. The writes come in the order the form needs them (engine, then the preset, which fills its own suggestions,
 then explicit values over it) so a value is not overwritten by the suggestion that follows it.
@@ -23,7 +27,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any, Final, NamedTuple
@@ -31,11 +35,13 @@ from typing import Any, Final, NamedTuple
 from src.video.motion_intent import (
     MOTION_PHRASE_MAX,
     MOTION_RECORD_MAX,
+    compose_prompt,
     frames_for_duration,
     length_policy,
 )
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, ladder_step, preset_by_id
 from src.video.motion_rerun import PROMPT_MAX
+from src.video.sequence_plan import MAX_SEED_WORKFLOW
 from src.video.wan_helper_loras import (
     HALVES,
     MAX_HELPER_SLOTS,
@@ -70,6 +76,13 @@ CONTINUE_LIMITS: Final[Mapping[str, int]] = {
 }
 
 FRAME_PICKS: Final = ("sharpest", "last")
+
+#: RC-3: the two row-level forms (not Video Workflow modes): one Multi-shot shot and one Storyboard Continue row.
+MODE_SHOT: Final = "shot"
+MODE_ROW: Final = "storyboard_row"
+ROW_MODES: Final = (MODE_SHOT, MODE_ROW)
+#: The largest seed a row takes (the same bound the sequence plan and the Storyboard rows enforce).
+ROW_SEED_MAX: Final = MAX_SEED_WORKFLOW
 
 #: Where each write goes, in the order the form needs them.
 WRITE_ORDER: Final = (
@@ -263,6 +276,10 @@ class _Rules:
     frame: str
     steps: str
     limits: Mapping[str, int]
+    #: RC-3: a row has one prompt, so the recipe's motion words are added to it as ``compose_prompt`` does.
+    compose: bool = False
+    #: Why a recipe's Avoid is not applied here ("" when it is).
+    negative_skip: str = ""
 
 
 _SHOTS = "Multi-shot takes the shared words and Avoid from a recipe; each shot has its own"
@@ -341,6 +358,39 @@ _RULES: Final[Mapping[str, _Rules]] = {
         "this form has no start frame",
         _SHOTS + " movement",
         ANIMATE_LIMITS,
+    ),
+    MODE_SHOT: _Rules(
+        prompt_label="Shot prompt",
+        engine="the engine is the form's, not per shot",
+        preset="a shot has no Movement chip of its own",
+        motion="",
+        length="legal",
+        length_reason="",
+        seed="",
+        smooth="smoothing is the form's: it sets the cuts of the whole sequence, not one shot",
+        negative_label="Avoid",
+        negative_skip="a shot has no Avoid of its own: the form's Avoid covers every shot",
+        helpers="helper LoRAs are the form's, not per shot",
+        frame="a shot starts from its keyframe or the shot before, not a hand-off pick",
+        steps="a shot has no Movement chip of its own",
+        limits=ANIMATE_LIMITS,
+        compose=True,
+    ),
+    MODE_ROW: _Rules(
+        prompt_label="Row prompt",
+        engine="a Storyboard row keeps the take's engine",
+        preset="a Storyboard row has no Movement chip",
+        motion="",
+        length="",
+        length_reason="a Storyboard row has no length of its own",
+        seed="",
+        smooth="smoothing is not per row: a joined clip's cut smoothing is the take's",
+        negative_label="Row negative prompt",
+        helpers="helper LoRAs are not per row",
+        frame="the hand-off frame is chosen on the take's frame slider, not per row",
+        steps="a Storyboard row has no Movement chip",
+        limits=CONTINUE_LIMITS,
+        compose=True,
     ),
 }
 
@@ -499,6 +549,9 @@ class _Plan:
         if key == "motion" and self.rules.motion:
             self.skip(key, value, self.rules.motion)
             return
+        if key == "negative" and self.rules.negative_skip:
+            self.skip(key, value, self.rules.negative_skip)
+            return
         if key == "negative" and not self._visible("negative_prompt"):
             self.skip(key, value, "this engine does not read a negative prompt")
             return
@@ -518,11 +571,47 @@ class _Plan:
         write_key = {"prompt": "prompt", "negative": "negative", "motion": "motion"}[key]
         self.add(Write(write_key, text, label, key, "", note))
 
+    def row_prompt(self, values: Mapping[str, Any]) -> None:
+        """RC-3: a row has one prompt, so the motion words are added to the scene prompt as ``compose_prompt`` does."""
+
+        parts: dict[str, str] = {}
+        for key in ("prompt", "motion"):
+            if key not in values:
+                continue
+            if not isinstance(values[key], str):
+                self.skip(key, values[key], "not text")
+                continue
+            parts[key] = " ".join(values[key].split())
+        scene, motion = parts.get("prompt", ""), parts.get("motion", "")
+        text = compose_prompt(scene, motion)
+        if not text:
+            return
+        notes = []
+        if scene and motion:
+            notes.append("the motion words were added to it")
+        elif motion:
+            notes.append("the recipe's motion words are its prompt")
+        limit = self.rules.limits["prompt"]
+        if len(text) > limit:
+            text = text[:limit].rstrip()
+            notes.append(f"cut to {limit} characters")
+        self.add(
+            Write(
+                "prompt",
+                text,
+                self.rules.prompt_label,
+                "prompt" if scene else "motion",
+                "",
+                "; ".join(notes),
+            )
+        )
+
     def seed(self, value: Any) -> None:
         if self.rules.seed:
             self.skip("seed", value, self.rules.seed)
             return
-        if not self._visible("seed"):
+        row = self.form.task in ROW_MODES
+        if not row and not self._visible("seed"):
             self.skip("seed", value, "this engine takes no seed")
             return
         if value == "random":
@@ -541,6 +630,8 @@ class _Plan:
                 )
             else:
                 self.skip("seed", value, "there is no earlier clip whose seed to keep")
+        elif row and type(value) is int and value > ROW_SEED_MAX:
+            self.skip("seed", value, f"a row's seed is at most {ROW_SEED_MAX}")
         elif type(value) is int and value >= 0:
             self.add(Write("seed", str(value), "Seed", "seed", str(value)))
         else:
@@ -661,9 +752,14 @@ def plan(recipe: Any, form: FormFacts, context: ApplyContext) -> ApplyPlan:
     run.steps(values)
     if "duration_seconds" in values:
         run.length(values["duration_seconds"])
-    for key in ("motion", "prompt", "negative"):
-        if key in values:
-            run.text(key, values[key])
+    if run.rules.compose:
+        run.row_prompt(values)
+        if "negative" in values:
+            run.text("negative", values["negative"])
+    else:
+        for key in ("motion", "prompt", "negative"):
+            if key in values:
+                run.text(key, values[key])
     if "seed" in values:
         run.seed(values["seed"])
     if "smooth" in values:
@@ -755,9 +851,10 @@ class SavePlan:
 
 
 def save_target(mode: str, rerun: bool) -> str:
-    """``continue_clip`` in Continue, ``rerun_clip`` during a re-run, else ``make_video``."""
+    """``continue_clip`` in Continue and for a Storyboard row, ``rerun_clip`` during a re-run, else ``make_video``
+    (which a Multi-shot shot is too)."""
 
-    if mode == TASK_CONTINUE:
+    if mode in (TASK_CONTINUE, MODE_ROW):
         return "continue_clip"
     return "rerun_clip" if rerun and mode in (TASK_ANIMATE, TASK_BATCH) else "make_video"
 
@@ -778,6 +875,8 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
         else:
             left.append((label or LABELS[key], f"a {form} recipe has no such setting"))
 
+    if task in ROW_MODES:
+        return _row_values(facts, task, target, values, keep, left)
     if task == TASK_SEQUENCE:
         # The shared words and Avoid only: each shot has its own words, length and seed.
         if facts.prompt.strip():
@@ -824,6 +923,29 @@ def values_to_save(facts: SaveFacts) -> SavePlan:
             strength = _number(slot.get(half))
             if strength is not None:
                 values[f"helper_{number}_{half}"] = strength
+    left.extend((name, "") for name in facts.unsaved)
+    return SavePlan(target, values, tuple(left))
+
+
+def _row_values(
+    facts: SaveFacts,
+    task: str,
+    target: str,
+    values: dict[str, Any],
+    keep: Callable[..., None],
+    left: list[tuple[str, str]],
+) -> SavePlan:
+    """RC-3: what one Multi-shot shot or one Storyboard row stands for. A shot is saved as a Make a clip recipe (prompt,
+    length, seed); a Storyboard row as a Continue clip recipe (prompt, Avoid), which has no seed key."""
+
+    if facts.prompt.strip():
+        keep("prompt", _flat(facts.prompt))
+    if task == MODE_ROW and facts.negative.strip():
+        keep("negative", _flat(facts.negative))
+    if facts.length_seconds is not None and task == MODE_SHOT:
+        keep("duration_seconds", round(float(facts.length_seconds), 1), "Length")
+    if facts.seed.strip().isdigit():
+        keep("seed", int(facts.seed.strip()))
     left.extend((name, "") for name in facts.unsaved)
     return SavePlan(target, values, tuple(left))
 
@@ -881,6 +1003,10 @@ __all__ = [
     "CONTINUE_LIMITS",
     "FRAME_PICKS",
     "LABELS",
+    "MODE_ROW",
+    "MODE_SHOT",
+    "ROW_MODES",
+    "ROW_SEED_MAX",
     "RECIPE_FIELD",
     "TARGET_KEYS",
     "TARGET_LABELS",

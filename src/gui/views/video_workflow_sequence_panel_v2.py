@@ -21,6 +21,7 @@ from src.gui.view_contracts.video_sequence_contract import (
     SequenceSubmitOutcome,
     sequence_block_reason,
 )
+from src.gui.views.clip_row_recipes_v2 import ShotRecipeSupport, shot_bar
 from src.gui.views.storyboard_panel_actions import StoryboardPanelActions
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.sequence_shots import MAX_SHOTS, MIN_SHOTS, ShotDraft
@@ -103,6 +104,10 @@ class _ShotRow:
         self.duplicate_button.grid(row=2, column=2)
         self.frame.columnconfigure(1, weight=1)
         self.set_position(position)
+        #: RECIPES-3 RC-3: Recipes and Save shot... for this shot alone (``None`` without a recipe library).
+        self.recipe_bar = panel.make_recipe_bar(self)
+        if self.recipe_bar is not None:
+            self.recipe_bar.grid(row=3, column=0, columnspan=4, sticky="w", pady=(2, 0))
 
     def set_position(self, position: int) -> None:
         self.label.configure(text=f"Shot {position + 1}")
@@ -128,9 +133,11 @@ class WorkflowSequencePanel(StoryboardPanelActions):
         on_queued: Callable[[str], None] | None = None,
         restore_form: Callable[[dict[str, Any]], None] | None = None,
         show_queue_button: bool = True,
+        recipe_support: ShotRecipeSupport | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, title="Multi-shot", **kwargs)
+        self._recipe_support = recipe_support
         self._session = session
         self._base_read_form = read_form
         self._base_frame_counts = frame_counts
@@ -281,6 +288,13 @@ class WorkflowSequencePanel(StoryboardPanelActions):
             )
             for index, row in enumerate(self._rows)
         ]
+
+    def make_recipe_bar(self, row: _ShotRow) -> Any:
+        """The recipe bar of one shot, or ``None`` when the tab gave no recipe support."""
+
+        if self._recipe_support is None:
+            return None
+        return shot_bar(row.frame, self, row, self._recipe_support)
 
     # -- internals ----------------------------------------------------------------------------------------------
 

@@ -319,7 +319,8 @@ def test_headers_exist_and_rows_align_across_add_and_remove(tab):
     assert rows == sorted(set(rows)) and min(rows) == 1
     tab.remove_row(tab._row_widgets[0])
     rows = [int(row.prompt_entry.grid_info()["row"]) for row in tab._row_widgets]
-    assert rows == list(range(1, len(rows) + 1))
+    # RECIPES-3 RC-3: every row also has its recipe bar on the grid row under it, so the rows go 1, 3, 5...
+    assert rows == list(range(1, 2 * len(rows), 2))
     assert [row.number_label.cget("text") for row in tab._row_widgets] == [
         str(n) for n in range(1, len(rows) + 1)
     ]

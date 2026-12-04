@@ -5,7 +5,7 @@ Three sources, all read-only except an explicit save, and none of them queues an
 * **Saved**: motion words the operator kept. There is no store of its own: a saved motion prompt is a clip recipe
   (``generation_profiles.video_recipes``, PHONE-CONTROL P5, written through the clip recipe library of RECIPES-3
   RC-0) holding only ``motion``, and every clip recipe that has
-  motion words is listed too. A star saves one.
+  motion words is listed too, in the library's order (RC-3). A star saves one.
 * **From kept clips**: the motion phrases of clips the operator kept or rated 4 or 5, ranked by how often they worked
   (:func:`rank`). Decisions and ratings come from the Learning evidence file; a clip's phrase comes from its job's
   frozen NJR (``video_workflow.motion_intent.motion_phrase``), so a clip made before motion intent was recorded has
@@ -134,19 +134,34 @@ def _motion_of(recipe: Any) -> str:
         return ""
 
 
+def _library_order(shelf: Any) -> list[Any] | None:
+    """The recipes in the owner's library order (``ClipRecipeLibrary.snapshot``), or ``None`` for a shelf with none."""
+
+    snapshot = getattr(shelf, "snapshot", None)
+    if not callable(snapshot):
+        return None
+    return list(snapshot().entries)
+
+
 def saved_ideas(shelf: Any) -> list[MotionIdea]:
-    """Every clip recipe with motion words, newest first, one per phrase, at most :data:`MAX_SAVED`."""
+    """Every clip recipe with motion words, one per phrase, at most :data:`MAX_SAVED`.
+
+    RC-3: in the order of the recipe library (the owner's order in Create > Recipes, never-ordered recipes first and
+    newest first), so reordering a recipe there reorders it here and on the phone. A shelf without a library keeps the
+    newest-first reading it always had."""
 
     if shelf is None:
         return []
-    recipes = sorted(
-        shelf.list_latest(),
-        key=lambda recipe: (
-            str(getattr(recipe, "created_at", "")),
-            getattr(recipe, "recipe_id", ""),
-        ),
-        reverse=True,
-    )
+    recipes = _library_order(shelf)
+    if recipes is None:
+        recipes = sorted(
+            shelf.list_latest(),
+            key=lambda recipe: (
+                str(getattr(recipe, "created_at", "")),
+                getattr(recipe, "recipe_id", ""),
+            ),
+            reverse=True,
+        )
     found: list[MotionIdea] = []
     seen: set[str] = set()
     for recipe in recipes:

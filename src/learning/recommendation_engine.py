@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 # by ``DISPOSITION_SOFT_SCORES``, which the engine applies itself; Re-work and the clearing row are not scored.
 REVIEW_DISPOSITION_KIND = "review_disposition"
 REVIEW_DISPOSITION_SCORED = frozenset(DISPOSITION_SOFT_SCORES)
+_VIDEO_SUFFIXES = frozenset({".mp4", ".webm", ".mov", ".mkv", ".gif"})
 
 # PR-046: keywords used to infer people-presence from a prompt text
 _PEOPLE_KEYWORDS: frozenset[str] = frozenset(
@@ -488,6 +489,10 @@ class RecommendationEngine:
                 continue
             if record_kind == REVIEW_DISPOSITION_KIND and not self._disposition_is_evidence(record):
                 continue
+            if record_kind == "review_tab_feedback" and Path(
+                str(metadata.get("image_path") or "")
+            ).suffix.lower() in _VIDEO_SUFFIXES:
+                continue  # a picture rating of video bytes (an old Rate-these-N sitting) is not image evidence
 
             frozen = metadata.get("frozen_experiment")
             learning_context = metadata.get("learning_context")
