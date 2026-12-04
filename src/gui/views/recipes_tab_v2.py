@@ -25,6 +25,7 @@ import logging
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -194,7 +195,7 @@ class RecipesTabFrameV2(ttk.Frame):
         self.new_button = ttk.Menubutton(bar, text="New")
         menu = tk.Menu(self.new_button, tearoff=False)
         for target, label in TARGET_LABELS.items():
-            menu.add_command(label=label, command=lambda t=target: self.new_recipe(t))
+            menu.add_command(label=label, command=partial(self.new_recipe, target))
         self.new_button.configure(menu=menu)
         self.new_button.grid(row=0, column=0, padx=(0, 6))
         self.find_var = tk.StringVar(self)
@@ -712,11 +713,15 @@ class RecipesTabFrameV2(ttk.Frame):
         else:
             self.helper_frame.grid_remove()
 
-    def _make_widget(self, parent: tk.Misc, spec: FieldSpec) -> tk.Misc:
+    def _make_widget(self, parent: tk.Misc, spec: FieldSpec) -> Any:
         kind = spec.widget
         if kind == "text":
             box = tk.Text(parent, height=3, width=48, wrap="word", undo=True)
-            box.bind("<<Modified>>", lambda _e, b=box, k=spec.key: self._text_modified(b, k))
+
+            def on_modified(_event: Any, b: tk.Text = box, k: str = spec.key) -> None:
+                self._text_modified(b, k)
+
+            box.bind("<<Modified>>", on_modified)
             self.widgets[spec.key] = box
             return box
         var = tk.StringVar(self)
@@ -754,9 +759,10 @@ class RecipesTabFrameV2(ttk.Frame):
             ttk.Label(line, text=f"Helper {number}").grid(row=0, column=0, padx=(0, 8))
             column = 1
             for half in ("", "high", "low"):
-                spec = parts.get(half)
-                if spec is None:
+                found = parts.get(half)
+                if found is None:
                     continue
+                spec = found
                 if half:
                     ttk.Label(line, text=half).grid(row=0, column=column, padx=(8, 4))
                     column += 1
@@ -834,7 +840,7 @@ class RecipesTabFrameV2(ttk.Frame):
                 row=row, column=0, sticky="w"
             )
             ttk.Button(
-                self.unused_frame, text="Remove", command=lambda k=key: self.remove_unused(k)
+                self.unused_frame, text="Remove", command=partial(self.remove_unused, key)
             ).grid(row=row, column=1, padx=(8, 0))
 
     def remove_unused(self, key: str) -> None:
@@ -922,7 +928,7 @@ class RecipesTabFrameV2(ttk.Frame):
             ttk.Button(
                 self.banner_buttons,
                 text=contract.CONFLICT_LABELS.get(key, key),
-                command=lambda k=key: self.banner_action(k),
+                command=partial(self.banner_action, key),
             ).grid(row=0, column=column, padx=(0, 6))
         self.banner.grid()
 
@@ -971,7 +977,7 @@ class RecipesTabFrameV2(ttk.Frame):
             + (f": {contract.labels_for(self._specs, changed)}." if changed else ".")
             + " You have unsaved edits here.",
             [
-                ("load_theirs", lambda r=latest: self._load_editor(r)),
+                ("load_theirs", partial(self._load_editor, latest)),
                 ("keep_editing", self._hide_banner),
             ],
         )
@@ -1127,8 +1133,8 @@ class RecipesTabFrameV2(ttk.Frame):
                 f"This recipe changed on {contract.surface_word(surface)} since you opened it "
                 f"(now revision {latest.revision}). Nothing was saved.",
                 [
-                    ("load_theirs", lambda r=latest: self._load_editor(r)),
-                    ("save_mine_newest", lambda r=latest: self._save_mine_newest(r)),
+                    ("load_theirs", partial(self._load_editor, latest)),
+                    ("save_mine_newest", partial(self._save_mine_newest, latest)),
                     ("save_mine_copy", self._save_mine_copy),
                 ],
             )

@@ -332,18 +332,18 @@ def unsupported_kinds(specs: Iterable[FieldSpec]) -> tuple[str, ...]:
     return tuple(sorted({spec.kind for spec in specs if spec.widget == "readonly"}))
 
 
-def choice_options(spec: FieldSpec, current: Any = UNSET) -> list[tuple[str, str]]:
+def choice_options(spec: FieldSpec, current: Any = UNSET) -> list[tuple[str, Any]]:
     """``[(shown text, value)]`` for a choice or toggle field, *Not set* first. A stored value the PC does not offer
     stays selectable as ``"<value> (not available)"``."""
 
     if spec.kind == "toggle":
-        options = [(TOGGLE_ON, True), (TOGGLE_OFF, False)]
+        options: list[tuple[str, Any]] = [(TOGGLE_ON, True), (TOGGLE_OFF, False)]
     else:
         options = [(label, ident) for ident, label in spec.choices]
-    shown = [(NOT_SET, UNSET)] + options
+    shown: list[tuple[str, Any]] = [(NOT_SET, UNSET), *options]
     if spec.kind != "toggle" and current is not UNSET and current not in {v for _t, v in options}:
         shown.append((f"{current}{UNAVAILABLE_SUFFIX}", current))
-    return shown  # type: ignore[return-value]
+    return shown
 
 
 def shown_text(spec: FieldSpec, value: Any) -> str:
