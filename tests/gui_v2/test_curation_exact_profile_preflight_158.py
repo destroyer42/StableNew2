@@ -4,13 +4,10 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
-import pytest
-
 from src.gui.app_state_v2 import AppStateV2
 from src.gui.controllers.learning_controller import LearningController
 from src.gui.learning_state import LearningState
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
-from src.image_backends.operation_compatibility import OperationNotSupportedError
 from src.learning.discovered_review_models import DiscoveredReviewExperiment, DiscoveredReviewItem
 from src.learning.discovered_review_store import DiscoveredReviewStore
 from src.utils.image_metadata import ReadPayloadResult
