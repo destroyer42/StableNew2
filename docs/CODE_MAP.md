@@ -117,6 +117,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
+- `follow.py`: PHONE-MOTION PM-3: ``follow_motion``, "Follow a movement" for a picture or a clip (design section 5)
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)
@@ -133,6 +134,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
+- `sections_follow.py`: PHONE-MOTION PM-3: the ``follow_engine`` catalog section and the settings set of ``follow_motion``
 - `sections_learned.py`: The ``learned`` catalog section (LEARN-LOOP LOOP-3, design 6.3): the proposal cards and "What changed", for t…
 - `sections_motions.py`: PHONE-MOTION PM-2: the ``motions`` catalog section, the Motion Library clips the phone lists under Create > M…
 - `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
@@ -1008,6 +1010,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
+- `clip_frames.py`: A still picture from a published clip, kept as a new content-addressed PNG under the Output root
 - `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `clip_review.py`: CLIP-REVIEW (CR-1): what the owner rated about one finished clip, and the Learning rows that keep it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts
@@ -1154,6 +1157,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `driver_intent.py`: Follow a driving video (V1-3): what a driver clip and a requested duration resolve to
 - `driving_frame_consumption.py`: Which driving-video frames a workflow's graph consumes, verified against its pinned runtime
 - `driving_video_inspection.py`: Bounded, read-only inspection of a driving video (PR-VID-196)
+- `follow_clip.py`: Follow a movement (PHONE-MOTION PM-3): the Tk-free composer that turns "this picture follows that movement" i…
 - `frame_retention.py`: Move a clip's retained PNG frames to the Recycle Bin 7 days after the clip exists
 - `frames_out.py`: Frames-out Comfy workflows: StableNew encodes the PNG frames Comfy saved (PR-VID-WAN-324)
 - `handoff_frame.py`: CONT-EDIT: which frame a continuation starts from (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
