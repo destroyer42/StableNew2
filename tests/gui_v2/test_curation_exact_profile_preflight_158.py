@@ -61,11 +61,12 @@ def _advance(tmp_path, model: str, target: str = "face_triage"):
         return ctrl, job_service, lambda: ctrl.submit_staged_curation_advancement("disc", target)
 
 
-def test_a_zimage_candidate_cannot_be_advanced_to_a_postprocess_stage(tmp_path):
+def test_a_zimage_candidate_is_advanced_to_face_triage_as_an_adetailer_re_work(tmp_path):
+    # ADetailer alone on one picture is a Z-Image re-work (ZIMAGE-FU 2); img2img and upscale stay refused.
     _ctrl, job_service, advance = _advance(tmp_path, ZIMAGE)
-    with pytest.raises(OperationNotSupportedError, match="Z-Image.*Nothing was queued"):
-        advance()
-    job_service.submit_njrs.assert_not_called()
+    assert advance() == 1
+    records, _policy = job_service.submit_njrs.call_args[0]
+    assert len(records) == 1 and records[0].start_stage == "adetailer"
 
 
 def test_an_ordinary_candidate_is_still_advanced_through_the_same_single_submission(tmp_path):
