@@ -813,6 +813,38 @@ authority. `src/learning/phone_experiment.py` is Tk-free and uses what the Model
   `LearningController.record_rating` on an isolated controller over the saved session (no execution binding), so the
   record is a normal `learning_experiment_rating` and counts as controlled evidence by the usual rules. A picture whose
   bytes changed, or one already rated with another score, refuses the whole submission; nothing is rewritten.
+- **A sitting for every finished experiment (LEARN-LOOP LOOP-5a, owner answer OD-3 "B + D + A").** Rating moved to the
+  phone, so the same registration covers any finished, open experiment of an ordinary or controlled study
+  (`phone_experiment.sitting_studies()`: Controlled Variable, Prompt Slot, LoRA Composition, Embedding; the
+  `learning_experiment_rating` studies whose class is controlled), not only phone tests. The rules are
+  `phone_experiment.sitting_blocker` and `sitting_pictures`, and they hold for every registration:
+  - one sitting per experiment (the task id is a digest of the experiment id, and an existing registration is never
+    redone); a closed experiment, one still generating, an envelope or exploratory study (Model Comparison, Grid,
+    Matrix, Compatibility Probe) and Fix Strength get none, because their scores are a different claim and they keep
+    their own review;
+  - pictures already rated, at the desk or by an earlier sitting, are left out, so a sitting never asks twice and an
+    experiment with nothing left to rate gets none; only completed variants' pictures are offered (a phone test still
+    offers every picture it made);
+  - an experiment the phone did not start gets at most 16 pictures (`SITTING_PICTURES`, OD-3: small sittings), taken
+    one value at a time in turn so every value stays represented; a phone test keeps its 60. The rest are rated at the
+    desk or closed;
+  - an experiment the phone did not start gets a sitting only while it was saved within 7 days (`STALE_DAYS`); an older
+    open one is what the bulk close below is for, and asking for its ratings is what stopped desktop rating. A phone
+    test is always offered;
+  - the sitting is the same blind `scores` sitting and `learning_rating` adapter as a phone test's, with the same
+    all-or-nothing and changed-picture refusals. Pairwise sittings are not built: the adapter writes the 1-5 Overall
+    score Learning ratings are, and a pairwise pick would have to invent one.
+- **Bulk close (LOOP-5a).** `python -m tools.learning_close_finished` closes the finished experiments nobody rated, as
+  "insufficient evidence, closed by operator" (OD-1), through `phone_experiment.bulk_close_plan` and
+  `apply_bulk_close`. It is **read-only by default**: the dry run lists every saved experiment with why it is or is not
+  closed and prints a plan id; `--apply --plan-id <id>` closes exactly that plan and is refused if the plan changed
+  since. An experiment is closed only if its jobs ended, it is open, its study is a sitting study (above), it still
+  awaits ratings, and it was saved more than `--older-than-days` days ago (default 7). Each is re-derived just before
+  its close, so one rated since the dry run is skipped. The only write is the session's `closure` block through
+  `LearningExperimentStore.set_closure` (section 3.17: no job, picture, rating, draft, index or repository is
+  touched); Reopen in the Experiment Library undoes any of them. The store's lock is process-local, so apply it with
+  no one working in the Learning tab. The design (section 7) names this a one-tap action; the phone tap needs a new
+  control in the gateway schema and page, which LOOP-5a did not touch, so it is a PC command until then.
 
 Not offered from the phone: other stages (img2img denoise, ADetailer, upscale), LoRA strength, prompt slots and the
 other study types. Contract and phone screens: `docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md` section 20.

@@ -199,6 +199,7 @@ class TestGateway:
             self.gateway.timings,
             release,
             static_root=static_root,
+            motions=self.gateway.motions,
         )
         self.stop()
         self._app = app if corrupt is None else _corrupting(app, corrupt)

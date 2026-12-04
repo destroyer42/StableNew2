@@ -361,6 +361,7 @@ def build_review_gateway_sync(
     """
 
     from src.app.review_gateway_apply import RecordApplier
+    from src.app.review_gateway_motions import MotionMediaSync, library_of
     from src.app.review_gateway_origin import job_input_reader
     from src.app.review_gateway_publish import (
         GatewayPublisher,
@@ -458,6 +459,13 @@ def build_review_gateway_sync(
     owner.append(sync)
     # RG-170: sittings registered beside the ledger are published to the phone; submitted ratings come back.
     sync.attach_rating_tasks(RatingTaskSync(ledger.path.parent / "rating_tasks", ledger))
+    # PHONE-MOTION PM-2: the Motion Library's movements and their previews, through the one Video Workflow controller
+    # (resolved here, on the composing thread; a store of its own would lose the desktop's changes).
+    sync.attach_motion_media(
+        MotionMediaSync(
+            ledger.path.parent / "motion_previews", library_of(_gateway_video_controller(app))
+        )
+    )
     # PHONE-FAST: a finished job's outputs reach the phone without waiting for the busy-queue rate.
     # VIDEO-INDEX-LIVE: the handler names the files the job's result records, so its movie is probed (on the Output
     # index thread) while the next job runs. It reads only the in-memory result: nothing here touches a file.

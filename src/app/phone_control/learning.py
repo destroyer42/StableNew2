@@ -16,8 +16,10 @@ when it arrives, against what the PC has then.
 
 The ``learning`` section tells the phone what it can vary, the proposed tests, the recent experiments with their
 derived outcome, and Learning's objectives. Building it also registers, once, an RG-170 ``scores`` sitting for each
-phone test whose jobs have all ended (``learning_rating``, ``src/learning/learning_rating.py``): the pictures shuffled,
-the value each was made with revealed only after submit.
+finished experiment (``learning_rating``, ``src/learning/learning_rating.py``): the pictures shuffled, the value each
+was made with revealed only after submit. LOOP-5a (owner answer OD-3): a phone test always gets one; any other open,
+ordinary or controlled experiment gets one of at most 16 unrated pictures while it is recent, and the stale ones are
+closed in bulk instead (``phone_experiment.bulk_close_plan``, run by ``tools/learning_close_finished.py``).
 """
 
 from __future__ import annotations
@@ -420,6 +422,15 @@ def _experiment_entry(
     }
 
 
+def _arm(label: str, item: Mapping[str, Any]) -> str:
+    """The reveal's name for a value; a value that is not a plain number or word is named by its variant."""
+
+    value = item.get("param_value")
+    if isinstance(value, str | int | float) and not isinstance(value, bool):
+        return plain(f"{label} {_value_text(value)}", 120)
+    return plain(f"{label} variant {item.get('variant_id') or ''}", 120)
+
+
 def task_id_for(experiment_id: str) -> str:
     return TASK_PREFIX + hashlib.sha256(experiment_id.encode()).hexdigest()[:32]
 
@@ -430,7 +441,7 @@ def rating_folder(context: ControlContext) -> Path | None:
 
 
 class LearningSectionSource:
-    """Builds the ``learning`` section; on the way, registers the sitting of every phone test that has ended."""
+    """Builds the ``learning`` section; on the way, registers the sitting of every finished experiment (LOOP-5a)."""
 
     def __init__(self, context: ControlContext) -> None:
         self._context = context
@@ -462,8 +473,8 @@ class LearningSectionSource:
         baseline, resources = on_ui(context.app, lambda: (_baseline(tab), _resources(tab)))
         service = tab.qualification_batch
         records = _records_path(context, tab)
-        payloads = self._recent(service.store)
-        tasks = self._register_finished(service.store, payloads, records)
+        payloads, saved = self._recent(service.store)
+        tasks = self._register_finished(service.store, payloads, saved, records)
         model = str((baseline.get("txt2img") or {}).get("model") or "")
         proposals: list[dict[str, Any]] = []
         try:
@@ -495,9 +506,12 @@ class LearningSectionSource:
         return (Section("learning", body),)
 
     @staticmethod
-    def _recent(store: Any) -> dict[str, dict[str, Any]]:
+    def _recent(store: Any) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
+        """The newest saved experiments and when each was last saved."""
+
         handles = sorted(store.list_handles(), key=lambda handle: handle.updated_at, reverse=True)
         found: dict[str, dict[str, Any]] = {}
+        saved: dict[str, str] = {}
         for handle in handles:
             if len(found) >= MAX_EXPERIMENTS:
                 break
@@ -506,33 +520,46 @@ class LearningSectionSource:
             payload = store.load_session(handle.experiment_id)
             if isinstance(payload, dict) and payload.get("current_experiment"):
                 found[handle.experiment_id] = payload
-        return found
+                saved[handle.experiment_id] = handle.updated_at
+        return found, saved
 
     def _register_finished(
-        self, store: Any, payloads: Mapping[str, Mapping[str, Any]], records: Path | None
+        self,
+        store: Any,
+        payloads: Mapping[str, Mapping[str, Any]],
+        saved: Mapping[str, str],
+        records: Path | None,
     ) -> dict[str, str]:
-        """``experiment id -> task id`` of each recent phone test's sitting, registering the ones not yet made."""
+        """``experiment id -> task id`` of each recent experiment's sitting, registering the ones not yet made.
+
+        LOOP-5a (OD-3): every finished, open, ordinary or controlled experiment gets one blind sitting, not only a
+        phone test (``phone.sitting_blocker``). One the phone did not start gets a sitting only while it is recent
+        (``phone.STALE_DAYS``): an older one is a bulk-close candidate (``tools/learning_close_finished.py``), and
+        asking for its ratings is what stopped the desktop rating in the first place.
+        """
 
         folder = rating_folder(self._context)
         found: dict[str, str] = {}
         if folder is None or records is None:
             return found
+        now = datetime.now(UTC)
+        builder = SittingBuilder(self._context, folder, Path(store.root), records)
         for identity, payload in payloads.items():
-            metadata = (payload.get("current_experiment") or {}).get("metadata") or {}
-            if phone.PHONE_KEY not in metadata:
-                continue
             task_id = task_id_for(identity)
             if (folder / f"{task_id}.json").exists():
                 found[identity] = task_id
                 continue
+            own = phone.is_phone_test(payload)
+            if not own:
+                age = phone.age_days(saved.get(identity, ""), now)
+                if age is None or age > phone.STALE_DAYS:
+                    continue
             try:
-                if SittingBuilder(self._context, folder, Path(store.root), records).register(
-                    payload, task_id
-                ):
+                if builder.register(payload, task_id, own=own):
                     found[identity] = task_id
             except (RatingSpecError, OSError, ValueError) as error:
                 log.warning(
-                    "A phone Learning test's sitting was not registered (%s)", type(error).__name__
+                    "A Learning experiment's sitting was not registered (%s)", type(error).__name__
                 )
         return found
 
@@ -560,39 +587,40 @@ class SittingBuilder:
         digest = snapshot_sha256(snapshot)
         return digest if lookup(digest) == snapshot else ""
 
-    def register(self, payload: Mapping[str, Any], task_id: str) -> bool:
-        """Register the sitting when every job of the test has ended; ``False`` while some are still to come."""
+    def register(self, payload: Mapping[str, Any], task_id: str, *, own: bool = True) -> bool:
+        """Register the sitting when every job of the experiment has ended; ``False`` while some are still to come.
+
+        ``own`` is a phone test (up to ``phone.PHONE_SITTING_PICTURES`` pictures). Any other ordinary or controlled
+        experiment gets at most ``phone.SITTING_PICTURES``, taken from each value in turn. Pictures that already
+        have a saved rating are left out, and an experiment with none left gets no sitting.
+        """
 
         from src.learning import learning_rating
-        from src.learning.experiment_reconciliation import TERMINAL
         from src.review.review_evidence import file_sha256
 
-        experiment = payload.get("current_experiment") or {}
-        admission = ((experiment.get("metadata") or {}).get("qualification_batch") or {}).get(
-            "admission"
-        )
-        plan = [item for item in payload.get("plan") or [] if isinstance(item, Mapping)]
-        if (
-            admission != "confirmed"
-            or not plan
-            or any(item.get("status") not in TERMINAL for item in plan)
-        ):
+        if phone.sitting_blocker(payload):
             return False
+        experiment = payload.get("current_experiment") or {}
         label = str(experiment.get("variable_under_test") or "Value")
+        rated = learning_rating.current_ratings(self._records, str(experiment.get("experiment_id")))
+        chosen = phone.sitting_pictures(
+            payload,
+            rated,
+            phone.PHONE_SITTING_PICTURES if own else phone.SITTING_PICTURES,
+            lambda ref: Path(ref).is_file(),
+            completed_only=not own,
+        )
         pictures: list[tuple[str, str, str]] = []
-        for item in plan:
-            arm = plain(f"{label} {_value_text(item.get('param_value'))}", 120)
-            for ref in item.get("image_refs") or []:
-                path = Path(str(ref))
-                digest = file_sha256(path) if path.is_file() else None
-                if digest:
-                    pictures.append((str(ref), digest, arm))
+        for ref, item in chosen:
+            digest = file_sha256(Path(ref))
+            if digest:
+                pictures.append((ref, digest, _arm(label, item)))
         if not pictures:
             return False
         random.Random(task_id).shuffle(pictures)
         items = [
             learning_rating.SittingItem(f"i{number:02d}", "c1", ref, digest)
-            for number, (ref, digest, _arm) in enumerate(pictures[:60], start=1)
+            for number, (ref, digest, _arm_label) in enumerate(pictures, start=1)
         ]
         root = self._folder / INDEX_FOLDER
         index_name, key_name = f"{task_id}.items.json", f"{task_id}.key.json"

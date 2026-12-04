@@ -2066,3 +2066,62 @@ and recipes the phone does not list keep theirs. The phone's result `count` stay
 G8 was pulled forward into RC-0: a recipe that names no smoothing leaves the phone's Smooth playback toggle as it was.
 
 **Not built here.** The Video Workflow picker and the apply planner (RC-2, RC-3); the other phone page fixes (RC-4).
+
+## 39. Movements on the phone: Create > Movements (PHONE-MOTION PM-2)
+
+Built and tested hermetically (gateway, PC, real FFmpeg) and written as headless-browser tests that the hosted `phone-e2e`
+job runs; not deployed, not tried on a real phone, no staging run. Design and owner decisions:
+[PHONE-MOTION](../../work_packages/PHONE-MOTION_harvest_and_follow_design.md) section 4.
+
+**The phone** (`static/features/movements/`). **Create > Movements** is a card that appears once the PC has published
+the `motions` section with at least one movement. The screen is a two-column grid, newest first; each tile has a looping
+preview, the name and the length. Only tiles on screen play, at most four at a time, and a tile fetches its preview only
+once it is seen. A phone that asks for reduced motion shows the poster and plays nothing. A tile opens the movement full
+screen: the preview takes at least three quarters of the height under the header, then one thin row (name, length, rate,
+Harvested or Marked good for motion); a tap plays or pauses. A second row of buttons exists only when another feature
+contributes to the new slot `movement.tools` (PM-3's "Follow this" will); with none there is no second row. The page
+sends nothing to the PC. Without the section (an older PC or gateway) Create is as before.
+
+**Wire** (additive). Gateway feature `motion_media`; the PC publishes `motions` and uploads previews only to a gateway
+that lists it.
+
+| What | Meaning |
+|---|---|
+| Section `motions` | `{motions, total, truncated}`, at most 100 entries, newest first, within the 60 KiB section limit (oldest dropped first, `truncated` set). An entry: `id` (asset id), `sha256` (the clip), `name`, `harvested`, optional `label`, `seconds`, `fps`, `frames`, `w`, `h`, `preview`, `poster` (SHA-256 of the media). No path, original file name or notes. |
+| `PUT /sync/v1/motion/{sha256}` | PC to gateway, Bearer. `Content-Length` required (411), bytes verified against the digest (422). The digest must be named by the current `motions` section (409 `unknown_media`); over 1 MiB for a preview or 64 KiB for a poster is 413; over 128 MiB held in all is 507 `motion_media_full`. 201 created, 200 already held. |
+| `HEAD /sync/v1/motion/{sha256}` | 200 held, 404 not. How the PC learns what the gateway lacks. |
+| `GET /motion-media/{sha256}` | Phone, enrolled session with the `queue` grant only. Served only while the current section names the digest, `Cache-Control: private, max-age=86400`, byte ranges. |
+
+**Deviation from the design.** The design put the picture at `/phone/api/motion/...`; it is `/motion-media/{sha256}`
+beside `/media/`. A video element cannot send the `X-Review-Gateway` header the `/api/` routes require, and the cookie
+alone is what rating pictures already rely on. The service worker leaves the path alone.
+
+**Gateway storage** (`motion_store.py`, `motion_routes.py`). A separate directory beside the review pictures, so a review
+purge never touches it and its cap never takes review room. A file the current section no longer names is removed by the
+retention sweep after 24 hours; a named file is kept. Replacing the section so that it no longer names a digest makes
+that digest 404 at once.
+
+**On the PC** (`review_gateway_motions.py`, `sections_motions.py`, `src/video/motion_library/phone_preview.py`). The
+sync worker calls it once per full cycle after the rating copies. The listed clips are the harvested ones and those
+marked good for motion, read from the application's one Motion Library store (through the Video Workflow controller, so
+phone and desktop share it); a clip whose file is missing or changed on disk, or whose record cannot be read, is left
+out, and an unreadable library keeps the phone's last list. The clip's bytes are re-hashed against the library's record
+before any encoding. At most one preview is made per cycle and none while the worker is busy; CPU FFmpeg only (a bounded
+child fed through stdin with the restricted input options, below normal priority, 1 GiB memory limit; no GPU, no NJR, no
+queue). The preview is H.264 `yuv420p`, long side at most 360 px, 12 fps, the first 8 s, no audio, no metadata,
+`+faststart`, CRF 28 then 34 until it fits 1 MiB; the poster is a JPEG of at most 240 px and 64 KiB. Both are cached
+beside the sync ledger by `(clip sha256, recipe "p1")` and made once. A failed preview is skipped with one log line until
+the application restarts; its entry shows no preview. The section is rebuilt within about 15 s of a library change (a new
+harvest appears without waiting for a preview), resent when it changes, and at least every 10 minutes; uploads are HEAD
+then PUT, at most six per cycle, each checked again every 10 minutes. A refused upload is logged and skipped and does not
+stop the cycle. The cached files of a clip the library would no longer list are removed.
+
+**Limits.** At most 100 movements on the phone ("Showing the newest N of M" when there are more). The PC's content filter
+is not applied (owner decision OD-M11). A preview shows the first 8 s of the clip.
+
+**Order of deployment.** Gateway first, then the PC. A PC that publishes to a gateway without `motion_media` sends
+nothing; a new page with an older PC shows no card; an older page ignores the section.
+
+**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them), and Chromium as
+Playwright ships it cannot decode H.264, so they check the page's `data-loop` marks, not moving pictures. A real phone
+browser, autoplay of muted inline video on it, staging and an end-to-end run with a real library are all untried.

@@ -1,7 +1,10 @@
 # LEARN-LOOP: closing Learning's loop (design)
 
-Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 to LOOP-3 implemented; LOOP-4 to LOOP-5b not
-started. LOOP-3 is not yet looked at on a real phone.
+Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 to LOOP-3 and LOOP-5a implemented; LOOP-4 and
+LOOP-5b not started. LOOP-3 is not yet looked at on a real phone. LOOP-5a (LEARNING.md section 3.21): every finished
+ordinary or controlled experiment registers one blind sitting of at most 16 pictures; the stale open ones are closed
+with `python -m tools.learning_close_finished` (dry run by default, applied by plan id). The phone one-tap for the bulk
+close is not built (it needs a gateway control and page change); pairwise sittings are not built.
 The assessment below is the read-only one of 2026-11-30. Owner item 4 ("close or add to learning").
 Base: `main` at `5d039c7f`, read in worktree `learn-loop-design-a119c4`. Workflow: `docs/ai/workflows/DESIGN_REVIEW.md`.
 Assessor: Claude Code, Opus 5.5. One model did this assessment. Section 6 is self-critique, not an independent review.

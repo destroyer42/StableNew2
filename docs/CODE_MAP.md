@@ -71,6 +71,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_gateway_catalog.py`: RG-160: what the phone may choose while this PC is away, as names only
 - `review_gateway_client.py`: Outbound HTTPS client for the review gateway's LAN sync port (RG-120)
 - `review_gateway_lanes.py`: REVIEW-LANES: what the sync worker publishes about lanes: the ``review_lists`` and ``lanes`` catalog sections
+- `review_gateway_motions.py`: PC side of PHONE-MOTION PM-2: the Motion Library's movements out to the review gateway, previews included
 - `review_gateway_origin.py`: The image a job's output was made from, for the phone's compare view of desk reprocess work (PHONE-FAST)
 - `review_gateway_protocol.py`: Closed-list codec for the review gateway sync contract (RG-120, schema ``stablenew.review-gateway-sync.v1``)
 - `review_gateway_publish.py`: Publish Output Library items to the review gateway (RG-120)
@@ -133,6 +134,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
 - `sections_learned.py`: The ``learned`` catalog section (LEARN-LOOP LOOP-3, design 6.3): the proposal cards and "What changed", for t…
+- `sections_motions.py`: PHONE-MOTION PM-2: the ``motions`` catalog section, the Motion Library clips the phone lists under Create > M…
 - `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
 - `sections_recipes.py`: The ``recipes`` catalog section (PHONE-CONTROL P5, design 5.1 and 6): the PC's saved recipes, for the phone
@@ -1319,6 +1321,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `hashing.py`: Bounded, cancellable file hashing for the Motion Library
 - `importer.py`: Import local videos and completed StableNew clips into the Motion Library (PR-VID-MOTION-LIB-353)
 - `models.py`: Motion Library asset records (PR-VID-MOTION-LIB-353)
+- `phone_preview.py`: Looping previews of Motion Library clips for the phone's Create > Movements grid (PHONE-MOTION PM-2)
 - `relink.py`: Explicit relink of a moved, renamed or restored file (PR-VID-MOTION-LIB-353)
 - `search.py`: Local search over the catalog (PR-VID-MOTION-LIB-353)
 - `snapshot.py`: A point-in-time, read-only view of the catalog for the browser (PR-VID-MOTION-LIB-353)

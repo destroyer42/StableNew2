@@ -25,6 +25,8 @@ SYNC_ROUTES = (
     ("POST", "/sync/v1/rating-tasks"),
     ("HEAD", f"/sync/v1/rating-media/{'a' * 64}"),
     ("PUT", f"/sync/v1/rating-media/{'a' * 64}"),
+    ("HEAD", f"/sync/v1/motion/{'a' * 64}"),
+    ("PUT", f"/sync/v1/motion/{'a' * 64}"),
     ("GET", "/sync/v1/rating-submissions"),
     ("POST", "/sync/v1/rating-acknowledgements"),
     ("POST", "/sync/v1/withdrawals"),
@@ -247,6 +249,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "clip_helpers",
             "recipe_editor",
             "motion_harvest",
+            "motion_media",
         ],
     }
 

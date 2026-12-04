@@ -97,14 +97,8 @@ def library_status(
     return LibraryStatus(lifecycle, note)
 
 
-def library_outcomes(
-    payloads: Mapping[str, Mapping[str, Any]], records_path: Path | None
-) -> dict[str, ExperimentOutcome]:
-    """The derived outcome of each saved experiment, from one read of the rating log (worker thread; read-only).
-
-    Ratings come from the same latest-per-image rule the evidence intelligence uses; closure comes from each session.
-    One unreadable session reports "needs execution review" and never hides the others.
-    """
+def ratings_by_experiment(records_path: Path | None) -> dict[str, dict[str, Any]]:
+    """``experiment id -> {image path: saved rating}`` from one read of the rating log (read-only)."""
     log = read_rating_log(records_path)
     ratings: dict[str, dict[str, Any]] = {}
     for row in (*log.rows, *log.study_rows):
@@ -124,6 +118,18 @@ def library_outcomes(
             overall = valid_rating(meta.get("user_rating"))
         if overall is not None:
             ratings.setdefault(identity[0], {})[identity[2]] = overall
+    return ratings
+
+
+def library_outcomes(
+    payloads: Mapping[str, Mapping[str, Any]], records_path: Path | None
+) -> dict[str, ExperimentOutcome]:
+    """The derived outcome of each saved experiment, from one read of the rating log (worker thread; read-only).
+
+    Ratings come from the same latest-per-image rule the evidence intelligence uses; closure comes from each session.
+    One unreadable session reports "needs execution review" and never hides the others.
+    """
+    ratings = ratings_by_experiment(records_path)
     outcomes: dict[str, ExperimentOutcome] = {}
     for experiment_id, payload in payloads.items():
         outcomes[experiment_id] = derive_outcome(payload, ratings.get(experiment_id, {}))

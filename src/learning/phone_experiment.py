@@ -29,6 +29,7 @@ import json
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -584,19 +585,341 @@ def admit_test(
     return [record.job_id for record in records]
 
 
+# -- LOOP-5a: a blind sitting for every finished experiment, and the bulk close of the stale ones ---------------------
+#
+# Pure rules (no Tk, no network, no GPU). Design: ``docs/work_packages/LEARN-LOOP_closing_the_loop_design.md``
+# sections 7 and 9 (owner answer OD-3, B + D + A, 2026-11-30). Neither touches the repository, a job, a picture or
+# the rating log: a sitting is only registered (``src/app/phone_control/learning.py``), and a close writes only the
+# session's own ``closure`` block through ``LearningExperimentStore.set_closure`` (the Close button's own write).
+
+#: Pictures in one sitting of an experiment the phone did not start (OD-3: small, about 16 or fewer). A phone test
+#: keeps the 60 it always had: the owner sized it, and it is at most 8 values x 4 pictures.
+SITTING_PICTURES = 16
+PHONE_SITTING_PICTURES = 60
+
+
+def sitting_studies() -> frozenset[str]:
+    """The studies whose pictures the ``learning_rating`` sitting scores: ordinary and controlled ones.
+
+    Their 1-5 Overall score is exactly what the desktop Save Rating writes (``learning_experiment_rating``). An
+    envelope or exploratory study, and Fix Strength, keep their own review: a score there would be a different claim.
+    """
+
+    from src.learning import study_catalog
+
+    return frozenset(
+        descriptor.slug
+        for descriptor in study_catalog.STUDIES
+        if descriptor.rating_record_kind == study_catalog.RATING_KIND_EXPERIMENT
+        and descriptor.evidence_class in (study_catalog.CLASS_CONTROLLED, study_catalog.CLASS_LOCAL)
+    )
+
+
+def study_of(payload: Mapping[str, Any]) -> str:
+    """The catalog slug of a saved session's study ("" when the session cannot be read)."""
+
+    from src.learning import study_catalog
+    from src.learning.intelligence_sources import project_experiment
+
+    try:
+        identity = str((payload.get("current_experiment") or {}).get("experiment_id") or "")
+        view = project_experiment(identity, dict(payload))
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return ""
+    descriptor = study_catalog.lookup(view.study_type)
+    return descriptor.slug if descriptor else view.study_type
+
+
+def is_phone_test(payload: Mapping[str, Any]) -> bool:
+    metadata = (payload.get("current_experiment") or {}).get("metadata") or {}
+    return PHONE_KEY in metadata
+
+
+def finished_blocker(payload: Mapping[str, Any]) -> str:
+    """Why this experiment is not a finished, open one ("" when it is): not admitted, still generating, or closed."""
+
+    from src.learning.experiment_outcome import closure_blocker, closure_of
+
+    if closure_of(payload) is not None:
+        return "closed"
+    metadata = (payload.get("current_experiment") or {}).get("metadata") or {}
+    batch = metadata.get("qualification_batch")
+    if isinstance(batch, Mapping) and batch.get("admission") != "confirmed":
+        return "admission not confirmed"
+    return closure_blocker(payload)
+
+
+def sitting_blocker(payload: Mapping[str, Any]) -> str:
+    """Why no blind sitting is registered for this experiment ("" when one may be)."""
+
+    if study_of(payload) not in sitting_studies():
+        return "study scored by its own review"
+    return finished_blocker(payload)
+
+
+def sitting_pictures(
+    payload: Mapping[str, Any],
+    rated: Mapping[str, Any],
+    limit: int,
+    usable: Callable[[str], bool] = lambda _ref: True,
+    *,
+    completed_only: bool = True,
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """``(picture, plan item)`` for the unrated pictures of the variants, at most ``limit``.
+
+    Only completed variants unless ``completed_only`` is off (a phone test always offered every picture it made).
+    Pictures already rated (at the desk or by an earlier sitting) or not ``usable`` (a missing file) are left out, so
+    a sitting never asks again and never shows a gap. Over ``limit`` the pictures are taken one variant at a time in
+    turn, so every value stays represented; under it the plan's own order is kept. Deterministic.
+    """
+
+    groups: list[list[tuple[str, Mapping[str, Any]]]] = []
+    for item in payload.get("plan") or []:
+        if not isinstance(item, Mapping):
+            continue
+        if completed_only and str(item.get("status") or "").lower() != "completed":
+            continue
+        refs = [
+            str(ref)
+            for ref in item.get("image_refs") or []
+            if str(ref) not in rated and usable(str(ref))
+        ]
+        if refs:
+            groups.append([(ref, item) for ref in refs])
+    total = sum(len(group) for group in groups)
+    if total <= limit:
+        return [found for group in groups for found in group]
+    picked: list[tuple[str, Mapping[str, Any]]] = []
+    for position in range(max(len(group) for group in groups)):
+        for group in groups:
+            if position < len(group) and len(picked) < limit:
+                picked.append(group[position])
+    return picked
+
+
+#: Experiments newer than this many days are not offered for the bulk close: they may simply not be rated yet.
+STALE_DAYS = 7
+CLOSE_NOTE = "Closed in bulk (LEARN-LOOP LOOP-5a): finished and never rated."
+
+
+class BulkCloseRefused(ValueError):
+    """The bulk close was not applied; nothing was written."""
+
+
+@dataclass(frozen=True)
+class CloseEntry:
+    """One saved experiment as the bulk close sees it. ``close`` is whether the plan would close it, ``reason`` why not."""
+
+    experiment_id: str
+    name: str
+    study: str
+    outcome: str
+    unrated: int
+    updated_at: str
+    fingerprint: str
+    close: bool
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class CloseResult:
+    closed: tuple[str, ...]
+    skipped: tuple[tuple[str, str], ...]
+
+
+def age_days(updated_at: str, now: datetime) -> float | None:
+    try:
+        moment = datetime.fromisoformat(str(updated_at))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return (now - moment).total_seconds() / 86400.0
+
+
+def plan_close_entry(
+    experiment_id: str,
+    payload: Mapping[str, Any],
+    outcome: Any,
+    updated_at: str,
+    *,
+    older_than_days: float,
+    now: datetime,
+) -> CloseEntry:
+    """Whether the bulk close would close one experiment, and if not why. Pure."""
+
+    from src.learning import study_catalog
+    from src.learning.experiment_outcome import OUTCOME_AWAITING_RATINGS
+
+    experiment = payload.get("current_experiment") or {}
+    study = getattr(outcome, "study", "") or study_of(payload)
+    code = str(getattr(outcome, "code", ""))
+
+    def entry(close: bool, reason: str = "") -> CloseEntry:
+        return CloseEntry(
+            experiment_id,
+            str(experiment.get("name") or experiment_id),
+            study,
+            code,
+            int(getattr(outcome, "unrated", 0) or 0),
+            updated_at,
+            str(getattr(outcome, "fingerprint", "")),
+            close,
+            reason,
+        )
+
+    blocker = finished_blocker(payload)
+    if blocker:
+        return entry(False, blocker)
+    descriptor = study_catalog.lookup(study)
+    if (
+        study == "fix_strength"
+        or descriptor is None
+        or descriptor.evidence_class == study_catalog.CLASS_ENVELOPE
+    ):
+        return entry(False, "study judged by its own review")
+    if code != OUTCOME_AWAITING_RATINGS:
+        return entry(False, f"outcome is {code.replace('_', ' ')}")
+    age = age_days(updated_at, now)
+    if age is None:
+        return entry(False, "no saved date")
+    if age < older_than_days:
+        return entry(False, f"saved {age:.0f} days ago; newer than {older_than_days:g}")
+    return entry(True)
+
+
+def bulk_close_plan(
+    store: Any,
+    records_path: Any,
+    *,
+    older_than_days: float = STALE_DAYS,
+    now: datetime | None = None,
+) -> tuple[CloseEntry, ...]:
+    """Every saved experiment with what a bulk close would do to it. **Reads only.**
+
+    An experiment is closed (as "insufficient evidence, closed by operator", OD-1) when its generation finished, it is
+    not closed, its study is an ordinary or local one, it still awaits ratings and it was last saved more than
+    ``older_than_days`` days ago. Everything else is listed with its reason. Sessions are read, never written.
+    """
+
+    from src.learning.library_status import library_outcomes
+
+    moment = now or datetime.now(UTC)
+    payloads: dict[str, dict[str, Any]] = {}
+    updated: dict[str, str] = {}
+    for handle in store.list_handles():
+        payload = store.load_session(handle.experiment_id)
+        if isinstance(payload, dict) and payload.get("current_experiment"):
+            payloads[handle.experiment_id] = payload
+            updated[handle.experiment_id] = handle.updated_at
+    outcomes = library_outcomes(payloads, records_path)
+    return tuple(
+        plan_close_entry(
+            identity,
+            payload,
+            outcomes[identity],
+            updated[identity],
+            older_than_days=older_than_days,
+            now=moment,
+        )
+        for identity, payload in sorted(payloads.items())
+    )
+
+
+def plan_id(entries: Sequence[CloseEntry]) -> str:
+    """A short digest of what the plan would close (ids and the evidence each rests on).
+
+    The owner reads the dry run, then names this id to apply it: a plan that changed since (an experiment rated, one
+    added or closed) has another id and is refused.
+    """
+
+    closing = sorted((entry.experiment_id, entry.fingerprint) for entry in entries if entry.close)
+    return hashlib.sha256(json.dumps(closing).encode()).hexdigest()[:16]
+
+
+def apply_bulk_close(
+    store: Any,
+    records_path: Any,
+    entries: Sequence[CloseEntry],
+    expected_plan: str,
+    *,
+    now: datetime | None = None,
+) -> CloseResult:
+    """Close what ``entries`` plans to close, but only if ``expected_plan`` is still its ``plan_id``.
+
+    Each experiment is re-derived just before its close: one rated (or changed) since the plan is skipped. The only
+    write is ``set_closure`` (through ``close_experiment``) on each session: no job, picture, rating, draft, index or
+    repository is touched, and Reopen undoes any of them.
+    """
+
+    from src.learning.experiment_outcome import (
+        OUTCOME_AWAITING_RATINGS,
+        ClosureRefused,
+        close_experiment,
+        derive_outcome,
+    )
+    from src.learning.library_status import ratings_by_experiment
+
+    if expected_plan != plan_id(entries):
+        raise BulkCloseRefused(
+            "The plan changed since it was shown (an experiment was rated, closed or added). "
+            "Nothing was closed; run the dry run again."
+        )
+    ratings = ratings_by_experiment(records_path)
+    closed: list[str] = []
+    skipped: list[tuple[str, str]] = []
+    for entry in entries:
+        if not entry.close:
+            continue
+        payload = store.load_session(entry.experiment_id)
+        if not isinstance(payload, dict):
+            skipped.append((entry.experiment_id, "its saved session is gone"))
+            continue
+        saved = ratings.get(entry.experiment_id, {})
+        outcome = derive_outcome(payload, saved)
+        if (
+            outcome.closed
+            or outcome.code != OUTCOME_AWAITING_RATINGS
+            or outcome.fingerprint != entry.fingerprint
+        ):
+            skipped.append((entry.experiment_id, "changed since the plan"))
+            continue
+        try:
+            close_experiment(store, entry.experiment_id, payload, saved, note=CLOSE_NOTE, now=now)
+        except (ClosureRefused, OSError) as error:
+            skipped.append((entry.experiment_id, str(error) or type(error).__name__))
+            continue
+        closed.append(entry.experiment_id)
+    return CloseResult(tuple(closed), tuple(skipped))
+
+
 __all__ = [
+    "CLOSE_NOTE",
     "MAX_IMAGES",
     "MAX_VALUES",
     "MIN_IMAGES",
     "MIN_VALUES",
     "PHONE_KEY",
     "PHONE_PREFIX",
+    "PHONE_SITTING_PICTURES",
+    "SITTING_PICTURES",
+    "STALE_DAYS",
+    "BulkCloseRefused",
+    "CloseEntry",
+    "CloseResult",
     "PictureRecipe",
     "PreparedTest",
     "TestRefused",
     "VARIABLES",
     "admit_fix_strength_study",
     "admit_test",
+    "age_days",
+    "apply_bulk_close",
+    "bulk_close_plan",
+    "finished_blocker",
+    "is_phone_test",
+    "plan_close_entry",
+    "plan_id",
     "planning_context",
     "checked_values",
     "experiment_id_for",
@@ -606,6 +929,10 @@ __all__ = [
     "prepare_picture_test",
     "prepare_proposal_test",
     "runnable_proposals",
+    "sitting_blocker",
+    "sitting_pictures",
+    "sitting_studies",
+    "study_of",
     "test_variables",
     "variable_label",
 ]

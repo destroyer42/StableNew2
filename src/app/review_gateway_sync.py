@@ -231,6 +231,7 @@ class ReviewGatewaySync:
         self._last_full_cycle = -interval
         self._status_source: Callable[[], dict[str, Any] | None] | None = None
         self._ratings: Any = None
+        self._motions: Any = None
         self._last_status: dict[str, Any] | None = None
         self._last_status_at = 0.0
         self._status_retry_at = 0.0
@@ -382,6 +383,14 @@ class ReviewGatewaySync:
 
         self._ratings = ratings
 
+    def attach_motion_media(self, motions: Any) -> None:
+        """PHONE-MOTION PM-2: send the Motion Library's movements, previews included, each full cycle.
+
+        Called once on the Tk thread before the worker starts. Only a gateway that lists ``motion_media`` is sent any.
+        """
+
+        self._motions = motions
+
     def create_pairing(
         self, label: str = "", *, allow_queue: bool = True, allow_update: bool = False
     ) -> str:
@@ -501,6 +510,8 @@ class ReviewGatewaySync:
             self._publish(client)
             if self._ratings is not None:
                 self._ratings.step(client, busy=self._busy(), cancel=self._stop)
+            if self._motions is not None:
+                self._motions.step(client, busy=self._busy(), cancel=self._stop)
             self._last_full_cycle = now
         except GatewayPinMismatch:
             return self._fail("certificate_mismatch")
@@ -762,7 +773,7 @@ class ReviewGatewaySync:
             self._lane_sections.step(client, self._monotonic())
 
     def _forget_catalog(self) -> None:
-        for sections in (self._sections, self._lane_sections):
+        for sections in (self._sections, self._lane_sections, self._motions):
             if sections is not None:
                 sections.forget()
         self._catalog_sent = ""
