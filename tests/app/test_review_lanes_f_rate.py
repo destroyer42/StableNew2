@@ -374,3 +374,78 @@ def test_a_partial_write_is_completed_by_the_retry(rating, tmp_path, monkeypatch
     apply_answers(spec, answers)
 
     assert [row["metadata"]["user_rating_raw"] for row in _ratings(records)] == [3, 4]
+
+
+# -- RATE-N-CLIPS: Rate these N is a picture sitting; a clip is never written as a picture rating ---------------
+
+
+def _compile(env, monkeypatch, *paths: Path):
+    from src.app.review_gateway_protocol import ControlRequest
+
+    items = [
+        review_scores.SittingItem("", "", path, file_sha256(path) or "", f"lib{n}")
+        for n, path in enumerate(paths)
+    ]
+    found = iter(items)
+    monkeypatch.setattr(lane_ops, "_resolve", lambda *_args: next(found))
+    target = {
+        "lane": "rate",
+        "items": [{"library_id": f"lib{n}", "sha256": item.sha256} for n, item in enumerate(items)],
+    }
+    request = ControlRequest("lane_op", "prepare", target, {"op": "rate_sitting"})
+    return LaneOpHandler(default_lists).compile(env.context, request, None, lambda: 1)
+
+
+def _clip(env, name: str = "shot.mp4") -> Path:
+    video = env.image.with_name(name)
+    video.write_bytes(b"ftypmp42" + name.encode() * 8)
+    return video
+
+
+def test_a_mixed_rate_selection_becomes_a_sitting_of_its_pictures_and_lists_the_clips(
+    env, monkeypatch
+):
+    compiled = _compile(env, monkeypatch, env.image, _clip(env))
+
+    assert compiled.title == "Rate these 1"
+    assert "Makes one rating sitting of 1 picture in the Rate tab." in compiled.lines
+    assert "1 clip left out: clips are not rated here." in compiled.lines
+    assert compiled.identity.count(file_sha256(env.image)) == 1
+    result = compiled.apply("ab" * 16)
+    assert result["item_count"] == 1 and result["skipped_clips"] == 1
+    [(_path, spec, _error)] = load_rating_specs(env.folder)
+    assert spec is not None
+    assert [item.path for item in review_scores.sitting_items(spec)] == [env.image]
+
+
+def test_rate_these_n_of_only_clips_is_refused_and_registers_nothing(env, monkeypatch):
+    with pytest.raises(lane_ops.ActionRefused) as refusal:
+        _compile(env, monkeypatch, _clip(env, "a.mp4"), _clip(env, "b.mp4"))
+
+    assert refusal.value.detail == "not_an_image"
+    assert load_rating_specs(env.folder) == []
+
+
+def test_an_already_registered_sitting_with_a_clip_writes_no_rating_at_all(rating, tmp_path):
+    pictures = _pictures(tmp_path, 1)
+    video = pictures[0].path.with_name("clip.mp4")
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"x" * 64)
+    items = [pictures[0], review_scores.SittingItem("", "", video, file_sha256(video) or "", "v")]
+    records = tmp_path / "learning" / "learning_records.jsonl"
+    context = ControlContext(
+        ledger=rating.ledger, output_root=tmp_path / "output", records_path=records
+    )
+    criteria = lane_ops._criteria(LaneOpHandler(default_lists)._lists())
+    SittingBuilder(context, items, criteria, "Rate lane: 2 items")("ef" * 16)
+    [(_path, spec, _error)] = load_rating_specs(rating.folder)
+    assert spec is not None
+    answers = [
+        {"item_id": i, "clip_id": "c1", "values": {"overall": "4"}, "notes": ""}
+        for i in ("i01", "i02")
+    ]
+
+    from src.video.video_eval_rating_task import RatingConflict
+
+    with pytest.raises(RatingConflict):
+        apply_answers(spec, answers)
+    assert _ratings(records) == [], "all or nothing: the picture is not written either"

@@ -127,7 +127,9 @@ class SittingBuilder:
         criteria: Sequence[Mapping[str, Any]],
         title: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        skipped_clips: int = 0,
     ) -> None:
+        self._skipped = skipped_clips
         self._context = context
         self._items = list(items)
         self._criteria = [dict(criterion) for criterion in criteria]
@@ -198,7 +200,10 @@ class SittingBuilder:
         except sqlite3.Error as error:
             # The sitting is registered; the lane shows the items as started once the index is reachable.
             log.warning("A Rate-lane sitting was not noted for its lane (%s)", type(error).__name__)
-        return {"task_id": task_id, "item_count": len(self._items)}
+        result: dict[str, Any] = {"task_id": task_id, "item_count": len(self._items)}
+        if self._skipped:
+            result["skipped_clips"] = self._skipped
+        return result
 
 
 class LaneOpHandler(ControlHandler):
@@ -232,11 +237,19 @@ class LaneOpHandler(ControlHandler):
         ]
         if len({found.sha256 for found in items}) != len(items):
             raise ActionRefused("operation_unsupported")  # two library ids for the same bytes
+        # The Rate criteria and the rating record are picture ones; a clip is reviewed by the clip lanes, so a
+        # mixed selection is rated as its pictures and says how many clips it left out.
+        skipped = sum(media_of(str(found.path)) != IMAGE for found in items)
+        items = [found for found in items if media_of(str(found.path)) == IMAGE]
+        if not items:
+            raise ActionRefused("not_an_image")
+        media = [IMAGE] * len(items)
         criteria = _criteria(lists)
-        media = [media_of(str(found.path)) for found in items]
         noun = _noun(len(items), media)
         title = f"Rate these {len(items)}"
-        builder = SittingBuilder(context, items, criteria, f"Rate lane: {noun}")
+        builder = SittingBuilder(
+            context, items, criteria, f"Rate lane: {noun}", skipped_clips=skipped
+        )
         return CompiledAction(
             (),
             (
@@ -245,6 +258,13 @@ class LaneOpHandler(ControlHandler):
                 + ", ".join(str(criterion["label"]) for criterion in criteria)
                 + ", 1 to 5.",
                 "Each score is saved as a review rating. No picture is changed and nothing is queued.",
+                *(
+                    (
+                        f"{skipped} clip{'' if skipped == 1 else 's'} left out: clips are not rated here.",
+                    )
+                    if skipped
+                    else ()
+                ),
             ),
             (),
             (
