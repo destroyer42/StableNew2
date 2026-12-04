@@ -20,6 +20,8 @@ from .contract import SCHEMA_VERSION, Contract, ContractError
 from .deploy_inbox import DeployInbox
 from .errors import GatewayError
 from .media import is_digest
+from .motion_routes import sync_motion_routes
+from .motion_store import MotionStore
 from .rating_routes import sync_rating_routes
 from .rating_store import RatingStore
 from .store import Store
@@ -62,6 +64,7 @@ PAGE_LIMIT = 500
 #: ``recipe_forms`` section and the pages ``recipes/<n>``.
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
+#: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -86,6 +89,7 @@ FEATURES = (
     "clip_helpers",
     "recipe_editor",
     "motion_harvest",
+    "motion_media",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -125,6 +129,7 @@ def build_sync_app(
     deploys: DeployInbox | None,
     ratings: RatingStore,
     timings: TimingStore,
+    motions: MotionStore | None = None,
 ) -> Starlette:
     async def payload(request: Request, name: str) -> dict:
         body = await read_json(request)
@@ -292,6 +297,7 @@ def build_sync_app(
             Route("/sync/v1/pc-status", pc_status, methods=["PUT"]),
             *sync_rating_routes(ratings),
             *sync_timing_routes(timings),
+            *(sync_motion_routes(motions) if motions is not None else []),
             Route("/sync/v1/withdrawals", withdrawals, methods=["POST"]),
             Route("/sync/v1/item-sources", item_sources, methods=["POST"]),
             Route("/sync/v1/choice-catalog", choice_catalog, methods=["PUT"]),

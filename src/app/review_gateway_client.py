@@ -58,6 +58,7 @@ ROUTES = {
     "choice_catalog": "/sync/v1/choice-catalog",
     "catalog_section": "/sync/v1/catalog-sections/{name}",
     "open_timings": "/sync/v1/open-timings",
+    "motion_media": "/sync/v1/motion/{sha256}",
 }
 #: The gateway's refusal codes for a deploy request (DEPLOY-2) that the operator tool explains.
 DEPLOY_REFUSALS = frozenset({"remote_deploy_disabled", "deploy_pending"})
@@ -510,6 +511,40 @@ class GatewayClient:
             ):
                 raise GatewayError("invalid_gateway_response")
             cursor = following
+
+    # -- movement previews (PHONE-MOTION PM-2) ------------------------------------------------------------------------
+
+    def has_motion_media(self, sha256: str) -> bool:
+        """Whether the gateway already stores this preview or poster (the upload route answers ``HEAD``)."""
+
+        if not SHA256.fullmatch(sha256):
+            raise GatewayError("invalid_digest")
+        response = self._call("HEAD", ROUTES["motion_media"].format(sha256=sha256))
+        if response.status == 404:
+            return False
+        self._require(response, 200)
+        return True
+
+    def upload_motion_media(self, sha256: str, body: BinaryIO, size: int) -> None:
+        """Send one preview or poster the PC's latest ``motions`` section names.
+
+        A refusal that concerns this file only (not named, too large, wrong bytes, the gateway's store full) raises
+        ``GatewayRejected``, so one preview never stops the sync cycle.
+        """
+
+        if not SHA256.fullmatch(sha256):
+            raise GatewayError("invalid_digest")
+        response = self._call(
+            "PUT",
+            ROUTES["motion_media"].format(sha256=sha256),
+            body=body,
+            content_type="application/octet-stream",
+            length=size,
+            timeout=UPLOAD_TIMEOUT,
+        )
+        if response.status in (404, 409, 411, 413, 422, 507):
+            raise GatewayRejected("gateway_rejected_motion_media")
+        self._require(response, 200, 201)
 
     # -- rating (RG-170) -------------------------------------------------------------------------------------------
 
