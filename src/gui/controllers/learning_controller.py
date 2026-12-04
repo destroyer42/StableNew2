@@ -3746,7 +3746,11 @@ class LearningController:
                 image.load()
                 rotated = image.getexif().get(0x0112) in range(2, 9)
                 return ImageOps.exif_transpose(image).size, rotated
-        except Exception:
+        except (
+            OSError,
+            ValueError,
+            Image.DecompressionBombError,
+        ):  # unreadable: no size to inherit
             return None, False
 
     def _listed_samplers(self) -> tuple[str, ...]:
