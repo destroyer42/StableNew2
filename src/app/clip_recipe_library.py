@@ -181,7 +181,7 @@ class ClipRecipeLibrary:
     def token(self) -> int:
         """Grows with every write of the profile directory, by any writer; equal tokens mean nothing changed."""
 
-        return self._store.state.changes
+        return int(self._store.state.changes)
 
     def snapshot(self) -> LibrarySnapshot:
         """The clip recipes in the owner's order (never ordered first, newest first), and the order's revision."""
