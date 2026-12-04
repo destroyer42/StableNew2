@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.app.phone_control.item_files import resolve_item
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -27,8 +28,6 @@ from src.app.phone_control.plan import (
     ControlHandler,
 )
 from src.app.review_gateway_protocol import MAX_LANE_ITEMS, ControlRequest
-from src.app.site_media_files import SiteOutputError, checked_digest, inside, open_scoped
-from src.app.site_video_playback import VIDEO_LIMIT
 from src.review import review_scores
 from src.review.review_lanes import LaneIndex, media_of
 from src.review.review_lists import IMAGE, ReviewLists, load_review_lists
@@ -50,7 +49,6 @@ RATING_FOLDER = "rating_tasks"
 #: The item indexes and nothing else; ``RatingTaskSync`` reads only the folder's own ``*.json``.
 INDEX_FOLDER = "review_scores"
 TASK_PREFIX = "lane-rate-"
-_HASH_LIMIT = max(VIDEO_LIMIT, 64 * 1024 * 1024)
 _INSTRUCTIONS = (
     "Score each one from 1 (poor) to 5 (great). Overall is needed; the others are optional. "
     "The scores are saved as review ratings; no picture is changed."
@@ -80,19 +78,7 @@ def _items(request: ControlRequest) -> list[tuple[str, str]]:
 def _resolve(ledger: Any, root: Path, library_id: str, sha256: str) -> review_scores.SittingItem:
     """The PC file of one item, re-hashed now (as an item action is)."""
 
-    published = ledger.published(library_id)
-    if published is None or published["state"] != "published" or published["sha256"] != sha256:
-        raise ActionRefused("choice_unavailable")
-    file_sha = ledger.file_digest(library_id, sha256)
-    path = root / str(published["rel_path"])
-    try:
-        inside(root, path)
-        with open_scoped(root, path) as stream:
-            current = checked_digest(stream, size_limit=_HASH_LIMIT)
-    except (SiteOutputError, OSError) as error:
-        raise ActionRefused("choice_unavailable") from error
-    if current != file_sha:
-        raise ActionRefused("source_changed")
+    path, file_sha = resolve_item(ledger, root, library_id, sha256)
     return review_scores.SittingItem("", "", path, file_sha, library_id)
 
 

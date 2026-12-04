@@ -9,6 +9,7 @@ from types import MappingProxyType
 
 from src.app.phone_control import (
     assist,
+    clip_batch,
     clips,
     follow,
     lane_ops,
@@ -35,6 +36,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "lane_op": lane_ops.HANDLER,
         "learned": learned.HANDLER,
         "motion_harvest": motion_harvest.HANDLER,
+        "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

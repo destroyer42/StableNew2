@@ -112,12 +112,15 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
+- `clip_batch.py`: PHONE-BATCH PB-2: the ``clip_batch`` control, Make clips
+- `clip_estimate.py`: PHONE-BATCH PB-2: how long a batch of clips would take, from the PC's own recent history
 - `clip_helpers.py`: PHONE-HELPERS: the phone's Wan2.2 helper LoRA choice (WAN-LORA), beside the clip settings
 - `clip_sets.py`: PHONE-CONTROL P4: the clip settings, their descriptor sets and the one check of what a phone asked
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `follow.py`: PHONE-MOTION PM-3: ``follow_motion``, "Follow a movement" for a picture or a clip (design section 5)
+- `item_files.py`: The PC file of an item a control names, re-hashed now (shared by ``lane_op`` and ``clip_batch``)
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)

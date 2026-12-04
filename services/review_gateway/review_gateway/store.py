@@ -81,6 +81,7 @@ PHONE_CONTROLS = frozenset(
         "lane_op",
         "learned",
         "motion_harvest",
+        "clip_batch",
     }
 )
 #: PHONE-MOTION: controls about a video item.

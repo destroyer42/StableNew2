@@ -28,6 +28,7 @@ CONTROLS = (
     "lane_op",
     "learned",
     "motion_harvest",
+    "clip_batch",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -75,6 +76,14 @@ EXAMPLES = {
     "motion_harvest": (
         {"item": ITEM},
         {"step": "queue", "first_s": 1.2, "last_s": 3.1, "name": "wave", "label": "wave"},
+    ),
+    "clip_batch": (
+        {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
+        {
+            "step": "prepare",
+            "settings": {"duration_seconds": 3, "smooth": False},
+            "settings_version": 1,
+        },
     ),
 }
 
@@ -180,6 +189,19 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("lane_op", {"lane": "rate", "items": [ITEM, ITEM]}, None),
         ("lane_op", {"lane": "../x", "items": [ITEM]}, None),
         ("lane_op", {"lane": "rate"}, None),
+        ("lane_op", {"items": [ITEM]}, None),  # a lane op names its lane
+        ("clip_batch", {"items": []}, None),
+        ("clip_batch", {"items": [ITEM, ITEM]}, None),
+        (
+            "clip_batch",
+            {"items": [{"library_id": str(n).zfill(32), "sha256": "e" * 64} for n in range(51)]},
+            None,
+        ),
+        ("clip_batch", {"lane": "rate", "items": [ITEM]}, None),  # PB-2 names no lane
+        ("clip_batch", {"item": ITEM}, None),
+        ("clip_batch", None, {"step": "prepare", "variants": {"key": "seed", "values": [1, 2]}}),
+        ("clip_batch", None, {"step": "prepare", "op": "rate_sitting"}),
+        ("clip_batch", None, _confirm(settings={"smooth": False})),
         ("run_pack", None, {"step": "prepare", "rows": [1], "path": "x"}),
         ("run_pack", None, _confirm(rows=[1])),
         ("run_pack", None, {"step": "prepare", "rows": [1], "prepared_record": str(uuid.uuid4())}),

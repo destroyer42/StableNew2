@@ -1692,6 +1692,9 @@
                 },
                 "follow_motion": {
                   "$ref": "#/$defs/control_result_follow_motion"
+                },
+                "clip_batch": {
+                  "$ref": "#/$defs/control_result_clip_batch"
                 }
               }
             }
@@ -2903,7 +2906,8 @@
         "queue_op",
         "lane_op",
         "learned",
-        "motion_harvest"
+        "motion_harvest",
+        "clip_batch"
       ]
     },
     "control_target": {
@@ -3000,6 +3004,24 @@
             "lane": {
               "$ref": "#/$defs/review_id"
             },
+            "items": {
+              "type": "array",
+              "maxItems": 50,
+              "items": {
+                "$ref": "#/$defs/item_ref"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "items"
+          ],
+          "properties": {
             "items": {
               "type": "array",
               "maxItems": 50,
@@ -4700,6 +4722,32 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "clip_batch"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "items": {}
+                },
+                "required": [
+                  "items"
+                ]
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_clip_batch"
+              }
+            }
+          }
         }
       ]
     },
@@ -5054,6 +5102,21 @@
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_.-]{1,80} [0-9A-Za-z_.-]{1,24}$"
               }
+            }
+          }
+        },
+        "batch": {
+          "description": "PHONE-BATCH PB-2: this PC makes clips of many pictures (the clip_batch control), at most max_items at once. Sent only to a gateway whose health lists clip_batch.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "max_items"
+          ],
+          "properties": {
+            "max_items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 50
             }
           }
         }
@@ -6862,6 +6925,124 @@
               }
             }
           }
+        }
+      }
+    },
+    "control_params_clip_batch": {
+      "description": "PHONE-BATCH PB-2: Make clips. One make_video settings set for the named pictures; the PC checks every value per picture. There is no variants member.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "settings": {
+          "$ref": "#/$defs/settings_values"
+        },
+        "settings_version": {
+          "$ref": "#/$defs/settings_version"
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe_ref"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_clip_batch": {
+      "description": "PHONE-BATCH PB-2: what the PC answers for clip_batch beside the summary and job ids (also with a refusal, so the phone can name the items that were skipped). queued_count is the number of jobs; skipped lists the pictures that were left out, each with the closed code of why. estimate_s is the median-based GPU time estimate and is absent with too few samples; queued_ahead is how many jobs were waiting or running.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "item_count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "queued_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 50
+        },
+        "skipped": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "library_id",
+              "sha256",
+              "detail"
+            ],
+            "properties": {
+              "library_id": {
+                "$ref": "#/$defs/library_id"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "detail": {
+                "type": "string",
+                "pattern": "^[a-z_]{1,40}$"
+              }
+            }
+          }
+        },
+        "estimate_s": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "queued_ahead": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
         }
       }
     }

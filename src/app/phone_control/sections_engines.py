@@ -29,6 +29,9 @@ from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_picker import recommended_workflow_id
 from src.video.workflow_tasks import TASK_ANIMATE
 
+#: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
+BATCH_FEATURE = "clip_batch"
+MAX_BATCH_ITEMS = 50
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16
 _MAX_WARNINGS = 6
@@ -152,17 +155,29 @@ def engine_catalog(registry: Any = None) -> EngineCatalog:
     return _default_catalog() if registry is None else _build(registry)
 
 
-def engines_section(registry: Any = None, *, helpers: bool = False) -> Section:
-    """``helpers``: for a gateway that takes the helper LoRA members."""
+def engines_section(registry: Any = None, *, helpers: bool = False, batch: bool = False) -> Section:
+    """``helpers``: for a gateway that takes the helper LoRA members. ``batch`` (PHONE-BATCH PB-2, ``clip_batch``): for
+    a gateway that takes the ``clip_batch`` control; the section then says this PC makes clips of many pictures."""
 
     catalog = engine_catalog(registry)
     entries = [dict(item.entry) for item in catalog.engines]
     found = clip_helpers.catalog([item.spec for item in catalog.engines]) if helpers else None
-    if found is None:
-        return Section("engines", {"engines": entries})
-    for entry, item in zip(entries, catalog.engines, strict=True):
-        entry["helpers"] = accepts_helper_loras(item.spec)
-    return Section("engines", {"engines": entries, "helper_loras": found})
+    body: dict[str, Any] = {"engines": entries}
+    if found is not None:
+        for entry, item in zip(entries, catalog.engines, strict=True):
+            entry["helpers"] = accepts_helper_loras(item.spec)
+        body["helper_loras"] = found
+    if batch:
+        body["batch"] = {"max_items": MAX_BATCH_ITEMS}
+    return Section("engines", body)
 
 
-__all__ = ["MAX_ENGINES", "Engine", "EngineCatalog", "engine_catalog", "engines_section"]
+__all__ = [
+    "BATCH_FEATURE",
+    "MAX_BATCH_ITEMS",
+    "MAX_ENGINES",
+    "Engine",
+    "EngineCatalog",
+    "engine_catalog",
+    "engines_section",
+]

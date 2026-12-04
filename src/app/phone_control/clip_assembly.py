@@ -56,6 +56,10 @@ class Clip:
     warnings: tuple[PolicyWarning, ...]
     attestation_text: str
     headline: str
+    #: PB-2: what the clip runs and for how long, for a summary of many (empty for a clip not made by ``make_clip``).
+    workflow_id: str = ""
+    frames: int = 0
+    seconds: float = 0.0
 
 
 def _change(clip: Clip, key: str) -> dict[str, str]:
@@ -136,17 +140,24 @@ def assemble(
     )
 
 
-def batch_descriptor(vary: str, position: int, count: int, batch_id: str) -> dict[str, Any] | None:
-    if not vary:
-        return None
+def group_descriptor(name: str, position: int, count: int, batch_id: str) -> dict[str, Any]:
+    """The ``stablenew.batch.v1`` descriptor of a clip in a named batch: History shows one Video Workflow batch and the
+    phone's inbox one group. ``position`` is the picture's place in the selection (a skipped one leaves a gap)."""
+
     return {
         "schema": _BATCH_SCHEMA,
         "batch_id": batch_id,
         "batch_kind": _BATCH_KIND,
         "source_index": position,
         "source_count": count,
-        "name": f"{GROUP_NAME}: {LABELS[vary]}",
+        "name": name,
     }
+
+
+def batch_descriptor(vary: str, position: int, count: int, batch_id: str) -> dict[str, Any] | None:
+    if not vary:
+        return None
+    return group_descriptor(f"{GROUP_NAME}: {LABELS[vary]}", position, count, batch_id)
 
 
 def attested(record: Any, workflow_id: str) -> tuple[Any, str, str]:
@@ -170,5 +181,6 @@ __all__ = [
     "attested",
     "batch_descriptor",
     "distinct",
+    "group_descriptor",
     "short",
 ]

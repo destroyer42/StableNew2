@@ -2225,11 +2225,67 @@ list, by `static/core/select.js` (moved out of `features/inbox/select.js`).
   context `{items, total, place}`: `items` is the selection in screen order (a stage group as its final), at most 50
   (OD-B1); with more, the sheet says "Actions take 50 at a time" and the rest stay selected. The sheet shows each entry with
   "k of n" and its note; Cancel keeps the selection; `done()` ends it. The button is built only for a phone with the `queue`
-  grant and at least one entry. **No feature contributes yet**, so no phone shows Do ▾ today (PB-2 and PB-3a add Make clips
-  and the fixes); the e2e tests contribute through the page's own slots module.
+  grant and at least one entry. Make clips (section 42) is the first contribution; a phone shows Do ▾ only when the PC offers it (PB-3a adds the fixes
+  later); the e2e tests of PB-1 contribute through the page's own slots module.
 * Keyboard: a lane row (a `div` with `role=button`) answers Enter and Space; the focused item stays focused when the screen is
   drawn again.
 
 **Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The bar's one-line
 fit at 375 and 412 px is asserted in them, not measured on a real phone; the long press against a real phone's own gestures
 and the focus behaviour with a screen reader are untried (design section 9).
+
+## 42. Make clips on the phone (PHONE-BATCH PB-2)
+
+Built and tested hermetically (`tests/app/test_phone_control_clip_batch.py` on the PC side, the protocol and schema
+tests, `node --check`, `tests/review_gateway_service/test_static_rules.py`) and written as headless-browser tests
+(`tests/phone_e2e/test_batch_clips.py`) that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no
+clip made on the GPU. Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+sections 4 and 10. One clip sheet applies to N selected pictures and produces N canonical clip jobs, submitted as one group.
+
+**The flow.** Select pictures (section 41), **Do ▾ > Make clips**, the **Make N clips** sheet, **Ask the PC**, one summary,
+**Queue N**, a receipt with **Open Queue**. The sheet has the Make a clip fields (engine, length, motion preset, motion words,
+prompt, negative prompt where the PC takes one, seed, smoothing, helper LoRAs, the LTX-2.5 tick with "One tick for all N
+clips") and no Try variants and no Follow a movement. Motion ideas lists Saved and From kept clips; the per-picture AI
+Suggested list and the ☆ are not offered. Under Prompt: "Empty: each picture's own prompt." or "The same prompt for all N
+pictures." The summary shows the PC's lines and warnings, how many pictures were skipped with **See which ▸** (a thumbnail and
+the reason each), and a time line: "About 1 h 20 min of GPU time · runs after 3 queued jobs", or "No time estimate yet". Over an
+hour the estimate is also a warning; it never refuses. With the PC away (or unreachable) **Queue when the PC is back** saves
+one `queue` step in the outbox; the waiting list names it "Make clips" and, once answered, says how many pictures were skipped.
+Do ▾ shows Make clips only when the PC's engines section carries `batch`; a clip in the selection is left out and said so.
+
+**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change). A new control `clip_batch`:
+
+| Member | Value |
+|---|---|
+| `target` | `{items: [{library_id, sha256}]}`, 1 to 50, unique (a new `control_target` variant) |
+| `params` | `step` (`prepare`, `confirm`, `queue`), `settings` (the `make_video` set and helper keys), `settings_version`, `recipe`. `variants` is refused by the schema and the codec |
+| `receipt.result.clip_batch` | `{item_count, queued_count, skipped: [{library_id, sha256, detail}] (at most 50), estimate_s?, queued_ahead?}`, also with a refusal and with a `summary_changed` |
+| engines section | `batch: {max_items: 50}`, sent only to a gateway that lists the health feature `clip_batch` |
+
+The gateway lists `clip_batch` in `PHONE_CONTROLS` and in its health `features`; it stores the request like any control.
+
+**The PC** (`src/app/phone_control/`). `clip_batch.py` is the handler; for each picture it resolves and re-hashes the file
+(`item_files.resolve_item`, moved out of `lane_ops.py`) and builds the clip with the same `clips.make_clip` that Make a clip
+uses, so equal values give a picture the same job. Seeds: each picture draws its own unless the phone typed one. Prompt: each
+picture's own recorded prompt unless one was typed. Every job carries the batch descriptor (`stablenew.batch.v1`,
+`batch_kind: video_workflow`, `source_index` the position in the selection, `source_count` the number selected, name "Clips:
+<preset or engine> · N pictures", never "Clip variants"). All jobs are admitted by one `admit_phone_records` call (end of the
+queue, `NORMAL`, deterministic ids): all or none.
+
+* **Skipped, not refused.** `choice_unavailable`, `source_changed`, `not_an_image`, `prompt_required`, `no_change` (the same
+  bytes twice) and `compile_failed` skip one picture and name it; the others queue. A setting wrong for the whole request
+  (`setting_invalid`, `setting_unknown`, `attest_required`, `video_unavailable`) or every picture skipped refuses all and queues
+  nothing (the skipped list rides on that refusal). The skipped list is part of the compiled identity, so a confirm that finds a
+  different list answers `summary_changed` with the new summary and its result.
+* **Warnings.** A summary carries at most 8 and Queue records every compiled warning as accepted, so the per-picture crop
+  warnings are folded into one ("N pictures will be cropped by more than 5%") before the summary. Known limit, shared with pack
+  runs and variants: each job records the whole batch's warnings.
+* **Time estimate** (`clip_estimate.py`): the median run time of the last 300 completed jobs with the same workflow id and frame
+  count, times the clips; fewer than 3 samples gives none. It and the queue length travel in `result`, not in the summary lines,
+  so a changed median never forces a second confirm.
+* **Detail codes.** `closed_detail` and `DETAIL_ALIASES` (`plan.py`) are the one place a raised error becomes a closed code.
+
+**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The estimate reads the
+stored job snapshot (`normalized_job` stages and provenance); its layout is covered by a hermetic test against a real
+`JobRepository`, not against a job the GPU ran. Compiling 50 pictures takes about 50 x 0.14 s (design 4.2), during which other
+phone requests wait. A phone with this page and a PC or gateway without `clip_batch` shows no Make clips.
