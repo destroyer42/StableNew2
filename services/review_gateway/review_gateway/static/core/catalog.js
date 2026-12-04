@@ -74,6 +74,7 @@ const OTHER_LABELS = {
   queue_op: "Queue change",
   learned: "Learned",
   motion_harvest: "Harvest",
+  follow_motion: "Follow a movement",
 };
 
 // PHONE-MOTION: the PC sends only a code for a harvest it refuses, since its own words can name PC paths.
@@ -97,6 +98,25 @@ export function harvestRefusal(answer) {
   const code = answer.receipt?.result?.motion_harvest?.code;
   if (HARVEST_REFUSALS[code]) return HARVEST_REFUSALS[code];
   return ["digest_mismatch", "unknown_item"].includes(answer.reason_code) ? HARVEST_REFUSALS.source_changed : "";
+}
+
+// PHONE-MOTION PM-3: the PC sends only a code for a follow it refuses; "fit_failed" adds its own short reason.
+const FOLLOW_REFUSALS = {
+  engine_unavailable: "The PC has no engine that can follow a movement.",
+  movement_missing: "That movement is not in the PC's Motion Library any more. Choose another.",
+  movement_changed: "That movement changed on the PC since you chose it. Choose it again.",
+  align_unsupported: "This engine cannot line the movement up. Queue it without lining up.",
+  prepare_failed: "The PC could not prepare the movement. Try another movement or a shorter length.",
+  frame_failed: "The PC could not take a picture from this clip.",
+  source_changed: "The picture or clip changed on the PC.",
+};
+
+// The phone's words for a refused follow, or "" when the answer is not about one.
+export function followRefusal(answer) {
+  const found = answer.receipt?.result?.follow_motion;
+  if (found?.code === "fit_failed") return `The PC could not line the movement up with this picture${found.why ? `: ${found.why}` : "."}`;
+  const code = found?.code || (answer.action === "follow_motion" ? answer.receipt?.detail : "");
+  return FOLLOW_REFUSALS[code] || "";
 }
 
 // What these details mean for Continue clip, which is about a video and the job that made it.
@@ -147,7 +167,7 @@ export function refusalText(answer) {
 const SECTION = "rg.section.";
 // The gateway's own names; anything else is not put into an address.
 const SECTION_NAME =
-  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
+  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.

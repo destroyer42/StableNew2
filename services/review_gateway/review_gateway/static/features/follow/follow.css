@@ -1,0 +1,42 @@
+/* PHONE-MOTION PM-3: the Follow a movement screen. The frame is core.css's item screen (.triage): the start picture fills
+   what the two thin rows and Check and queue leave, at least three quarters of the height under the header. The movement
+   loops in a corner inset that does not take taps, so a clip's own controls stay usable. */
+.follow .stage .follow-inset {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: 28%;
+  height: auto;
+  max-height: 32%;
+  object-fit: contain;
+  border: 1px solid rgb(255 255 255 / 0.55);
+  border-radius: 0.4rem;
+  background: #000;
+  pointer-events: none;
+}
+.follow-error { flex: none; margin: 0; padding: 0 0.75rem; font-size: 0.85rem; }
+.follow-error:empty { display: none; }
+
+/* row 1: the movements, as moving posters (sideways when there are more than fit) */
+.follow-movements { display: flex; gap: 0.4rem; flex: none; height: 3rem; padding: 0.25rem 0.5rem; overflow-x: auto; scrollbar-width: none; }
+.follow-movement {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 11rem;
+  padding: 0.1rem 0.5rem 0.1rem 0.15rem;
+  font-size: 0.85rem;
+}
+.follow-movement img { height: 2.3rem; width: 1.75rem; object-fit: cover; border-radius: 0.25rem; background: #000; }
+.follow-movement span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.follow-movement[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+
+/* row 2: line up, length, words, seed, variants (and for a clip, which frame starts) */
+.follow-controls { display: flex; gap: 0.35rem; flex: none; height: 2.5rem; padding: 0 0.5rem; overflow-x: auto; scrollbar-width: none; }
+.follow-controls button { flex: none; padding: 0 0.7rem; font-size: 0.85rem; white-space: nowrap; }
+.actions.follow-actions { grid-template-columns: 1fr; padding-top: 0.25rem; }
+
+.follow-varied { flex-wrap: wrap; }
+.follow-modes { margin-bottom: 0.6rem; }
+.follow-open button { width: 100%; }

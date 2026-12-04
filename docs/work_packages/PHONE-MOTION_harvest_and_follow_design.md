@@ -3,7 +3,7 @@
 Status: design accepted by the owner 2026-11-30 (section 9: OD-M1 to OD-M10 as recommended, OD-M11 No). PM-1 and PM-2 are built (not
 deployed); PM-3 is not. Slice status: PM-1 built, see `REVIEW_GATEWAY.md` section 36; PM-2 built 2026-12-04, see section 39
 (the preview is served at `/motion-media/{sha256}`, not `/phone/api/motion/...`: a video element cannot send the `/api/`
-header); PM-3 not started.
+header); PM-3 built 2026-12-04, see section 40 (not deployed; no GPU job has run).
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `de1a2afc`). Nothing was run
 against the app, ComfyUI or the GPU. One model wrote it; section 8 is self-critique, not an independent review.
 

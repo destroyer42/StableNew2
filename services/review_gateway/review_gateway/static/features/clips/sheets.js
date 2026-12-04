@@ -253,6 +253,7 @@ function makeSheet(item) {
     helpers.set(wanted);
   };
   const fields = [
+    ...slots.render("clip.modes", { item }), // PM-3: From words | Follow a movement
     field("Engine", picker),
     showAll.node,
     warnings,

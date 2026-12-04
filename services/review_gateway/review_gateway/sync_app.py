@@ -65,6 +65,8 @@ PAGE_LIMIT = 500
 #: ``motion_harvest`` (PHONE-MOTION PM-1): the ``motion_harvest`` control, its result, and the ``review_lists`` section
 #: may say the PC takes it.
 #: ``motion_media`` (PHONE-MOTION PM-2): the ``motions`` section and the movement preview upload route.
+#: ``follow_motion`` (PHONE-MOTION PM-3): the ``follow_motion`` item action (image or clip), its
+#: ``result.follow_motion`` and the ``follow_engine`` section.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -90,6 +92,7 @@ FEATURES = (
     "recipe_editor",
     "motion_harvest",
     "motion_media",
+    "follow_motion",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
