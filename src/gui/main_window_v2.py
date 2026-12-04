@@ -522,6 +522,7 @@ class MainWindowV2:
                 parent,
                 library_provider=lambda: library_of(self.app_controller),
                 app_state=self.app_state,
+                use_in_video=self.use_recipe_in_video,
             )
 
         self.recipes_tab = self.add_tab("recipes", "Recipes", _make_recipes)
@@ -1005,6 +1006,22 @@ class MainWindowV2:
         finally:
             self._sync_task_navigation()
         return True
+
+    def use_recipe_in_video(self, recipe_id: str) -> None:
+        """RECIPES-3 RC-2 "Use in Video": show Video Workflow with ``recipe_id`` applied to its form (never queued)."""
+
+        tab = getattr(self, "video_workflow_tab", None)
+        if tab is None or not self.select_tab("video_workflow"):
+            return
+        tab.use_recipe(recipe_id)
+
+    def show_recipe(self, recipe_id: str = "") -> None:
+        """RECIPES-3 RC-2 "Manage recipes...": show the Recipes tab, on ``recipe_id`` when one is named."""
+
+        tab = getattr(self, "recipes_tab", None)
+        if tab is None or not self.select_tab("recipes"):
+            return
+        tab.show_recipe(recipe_id)
 
     def _current_tab_id(self) -> str | None:
         try:

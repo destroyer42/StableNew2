@@ -323,9 +323,34 @@ by the phone refreshes the list and reloads a clean editor; an edited one gets a
 worker. The stored order holds up to 1,000 ids; the phone still sends at most 200 and its order is merged into the stored
 one (`recipe_order.merge_order`), leaving the ids it did not send where they were.
 
-Not built yet: applying a recipe in the Video Workflow forms and Save as recipe there (RC-2), the Storyboard and
-Multi-shot rows (RC-3), the phone's cross-form picker (RC-4), drag-to-reorder in the list (buttons only), and "Use in Video"
-and "Manage recipes..." (RC-2, which needs the Video Workflow bar).
+**Apply and Save as recipe (RC-2)** are one bar in the Video Workflow header, the same in every mode of Create
+(`ClipRecipeBar`, `src/gui/views/video_workflow_recipe_host.py`; hidden in the Evaluate view). **Recipes** lists this
+form's recipes first (Continue, Again with changes, else Make a clip), then the other clip recipes, then **Manage recipes...**
+(opens Create > Recipes on the recipe the form was filled from). Choosing one reads its newest revision on a worker and fills
+the form; **Save as recipe...** asks for a name and saves what the form holds, through `clip_recipe_library.py` only. A name
+already used asks Update (the next revision) or another name.
+The rules are the pure planner `src/video/clip_recipe_apply.py`: **set what the recipe holds and the form can use, leave
+everything else, and say what was not applied.** An engine, helper, preset or length this PC does not offer, a Continue
+hand-off in Make a clip, More/Less motion where there is no Movement chip, or Length/Seed/words in Multi-shot (each shot has
+its own) are *named* in the bar's line and Details, never dropped silently. A length becomes the nearest legal one for the
+engine and says so. The writes come in the form's order (engine, then the preset that fills its suggestions, then explicit
+values) and each is pinned, so the suggestions that follow leave them alone. **Applying fills the form and nothing else:** it
+never queues, never records the experimental or licence consent (those stay at Queue; an experimental-only engine only turns
+Show experimental on) and the values are copies. A recipe edited or deleted elsewhere afterwards changes the bar's line to
+*Apply again* / *was deleted*; it never rewrites the form. Save keeps only what the operator chose (the engine, length and
+Smooth playback are saved only when pinned), one-line text, a typed seed, helper slots and, in Continue, a hand-off of
+sharpest or last; it names what no recipe key keeps (Loop, Trim, Upscale, a driving video and its alignment, an end image,
+engine strengths, each Multi-shot shot). **Smooth playback** is a real recipe field in Continue (PR #661 made the box control
+smoothing): apply honours it; the `continue_clip` recipe form has no `smooth` key, so Save in Continue names it as not kept
+(a descriptor addition in `phone_control/recipe_forms.py`, with a `settings_version` change, is the follow-up).
+A job built from a form a recipe filled carries `video_workflow.recipe {id, revision, edited}` (the recipe keys changed since
+the apply; `normalize_recipe_record`, same standing as `motion_intent`): provenance only, never read by admission or replay,
+and a malformed record is dropped, never a refusal. On a form the same values give the job the phone queues for the recipe
+(`tests/gui_v2/test_recipe_apply_parity_rc2.py`). **Use in Video** on the Recipes tab selects Video Workflow, shows the form the
+recipe was made for and applies the saved revision (never queues).
+
+Not built yet: the Storyboard and Multi-shot rows (RC-3), the phone's cross-form picker (RC-4), and drag-to-reorder in the list
+(buttons only).
 
 ## 5. Motion sources and guidance
 

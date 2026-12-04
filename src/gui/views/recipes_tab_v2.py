@@ -134,9 +134,11 @@ class RecipesTabFrameV2(ttk.Frame):
         dispatch: Callable[[Callable[[], None]], None] | None = None,
         ask_name_clash: Callable[[str], str | None] = _default_ask_name_clash,
         confirm_discard: Callable[[], bool] = _default_confirm_discard,
+        use_in_video: Callable[[str], None] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
+        self._use_in_video = use_in_video
         self.app_state = app_state
         self._provider = library_provider
         self._runner = runner
@@ -304,7 +306,10 @@ class RecipesTabFrameV2(ttk.Frame):
         self.save_button = ttk.Button(buttons, text="Save", command=self.save)
         self.check_button = ttk.Button(buttons, text="Check", command=self.check)
         self.revert_button = ttk.Button(buttons, text="Revert", command=self.revert)
-        for column, button in enumerate((self.save_button, self.check_button, self.revert_button)):
+        self.use_button = ttk.Button(buttons, text="Use in Video", command=self.use)
+        for column, button in enumerate(
+            (self.save_button, self.check_button, self.revert_button, self.use_button)
+        ):
             button.grid(row=0, column=column, padx=(0, 6))
         self.message_var = tk.StringVar(self, value="")
         ttk.Label(right, textvariable=self.message_var, wraplength=520, justify="left").grid(
@@ -576,6 +581,29 @@ class RecipesTabFrameV2(ttk.Frame):
         finally:
             self._suppress_select = False
         return self.open_recipe(recipe_id)
+
+    def show_recipe(self, recipe_id: str) -> bool:
+        """Manage recipes...: open ``recipe_id`` (a recipe saved a moment ago is read first); ``False`` when it is not
+        listed yet and has been asked for."""
+
+        if recipe_id and self.select_recipe(recipe_id):
+            return True
+        if recipe_id:
+            self._select_after = recipe_id
+        self.reload()
+        return False
+
+    def use(self) -> None:
+        """Use in Video: the Video Workflow tab, filled from the saved revision of the open recipe (never queued)."""
+
+        recipe_id = self._selected_id
+        if self._use_in_video is None or recipe_id not in self._by_id:
+            return
+        note = (
+            "Unsaved edits here are not used; Save first to use them." if self._is_dirty() else ""
+        )
+        self.message_var.set(note)
+        self._use_in_video(recipe_id)
 
     def open_recipe(self, recipe_id: str) -> bool:
         recipe = self._by_id.get(recipe_id)
@@ -916,6 +944,10 @@ class RecipesTabFrameV2(ttk.Frame):
         self.save_button.configure(state=state(editing and (dirty or not has_rec)))
         self.check_button.configure(state=state(editing))
         self.revert_button.configure(state=state(dirty))
+        shown = bool(
+            self._selected_id in self._by_id and not self._hidden(self._by_id[self._selected_id])
+        )
+        self.use_button.configure(state=state(shown and self._use_in_video is not None))
         self.history_button.configure(state=state(has_rec))
         picked = bool(self._selected_id and self._selected_id in self._by_id)
         self.copy_button.configure(state=state(picked))

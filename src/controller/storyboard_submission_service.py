@@ -23,6 +23,7 @@ from dataclasses import replace
 from typing import Any, Final
 
 from src.controller.submission_policy_v26 import SubmissionPolicy
+from src.video.clip_recipe_apply import RECIPE_FIELD
 from src.video.handoff_frame import with_handoff
 from src.video.licence_attestation import with_attestation
 from src.video.motion_intent import MOTION_INTENT_FIELD
@@ -389,6 +390,8 @@ class StoryboardSubmissionService:
             form["frame_count"] = request.frame_count
         if request.motion_intent is not None:
             form[MOTION_INTENT_FIELD] = dict(request.motion_intent)
+        if request.recipe is not None:
+            form[RECIPE_FIELD] = dict(request.recipe)  # provenance only
         if request.helper_loras:  # CONT-1: each Continue says its own; never saved
             form[HELPER_LORAS_KEY] = [dict(slot) for slot in request.helper_loras]
         return form
