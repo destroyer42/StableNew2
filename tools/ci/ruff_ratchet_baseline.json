@@ -207,7 +207,6 @@
       "tests/image_backends/test_forge_klein_lora.py",
       "tests/image_backends/test_forge_klein_profile.py",
       "tests/image_backends/test_forge_webui_backend.py",
-      "tests/image_backends/test_forge_zimage_profile.py",
       "tests/image_backends/test_image_backend_contract.py",
       "tests/image_backends/test_openpose_capability_210.py",
       "tests/image_backends/test_openpose_output_211.py",

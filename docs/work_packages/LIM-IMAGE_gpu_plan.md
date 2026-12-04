@@ -1,0 +1,123 @@
+# LIM-IMAGE GPU plan: Z-Image img2img re-work (FP8 v5, full precision v3)
+
+Status: **written 2026-12-04, not run.** Nothing here has touched Forge or the GPU. It needs the owner's go-ahead for
+this exact plan (`tools/qualification/README.md`), StableNew closed (the harness starts and stops its own managed
+Forge), and the PCIe link confirmed at x16 Gen4 first (`docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md`).
+
+Code under test: LIM-IMAGE item 3 (`docs/Subsystems/Image/MODEL_PROFILES.md` section 2.2g). The code admits img2img on
+one existing picture for any denoise in (0, 1] and warns that it is not qualified. This run is what would let the
+warning carry a range, or say there is none.
+
+## What it answers
+
+1. Does the admitted request run end to end on managed Forge for both files (FP8 v5 and full precision v3), with the
+   shift on the img2img request and the pinned modules selected before it?
+2. Which denoise strengths keep the source and still change it, for a picture made by Z-Image and for one that was not?
+3. Does the size swap (a picture whose size is not a multiple of 16) look right?
+4. Does the img2img + ADetailer chain run and keep the owner's ADetailer strengths?
+
+It does not qualify the profile (`qualification_status` stays `not_gpu_qualified`), and it does not cover masks,
+outpaint, upscale, LoRA or the BF16 LoRA slot (audit Z9; see the end).
+
+## The matrix
+
+Two source pictures, picked by the owner before the run (copied into the study folder, never modified):
+
+- **A**: a Z-Image picture at 1024x1024 or another admitted size (the common case: re-working your own output).
+- **B**: a picture whose size is not a multiple of 16 (for example 1000x1500, or a phone photo), so the size swap runs.
+
+Denoise values: 0.30, 0.45, 0.60, 0.75, 0.90. One fixed prompt per source (its own recorded prompt), one fixed seed,
+Euler / Beta / 9 steps / CFG 1.0 / shift 9.0 from the lock (nothing else varies).
+
+| Block | Jobs |
+|---|---|
+| FP8 v5, img2img: 5 denoise x 2 sources | 10 |
+| Full precision v3, img2img: 5 denoise x 2 sources | 10 |
+| img2img + ADetailer, source A, denoise 0.60, each file | 2 |
+| Total | 22 |
+
+Each job is a normal queued re-work compiled by `ReprocessJobBuilder` (the same builder Review and the phone use) and
+run through JobService, the queue and `run_njr`. Files run in two groups (all FP8, then all full precision) so the model
+loads twice, not twenty times.
+
+## Time estimate
+
+From the 2026-11-30 smoke table (`MODEL_PROFILES.md` section 2.2f: FP8 1024x1024 txt2img 8.9 s warm, 38.9 s with the
+model load) and the full-precision run (median 18.3 s, transformer partly offloaded). An img2img at denoise d samples
+roughly d of the 9 steps plus an encode, so these are estimates, not measurements:
+
+| Part | Estimate |
+|---|---|
+| Managed Forge start and stop (twice, one per file) | 2 x 2 to 3 min |
+| First job of each file (model load) | about 40 s FP8, 1 to 1.5 min full precision |
+| FP8 jobs (11) | about 5 to 9 s each, about 1.5 min |
+| Full precision jobs (11) | about 10 to 18 s each, about 3 min |
+| **GPU total** | **about 15 to 20 min** |
+| Blind sitting on the phone: 22 results, 2 sittings of at most 11 | about 10 to 15 min of the owner's time |
+
+Resource numbers are recorded, never stops (`tools/qualification/README.md`): peak VRAM, host-RAM low, commit and time.
+The run stops only on out-of-memory, a crash, device loss or the wall-clock timeout. Full precision on this 48 GB host
+has run with free RAM down to 0.01 GiB; that is a recorded figure, not a stop.
+
+## How the owner rates it, blind
+
+Same mechanism as the ADetailer study sittings (`tools/qualification/adetailer_study/sittings.py`, the phone's rating
+task through `register_rating_task`): the sitting carries ids, fixed wording and pictures only. Which file, source or
+denoise an item is stays in a key file in the study folder, outside the repository, until the report. Item ids are
+digests and the order is shuffled, so the order says nothing about strength. At most 16 pictures per sitting.
+
+Each item shows the source and one result side by side, and asks three questions (enum answers, one tap each):
+
+1. **How different from the source?** Same picture / A little changed / Clearly changed / A different picture.
+2. **Quality against the source:** Worse / The same / Better / Can't tell.
+3. **Problems:** None / Face / Hands / Artifacts or seams / More than one.
+
+An item with a visibly broken result (black frame, duplicated subject, tiling) is marked as such; the harness also
+flags them from the images' decoded size and metadata. The two img2img + ADetailer items are rated in the same sitting
+and keyed apart.
+
+## Reading it
+
+- **Range**: the denoise values where "quality" is not "worse" and "how different" is not "a different picture", on both
+  sources and both files. If they agree, the warning text can state the range; if not, it stays "not qualified" and says
+  what was seen. Nothing is enforced either way: the validator keeps accepting (0, 1] until the owner decides a range.
+- **Size swap** (source B): the swapped size is judged by the same two questions.
+- **FP8 against full precision**: reported side by side; this is not a ranking of the files.
+- **Request check** (automatic, from each job's recorded request and `/options` readback): steps 9, CFG 1.0, Euler,
+  Beta, `distilled_cfg_scale` 9.0, no negative, checkpoint and module set as pinned, `init_images` one, size as stated
+  in the Preview notice.
+
+## Harness command
+
+There is no img2img harness yet. The ADS-1 harness is the template, and it already covers the pieces this plan needs
+(plan digest, `--approved-plan-sha256` gate, managed Forge start and stop, key file, phone sittings). The follow-up
+(code only, no GPU, reviewed before any run) adds `tools/qualification/zimage_img2img/` with the same shape:
+
+    python -m tools.qualification.zimage_img2img init --root DIR --source-a PATH --source-b PATH
+    python -m tools.qualification.zimage_img2img plan --root DIR
+    python -m tools.qualification.zimage_img2img run --root DIR --file fp8 [--approved-plan-sha256 DIGEST]
+    python -m tools.qualification.zimage_img2img run --root DIR --file bf16 [--approved-plan-sha256 DIGEST]
+    python -m tools.qualification.zimage_img2img sittings --root DIR
+    python -m tools.qualification.zimage_img2img report --root DIR
+
+`DIR` is under the evidence area (`D:\StableNew-Assets`, behind the C: junctions), outside the repository. `plan` and
+`run` without `--approved-plan-sha256` compile and check the 22 jobs and print the plan digest and start nothing; with
+the matching digest, `run` starts managed Forge (StableNew closed), runs the group and stops it. Until that module
+exists, the same 22 jobs can be run by hand from Review's re-work in the app, but then the blind key has to be made by
+hand, so the harness is the better route.
+
+## Needs before it can run
+
+- The owner's go-ahead for this plan (matrix, sources, the 22 jobs and the digest).
+- StableNew and any other Forge or ComfyUI process closed; the GPU link width confirmed.
+- The two source pictures chosen and copied in.
+- The `tools/qualification/zimage_img2img/` module written and reviewed (follow-up PR).
+
+## Left out on purpose
+
+- **BF16 LoRA slot (audit Z9).** Not added in LIM-IMAGE. The two pinned LoRAs and their bounds (strength 0.4 to 1.0,
+  combined 1.4) were pinned and exercised against the FP8 transformer's version 3. Giving full precision a LoRA slot is
+  a new profile version plus one run of a pinned LoRA on the BF16 file (the audit's accept test), so it is a later
+  package, not a catalog edit.
+- **Upscale (audit Z3)** and masked inpaint or outpaint on Z-Image: still refused.
+- **Learning's stage list**: Learning does not offer img2img for Z-Image; a range from this run would be the reason to.

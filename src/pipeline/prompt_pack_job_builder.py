@@ -22,6 +22,7 @@ from src.image_backends.model_policy import (
     FamilyLookup,
     ModelPolicyResult,
     compile_model_policy,
+    drop_unsupported_seed_variation,
     normalize_profile_owned_values,
 )
 from src.pipeline import config_contract_v26
@@ -415,6 +416,9 @@ class PromptPackNormalizedJobBuilder:
                 # Positive execution text is rendered from structured intent later.
                 section.pop("prompt", None)
             executable_config.setdefault("pipeline", {})
+        else:
+            # Qwen-Image, Ideogram 4 and ComfyUI SDXL take one seed: a variation seed is switched off with a notice.
+            drop_unsupported_seed_variation(executable_config, normalizations)
         # The one model compile-policy evaluation of this prompt (nested shape). Its flat projection, per record, is
         # applied in ``_build_jobs_for_entry``; the policy does not run again.
         policy = compile_model_policy(executable_config)

@@ -105,6 +105,11 @@ WAN_A14B_ASPECT_TARGETS = (
 WAN_A14B_FLF_ID = "wan22_i2v_a14b_flf_v1"
 WAN_A14B_FLF_VERSION = "1.0.0"
 WAN_A14B_FLF_NODE = "WanFirstLastFrameToVideo"
+#: LIM-VIDEO: 1.1.0 is 1.0.0 with the full-picture sizes (a new revision; 1.0.0 stays registered for stored jobs).
+WAN_A14B_FLF_FULL_PICTURE_VERSION = "1.1.0"
+#: The sizes a physical run has completed on the start-and-end workflow (V1 end frame harness, 2026-11-27).  Any other
+#: declared size runs with a warning that names the figure (``workflow_warnings.size_not_run_warning``).
+WAN_A14B_FLF_RUN_SIZES = ((480, 832), (832, 480))
 #: Declared on the spec: the end image is prepared to the start image's own target size before admission.
 WAN_A14B_END_FRAME_PREPARATION = "match_source"
 # A crop above this share of the source is warned about, never done silently.  Declared beside the specs, not inside
@@ -839,6 +844,27 @@ def build_wan_a14b_full_picture_standard_spec() -> WorkflowSpec:
     )
 
 
+def with_full_picture_sizes(
+    defaults: dict[str, Any], *, run_sizes: tuple[tuple[int, int], ...], run_note: str
+) -> None:
+    """LIM-VIDEO: give ``defaults`` (a deep copy of a 1.0.0-sized workflow's) the full-picture size family.
+
+    The approved full-picture workflow's seven ``WAN_A14B_ASPECT_TARGETS`` become the declared ``aspect_targets``, so
+    the size that crops the source least is chosen.  ``run_sizes`` lists the sizes a physical run has completed on
+    *this* workflow; any other declared size is warned about with its figure and then run (N1), never refused.
+    ``run_note`` is the operator-facing sentence about what was run.  Only the new revisions call this: the published
+    versions stay byte-identical."""
+
+    preparation = defaults["source_preparation"]
+    preparation["aspect_targets"] = [
+        {"width": width, "height": height} for width, height in WAN_A14B_ASPECT_TARGETS
+    ]
+    preparation["run_sizes"] = [{"width": width, "height": height} for width, height in run_sizes]
+    sizes = ", ".join(f"{width}x{height}" for width, height in WAN_A14B_ASPECT_TARGETS)
+    fixed = defaults["operator_projection"]["fixed_settings"]
+    fixed["geometry"] = f"from the source's shape: {sizes}. {run_note}"
+
+
 def _flf_template() -> dict[str, Any]:
     graph = _prompt_template()
     graph["10"]["class_type"] = WAN_A14B_FLF_NODE
@@ -901,6 +927,46 @@ def build_wan_a14b_flf_spec() -> WorkflowSpec:
     )
 
 
+def build_wan_a14b_flf_full_picture_spec() -> WorkflowSpec:
+    """1.1.0: the start-and-end workflow with the full-picture sizes; graph, files and policies are 1.0.0's."""
+
+    base = build_wan_a14b_flf_spec()
+    defaults = deepcopy(base.backend_defaults)
+    run_sizes = ", ".join(f"{width}x{height}" for width, height in WAN_A14B_FLF_RUN_SIZES)
+    with_full_picture_sizes(
+        defaults,
+        run_sizes=WAN_A14B_FLF_RUN_SIZES,
+        run_note=f"Run on this workflow so far: {run_sizes}; any other size warns and runs.",
+    )
+    defaults["provenance"]["qualification"] = (
+        "NOT QUALIFIED: V1 end frame on the approved 1.0.0 files with the stock first-and-last-frame node; run "
+        f"physically at {run_sizes} only (2026-11-27). The other full-picture sizes completed in the approved "
+        "full-picture workflow (VID-FRAME) but are unrun here (LIM-VIDEO plan)"
+    )
+    defaults["operator_projection"]["fixed_settings"]["end_frame"] = (
+        f"stock {WAN_A14B_FLF_NODE}; the end image is prepared to the start image's size, which is chosen from "
+        "the start image's shape"
+    )
+    return replace(
+        base,
+        workflow_version=WAN_A14B_FLF_FULL_PICTURE_VERSION,
+        description=(
+            "Experimental: the Wan2.2 I2V-A14B 4-step experts with the stock first-and-last-frame node. A start "
+            "image, an end image and a prompt give the clip between them. The size is chosen from the start "
+            "image's shape (2:3, 3:4, square, 4:3, 3:2 and the two original sizes, at about the same pixel count) "
+            "so common pictures are not cropped; a size not yet run here warns and runs. Native 16 fps."
+        ),
+        pinned_revision=f"catalog:{WAN_A14B_FLF_ID}@{WAN_A14B_FLF_FULL_PICTURE_VERSION}",
+        governance_notes=(
+            "EXPERIMENTAL until rated, per-job opt-in only (V1 end frame, LIM-VIDEO sizes). 1.1.0 is 1.0.0 with the "
+            "full-picture size family; the graph, files, frame policy, launch mode and readiness floors are 1.0.0's. "
+            f"Physical runs: {run_sizes} only. A size outside those warns with its figure and runs. How closely the "
+            "installed 4-step I2V experts arrive at the end image at the new sizes is unmeasured. NOT QUALIFIED."
+        ),
+        backend_defaults=defaults,
+    )
+
+
 def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
     """Resolve launch mode from the immutable workflow identity, including old baseline jobs."""
 
@@ -917,6 +983,8 @@ def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
         WAN_A14B_FLF_ID,
     }:
         return "baseline"
+    if identity == (WAN_A14B_FLF_ID, WAN_A14B_FLF_FULL_PICTURE_VERSION):
+        return "baseline"
     return None
 
 
@@ -932,6 +1000,7 @@ def build_wan_a14b_specs() -> tuple[WorkflowSpec, ...]:
         build_wan_a14b_full_picture_ck_spec(),
         build_wan_a14b_full_picture_standard_spec(),
         build_wan_a14b_flf_spec(),
+        build_wan_a14b_flf_full_picture_spec(),
         build_wan_a14b_ck_launch_spec(),
     )
 
@@ -944,8 +1013,10 @@ __all__ = [
     "WAN_A14B_ASPECT_TARGETS",
     "WAN_A14B_CROP_WARNED_IDS",
     "WAN_A14B_END_FRAME_PREPARATION",
+    "WAN_A14B_FLF_FULL_PICTURE_VERSION",
     "WAN_A14B_FLF_ID",
     "WAN_A14B_FLF_NODE",
+    "WAN_A14B_FLF_RUN_SIZES",
     "WAN_A14B_FLF_VERSION",
     "WAN_A14B_FRAME_COUNT_POLICY",
     "WAN_A14B_FULL_PICTURE_CK_VERSION",
@@ -962,6 +1033,8 @@ __all__ = [
     "WAN_A14B_SPEED_ARM_VERSIONS",
     "WAN_A14B_STOCK_NODES",
     "WAN_A14B_VERSION",
+    "build_wan_a14b_flf_full_picture_spec",
     "build_wan_a14b_spec",
     "build_wan_a14b_specs",
+    "with_full_picture_sizes",
 ]

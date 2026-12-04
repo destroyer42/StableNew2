@@ -625,10 +625,14 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_i2v_a14b_4step_full_picture_standard_v1@1.0.0": "4f26e2de8068ece62d7805f3a40acdebcb97cf54631e4c0b8ef57ec3d00a174c",
         # V1 end frame: the start-and-end-image workflow, pinned from its first registration.
         "wan22_i2v_a14b_flf_v1@1.0.0": "e8b526579e251eea38921ac86ae8e5fd7d66d4aca32da48a21dd10328bfc502e",
+        # LIM-VIDEO: 1.0.0 with the full-picture size family, pinned from its first registration.
+        "wan22_i2v_a14b_flf_v1@1.1.0": "637eb4bde6deba63b1ad1216f7cc454c69cfa4823e5137153985a6fca84f3c5d",
         # VID-A14B-SVI-375: the three experimental SVI 2.0 versions.
         "wan22_i2v_a14b_svi@1.0.0": "13d874535e83ae50d154ced688aedb17e4c2aa679edcc74bc7c8040e393b9ba8",
         "wan22_i2v_a14b_svi@1.1.0": "be48344756f8ccdc264553c7aabce75e45d74745c4251f42e2cba1ab88c8f770",
         "wan22_i2v_a14b_svi@1.2.0": "0153ff2b7be56cc011911c391df8b73ac158675b8efc3e0d8f3640657d2a4774",
+        # LIM-VIDEO: 1.0.0's recipe with the full-picture size family, pinned from its first registration.
+        "wan22_i2v_a14b_svi@1.3.0": "ea841acb8dbc05d8a91aba39594d6bc85c6b1a27cf2fd964353fbe881fd7d7e7",
         "wan22_ti2v_5b_i2v_720p_v1@1.0.0": "00a676cfe01120df98e24d1ccebb5a14084a6cb5181f759cb0b84b5a15da766e",  # VID-CLIP-372
         "wan22_ti2v_5b_i2v_v1@1.0.0": "42dac69b34130c4db06ea5dc0e91dd7b35bba2ff0c960ab24b406437adb58332",
         "wan22_ti2v_5b_i2v_v1@1.1.0": "e5821b1cf6eadf0d93e666f4a606d7540d53298cf3bfc51402393f80388fe731",

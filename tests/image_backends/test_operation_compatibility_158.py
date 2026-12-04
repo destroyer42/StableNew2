@@ -12,11 +12,16 @@ import src.image_backends.operation_compatibility as module
 from src.image_backends.forge_klein_profile import KLEIN_EDIT_METADATA_KEY
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V1 as ZP
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V3, ZImageProfileError
+from src.image_backends.forge_zimage_profile import (
+    ZIMAGE_PROFILE_V3,
+    ZIMAGE_PROFILE_V4,
+    ZImageProfileError,
+)
 from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.image_backends.operation_compatibility import (
     BACKEND_MISMATCH,
     GEOMETRY_UNSUPPORTED,
+    MASKED_EDIT_UNSUPPORTED,
     MODE_NOT_REQUESTED,
     SOURCE_IMAGE_COUNT,
     STAGE_CHAIN_UNSUPPORTED,
@@ -56,11 +61,21 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
     wrong = assess_operation(listed, request("txt2img", width=576, height=1024))
     assert wrong.codes() == (GEOMETRY_UNSUPPORTED,) and "1024x1024" in wrong.explain()
     assert assess_operation(policy, request("txt2img", backend_id="a1111_webui")).codes() == (BACKEND_MISMATCH,)
-    for stage in ("img2img", "upscale"):
-        assessment = assess_operation(policy, request(stage, input_image_count=1))
-        assert assessment.codes() == (STAGE_UNSUPPORTED,)
-        assert "Z-Image" in assessment.explain()
+    assessment = assess_operation(policy, request("upscale", input_image_count=1))
+    assert assessment.codes() == (STAGE_UNSUPPORTED,)
+    assert "Z-Image" in assessment.explain()
     assert assess_operation(policy, request("txt2img", "img2img")).codes() == (STAGE_UNSUPPORTED,)
+    # LIM-IMAGE item 3: img2img on exactly one existing picture, with or without ADetailer after it, but no mask
+    assert assess_operation(policy, request("img2img", input_image_count=1)).ready
+    assert assess_operation(policy, request("img2img", "adetailer", input_image_count=1)).ready
+    assert assess_operation(policy, request("img2img", input_image_count=2)).codes() == (SOURCE_IMAGE_COUNT,)
+    assert assess_operation(policy, request("img2img")).codes() == (SOURCE_IMAGE_COUNT,)
+    masked = assess_operation(policy, request("img2img", input_image_count=1, masked=True))
+    assert masked.codes() == (MASKED_EDIT_UNSUPPORTED,)
+    # ... and a stored v4 (before the mode existed) still refuses it
+    assert assess_operation(policy_for_profile(ZIMAGE_PROFILE_V4), request("img2img", input_image_count=1)).codes() == (
+        STAGE_UNSUPPORTED,
+    )
     # v2: ADetailer after txt2img in the same job, or alone on exactly one existing picture (a face-fix re-work).
     assert assess_operation(policy, request("txt2img", "adetailer")).ready
     assert assess_operation(policy, request("adetailer", input_image_count=1)).ready
@@ -71,10 +86,14 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
 
 
 def test_zimage_never_treats_img2img_as_an_edit_even_when_requested():
-    assessment = assess_operation(
-        resolve_model_policy(ZIMAGE), request("img2img", single_reference_edit=True, input_image_count=1)
-    )
-    assert STAGE_UNSUPPORTED in assessment.codes()
+    # A plain re-work is admitted (LIM-IMAGE item 3); the single-reference edit flag adds nothing and is no Klein edit.
+    policy = resolve_model_policy(ZIMAGE)
+    assert assess_operation(policy, request("img2img", single_reference_edit=True, input_image_count=1)).ready
+    assert MODE_NOT_REQUESTED not in assess_operation(policy, request("img2img", input_image_count=1)).codes()
+    stored_v4 = policy_for_profile(ZIMAGE_PROFILE_V4)
+    assert STAGE_UNSUPPORTED in assess_operation(
+        stored_v4, request("img2img", single_reference_edit=True, input_image_count=1)
+    ).codes()
 
 
 def test_klein_edit_is_explicit_and_single_reference():
@@ -133,14 +152,20 @@ def _njr(tmp_path, model, stages, *, metadata=None):
     return plan.jobs[0]
 
 
-@pytest.mark.parametrize("stage", ["img2img", "upscale"])
-def test_assessment_and_backend_agree_for_a_zimage_reprocess_njr(tmp_path, stage):
-    njr = _njr(tmp_path, ZIMAGE, [stage])
+def test_assessment_and_backend_agree_for_a_zimage_reprocess_njr(tmp_path):
+    njr = _njr(tmp_path, ZIMAGE, ["upscale"])
     assert not assess_njr(njr).ready
     with pytest.raises(OperationNotSupportedError):
         require_njr_operation(njr)
     with pytest.raises(ZImageProfileError):  # the backend still refuses independently (final authority)
-        ForgeWebUIImageBackend().validate_njr_intent(njr, [stage])
+        ForgeWebUIImageBackend().validate_njr_intent(njr, ["upscale"])
+
+
+def test_assessment_and_backend_agree_that_a_zimage_img2img_reprocess_njr_is_admitted(tmp_path):
+    njr = _njr(tmp_path, ZIMAGE, ["img2img"])
+    assert assess_njr(njr).ready
+    require_njr_operation(njr)
+    ForgeWebUIImageBackend().validate_njr_intent(njr, ["img2img"])
 
 
 def test_assessment_accepts_the_ordinary_and_explicit_klein_njrs(tmp_path):

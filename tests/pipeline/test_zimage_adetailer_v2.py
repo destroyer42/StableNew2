@@ -13,10 +13,10 @@ from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import (
     SAMPLING_OPTIONS,
-    ZIMAGE_BF16_PROFILE_V2,
+    ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
-    ZIMAGE_PROFILE_V4,
+    ZIMAGE_PROFILE_V5,
     ZImageProfileError,
     validate_zimage_njr,
 )
@@ -81,8 +81,8 @@ def _reference(record):
 def test_fresh_work_with_adetailer_freezes_the_latest_version_and_passes_every_admission_check():
     record = _record()
     assert record.stage_chain_labels == ["txt2img", "adetailer"]
-    assert _reference(record) == ZIMAGE_PROFILE_V4.reference()
-    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V4
+    assert _reference(record) == ZIMAGE_PROFILE_V5.reference()
+    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V5
     validate_zimage_njr(record)
     assert assess_njr(record).ready
     require_image_admission(record)
@@ -278,7 +278,7 @@ def test_adetailer_alone_on_an_existing_picture_is_admitted_under_the_locked_rec
 
 
 def test_the_re_work_of_the_full_precision_file_is_admitted_too(tmp_path):
-    record = _rework(tmp_path, model=ZIMAGE_BF16_PROFILE_V2.transformer.filename)
+    record = _rework(tmp_path, model=ZIMAGE_BF16_PROFILE_V3.transformer.filename)
 
     assert assess_njr(record).ready
     validate_zimage_njr(record)
@@ -289,8 +289,15 @@ def test_the_real_blocks_of_a_re_work_stay_refusals(tmp_path):
     assert "source_image_count" in assess_njr(two_pictures).codes()
     with pytest.raises(ZImageProfileError):
         validate_zimage_njr(two_pictures)
-    # img2img alone is still not a Z-Image mode, and v1 (no ADetailer stage) never gains one
-    assert not assess_njr(_rework(tmp_path, stages=("img2img",))).ready
+    # img2img alone is a mode from FP8 v5 (LIM-IMAGE item 3) but never for a stored v4, and v1 (no ADetailer stage)
+    # never gains one
+    assert assess_njr(_rework(tmp_path, stages=("img2img",))).ready
+    v4 = _rework(tmp_path, stages=("img2img",)).to_dict()
+    v4["workload"]["backend_options"]["image"]["model_profile"] = {
+        "id": "z_image_turbo_fp8_scaled",
+        "version": 4,
+    }
+    assert not assess_njr(NormalizedJobRecord.from_dict(v4)).ready
     v1 = _rework(tmp_path).to_dict()
     v1["workload"]["backend_options"]["image"]["model_profile"] = ZIMAGE_PROFILE_V1.reference()
     stored = NormalizedJobRecord.from_dict(v1)

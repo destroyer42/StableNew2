@@ -3957,7 +3957,7 @@ class Pipeline:
                     1 if config.get("inpainting_mask_invert", False) else 0
                 )
 
-            payload.update(sampler_config)
+            payload.update(sampler_config, **{k: float(config[k]) for k in ("distilled_cfg_scale",) if config.get(k) is not None})  # a locked shift (Z-Image Turbo 9.0)
 
             # Apply aesthetic adjustments AFTER global negative safety terms so they layer on top
             prompt_after, negative_after = self._apply_aesthetic_to_payload(

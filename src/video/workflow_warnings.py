@@ -30,6 +30,10 @@ from src.video.workflow_catalog_wan_a14b import (
 )
 from src.video.workflow_source_preparation import discarded_fraction, resolve_declared_target
 
+#: LIM-VIDEO: the chosen frame size has not been run on this experimental workflow yet (warn with the figure, then run).
+CODE_VIDEO_SIZE_NOT_RUN = "video_size_not_run"
+#: What the approved full-picture A14B workflow measured at its sizes (VID-FRAME, 81 frames), quoted in the warning.
+_FULL_PICTURE_PEAK_VRAM = "10.2 GB of the 12 GB card"
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
 # The workflows whose centred crop is warned about above ``WAN_A14B_MAX_CROP_FRACTION``.
 _CROP_WARNED_IDS = WAN_A14B_CROP_WARNED_IDS | frozenset(LTX25_ATTESTED_IDS)
@@ -126,6 +130,56 @@ def _crop_warning(policy: Any, subject: str, width: int, height: int) -> PolicyW
         ),
         source_gate="workflow_source_preparation",
     )
+
+
+def _size_not_run_warning(
+    policy: Any, subject: str, width: int, height: int
+) -> PolicyWarning | None:
+    """LIM-VIDEO: the warning when ``policy`` declares ``run_sizes`` and the size it picks for a source is not among them.
+
+    Warn, don't block: the job runs at the size the policy chose; the warning names the figure (pixels against the
+    largest size run here) so a result is read with it.  A policy without ``run_sizes`` never warns."""
+
+    if not isinstance(policy, Mapping) or width <= 0 or height <= 0:
+        return None
+    declared = policy.get("run_sizes")
+    if not declared:
+        return None
+    run = [(int(item["width"]), int(item["height"])) for item in declared]
+    target = resolve_declared_target(policy, width, height)[1]
+    chosen = (int(target["width"]), int(target["height"]))
+    if chosen in run:
+        return None
+    largest = max(run_width * run_height for run_width, run_height in run)
+    pixels = chosen[0] * chosen[1]
+    run_text = ", ".join(f"{run_width}x{run_height}" for run_width, run_height in run)
+    return PolicyWarning(
+        code=CODE_VIDEO_SIZE_NOT_RUN,
+        subject=subject,
+        title=f"{chosen[0]}x{chosen[1]} has not been run on this workflow yet.",
+        why=(
+            f"Clips from this workflow have been run at {run_text} only (largest {largest:,} pixels). "
+            f"{chosen[0]}x{chosen[1]} is {pixels:,} pixels, {pixels / largest:.0%} of that. The approved "
+            f"full-picture workflow ran this size on the same weights at 81 frames with a peak of "
+            f"{_FULL_PICTURE_PEAK_VRAM}; this workflow's own memory and result at it are unmeasured."
+        ),
+        fix="Queue runs it anyway and records this warning on the job.",
+        source_gate="workflow_catalog.run_sizes",
+    )
+
+
+def source_size_warning(spec: Any, width: int, height: int) -> PolicyWarning | None:
+    policy = (getattr(spec, "backend_defaults", None) or {}).get("source_preparation")
+    return _size_not_run_warning(policy, workflow_subject(spec), width, height)
+
+
+def source_size_warning_for_path(policy: Any, subject: str, path: str) -> PolicyWarning | None:
+    """The same warning for a file, read from its header only; ``None`` when it cannot be read."""
+
+    size = image_size(path) if path else None
+    if size is None:
+        return None
+    return _size_not_run_warning(policy, subject, *size)
 
 
 def smoothing_unavailable_warning(subject: str, *, rife_found: bool) -> PolicyWarning:
@@ -252,6 +306,7 @@ def source_crop_warning_for_path(policy: Any, subject: str, path: str) -> Policy
 
 
 __all__ = [
+    "CODE_VIDEO_SIZE_NOT_RUN",
     "DEFAULT_WHY",
     "accepted_workflow_warnings",
     "end_frame_crop_warning",
@@ -262,6 +317,8 @@ __all__ = [
     "licence_workflow_warning",
     "source_crop_warning",
     "source_crop_warning_for_path",
+    "source_size_warning",
+    "source_size_warning_for_path",
     "workflow_subject",
     "workflow_warning_records",
 ]

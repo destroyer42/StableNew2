@@ -238,6 +238,7 @@ from src.video.workflow_tasks import (
 from src.video.workflow_warnings import (
     end_frame_crop_warning_for_paths,
     source_crop_warning_for_path,
+    source_size_warning_for_path,
 )
 
 _IMAGE_FILETYPES = [
@@ -994,6 +995,23 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             f"{meta.get('workflow_id')}@{meta.get('workflow_version')}",
             self.source_image_var.get().strip(),
         )
+        # LIM-VIDEO: a size not yet run on this experimental workflow is warned about with its figure, never blocked.
+        not_run = source_size_warning_for_path(
+            (meta.get("motion_readiness") or {}).get("source_preparation"),
+            f"{meta.get('workflow_id')}@{meta.get('workflow_version')}",
+            self.source_image_var.get().strip(),
+        )
+        if not_run is not None:
+            crop = (
+                not_run
+                if crop is None
+                else replace(
+                    crop,
+                    title=f"{crop.title} {not_run.title}",
+                    why=f"{crop.why} {not_run.why}",
+                    fix=f"{crop.fix} {not_run.fix}",
+                )
+            )
         if self._task == TASK_BETWEEN:
             end_crop = end_frame_crop_warning_for_paths(
                 (meta.get("motion_readiness") or {}).get("source_preparation"),

@@ -211,7 +211,7 @@ sittings (`zimage-hands-ad`, the upscale pairs) cost only the owner's time and s
 Every GPU step below needs the owner's authorization, records peak VRAM, lowest free RAM and wall time, and stops
 only on a real failure.
 
-**1. A14B start/end image and SVI at the full-picture sizes (V7). C + short G.** Give the FLF, SVI and remaining
+**1. A14B start/end image and SVI at the full-picture sizes (V7). C + short G.** *Status 2026-12-04: code done (LIM-VIDEO, branch `claude/lim-video-sizes`): FLF 1.1.0 and SVI 1.3.0 take the seven sizes, an unrun size warns with its figure and runs, 1.0.0 to 1.2.0 stay for replay; offline tests pass. The GPU matrix is planned and not run: `docs/work_packages/LIM-VIDEO_gpu_plan.md` (needs the owner's go-ahead and StableNew closed). The base A14B 1.0.0 and CK ids were not changed.* Give the FLF, SVI and remaining
 fixed-orientation ids the seven `WAN_A14B_ASPECT_TARGETS` as new versions, end image prepared to the same size;
 stored jobs replay unchanged. *Accept:* offline tests show a square and a 3:4 source choose the matching size for
 each id; one 81-frame run per id at 624x624 and 544x720 completes, with the full picture kept and the end image
@@ -222,12 +222,24 @@ reached.
 `profile_value_normalized` and show it. Counts and sizes stay as they are until their own packages. *Accept:* a
 draft with `subseed_strength` 0.5 compiles for each of the three with one notice; validators still refuse the value
 in a frozen NJR; Model Comparison arms still refuse.
+*Status (2026-12-04, LIM-IMAGE): code done, no GPU needed.* `drop_unsupported_seed_variation` (model_policy.py) swaps
+subseed, subseed strength and seed resize off with a Preview notice for Qwen-Image (all three profiles), Ideogram 4 and
+an ordinary checkpoint on the ComfyUI backend (Q6, S2), from the generic builder and the PromptPack builder. Frozen
+NJR validators, `apply_model_compile_policy` and Model Comparison arms still refuse; Forge and A1111 are untouched
+(`tests/pipeline/test_variation_seed_swap_lim_image.py`).
 
 **3. Z-Image on existing pictures: img2img rework, ADetailer alone, upscale (Z3), plus a BF16 LoRA slot (Z9).
 C + G + S.** New profile versions admitting these chains under the sampling lock, including Review and phone "fix
 face/hands" and the Learning stage list. Settle the ADetailer shift (Z5) in the same run. *Accept:* executor-path
 tests (not only admission, which passed while dispatch refused in v2's first wiring) for each chain; one GPU run per
 chain on FP8 and one LoRA run on BF16; a blind sitting for rework against the source.
+*Status (2026-12-04, LIM-IMAGE): img2img code done; GPU run and sitting not run.* FP8 v5 and bf16 v3 admit img2img on
+one existing picture, alone or before ADetailer, under the lock with the shift on the request (executor-path test
+captures the real payload), the picture's size swapped to an admitted one with a notice, any denoise in (0, 1] and an
+N1 "not qualified" warning; masks, outpaint, upscale and chains with txt2img stay refused (`MODEL_PROFILES.md` 2.2g).
+ADetailer alone on one picture landed earlier (ZIMAGE-FU 2). Still open: upscale (Z3), the BF16 LoRA slot (Z9: needs
+its own bf16 LoRA run first, not a pure profile change), the Learning stage list, and the GPU matrix and blind
+sitting in `docs/work_packages/LIM-IMAGE_gpu_plan.md`.
 
 **4. Helper LoRAs in sequences, storyboards and two-shot A14B segments (V20). C + one G.** Freeze the same pinned
 helper block into each eligible segment; refuse only segments on engines without helpers, naming them. *Accept:* a
