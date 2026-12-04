@@ -246,7 +246,8 @@ function makeSheet(item) {
     if (typeof wanted.motion === "string") motion.value = wanted.motion;
     if (typeof wanted.prompt === "string") prompt.value = wanted.prompt;
     if (negative && typeof wanted.negative === "string") negative.value = wanted.negative;
-    smooth.input.checked = wanted.smooth !== false;
+    // RECIPES-3 G8: a recipe that does not name smoothing leaves the toggle as the operator set it.
+    if (typeof wanted.smooth === "boolean") smooth.input.checked = wanted.smooth;
     seed.set(wanted.seed);
     refresh();
     helpers.set(wanted);
