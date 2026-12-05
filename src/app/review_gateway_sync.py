@@ -147,7 +147,9 @@ def _without_batch_id(receipt: Any) -> Any:
     """``receipt`` without ``result.clip_batch.batch_id``, which a gateway without ``queue_batch`` would refuse."""
 
     result = receipt.get("result") if isinstance(receipt, dict) else None
-    found = result.get("clip_batch") if isinstance(result, dict) else None
+    if not isinstance(result, dict):
+        return receipt
+    found = result.get("clip_batch")
     if not isinstance(found, dict) or "batch_id" not in found:
         return receipt
     kept = {name: value for name, value in found.items() if name != "batch_id"}
