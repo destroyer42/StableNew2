@@ -65,6 +65,8 @@ ESTIMATE_SECONDS = {
     "flux2_klein": 90,
     "qwen_image": 300,
     "ideogram": 420,
+    "flux1": 120,
+    "flux2_klein_base": 240,
     "other": 90,
 }
 #: The recipe for ordinary checkpoints: the frozen Pair-A sampler settings of the Forge acceptance (size reduced).
@@ -73,9 +75,33 @@ _ORDINARY = {
     "sd1": {"width": 512, "height": 512, "steps": 20, "cfg_scale": 7.0, "clip_skip": 1},
 }
 #: A transformer-only file with no exact profile runs the recipe of its family (the compile warns; it never refuses).
+#: Z-Image derivatives get the Turbo recipe (Euler / Beta, 9 steps, CFG 1): without a sampler the job ran Forge's default
+#: sampler at CFG 7.5, and Forge then also needs the Qwen3-4B encoder and the FLUX.1 VAE (chosen by header evidence).
 _BY_ARCHITECTURE = {
-    "z_image_dit": ("z_image", {"width": 1024, "height": 1024, "steps": 9}),
+    "z_image_dit": (
+        "z_image",
+        {
+            "width": 1024,
+            "height": 1024,
+            "steps": 9,
+            "sampler": "Euler",
+            "scheduler": "Beta",
+            "cfg_scale": 1.0,
+            "clip_skip": 1,
+        },
+    ),
     "flux2_dit": ("flux2_klein", {"width": 1024, "height": 1024, "steps": 4}),
+}
+#: A FLUX.2 Klein **Base** 9B is undistilled: the 4-step, CFG 1 recipe of the distilled 4B does not apply (the reference is
+#: about 50 steps at guidance 4.0, PR-IMG-MODELS-151); 20 steps keeps the smoke short and is a recipe, not a quality claim.
+_KLEIN_9B_RECIPE = {
+    "width": 1024,
+    "height": 1024,
+    "steps": 20,
+    "sampler": "Euler",
+    "scheduler": "Beta",
+    "cfg_scale": 4.0,
+    "clip_skip": 1,
 }
 
 
@@ -154,6 +180,35 @@ def _backend_for(model: str) -> str:
     return required_backend_for_model(model) or FORGE_IMAGE_BACKEND_ID
 
 
+def _flux1_profile_for_row(row: dict[str, Any]) -> Any:
+    """The FLUX.1 family profile the row's own header selects (transformer-only dev or schnell), else ``None``."""
+
+    from src.image_backends.forge_flux1_profile import flux1_profile_for_variant
+
+    variant = row.get("variant")
+    return flux1_profile_for_variant((str(variant[0]), bool(variant[1]))) if variant else None
+
+
+def _is_klein_9b(row: dict[str, Any]) -> bool:
+    from src.assets.flux_variant import VARIANT_FLUX2_KLEIN_9B
+
+    variant = row.get("variant")
+    return bool(variant) and variant[0] == VARIANT_FLUX2_KLEIN_9B and not variant[1]
+
+
+def _no_recipe_reason(row: dict[str, Any], architecture: str) -> str:
+    """Why a layout has no recipe: a layout the pinned runtimes do not contain is said so, not "no recipe"."""
+
+    declared = str(row.get("declared") or "")
+    if architecture == "unrecognized_dit":
+        return (
+            "unsupported layout: the pinned Forge and Comfy have no loader for this transformer"
+            + (f" (its metadata declares '{declared}')" if declared else "")
+            + "; nothing in StableNew can run it"
+        )
+    return f"no recipe for this file layout ({architecture or row.get('role') or 'unrecognised'})"
+
+
 def _job_for_picker_row(row: dict[str, Any]) -> ModelJob | None:
     model, architecture = str(row["name"]), str(row.get("architecture") or "")
     block, warning = str(row.get("block") or ""), str(row.get("warning") or "")
@@ -167,6 +222,20 @@ def _job_for_picker_row(row: dict[str, Any]) -> ModelJob | None:
     }
     if row.get("excluded"):
         return None
+    flux1 = _flux1_profile_for_row(row)
+    if flux1 is not None:
+        # A standalone FLUX.1 transformer, recognised from its own header (the registry snapshot of a CLI process is empty).
+        return ModelJob(
+            **base,
+            family="flux1",
+            backend=_backend_for(model),
+            width=flux1.geometries[0][0],
+            height=flux1.geometries[0][1],
+            steps=flux1.steps,
+            profile=f"{flux1.profile_id} v{flux1.version}",
+            blocked=block,
+            estimate_seconds=ESTIMATE_SECONDS["flux1"],
+        )
     policy, width, height, steps = _policy_recipe(model)
     family = str(row.get("family") or "")
     if policy.profile_ref is not None:
@@ -200,6 +269,8 @@ def _job_for_picker_row(row: dict[str, Any]) -> ModelJob | None:
         )
     if architecture in _BY_ARCHITECTURE:
         key, recipe = _BY_ARCHITECTURE[architecture]
+        if _is_klein_9b(row):
+            key, recipe = "flux2_klein_base", _KLEIN_9B_RECIPE
         return ModelJob(
             **base,
             family=key,
@@ -207,6 +278,10 @@ def _job_for_picker_row(row: dict[str, Any]) -> ModelJob | None:
             width=recipe["width"],
             height=recipe["height"],
             steps=recipe["steps"],
+            sampler=str(recipe.get("sampler", "")),
+            scheduler=str(recipe.get("scheduler", "")),
+            cfg_scale=float(recipe.get("cfg_scale", 0.0)),
+            clip_skip=int(recipe.get("clip_skip", 0)),
             blocked=block,
             estimate_seconds=ESTIMATE_SECONDS[key],
         )
@@ -233,8 +308,7 @@ def _job_for_picker_row(row: dict[str, Any]) -> ModelJob | None:
         width=1024,
         height=1024,
         steps=20,
-        blocked=block
-        or f"no recipe for this file layout ({architecture or row.get('role') or 'unrecognised'})",
+        blocked=block or _no_recipe_reason(row, architecture),
         estimate_seconds=ESTIMATE_SECONDS["other"],
     )
 
@@ -714,6 +788,29 @@ def _webui_root(value: str) -> Path | None:
     return Path(saved) if saved else None
 
 
+def install_picker_variants(pickers: Sequence[dict[str, Any]]) -> None:
+    """Stamp FLUX.1 profiles from the picker's own header evidence.
+
+    The application reads the registry's persisted snapshot; a CLI process has none (it is built asynchronously by the
+    app), so a checkpoint installed after that snapshot was written had no recorded layout and compiled without its
+    profile. The picker reads each header directly, so the compiler is given that answer for the names it lists.
+    """
+
+    from src.image_backends.forge_flux1_profile import install_variant_lookup
+
+    table = {
+        str(row["name"]): (str(row["variant"][0]), bool(row["variant"][1]))
+        for row in pickers
+        if row.get("variant")
+    }
+    previous: list[Any] = [None]
+
+    def lookup(name: str) -> tuple[str, bool] | None:
+        return table.get(name) or (previous[0](name) if previous[0] is not None else None)
+
+    previous[0] = install_variant_lookup(lookup)
+
+
 def load_plan(args: argparse.Namespace) -> list[ModelJob]:
     from src.image_backends.model_backend_routing import offered_backend_models
     from tools.diagnostics.model_file_audit import checkpoint_pickers
@@ -721,6 +818,7 @@ def load_plan(args: argparse.Namespace) -> list[ModelJob]:
     install_lookups()
     root = _webui_root(args.webui_root)
     pickers = checkpoint_pickers(root) if root is not None and (root / "models").is_dir() else []
+    install_picker_variants(pickers)
     return select(
         build_plan(pickers, offered_backend_models(), unoffered_reasons()), args.only, args.skip
     )

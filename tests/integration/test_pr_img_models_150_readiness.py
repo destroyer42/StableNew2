@@ -166,7 +166,9 @@ def _client(transport: FakeWebUITransport) -> ForgeWebUIClient:
     return client
 
 
-def _njr(model: str = NINE_B, job_id: str = "m150", chain: tuple[str, ...] = ("txt2img",)):
+def _njr(
+    model: str = NINE_B, job_id: str = "m150", chain: tuple[str, ...] = ("txt2img",), vae: str = "Automatic"
+):
     stages = {
         "txt2img": make_stage_config("txt2img", steps=20, cfg_scale=4.0, sampler_name="Euler", scheduler="Beta", model=model),
         "adetailer": make_stage_config(
@@ -186,7 +188,7 @@ def _njr(model: str = NINE_B, job_id: str = "m150", chain: tuple[str, ...] = ("t
         seed=424242,
         stage_chain=tuple(stages[name] for name in chain),
         config={
-            "model": model, "vae": "Automatic", "prompt": "a lighthouse at dusk", "sampler_name": "Euler",
+            "model": model, "vae": vae, "prompt": "a lighthouse at dusk", "sampler_name": "Euler",
             "scheduler": "Beta", "steps": 20, "cfg_scale": 4.0, "width": 1024, "height": 1024,
         },
         backend_options={"image": {"backend_id": "forge_webui"}},
@@ -207,6 +209,10 @@ def _module_writes(transport: FakeWebUITransport) -> list[list[str]]:
         for verb, path, body in transport.calls
         if verb == "POST" and path == "/sdapi/v1/options" and "forge_additional_modules" in (body or {})
     ]
+
+
+def _names(modules) -> list[str]:
+    return sorted(str(m).replace("\\", "/").rsplit("/", 1)[-1] for m in modules)
 
 
 def _selected_names(transport: FakeWebUITransport) -> list[str]:
@@ -241,16 +247,17 @@ def test_unqualified_9b_with_its_modules_selected_runs_with_forge_modules_left_a
     entry = _run(_njr(), transport)
 
     assert entry.status is JobStatus.COMPLETED, entry.error_message
-    assert _module_writes(transport) == []  # StableNew never cleared or replaced the modules this model needs
-    assert transport.options["forge_additional_modules"] == before
+    # StableNew never cleared or replaced the modules this model needs: at most it re-applies the same set.
+    assert all(_names(write) == _names(before) for write in _module_writes(transport))
+    assert _names(transport.options["forge_additional_modules"]) == _names(before)
     assert transport.generation_calls and transport.rejected_generations == []
 
 
 @pytest.mark.parametrize(
     ("selected", "catalog"),
     [
-        (("vae",), ("qwen8", "qwen4", "vae")),  # only the VAE selected
-        ((), ("qwen8", "qwen4", "vae")),  # nothing selected
+        (("vae",), ("qwen4", "vae")),  # only the VAE selected and no 8B-class encoder listed
+        ((), ("qwen4", "vae")),  # nothing selected and no 8B-class encoder listed
         (("qwen4", "vae"), ("qwen4", "vae")),  # a 4B-class encoder is no match
     ],
 )
@@ -285,7 +292,9 @@ def test_every_stage_of_a_chain_keeps_the_operators_modules(models) -> None:
     entry = _run(_njr(job_id="m150-chain", chain=("txt2img", "adetailer")), transport)
 
     assert entry.status is JobStatus.COMPLETED, entry.error_message
-    assert _module_writes(transport) == []
+    selected = _names(transport.options["forge_additional_modules"])
+    assert all(_names(write) == selected for write in _module_writes(transport))
+    assert len(_module_writes(transport)) <= 1  # written with the first stage; later stages verify it
 
 
 def STATUS_LABEL(status: ReadinessStatus) -> str:  # noqa: N802 - local helper reads like a constant table
@@ -659,7 +668,7 @@ def test_an_unqualified_model_in_a_later_stage_warns_and_writes_no_modules(model
     from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
     from src.image_backends.image_backend_types import ImageExecutionRequest
 
-    transport = _forge(models, checkpoint=SDXL, selected=())
+    transport = _forge(models, checkpoint=SDXL, selected=(), catalog=("qwen4", "vae"))
     pipeline = SimpleNamespace(client=_client(transport))
     backend = ForgeWebUIImageBackend()
 
@@ -675,3 +684,195 @@ def test_an_unqualified_model_in_a_later_stage_warns_and_writes_no_modules(model
     backend._before_dispatch(pipeline, request("img2img", NINE_B))
     assert _posts(transport) == []  # nothing mutating happened at any stage
     assert _module_writes(transport) == [] and transport.generation_calls == []
+
+
+# ----------------------------------------------------------------------------- MODEL-FIX: choosing the modules
+
+
+def _switching(monkeypatch: pytest.MonkeyPatch, transport: FakeWebUITransport) -> None:
+    """Make the job switch the checkpoint (the queue harness reports the requested one as already loaded)."""
+
+    from src.pipeline.executor import Pipeline
+    from src.pipeline.model_synchronizer import ModelSynchronizationResult
+
+    def synchronize(self, model: str) -> ModelSynchronizationResult:
+        transport.options["sd_model_checkpoint"] = model
+        return ModelSynchronizationResult(actual_model=model, switched=True)
+
+    monkeypatch.setattr(Pipeline, "_synchronize_checkpoint", synchronize)
+
+
+def _on_sdxl(models, monkeypatch, *, selected=(), catalog=("qwen8", "qwen4", "vae", "sdxl_vae")):
+    transport = _forge(models, checkpoint=SDXL, selected=selected, catalog=catalog)
+    _switching(monkeypatch, transport)
+    return transport
+
+
+def test_the_checkpoint_switch_reset_cleared_the_modules_the_operator_selected(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    """Reproduction of the defect behind the owner's queue: no choice, then the "no VAE -> Automatic" reset ran."""
+
+    monkeypatch.setattr(
+        "src.image_backends.forge_webui_backend.choose_modules", lambda readiness: None
+    )
+    transport = _on_sdxl(models, monkeypatch, selected=("qwen8", "vae"))
+
+    entry = _run(_njr(job_id="mf-before", vae=""), transport)
+
+    assert entry.status is JobStatus.FAILED
+    assert _module_writes(transport) == [[]]
+    assert transport.rejected_generations == ["AssertionError: You do not have Qwen3 state dict!"]
+
+
+def test_a_checkpoint_switch_no_longer_clears_the_modules_the_operator_selected(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    transport = _on_sdxl(models, monkeypatch, selected=("qwen8", "vae"))
+
+    entry = _run(_njr(job_id="mf-switch", vae=""), transport)
+
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert transport.rejected_generations == []
+    assert _names(transport.options["forge_additional_modules"]) == [
+        "flux2-vae.safetensors",
+        "qwen_3_8b.safetensors",
+    ]
+    assert [] not in _module_writes(transport)  # the selection was never cleared on the way
+
+
+def test_with_nothing_selected_the_one_structural_match_per_dependency_is_selected(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    transport = _on_sdxl(models, monkeypatch, selected=())
+
+    entry = _run(_njr(job_id="mf-auto", vae=""), transport)
+
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert transport.rejected_generations == []
+    assert [_names(write) for write in _module_writes(transport)] == [
+        ["flux2-vae.safetensors", "qwen_3_8b.safetensors"]
+    ]
+
+
+def test_a_stale_unrelated_module_is_replaced_by_the_matching_set(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    transport = _on_sdxl(models, monkeypatch, selected=("sdxl_vae",))
+
+    entry = _run(_njr(job_id="mf-stale", vae=""), transport)
+
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert _names(transport.options["forge_additional_modules"]) == [
+        "flux2-vae.safetensors",
+        "qwen_3_8b.safetensors",
+    ]
+
+
+def test_the_chosen_set_is_recorded_and_projected_without_writing(models) -> None:
+    from pathlib import Path as _Path
+    from types import SimpleNamespace
+
+    from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
+    from src.image_backends.image_backend_types import ImageExecutionRequest
+
+    transport = _forge(models, checkpoint=SDXL, selected=())
+    backend = ForgeWebUIImageBackend()
+    request = ImageExecutionRequest(
+        backend_id="forge_webui",
+        stage_name="txt2img",
+        stage_config={},
+        output_dir=_Path("."),
+        selected_model=NINE_B,
+        job_id="mf-record",
+        backend_options={"image": {"backend_id": "forge_webui"}},
+    )
+    backend._before_dispatch(SimpleNamespace(client=_client(transport)), request)
+
+    record = backend._module_baseline["mf-record"]
+    assert record["left_as_is"] is False and record["module_choice"]["source"] == "structural_match"
+    projected = backend._finalize_config(request, {"model": NINE_B})
+    assert projected["additional_modules"] == record["module_choice"]["modules"]
+    assert _posts(transport) == []  # choosing is read-only; the write happens with the stage
+
+
+def test_two_matching_encoders_that_nothing_names_leave_the_modules_alone(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    root = models["qwen8"].parent
+    models["alt_a"] = write_safetensors(root / "alt_a.safetensors", qwen3_encoder())
+    models["alt_b"] = write_safetensors(root / "alt_b.safetensors", qwen3_encoder())
+    transport = _on_sdxl(models, monkeypatch, selected=(), catalog=("alt_a", "alt_b", "vae"))
+
+    entry = _run(_njr(job_id="mf-ambiguous", vae=""), transport)
+
+    assert entry.status is JobStatus.FAILED  # nothing was chosen: Forge's own error, as before
+    assert transport.rejected_generations == ["AssertionError: You do not have Qwen3 state dict!"]
+    assert all(write == [] for write in _module_writes(transport))  # only the old reset, never a guess
+
+
+def test_a_file_stablenew_names_breaks_a_tie_between_matching_encoders(
+    monkeypatch: pytest.MonkeyPatch, models
+) -> None:
+    from src.image_backends import forge_module_choice
+
+    # The scaled-down fixtures ask for hidden size 64; name the 8B encoder for that requirement here.
+    monkeypatch.setitem(forge_module_choice.PREFERRED_MODULES[ROLE_TEXT_ENCODER], HIDDEN, ("qwen_3_8b",))
+    models["alt"] = write_safetensors(models["qwen8"].parent / "model.safetensors", qwen3_encoder())
+    transport = _on_sdxl(models, monkeypatch, selected=(), catalog=("alt", "qwen8", "vae"))
+
+    entry = _run(_njr(job_id="mf-named", vae=""), transport)
+
+    assert entry.status is JobStatus.COMPLETED, entry.error_message
+    assert _names(transport.options["forge_additional_modules"]) == [
+        "flux2-vae.safetensors",
+        "qwen_3_8b.safetensors",
+    ]
+
+
+def _z_image_header(text_width: int) -> dict[str, tuple[str, list[int]]]:
+    return {
+        "layers.0.attention.qkv.weight": ("BF16", [8, 8]),
+        "layers.0.adaLN_modulation.0.weight": ("BF16", [8, 8]),
+        "cap_embedder.0.weight": ("BF16", [text_width]),
+        "x_embedder.weight": ("BF16", [8, 64]),
+    }
+
+
+def test_a_z_image_header_fixes_the_16_channel_vae_and_the_named_files_are_chosen(tmp_path: Path) -> None:
+    from src.image_backends.forge_module_choice import SOURCE_STRUCTURAL_MATCH, choose_modules
+
+    checkpoint = inspect_component_file(
+        write_safetensors(tmp_path / "juggernautZ.safetensors", _z_image_header(2560))
+    )
+    assert checkpoint.fact("required_vae_latent_channels") == 16  # 64 patch inputs / 4
+
+    def module(name: str, tensors) -> CatalogModule:
+        return CatalogModule(name, inspect_component_file(write_safetensors(tmp_path / name, tensors)))
+
+    catalog = [
+        module("qwen_3_4b.safetensors", qwen3_encoder(hidden=2560)),
+        module("qwen3_4b_2964436.safetensors", qwen3_encoder(hidden=2560)),
+        module("qwenImage_qwenImageVAE.safetensors", flux_vae(latent=16)),
+        module("flux1AE_v10.safetensors", flux_vae(latent=16)),
+        module("flux2-vae.safetensors", flux_vae(latent=32)),
+    ]
+    readiness = assess_model_readiness("juggernautZ", checkpoint=checkpoint, catalog=catalog, selected=[])
+    assert readiness.status is ReadinessStatus.DEPENDENCIES_PRESENT_NOT_SELECTED
+
+    choice = choose_modules(readiness)
+
+    assert choice is not None and choice.source == SOURCE_STRUCTURAL_MATCH
+    assert choice.modules == ("qwen3_4b_2964436.safetensors", "flux1AE_v10.safetensors")
+
+
+def test_no_choice_when_a_dependency_is_not_listed_or_forge_could_not_be_read(tmp_path: Path) -> None:
+    from src.image_backends.forge_module_choice import choose_modules
+
+    checkpoint = inspect_component_file(write_safetensors(tmp_path / "nine.safetensors", flux2_transformer()))
+    vae = CatalogModule(
+        "flux2-vae.safetensors", inspect_component_file(write_safetensors(tmp_path / "v.safetensors", flux_vae()))
+    )
+
+    assert choose_modules(assess_model_readiness("nine", checkpoint=checkpoint, catalog=[vae], selected=[])) is None
+    assert choose_modules(assess_model_readiness("nine", checkpoint=checkpoint, catalog=None, selected=None)) is None

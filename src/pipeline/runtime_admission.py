@@ -444,18 +444,38 @@ class RuntimeAdmission:
         base_pixels = max(int(orig_width or 0) * int(orig_height or 0), 1)
         safe_target_pixels = 3_600_000
         safe_resize = math.sqrt(safe_target_pixels / float(base_pixels))
-        safe_resize = max(1.0, min(current_resize, round(safe_resize, 3)))
+        # Forge's upscaler rounds each output side to a multiple of 8 (``round(side * scale / 8) * 8``): land the
+        # new factor on that grid so the recorded size is the delivered one (1024 at 2.0 became 1897, delivered 1896).
+        grid_sides = [
+            max(8, math.floor(int(side) * safe_resize / 8) * 8)
+            for side in (orig_width, orig_height)
+            if side
+        ]
+        if len(grid_sides) == 2:
+            safe_resize = min(grid_sides[0] / int(orig_width), grid_sides[1] / int(orig_height))
+        safe_resize = max(1.0, min(current_resize, round(safe_resize, 4)))
         if safe_resize >= current_resize:
             return assessment
 
         config["upscaling_resize"] = safe_resize
+        delivered = [
+            max(8, round(int(side) * safe_resize / 8) * 8) for side in (orig_width, orig_height)
+        ]
         downgraded_assessment = self.assess_stage_pressure(
             stage_name="upscale",
-            width=int(orig_width * safe_resize),
-            height=int(orig_height * safe_resize),
+            width=delivered[0],
+            height=delivered[1],
             batch_size=1,
             steps=int(config.get("steps", 20) or 20),
         )
+        # Recorded with the stage (the manifest keeps the assessment): the operator asked for ``requested_resize``.
+        downgraded_assessment["resize_downgrade"] = {
+            "requested_resize": current_resize,
+            "applied_resize": safe_resize,
+            "delivered_size": delivered,
+            "safe_target_pixels": safe_target_pixels,
+            "reason": "the requested size is in the unsafe upscale band for this host",
+        }
         log_with_ctx(
             logger,
             logging.WARNING,

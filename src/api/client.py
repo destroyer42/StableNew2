@@ -1795,8 +1795,14 @@ class SDWebUIClient:
                 parsed = None
             if isinstance(parsed, dict):
                 error_name = str(parsed.get("error") or "").strip()
+                # Forge puts the reason in ``message`` and leaves ``detail`` empty (``AssertionError`` alone said nothing
+                # about a missing Qwen3 text encoder), so ``message`` is the last place to look.
                 error_detail = str(
-                    parsed.get("errors") or parsed.get("detail") or parsed.get("body") or ""
+                    parsed.get("errors")
+                    or parsed.get("detail")
+                    or parsed.get("body")
+                    or parsed.get("message")
+                    or ""
                 ).strip()
                 if error_name and error_detail:
                     return f"{error_name}: {error_detail}"

@@ -89,6 +89,35 @@ def test_generate_images_http_error_uses_webui_error_payload(monkeypatch):
     assert outcome.error.message == "NansException: A tensor with NaNs was produced in Unet."
 
 
+def test_generate_images_http_error_reads_the_forge_message_when_detail_is_empty(monkeypatch):
+    """Forge answers ``{"error": "AssertionError", "detail": "", "message": "<the reason>"}`` (MODEL-FIX)."""
+
+    client = SDWebUIClient()
+
+    def fake_txt2img(payload, *, policy=None, raise_on_error=False):
+        exc = requests.HTTPError("500 Server Error: Internal Server Error")
+        exc.diagnostics_context = {
+            "request_summary": {
+                "status": 500,
+                "response_snippet": json.dumps(
+                    {
+                        "error": "AssertionError",
+                        "detail": "",
+                        "body": "",
+                        "message": "You do not have Qwen3 state dict!",
+                    }
+                ),
+            }
+        }
+        raise exc
+
+    monkeypatch.setattr(client, "txt2img", fake_txt2img)
+    outcome = client.generate_images(stage="txt2img", payload={})
+
+    assert outcome.error is not None
+    assert outcome.error.message == "AssertionError: You do not have Qwen3 state dict!"
+
+
 class _HttpErrorResponse:
     def __init__(self) -> None:
         self.status_code = 500

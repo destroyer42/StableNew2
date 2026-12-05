@@ -113,6 +113,7 @@ from src.image_backends.forge_klein_readiness import (
     check_klein_host_memory,
     read_host_memory,
 )
+from src.image_backends.forge_module_choice import ModuleChoice, choose_modules
 from src.image_backends.forge_zimage_profile import (
     ZImageProfile,
     ZImageProfileError,
@@ -299,6 +300,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         self._verified_source: dict[str | None, dict[str, Any]] = {}
         self._module_baseline: dict[str | None, dict[str, Any]] = {}
         self._policy_warnings: dict[str | None, dict[str, Any]] = {}
+        #: Modules an unqualified multi-component checkpoint runs with (MODEL-FIX), per job; absent when none is chosen.
+        self._module_choice: dict[str | None, ModuleChoice] = {}
         #: (path, size, mtime_ns) -> header evidence; a replaced file is re-read, an unchanged one is not.
         self._component_cache: dict[tuple[str, int, int], ComponentEvidence] = {}
 
@@ -987,7 +990,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
 
         A file that is positively a text encoder or VAE is still refused. A positively identified, unqualified
         multi-component checkpoint is no longer refused (owner decision N1, "warn, don't block"): its warning is
-        returned, recorded on the result, and the caller leaves Forge's module selection exactly as it is.
+        returned and recorded on the result. Forge's module selection is left exactly as it is unless
+        ``choose_modules`` finds a set its header evidence fixes (the operator's own matching selection, or one
+        structurally matching listed file per dependency); that set is then selected with the job (MODEL-FIX),
+        because the executor's checkpoint-switch reset would otherwise clear it.
 
         Read-only (``probe_model_readiness``: GET /sd-models, a bounded safetensors header and, only when a refusal is
         certain, GET /sd-modules and GET /options). It runs before the module baseline normalization (which would
@@ -1034,6 +1040,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             ),
             "readiness": readiness.as_dict(),
         }
+        choice = choose_modules(readiness)
+        if choice is not None:
+            self._module_choice[request.job_id] = choice
         return warning
 
     def _before_dispatch(self, pipeline: Any, request: ImageExecutionRequest) -> None:
@@ -1055,13 +1064,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                         pipeline, request
                     )
                 else:
-                    # N1 option (a): the modules this model needs are whatever the operator selected in Forge.
+                    # N1 option (a): the modules this model needs are whatever the operator selected in Forge, unless
+                    # the header evidence fixes them (MODEL-FIX): then that set is written with the job's own stage.
+                    choice = self._module_choice.get(request.job_id)
                     self._module_baseline[request.job_id] = {
                         "stage": request.stage_name,
                         "job_id": request.job_id,
                         "applied": False,
-                        "left_as_is": True,
+                        "left_as_is": choice is None,
                         "reason": "unqualified_model_warning",
+                        **({"module_choice": choice.as_dict()} if choice is not None else {}),
                     }
             return
         if isinstance(profile, ZImageProfile) and request.stage_name == "upscale":
@@ -1213,6 +1225,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
     ) -> dict[str, Any]:
         profile = self._profile_for(request.backend_options)
         if profile is None:
+            choice = self._module_choice.get(request.job_id)
+            if choice is not None and request.stage_name in ("txt2img", "img2img", "adetailer"):
+                # The executor writes this complete set with the checkpoint and skips its "no VAE -> Automatic" reset.
+                config = {**config, "additional_modules": list(choice.modules)}
             units = self._controlnet_units.get(request.job_id)
             if units is not None and request.stage_name == "txt2img":
                 return {
@@ -1318,6 +1334,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 self._verified_source,
                 self._module_baseline,
                 self._policy_warnings,
+                self._module_choice,
                 self._lora_evidence,
                 self._openpose,
                 self._controlnet_units,
@@ -1332,6 +1349,7 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if admitted is not None and result is not None:
             result.backend_metadata["openpose_conditioning"] = admitted.evidence
         baseline = self._module_baseline.pop(request.job_id, None)
+        self._module_choice.pop(request.job_id, None)
         if profile is None and result is not None and baseline is not None:
             result.backend_metadata["forge_module_baseline"] = baseline
         policy_warning = self._policy_warnings.pop(request.job_id, None)
