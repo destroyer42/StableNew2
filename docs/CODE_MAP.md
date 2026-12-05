@@ -120,6 +120,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
 - `follow.py`: PHONE-MOTION PM-3: ``follow_motion``, "Follow a movement" for a picture or a clip (design section 5)
+- `frame_still.py`: CLIP-REVIEW CR-4: ``use_frame``, the clip screen's **Frame** (design sections 6 and 9)
 - `item_files.py`: The PC file of an item a control names, re-hashed now (shared by ``lane_op`` and ``clip_batch``)
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
@@ -1021,7 +1022,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
-- `clip_frames.py`: A still picture from a published clip, kept as a new content-addressed PNG under the Output root
+- `clip_frames.py`: A still picture from a published clip, kept as a new PNG under the Output root
 - `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `clip_review.py`: CLIP-REVIEW (CR-1): what the owner rated about one finished clip, and the Learning rows that keep it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts
