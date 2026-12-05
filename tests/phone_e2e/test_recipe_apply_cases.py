@@ -124,7 +124,7 @@ def test_a_summary_line_says_what_was_filled_and_what_was_not(phone, gateway) ->
         "Filled from “RC4 A”: length (3.1 s), motion words, prompt, negative prompt. "
         "Not applied: start from (this form has no start frame)."
     )
-    phone.locator(".recipe-details summary").click()
+    phone.get_by_role("button", name="What was applied").click()
     expect(phone.locator(".recipe-lines li[data-key='frame']")).to_contain_text(
         "Not applied, Start from: this form has no start frame"
     )

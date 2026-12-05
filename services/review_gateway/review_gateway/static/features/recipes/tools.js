@@ -150,7 +150,15 @@ export function formTools({ target, descriptors, read, item }) {
   const save = target === "txt2img" ? null : saver(target, item, descriptors, read);
   const row = el("div", { class: "recipe-tools" }, [pick?.open, save?.open]);
   const why = el("ul", { class: "recipe-lines" });
-  const more = el("details", { class: "recipe-details", hidden: "" }, [el("summary", { text: "Details" }), why]);
+  // A button, not a <details>: a picture form's tools sit inside its "Adjust settings" <details>, and a second summary
+  // there would be ambiguous to everything that opens that one.
+  why.hidden = true;
+  const toggle = el("button", { type: "button", class: "link recipe-more", "aria-expanded": "false", text: "What was applied" });
+  toggle.onclick = () => {
+    why.hidden = !why.hidden;
+    toggle.setAttribute("aria-expanded", String(!why.hidden));
+  };
+  const more = el("div", { class: "recipe-details", hidden: "" }, [toggle, why]);
   const node = el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note, more]);
   // RC-4: the sheet's answer to a recipe: one line, and one line per value for Details.
   const said = (report) => {
