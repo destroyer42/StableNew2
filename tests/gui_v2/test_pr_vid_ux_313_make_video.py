@@ -500,7 +500,10 @@ def test_a_job_without_a_trusted_parent_records_no_lineage(env) -> None:
     env.tab._on_submit()
     [njr] = env.service.submitted
     assert "parent_job_id" not in njr.extra_metadata
-    assert "source_identity" not in njr.extra_metadata["video_workflow"]
+    # LEARN-PAIR P1b: the picture's bytes are recorded for every single clip, but no trusted parent is invented.
+    identity = njr.extra_metadata["video_workflow"]["source_identity"]
+    assert identity["original_sha256"]
+    assert "source_job_id" not in identity and "source_artifact_id" not in identity
 
 
 # ------------------------------------------------------------------ failures are visible, inline and recoverable

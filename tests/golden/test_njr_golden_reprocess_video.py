@@ -190,6 +190,50 @@ def test_comfy_video_workflow(
     assert_golden("video_workflow", service.submitted[0].to_dict(), tmp_path)
 
 
+def _digest(value: Any) -> str:
+    import hashlib
+    import json
+
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def test_a_stored_single_clip_from_before_source_identity_replays_unchanged(tmp_path: Path) -> None:
+    """LEARN-PAIR P1b: single clips now record ``source_identity``; one stored before that replays exactly as before.
+
+    The stored record is the ``video_workflow`` golden as it was before P1b (``assets/stored_single_clip_pre_p1b.json``).
+    Reading it back changes nothing (equal hashes), its replay carries no identity it never had, and its replay input
+    check stays presence-only, as it always was.
+    """
+
+    import json
+
+    from src.pipeline.replay_input_verification import frozen_input_checks
+    from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+    from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+
+    stored = json.loads(
+        (Path(__file__).resolve().parent / "assets" / "stored_single_clip_pre_p1b.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    record = normalized_job_from_snapshot({"normalized_job": stored})
+    assert record is not None
+    assert "source_identity" not in record.extra_metadata["video_workflow"]
+    assert _digest(record.to_dict()) == _digest(stored) == STORED_PRE_P1B_SHA256
+    replay = compile_replay_intent(ReplayIntent(record), id_fn=lambda: "replay-pre-p1b")
+    assert "source_identity" not in replay.extra_metadata["video_workflow"]
+    assert [check.expected_sha256 for check in frozen_input_checks(replay)] == [None]
+    assert_golden(
+        "replay_single_clip_pre_p1b",
+        {"stored": record.to_dict(), "replay": replay.to_dict()},
+        tmp_path,
+    )
+
+
+#: The canonical SHA-256 of the stored pre-P1b record: pinned so the fixture itself cannot drift unnoticed.
+STORED_PRE_P1B_SHA256 = "8897653602eb5de7ac0406585439e40e0a52fe19e4c723d0feb1b5c5bf729f2e"
+
+
 # -------------------------------------------------------------------------------------------------- Movie Clips
 
 

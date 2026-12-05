@@ -63,7 +63,8 @@ Every NJR of a batch carries, in `provenance.metadata`:
 records original path + SHA-256, prepared path + SHA-256 and the preparation policy. Lineage: the Review handoff's
 `source_job_id` / `source_artifact_id` hints, or — for a Review selection only — the image's own embedded StableNew
 job stamp, populate `parent_job_id` / `parent_artifact_id`; otherwise no parent is invented and the content hash is
-the only source identity. A single-source job has neither `batch` nor `source_identity`.
+the only source identity. A single-source job has no `batch`; since LEARN-PAIR P1b it does record `source_identity`
+(the same hashes, plus `picture_job_id` when the picture carries a StableNew job id, which is never lineage).
 
 Job ids are unique; output names for every selectable Comfy workflow embed the job id (`{{request.job_id}}`), so jobs
 that share a seed or prepared image cannot overwrite one another. There is no persisted batch lifecycle: queue and

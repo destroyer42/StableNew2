@@ -745,6 +745,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `baseline_authoring.py`: Learning's independently authored experiment baseline (toolkit-neutral)
 - `baseline_draft.py`: The editable Learning baseline draft: lifecycle rules over ``LearningState.baseline_draft``
 - `baseline_exclusions.py`: Settings a controlled Learning study refuses, detected in and cleared from the Learning baseline draft only
+- `clip_pair_links.py`: LEARN-PAIR P1b: one small row per finished clip that proves which picture it was made from
 - `clip_pair_sources.py`: LEARN-PAIR P1a: the read-only sources the pair join reads (the job repository and the picture files)
 - `clip_pair_summary.py`: LEARN-PAIR P1a: what the pairs add up to, for the read-only report (counts and ids only, never prompt text)
 - `clip_pairs.py`: LEARN-PAIR P1a: the join from a clip job to its source picture and the prompt that made that picture
