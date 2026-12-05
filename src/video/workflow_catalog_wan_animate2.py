@@ -40,8 +40,9 @@ profile) and is kept warm for an idle grace between jobs.  It is the newest revi
 
 ``1.4.0`` (LIM-LONG, driving-video workflow only; LIMITS-AUDIT V3) is the identical ``1.3.0`` graph, controls, model hashes
 and CK/keep-warm launch, with the length maximum raised from 81 to 121 frames (5 s at 24 fps), a long-clip advisory above
-81 frames and the history timeout scaled to match.  It is the newest revision, so the picker offers it by default (the
-default length stays 41); ``1.3.0`` keeps its 81-frame cap for replay.  Prompt mode is retired from the picker and gets no
+81 frames and the history timeout scaled to match.  It is opt-in only (``picker_default: false``): the picker keeps
+offering ``1.3.0`` and a driver keeps its 81-frame longest clip until the owner decides otherwise; ``1.4.0`` is reached
+by an explicit version with the job's own experimental opt-in.  ``1.3.0`` keeps its 81-frame cap for replay.  Prompt mode is retired from the picker and gets no
 new revision.
 """
 
@@ -596,6 +597,9 @@ def _build(
             "history_timeout_seconds": (
                 WAN_ANIMATE2_LONG_HISTORY_TIMEOUT_SECONDS if long_clips else 1200
             ),
+            **(
+                {"picker_default": False} if long_clips else {}
+            ),  # LIM-LONG: opt-in, never the picker's version
             "frame_count_policy": dict(
                 WAN_ANIMATE2_LONG_FRAME_COUNT_POLICY
                 if long_clips

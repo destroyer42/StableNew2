@@ -1,6 +1,6 @@
-# LIM-LONG: 121-frame TI2V-5B and Animate-2 clips (code done, GPU run and rating not run)
+# LIM-LONG: 121-frame TI2V-5B and Animate-2 clips (code done, GPU run done 2026-12-05 except one case, rating not run)
 
-Status: **code done 2026-12-05 (offline tests and dry runs only); the GPU run and the rating sitting have not been run and need the owner's go-ahead.**
+Status: **code done 2026-12-05. The GPU run was made on 2026-12-05 (results below): TI2V-5B 6 of 6, Animate-2 5 of 6; the sixth failed on an upload limit that this package now fixes (the case has not been re-run). Both new versions stay opt-in (never the picker's version). The rating sittings are registered (`lim-long-ti2v`, `lim-long-animate2`) and not yet answered.**
 Written on Claude Code Sonnet 5.5 (High).
 
 Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md` section 6, item 7 (V2, V3): "Raise to 121 frames as
@@ -28,18 +28,18 @@ It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_g
 - **Timeouts are re-set in proportion**: the per-spec `history_timeout_seconds` is `_history_timeout_for`, so the 600 s and 1200 s
   of the 81-frame versions become 900 s and 1800 s (a clip of 121 frames has 1.5 times the frames, and attention grows faster
   than that). A hang past it is still a failure, never a retry.
-- **The picker.** It offers the newest approved version of a workflow, else the newest registered. TI2V 1.3.0 is approved, so the
-  picker **keeps 1.3.0** and 1.5.0 is reached only with *Show experimental* or by id and version (as 720p 1.4.0 is). Promoting 1.5.0
-  to approved is the owner's decision after the rating below, as a separate governance revision. Animate-2 has no approved
-  version, so **1.4.0 becomes the picker's Animate-2 as soon as this merges** (as 1.3.0 did); lengths above 81 then show the advisory.
-  The retired prompt-mode Animate-2 has no new version.
-- **Two-shot clips.** `OFFERED_PAIRINGS` gains the pairing Animate-2 1.4.0 then TI2V-5B 1.3.0 (the 1.3.0 pairing stays), so the
-  two-shot option does not vanish when 1.4.0 becomes the picker's version. Because 1.4.0 allows more frames, the driven shot of
-  such a clip can now be longer than 81 frames; the prompt shot (TI2V 1.3.0) is unchanged. The plan, not the picker, decides what
-  is queued, and no two-shot clip longer than 81 frames in its driven shot has been run on a GPU.
-- **Driver clips follow the longer cap.** In *Follow a driving video* (and on the phone, `follow_engine` section) the longest clip of Animate-2
-  is now 5.0 s (121 frames) instead of 3.4 s, so a driver of 4 s becomes a 93-frame clip by default (it was capped at 81) and the card's
-  "at most" line says 5.0 s. Tests that pinned 3.4 s or 81 were updated; the new length is shown with the advisory above 81 frames.
+- **The picker keeps the versions it offered before; both new versions are opt-in.** `latest_spec_per_workflow` offers the newest
+  approved version of a workflow, else the newest registered. TI2V 1.3.0 is approved, so it stays the picker's TI2V. Animate-2 has no
+  approved version, so its newest registered version would have become the picker's the moment this merged (as 1.3.0 did), and a 4 s
+  driver would have defaulted to 93 frames instead of 81. To prevent that, both new specs carry `backend_defaults["picker_default"] = False`
+  and `latest_spec_per_workflow` ranks such a version below any version without it: **Animate-2 stays 1.3.0 in the picker, the phone and
+  the follow-a-driver flow, a driver's default clip stays at most 81 frames (3.4 s), and the two-shot option keeps its single 1.3.0
+  pairing** (`OFFERED_PAIRINGS` is unchanged). 1.4.0 and 1.5.0 stay registered and selectable by an explicit version with the job's own
+  experimental opt-in (an eval suite or a stored form names the version). Making either the picker's version is the owner's decision after
+  the rating below, as a separate revision (removing the flag, or approving 1.5.0). The retired prompt-mode Animate-2 has no new version.
+- **Driver clips and two-shot clips stay at 81 frames by default.** Because 1.4.0 is not the picker's version, the Follow a driving video
+  card, the phone's `follow_engine` section and the two-shot option still show "at most 3.4 s" and cap at 81 frames. A longer driven clip is
+  reached only by naming 1.4.0. No two-shot clip with a driven shot over 81 frames exists, so none has GPU evidence.
 - **A real bug found on the way: preparing a driving clip of 100 frames or more failed.** The Animate-2 driving clip is prepared
   with FFmpeg (`src/video/motion_source_plan.py`), whose frame-stamp expression was one flat sum of `gte(N,i)*k` terms; FFmpeg's
   expression parser fails with "Cannot allocate memory" at 100 or more terms, so no prepared driver of 100 or more output frames
@@ -47,12 +47,29 @@ It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_g
   (`_sum_expression`, depth about log2 n); plans of 99 terms or fewer produce byte-identical text, so every existing prepared-source
   digest is unchanged. Tests: `tests/video/test_lim_long_121_frames.py` (the grouped expression evaluates to the same ticks, and a
   real FFmpeg run accepts the 121-frame chain).
+- **A second bug found by the GPU run: the prepared 121-frame driver was over ComfyUI's upload limit** (section "GPU evidence"). Cause:
+  an eval run (`MotionPreparationCache.prepare` -> `prepare_for_form`) named no `cover`, so a 3840x2160 driver was prepared losslessly at its
+  own size (54 to 145 MB for the three drivers at 81 and 121 frames), and the over-limit check ran only when a `cover` was present. Now
+  (`src/video/motion_source_preparation.py`, `src/video/comfy_api_client.py`):
+  - `prepare_for_form` with no `cover` uses the workflow's working frame (`working_cover` of its `source_preparation` targets, 832x832 for
+    Animate-2, enough for either orientation), so the driver is scaled down to cover it (same aspect, never cropped, the node's `area` filter);
+    an explicit `cover` still wins. The three real drivers now prepare at 1480x832 / 832x1480 and measure **18 to 25 MB at 81 frames and
+    25 to 36 MB at 121 frames** (limit 99 MB), from 54 to 145 MB.
+  - Every preparation made for a workflow (`MotionSourceRequest.for_upload`, implied by `cover`) caps the FFmpeg encode at the upload limit
+    and refuses a larger result up front with the closed reason `output_too_large_to_upload` ("more than ComfyUI accepts in one upload (99 MB),
+    even scaled to the working size. Choose a shorter duration or a lower-resolution or less detailed clip"); nothing is kept.
+  - `validate_prepared_record` (queue admission, the NJR builder and input re-verification) refuses a prepared file already over the limit, so
+    an old or hand-made record fails at admission, not at submit.
+  - `ComfyApiClient.upload_image` refuses a file over `MAX_UPLOAD_BODY_BYTES` with `UploadTooLargeError` before sending a byte, so a driver that
+    still reaches an upload is never a raw HTTP 413.
+  Tests: `tests/video/test_lim_long_121_frames.py` (the default cover, the capped encode and the refusal, the client guard, and a real FFmpeg
+  4K driver at 121 frames that scales to 1480x832 and stays under the limit).
 
 ## Offline acceptance (done)
 
 `tests/video/test_lim_long_121_frames.py` and the updated pins:
 
-- the two versions register, are experimental, keep the old graph, and the picker offers Animate 1.4.0 but keeps TI2V 1.3.0;
+- the two versions register, are experimental, keep the old graph, and the picker keeps TI2V 1.3.0 and Animate 1.3.0 (the new versions are `picker_default: false`), so a 4 s driver still defaults to 81 frames;
 - old versions cap at 81 (and 720p is untouched): 121 is refused at the builder and in `execute`; 125, 120 and 83 are refused on the new ones;
 - compile at 121 frames: TI2V node "8" `length` is 121, and the graph equals 1.3.0's except for the length;
 - the advisory text is shown above 81 and not at 81 or below (`length_policy`, `frame_count_advisory`, the driven-clip duration line);
@@ -110,6 +127,33 @@ device loss (`nvlddmkm`; no retry), a hang past the timeout, or the harness's tw
 an evidence gap and is reported as one. Check the card's PCIe width before each run (`pcie_width_min` must stay x16; see the GPU/riser
 incident note).
 
+## GPU evidence (run 2026-12-05, owner-authorized, harness run on `b7ff22dd`)
+
+Source: `C:\Users\rob\qual\gpu-batch\results_2026-12-05.md` section 5a (reports and telemetry under `C:\Users\rob\qual\limlong\run_ti2v` and
+`run_animate2`; the harness output is `limlong_ti2v_pairs` and `limlong_animate2_pairs`). Peak VRAM in MiB on the 12 GB card (12.3 GB), lowest
+free host RAM in GB. No device loss, no timeout, no fallback.
+
+| Engine and length | Jobs | Time per job | Peak VRAM | Lowest free host RAM |
+|---|---|---|---|---|
+| TI2V-5B 1.5.0, 81 frames | 3 of 3 | 131.2 / 91.5 / 90.1 s | 11,147 / 11,179 / 11,051 | 24.4 to 27.0 GB (all six) |
+| TI2V-5B 1.5.0, 121 frames | 3 of 3 | 133.1 / 139.9 / 149.3 s (limit 900 s) | 10,603 / 11,821 / 11,821 | 24.4 to 27.0 GB (all six) |
+| Animate-2 1.4.0, 81 frames | 3 of 3 | 331.1 / 309.8 / 306.6 s | 11,203 / 11,737 / 11,737 | 11.4 / 8.6 / 16.0 GB |
+| Animate-2 1.4.0, 121 frames | **2 of 3** | b_armor_dance 584.9 s, c_fullbody_run 544.5 s (limit 1800 s) | 11,299 / 11,737 | **4.9** / 11.3 GB |
+
+- TI2V-5B at 121 frames cost little more than at 81 (133 to 149 s against 90 to 131 s) and peaked at 11.8 GB of the 12.3 GB: it fits, with
+  about 0.5 GB to spare. Temperature reached 82.7 C. The 900 s timeout is far above what was needed.
+- Animate-2 at 121 frames took 545 to 585 s, 1.8 times its 81-frame time for 1.5 times the frames, against a 1800 s limit; peak VRAM did not
+  rise (11.3 to 11.7 GB).
+- **Low host RAM: one Animate-2 121-frame job (b_armor_dance) left 4.9 GB of host RAM free**, under the workflow's 16 GB readiness floor
+  (the 81-frame jobs were 8.6 to 16.0 GB). It completed, but a PC with other applications open could run out. Treat host RAM as the limit
+  to watch on Animate-2 at 121 frames; nothing here changes the floor.
+- **a_armor_wave at 121 frames FAILED in 3.3 s, before any generation**: `POST /upload/image was refused with HTTP 413: Maximum request body
+  size 104857600 exceeded`. The prepared 121-frame driver of the 4K source was over ComfyUI's 100 MB upload limit. It was not retried (a code
+  and driver-size issue, not the harness). The fix is the "second bug" bullet above; that case has not been re-run since, so Animate-2 has
+  121-frame evidence for two of the three sources only.
+- Sittings registered: `lim-long-ti2v` (three pairs) and `lim-long-animate2` (two pairs; a_armor_wave has no 121-frame clip to pair); blind
+  keys are in `C:\Users\rob\qual\gpu-batch\_key_limlong_*_pairs`. They are unanswered, so there is **no drift rating yet**.
+
 ## Rating plan (blind, on the phone; not run)
 
 **Question.** Does a 121-frame clip drift, against the 81-frame clip made from the same source and seed: in the person's identity, in
@@ -155,9 +199,11 @@ both is reported as such with its clip name. Three sources and one seed per case
 
 ## Not verified
 
-No job was run on a GPU at 121 frames, so VRAM, time, drift, and whether ComfyUI itself accepts these lengths on this card are unproven.
-The time figures above are estimates. The Animate-2 driver preparation at 121 frames was exercised with real FFmpeg and the real 4K
-drivers (the dry run), but the generated clips were not. Two-shot clips with a driven shot over 81 frames have no GPU or rating evidence.
+Drift (identity, colour, the end of the motion) of 121 frames against 81 is unrated. Animate-2 1.4.0 at 121 frames has run for two of three
+sources; the third (a_armor_wave) failed on the upload limit before this fix and has not been re-run with it. VRAM and time are measured
+for those runs only (one seed per case), and host RAM at 121 frames was as low as 4.9 GB. After the fix the three real drivers prepare to
+under 99 MB (measured by running the preparation with real FFmpeg, no GPU); no job was run with it. Two-shot clips with a driven shot over
+81 frames do not exist (the option stays on 1.3.0).
 
 ## Out of scope
 

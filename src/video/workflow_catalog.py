@@ -297,6 +297,9 @@ def _build_wan22_ti2v_5b_i2v_v1_5() -> WorkflowSpec:
     )
     defaults = deepcopy(base.backend_defaults)
     defaults["history_timeout_seconds"] = WAN22_LONG_HISTORY_TIMEOUT_SECONDS
+    defaults["picker_default"] = (
+        False  # opt-in: never the picker's version (latest_spec_per_workflow)
+    )
     defaults["provenance"]["qualification"] = (
         "1.3.0 graph and files, 17..121 frames; NOT QUALIFIED above 81 frames (LIM-LONG, LIMITS-AUDIT V2)"
     )

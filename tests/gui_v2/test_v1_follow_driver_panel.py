@@ -184,8 +184,8 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
     assert njr.positive_prompt == DEFAULT_DRIVER_PROMPT
     assert tab.motion_intent_panel.composed_var.get() == f"Sends: {DEFAULT_DRIVER_PROMPT}"
     stage = _stage(njr)
-    # The 4 s driver is the whole movement (93 frames, under the 121-frame cap), and the prepared copy is what runs.
-    assert stage["frame_count"] == 93 and stage["fps"] == 24
+    # The 4 s driver gives the engine's longest clip, and the prepared copy is what runs.
+    assert stage["frame_count"] == 81 and stage["fps"] == 24
     assert stage["pose_video_path"].endswith(".mp4") and stage["pose_video_path"] != str(env.clip)
     assert stage["motion_source_preparation"]["original"]["path"] == str(env.clip)
     # Natural speed, from the start, scaled to cover a portrait working frame.
@@ -197,7 +197,10 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
 
     panel = tab.motion_intent_panel
     assert panel.duration_var.get() == WHOLE_MOVEMENT_LABEL
-    assert panel.duration_advisory_var.get() == "Driver 4.0 s · clip 3.9 s · ready"
+    assert (
+        panel.duration_advisory_var.get()
+        == "Driver 4.0 s · clip 3.4 s (the engine's longest) · ready"
+    )
     shown = _visible_texts(tab)
     assert any("Driving video" in text for text in shown)
     # VUX-8 (design 4.14): the Smooth playback hint says "frame rate"; it is not a frame count.
@@ -292,7 +295,7 @@ def test_presets_set_the_motion_controls_and_keep_the_operators_edits(env):
     env.runner.drain()
     values = tab.workflow_controls_panel.get_values()
     assert values["pose_prompt"] == "" and values["pose_strength"] == "1.4"
-    assert env.requests[-1]["frame_count"] == 93  # the whole movement again
+    assert env.requests[-1]["frame_count"] == 81  # the whole movement again
 
 
 def test_a_variable_rate_driver_keeps_its_own_timing_and_says_so(env):

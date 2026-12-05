@@ -286,7 +286,7 @@ def test_the_engine_section_fits_the_schema_and_names_no_path(isolated) -> None:
     assert body["experimental"] is True and body["align_supported"] is True
     assert body["warnings"], "the experimental warning is shown, never blocking"
     assert body["length"]["fps"] == 24 and body["length"]["max_s"] == pytest.approx(
-        121 / 24, abs=0.05
+        81 / 24, abs=0.05
     )
     assert "\\" not in json.dumps(dict(section.body))
 

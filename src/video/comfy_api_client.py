@@ -18,6 +18,14 @@ from src.api.http_transport import (
 )
 
 MAX_VERIFIED_UPLOAD_BYTES = 256 * 1024 * 1024
+#: ComfyUI refuses a request body over 104,857,600 bytes with HTTP 413 (LIM-LONG: a 107,409,268 byte driver upload was
+#: refused that way); 1 MiB is left for the multipart framing.  The prepared driver is held under this size when it is made
+#: (``motion_source_preparation``) and ``upload_image`` refuses a larger file before sending a byte.
+MAX_UPLOAD_BODY_BYTES = 103_809_024
+
+
+class UploadTooLargeError(ValueError):
+    """A file is over what ComfyUI accepts in one upload; raised before anything is sent, so it is never a raw HTTP 413."""
 
 
 @contextmanager
@@ -152,6 +160,15 @@ class ComfyApiClient:
         expected_sha256: str | None = None,
     ) -> dict[str, Any]:
         path = Path(image_path).expanduser()
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0  # a missing or unreadable file fails on open, as it always has
+        if size > MAX_UPLOAD_BODY_BYTES:
+            raise UploadTooLargeError(
+                f"{path.name} is {size / (1024 * 1024):.0f} MB, more than ComfyUI accepts in one upload "
+                f"({MAX_UPLOAD_BODY_BYTES // (1024 * 1024)} MB). Use a shorter or lower-resolution clip."
+            )
         with _upload_stream(path, expected_sha256) as handle:
             return self._transport.request_json(
                 "POST",
@@ -213,4 +230,4 @@ class ComfyApiClient:
         )
 
 
-__all__ = ["ComfyApiClient"]
+__all__ = ["MAX_UPLOAD_BODY_BYTES", "ComfyApiClient", "UploadTooLargeError"]

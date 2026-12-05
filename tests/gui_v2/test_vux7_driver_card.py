@@ -257,10 +257,10 @@ def test_an_engine_that_takes_the_driver_as_prepared_offers_no_choice() -> None:
 
 def test_the_choices_appear_only_when_the_driver_is_shorter_than_the_clip(env):
     card = env.card
-    env.state.facts = _facts(6.0)  # covers the longest clip (121 frames, 5.0 s)
+    env.state.facts = _facts(4.0)
     _choose_driver(env)
     assert not card.choices_frame.winfo_manager()
-    assert card.limit_var.get() == "A driven clip can be at most 5.0 s."
+    assert card.limit_var.get() == "A driven clip can be at most 3.4 s."
 
     other = env.clip.with_name("short.mp4")
     other.write_bytes(b"short driver")
@@ -269,10 +269,10 @@ def test_the_choices_appear_only_when_the_driver_is_shorter_than_the_clip(env):
     env.tab._driver_host.choose(str(other))
     env.runner.drain()
     assert card.choices_frame.winfo_manager()
-    assert card.headline_var.get() == "The clip is 5.0 s; the driver has 2.0 s of movement."
+    assert card.headline_var.get() == "The clip is 3.4 s; the driver has 2.0 s of movement."
     labels = {mode: str(button.cget("text")) for mode, button in card.choice_buttons.items()}
     assert labels["fit_driver"] == "Make the clip as long as the driver (1.9 s)"  # a legal length
-    assert labels["slow"] == "Slow the driver to fit (50% speed, then holds)"
+    assert labels["slow"] == "Slow the driver to fit (about 59% speed)"
     assert card.mode_var.get() == "fit_driver" and _kinds(card.timeline) == [SEGMENT_DRIVER]
     assert card.name_var.get() == "short" and card.facts_var.get() == "A file · 2.0 s · 30 fps"
     assert not env.tab.get_video_workflow_state().get("driver_length_mode")
@@ -338,9 +338,9 @@ def test_a_lead_in_that_never_starts_stops_queue_with_the_reason(env):
 
 def test_asking_for_a_longer_clip_says_the_limit(env):
     _choose_driver(env)
-    env.tab.motion_intent_panel.enter_duration("6")
+    env.tab.motion_intent_panel.enter_duration("5")
     env.runner.drain()
-    assert env.card.limit_var.get().startswith("A driven clip can be at most 5.0 s. For longer")
+    assert env.card.limit_var.get().startswith("A driven clip can be at most 3.4 s. For longer")
 
 
 def test_a_new_driver_starts_at_the_default_and_leaving_the_task_forgets_the_choice(env):

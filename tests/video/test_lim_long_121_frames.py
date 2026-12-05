@@ -237,14 +237,41 @@ def test_the_older_animate2_versions_still_cap_at_81(version: str) -> None:
             parse_frame_count(spec, 121)
 
 
-def test_the_picker_keeps_the_approved_ti2v_and_offers_the_newest_animate2() -> None:
+def test_the_picker_keeps_the_versions_it_offered_before_and_the_new_ones_are_opt_in() -> None:
     offered = {
         s.workflow_id: s for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
-    # An experimental eval candidate never displaces the approved version (so TI2V 121 needs an explicit version).
+    # LIM-LONG is opt-in: neither new version becomes the picker's version, so the default engine version (and with it the
+    # default length of a driven clip, 81 frames at most) is what it was before this work package.
     assert offered[WAN22_WORKFLOW_ID].workflow_version == WAN22_FRAMES_VERSION
-    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_LONG_VERSION
+    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_SPEED_VERSION
     assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.2.0"
+    # ... and they stay selectable by an explicit version, labelled experimental.
+    for identity in (
+        (WAN22_WORKFLOW_ID, WAN22_LONG_VERSION),
+        (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION),
+    ):
+        spec = _spec(*identity)
+        assert spec.is_experimental and spec.backend_defaults["picker_default"] is False
+        assert REGISTRY.get_offerable(*identity).workflow_version == identity[1]
+
+
+def test_a_picker_default_false_version_never_displaces_an_older_one_among_experimental_versions() -> (
+    None
+):
+    older = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION)
+    newer = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)
+    for order in ([older, newer], [newer, older]):
+        assert latest_spec_per_workflow(order)[0].workflow_version == WAN_ANIMATE2_SPEED_VERSION
+
+
+def test_a_four_second_driver_still_defaults_to_the_81_frame_clip_of_the_picker_engine() -> None:
+    picker = {
+        s.workflow_id: s for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
+    }[WAN_ANIMATE2_DRIVE_ID]
+    policy = length_policy(frame_count_policy(picker))
+    assert policy is not None and policy.maximum == 81
+    assert frames_for_duration(None, policy, window=4.0).frames == 81
 
 
 # ---- lengths and the advisory ----------------------------------------------------------------------------------
@@ -627,7 +654,7 @@ def test_real_ffmpeg_accepts_the_121_frame_chain() -> None:
     assert done.returncode == 0, done.stderr
 
 
-def test_the_two_shot_option_follows_the_picker_engine_and_so_allows_a_longer_driven_shot() -> None:
+def test_the_two_shot_option_keeps_the_81_frame_engine_it_always_offered() -> None:
     from src.video.two_shot_plan import OFFERED_PAIRINGS, shot_engine
 
     longest = {}
@@ -635,4 +662,112 @@ def test_the_two_shot_option_follows_the_picker_engine_and_so_allows_a_longer_dr
         engine = shot_engine(_spec(pairing.driven_id, pairing.driven_version), (480, 832))
         longest[pairing.driven_version] = max(engine.policy.legal())
 
-    assert longest == {"1.3.0": 81, "1.4.0": 121}
+    assert longest == {"1.3.0": 81}
+
+
+# ---- the prepared driver always fits ComfyUI's upload limit (a 121-frame 4K driver was refused with HTTP 413) ---------
+
+
+def _animate_long_spec() -> Any:
+    return _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)
+
+
+def test_a_request_without_a_cover_scales_to_the_workflows_working_frame_and_is_bounded_for_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.video import motion_source_preparation as prep
+
+    assert prep._default_cover(_animate_long_spec()) == (832, 832)
+    assert prep._default_cover(SimpleNamespace(backend_defaults={})) is None
+    seen: list[Any] = []
+    monkeypatch.setattr(
+        prep,
+        "prepare_motion_source",
+        lambda request, **_kw: seen.append(request) or SimpleNamespace(status="prepared"),
+    )
+    form = {"pose_video_path": str(tmp_path / "driver.mp4"), "frame_count": 121}
+    prep.prepare_for_form(_animate_long_spec(), form, {"unit": "seconds"}, tmp_path)
+    prep.prepare_for_form(
+        _animate_long_spec(), form, {"unit": "seconds", "cover": [480, 832]}, tmp_path
+    )
+    assert [(r.cover, r.for_upload) for r in seen] == [((832, 832), True), ((480, 832), True)]
+
+
+def test_a_driver_that_still_cannot_fit_is_refused_before_submit_and_the_encode_is_capped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.video import motion_source_preparation as prep
+    from tests.video.test_v1_driver_intent import _prepare
+
+    monkeypatch.setattr(prep, "MAX_UPLOADABLE_BYTES", 1000)
+    outcome, commands = _prepare(tmp_path, cover=None, encoded_bytes=2000, for_upload=True)
+    assert outcome.status == prep.STATUS_FAILED_PREPARATION
+    assert outcome.code == "output_too_large_to_upload" and "ComfyUI accepts" in outcome.message
+    assert not list((tmp_path / "out").rglob("*.mp4"))  # nothing kept
+    encode = next(c.split() for c in commands if "-fs" in c.split())
+    assert (
+        encode[encode.index("-fs") + 1] == "1001"
+    )  # FFmpeg stops one byte past what one upload takes
+
+    (tmp_path / "ok").mkdir()
+    ok, _ = _prepare(tmp_path / "ok", cover=None, encoded_bytes=900, for_upload=True)
+    assert ok.status == prep.STATUS_PREPARED, ok.message
+
+
+def test_the_client_refuses_an_oversized_upload_before_sending_a_byte(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.video import comfy_api_client as client_module
+
+    sent: list[Any] = []
+    client = client_module.ComfyApiClient()
+    monkeypatch.setattr(client._transport, "request_json", lambda *a, **k: sent.append(a) or {})
+    monkeypatch.setattr(client_module, "MAX_UPLOAD_BODY_BYTES", 1000)
+    big, small = tmp_path / "big.mp4", tmp_path / "small.mp4"
+    big.write_bytes(b"x" * 1001)
+    small.write_bytes(b"x" * 1000)
+    with pytest.raises(client_module.UploadTooLargeError, match="more than ComfyUI accepts"):
+        client.upload_image(big)
+    assert sent == []
+    client.upload_image(small)
+    assert len(sent) == 1
+
+
+@pytest.mark.skipif(resolve_ffmpeg_executable() is None, reason="FFmpeg is not installed")
+def test_a_4k_driver_prepared_at_121_frames_is_scaled_and_stays_under_the_upload_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.video import motion_source_preparation as prep
+
+    clip = tmp_path / "driver_4k.mp4"
+    command = [
+        str(resolve_ffmpeg_executable()), "-v", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc2=size=3840x2160:rate=24:duration=6",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p", "-y", str(clip),
+    ]  # fmt: skip
+    made = subprocess.run(command, capture_output=True, text=True, timeout=300, check=False)  # noqa: S603
+    assert made.returncode == 0, made.stderr
+
+    spec = _animate_long_spec()
+    outcome = prep.prepare_for_form(
+        spec,
+        {"pose_video_path": str(clip), "frame_count": 121},
+        {"unit": "seconds", "fps_conversion": FPS_CONVERSION_WORKFLOW_RATE},
+        tmp_path / "out",
+    )
+    assert outcome.status == prep.STATUS_PREPARED, outcome.message
+    derived = outcome.record["derived"]
+    assert derived["frames"] == 121
+    assert (derived["coded_width"], derived["coded_height"]) == (
+        1480,
+        832,
+    )  # not the 3840x2160 source
+    assert outcome.record["processing"]["resize"]["policy"] == "driver-cover"
+    assert 0 < derived["size_bytes"] < prep.MAX_UPLOADABLE_BYTES
+
+    contract = motion_source_contract(spec, 121)
+    kept = prep.validate_prepared_record(outcome.record, original_path=clip, contract=contract)
+    assert kept["derived"]["sha256"] == derived["sha256"]
+    # A record whose file is over the limit (made before this check, or by hand) is refused at admission, not at submit.
+    monkeypatch.setattr(prep, "MAX_UPLOADABLE_BYTES", derived["size_bytes"] - 1)
+    with pytest.raises(prep.PreparedMotionSourceError, match="more than ComfyUI accepts"):
+        prep.validate_prepared_record(outcome.record, original_path=clip, contract=contract)
