@@ -25,7 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from threading import Event, Lock, Thread
@@ -44,7 +44,10 @@ from src.app.review_gateway_client import (
 )
 from src.app.review_gateway_protocol import (
     CLIP_REFUSALS,
+    DETAILS,
     IN_PROGRESS,
+    REASON_CODES,
+    RECORD_KINDS,
     SCHEMA_VERSION,
     PairingOffer,
     ProtocolError,
@@ -141,29 +144,67 @@ _REQUEST_KINDS = ("action_request", "control_request")
 _STEPS = ("prepare", "confirm", "queue")
 
 
-def _log_request_timing(raw: Any, outcome: str, answered_s: float) -> None:
+def _refusal_words(outcome: str, reason: str, receipt: Any) -> str:
+    """PHONE-REFUSAL-REASON: the reason of a refusal as closed codes, and nothing else.
+
+    ``reason`` is one of ``REASON_CODES`` and ``detail`` one of ``DETAILS`` (``none`` without one), else ``other``:
+    never a name, a path or a prompt, and never compiler text.
+    """
+
+    if outcome != "refused":
+        return ""
+    code = reason if reason in REASON_CODES else "other"
+    found = receipt.get("detail") if isinstance(receipt, Mapping) else None
+    detail = found if isinstance(found, str) and found in DETAILS else "none"
+    return f", reason={code}, detail={detail}"
+
+
+def _log_request_timing(
+    raw: Any, outcome: str, answered_s: float, reason: str = "", receipt: Any = None
+) -> None:
     """PHONE-LATENCY: how long a phone request waited at the gateway and how long the PC took to answer it.
 
     Only the kind, the step, the outcome and two durations: never an id, a name, a path or a prompt. The wait is the
     gateway's ``created_at`` to now, so it includes any difference between the two clocks.
+
+    PHONE-REFUSAL-REASON: a refused answer of any kind of record says why, in closed codes (``_refusal_words``), also
+    when there is no timing to give (a decision, an admin request, a request whose time cannot be read). Applied and
+    duplicate answers of a decision are not logged.
     """
 
-    if not isinstance(raw, dict) or raw.get("kind") not in _REQUEST_KINDS:
-        return
-    request = raw.get(raw["kind"])
-    params = request.get("params") if isinstance(request, dict) else None
-    step = params.get("step") if isinstance(params, dict) else None
-    try:
-        waited = (utc_now() - parse_timestamp(raw.get("created_at"))).total_seconds() - answered_s
-    except ProtocolError:
+    found_kind = raw.get("kind") if isinstance(raw, dict) else None
+    kind = found_kind if isinstance(found_kind, str) else ""
+    words = _refusal_words(outcome, reason, receipt)
+    waited: float | None = None
+    step = "record"
+    if kind in _REQUEST_KINDS:
+        request = raw.get(kind)
+        params = request.get("params") if isinstance(request, dict) else None
+        found = params.get("step") if isinstance(params, dict) else None
+        step = found if found in _STEPS else "other"
+        try:
+            waited = (
+                utc_now() - parse_timestamp(raw.get("created_at"))
+            ).total_seconds() - answered_s
+        except ProtocolError:
+            waited = None
+    if waited is None:
+        if words:
+            log.info(
+                "Review gateway answered a phone %s (%s, refused)%s",
+                kind.replace("_", " ") if kind in RECORD_KINDS else "record",
+                step,
+                words,
+            )
         return
     log.info(
-        "Review gateway answered a phone %s (%s, %s): read %.1f s after it reached the gateway, answered in %.2f s",
-        raw["kind"].replace("_", " "),
-        step if step in _STEPS else "other",
+        "Review gateway answered a phone %s (%s, %s): read %.1f s after it reached the gateway, answered in %.2f s%s",
+        kind.replace("_", " "),
+        step,
         outcome if outcome in ("applied", "refused", "duplicate") else "other",
         max(0.0, waited),
         answered_s,
+        words,
     )
 
 
@@ -697,7 +738,9 @@ class ReviewGatewaySync:
                 self._acknowledge(
                     client, result.record_id, result.outcome, result.reason, result.receipt
                 )
-                _log_request_timing(raw, result.outcome, time.monotonic() - began)
+                _log_request_timing(
+                    raw, result.outcome, time.monotonic() - began, result.reason, result.receipt
+                )
             if unacknowledgeable:
                 log.warning(
                     "Review gateway sent %d record(s) without a valid record id", unacknowledgeable

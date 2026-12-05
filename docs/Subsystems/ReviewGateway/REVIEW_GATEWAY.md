@@ -1684,6 +1684,12 @@ hermetic tests' `run_cycle`).
 the gateway it was read (the gateway's `created_at` to then, so it includes any clock difference) and how long the
 answer took. No id, name, path or prompt.
 
+**Why a refusal was refused (PHONE-REFUSAL-REASON).** A refused answer's line ends with `reason=<code>, detail=<code>`: the
+acknowledgement's `reason_code` (one of `REASON_CODES`) and the receipt's `detail` (one of `DETAILS`, else `none`); a value outside
+those lists is written `other`/`none`. Every refused record is logged, also a decision, an admin request, and a request whose
+time cannot be read (those lines have no timing: `(record, refused)`). `python -m tools.diagnostics.refusal_tally` counts them by
+record kind, step, reason and detail; lines written before this change count as `not_logged`. Which requests are refused is unchanged.
+
 **Order of deployment.** Either side may go first. A new gateway answers an older PC and an older phone at once, as
 before; a new PC polls an older gateway; a new phone paces itself against an older gateway.
 
