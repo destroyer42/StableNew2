@@ -12,6 +12,8 @@ from typing import Any, Final
 
 from src.app.phone_control import clip_helpers
 from src.app.phone_control.clip_sets import (
+    LABELS,
+    RECIPE_FORM_VERSION,
     SETTINGS_VERSION,
     length_entry,
     make_video_set,
@@ -68,10 +70,13 @@ def _continue_settings() -> list[dict[str, Any]]:
     found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
     kept = [item for item in found["settings"] if item["key"] not in _NOT_SAVED]
     picks = [choice_entry(name, label) for name, label in PICK_LABELS.items() if name != PICK_AT]
-    return [
+    shaped = [
         {**item, "choices": picks, "default": DEFAULT_PICK} if item["key"] == "frame" else item
         for item in kept
     ]
+    # RC-4: the desktop's Continue form has a Smooth playback box (PR #661), so a Continue recipe may hold it. The
+    # phone's Continue sheet draws none, and says so when a recipe names one.
+    return [*shaped, entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced")]
 
 
 def _settings(target: str) -> list[dict[str, Any]] | None:
@@ -92,6 +97,12 @@ def _settings(target: str) -> list[dict[str, Any]] | None:
     )
 
 
+def form_version(target: str) -> int:
+    """The version of one recipe form: only ``continue_clip`` (which gained ``smooth``) is past the action sets'."""
+
+    return RECIPE_FORM_VERSION if target == CONTINUE else SETTINGS_VERSION
+
+
 def clip_form(target: str) -> dict[str, Any] | None:
     """The set of one clip recipe, without the ticks; ``None`` for a form this PC cannot check."""
 
@@ -99,7 +110,7 @@ def clip_form(target: str) -> dict[str, Any] | None:
     if settings is None:
         return None
     return setting_set(
-        target, [*settings, *helper_entries()], version=SETTINGS_VERSION, action=target
+        target, [*settings, *helper_entries()], version=form_version(target), action=target
     )
 
 
@@ -111,7 +122,13 @@ def check_helpers(target: str, values: Mapping[str, Any]) -> None:
         return
     named = engine_catalog().get(str(values.get("workflow_id") or ""))
     spec = named.spec if named is not None else helper_spec()
-    clip_helpers.checked(target, spec, slots, SETTINGS_VERSION)
+    clip_helpers.checked(target, spec, slots, form_version(target))
 
 
-__all__: Sequence[str] = ("check_helpers", "clip_form", "helper_entries", "helper_spec")
+__all__: Sequence[str] = (
+    "check_helpers",
+    "clip_form",
+    "form_version",
+    "helper_entries",
+    "helper_spec",
+)

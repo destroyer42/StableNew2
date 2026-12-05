@@ -20,8 +20,14 @@ from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS, preset_by_id
 from src.video.motion_rerun import DURATION_MAX_SECONDS, PROMPT_MAX, SEED_RANDOM
 
-#: Raise only when a key below is removed or changes meaning.
+#: Raise when a key below is removed or changes meaning. It is the version of every clip *action* set (make, again,
+#: continue, the batch); a phone that renders a lower one is told the PC's keys it does not know are tolerated, so a
+#: raise also loosens ``setting_unknown`` for those actions. RC-4 therefore leaves it alone (see RECIPE_FORM_VERSION).
 SETTINGS_VERSION: Final = 1
+#: The version of the ``continue_clip`` *recipe* form only. History: 2 (RECIPES-3 RC-4) added ``smooth`` (the Continue
+#: sheet itself has none: a joined clip is always smoothed). A phone that sends 1 is still answered: every key of the
+#: older form is kept.
+RECIPE_FORM_VERSION: Final = 2
 #: The tick and the version of the sentence it was given for.
 TICK: Final = "licence_attestation"
 TICK_VERSION: Final = "attestation_version"
@@ -215,6 +221,7 @@ def arms(action: str, options: ActionInput) -> tuple[str, list[dict[str, Any]]]:
 
 __all__ = [
     "LABELS",
+    "RECIPE_FORM_VERSION",
     "SETTINGS_VERSION",
     "TICK",
     "TICK_VERSION",

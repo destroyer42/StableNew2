@@ -5,7 +5,7 @@
 import { el, show } from "../../core/dom.js";
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, sync, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, forLine, formFor, recipeById, saveable, sync, valuesLine } from "./book.js";
 import { editRecipe } from "./editor.js";
 import { ordering } from "./order.js";
 
@@ -76,11 +76,21 @@ function renamer(recipe, place) {
   const send = () => {
     const named = name.value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
     if (!named || /[\\/]/.test(named) || named === recipe.name) return;
+    // RC-4 (G9): with a PC that keeps revisions the rename names the one it was made from, so it is refused if the
+    // recipe changed since ("Load theirs" then shows the PC's copy). A clip recipe sends its whole values and a
+    // profile saved on the desktop none (the PC keeps its own). A picture recipe saved on the phone, and an older
+    // PC, are sent what they always were: that PC reads a revision as "the whole recipe is here".
+    const guard = editable() && (recipe.kind === "clip" || recipe.target === DESKTOP);
+    const values = guard && recipe.kind === "clip" ? saveable(recipe.values) : {};
     askPc(ask, {
       control: "recipe_save",
       target: { recipe: recipe.id },
-      params: { name: named, for: recipe.target, values: {} },
+      params: { name: named, for: recipe.target, values, ...(guard ? { revision: recipe.revision } : {}) },
       confirmText: "Rename",
+      refused: (code) =>
+        code === "settings_stale"
+          ? [el("button", { type: "button", class: "grow", text: "Load theirs", onclick: async () => { await sync(true); route(); } })]
+          : null,
       done: () => route(), // the screen again, with the PC's new name
     });
   };

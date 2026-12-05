@@ -3,10 +3,12 @@
 
 import { el } from "../../core/dom.js";
 import { field, selectBox } from "./form.js";
+import { isHelperKey } from "../../core/applied.js";
 
 const AS_IT_WAS = "";
 const NONE = "none";
 const HALVES = [["high", "High"], ["low", "Low"]];
+const SLOT = /^helper_(\d+)/;
 
 // 0 (that half unused), then the PC's minimum to its maximum in its steps.
 function strengths({ minimum, maximum, step }) {
@@ -18,7 +20,11 @@ function strengths({ minimum, maximum, step }) {
 // ``keep``: "Again with changes". ``was`` is the source clip's [{id, high, low}] when the PC said it, else null (the
 // sheet then starts at "As it was" and sends nothing unless it is changed).
 export function helperPicker(catalog, { keep = false, was = null } = {}) {
-  if (!catalog?.helpers?.length) return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set: () => {} };
+  if (!catalog?.helpers?.length) {
+    const none = { key: "helpers", label: "Helper LoRAs", reason: "this PC offers no helper LoRAs here" };
+    const set = (wanted) => ({ filled: false, skipped: Object.keys(wanted).some(isHelperKey) ? [none] : [] });
+    return { node: null, show: () => {}, settings: () => ({}), all: () => ({}), set };
+  }
   const unknown = keep && !was;
   const known = (id) => catalog.helpers.find((helper) => helper.id === id);
 
@@ -57,7 +63,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
     const read = () => ({ id: select.value, ...Object.fromEntries(halves.map((h) => [h.half, Number(h.input.value)])) });
     // A recipe's helper and strengths (a half it does not name keeps the helper's default).
     const set = (id, given) => {
-      if (![...select.options].some((option) => option.value === id)) return;
+      if (![...select.options].some((option) => option.value === id)) return false;
       select.value = id;
       reset();
       for (const { half, input } of halves) {
@@ -66,6 +72,7 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
         if (![...input.options].some((option) => Number(option.value) === value)) input.append(el("option", { value: String(value), text: String(value) }));
         input.value = String(value);
       }
+      return true;
     };
     return { node, select, tune, held, reset, read, set };
   };
@@ -111,13 +118,26 @@ export function helperPicker(catalog, { keep = false, was = null } = {}) {
   const all = () => (node.hidden || value() === null ? {} : keys(value()));
   // Unchanged says nothing: the PC keeps a source clip's own, and a new clip has none.
   const settings = () => (JSON.stringify(value()) === start ? {} : all());
+  // RC-4: ``{filled, skipped}``: what a recipe's helpers did, and why a slot or the whole choice was not applied.
   const set = (wanted) => {
-    if (!Object.hasOwn(wanted, "helper_1")) return; // the recipe says nothing about helpers
+    const given = Object.keys(wanted).filter(isHelperKey);
+    if (!given.length || !Object.hasOwn(wanted, "helper_1")) return { filled: false, skipped: [] }; // says nothing
+    if (node.hidden) return { filled: false, skipped: [{ key: "helpers", label: "Helper LoRAs", reason: "this engine takes no helper LoRAs" }] };
+    const skipped = [];
+    let applied = 0;
     rows.forEach((each, position) => {
       const key = `helper_${position + 1}`;
-      each.set(wanted[key] || NONE, Object.fromEntries(HALVES.map(([half]) => [half, wanted[`${key}_${half}`]])));
+      const id = wanted[key] || NONE;
+      const half = Object.fromEntries(HALVES.map(([name]) => [name, wanted[`${key}_${name}`]]));
+      if (!each.set(id, half)) skipped.push({ key, label: `Helper ${position + 1}`, reason: `helper “${id}” is not one of this PC's pinned helpers` });
+      else if (wanted[key]) applied += 1;
     });
+    for (const key of given) {
+      const number = Number(SLOT.exec(key)[1]);
+      if (number > rows.length) skipped.push({ key, label: `Helper ${number}`, reason: `this PC takes at most ${rows.length} helpers` });
+    }
     draw();
+    return { filled: applied > 0, skipped };
   };
   return { node, show: (visible) => (node.hidden = !visible), settings, all, set };
 }

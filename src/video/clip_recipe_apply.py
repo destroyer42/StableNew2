@@ -795,7 +795,9 @@ TARGET_KEYS: Final[Mapping[str, frozenset[str]]] = {
     "rerun_clip": frozenset(
         {"preset", "duration_seconds", "motion", "prompt", "negative", "seed", "more_motion", "less_motion"}
     ),
-    "continue_clip": frozenset({"prompt", "negative", "motion", "frame", "duration_seconds"}),
+    "continue_clip": frozenset(
+        {"prompt", "negative", "motion", "frame", "duration_seconds", "smooth"}
+    ),
 }  # fmt: skip
 TARGET_LABELS: Final[Mapping[str, str]] = {
     "make_video": "Make a clip",

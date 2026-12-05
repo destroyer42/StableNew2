@@ -4,44 +4,54 @@
 import { bus } from "../../core/bus.js";
 import { canQueue } from "../../core/session.js";
 import { el, toast } from "../../core/dom.js";
-import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, recipesFor, sameName, saveable, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, otherClipRecipes, recipesFor, sameName, saveable, sync, valuesLine } from "./book.js";
+import { details, summary } from "../../core/applied.js";
 
 const MAX_NAME = 60;
+const OLD_MS = 10000; // opening the list asks the PC again when this phone's copy is older than this
 const cleanName = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
 
-// Fill the form from one recipe; the form marks what it filled and names the recipe when it is sent.
+// Fill the form from one recipe; the form marks what it filled and names the recipe when it is sent. A clip sheet
+// answers with "form:applied" (what it set and what it could not), which ``note`` and ``why`` then show.
 function useRecipe(target, recipe, note) {
+  note.textContent = `Filled from “${recipe.name}”. Check the values, then ask the PC as usual.`;
   bus.emit("form:apply", {
     target,
     values: saveable(recipe.values),
     note: "from_recipe",
+    name: recipe.name,
     recipe: { id: recipe.id, revision: recipe.revision },
   });
-  note.textContent = `Filled from “${recipe.name}”. Check the values, then ask the PC as usual.`;
   toast(`Filled from “${recipe.name}”`);
 }
 
-// ``shown``: the list starts open (it was open when it was drawn again).
+const pick = (target, descriptors, note) => (recipe) =>
+  el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(target, recipe, note) }, [
+    el("span", { class: "recipe-name", text: recipe.name }),
+    el("span", { class: "muted recipe-values", text: valuesLine(target, recipe.values, descriptors) || "No values" }),
+  ]);
+
+// ``shown``: the list starts open (it was open when it was drawn again). A clip form also lists the other clip
+// recipes under a second heading (RECIPES-3 RC-4): what fits is filled and the rest is said.
 function picker(target, item, descriptors, note, shown = false) {
   const found = recipesFor(target, item);
-  if (!found.length) return null;
+  const others = otherClipRecipes(target, found);
+  if (!found.length && !others.length) return null;
   const list = el("div", { class: "recipe-picks", role: "group", "aria-label": "Recipes" });
   list.hidden = !shown;
+  const draw = pick(target, descriptors, note);
   list.append(
-    ...found.map((recipe) =>
-      el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(target, recipe, note) }, [
-        el("span", { class: "recipe-name", text: recipe.name }),
-        el("span", { class: "muted recipe-values", text: valuesLine(target, recipe.values, descriptors) || "No values" }),
-      ]),
-    ),
+    ...found.map(draw),
+    ...(others.length ? [el("h3", { class: "recipe-heading", text: "Other clip recipes" }), ...others.map(draw)] : []),
   );
   const open = el("button", {
     type: "button",
     "aria-expanded": String(shown),
-    text: `Recipes (${found.length}) ▾`,
+    text: `Recipes (${found.length + others.length}) ▾`,
     onclick: () => {
       list.hidden = !list.hidden;
       open.setAttribute("aria-expanded", String(!list.hidden));
+      if (!list.hidden) void sync(false, 0, OLD_MS);
     },
   });
   return { open, list };
@@ -139,7 +149,28 @@ export function formTools({ target, descriptors, read, item }) {
   let pick = picker(target, item, descriptors, note);
   const save = target === "txt2img" ? null : saver(target, item, descriptors, read);
   const row = el("div", { class: "recipe-tools" }, [pick?.open, save?.open]);
-  const node = el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note]);
+  const why = el("ul", { class: "recipe-lines" });
+  // A button, not a <details>: a picture form's tools sit inside its "Adjust settings" <details>, and a second summary
+  // there would be ambiguous to everything that opens that one.
+  why.hidden = true;
+  const toggle = el("button", { type: "button", class: "link recipe-more", "aria-expanded": "false", text: "What was applied" });
+  toggle.onclick = () => {
+    why.hidden = !why.hidden;
+    toggle.setAttribute("aria-expanded", String(!why.hidden));
+  };
+  const more = el("div", { class: "recipe-details", hidden: "" }, [toggle, why]);
+  const node = el("div", { class: "recipes-tool" }, [row, pick?.list, save?.place, note, more]);
+  // RC-4: the sheet's answer to a recipe: one line, and one line per value for Details.
+  const said = (report) => {
+    if (!node.isConnected) return bus.off("form:applied", said);
+    if (report.target !== target) return;
+    note.textContent = summary(report);
+    why.replaceChildren(
+      ...details(report).map((line) => el("li", { text: line.text, "data-key": line.key, "data-state": line.state })),
+    );
+    more.hidden = !why.children.length;
+  };
+  bus.on("form:applied", said);
   let seen = false;
   const changed = (name) => {
     if (!isRecipeList(name)) return;

@@ -402,13 +402,13 @@ def test_save_in_multi_shot_keeps_only_the_shared_words_and_avoid():
     assert saved.not_saved[0][0] == "Shots"
 
 
-def test_g11_continue_save_names_smooth_because_the_continue_recipe_form_has_no_such_key():
-    """Apply honours ``smooth`` in Continue (PR #661) but the ``continue_clip`` descriptor set has no ``smooth`` key
-    (it lives in ``phone_control/recipe_forms.py``), so a Continue save says it was not kept rather than dropping it."""
+def test_a_continue_save_keeps_smooth_since_rc4_gave_the_continue_recipe_form_the_key():
+    """Apply honours ``smooth`` in Continue (PR #661) and, since RC-4, the ``continue_clip`` recipe form (in
+    ``phone_control/recipe_forms.py``) has the key, so a Continue save keeps it."""
 
     saved = values_to_save(facts(TASK_CONTINUE, prompt="p", smooth=False))
-    assert "smooth" not in saved.values
-    assert [label.lower() for label, _ in saved.not_saved] == ["smooth playback"]
+    assert saved.values["smooth"] is False
+    assert saved.not_saved == ()
 
 
 def test_a_continue_save_keeps_the_hand_off_when_it_is_sharpest_or_last():

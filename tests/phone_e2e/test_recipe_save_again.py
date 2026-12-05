@@ -148,7 +148,8 @@ def test_an_applied_recipe_changed_is_saved_as_a_new_one(phone, gateway) -> None
     open_sheet(phone, gateway, "Continue clip", [head])
     phone.get_by_role("button", name="Recipes (1) ▾").click()
     phone.locator(".recipe-pick", has_text="Short step").click()
-    expect(phone.get_by_role("button", name="3 s", exact=True)).to_have_attribute(
+    # Any length applies since RC-4: 3.4 s is added as its own chip (the PC uses the engine's nearest).
+    expect(phone.get_by_role("button", name="3.4 s", exact=True)).to_have_attribute(
         "aria-pressed", "true"
     )
 
