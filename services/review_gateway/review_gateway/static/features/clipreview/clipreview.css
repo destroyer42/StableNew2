@@ -1,0 +1,25 @@
+/* CLIP-REVIEW CR-2: the clip screen's two chip rows. The band keeps the picture screen's four rem (triage.css), so the
+   clip has the same room. After a Delete with no bad rating the picture screen's reason row takes the second line (a
+   compact row) or both (the older two-line row), and goes with its ×. */
+.cr-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 2rem;
+  flex: none;
+  padding: 0 0.4rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  font-size: 0.85rem;
+}
+.cr-row button { flex: none; white-space: nowrap; padding: 0.2rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
+.cr-ratings > :first-child { margin-left: auto; }
+.cr-ratings > :last-child { margin-right: auto; }
+.cr-ratings button[data-value="good"], .cr-ratings button[data-value="yes"] { background: var(--keep); border-color: var(--keep); }
+.cr-ratings button[data-value="partly"] { background: var(--favorite); border-color: var(--favorite); color: #1b1500; }
+.cr-ratings button[data-value="bad"], .cr-ratings button[data-value="no"] { background: var(--delete); border-color: var(--delete); }
+.cr-then button { border-color: var(--accent); }
+.cr-band:has(> .chiprow:not([hidden])) > .cr-then { display: none; }
+.cr-band:has(> .chiprow:not(.one):not([hidden])) > .cr-ratings { display: none; }
+.cr-more { flex-wrap: wrap; height: auto; padding: 0.3rem 0; }

@@ -245,6 +245,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "lane_item_unavailable",
             "learning_loop",
             "clip_ratings",
+            "clip_source",
             "lane_hold",
             "clip_helpers",
             "recipe_editor",

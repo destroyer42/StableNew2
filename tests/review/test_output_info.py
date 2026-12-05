@@ -265,3 +265,15 @@ def test_a_clip_made_from_a_prepared_copy_is_described_by_the_original(world):
 
     assert info["stage_path"] == "clip (A14B) from photoMomentum"
     assert (info["pack"], info["prompt_number"]) == ("000-Style", 1)
+
+
+def test_a_clip_made_from_a_source_image_says_so_and_a_picture_or_a_bare_clip_does_not(world):
+    """CLIP-REVIEW CR-2: the phone offers "Same person" only for a clip made from a source image."""
+
+    assert describe(world, clip(world), kind="video")["source_image"] is True
+    assert "source_image" not in describe(world, world.original)
+
+    bare = world.root / "Reprocess" / "bare.mp4"
+    bare.parent.mkdir(parents=True, exist_ok=True)
+    bare.write_bytes(b"not read")
+    assert "source_image" not in describe(world, bare, kind="video")

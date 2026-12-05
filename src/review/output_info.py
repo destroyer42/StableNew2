@@ -65,6 +65,8 @@ INFO_FIELDS = (
     "phone_settings",
     # PHONE-HELPERS: a clip's helper LoRA slots, for the phone's "Again with changes"; not a "More info" line.
     "helpers",
+    # CLIP-REVIEW CR-2: a clip made from a source image (the phone then offers "Same person"); not a "More info" line.
+    "source_image",
 )
 
 BatchIdentity = Callable[[Any], Mapping[str, Any] | None]
@@ -346,6 +348,8 @@ class OutputDescriber:
         )
         if kind == "video" and (helpers := _helper_slots(job)):
             info["helpers"] = helpers
+        if kind == "video" and source is not None:
+            info["source_image"] = True
         return {name: info[name] for name in INFO_FIELDS if info.get(name)}
 
     @staticmethod

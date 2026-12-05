@@ -56,6 +56,9 @@ PAGE_LIMIT = 500
 #: ``card``.
 #: ``clip_ratings`` (CLIP-REVIEW): a decision may carry ``clip_review``, and the ``review_lists`` section may say
 #: the PC takes it.
+#: ``clip_source`` (CLIP-REVIEW CR-2): a manifest's ``info`` may say ``source_image`` (a clip made from a picture), which
+#: is what lets the phone offer "Same person". It is its own feature because a gateway deployed with ``clip_ratings``
+#: only would refuse the whole manifest.
 #: ``lane_hold`` (LANE-FREE): a decision may be ``hold`` (a lane without a Keep or a Delete), the ``review_lists``
 #: section may say the PC takes it, and a lane item may be ``held``.
 #: ``clip_helpers`` (PHONE-HELPERS): the ``engines`` section may say which engines take helper LoRAs and publish their
@@ -92,6 +95,7 @@ FEATURES = (
     "lane_item_unavailable",  # a lane item may say which Rework actions its model refuses
     "learning_loop",
     "clip_ratings",
+    "clip_source",
     "lane_hold",
     "clip_helpers",
     "recipe_editor",
