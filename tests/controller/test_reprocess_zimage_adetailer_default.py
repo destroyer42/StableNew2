@@ -58,7 +58,7 @@ def _strengths(stage: Any) -> tuple[float, float, float]:
 def test_a_zimage_rework_uses_the_profile_strength_not_the_card(tmp_path: Any) -> None:
     stage = _compile(tmp_path, _ZIMAGE)
 
-    assert _strengths(stage) == (0.2, 0.2, 0.2)
+    assert _strengths(stage) == (0.5, 0.5, 0.5)
     assert stage.extra["ad_inpaint_only_masked_padding"] == 48  # the rest of the card still applies
 
 
@@ -70,9 +70,34 @@ def test_a_re_work_of_either_exact_zimage_file_that_only_fixes_the_face_is_admit
 ) -> None:
     stage = _compile(tmp_path, model)  # asserts the preview is not blocked
 
-    assert _strengths(stage) == (0.2, 0.2, 0.2)
+    assert _strengths(stage) == (0.5, 0.5, 0.5)
     assert (stage.extra["adetailer_steps"], stage.extra["adetailer_cfg"]) == (9, 1.0)
     assert stage.extra["distilled_cfg_scale"] == 9.0
+
+
+def test_the_zimage_default_is_the_owner_decision_of_2026_12_05() -> None:
+    from src.image_backends.forge_zimage_profile import (
+        ZIMAGE_REWORK_ADETAILER_DENOISE,
+        zimage_rework_adetailer_defaults,
+    )
+
+    assert ZIMAGE_REWORK_ADETAILER_DENOISE == 0.5
+    assert zimage_rework_adetailer_defaults(_ZIMAGE) == {
+        "adetailer": {"adetailer_denoise": 0.5, "adetailer_hands_denoise": 0.5},
+        "adetailer_denoising_strength": 0.5,
+    }
+    assert zimage_rework_adetailer_defaults(_SDXL) == {}
+
+
+def test_a_strength_that_is_named_still_wins_over_the_new_default(tmp_path: Any) -> None:
+    """A re-work (or a stored job) that names its own strength, such as the old 0.2, is not moved to 0.5."""
+
+    named = {
+        "adetailer": {"adetailer_denoise": 0.2, "adetailer_hands_denoise": 0.2},
+        "adetailer_denoising_strength": 0.2,
+    }
+
+    assert _strengths(_compile(tmp_path, _ZIMAGE, named)) == (0.2, 0.2, 0.2)
 
 
 def test_other_models_keep_the_card_strength(tmp_path: Any) -> None:
@@ -88,7 +113,7 @@ def test_a_requested_value_wins_over_the_zimage_default(tmp_path: Any) -> None:
     assert _strengths(_compile(tmp_path, _ZIMAGE, requested)) == (0.3, 0.3, 0.25)
 
 
-@pytest.mark.parametrize(("model", "expected"), [(_ZIMAGE, 0.2), (_SDXL, 0.4)])
+@pytest.mark.parametrize(("model", "expected"), [(_ZIMAGE, 0.5), (_SDXL, 0.4)])
 def test_the_effective_settings_preview_shows_the_same_strength(
     model: str, expected: float
 ) -> None:
