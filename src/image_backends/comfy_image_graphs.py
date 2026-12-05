@@ -21,6 +21,7 @@ from typing import Any
 
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
+    QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
     QwenImageProfile,
@@ -48,6 +49,8 @@ class GraphSlots:
     diffusion_model: str = ""
     vae: str = ""
     negative: str = ""
+    #: A step count the profile admits; ``0`` takes the profile's own.
+    steps: int = 0
 
 
 def _common_nodes(profile: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -141,7 +144,16 @@ def _qwen_image_21_turbo_t2i(slots: GraphSlots) -> dict[str, dict[str, Any]]:
 
 
 def _qwen_image_t2i_fp8(slots: GraphSlots) -> dict[str, dict[str, Any]]:
-    p = QWEN_IMAGE_20B_FP8_PROFILE_V1
+    return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V1, slots)
+
+
+def _qwen_image_t2i_fp8_v11(slots: GraphSlots) -> dict[str, dict[str, Any]]:
+    """Graph 1.1.0 (profile v2): the 1.0.0 nodes with the step count taken from the typed ``steps`` slot."""
+
+    return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V2, slots)
+
+
+def _fp8_nodes(p: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
     return {
         "1": {
             "class_type": "UNETLoader",
@@ -177,7 +189,7 @@ def _qwen_image_t2i_fp8(slots: GraphSlots) -> dict[str, dict[str, Any]]:
                 "negative": ["10", 0],
                 "latent_image": ["6", 0],
                 "seed": slots.seed,
-                "steps": p.steps,
+                "steps": slots.steps or p.steps,
                 "cfg": p.cfg_scale,
                 "sampler_name": p.sampler,
                 "scheduler": p.scheduler,
@@ -309,7 +321,12 @@ class ComfyImageGraph:
         diffusion_model: str = "",
         vae: str = "",
         negative_prompt: str = "",
+        steps: int | None = None,
     ) -> dict[str, Any]:
+        if steps is not None and not self.profile.steps_allowed(steps):
+            raise ComfyImageGraphError(
+                f"{self.profile.display_name} steps {steps!r} are not a step count this version runs"
+            )
         if negative_prompt.strip() and not self.profile.supports_negative_prompt:
             raise ComfyImageGraphError(f"{self.profile.display_name} takes no negative prompt")
         if not isinstance(prompt, str) or not prompt.strip():
@@ -329,7 +346,17 @@ class ComfyImageGraph:
         ):
             raise ComfyImageGraphError("the output filename prefix must be a relative name")
         return self.builder(
-            GraphSlots(prompt, seed, width, height, prefix, diffusion_model, vae, negative_prompt)
+            GraphSlots(
+                prompt,
+                seed,
+                width,
+                height,
+                prefix,
+                diffusion_model,
+                vae,
+                negative_prompt,
+                steps or 0,
+            )
         )
 
     @property
@@ -419,9 +446,17 @@ QWEN_IMAGE_21_TURBO_T2I = ComfyImageGraph(
 QWEN_IMAGE_20B_FP8_T2I = ComfyImageGraph(
     "qwen_image_20b_fp8_t2i", "1.0.0", QWEN_IMAGE_20B_FP8_PROFILE_V1, _qwen_image_t2i_fp8
 )
+QWEN_IMAGE_20B_FP8_T2I_V11 = ComfyImageGraph(
+    "qwen_image_20b_fp8_t2i", "1.1.0", QWEN_IMAGE_20B_FP8_PROFILE_V2, _qwen_image_t2i_fp8_v11
+)
 _GRAPHS = {
     (g.graph_id, g.version): g
-    for g in (QWEN_IMAGE_21_T2I, QWEN_IMAGE_21_TURBO_T2I, QWEN_IMAGE_20B_FP8_T2I)
+    for g in (
+        QWEN_IMAGE_21_T2I,
+        QWEN_IMAGE_21_TURBO_T2I,
+        QWEN_IMAGE_20B_FP8_T2I,
+        QWEN_IMAGE_20B_FP8_T2I_V11,
+    )
 }
 
 
@@ -435,6 +470,8 @@ def graph_for_profile(profile: QwenImageProfile) -> ComfyImageGraph:
 
 
 __all__ = [
+    "QWEN_IMAGE_20B_FP8_T2I",
+    "QWEN_IMAGE_20B_FP8_T2I_V11",
     "QWEN_IMAGE_21_T2I",
     "QWEN_IMAGE_21_TURBO_SIGMAS",
     "QWEN_IMAGE_21_TURBO_T2I",
