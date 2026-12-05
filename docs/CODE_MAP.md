@@ -1232,6 +1232,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `storyboard_reconcile.py`: Adopt a repository job into a storyboard tree by the storyboard link its plan carries (PR-VID-STORY-380, spec…
 - `storyboard_requests.py`: The records of a Storyboard Continue: what is asked, previewed and queued (PR-VID-STORY-380)
 - `storyboard_root.py`: Storyboard root preparation (PR-VID-STORY-380, spec 7.3)
+- `storyboard_smoothing.py`: CONT-SMOOTH: the parent take's smoothed-movie record a Continue freezes at admission (Tk-free)
 - `storyboard_store.py`: Atomic Storyboard JSON storage with revision compare-and-swap; never stores executable jobs
 - `storyboard_tree.py`: Storyboard tree-of-takes authoring file (PR-VID-STORY-380)
 - `storyboard_tree_store.py`: Atomic storyboard-tree JSON storage with revision compare-and-swap (PR-VID-STORY-380)

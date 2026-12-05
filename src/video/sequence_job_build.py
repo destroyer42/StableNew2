@@ -102,6 +102,7 @@ def build_sequence_njr(
     exact_source: bool = False,
     check_frozen: Callable[[FrozenVideoInputs], None] | None = None,
     check_plan: Callable[[SequencePlan], None] | None = None,
+    lead_in_smoothed: Mapping[str, Any] | None = None,
 ) -> VideoWorkflowBuild:
     """Freeze the first segment's inputs and the typed plan, and build the one NJR; nothing is queued.
 
@@ -177,7 +178,9 @@ def build_sequence_njr(
         check_plan(plan)
     if helper_slots:
         form[HELPER_LORAS_KEY] = helper_slots
-    return njr_builder.build_job(form, frozen, sequence_plan=plan.to_dict())
+    return njr_builder.build_job(
+        form, frozen, sequence_plan=plan.to_dict(), lead_in_smoothed=lead_in_smoothed
+    )
 
 
 __all__ = ["build_sequence_njr"]

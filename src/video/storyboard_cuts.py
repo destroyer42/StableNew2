@@ -96,6 +96,15 @@ def take_cut(repository: Any, take: Take, output_roots: Iterable[str | None]) ->
     one. ``None`` when no attempt has frames for the take; when every candidate failed, the first failure is raised.
     """
 
+    found = take_cut_source(repository, take, output_roots)
+    return None if found is None else found[0]
+
+
+def take_cut_source(
+    repository: Any, take: Take, output_roots: Iterable[str | None]
+) -> tuple[CutManifest, str, Mapping[str, Any]] | None:
+    """``take_cut`` and where it came from: ``(cut, attempt job id, the attempt's whole-manifest reference)``."""
+
     roots = list(output_roots)
     completed: list[tuple[str, Mapping[str, Any]]] = []
     others: list[tuple[str, Mapping[str, Any]]] = []
@@ -118,10 +127,76 @@ def take_cut(repository: Any, take: Take, output_roots: Iterable[str | None]) ->
             continue
         owned = [item for item in manifest.segment_ranges() if item.owner == take.take_id]
         if owned:
-            return manifest.prefix(owned[-1].end + 1)
+            return manifest.prefix(owned[-1].end + 1), job_id, reference
     if first_error is not None:
         raise first_error
     return None
+
+
+def parent_smoothed_lead_in(
+    repository: Any, take: Take, output_roots: Iterable[str | None]
+) -> dict[str, Any] | None:
+    """CONT-SMOOTH: what the executor needs to reuse the parent take's already-smoothed frames, or ``None``.
+
+    Read from the ledger of the attempt whose manifest is the take's cut: its assembly must be smoothed (an
+    ``interpolation`` block, no ``interpolation_error``), must have been assembled from that same manifest, and must
+    record the movie's path and SHA-256 and a frame count that matches the manifest. Anything else gives ``None`` and
+    the Continue smooths its whole cut. The executor re-checks the multiplier, rate, file and hash at run time.
+    """
+
+    roots = list(output_roots)
+    try:
+        found = take_cut_source(repository, take, roots)
+    except CutManifestError:
+        return None
+    if found is None:
+        return None
+    _cut, job_id, reference = found
+    job = read_job(repository, job_id)
+    njr = getattr(job, "_normalized_record", None)
+    result = getattr(job, "result", None)
+    path = find_ledger_path(result) or locate_ledger(
+        job_id, [r for r in (*roots, getattr(njr, "path_output_dir", None)) if r]
+    )
+    if not path:
+        return None
+    try:
+        ledger = read_ledger(Path(path))
+    except SequenceLedgerError:
+        return None
+    assembly = ledger.assembly
+    if ledger.job_id != job_id or not isinstance(assembly, Mapping):
+        return None
+    interpolation = assembly.get("interpolation")
+    native = assembly.get("native")
+    cut_manifest = ledger.cut_manifest
+    if (
+        not isinstance(interpolation, Mapping)
+        or not isinstance(native, Mapping)
+        or assembly.get("interpolation_error")
+        or not isinstance(cut_manifest, Mapping)
+        or str(cut_manifest.get("sha256", "")).lower() != str(reference.get("sha256", "")).lower()
+    ):
+        return None
+    movie, movie_sha = assembly.get("output_path"), assembly.get("output_sha256")
+    if not (isinstance(movie, str) and movie and isinstance(movie_sha, str) and movie_sha):
+        return None
+    try:
+        descriptor = {
+            "job_id": job_id,
+            "path": movie,
+            "sha256": movie_sha.lower(),
+            "multiplier": int(interpolation["multiplier"]),
+            "output_fps": int(assembly["fps"]),
+            "native_fps": int(native["fps"]),
+            "frames": int(native["total_frames"]),
+            "output_frames": int(assembly["total_frames"]),
+        }
+    except (KeyError, TypeError, ValueError):
+        return None
+    if movie == native.get("output_path"):
+        return None  # the primary output is the native movie, so nothing was smoothed
+    return descriptor
 
 
 def write_lead_in(
@@ -156,8 +231,10 @@ def write_lead_in(
 __all__ = [
     "LEADINS_FOLDER",
     "manifest_reference",
+    "parent_smoothed_lead_in",
     "read_job",
     "root_cut",
     "take_cut",
+    "take_cut_source",
     "write_lead_in",
 ]

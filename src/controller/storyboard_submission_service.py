@@ -55,6 +55,7 @@ from src.video.storyboard_root import (
     prepare_clip_root,
     prepare_image_root,
 )
+from src.video.storyboard_smoothing import smoothed_lead_in
 from src.video.storyboard_tree import (
     MAX_ROWS,
     StoryboardTree,
@@ -291,6 +292,7 @@ class StoryboardSubmissionService:
             if cut is None
             else write_lead_in(self._output_root(), tree.storyboard_id, batch_id, cut)
         )
+        smoothed = smoothed_lead_in(self._repo(), tree, request, lead_in, self._output_root())
         seeds = self._draw_seeds(rows)
         takes = self._pending_takes(request, rows, batch_id)
         pending = tree
@@ -311,6 +313,7 @@ class StoryboardSubmissionService:
                     seeds=group_seeds,
                     take_ids=group_ids,
                     lead_in=lead_in,
+                    lead_in_smoothed=smoothed,
                 )
                 njr = with_handoff(built.njr, request.handoff)
                 njrs.append(with_attestation(njr, request.licence_attestation))
@@ -342,6 +345,7 @@ class StoryboardSubmissionService:
         seeds: tuple[str, ...],
         take_ids: tuple[str, ...],
         lead_in: StoryboardLeadIn | None,
+        lead_in_smoothed: Mapping[str, Any] | None = None,
     ) -> VideoWorkflowBuild:
         """Build job ``position``'s NJR (one per row in parallel, one for a chain); nothing is queued."""
 
@@ -376,6 +380,7 @@ class StoryboardSubmissionService:
             storyboard=link,
             exact_source=lead_in is not None,
             check_frozen=check_frozen,
+            lead_in_smoothed=lead_in_smoothed,
         )
 
     def _form(self, tree: StoryboardTree, request: ContinueRequest) -> dict[str, Any]:

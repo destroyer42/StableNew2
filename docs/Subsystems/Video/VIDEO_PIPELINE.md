@@ -468,6 +468,25 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   overlap (`interpolate_cut_frames`). The `_smooth.mp4` is the movie (primary); the native-rate movie stays as
   `retained_source` and is recorded under `assembly.native`. The form suggests it on, and Storyboard takes always ask
   for it (SMOOTH-DEFAULT); a failed pass keeps the native-rate movie. Deterministic tests only; no physical RIFE run.
+- **Continue smooths only what it made (CONT-SMOOTH, owner 2026-12-05) [V]:** a Storyboard take with a lead-in (every
+  Continue) freezes `cut_interpolation.scope = "new_segments"`. When the parent is a take whose ledger shows a smoothed
+  assembly of the same cut manifest, admission also freezes `cut_interpolation.lead_in_smoothed` (the parent job id, its
+  `_smooth.mp4` path and SHA-256, multiplier, native and output rates, source and output frame counts). At run time the
+  executor reuses the parent's already-smoothed frames for the lead-in when the parent was smoothed at this job's
+  multiplier and native rate, its movie is present and its SHA-256 is the recorded one: the first `K - 1` source frames
+  (K = lead-in length) are decoded from that movie (`decode_leading_frames`, `multiplier` per source frame) and go into
+  the new movie as they are. RIFE then runs only on the take's new frames, reading the hand-off frame (the lead-in's
+  last frame, native) as context so the seam gets its in-betweens; its own output starts the new part. One frame rate
+  and one multiplier for the movie, the same frame count as smoothing the whole cut (`native` + smoothed counts agree),
+  and no repeated native frames, so the earlier part keeps the parent's motion. Whenever the parent's smoothed frames
+  are not usable (a first Continue from an imported clip, which records no per-frame smoothed movie; the parent not
+  smoothed or smoothed at another multiplier or rate; its movie missing or changed; a decode failure) the whole cut is
+  smoothed as before; never the native-repeat path. `assembly.smoothing_scope` records which ran:
+  `{scope, path: "parent_smoothed", reused_frames, new_source_frames, source: {job_id, path, sha256}}` or
+  `{scope, path: "whole_cut", reason}`. The reused frames are decoded from the parent's mp4, one lossy generation
+  beyond the parent's own encode. Jobs frozen before this have no `scope` and smooth the whole assembled cut as they
+  were queued (replay unchanged). Cut manifests never held smoothed frames, so a later Continue is built from the same
+  native frames as before.
 - **Carry-forward** is the exact last frame as a lossless PNG with a recorded SHA-256, never an MP4 path (`src/video/sequence_frames.py`). Basis
   `native`: the last PNG a frames-out Comfy workflow saved (byte-identical, cross-checked against the backend's own per-frame hashes) or, for native SVD,
   the last generated frame saved before RIFE, loop export or upscaling (`SVDResult.native_final_frame`, written under the run's `sequence/native`
