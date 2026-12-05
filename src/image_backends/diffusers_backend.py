@@ -218,7 +218,7 @@ class DiffusersImageBackend:
             )
         if not isinstance(profile, Ideogram4Profile):
             raise Ideogram4ProfileError(
-                f"The '{DIFFUSERS_IMAGE_BACKEND_ID}' image backend runs only Ideogram 4 NF4 (profile v1); this work "
+                f"The '{DIFFUSERS_IMAGE_BACKEND_ID}' image backend runs only Ideogram 4 NF4 (published profile versions only); this work "
                 "selects an ordinary checkpoint. StableNew never switches or falls back between backends."
             )
         return profile
@@ -240,14 +240,16 @@ class DiffusersImageBackend:
             raise Ideogram4ProfileError(
                 f"{IDEOGRAM4_PROFILE_V1.display_name} supports only txt2img"
             )
-        self._require_profile(request.backend_options)
+        profile = self._require_profile(request.backend_options)
         if not is_ideogram4_model_name(request.selected_model):
             raise Ideogram4ProfileError(
                 f"{IDEOGRAM4_PROFILE_V1.display_name} requires its exact model selection"
             )
         if request.input_image_path is not None:
             raise Ideogram4ProfileError(f"{IDEOGRAM4_PROFILE_V1.display_name} takes no input image")
-        validate_ideogram4_config(request.stage_config, negative=request.negative_prompt)
+        validate_ideogram4_config(
+            request.stage_config, negative=request.negative_prompt, profile=profile
+        )
         try:
             caption = resolve_caption(request.prompt)
         except CaptionError as exc:
@@ -261,6 +263,7 @@ class DiffusersImageBackend:
             seed=request.seed,
             images=request.image_count,
             rng=self._rng,
+            profile=profile,
         )
         return caption, plan
 
@@ -396,7 +399,7 @@ class DiffusersImageBackend:
         )
         from src.utils.atomic_io import atomic_write_json
 
-        profile = IDEOGRAM4_PROFILE_V1
+        profile = plan.profile
         atomic_write_json(
             job_dir / REQUEST_FILE,
             {
@@ -564,7 +567,7 @@ class DiffusersImageBackend:
         output_dir.mkdir(parents=True, exist_ok=True)
         manifest_dir = output_dir / "manifests"
         base_name = str(request.image_name or "txt2img")
-        profile = IDEOGRAM4_PROFILE_V1
+        profile = plan.profile
         run_dir = output_dir.parent if output_dir.name in {"txt2img"} else output_dir
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         common = {

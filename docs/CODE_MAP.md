@@ -705,7 +705,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `comfy_sdxl_mapping.py`: PR-IMG-COMFY-381: the production Forge/A1111 -> ComfyUI vocabulary maps for SDXL txt2img (pure; no I/O)
 - `comfy_sdxl_profile.py`: PR-IMG-COMFY-381: admission and planning for SDXL txt2img on the ComfyUI still-image backend (pure; no I/O)
 - `diffusers_backend.py`: The Diffusers image backend (PR-IMG-120): Ideogram 4 NF4 txt2img in a contained child per job
-- `diffusers_ideogram4_profile.py`: PR-IMG-120: the one immutable Ideogram 4 NF4 (Diffusers) profile; pure intent contracts
+- `diffusers_ideogram4_profile.py`: PR-IMG-120: the immutable Ideogram 4 NF4 (Diffusers) profile versions; pure intent contracts
 - `diffusers_ideogram4_worker.py`: Contained child that runs one Ideogram 4 NF4 job through Diffusers (PR-IMG-120)
 - `diffusers_readiness.py`: Offline readiness and resource floors for the Diffusers Ideogram 4 backend (PR-IMG-120)
 - `diffusers_residency.py`: The PR-IMG-110R Ideogram 4 residency policy as product code (PR-IMG-120, section 7)

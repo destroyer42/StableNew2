@@ -15,9 +15,11 @@ from src.image_backends.comfy_qwen_image_profile import (
 )
 from src.image_backends.comfy_sdxl_profile import validate_sdxl_comfy_njr
 from src.image_backends.diffusers_ideogram4_profile import (
+    IDEOGRAM4_PROFILE_LATEST,
     IDEOGRAM4_PROFILE_V1,
     Ideogram4Profile,
     Ideogram4ProfileError,
+    ideogram4_profile_for_reference,
     is_ideogram4_model_name,
     validate_ideogram4_config,
     validate_ideogram4_njr,
@@ -60,7 +62,7 @@ ExactModelProfile = ForgeExactModelProfile | Ideogram4Profile | QwenImageProfile
 
 def model_profile_for_model(name: str | None) -> dict[str, Any] | None:
     if is_ideogram4_model_name(name):
-        return IDEOGRAM4_PROFILE_V1.reference()
+        return IDEOGRAM4_PROFILE_LATEST.reference()
     qwen = qwen_image_profile_for_model(name)
     if qwen is not None:
         return qwen.reference()
@@ -79,14 +81,12 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
             )
         return found
     if isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM4_PROFILE_V1.profile_id:
-        if (
-            type(reference.get("version")) is not int
-            or reference != IDEOGRAM4_PROFILE_V1.reference()
-        ):
+        found_ideogram = ideogram4_profile_for_reference(reference)
+        if found_ideogram is None:
             raise Ideogram4ProfileError(
-                "Unsupported Ideogram 4 profile reference; only immutable v1 is supported"
+                "Unsupported Ideogram 4 profile reference; only published immutable versions (v1, v2) are supported"
             )
-        return IDEOGRAM4_PROFILE_V1
+        return found_ideogram
     qwen = qwen_image_profile_for_reference(reference)
     if qwen is not None:
         return qwen
@@ -179,6 +179,7 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
                 "height": intent["height"],
             },
             negative=str(intent.get("negative_prompt") or ""),
+            profile=profile,
         )
         return "txt2img"
     if intent["backend_id"] != profile.backend_id or not zimage_chain_allowed(

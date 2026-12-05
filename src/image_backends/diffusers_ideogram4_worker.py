@@ -25,7 +25,10 @@ if (
 ):  # isolated mode (-I) puts neither the script directory nor the repository on sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_V1  # noqa: E402
+from src.image_backends.diffusers_ideogram4_profile import (  # noqa: E402
+    IDEOGRAM4_PROFILE_LATEST,
+    IDEOGRAM4_PROFILE_V1,
+)
 from src.image_backends.diffusers_residency import (  # noqa: E402
     CODE_CAPTION_INVALID,
     CODE_FAILED,
@@ -94,7 +97,8 @@ def _settings(request: Mapping[str, Any]) -> GenerationSettings:
     width, height, steps = request.get("width"), request.get("height"), request.get("steps")
     if type(width) is not int or type(height) is not int or type(steps) is not int:
         raise ResidencyRefusal(CODE_REQUEST_INVALID, "width, height and steps must be integers")
-    if (width, height) not in IDEOGRAM4_PROFILE_V1.geometries:
+    # The parent already judged the size by the job's own frozen version; the child accepts any published size.
+    if (width, height) not in IDEOGRAM4_PROFILE_LATEST.geometries:
         raise ResidencyRefusal(
             CODE_REQUEST_INVALID, f"Size {width}x{height} is outside the tested sizes"
         )
