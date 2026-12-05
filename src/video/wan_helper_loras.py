@@ -200,17 +200,25 @@ def carry_helper_loras(spec: Any, record: Any) -> tuple[list[dict[str, Any]], st
     return slots, ""
 
 
-def check_sequence_helpers(plan: Mapping[str, Any]) -> None:
-    """A job holds one helper record, chained into every segment's graph.  Only a Storyboard take (CONT-1: a continued
-    clip keeps its helpers) whose every segment runs a helper workflow may have one; other sequences stay refused."""
+def check_sequence_helpers(plan: Mapping[str, Any], frozen: Any) -> None:
+    """A job holds one helper record, chained into every segment's graph (LIM-SEQ).
 
-    ran = {
-        (segment.get("workflow_id"), segment.get("workflow_version"))
-        for segment in plan.get("segments") or ()
-    }
-    if not plan.get("storyboard") or not ran or not ran <= HELPER_WORKFLOWS:
+    The plan must have frozen that same record into every segment (``freeze_sequence_plan`` does, and refuses a
+    segment on an engine without helpers, naming it); a plan that does not carry it is refused, never queued with the
+    helpers dropped.  (A Storyboard take stored by CONT-1 has the job's record only and is never built again: it
+    replays from its stored plan, where each segment inherits that record.)"""
+
+    segments = list(plan.get("segments") or ())
+    wanted = [dict(slot) for slot in frozen or ()]
+    carried = [
+        [dict(slot) for slot in segment.get("helper_loras") or ()]
+        for segment in segments
+        if isinstance(segment, Mapping)
+    ]
+    if not segments or any(block != wanted for block in carried) or len(carried) != len(segments):
         raise ValueError(
-            "Helper LoRAs apply to single clips. Remove them to queue a sequence. Nothing was queued."
+            "Helper LoRAs in a sequence are frozen into every segment when the plan is made, and this plan does "
+            "not carry them. Nothing was queued."
         )
 
 

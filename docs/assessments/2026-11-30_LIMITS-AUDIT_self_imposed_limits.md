@@ -245,6 +245,11 @@ sitting in `docs/work_packages/LIM-IMAGE_gpu_plan.md`.
 helper block into each eligible segment; refuse only segments on engines without helpers, naming them. *Accept:* a
 three-segment sequence with one helper completes, each segment manifest names the file and hash, and the join step is
 within the range of the same sequence without helpers.
+*Status (2026-12-05, LIM-SEQ): code done; GPU run not run.* The helper block is frozen into every segment of the plan
+(`SegmentSpec.helper_loras`, absent for a plan without helpers so stored plans and digests are unchanged), carried by
+the segment override into each segment's graph, and a segment on an engine without helpers refuses the plan, naming it.
+Executor-path tests capture each segment's compiled payload. The GPU check is in
+`docs/work_packages/LIM-SEQ_helper_loras_in_sequences.md`. Not done here: V21, V22, V23.
 
 **5. Re-baseline the 48 GB host (V34, V35, I8, Q8). One G session.** Measure keep-warm for TI2V-5B, pinned memory on
 and off, and consecutive-job RAM; replace advisory figures and "close other programs" text with measured ones and

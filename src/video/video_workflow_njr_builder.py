@@ -367,7 +367,9 @@ class VideoWorkflowNjrBuilder:
             if "seed" in spec.declared_input_names:
                 parse_seed_input(form_data.get("seed"))
                 if requires_exact_motion(spec) and parse_seed_input(form_data.get("seed")) is None:
-                    raise ValueError("Choose a concrete seed before Preview for this controlled-motion workflow.")
+                    raise ValueError(
+                        "Choose a concrete seed before Preview for this controlled-motion workflow."
+                    )
             if frame_count_policy(spec) is not None:
                 parse_frame_count(spec, form_data.get("frame_count"))
             resolve_operator_controls(spec, form_data)
@@ -448,8 +450,9 @@ class VideoWorkflowNjrBuilder:
         if blocked:
             raise ValueError(blocked)
         prepared = form_data.get(PREPARED_MOTION_SOURCE_FIELD)
-        verify_exact_motion(spec, prepared, frame_count=form_data.get("frame_count"),
-                            original_path=driving_text)
+        verify_exact_motion(
+            spec, prepared, frame_count=form_data.get("frame_count"), original_path=driving_text
+        )
         if prepared:
             # An optional, explicit preparation: every byte is re-verified now, and the derived
             # clip (what actually runs) is frozen together with the record of where it came from.
@@ -494,7 +497,9 @@ class VideoWorkflowNjrBuilder:
         if "end_anchor" in declared_inputs and end_anchor_text:
             add("end anchor", end_anchor_text)
         if "mid_anchors" in declared_inputs:
-            for position, candidate in enumerate(mid_anchor_list(form_data.get("mid_anchor_paths"))):
+            for position, candidate in enumerate(
+                mid_anchor_list(form_data.get("mid_anchor_paths"))
+            ):
                 add(f"mid anchor {position + 1}", candidate)
         if any(name in declared_inputs for name in ("depth_map", "controlnet_model")):
             depth_input = _normalize_depth_input(form_data)
@@ -570,9 +575,7 @@ class VideoWorkflowNjrBuilder:
         declares a preparation policy the frame is recorded as is (it must already be the target
         size) instead of being cover-cropped and re-saved."""
 
-        self._require_valid(
-            source_image_path, form_data, prompt_per_segment=prompt_per_segment
-        )
+        self._require_valid(source_image_path, form_data, prompt_per_segment=prompt_per_segment)
         spec = self.spec_for(form_data)
         declared_inputs = set(spec.declared_input_names)
         if shared is None:
@@ -637,7 +640,11 @@ class VideoWorkflowNjrBuilder:
 
         defaults = getattr(spec, "backend_defaults", None) or {}
         end_text = str(form_data.get("end_anchor_path") or "").strip()
-        if defaults.get("end_frame_preparation") != "match_source" or not end_text or not source_preparation:
+        if (
+            defaults.get("end_frame_preparation") != "match_source"
+            or not end_text
+            or not source_preparation
+        ):
             return None
         target = dict(source_preparation["target_dimensions"])
         policy = {
@@ -691,7 +698,11 @@ class VideoWorkflowNjrBuilder:
         ]
         if frozen.end_frame:
             checks.extend(
-                (f"{side} end image", frozen.end_frame[f"{side}_path"], frozen.end_frame[f"{side}_sha256"])
+                (
+                    f"{side} end image",
+                    frozen.end_frame[f"{side}_path"],
+                    frozen.end_frame[f"{side}_sha256"],
+                )
                 for side in ("original", "prepared")
             )
         if include_shared:
@@ -839,7 +850,8 @@ class VideoWorkflowNjrBuilder:
         if requires_exact_motion(spec):
             self.verify_unchanged(frozen)
             workflow_config["reference_identity"] = {
-                "original_path": frozen.source_image_path, "original_sha256": frozen.source_sha256,
+                "original_path": frozen.source_image_path,
+                "original_sha256": frozen.source_sha256,
                 "prepared_path": frozen.prepared_source_path,
                 "prepared_sha256": frozen.prepared_source_sha256,
             }
@@ -871,7 +883,7 @@ class VideoWorkflowNjrBuilder:
         helpers = resolve_helper_loras(spec, form_data.get(HELPER_LORAS_KEY))
         if helpers is not None:
             if sequence_plan is not None:
-                check_sequence_helpers(sequence_plan)
+                check_sequence_helpers(sequence_plan, helpers)
             workflow_config[HELPER_LORAS_KEY] = helpers
         # Optional RIFE smoothing of the finished clip (PR-VID-SMOOTH-302). An unsupported factor is refused here;
         # a missing runtime or frame rate only warns (the clip is then kept unsmoothed). Frozen as resolved values so
@@ -997,7 +1009,9 @@ class VideoWorkflowNjrBuilder:
         )
         if intent_record is not None:
             extra_metadata["video_workflow"][MOTION_INTENT_FIELD] = intent_record
-        recipe_record = normalize_recipe_record(form_data.get(RECIPE_FIELD))  # RECIPES-3: provenance only
+        recipe_record = normalize_recipe_record(
+            form_data.get(RECIPE_FIELD)
+        )  # RECIPES-3: provenance only
         if recipe_record is not None:
             extra_metadata["video_workflow"][RECIPE_FIELD] = recipe_record
         if sequence_plan is not None:
@@ -1020,7 +1034,9 @@ class VideoWorkflowNjrBuilder:
                 accepted.append(crop)
             not_run = source_size_warning(spec, size["width"], size["height"])
             if not_run is not None:
-                accepted.append(not_run)  # LIM-VIDEO: a size not yet run on this workflow warns and runs
+                accepted.append(
+                    not_run
+                )  # LIM-VIDEO: a size not yet run on this workflow warns and runs
         if frozen.end_frame:
             end_size = frozen.end_frame["source_dimensions"]
             end_crop = end_frame_crop_warning(
@@ -1037,7 +1053,9 @@ class VideoWorkflowNjrBuilder:
             # Warn, don't block (owner, 2026-11-28): a clip outside the memory estimate is said so, then queued.
             target = dict((source_preparation or {}).get("target_dimensions") or {})
             size_issue = upscale_size_issue(
-                int(target.get("width") or 0), int(target.get("height") or 0), frozen_frame_count or 0
+                int(target.get("width") or 0),
+                int(target.get("height") or 0),
+                frozen_frame_count or 0,
             )
             accepted.append(upscale_warning(size_issue))
         if accepted:

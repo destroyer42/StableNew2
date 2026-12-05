@@ -212,9 +212,12 @@ Fun Control's exact-prepared policy additionally freezes reference hashes, a gra
 `src/video/wan_helper_loras.py` (the Make Video default among them), after the fixed lightx2v pair. This is an additive
 option declared beside the specs: published specs are unchanged and a job without `helper_loras` compiles the same
 graph. The choice is frozen with each file's SHA-256, the compiler chains the loaders, and the backend hashes every
-same-named file in the ComfyUI LoRA folders before any runtime starts. Single clips, and Storyboard takes made by
-**Continue a clip** (CONT-1: the source clip's helpers, chained into the take's graph); other sequences are refused. Pins, bounds and refusals:
-`docs/work_packages/WAN-LORA_helper_slots.md`.
+same-named file in the ComfyUI LoRA folders before any runtime starts. Single clips, **sequences, Storyboard drafts and
+takes, and two-shot clips** (LIM-SEQ: the one chosen block is frozen into every segment of the plan,
+`SegmentSpec.helper_loras`, and each segment's graph chains it; a plan with a segment on an engine that takes none is
+refused, naming those segments, and nothing is dropped); Continue a clip (CONT-1) keeps the source clip's helpers the
+same way. Pins, bounds and refusals: `docs/work_packages/WAN-LORA_helper_slots.md`; sequences:
+`docs/work_packages/LIM-SEQ_helper_loras_in_sequences.md`.
 
 ### 4.4 Execution (`ComfyWorkflowVideoBackend.execute`)
 

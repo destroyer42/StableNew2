@@ -337,10 +337,10 @@ def test_the_choice_travels_in_the_job_and_a_job_without_one_has_no_trace(tmp_pa
     assert set(_stage(chosen)) - set(_stage(plain)) == {helpers.HELPER_LORAS_KEY}
 
 
-def test_a_refused_choice_queues_nothing_and_a_sequence_takes_no_helpers(tmp_path) -> None:
+def test_a_refused_choice_queues_nothing_and_a_plan_without_the_block_is_refused(tmp_path) -> None:
     with pytest.raises(ValueError, match="At most 2"):
         _build(tmp_path, {helpers.HELPER_LORAS_KEY: [_slot(DR), _slot(GENERAL), _slot(K3NK)]})
-    with pytest.raises(ValueError, match="single clips"):
+    with pytest.raises(ValueError, match="frozen into every segment"):
         _build(
             tmp_path,
             {helpers.HELPER_LORAS_KEY: [_slot(DR)]},

@@ -58,6 +58,7 @@ from src.video.sequence_plan import (
     sanitize_clip_name,
 )
 from src.video.storyboard_cut import verify_lead_in
+from src.video.wan_helper_loras import accepts_helper_loras, resolve_helper_loras
 
 INTENT_KEYS: Final = frozenset({"sequence_id", "assembly", "color_match", "segments", "fps"})
 SEGMENT_INTENT_KEYS: Final = frozenset(
@@ -384,6 +385,7 @@ def freeze_sequence_plan(
     hash_file: FileHasher = sha256_file,
     storyboard: StoryboardPlanLink | None = None,
     freeze_driver: DriverFreezer | None = None,
+    helper_slots: Any = None,
 ) -> SequencePlan:
     """Validate ``intent`` and return the plan the NJR freezes. Raises ``SequencePlanError`` for anything wrong.
 
@@ -397,6 +399,10 @@ def freeze_sequence_plan(
     on ``svd_native`` is refused first), always assembled, never colour matched. With a lead-in, segment 0 overlaps
     the handoff frame by ``LEAD_IN_OVERLAP`` and the lead-in is verified against its cut manifest (``verify_lead_in``)
     before the plan is built; ``source`` must be the handoff frame.
+
+    ``helper_slots`` (LIM-SEQ) are the operator's helper LoRA slots, as the Video Workflow form states them.  They are
+    validated against the pins once and the same frozen block goes into every segment; a segment on an engine that
+    takes no helpers refuses the whole plan, naming it (nothing is dropped).
     """
 
     if not isinstance(intent, Mapping):
@@ -430,6 +436,8 @@ def freeze_sequence_plan(
 
     segments: list[SegmentSpec] = []
     errors: list[str] = []
+    helper_block: tuple[Mapping[str, Any], ...] | None = None
+    helpless: list[str] = []
     #: (label, spec) of every workflow segment, for the rules that hold once a plan has a driven segment.
     workflow_specs: list[tuple[str, Any]] = []
     for position, raw in enumerate(segment_intents):
@@ -503,6 +511,19 @@ def freeze_sequence_plan(
                 )
             )
             segment_fps = _workflow_fps(spec, fps)
+            if helper_slots:
+                if accepts_helper_loras(spec):
+                    if helper_block is None:
+                        # Spec-independent once accepted; a bad choice raises with the reason, as for a single clip.
+                        try:
+                            resolved = resolve_helper_loras(spec, helper_slots) or []
+                        except ValueError as wrong:
+                            raise SequencePlanError(str(wrong)) from wrong
+                        helper_block = tuple(resolved)
+                else:
+                    helpless.append(
+                        f"{label} ({getattr(spec, 'display_name', None) or workflow_id} {workflow_version})"
+                    )
         else:
             if raw.get("driver") is not None:
                 raise SequencePlanError(f"{label}: native SVD follows no driving video")
@@ -555,8 +576,17 @@ def freeze_sequence_plan(
                 driver=driver,
                 fps=segment_fps,
                 seam_blend_frames=blend,
+                helper_loras=helper_block if helper_slots and not helpless else None,
             )
         )
+    if helpless:
+        errors.append(
+            "Helper LoRAs are chained into every segment, and these run on an engine that takes none: "
+            f"{'; '.join(helpless)}. Remove the helpers or pick a Wan2.2 A14B engine that takes them for those "
+            "segments. Nothing was queued."
+        )
+    if helper_slots and stage != STAGE_VIDEO_WORKFLOW:
+        errors.append("Helper LoRAs apply to Comfy video workflows; native SVD takes none.")
     if any(segment.driver is not None for segment in segments):
         errors.extend(_retired_shot_errors(workflow_specs))
     policy_version = SEQUENCE_POLICY_VERSION
