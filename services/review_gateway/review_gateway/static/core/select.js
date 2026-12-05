@@ -168,4 +168,14 @@ export function doButton(ordered, place) {
   return el("button", { type: "button", class: "do", text: "Do ▾", onclick: open });
 }
 
+// PB-4: "Step through ›" on a screen with nothing selected: the first MAX_ACTION of ``ordered`` in screen order. It is the
+// select.actions entry that says ``step: true``, so a phone sees it only when the PC offers something to do.
+export function stepButton(ordered, place) {
+  if (!canQueue() || !ordered.length) return null;
+  const items = ordered.slice(0, MAX_ACTION);
+  const entry = slots.render("select.actions", { items, total: ordered.length, place }).find((one) => one.step);
+  if (!entry || !(entry.applies ?? items.length)) return null;
+  return el("button", { type: "button", class: "step-open", text: entry.label, onclick: () => entry.run({ items, done: () => {} }) });
+}
+
 bus.on("route:start", stop); // a selection ends with its screen

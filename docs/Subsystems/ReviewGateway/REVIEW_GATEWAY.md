@@ -2241,6 +2241,37 @@ list, by `static/core/select.js` (moved out of `features/inbox/select.js`).
 fit at 375 and 412 px is asserted in them, not measured on a real phone; the long press against a real phone's own gestures
 and the focus behaviour with a screen reader are untried (design section 9).
 
+### 41.1 Step through (PHONE-BATCH PB-4)
+
+Built as a phone-only page change (`static/features/batch/step.js`, `core/select.js`, no wire, gateway, PC or schema change) and
+written as headless-browser tests (`tests/phone_e2e/test_batch_step.py`, run locally against hosted Chromium and by the
+`phone-e2e` job); not deployed, not tried on a real phone. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+section 6. The page is served by the gateway, so the phone gets it with the next gateway deploy; the PC needs nothing.
+
+**The flow.** **Do ▾ > Step through ›** on a selection (its pictures; a clip is left out and said so), or **Step through ›**
+beside **Review** on a run's grid, or beside **Select** on a lane, with nothing selected (its first 50 in screen order). It
+appears only when the PC offers something to mark a picture for (the fixes and Tweak prompt in the settings section's `batch`
+member, Make clips from the clips feature's `select.actions` entry). A full screen shows one picture, at least 75% of the
+height, a tap on it zooms. Row 1 is **Face · Hands · Both · Tweak · Clip** (only the kinds the PC offers): a tap marks the
+picture and moves on. Row 2 is **‹ Back** and **No action ›**; going back and tapping another kind changes the mark. The header
+reads "4 / 20 · 3 marked", **‹** leaves (the marks and the selection stay) and **Done** lists what was marked.
+
+**Nothing is sent while stepping.** The marks live in this phone's `localStorage` (`rg.step.marks`, forgotten after two weeks, on
+a mark nobody acted on, and with the pairing) and are read again the next time the same pictures are stepped through, which starts
+on the first unmarked one. **Done** shows the counts ("Fix hands 7 · Fix face 3 · Clip 4") and a row for each kind; a row opens
+that package's own sheet for exactly its pictures (Fix face / hands / both: section 43; Tweak prompt: section 44; Make clips:
+section 42), whose summary and **Queue** are those packages'. A kind can be left for later (its sheet's Cancel keeps its marks);
+a kind that is queued, or saved for an away PC, loses its marks, and when none is left the step screen closes and the selection
+ends. Keep and Delete are not on the screen (design section 6).
+
+**Batch references.** The fixes of one stepping share one reference (`params.batch`: one id, each kind at its own place inside the
+count of every fix marked when Done was first opened), so History shows them as one Review batch. Tweak prompt and Make clips keep
+their own: Tweak's reference names its inbox group ("Tweaked prompts · N pictures", N its own count) and Make clips is its own
+`stablenew.batch.v1` group. A step through is therefore up to three groups, as the design says ("clips make their own clip group").
+
+**Not verified.** A real phone's gestures and the zoom on a real picture; the screen with more than 50 pictures (the first 50 are
+taken). The Make clips path in the test reaches its sheet and the prepare, not the PC's summary.
+
 ## 42. Make clips on the phone (PHONE-BATCH PB-2)
 
 Built and tested hermetically (`tests/app/test_phone_control_clip_batch.py` on the PC side, the protocol and schema

@@ -8,3 +8,33 @@
 .tweak-more { display: block; margin-top: 0.25rem; font-size: 0.85rem; padding: 0.25rem 0.6rem; }
 .tweak-full { margin-top: 0.3rem; }
 .tweak-full[hidden] { display: none; }
+
+/* PHONE-BATCH PB-4: Step through. The picture takes what the header and the two rows leave: at least 75% of the screen. */
+body.stepping { overflow: hidden; }
+body.stepping #tabs, body.stepping #undo { display: none; }
+.step {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  grid-template-rows: 3rem minmax(0, 1fr) auto auto;
+  height: 100vh;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--bg);
+}
+.step-head { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.5rem; border-bottom: 1px solid var(--line); }
+.step-head .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.step-head button { padding: 0.3rem 0.8rem; }
+.step-leave { font-size: 1.5rem; line-height: 1; border: 0; background: none; }
+.step-picture { min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: zoom-in; touch-action: manipulation; }
+.step-picture > img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.step-picture.zoomed { display: block; overflow: auto; cursor: zoom-out; touch-action: pan-x pan-y; }
+.step-picture.zoomed > img { max-width: none; max-height: none; width: 250%; height: auto; }
+.step-marks, .step-nav { display: flex; gap: 0.35rem; padding: 0.25rem 0.5rem; }
+.step-marks button, .step-nav button { flex: 1 1 0; min-width: 0; min-height: 2.75rem; padding: 0.3rem 0.2rem; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.step-marks button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.step-nav button[disabled] { opacity: 0.5; }
+.step-counts { font-weight: 600; }
+.step-open { white-space: nowrap; }

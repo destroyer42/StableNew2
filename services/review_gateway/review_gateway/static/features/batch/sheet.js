@@ -13,7 +13,7 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 // Clips are not pictures, a model the PC says cannot take this fix is not asked, and a picture already waiting for
 // this fix is not asked twice. Each picture is counted out once, in that order.
-function sort(items, action) {
+export function sort(items, action) {
   const clips = items.filter((item) => item.kind !== "image");
   const pictures = items.filter((item) => item.kind === "image");
   const cannot = pictures.filter((item) => item.unavailable?.actions?.includes(action));
@@ -22,7 +22,7 @@ function sort(items, action) {
   return { clips, cannot, waiting, use: rest.filter((item) => !waiting.includes(item)) };
 }
 
-const note = ({ clips, cannot, waiting }) =>
+export const whyLess = ({ clips, cannot, waiting }) =>
   [
     clips.length ? `${clips.length} ${clips.length === 1 ? "is a clip" : "are clips"}` : "",
     cannot.length ? `${cannot.length} ${cannot.length === 1 ? "model" : "models"} can't` : "",
@@ -31,7 +31,8 @@ const note = ({ clips, cannot, waiting }) =>
     .filter(Boolean)
     .join(" · ");
 
-export function openFixSheet(action, items, done) {
+// ``batch``: the shared reference of a step-through ({id, offset, count}), else each sheet is its own batch.
+export function openFixSheet(action, items, done, batch) {
   const label = actionLabel(action);
   const heading = (count) => `${label}: ${plural(count, "picture")}`;
   const adjust = settingFields(settingsFor(action, []), remembered(action), {
@@ -49,7 +50,8 @@ export function openFixSheet(action, items, done) {
       settings: () => settings,
       recipe: adjust ? adjust.recipe() : null,
       finished: done,
-      back: () => openFixSheet(action, items, done),
+      back: () => openFixSheet(action, items, done, batch),
+      ...(batch ? { batch } : {}),
       deferrable: true,
       mark: true,
     });
@@ -74,7 +76,7 @@ export function fixEntries({ items }) {
     return {
       label: actionLabel(action),
       applies: found.use.length,
-      note: note(found),
+      note: whyLess(found),
       run: ({ done }) => openFixSheet(action, found.use, done),
     };
   });
