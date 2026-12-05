@@ -197,10 +197,7 @@ def test_a_driver_clip_is_queued_in_under_five_steps_with_no_frame_counts_shown(
 
     panel = tab.motion_intent_panel
     assert panel.duration_var.get() == WHOLE_MOVEMENT_LABEL
-    assert (
-        panel.duration_advisory_var.get()
-        == "Driver 4.0 s · clip 3.9 s · ready"
-    )
+    assert panel.duration_advisory_var.get() == "Driver 4.0 s · clip 3.9 s · ready"
     shown = _visible_texts(tab)
     assert any("Driving video" in text for text in shown)
     # VUX-8 (design 4.14): the Smooth playback hint says "frame rate"; it is not a frame count.
