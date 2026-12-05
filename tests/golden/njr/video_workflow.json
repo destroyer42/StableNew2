@@ -55,7 +55,7 @@
      "original_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63",
      "preparation_policy": "cover_resize_center_crop",
      "prepared_path": "<tmp>/output/prepared_video_sources/9bda9198329e7626b41d_480x832_cover_resize_center_crop.png",
-     "prepared_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63"
+     "prepared_sha256": "<env_digest>"
     },
     "source_preparation": {
      "orientation": "portrait",
@@ -246,7 +246,7 @@
      "original_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63",
      "preparation_policy": "cover_resize_center_crop",
      "prepared_path": "<tmp>/output/prepared_video_sources/9bda9198329e7626b41d_480x832_cover_resize_center_crop.png",
-     "prepared_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63"
+     "prepared_sha256": "<env_digest>"
     },
     "source_preparation": {
      "orientation": "portrait",

@@ -187,7 +187,25 @@ def test_comfy_video_workflow(
     source = copy_asset("portrait_480x832.png", "in/portrait.png")
     controller.submit_video_workflow_job(source_image_path=source, form_data=video_form())
     assert len(service.submitted) == 1
-    assert_golden("video_workflow", service.submitted[0].to_dict(), tmp_path)
+    assert_golden("video_workflow", mask_prepared_digests(service.submitted[0].to_dict()), tmp_path)
+
+
+def mask_prepared_digests(node: Any) -> Any:
+    """LEARN-PAIR P1b: ``source_identity.prepared_sha256`` hashes the prepared source, which Pillow re-encodes, so its
+    bytes follow the platform's zlib build. Each one is checked against the file's own digest, then masked."""
+
+    if isinstance(node, dict):
+        out = {}
+        for key, value in node.items():
+            if key == "prepared_sha256" and node.get("prepared_path"):
+                assert value == sha256_of(Path(str(node["prepared_path"])))
+                out[key] = "<env_digest>"
+            else:
+                out[key] = mask_prepared_digests(value)
+        return out
+    if isinstance(node, list):
+        return [mask_prepared_digests(value) for value in node]
+    return node
 
 
 def _digest(value: Any) -> str:
