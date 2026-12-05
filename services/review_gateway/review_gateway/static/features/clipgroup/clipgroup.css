@@ -1,0 +1,55 @@
+/* CLIP-REVIEW CR-3: a group of clip variants. It uses the clip screen's band (two thin rows, clipreview.css) and the
+   item screen's four rem, so the clips keep at least three quarters of the height under the header, 375 by 812 and 412 by
+   915 included. One clip fills the stage (flip), or every clip has its cell (side by side: two across, up to three down). */
+.stage.cg {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 0.3rem;
+  padding: 0 0.3rem;
+  align-items: stretch; /* the stage centres what it holds; a clip's cell is the row it is in, whatever its own size */
+  align-content: stretch;
+}
+.stage.cg.side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stage.cg:not(.side) .cg-clip:not(.shown) { display: none; }
+.cg-clip {
+  position: relative;
+  margin: 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid transparent;
+  border-radius: 0.4rem;
+  overflow: hidden;
+}
+.stage.cg.side .cg-clip.shown { border-color: var(--accent); }
+.cg-clip video { width: 100%; height: 100%; object-fit: contain; }
+.cg-clip.decided video { opacity: 0.35; filter: grayscale(1); }
+.cg-clip figcaption {
+  position: absolute;
+  top: 0.25rem;
+  left: 0.25rem;
+  max-width: calc(100% - 0.5rem);
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.6rem;
+  background: rgb(0 0 0 / 0.6);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+/* The second chip row: the numbers of the clips, ⇆ and ★ Best. */
+.cr-members { justify-content: center; }
+.cr-members .cg-pick { padding: 0.2rem 0.55rem; }
+.cr-members .cg-pick[aria-pressed="true"], .cr-members [aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
+.cr-members .cg-pick.decided { opacity: 0.55; }
+.cr-members .cg-best[aria-pressed="true"] { background: var(--favorite); border-color: var(--favorite); color: #1b1500; }
+.cr-members button:disabled { opacity: 0.35; }
+
+/* The choices: Delete, Keep, and the button that says what it does, in as many words as fit on two lines. */
+.crg .actions { grid-template-columns: 3rem 1fr 1fr 1.5fr 3rem; }
+.crg .actions .rest { background: var(--accent); border-color: var(--accent); font-size: 0.78rem; line-height: 1.1; }

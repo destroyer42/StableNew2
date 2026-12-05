@@ -70,6 +70,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `review_gateway_apply.py`: Validate and apply review gateway outbox records on the PC (RG-120)
 - `review_gateway_catalog.py`: RG-160: what the phone may choose while this PC is away, as names only
 - `review_gateway_client.py`: Outbound HTTPS client for the review gateway's LAN sync port (RG-120)
+- `review_gateway_clip_groups.py`: CLIP-REVIEW CR-3: the phone's variant groups, on the PC side of publishing
 - `review_gateway_lanes.py`: REVIEW-LANES: what the sync worker publishes about lanes: the ``review_lists`` and ``lanes`` catalog sections
 - `review_gateway_motions.py`: PC side of PHONE-MOTION PM-2: the Motion Library's movements out to the review gateway, previews included
 - `review_gateway_origin.py`: The image a job's output was made from, for the phone's compare view of desk reprocess work (PHONE-FAST)
@@ -1023,6 +1024,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
 - `clip_frames.py`: A still picture from a published clip, kept as a new PNG under the Output root
+- `clip_group.py`: CLIP-REVIEW CR-3: which finished clips are variants of one another (design sections 3.3 and 4)
 - `clip_job.py`: DATA-HOLES: which job made a video clip, for the review decisions about it
 - `clip_review.py`: CLIP-REVIEW (CR-1): what the owner rated about one finished clip, and the Learning rows that keep it
 - `correction_advice.py`: Project guided Review eligibility through the existing model and operation contracts

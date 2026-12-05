@@ -365,12 +365,14 @@ class GatewayClient:
         self,
         items: Sequence[tuple[str, str]],
         stage_groups: Mapping[str, Mapping[str, Any]] | None = None,
+        clip_groups: Mapping[str, Mapping[str, Any]] | None = None,
     ) -> bool:
         """PHONE-FAST: name the sections of items published earlier; ``False`` when the gateway did not accept it.
         REVIEW-LANES: ``stage_groups`` (by library id) also names their stage groups, for an ``item_stage_group``
-        gateway only."""
+        gateway only. CLIP-REVIEW CR-3: ``clip_groups`` puts earlier clips into a group, for a ``clip_groups`` gateway
+        only."""
 
-        response = self._post("item_sources", item_sources(items, stage_groups))
+        response = self._post("item_sources", item_sources(items, stage_groups, clip_groups))
         if response.status in (404, 422):
             return False
         self._require(response, 200, 201)

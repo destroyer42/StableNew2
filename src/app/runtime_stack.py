@@ -364,6 +364,7 @@ def build_review_gateway_sync(
     """
 
     from src.app.review_gateway_apply import RecordApplier
+    from src.app.review_gateway_clip_groups import clip_group_reader
     from src.app.review_gateway_motions import MotionMediaSync, library_of
     from src.app.review_gateway_origin import job_input_reader
     from src.app.review_gateway_publish import (
@@ -437,6 +438,10 @@ def build_review_gateway_sync(
         info_of = job_info_reader(repository, batch_identity)
         # REVIEW-LANES: and pairs a job's stage versions of one picture (read-only snapshot lookup).
         stage_of = job_stage_reader(repository) if repository is not None else None
+        # CLIP-REVIEW CR-3: and a clip's variants (a phone variants batch, or its re-run family), looked up by id.
+        clip_group_of = (
+            clip_group_reader(repository, batch_identity) if repository is not None else None
+        )
         return GatewayPublisher(
             library,
             ledger,
@@ -444,6 +449,7 @@ def build_review_gateway_sync(
             input_of=input_of,
             info_of=info_of,
             stage_of=stage_of,
+            clip_group_of=clip_group_of,
         )
 
     extra = {"transport_factory": transport_factory} if transport_factory is not None else {}
