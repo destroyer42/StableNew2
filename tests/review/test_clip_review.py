@@ -24,6 +24,8 @@ from src.review.review_lists import CLIP, DELETE, default_lists
 
 SHA = "a" * 64
 RATED = ClipReview(ratings=(("motion", "bad"), ("action", "no")), group="0" * 16, best=True)
+#: The same ratings without a group: three clips of no group are never one group's Best (CR-3 keeps one per group).
+UNGROUPED = ClipReview(ratings=RATED.ratings)
 
 
 def _save(path: Path, review: ClipReview = RATED, record: str = "record-1", **members):
@@ -87,9 +89,9 @@ def test_reading_takes_the_latest_valid_revision_and_keeps_the_older_lines(tmp_p
 
 def test_clips_are_kept_apart_by_job_and_bytes(tmp_path):
     records = tmp_path / "learning_records.jsonl"
-    _save(records, record="record-1")
-    _save(records, record="record-2", sha="b" * 64)
-    _save(records, record="record-3", job_id="job-2", sha="c" * 64)
+    _save(records, UNGROUPED, record="record-1")
+    _save(records, UNGROUPED, record="record-2", sha="b" * 64)
+    _save(records, UNGROUPED, record="record-3", job_id="job-2", sha="c" * 64)
 
     found = read_clip_reviews(records)
 
