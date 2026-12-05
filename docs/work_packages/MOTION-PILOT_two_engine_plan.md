@@ -180,3 +180,25 @@ Exact steps for the owner or a session that may open the app (about 60 minutes, 
    `item-NN-right.mp4` with the arm chosen by a coin flip per case, write the mapping (case, arm on the left) to
    `C:\Users\rob\qual\mpilot\_key\mapping.json` (never in the report folder), and rate from the copies. Rate with the rubric in section 4 into
    `ratings.csv`, then reveal the mapping to fill the arm column.
+
+### Headless run (EVAL-HEADLESS)
+
+A headless runner now exists, so an agent can run the pilot without the GUI: `tools/acceptance/eval_suite_acceptance.py`. It loads the bound
+suite with `load_eval_suite`, checks it with `validate_draft`, builds and admits the jobs through the same controller calls as **Queue...**
+(`VideoWorkflowController.preview_eval_run`, then `submit_eval_run`: one `JobService.submit_njrs`), runs them on the PR-VID-190 harness's
+scratch queue and managed ComfyUI, and then calls `build_eval_report`, the function behind **Build report**. Steps 1 and 2 above (copying the
+suite into the plan folder, previewing conditioning) are not needed for the run itself; step 2's conditioning review is still the owner's.
+
+```
+python -m tools.acceptance.eval_suite_acceptance --suite C:\Users\rob\qual\mpilot\bound\motion_pilot_two_engine.suite.json --dry-run --reports-dir C:\Users\rob\qual\mpilot\headless_dry
+python -m tools.acceptance.eval_suite_acceptance --suite C:\Users\rob\qual\mpilot\bound\motion_pilot_two_engine.suite.json --reports-dir C:\Users\rob\qual\mpilot\headless_run --vram-ceiling-mib 12100 --max-minutes 90
+```
+
+`--dry-run` prints the confirmation the GUI shows (10 jobs, Animate-2 1.2.0 and Fun Control 1.1.0 trial opt-in, 33 frames, seed 430, alignment off)
+and the per-job plan, with no GPU. The real run refuses to start while the StableNew app is running or a ComfyUI or Forge it did not launch is
+live. It stops on device loss, a resource refusal, two consecutive failed jobs, a job past `--job-timeout-minutes`, the `--max-minutes` window,
+or VRAM above `--vram-ceiling-mib` (opt-in; section 5's about 12,100 MiB; the owner rule in `TESTING_AND_CI.md` section 11d otherwise records
+VRAM and never stops on it). The evidence folder holds `acceptance.json`, `telemetry_table.csv` and `.txt` (per job: wall time, cold or warm,
+peak VRAM, minimum available RAM, peak GPU temperature, PCIe width and generation), the sampler's `telemetry_<job>.csv`, and the run folder
+`workspace\output\video_eval\<run_id>\` with `run.json` and the built report. Step 3 (PCIe x16 Gen4) and step 6 (the blind sheet and ratings)
+stay manual; the table's PCIe columns are the width and generation seen while each job ran.

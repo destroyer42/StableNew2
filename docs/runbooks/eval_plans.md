@@ -29,6 +29,24 @@ have yet to produce a report. Use **Build report**, **Open report**, or **Open f
 selected run. The rating count is the number of run jobs with filled review fields in
 `ratings.csv`. The report checks whether those ratings still match the clips.
 
+## Headless run
+
+An agent (or a terminal session) can run a video eval suite without the GUI:
+
+```
+python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> --dry-run
+python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> --reports-dir <evidence folder>
+```
+
+It uses the same code as **Queue...** and **Build report** (`VideoWorkflowController.preview_eval_run`, `submit_eval_run`,
+`build_eval_report`) on the PR-VID-190 acceptance harness's isolated scratch queue and workspace, and never starts or stops a process it
+does not own. `--dry-run` prints the confirmation the GUI would show and a per-job plan with no GPU. A real run refuses to start while
+the StableNew app is running or another ComfyUI or Forge is live, refuses jobs that need the per-job licence confirmation (queue those in
+the GUI), stops on device loss, a resource refusal or two consecutive failures, and writes the report plus `telemetry_table.csv`
+(wall time, cold or warm, peak VRAM, minimum available RAM, peak GPU temperature, PCIe width and generation per job) into the evidence
+folder. The run's jobs live in the scratch queue, so they do not appear in the app's History or Run dropdown. The motion pilot's exact
+commands are in `docs/work_packages/MOTION-PILOT_two_engine_plan.md` ("Headless run").
+
 ## Folders and naming
 
 Set `eval_plans_dir` in StableNew's `%LOCALAPPDATA%\StableNew\Settings\settings.json` to override the plan root. An empty setting
