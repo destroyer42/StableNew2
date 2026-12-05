@@ -22,6 +22,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_V1 as P,
 )
 from src.image_backends.forge_zimage_profile import (
+    ZIMAGE_PROFILE_V5,
     ZImageProfileError,
     apply_zimage_compile_policy,
     is_zimage_transformer_name,
@@ -77,7 +78,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     for old in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
     for reference in (
-        {"id": P.profile_id, "version": 6},
+        {"id": P.profile_id, "version": 7},
         {"id": P.profile_id, "version": "2"},
         {"id": P.profile_id, "version": "1"},
         {"id": P.profile_id, "version": True},
@@ -329,7 +330,7 @@ def test_a_file_forge_never_lists_still_refuses_within_the_bound(tmp_path, monke
 
 def test_zimage_policy_is_limited_not_generic_family_qualification():
     policy = resolve_model_policy(P.transformer.filename)
-    assert policy.family == "z_image" and policy.stages == ("txt2img", "adetailer")
+    assert policy.family == "z_image" and policy.stages == ("txt2img", "adetailer", "upscale")
     geometry = policy.controls[
         "geometry"
     ]  # the latest version restricts no choice; its validator judges the size
@@ -338,7 +339,9 @@ def test_zimage_policy_is_limited_not_generic_family_qualification():
     assert [name for name, item in policy.features.items() if item.supported] == [
         "lora",
         "adetailer",
+        "upscale",
     ]
+    assert not policy_for_profile(ZIMAGE_PROFILE_V5).feature("upscale").supported  # stored v5: none
     assert "INSTRUMENTATION" not in policy.note or "incomplete" in policy.note
     assert "repeated-run stability remain incomplete" in policy.note
 

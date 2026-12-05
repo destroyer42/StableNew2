@@ -59,19 +59,31 @@ class ZImageProfile:
     backend_id: str = "forge_webui"
     forge_revision: str = "d70373ebcf1a96d210b78cd6f77196459e783e2a"
     transformer: KleinAsset = KleinAsset(
-        "transformer", "zImageTurboQuantized_fp8ScaledE4m3fnKJ.safetensors", 6_158_115_074,
+        "transformer",
+        "zImageTurboQuantized_fp8ScaledE4m3fnKJ.safetensors",
+        6_158_115_074,
         "59610861d46ae8d5d1d371ab7b2532ce64c0835052b395551a8550fa0e3eb3cf",
-        "Stable-diffusion", "", "",
+        "Stable-diffusion",
+        "",
+        "",
     )
     text_encoder: KleinAsset = KleinAsset(
-        "text_encoder", "qwen3_4b_2964436.safetensors", 8_044_982_048,
+        "text_encoder",
+        "qwen3_4b_2964436.safetensors",
+        8_044_982_048,
         "6c671498573ac2f7a5501502ccce8d2b08ea6ca2f661c458e708f36b36edfc5a",
-        "text_encoder", "", "",
+        "text_encoder",
+        "",
+        "",
     )
     vae: KleinAsset = KleinAsset(
-        "vae", "flux1AE_v10.safetensors", 335_304_388,
+        "vae",
+        "flux1AE_v10.safetensors",
+        335_304_388,
         "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38",
-        "VAE", "", "",
+        "VAE",
+        "",
+        "",
     )
     sampler: str = "Euler"
     scheduler: str = "Beta"
@@ -119,9 +131,13 @@ ZIMAGE_BF16_PROFILE_V1 = replace(
     version=1,
     display_name="Z-Image-Turbo full precision (limited support)",
     transformer=KleinAsset(
-        "transformer", "zImageTurbo_turbo.safetensors", 12_309_866_400,
+        "transformer",
+        "zImageTurbo_turbo.safetensors",
+        12_309_866_400,
         "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6",
-        "Stable-diffusion", "", "",
+        "Stable-diffusion",
+        "",
+        "",
     ),
     qualification_status="not_gpu_qualified",
 )
@@ -145,9 +161,25 @@ ZIMAGE_BF16_PROFILE_V2 = replace(ZIMAGE_BF16_PROFILE_V1, version=2, size_range=Z
 #: v5 (2026-12-04, LIM-IMAGE item 3): v4 plus img2img on one existing picture (Review's re-work, with or without the
 #: ADetailer pass after it), under the sampling lock. Full precision v3 is its bf16 v2 with the same mode. Both still
 #: refuse upscale, masks, outpaint and any txt2img chain that includes img2img.
-ZIMAGE_PROFILE_V5 = replace(ZIMAGE_PROFILE_V4, version=5, modes=(*ZIMAGE_PROFILE_V4.modes, "img2img"))
+ZIMAGE_PROFILE_V5 = replace(
+    ZIMAGE_PROFILE_V4, version=5, modes=(*ZIMAGE_PROFILE_V4.modes, "img2img")
+)
 ZIMAGE_BF16_PROFILE_V3 = replace(
     ZIMAGE_BF16_PROFILE_V2, version=3, modes=(*ZIMAGE_BF16_PROFILE_V2.modes, "img2img")
+)
+#: v6 (2026-12-05, LIM-ZUP): v5 plus non-diffusion upscale, alone on one existing picture or as the final stage after any
+#: chain v5 admits. Full precision v4 is its bf16 v3 with the same mode. Why this mode has no sampling lock: the admitted
+#: upscale is Forge's extras upscale (``/sdapi/v1/extra-single-image`` with an upscaler model such as R-ESRGAN 4x+),
+#: which never loads or runs the Z-Image transformer, text encoder or VAE. It resamples no latent, so there is no
+#: sampler, scheduler, step count, CFG or shift to lock; it is a model-independent pixel operation and is judged by what
+#: it is (the single mode, no Latent upscaler, no hires fix), not by the recipe. Diffusion upscale (the upscale stage's
+#: ``img2img`` mode) and hires fix re-sample with the checkpoint and stay refused; they are a follow-up
+#: (``docs/work_packages/LIM-ZUP_zimage_upscale.md``). v1 to v5 stay exactly as published and keep refusing upscale.
+ZIMAGE_PROFILE_V6 = replace(
+    ZIMAGE_PROFILE_V5, version=6, modes=(*ZIMAGE_PROFILE_V5.modes, "upscale")
+)
+ZIMAGE_BF16_PROFILE_V4 = replace(
+    ZIMAGE_BF16_PROFILE_V3, version=4, modes=(*ZIMAGE_BF16_PROFILE_V3.modes, "upscale")
 )
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
@@ -156,9 +188,11 @@ ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
+    ZIMAGE_PROFILE_V6,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
+    ZIMAGE_BF16_PROFILE_V4,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
@@ -169,13 +203,15 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
     if not name:
         return None
     key = _model_key(str(name))
-    return next((p for p in reversed(ZIMAGE_PROFILES) if _model_key(p.transformer.filename) == key), None)
+    return next(
+        (p for p in reversed(ZIMAGE_PROFILES) if _model_key(p.transformer.filename) == key), None
+    )
 
 
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V5
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V6
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -188,19 +224,35 @@ def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
 
 
 def zimage_chain_allowed(profile: ZImageProfile, stages: Any) -> bool:
+    """The stage chains a version admits (:func:`zimage_modes_admit_chain` over its modes)."""
+
+    return zimage_modes_admit_chain(profile.modes, stages)
+
+
+def zimage_modes_admit_chain(modes: Any, stages: Any) -> bool:
     """txt2img alone, or (v2 on) txt2img followed by ADetailer, or ADetailer alone on one existing picture (v2 on).
 
     The last is the re-work that only runs the face fix (Review, phone "Fix face"); it is judged with one source picture.
     From the versions with the ``img2img`` mode (FP8 v5, full precision v3) a re-work may also run img2img on that one
-    picture, alone or followed by ADetailer. Upscale and a txt2img chain with img2img after it stay refused.
+    picture, alone or followed by ADetailer. A txt2img chain with img2img after it stays refused.
+
+    From the versions with the ``upscale`` mode (FP8 v6, full precision v4) the non-diffusion upscale may be the final
+    stage after any chain above, or the only stage on one existing picture. An upscale anywhere else (before another
+    stage, twice) is refused.
     """
 
     chain = tuple(stages)
+    if chain and chain[-1] == "upscale":
+        if "upscale" not in modes:
+            return False
+        chain = chain[:-1]
+        if not chain:
+            return True
     if chain == ("txt2img",):
         return True
     if chain in {("txt2img", "adetailer"), ("adetailer",)}:
-        return "adetailer" in profile.modes
-    return chain in REWORK_IMG2IMG_CHAINS and all(stage in profile.modes for stage in chain)
+        return "adetailer" in modes
+    return chain in REWORK_IMG2IMG_CHAINS and all(stage in modes for stage in chain)
 
 
 #: The img2img re-work chains of a version with the ``img2img`` mode: one existing picture, no txt2img.
@@ -211,6 +263,16 @@ def zimage_needs_source_picture(stages: Any) -> bool:
     """A chain with no txt2img stage works on one existing picture, whose own size the record does not state."""
 
     return "txt2img" not in tuple(stages)
+
+
+def zimage_chain_samples(stages: Any) -> bool:
+    """Whether any stage of the chain runs the Z-Image checkpoint (everything but the extras upscale does).
+
+    A chain that only upscales has no sampler, steps, CFG or prompt that mean anything: the record's job-level values are
+    the generic defaults of a re-work, so the recipe and the prompt are judged only for chains that sample.
+    """
+
+    return any(stage != "upscale" for stage in tuple(stages))
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,8 +307,12 @@ class SamplingLock:
     def values(self) -> dict[str, Any]:
         """The locked record values, by their canonical setting names."""
 
-        return {"sampler_name": self.sampler, "scheduler": self.scheduler, "steps": self.steps,
-                "cfg_scale": self.cfg_scale}
+        return {
+            "sampler_name": self.sampler,
+            "scheduler": self.scheduler,
+            "steps": self.steps,
+            "cfg_scale": self.cfg_scale,
+        }
 
     def reference(self) -> dict[str, Any]:
         return {"id": self.lock_id, "version": self.version}
@@ -324,7 +390,12 @@ def override_locked_values(config: dict[str, Any], lock: SamplingLock) -> dict[s
     ``src/pipeline/sampling_lock.py``.
     """
 
-    fixed = {**lock.values, "sampler": lock.sampler, "negative_prompt": "", "global_negative_prompt": ""}
+    fixed = {
+        **lock.values,
+        "sampler": lock.sampler,
+        "negative_prompt": "",
+        "global_negative_prompt": "",
+    }
     for section in (config, config.get("txt2img")):
         if not isinstance(section, dict):
             continue
@@ -341,14 +412,30 @@ def override_locked_values(config: dict[str, Any], lock: SamplingLock) -> dict[s
 FIXED_CLIP_SKIP = 1
 
 # Pinned Forge defaults reconciled in PR-154B; observe, never change server options.
-SAMPLING_OPTIONS = MappingProxyType({
-    "beta_dist_alpha": 0.6, "beta_dist_beta": 0.6, "sigma_min": 0.0, "sigma_max": 0.0,
-    "rho": 0.0, "s_churn": 0.0, "s_tmin": 0.0, "s_tmax": 0.0, "s_noise": 1.0,
-    "skip_early_cond": 0.0, "s_min_uncond": 0.0, "s_min_uncond_all": False,
-    "always_discard_next_to_last_sigma": False, "sgm_noise_multiplier": False,
-    "eta_noise_seed_delta": 0, "randn_source": "CPU", "use_dynamic_shifting": False,
-    "face_restoration": False, "tiling": False, "forge_unet_storage_dtype": "Automatic",
-})
+SAMPLING_OPTIONS = MappingProxyType(
+    {
+        "beta_dist_alpha": 0.6,
+        "beta_dist_beta": 0.6,
+        "sigma_min": 0.0,
+        "sigma_max": 0.0,
+        "rho": 0.0,
+        "s_churn": 0.0,
+        "s_tmin": 0.0,
+        "s_tmax": 0.0,
+        "s_noise": 1.0,
+        "skip_early_cond": 0.0,
+        "s_min_uncond": 0.0,
+        "s_min_uncond_all": False,
+        "always_discard_next_to_last_sigma": False,
+        "sgm_noise_multiplier": False,
+        "eta_noise_seed_delta": 0,
+        "randn_source": "CPU",
+        "use_dynamic_shifting": False,
+        "face_restoration": False,
+        "tiling": False,
+        "forge_unet_storage_dtype": "Automatic",
+    }
+)
 
 
 def is_zimage_transformer_name(name: str | None) -> bool:
@@ -376,17 +463,25 @@ def zimage_lora_problems(profile: ZImageProfile, tags: Any) -> list[str]:
 
     problems: list[str] = []
     if len(tags) > profile.max_loras:
-        problems.append(f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}")
+        problems.append(
+            f"{len(tags)} LoRAs are requested but this profile admits at most {profile.max_loras}"
+        )
     names = [tag.name for tag in tags]
-    for name in sorted({name for name in names if names.count(name) > 1}):  # a repeat would stack past the bound
+    for name in sorted(
+        {name for name in names if names.count(name) > 1}
+    ):  # a repeat would stack past the bound
         problems.append(f"LoRA '{name}' is requested more than once")
     pinned = [asset.logical_name for asset in profile.loras]
     low, high = profile.lora_strength_range
     for tag in tags:
         if tag.name not in pinned:
-            problems.append(f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})")
+            problems.append(
+                f"LoRA '{tag.name}' is not pinned for this profile (pinned: {', '.join(pinned) or 'none'})"
+            )
         if not low <= tag.weight <= high:
-            problems.append(f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}")
+            problems.append(
+                f"LoRA '{tag.name}' strength {tag.weight:g} is outside {low:g} to {high:g}"
+            )
     total = round(sum(tag.weight for tag in tags), 6)  # 0.8 + 0.6 is 1.4, not 1.4000000000000001
     if len(tags) > 1 and total > profile.lora_combined_strength_max:
         problems.append(
@@ -442,9 +537,13 @@ def _size_problems(profile: ZImageProfile, width: Any, height: Any) -> list[str]
     if profile.size_range is not None:
         asked = "x".join(str(side) for side in _sides(profile, width, height))
         return [f"size {asked} is not supported ({profile.size_range.describe()})"]
-    return [f"{key} {value!r} conflicts with fixed {side!r}"
-            for key, value, side in zip(("width", "height"), (width, height), profile.geometries[0], strict=True)
-            if value is not None and value != side]
+    return [
+        f"{key} {value!r} conflicts with fixed {side!r}"
+        for key, value, side in zip(
+            ("width", "height"), (width, height), profile.geometries[0], strict=True
+        )
+        if value is not None and value != side
+    ]
 
 
 def _shape_gap(size: tuple[int, int], shape: float) -> float:
@@ -461,9 +560,17 @@ def _nearest_in_range(rule: ZImageSizeRange, width: float, height: float) -> tup
     options = []
     for ideal in (math.sqrt(pixels * width / height), math.sqrt(pixels * height / width)):
         steps = ideal / rule.stride
-        options.append(sorted({max(1, math.floor(steps)) * rule.stride, max(1, math.ceil(steps)) * rule.stride}))
+        options.append(
+            sorted(
+                {max(1, math.floor(steps)) * rule.stride, max(1, math.ceil(steps)) * rule.stride}
+            )
+        )
     admitted = [(w, h) for w in options[0] for h in options[1] if rule.allows(w, h)]
-    return min(admitted, key=lambda size: (_shape_gap(size, shape), abs(size[0] * size[1] - pixels)), default=None)
+    return min(
+        admitted,
+        key=lambda size: (_shape_gap(size, shape), abs(size[0] * size[1] - pixels)),
+        default=None,
+    )
 
 
 def zimage_size_swap(profile: ZImageProfile, width: Any, height: Any) -> tuple[int, int] | None:
@@ -496,35 +603,60 @@ def _judging_profile(config: Mapping[str, Any]) -> ZImageProfile | None:
         return None
     backend_options = config.get("backend_options")
     image = backend_options.get("image") if isinstance(backend_options, Mapping) else None
-    frozen = zimage_profile_for_reference(image.get("model_profile") if isinstance(image, Mapping) else None)
+    frozen = zimage_profile_for_reference(
+        image.get("model_profile") if isinstance(image, Mapping) else None
+    )
     return frozen if frozen and frozen.transformer == selected.transformer else selected
 
 
 def validate_zimage_config(
-    config: Mapping[str, Any], *, prompt: str = "", negative: str = "", adetailer: bool = False,
-    profile: ZImageProfile | None = None, img2img: bool = False,
+    config: Mapping[str, Any],
+    *,
+    prompt: str = "",
+    negative: str = "",
+    adetailer: bool = False,
+    profile: ZImageProfile | None = None,
+    img2img: bool = False,
+    upscale: bool = False,
 ) -> None:
     """Reject every represented conflict before projection/adaptation; missing values get the profile's defaults.
 
     ``adetailer`` admits the ADetailer stage after txt2img (its own settings: ``validate_zimage_adetailer``).
     ``img2img`` admits the img2img stage of a re-work of one existing picture (its own settings:
-    ``zimage_img2img_problems``). ``profile`` names the one transformer the configuration may name; without it, that is the one it selects itself,
+    ``zimage_img2img_problems``). ``upscale`` admits the final non-diffusion upscale stage, and only for a profile with
+    the ``upscale`` mode (its own settings: ``zimage_upscale_problems``). ``profile`` names the one transformer the
+    configuration may name; without it, that is the one it selects itself,
     so a configuration naming both exact files is refused either way.
     """
     p = profile or zimage_selected_profile(config) or ZIMAGE_PROFILE_V1
     allowed_stage = {"adetailer_enabled", "adetailer"} if adetailer else set()
-    chains = {("txt2img",), ("txt2img", "adetailer"), ("adetailer",)} if adetailer else {("txt2img",)}
+    chains = (
+        {("txt2img",), ("txt2img", "adetailer"), ("adetailer",)} if adetailer else {("txt2img",)}
+    )
     if img2img:
         allowed_stage |= {"img2img_enabled", "img2img"}
         chains |= REWORK_IMG2IMG_CHAINS
+    upscaling = upscale and "upscale" in p.modes
+    if upscaling:
+        allowed_stage |= {"upscale_enabled", "upscale"}
+        chains |= {(*chain, "upscale") for chain in chains} | {("upscale",)}
     problems: list[str] = []
     fixed = {
-        "sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler,
-        "steps": p.steps, "cfg_scale": p.cfg_scale,
-        "shift": p.distilled_cfg_scale, "distilled_cfg_scale": p.distilled_cfg_scale,
-        "batch_size": 1, "n_iter": 1, "images_per_prompt": 1, "loop_count": 1,
-        "subseed_strength": 0, "clip_skip": FIXED_CLIP_SKIP,
-        "apply_global_positive_txt2img": False, "apply_global_negative_txt2img": False,
+        "sampler": p.sampler,
+        "sampler_name": p.sampler,
+        "scheduler": p.scheduler,
+        "steps": p.steps,
+        "cfg_scale": p.cfg_scale,
+        "shift": p.distilled_cfg_scale,
+        "distilled_cfg_scale": p.distilled_cfg_scale,
+        "batch_size": 1,
+        "n_iter": 1,
+        "images_per_prompt": 1,
+        "loop_count": 1,
+        "subseed_strength": 0,
+        "clip_skip": FIXED_CLIP_SKIP,
+        "apply_global_positive_txt2img": False,
+        "apply_global_negative_txt2img": False,
     }
     for section in (*_sections(config), config.get("pipeline") or {}):
         if not isinstance(section, Mapping):
@@ -547,46 +679,158 @@ def validate_zimage_config(
             problems.append("seed must be an integer from -1 through 4294967295")
         for key in ("vae", "sd_vae", "vae_name"):
             value = str(section.get(key) or "").strip()
-            if value.lower() not in {"", "none", "automatic", "no vae (model default)"} and _model_key(value) != _model_key(p.vae.filename):
+            if value.lower() not in {
+                "",
+                "none",
+                "automatic",
+                "no vae (model default)",
+            } and _model_key(value) != _model_key(p.vae.filename):
                 problems.append(f"conflicting VAE {value}")
         for key in ("negative_prompt", "global_positive_prompt", "global_negative_prompt"):
             if str(section.get(key) or "").strip():
                 problems.append(f"{key} is unsupported")
         for key in ("additional_modules", "forge_additional_modules"):
             modules = section.get(key)
-            if modules is not None and (not isinstance(modules, (list, tuple)) or
-                    sorted(_model_key(str(x)) for x in modules) != sorted(_model_key(a.filename) for a in p.modules)):
+            if modules is not None and (
+                not isinstance(modules, (list, tuple))
+                or sorted(_model_key(str(x)) for x in modules)
+                != sorted(_model_key(a.filename) for a in p.modules)
+            ):
                 problems.append("conflicting additional modules")
-        for key in ("enable_hr", "use_refiner", "refiner_enabled", "adetailer_enabled", "upscale_enabled",
-                    "img2img_enabled", "restore_faces", "tiling", "styles", "alwayson_scripts",
-                    "lora_strengths", "positive_embeddings", "negative_embeddings", "adaptive_refinement"):
+        for key in (
+            "enable_hr",
+            "use_refiner",
+            "refiner_enabled",
+            "adetailer_enabled",
+            "upscale_enabled",
+            "img2img_enabled",
+            "restore_faces",
+            "tiling",
+            "styles",
+            "alwayson_scripts",
+            "lora_strengths",
+            "positive_embeddings",
+            "negative_embeddings",
+            "adaptive_refinement",
+        ):
             if section.get(key) and key not in allowed_stage:
-                problems.append(f"{key} is unsupported")
-        if section.get("hypernetworks") or section.get("override_settings") or section.get("aesthetic_enabled"):
+                problems.append(f"{key} is unsupported{_REFUSAL_REASONS.get(key, '')}")
+        if (
+            section.get("hypernetworks")
+            or section.get("override_settings")
+            or section.get("aesthetic_enabled")
+        ):
             problems.append("hypernetwork/override/aesthetic modifiers are unsupported")
         if section.get("stages") and tuple(section["stages"]) not in chains:
             problems.append("only txt2img, optionally followed by ADetailer, is supported")
-        for key in ("prompt_optimizer", "hires_fix", "refiner", "adetailer", "upscale", "img2img",
-                    "aesthetic", "style_lora", "animatediff", "video_workflow"):
+        for key in (
+            "prompt_optimizer",
+            "hires_fix",
+            "refiner",
+            "adetailer",
+            "upscale",
+            "img2img",
+            "aesthetic",
+            "style_lora",
+            "animatediff",
+            "video_workflow",
+        ):
             value = section.get(key)
             if isinstance(value, Mapping) and value.get("enabled") and key not in allowed_stage:
-                problems.append(f"{key} is unsupported")
+                problems.append(f"{key} is unsupported{_REFUSAL_REASONS.get(key, '')}")
         for key, value in section.items():
             if "controlnet" in str(key).lower() and value:
                 problems.append("ControlNet is unsupported")
         if str(section.get("hypernetwork") or "none").lower() not in {"", "none"}:
             problems.append("hypernetwork is unsupported")
+    if upscaling:
+        block = config.get("upscale")
+        pipeline_flags = config.get("pipeline")
+        enabled = bool(config.get("upscale_enabled")) or (
+            isinstance(pipeline_flags, Mapping) and bool(pipeline_flags.get("upscale_enabled"))
+        )
+        if isinstance(block, Mapping) and (enabled or block.get("enabled")):
+            problems.extend(zimage_upscale_problems(block))
     if negative.strip():
         problems.append("negative prompt is unsupported")
     text = prompt or str(config.get("prompt") or _sections(config)[-1].get("prompt") or "")
     if text:
-        if p.max_loras:  # v3: the pinned LoRA tag is judged on its own; the rest of the prompt as before
+        if (
+            p.max_loras
+        ):  # v3: the pinned LoRA tag is judged on its own; the rest of the prompt as before
             tags, text = split_zimage_loras(text)
             problems.extend(zimage_lora_problems(p, tags))
-        if not text.strip() or len(text) > 10_000 or re.search(r"<|>|\([^)]*:\s*[\d.]+\)|\[|\]|embedding:", text, re.I):
-            problems.append("use a natural-language positive prompt without weighted syntax or adapter/embedding tokens")
+        if (
+            not text.strip()
+            or len(text) > 10_000
+            or re.search(r"<|>|\([^)]*:\s*[\d.]+\)|\[|\]|embedding:", text, re.I)
+        ):
+            problems.append(
+                "use a natural-language positive prompt without weighted syntax or adapter/embedding tokens"
+            )
     if problems:
-        raise ZImageProfileError(f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems)))
+        raise ZImageProfileError(
+            f"{p.display_name} cannot run this work: " + "; ".join(dict.fromkeys(problems))
+        )
+
+
+#: Why a stage switch is refused, appended to "<key> is unsupported" so the operator knows what is and is not admitted.
+_REFUSAL_REASONS = {
+    "enable_hr": (
+        " (hires fix re-samples the picture with the Z-Image checkpoint, which is not admitted; "
+        "the plain upscaler-model upscale is, from FP8 v6 and full precision v4)"
+    ),
+    "hires_fix": (
+        " (hires fix re-samples the picture with the Z-Image checkpoint, which is not admitted; "
+        "the plain upscaler-model upscale is, from FP8 v6 and full precision v4)"
+    ),
+    "upscale": " (the upscaler-model upscale is admitted from FP8 v6 and full precision v4)",
+    "upscale_enabled": " (the upscaler-model upscale is admitted from FP8 v6 and full precision v4)",
+}
+
+
+def zimage_upscale_problems(stage: Mapping[str, Any]) -> list[str]:
+    """Why a Z-Image upscale stage cannot run (empty when it can).
+
+    Only Forge's extras upscale is admitted: an upscaler model applied to the picture's pixels, which never runs the
+    Z-Image checkpoint, so it needs no sampling lock. The upscale stage's ``img2img`` mode (a diffusion pass over the
+    enlarged picture) and a Latent upscaler (the hires-fix family; they need the checkpoint) re-sample and are refused.
+    ``stage`` may carry its settings flat or under ``extra``.
+    """
+
+    settings: dict[str, Any] = dict(stage)
+    extra = settings.pop("extra", None)
+    if isinstance(extra, Mapping):
+        settings.update(extra)
+    problems: list[str] = []
+    mode = str(settings.get("upscale_mode") or "single").strip().lower()
+    if mode != "single":
+        problems.append(
+            f"upscale mode {settings.get('upscale_mode')!r} re-samples the picture with the Z-Image checkpoint "
+            "(diffusion upscale), which is not admitted; use the single mode (an upscaler model only)"
+        )
+    upscaler = str(settings.get("upscaler") or "").strip()
+    if upscaler.lower().startswith("latent"):
+        problems.append(
+            f"upscaler {upscaler!r} is a latent (hires fix) upscaler that needs the checkpoint; "
+            "choose an upscaler model such as R-ESRGAN 4x+"
+        )
+    return problems
+
+
+def validate_zimage_upscale(stage: Mapping[str, Any], profile: ZImageProfile | None = None) -> None:
+    """Refuse a Z-Image upscale stage the version cannot run: the version's mode, then the stage's own settings."""
+
+    p = profile or ZIMAGE_PROFILE_V6
+    problems = zimage_upscale_problems(stage)
+    if "upscale" not in p.modes:
+        problems.append(
+            f"{p.display_name} has no upscale mode (FP8 v6 and full precision v4 admit it)"
+        )
+    if problems:
+        raise ZImageProfileError(
+            f"{p.display_name} cannot run this upscale stage: " + "; ".join(dict.fromkeys(problems))
+        )
 
 
 #: Keys that make an img2img request a masked edit or an outpaint (Review's mask and canvas editors).
@@ -605,25 +849,35 @@ def zimage_img2img_problems(stage: Mapping[str, Any], denoise: Any = None) -> li
     problems: list[str] = []
     value = denoise if denoise is not None else stage.get("denoising_strength")
     if value is not None and (
-        isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 < float(value) <= 1.0
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not 0.0 < float(value) <= 1.0
     ):
         problems.append(f"img2img denoise {value!r} must be above 0 and at most 1")
     for key in _MASK_KEYS:
         if stage.get(key):
-            problems.append("masked editing and outpainting are not admitted for Z-Image; use img2img without a mask")
+            problems.append(
+                "masked editing and outpainting are not admitted for Z-Image; use img2img without a mask"
+            )
             break
     return problems
 
 
-def validate_zimage_img2img(stage: Mapping[str, Any], denoise: Any = None, profile: ZImageProfile | None = None) -> None:
+def validate_zimage_img2img(
+    stage: Mapping[str, Any], denoise: Any = None, profile: ZImageProfile | None = None
+) -> None:
     """Refuse a Z-Image img2img stage the version cannot run: the locked recipe, the size rule, a plain request."""
 
     p = profile or ZIMAGE_PROFILE_V5
     problems = zimage_img2img_problems(stage, denoise)
     if "img2img" not in p.modes:
-        problems.append(f"{p.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)")
+        problems.append(
+            f"{p.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)"
+        )
     if problems:
-        raise ZImageProfileError(f"{p.display_name} cannot run this img2img stage: " + "; ".join(dict.fromkeys(problems)))
+        raise ZImageProfileError(
+            f"{p.display_name} cannot run this img2img stage: " + "; ".join(dict.fromkeys(problems))
+        )
     validate_zimage_config(stage, profile=p, img2img=True)
 
 
@@ -659,7 +913,13 @@ def normalize_zimage_rework(
     asked = _rework_size(sections)
     swap = zimage_size_swap(profile, *asked) if asked is not None else None
     if asked is not None and swap is not None:
-        note({"setting": "size", "from": "x".join(str(side) for side in _sides(profile, *asked)), "to": f"{swap[0]}x{swap[1]}"})
+        note(
+            {
+                "setting": "size",
+                "from": "x".join(str(side) for side in _sides(profile, *asked)),
+                "to": f"{swap[0]}x{swap[1]}",
+            }
+        )
         for section in sections:
             if "width" in section or "height" in section or section is block:
                 section["width"], section["height"] = swap
@@ -670,9 +930,12 @@ def normalize_zimage_rework(
             section["clip_skip"] = FIXED_CLIP_SKIP
         for key in _BASELINE_VAE_KEYS:
             name = str(section.get(key) or "").strip()
-            if name.lower() not in {"", "none", "automatic", "no vae (model default)"} and _model_key(name) != _model_key(
-                profile.vae.filename
-            ):
+            if name.lower() not in {
+                "",
+                "none",
+                "automatic",
+                "no vae (model default)",
+            } and _model_key(name) != _model_key(profile.vae.filename):
                 note({"setting": key, "from": "set", "to": ""})
                 section[key] = ""
     reset_seed_variation(config, changes)
@@ -687,17 +950,23 @@ def zimage_rework_notice_lines(changes: list[dict[str, Any]]) -> list[str]:
     lines = []
     for change in changes:
         if change["setting"] == "size":
-            lines.append(f"Size {change['from']} is not one Z-Image admits (multiples of 16), so {change['to']} is used.")
+            lines.append(
+                f"Size {change['from']} is not one Z-Image admits (multiples of 16), so {change['to']} is used."
+            )
         elif change["setting"] == "clip_skip":
             lines.append(f"CLIP skip {change['from']} is set to {change['to']}: Z-Image fixes it.")
         elif change["to"] == "":
             lines.append(f"{change['setting']} is cleared: the Z-Image profile pins its own VAE.")
         else:
-            lines.append(f"{change['setting']} {change['from']} is switched off: Z-Image has no variation seed.")
+            lines.append(
+                f"{change['setting']} {change['from']} is switched off: Z-Image has no variation seed."
+            )
     return lines
 
 
-def validate_zimage_adetailer(stage: Mapping[str, Any], profile: ZImageProfile = ZIMAGE_PROFILE_V2) -> None:
+def validate_zimage_adetailer(
+    stage: Mapping[str, Any], profile: ZImageProfile = ZIMAGE_PROFILE_V2
+) -> None:
     """The ADetailer stage: this checkpoint, the locked recipe, no adapter tokens and no ControlNet.
 
     Denoise, detection, mask and prompt wording are the owner's.
@@ -706,27 +975,54 @@ def validate_zimage_adetailer(stage: Mapping[str, Any], profile: ZImageProfile =
     problems: list[str] = []
     selection = stage.get("adetailer_checkpoint_selection")
     chosen = selection.get("checkpoint") if isinstance(selection, Mapping) else None
-    for name in (chosen, stage.get("model"), stage.get("adetailer_checkpoint_model"), stage.get("sd_model_checkpoint")):
-        if str(name or "").strip() not in {"", "None", "Inherit Base Generation"} and not _is_transformer_of(
-            p, str(name)
-        ):
+    for name in (
+        chosen,
+        stage.get("model"),
+        stage.get("adetailer_checkpoint_model"),
+        stage.get("sd_model_checkpoint"),
+    ):
+        if str(name or "").strip() not in {
+            "",
+            "None",
+            "Inherit Base Generation",
+        } and not _is_transformer_of(p, str(name)):
             problems.append(f"ADetailer must use the job's checkpoint, not {name}")
-    fixed = {"sampler_name": p.sampler, "scheduler": p.scheduler, "steps": p.steps, "cfg_scale": p.cfg_scale}
+    fixed = {
+        "sampler_name": p.sampler,
+        "scheduler": p.scheduler,
+        "steps": p.steps,
+        "cfg_scale": p.cfg_scale,
+    }
     for prefix in ("adetailer", "adetailer_hands"):
-        fixed.update({f"{prefix}_sampler": p.sampler, f"{prefix}_scheduler": p.scheduler,
-                      f"{prefix}_steps": p.steps, f"{prefix}_cfg": p.cfg_scale})
+        fixed.update(
+            {
+                f"{prefix}_sampler": p.sampler,
+                f"{prefix}_scheduler": p.scheduler,
+                f"{prefix}_steps": p.steps,
+                f"{prefix}_cfg": p.cfg_scale,
+            }
+        )
     for key, expected in fixed.items():
         value = stage.get(key)
         if value is not None and value != expected:
             problems.append(f"{key} {value!r} conflicts with fixed {expected!r}")
     for key, value in stage.items():
-        if "controlnet" in str(key).lower() and str(value or "").strip().lower() not in {"", "none", "false"}:
+        if "controlnet" in str(key).lower() and str(value or "").strip().lower() not in {
+            "",
+            "none",
+            "false",
+        }:
             if str(key).lower().endswith("model"):
                 problems.append("ControlNet is unsupported")
-        if "prompt" in str(key).lower() and re.search(r"<(lora|lyco|hypernet):|embedding:", str(value or ""), re.I):
+        if "prompt" in str(key).lower() and re.search(
+            r"<(lora|lyco|hypernet):|embedding:", str(value or ""), re.I
+        ):
             problems.append("ADetailer prompts cannot carry adapter or embedding tokens")
     if problems:
-        raise ZImageProfileError(f"{p.display_name} cannot run this ADetailer stage: " + "; ".join(dict.fromkeys(problems)))
+        raise ZImageProfileError(
+            f"{p.display_name} cannot run this ADetailer stage: "
+            + "; ".join(dict.fromkeys(problems))
+        )
 
 
 def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
@@ -734,23 +1030,34 @@ def apply_zimage_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     if p is None:
         return config
     # A configuration that already names a published version of this file is judged by that version.
-    validate_zimage_config(config, adetailer=True, profile=_judging_profile(config))
+    validate_zimage_config(config, adetailer=True, upscale=True, profile=_judging_profile(config))
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
         resolve_image_backend_id,
     )
 
-    options = normalize_image_backend_options(config.get("backend_options"), model_name=p.transformer.filename)
+    options = normalize_image_backend_options(
+        config.get("backend_options"), model_name=p.transformer.filename
+    )
     from src.image_backends.exact_model_profile import resolve_model_profile
 
     require_zimage_options(p, resolve_image_backend_id(options), resolve_model_profile(options))
     config["backend_options"] = options
     stage = config.setdefault("txt2img", {})
-    defaults = {"model": p.transformer.filename, "sampler": p.sampler, "sampler_name": p.sampler,
-                "scheduler": p.scheduler, "steps": p.steps, "cfg_scale": p.cfg_scale,
-                "width": p.geometries[0][0], "height": p.geometries[0][1],
-                "distilled_cfg_scale": p.distilled_cfg_scale,
-                "negative_prompt": "", "prompt_optimizer": {"enabled": False}, "clip_skip": FIXED_CLIP_SKIP}
+    defaults = {
+        "model": p.transformer.filename,
+        "sampler": p.sampler,
+        "sampler_name": p.sampler,
+        "scheduler": p.scheduler,
+        "steps": p.steps,
+        "cfg_scale": p.cfg_scale,
+        "width": p.geometries[0][0],
+        "height": p.geometries[0][1],
+        "distilled_cfg_scale": p.distilled_cfg_scale,
+        "negative_prompt": "",
+        "prompt_optimizer": {"enabled": False},
+        "clip_skip": FIXED_CLIP_SKIP,
+    }
     for target in (config, stage):
         for key, value in defaults.items():
             if target.get(key) is None:
@@ -778,7 +1085,12 @@ def require_zimage_options(selected: ZImageProfile, backend_id: str, frozen: Any
 
 
 _BASELINE_VAE_KEYS = ("vae", "sd_vae", "vae_name")
-_BASELINE_PROMPT_CHANNEL_KEYS = ("prompt", "negative_prompt", "global_positive_prompt", "global_negative_prompt")
+_BASELINE_PROMPT_CHANNEL_KEYS = (
+    "prompt",
+    "negative_prompt",
+    "global_positive_prompt",
+    "global_negative_prompt",
+)
 #: Seed variation does not apply to this profile: each setting's "off" value, and what ``validate_zimage_config``
 #: already accepts as off (``subseed`` is not judged, but a leftover value would be frozen into the job).
 _SEED_VARIATION_OFF: tuple[tuple[str, float, tuple[Any, ...]], ...] = (
@@ -789,7 +1101,9 @@ _SEED_VARIATION_OFF: tuple[tuple[str, float, tuple[Any, ...]], ...] = (
 )
 
 
-def drop_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def drop_seed_variation(
+    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Switch off the seed-variation settings an *ordinary* run carries for another model (in place).
 
     Subseed, subseed strength and seed resize are working values the operator leaves set between models. They are not
@@ -812,7 +1126,9 @@ def has_seed_variation(config: Mapping[str, Any]) -> bool:
     return False
 
 
-def reset_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def reset_seed_variation(
+    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Switch off every seed-variation setting a configuration carries (in place), whatever model it selects.
 
     The shared step of :func:`drop_seed_variation` (Z-Image) and of the swap the other profiles that cannot apply a
@@ -833,7 +1149,9 @@ def reset_seed_variation(config: dict[str, Any], changes: list[dict[str, Any]] |
     return config
 
 
-def snap_zimage_size(config: dict[str, Any], changes: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def snap_zimage_size(
+    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Swap a size the profile does not admit for the admitted one nearest to it (in place).
 
     Owner rule (2026-11-30): a pack written for another model's sizes still runs, with a notice. Like
@@ -877,9 +1195,16 @@ def project_shared_baseline(
     if not zimage_selected(config):
         return config
     p = ZIMAGE_PROFILE_V1
-    fixed = {"sampler": p.sampler, "sampler_name": p.sampler, "scheduler": p.scheduler, "steps": p.steps,
-             "cfg_scale": p.cfg_scale, "shift": p.distilled_cfg_scale,
-             "distilled_cfg_scale": p.distilled_cfg_scale, "clip_skip": FIXED_CLIP_SKIP}
+    fixed = {
+        "sampler": p.sampler,
+        "sampler_name": p.sampler,
+        "scheduler": p.scheduler,
+        "steps": p.steps,
+        "cfg_scale": p.cfg_scale,
+        "shift": p.distilled_cfg_scale,
+        "distilled_cfg_scale": p.distilled_cfg_scale,
+        "clip_skip": FIXED_CLIP_SKIP,
+    }
     sections: list[dict[str, Any]] = [config]
     for name in ("txt2img", "pipeline"):
         section = config.get(name)
@@ -914,7 +1239,9 @@ def project_shared_baseline(
                 if section[key]:
                     note({"setting": key, "from": True, "to": False})
                 section[key] = False
-        if isinstance(section.get("prompt_optimizer"), dict) and section["prompt_optimizer"].get("enabled"):
+        if isinstance(section.get("prompt_optimizer"), dict) and section["prompt_optimizer"].get(
+            "enabled"
+        ):
             note({"setting": "prompt_optimizer", "from": True, "to": False})
             section["prompt_optimizer"] = {**section["prompt_optimizer"], "enabled": False}
     return config
@@ -930,35 +1257,82 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
         isinstance(reference, Mapping) and reference.get("id") in ZIMAGE_PROFILE_IDS
     ):
         return
-    stages = stage_names if stage_names is not None else [s.stage_type for s in njr.stage_chain if s.enabled]
+    stages = (
+        stage_names
+        if stage_names is not None
+        else [s.stage_type for s in njr.stage_chain if s.enabled]
+    )
     profile = zimage_profile_for_reference(reference)
-    if profile is None or resolve_image_backend_id(options) != profile.backend_id or not zimage_chain_allowed(profile, stages):
+    if (
+        profile is None
+        or resolve_image_backend_id(options) != profile.backend_id
+        or not zimage_chain_allowed(profile, stages)
+    ):
         raise ZImageProfileError(
             "Z-Image requires its frozen Forge txt2img profile (ADetailer after txt2img needs v2, img2img on one existing "
-            "picture needs FP8 v5 or full precision v3; no other stage)"
+            "picture needs FP8 v5 or full precision v3, the upscaler-model upscale as the last stage needs FP8 v6 or "
+            "full precision v4; no other stage)"
         )
     detailed = "adetailer" in stages
     reworked = "img2img" in stages
-    rework = zimage_needs_source_picture(stages)  # it keeps its picture's own size, which the record does not state
+    rework = zimage_needs_source_picture(
+        stages
+    )  # it keeps its picture's own size, which the record does not state
     validate_zimage_config(
-        njr.config, prompt=njr.positive_prompt, negative=njr.negative_prompt, adetailer=detailed, profile=profile,
+        njr.config,
+        prompt=njr.positive_prompt,
+        negative=njr.negative_prompt,
+        adetailer=detailed,
+        profile=profile,
         img2img=reworked,
+        upscale="upscale" in stages,
     )
     from src.image_backends.exact_model_profile import validate_profile_intent
 
-    validate_profile_intent(profile, backend_id=resolve_image_backend_id(options), stage_names=stages,
-                           model_name=njr.base_model, sampler=njr.sampler_name, scheduler=njr.scheduler,
-                           steps=njr.steps, cfg_scale=njr.cfg_scale,
-                           width=None if rework else njr.width, height=None if rework else njr.height,
-                           negative_prompt=njr.negative_prompt)
-    validate_zimage_config({"model": njr.base_model, "sampler_name": njr.sampler_name, "scheduler": njr.scheduler,
-                            "steps": njr.steps, "cfg_scale": njr.cfg_scale,
-                            "width": None if rework else njr.width, "height": None if rework else njr.height,
-                            "seed": njr.seed, "images_per_prompt": njr.images_per_prompt}, profile=profile)
+    validate_profile_intent(
+        profile,
+        backend_id=resolve_image_backend_id(options),
+        stage_names=stages,
+        model_name=njr.base_model,
+        sampler=njr.sampler_name,
+        scheduler=njr.scheduler,
+        steps=njr.steps,
+        cfg_scale=njr.cfg_scale,
+        width=None if rework else njr.width,
+        height=None if rework else njr.height,
+        negative_prompt=njr.negative_prompt,
+    )
+    sampling = zimage_chain_samples(stages)
+    validate_zimage_config(
+        {
+            "model": njr.base_model,
+            **(
+                {
+                    "sampler_name": njr.sampler_name,
+                    "scheduler": njr.scheduler,
+                    "steps": njr.steps,
+                    "cfg_scale": njr.cfg_scale,
+                }
+                if sampling
+                else {}
+            ),
+            "width": None if rework else njr.width,
+            "height": None if rework else njr.height,
+            "seed": njr.seed,
+            "images_per_prompt": njr.images_per_prompt,
+        },
+        profile=profile,
+    )
     refused_loras = njr.lora_tags and not profile.max_loras
     # A chain with no txt2img is a re-work of one existing picture; every other chain makes its own picture.
     wrong_inputs = len(njr.input_image_paths or ()) != (1 if rework else 0)
-    if not str(njr.positive_prompt or "").strip() or wrong_inputs or refused_loras or njr.positive_embeddings or njr.negative_embeddings:
+    if (
+        (sampling and not str(njr.positive_prompt or "").strip())
+        or wrong_inputs
+        or refused_loras
+        or njr.positive_embeddings
+        or njr.negative_embeddings
+    ):
         raise ZImageProfileError(
             "Z-Image requires a positive natural-language prompt, no LoRA/embeddings, and no input image "
             "(a re-work with no txt2img takes exactly one)"
@@ -975,15 +1349,30 @@ def validate_zimage_njr(njr: Any, stage_names: list[str] | None = None) -> None:
             validate_zimage_adetailer(dict(stage.extra or {}), profile)
         elif stage.enabled and stage.stage_type == "img2img":
             validate_zimage_img2img(dict(stage.extra or {}), stage.denoising_strength, profile)
-            validate_zimage_config({k: getattr(stage, k, None) for k in
-                                   ("model", "sampler_name", "scheduler", "steps", "cfg_scale")}, profile=profile)
+            validate_zimage_config(
+                {
+                    k: getattr(stage, k, None)
+                    for k in ("model", "sampler_name", "scheduler", "steps", "cfg_scale")
+                },
+                profile=profile,
+            )
+        elif stage.enabled and stage.stage_type == "upscale":
+            # The extras upscale runs no sampler: its own step count, sampler and denoise are not the recipe's to judge.
+            validate_zimage_upscale(dict(stage.extra or {}), profile)
         elif stage.enabled:
             validate_zimage_config(stage.extra or {}, profile=profile)
-            validate_zimage_config({k: getattr(stage, k, None) for k in
-                                   ("model", "sampler_name", "scheduler", "steps", "cfg_scale")}, profile=profile)
+            validate_zimage_config(
+                {
+                    k: getattr(stage, k, None)
+                    for k in ("model", "sampler_name", "scheduler", "steps", "cfg_scale")
+                },
+                profile=profile,
+            )
 
 
-def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, Any], *, prompt: str) -> dict[str, Any]:
+def project_zimage_wire_payload(
+    config: Mapping[str, Any], payload: dict[str, Any], *, prompt: str
+) -> dict[str, Any]:
     """Profile-specific projection at the real executor boundary; ordinary payloads are untouched."""
     from src.image_backends.exact_model_profile import resolve_model_profile
 
@@ -993,9 +1382,17 @@ def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, An
             raise ZImageProfileError("Z-Image cannot dispatch without its exact frozen profile")
         return payload
     # v2 on admits ADetailer after txt2img; the executor's config still carries that stage's switch here.
-    validate_zimage_config(config, prompt=prompt, adetailer="adetailer" in profile.modes, profile=profile)
     validate_zimage_config(
-        payload, prompt=str(payload.get("prompt") or ""), negative=str(payload.get("negative_prompt") or ""),
+        config,
+        prompt=prompt,
+        adetailer="adetailer" in profile.modes,
+        upscale="upscale" in profile.modes,
+        profile=profile,
+    )
+    validate_zimage_config(
+        payload,
+        prompt=str(payload.get("prompt") or ""),
+        negative=str(payload.get("negative_prompt") or ""),
         profile=profile,
     )
     if payload.get("prompt") != prompt:
@@ -1003,10 +1400,23 @@ def project_zimage_wire_payload(config: Mapping[str, Any], payload: dict[str, An
     if "shift" in payload:
         raise ZImageProfileError("shift is not a Forge API field; distilled_cfg_scale is required")
     # Neutral executor defaults are omitted so pinned Forge uses the reconciled API defaults.
-    keys = ("prompt", "negative_prompt", "seed", "steps", "sampler_name", "scheduler", "cfg_scale",
-            "width", "height", "batch_size", "n_iter")
+    keys = (
+        "prompt",
+        "negative_prompt",
+        "seed",
+        "steps",
+        "sampler_name",
+        "scheduler",
+        "cfg_scale",
+        "width",
+        "height",
+        "batch_size",
+        "n_iter",
+    )
     result = {key: payload[key] for key in keys}
-    result.update(distilled_cfg_scale=profile.distilled_cfg_scale, send_images=True, save_images=False)
+    result.update(
+        distilled_cfg_scale=profile.distilled_cfg_scale, send_images=True, save_images=False
+    )
     return result
 
 
@@ -1026,7 +1436,15 @@ def verify_zimage_dispatch_state(config: Mapping[str, Any], client: Any) -> dict
     if not _is_transformer_of(p, str(options.get("sd_model_checkpoint") or "")):
         raise ZImageProfileError("Z-Image checkpoint selection drifted before dispatch")
     modules = options.get("forge_additional_modules")
-    if not isinstance(modules, list) or sorted(_model_key(str(x)) for x in modules) != sorted(_model_key(a.filename) for a in p.modules):
-        raise ZImageProfileError("Z-Image module selection is unconfirmed or drifted before dispatch")
-    return {"checkpoint": p.transformer.filename, "modules": [a.filename for a in p.modules],
-            "sampling_options": dict(SAMPLING_OPTIONS), "verified_before_dispatch": True}
+    if not isinstance(modules, list) or sorted(_model_key(str(x)) for x in modules) != sorted(
+        _model_key(a.filename) for a in p.modules
+    ):
+        raise ZImageProfileError(
+            "Z-Image module selection is unconfirmed or drifted before dispatch"
+        )
+    return {
+        "checkpoint": p.transformer.filename,
+        "modules": [a.filename for a in p.modules],
+        "sampling_options": dict(SAMPLING_OPTIONS),
+        "verified_before_dispatch": True,
+    }

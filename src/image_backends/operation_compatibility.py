@@ -85,7 +85,9 @@ class OperationAssessment:
 
         if not self.problems:
             return ""
-        return f"{self.target} cannot run this request: " + "; ".join(p.message for p in self.problems)
+        return f"{self.target} cannot run this request: " + "; ".join(
+            p.message for p in self.problems
+        )
 
 
 class OperationNotSupportedError(ValueError):
@@ -102,6 +104,8 @@ def _modes_text(policy: ModelPolicy) -> str:
         MODE_SINGLE_REFERENCE_EDIT: "explicit single-reference edit (img2img)",
         "adetailer": "txt2img followed by ADetailer, or ADetailer alone on one existing picture",
         "img2img": "img2img on one existing picture (a re-work), with or without ADetailer after it",
+        "upscale": "an upscaler-model upscale as the last stage, or alone on one existing picture "
+        "(not diffusion upscale or hires fix)",
     }
     return ", ".join(labels.get(mode, mode) for mode in policy.modes) or "no qualified mode"
 
@@ -119,65 +123,88 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
     problems: list[OperationProblem] = []
     required = policy.required_backend
     if required and request.backend_id is not None and request.backend_id != required:
-        problems.append(OperationProblem(
-            BACKEND_MISMATCH,
-            f"it runs only on the '{required}' backend but the resolved backend is '{request.backend_id}' "
-            "(StableNew never switches backends for you)",
-        ))
+        problems.append(
+            OperationProblem(
+                BACKEND_MISMATCH,
+                f"it runs only on the '{required}' backend but the resolved backend is '{request.backend_id}' "
+                "(StableNew never switches backends for you)",
+            )
+        )
 
     stages = tuple(str(stage) for stage in request.stages)
     expected_inputs: int | None = None
-    detailed = stages == (*T2I_STAGE_CHAIN, "adetailer") and "adetailer" in policy.modes  # Z-Image v2
-    if detailed or (stages == T2I_STAGE_CHAIN and MODE_TXT2IMG in policy.modes):
+    # A qualified profile that lists "upscale" among its modes (Z-Image FP8 v6 / full precision v4, LIM-ZUP) admits the
+    # upscaler-model upscale as the last stage of any chain it admits, or as the only stage on one existing picture.
+    # The chain before it is judged as it would be without it.
+    final_upscale = "upscale" in policy.modes and stages[-1:] == ("upscale",)
+    core = stages[:-1] if final_upscale else stages
+    detailed = core == (*T2I_STAGE_CHAIN, "adetailer") and "adetailer" in policy.modes  # Z-Image v2
+    if final_upscale and not core:
+        expected_inputs = 1  # an upscale of one existing picture
+    elif detailed or (core == T2I_STAGE_CHAIN and MODE_TXT2IMG in policy.modes):
         expected_inputs = 0
-    elif stages == ("adetailer",) and "adetailer" in policy.modes:
+    elif core == ("adetailer",) and "adetailer" in policy.modes:
         expected_inputs = 1  # a face fix on one picture: the re-work of a Z-Image picture that only runs ADetailer
-    elif stages in _REWORK_IMG2IMG_CHAINS and all(stage in policy.modes for stage in stages):
+    elif core in _REWORK_IMG2IMG_CHAINS and all(stage in policy.modes for stage in core):
         # Z-Image FP8 v5 and full precision v3 (LIM-IMAGE item 3): img2img on one existing picture, a plain re-work.
         expected_inputs = 1
         if request.masked:
-            problems.append(OperationProblem(
-                MASKED_EDIT_UNSUPPORTED,
-                "masked editing and outpainting are not admitted for this model; use img2img without a mask",
-            ))
+            problems.append(
+                OperationProblem(
+                    MASKED_EDIT_UNSUPPORTED,
+                    "masked editing and outpainting are not admitted for this model; use img2img without a mask",
+                )
+            )
     elif stages == EDIT_STAGE_CHAIN and MODE_SINGLE_REFERENCE_EDIT in policy.modes:
         if request.single_reference_edit:
             expected_inputs = 1
         else:
-            problems.append(OperationProblem(
-                MODE_NOT_REQUESTED,
-                "img2img is available only as the explicitly requested single-reference edit; "
-                "it is never used as a free-form reprocess stage",
-            ))
+            problems.append(
+                OperationProblem(
+                    MODE_NOT_REQUESTED,
+                    "img2img is available only as the explicitly requested single-reference edit; "
+                    "it is never used as a free-form reprocess stage",
+                )
+            )
     else:
         unsupported = [stage for stage in stages if stage not in policy.stages]
         if unsupported:
-            problems.append(OperationProblem(
-                STAGE_UNSUPPORTED,
-                f"stage(s) {', '.join(unsupported)} are outside its qualified envelope "
-                f"(supported: {_modes_text(policy)}); no stage is omitted or rewritten for you",
-            ))
+            problems.append(
+                OperationProblem(
+                    STAGE_UNSUPPORTED,
+                    f"stage(s) {', '.join(unsupported)} are outside its qualified envelope "
+                    f"(supported: {_modes_text(policy)}); no stage is omitted or rewritten for you",
+                )
+            )
         else:
-            problems.append(OperationProblem(
-                STAGE_CHAIN_UNSUPPORTED,
-                f"stage chain {list(stages)} is not a qualified mode (supported: {_modes_text(policy)})",
-            ))
+            problems.append(
+                OperationProblem(
+                    STAGE_CHAIN_UNSUPPORTED,
+                    f"stage chain {list(stages)} is not a qualified mode (supported: {_modes_text(policy)})",
+                )
+            )
 
     if expected_inputs is not None and request.input_image_count != expected_inputs:
-        problems.append(OperationProblem(
-            SOURCE_IMAGE_COUNT,
-            f"{'the single-reference edit needs exactly one source image' if expected_inputs else 'txt2img takes no source image'}"
-            f" (this request has {request.input_image_count}; multi-reference is not supported)",
-        ))
+        problems.append(
+            OperationProblem(
+                SOURCE_IMAGE_COUNT,
+                f"{'the single-reference edit needs exactly one source image' if expected_inputs else 'txt2img takes no source image'}"
+                f" (this request has {request.input_image_count}; multi-reference is not supported)",
+            )
+        )
 
     allowed = policy.control(CONTROL_GEOMETRY).allowed
     if allowed and request.width is not None and request.height is not None:
-        if (int(request.width), int(request.height)) not in {tuple(int(v) for v in pair) for pair in allowed}:
+        if (int(request.width), int(request.height)) not in {
+            tuple(int(v) for v in pair) for pair in allowed
+        }:
             choices = ", ".join(f"{w}x{h}" for w, h in allowed)
-            problems.append(OperationProblem(
-                GEOMETRY_UNSUPPORTED,
-                f"geometry {request.width}x{request.height} is not qualified (supported: {choices})",
-            ))
+            problems.append(
+                OperationProblem(
+                    GEOMETRY_UNSUPPORTED,
+                    f"geometry {request.width}x{request.height} is not qualified (supported: {choices})",
+                )
+            )
     return OperationAssessment(policy.display_name, True, tuple(problems))
 
 
@@ -194,7 +221,8 @@ def explicit_single_reference_edit(metadata: Mapping[str, Any] | None) -> bool:
         if isinstance(item, Mapping) and isinstance(item.get("metadata"), Mapping)
     ]
     return bool(found) and all(
-        isinstance(entry, Mapping) and entry.get("mode") == MODE_SINGLE_REFERENCE_EDIT for entry in found
+        isinstance(entry, Mapping) and entry.get("mode") == MODE_SINGLE_REFERENCE_EDIT
+        for entry in found
     )
 
 
@@ -209,7 +237,11 @@ def policy_for_njr(njr: Any) -> ModelPolicy:
 def request_from_njr(njr: Any, metadata: Mapping[str, Any] | None = None) -> OperationRequest:
     """The operation an already-built image NJR asks for (geometry is left unassessed: a reprocess has no source geometry)."""
 
-    metadata = metadata if metadata is not None else getattr(getattr(njr, "provenance", None), "metadata", None)
+    metadata = (
+        metadata
+        if metadata is not None
+        else getattr(getattr(njr, "provenance", None), "metadata", None)
+    )
     return OperationRequest(
         stages=tuple(str(stage) for stage in njr.stage_chain_labels),
         backend_id=resolve_image_backend_id(getattr(njr, "backend_options", None) or {}),
@@ -227,7 +259,9 @@ def _njr_is_masked(njr: Any) -> bool:
     for stage in getattr(njr, "stage_chain", None) or ():
         if getattr(stage, "stage_type", None) == "img2img" and getattr(stage, "enabled", False):
             sources.append(getattr(stage, "extra", None))
-    return any(isinstance(item, Mapping) and any(item.get(key) for key in _MASK_KEYS) for item in sources)
+    return any(
+        isinstance(item, Mapping) and any(item.get(key) for key in _MASK_KEYS) for item in sources
+    )
 
 
 def assess_njr(njr: Any, metadata: Mapping[str, Any] | None = None) -> OperationAssessment:

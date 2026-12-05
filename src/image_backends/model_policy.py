@@ -398,9 +398,11 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
             allowed_backends=(profile.backend_id,),
             required_backend=profile.backend_id,
             profile_ref=profile.reference(),
-            stages=(STAGE_TXT2IMG, STAGE_ADETAILER)
-            if "adetailer" in profile.modes
-            else (STAGE_TXT2IMG,),
+            stages=(
+                STAGE_TXT2IMG,
+                *((STAGE_ADETAILER,) if "adetailer" in profile.modes else ()),
+                *((STAGE_UPSCALE,) if "upscale" in profile.modes else ()),
+            ),
             modes=profile.modes,
             controls=_controls(
                 **_locked_controls(ZIMAGE_TURBO_LOCK),
@@ -415,6 +417,10 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 _UNSUPPORTED,
                 adetailer=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
                 if "adetailer" in profile.modes
+                else _UNSUPPORTED,
+                # FP8 v6 / full precision v4: an upscaler-model upscale (never a sampling pass) ends the chain.
+                upscale=FeaturePolicy(Support.SUPPORTED, stages=(STAGE_TXT2IMG,))
+                if "upscale" in profile.modes
                 else _UNSUPPORTED,
                 lora=FeaturePolicy(
                     Support.SUPPORTED,
@@ -438,7 +444,13 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 "terms into the prompt and replace inherited sampling, CLIP skip and prompt-optimizer settings with the "
                 "profile's own (manual prompts are validated, not adapted). "
                 "Saved packs are preserved; adaptation is recorded in the queued job. "
-                "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
+                + (
+                    "An upscaler-model upscale (Forge extras, no checkpoint run, so no sampling lock) may be the last "
+                    "stage; diffusion upscale and hires fix are not admitted. "
+                    if "upscale" in profile.modes
+                    else ""
+                )
+                + "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
                 + (
                     "No GPU qualification of this file yet. "
                     if profile.qualification_status == "not_gpu_qualified"
@@ -1123,7 +1135,7 @@ def compile_model_policy(config: dict[str, Any]) -> ModelPolicyResult:
 def _project_zimage_flat(payload: dict[str, Any]) -> dict[str, Any]:
     p = zimage_selected_profile(payload)
     assert p is not None  # the caller projects only a Z-Image selection
-    validate_zimage_config(payload, adetailer=True, profile=p)
+    validate_zimage_config(payload, adetailer=True, upscale=True, profile=p)
     options = normalize_image_backend_options(
         payload.get("backend_options"), model_name=p.transformer.filename
     )

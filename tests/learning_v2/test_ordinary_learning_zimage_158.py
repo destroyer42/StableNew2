@@ -15,14 +15,21 @@ ZIMAGE = ZP.transformer.filename
 
 
 def zimage_config():
-    return {"txt2img": {"model": ZIMAGE, "steps": 9, "cfg_scale": 1.0, "width": 1024, "height": 1024}}
+    return {
+        "txt2img": {"model": ZIMAGE, "steps": 9, "cfg_scale": 1.0, "width": 1024, "height": 1024}
+    }
 
 
 def sdxl_config():
     return {
         "txt2img": {
-            "model": "ordinary.safetensors", "steps": 20, "cfg_scale": 7.0, "sampler_name": "Euler a",
-            "scheduler": "normal", "width": 512, "height": 512,
+            "model": "ordinary.safetensors",
+            "steps": 20,
+            "cfg_scale": 7.0,
+            "sampler_name": "Euler a",
+            "scheduler": "normal",
+            "width": 512,
+            "height": 512,
         }
     }
 
@@ -43,7 +50,7 @@ def test_zimage_ordinary_learning_exposes_no_adjustable_controls_and_says_why():
     assert reasons["vae"] == "fixed"
     assert reasons["lora_strength"] == "lora_unsupported"
     assert reasons["model"] == "model_policy_comparison_unavailable"
-    assert "Z-Image" in caps.target and "profile v5" in caps.target
+    assert "Z-Image" in caps.target and "profile v6" in caps.target
 
 
 @pytest.mark.parametrize("stage", ["img2img", "adetailer", "upscale"])
@@ -52,7 +59,9 @@ def test_zimage_unsupported_stages_are_unavailable(stage):
     assert not caps.stage_supported and caps.variables == ()
 
 
-@pytest.mark.parametrize("variable", ["CFG Scale", "Steps", "Sampler", "Scheduler", "VAE", "LoRA Strength", "Model"])
+@pytest.mark.parametrize(
+    "variable", ["CFG Scale", "Steps", "Sampler", "Scheduler", "VAE", "LoRA Strength", "Model"]
+)
 def test_the_capability_gate_refuses_every_variable_with_its_reason(variable):
     caps = project_learning_capabilities(resolve_model_policy(ZIMAGE), ZIMAGE, "txt2img")
     with pytest.raises(ValueError, match="unavailable"):
@@ -74,7 +83,9 @@ def test_ordinary_prompt_sources_are_refused_before_any_plan_and_never_translate
     with pytest.raises(ValueError, match="fixed|unavailable"):
         subject.build_plan(experiment)
     assert not experiment.execution_snapshot_json  # no preview exists, so nothing can be admitted
-    assert experiment.prompt_text == original_prompt  # never silently adapted through another contract
+    assert (
+        experiment.prompt_text == original_prompt
+    )  # never silently adapted through another contract
     assert subject.learning_state.plan == []
 
 
@@ -92,10 +103,14 @@ def test_a_model_switch_never_rewrites_a_frozen_experiment_or_executed_njr():
     context = thaw_snapshot(frozen)["model_policy_context"]
     assert context["family"] != "z_image" and not context.get("profile_ref")
 
-    subject._get_baseline_config = lambda: zimage_config()  # the operator selects Z-Image after Preview
+    subject._get_baseline_config = (
+        lambda: zimage_config()
+    )  # the operator selects Z-Image after Preview
     record = subject._build_variant_njr(subject.learning_state.plan[0], experiment)
 
     assert experiment.execution_snapshot_json == frozen
     assert record.base_model == "ordinary.safetensors"
     assert "model_profile" not in record.workload.backend_options.get("image", {})
-    assert record.workload.config["txt2img"]["steps"] == 20  # the frozen baseline, not Z-Image's fixed values
+    assert (
+        record.workload.config["txt2img"]["steps"] == 20
+    )  # the frozen baseline, not Z-Image's fixed values

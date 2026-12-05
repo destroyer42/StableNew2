@@ -240,6 +240,10 @@ N1 "not qualified" warning; masks, outpaint, upscale and chains with txt2img sta
 ADetailer alone on one picture landed earlier (ZIMAGE-FU 2). Still open: upscale (Z3), the BF16 LoRA slot (Z9: needs
 its own bf16 LoRA run first, not a pure profile change), the Learning stage list, and the GPU matrix and blind
 sitting in `docs/work_packages/LIM-IMAGE_gpu_plan.md`.
+Upscale (Z3): code done (LIM-ZUP), GPU run not run. FP8 v6 and bf16 v4 admit the upscaler-model upscale (Forge extras;
+never runs the checkpoint, so no sampling lock) alone on one picture or as the last stage after txt2img, img2img and
+ADetailer chains; hires fix and the upscale stage's img2img (diffusion) mode stay refused with their reasons
+(`MODEL_PROFILES.md` 2.2h, `docs/work_packages/LIM-ZUP_zimage_upscale.md`).
 
 **4. Helper LoRAs in sequences, storyboards and two-shot A14B segments (V20). C + one G.** Freeze the same pinned
 helper block into each eligible segment; refuse only segments on engines without helpers, naming them. *Accept:* a

@@ -122,7 +122,9 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_config,
     validate_zimage_img2img,
     validate_zimage_njr,
+    validate_zimage_upscale,
     verify_zimage_dispatch_state,
+    zimage_chain_allowed,
     zimage_size_allowed,
 )
 from src.image_backends.image_backend_types import (
@@ -193,8 +195,14 @@ def _zimage_lora_selection(
     source = f"{profile.profile_id}:v{profile.version}"
     return (
         tuple(
-            KleinLoraDecision(tag.name, KleinLoraStatus.COMPATIBLE, "pinned by the Z-Image profile", source,
-                              pins[tag.name].filename, pins[tag.name].sha256)
+            KleinLoraDecision(
+                tag.name,
+                KleinLoraStatus.COMPATIBLE,
+                "pinned by the Z-Image profile",
+                source,
+                pins[tag.name].filename,
+                pins[tag.name].sha256,
+            )
             for tag in tags
         ),
         tags,
@@ -206,7 +214,12 @@ def _selection_from_config(config: Mapping[str, Any]) -> Any:
     return metadata.get("klein_lora_selection") if isinstance(metadata, Mapping) else None
 
 
-_HYPERNETWORK_SECTIONS = ("txt2img", "img2img", "adetailer", "upscale")  # the image stages, as config sections and stage types
+_HYPERNETWORK_SECTIONS = (
+    "txt2img",
+    "img2img",
+    "adetailer",
+    "upscale",
+)  # the image stages, as config sections and stage types
 
 
 def requested_hypernetworks(config: Mapping[str, Any] | None) -> list[str]:
@@ -245,7 +258,10 @@ def requested_hypernetworks_for_njr(njr: Any) -> list[str]:
         stage_type = str(getattr(stage, "stage_type", "") or "")
         if not getattr(stage, "enabled", False) or stage_type not in _HYPERNETWORK_SECTIONS:
             continue  # a disabled stage is never dispatched; non-image stages are not this backend's
-        found.extend(f"{item} ({stage_type} stage extra)" for item in requested_hypernetworks(getattr(stage, "extra", None)))
+        found.extend(
+            f"{item} ({stage_type} stage extra)"
+            for item in requested_hypernetworks(getattr(stage, "extra", None))
+        )
     return found
 
 
@@ -345,7 +361,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             resolver=self._resolver(),
         )
         if tags and tuple(str(stage) for stage in stage_names) == EDIT_STAGE_CHAIN:
-            problems.append("a LoRA with a single-reference edit is not qualified (text-to-image only)")
+            problems.append(
+                "a LoRA with a single-reference edit is not qualified (text-to-image only)"
+            )
         return problems, decisions, tags
 
     def validate_njr_intent(self, njr: Any, stage_names: list[str]) -> None:
@@ -371,12 +389,16 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         # NJR.extra_metadata is the canonical JSON projection of frozen provenance.
         selection = getattr(njr, "extra_metadata", {}).get("klein_lora_selection")
         profile = self._profile_for(backend_options)
-        if isinstance(profile, ZImageProfile) or is_zimage_transformer_name(getattr(njr, "base_model", None)):
+        if isinstance(profile, ZImageProfile) or is_zimage_transformer_name(
+            getattr(njr, "base_model", None)
+        ):
             validate_zimage_njr(njr, stage_names)
             return
         if profile is None:
             if selection is not None or _selection_from_config(config) is not None:
-                raise ForgeUnsupportedIntentError("Frozen Klein selection requires an exact execution profile; rebuild Preview")
+                raise ForgeUnsupportedIntentError(
+                    "Frozen Klein selection requires an exact execution profile; rebuild Preview"
+                )
             return
         lora_problems, _decisions, _tags = self._lora_conflicts(
             profile,
@@ -386,11 +408,17 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             declared=getattr(njr, "lora_tags", ()),
         )
         if selection != _selection_from_config(config):
-            lora_problems.append("frozen Klein selection config/provenance differs; rebuild Preview")
-        lora_problems.extend(frozen_selection_problems(
-            selection,
-            dict(backend_options.get("image", {}).get("model_profile") or {}), _decisions, _tags,
-        ))
+            lora_problems.append(
+                "frozen Klein selection config/provenance differs; rebuild Preview"
+            )
+        lora_problems.extend(
+            frozen_selection_problems(
+                selection,
+                dict(backend_options.get("image", {}).get("model_profile") or {}),
+                _decisions,
+                _tags,
+            )
+        )
         features = (
             detect_unsupported_features(
                 config,
@@ -400,7 +428,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             + self._vae_conflict(getattr(njr, "vae", None), profile)
             + self._global_term_conflicts(config)
             + lora_problems
-            + (distilled_cfg_conflicts(config, profile) if isinstance(profile, Flux1Profile) else [])
+            + (
+                distilled_cfg_conflicts(config, profile)
+                if isinstance(profile, Flux1Profile)
+                else []
+            )
         )
         input_images = tuple(getattr(njr, "input_image_paths", ()) or ())
         mode = validate_profile_intent(
@@ -429,15 +461,25 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             self._validate_openpose_request(request)
         profile = self._profile_for(request.backend_options)
         if profile is None and is_zimage_transformer_name(request.selected_model):
-            raise ZImageProfileError("Z-Image requires its immutable execution profile; no generic fallback")
+            raise ZImageProfileError(
+                "Z-Image requires its immutable execution profile; no generic fallback"
+            )
         if isinstance(profile, ZImageProfile) and request.stage_name == "adetailer":
             self._validate_zimage_adetailer_request(profile, request)
         elif isinstance(profile, ZImageProfile) and request.stage_name == "img2img":
             self._validate_zimage_img2img_request(profile, request)
+        elif isinstance(profile, ZImageProfile) and request.stage_name == "upscale":
+            # Forge's extras upscale never runs the checkpoint, so the sampling-recipe checks below do not apply to it.
+            self._validate_zimage_upscale_request(profile, request)
+            return
         elif isinstance(profile, ZImageProfile):
             validate_zimage_config(
-                request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
-                adetailer="adetailer" in profile.modes, profile=profile,
+                request.execution_config,
+                prompt=request.prompt,
+                negative=request.negative_prompt,
+                adetailer="adetailer" in profile.modes,
+                upscale="upscale" in profile.modes,
+                profile=profile,
             )
             stage = dict(request.stage_config or {})
             extra = stage.pop("extra", {})
@@ -445,13 +487,23 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 extra if isinstance(extra, Mapping) else {}, prompt=request.prompt, profile=profile
             )
             validate_zimage_config(stage, prompt=request.prompt, profile=profile)
-            validate_zimage_config({"seed": request.seed, "images_per_prompt": request.image_count,
-                                    "vae": request.selected_vae}, profile=profile)
+            validate_zimage_config(
+                {
+                    "seed": request.seed,
+                    "images_per_prompt": request.image_count,
+                    "vae": request.selected_vae,
+                },
+                profile=profile,
+            )
             if not request.prompt.strip() or request.input_image_path is not None:
-                raise ZImageProfileError("Z-Image requires positive txt2img intent with no input image")
+                raise ZImageProfileError(
+                    "Z-Image requires positive txt2img intent with no input image"
+                )
         if profile is None:
             if _selection_from_config(request.execution_config) is not None:
-                raise ForgeUnsupportedIntentError("Frozen Klein selection requires an exact execution profile; rebuild Preview")
+                raise ForgeUnsupportedIntentError(
+                    "Frozen Klein selection requires an exact execution profile; rebuild Preview"
+                )
             return
         if isinstance(profile, ZImageProfile):
             # validate_zimage_config above judged the tags; the served bytes are verified before dispatch.
@@ -464,10 +516,14 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 prompt=request.prompt,
                 config=request.execution_config,
             )
-        lora_problems.extend(frozen_selection_problems(
-            _selection_from_config(request.execution_config),
-            dict(request.backend_options.get("image", {}).get("model_profile") or {}), decisions, tags,
-        ))
+        lora_problems.extend(
+            frozen_selection_problems(
+                _selection_from_config(request.execution_config),
+                dict(request.backend_options.get("image", {}).get("model_profile") or {}),
+                decisions,
+                tags,
+            )
+        )
         features = (
             detect_unsupported_features(
                 request.execution_config,
@@ -477,7 +533,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             + self._vae_conflict(request.selected_vae, profile)
             + self._global_term_conflicts(request.execution_config)
             + lora_problems
-            + (distilled_cfg_conflicts(request.execution_config, profile) if isinstance(profile, Flux1Profile) else [])
+            + (
+                distilled_cfg_conflicts(request.execution_config, profile)
+                if isinstance(profile, Flux1Profile)
+                else []
+            )
         )
         if isinstance(profile, Flux1Profile) and request.input_image_path is not None:
             features.append("an input image (txt2img only)")
@@ -542,7 +602,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 (
                     item
                     for item in listed
-                    if key in {str(item.get("name") or "").lower(), str(item.get("alias") or "").lower()}
+                    if key
+                    in {str(item.get("name") or "").lower(), str(item.get("alias") or "").lower()}
                 ),
                 None,
             )
@@ -571,9 +632,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         try:
             manager = _active_manager()
             tail = manager.get_recent_output_tail(max_lines=400) if manager is not None else {}
-            lines = str(tail.get("stdout_tail") or "").splitlines() + str(
-                tail.get("stderr_tail") or ""
-            ).splitlines()
+            lines = (
+                str(tail.get("stdout_tail") or "").splitlines()
+                + str(tail.get("stderr_tail") or "").splitlines()
+            )
             return observe_lora_consumption(lines, tag.name)
         except Exception:
             logger.debug("Could not read Forge's LoRA log lines", exc_info=True)
@@ -605,13 +667,17 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
 
     def _validate_openpose_request(self, request: ImageExecutionRequest) -> None:
         units = (
-            validate_units_intent(request.execution_config, (request.stage_name,), backend_id=self.backend_id)
+            validate_units_intent(
+                request.execution_config, (request.stage_name,), backend_id=self.backend_id
+            )
             if request.stage_name == "txt2img"
             else None
         )
         if units is not None:
             if request.input_image_path is not None:
-                raise OpenPoseDispatchError(CODE_BACKEND, "ControlNet applies to base txt2img, not image edits.")
+                raise OpenPoseDispatchError(
+                    CODE_BACKEND, "ControlNet applies to base txt2img, not image edits."
+                )
             validate_units_target(
                 request.selected_model or "",
                 self.backend_id,
@@ -619,13 +685,17 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 tuple(unit.modality for unit in units.units),
             )
         frozen = validate_openpose_intent(
-            request.execution_config, (request.stage_name,), backend_id=self.backend_id, backend_supported=True
+            request.execution_config,
+            (request.stage_name,),
+            backend_id=self.backend_id,
+            backend_supported=True,
         )
         if frozen is None:
             return
         if request.input_image_path is not None:
             raise OpenPoseDispatchError(
-                CODE_BACKEND, "OpenPose conditioning applies to initial txt2img generation, not to image edits."
+                CODE_BACKEND,
+                "OpenPose conditioning applies to initial txt2img generation, not to image edits.",
             )
         if (
             self._profile_for(request.backend_options) is not None
@@ -638,39 +708,109 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             )
 
     @staticmethod
-    def _validate_zimage_adetailer_request(profile: ZImageProfile, request: ImageExecutionRequest) -> None:
+    def _validate_zimage_adetailer_request(
+        profile: ZImageProfile, request: ImageExecutionRequest
+    ) -> None:
         """v2: ADetailer on the picture this job's txt2img just made, under the sampling lock."""
 
         if "adetailer" not in profile.modes:
             raise ZImageProfileError("Z-Image v1 has no ADetailer stage")
         validate_zimage_config(
-            request.execution_config, prompt=request.prompt, negative=request.negative_prompt, adetailer=True,
+            request.execution_config,
+            prompt=request.prompt,
+            negative=request.negative_prompt,
+            adetailer=True,
+            upscale="upscale" in profile.modes,
             profile=profile,
         )
         stage = dict(request.stage_config or {})
         extra = stage.pop("extra", {})
-        validate_zimage_adetailer({**stage, **(extra if isinstance(extra, Mapping) else {})}, profile)
+        validate_zimage_adetailer(
+            {**stage, **(extra if isinstance(extra, Mapping) else {})}, profile
+        )
         if request.input_image_path is None:
             raise ZImageProfileError("Z-Image ADetailer needs the picture txt2img made")
 
     @staticmethod
-    def _validate_zimage_img2img_request(profile: ZImageProfile, request: ImageExecutionRequest) -> None:
+    def _validate_zimage_img2img_request(
+        profile: ZImageProfile, request: ImageExecutionRequest
+    ) -> None:
         """FP8 v5 / full precision v3: img2img on the one existing picture of a re-work, under the sampling lock."""
 
         if "img2img" not in profile.modes:
-            raise ZImageProfileError(f"{profile.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)")
+            raise ZImageProfileError(
+                f"{profile.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)"
+            )
         validate_zimage_config(
-            request.execution_config, prompt=request.prompt, negative=request.negative_prompt,
-            adetailer="adetailer" in profile.modes, profile=profile, img2img=True,
+            request.execution_config,
+            prompt=request.prompt,
+            negative=request.negative_prompt,
+            adetailer="adetailer" in profile.modes,
+            upscale="upscale" in profile.modes,
+            profile=profile,
+            img2img=True,
         )
         stage = dict(request.stage_config or {})
         extra = stage.pop("extra", {})
-        validate_zimage_img2img({**stage, **(extra if isinstance(extra, Mapping) else {})}, None, profile)
+        validate_zimage_img2img(
+            {**stage, **(extra if isinstance(extra, Mapping) else {})}, None, profile
+        )
         validate_zimage_config(
-            {"seed": request.seed, "images_per_prompt": request.image_count, "vae": request.selected_vae}, profile=profile
+            {
+                "seed": request.seed,
+                "images_per_prompt": request.image_count,
+                "vae": request.selected_vae,
+            },
+            profile=profile,
         )
         if not request.prompt.strip() or request.input_image_path is None:
-            raise ZImageProfileError("Z-Image img2img needs a positive prompt and the one picture it re-works")
+            raise ZImageProfileError(
+                "Z-Image img2img needs a positive prompt and the one picture it re-works"
+            )
+
+    @staticmethod
+    def _validate_zimage_upscale_request(
+        profile: ZImageProfile, request: ImageExecutionRequest
+    ) -> None:
+        """FP8 v6 / full precision v4: the upscaler-model upscale, the last stage of the job's chain.
+
+        It runs Forge's extras upscale on the picture the job holds at that point and never the checkpoint, so it has no
+        sampler, steps, CFG or shift to judge; the stage's own settings are the single mode and an upscaler model
+        (``validate_zimage_upscale``). Hires fix and diffusion upscale are refused there with their reasons.
+        """
+
+        if "upscale" not in profile.modes:
+            raise ZImageProfileError(
+                f"{profile.display_name} has no upscale mode (FP8 v6 and full precision v4 admit it)"
+            )
+        chain = tuple(request.stage_chain)
+        if chain[-1:] != ("upscale",) or not zimage_chain_allowed(profile, chain):
+            raise ZImageProfileError(
+                "Z-Image supports the upscaler-model upscale only as the last stage of a chain it admits "
+                f"(or alone on one existing picture); this job's chain is {list(chain)}"
+            )
+        validate_zimage_config(
+            request.execution_config,
+            prompt=request.prompt,
+            negative=request.negative_prompt,
+            adetailer="adetailer" in profile.modes,
+            upscale=True,
+            profile=profile,
+            img2img="img2img" in chain,
+        )
+        stage = dict(request.stage_config or {})
+        extra = stage.pop("extra", {})
+        validate_zimage_upscale({**stage, **(extra if isinstance(extra, Mapping) else {})}, profile)
+        validate_zimage_config(
+            {
+                "seed": request.seed,
+                "images_per_prompt": request.image_count,
+                "vae": request.selected_vae,
+            },
+            profile=profile,
+        )
+        if request.input_image_path is None:
+            raise ZImageProfileError("Z-Image upscale needs the picture it enlarges")
 
     def _controlnet_root(self) -> Path | None:
         if self._controlnet_root_override is not None:
@@ -688,14 +828,24 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             return None
         return None if webui_root is None else Path(webui_root)
 
-    def _admit_openpose(self, pipeline: Any, request: ImageExecutionRequest) -> OpenPoseAdmission | UnitsAdmission:
+    def _admit_openpose(
+        self, pipeline: Any, request: ImageExecutionRequest
+    ) -> OpenPoseAdmission | UnitsAdmission:
         """Read-only admission against the running Forge (the executor re-verifies the bytes at the wire)."""
 
-        multi = validate_units_intent(request.execution_config, (request.stage_name,), backend_id=self.backend_id)
-        frozen = None if multi is not None else FrozenOpenPose.from_config(request.execution_config.get(OPENPOSE_FIELD))
-        for image in ([unit.image for unit in multi.units] if multi is not None else [frozen]):
+        multi = validate_units_intent(
+            request.execution_config, (request.stage_name,), backend_id=self.backend_id
+        )
+        frozen = (
+            None
+            if multi is not None
+            else FrozenOpenPose.from_config(request.execution_config.get(OPENPOSE_FIELD))
+        )
+        for image in [unit.image for unit in multi.units] if multi is not None else [frozen]:
             assert image is not None
-            verify_frozen(image)  # missing/changed snapshot: refuse before anything is selected or written
+            verify_frozen(
+                image
+            )  # missing/changed snapshot: refuse before anything is selected or written
         client = getattr(pipeline, "client", None)
         reader = getattr(client, "get_controlnet_catalog", None)
         if not callable(reader):
@@ -784,10 +934,14 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         trace = getattr(pipeline, "_image_performance", None)
         measurement: AbstractContextManager[dict[str, Any]] = (
             trace.operation(
-                "vae_switch", "forge_module_baseline", stage=request.stage_name,
-                write_requested=True, target="forge_modules",
+                "vae_switch",
+                "forge_module_baseline",
+                stage=request.stage_name,
+                write_requested=True,
+                target="forge_modules",
             )
-            if isinstance(trace, ImagePerformanceTrace) else nullcontext({})
+            if isinstance(trace, ImagePerformanceTrace)
+            else nullcontext({})
         )
         with measurement as evidence:
             if setter(list(desired)) is not True:
@@ -826,7 +980,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             cached = self._component_cache[key] = inspect_component_file(path)
         return cached
 
-    def _dependency_gate(self, pipeline: Any, request: ImageExecutionRequest) -> PolicyWarning | None:
+    def _dependency_gate(
+        self, pipeline: Any, request: ImageExecutionRequest
+    ) -> PolicyWarning | None:
         """Classify the selected checkpoint before anything is written (PR-IMG-MODELS-150, N1).
 
         A file that is positively a text encoder or VAE is still refused. A positively identified, unqualified
@@ -881,7 +1037,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         return warning
 
     def _before_dispatch(self, pipeline: Any, request: ImageExecutionRequest) -> None:
-        if request.stage_name == "txt2img" and (openpose_declared(request.execution_config) or request.execution_config.get("controlnet_units") is not None):
+        if request.stage_name == "txt2img" and (
+            openpose_declared(request.execution_config)
+            or request.execution_config.get("controlnet_units") is not None
+        ):
             # Read-only and first: a refusal here happens before any module write or generation POST.
             admission = self._admit_openpose(pipeline, request)
             if isinstance(admission, UnitsAdmission):
@@ -905,6 +1064,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                         "reason": "unqualified_model_warning",
                     }
             return
+        if isinstance(profile, ZImageProfile) and request.stage_name == "upscale":
+            # Forge's extras upscale never loads or runs the Z-Image files: nothing to verify, select or read back, and
+            # no host-memory warning for a model that is not being loaded (LIM-ZUP).
+            return
         self._readiness[request.job_id] = check_klein_host_memory(
             profile, probe=self._memory_probe or read_host_memory
         )
@@ -914,12 +1077,15 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if isinstance(profile, Flux1Profile):
             # Structure, not a name, admits the transformer; the module bytes are pinned (PR-IMG-FLUX-130).
             self._identity[request.job_id] = verify_flux1_assets(
-                profile, client=pipeline.client, model_name=str(request.selected_model or ""),
+                profile,
+                client=pipeline.client,
+                model_name=str(request.selected_model or ""),
                 inspect=self._component_evidence,
             )
         else:
             self._identity[request.job_id] = (
-                verify_zimage_assets(profile, client=pipeline.client) if isinstance(profile, ZImageProfile)
+                verify_zimage_assets(profile, client=pipeline.client)
+                if isinstance(profile, ZImageProfile)
                 else verify_klein_assets(profile, endpoint=endpoint)
             )
         self._assert_assets_listed(pipeline, profile)
@@ -928,17 +1094,23 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 # A re-work (no txt2img): nothing earlier in this job loaded the Z-Image files, so select the
                 # checkpoint and modules here, as this profile's txt2img stage would, then read them back.
                 pipeline._ensure_model_and_vae(
-                    profile.transformer.filename, None, [asset.filename for asset in profile.modules]
+                    profile.transformer.filename,
+                    None,
+                    [asset.filename for asset in profile.modules],
                 )
             # Otherwise the txt2img of this job selected them; read back that they still are.
-            verify_zimage_dispatch_state({"backend_options": request.backend_options}, pipeline.client)
+            verify_zimage_dispatch_state(
+                {"backend_options": request.backend_options}, pipeline.client
+            )
         lora_tags = self._lora_evidence.get(request.job_id, ((), ()))[1]
         if lora_tags and isinstance(profile, ZImageProfile):
             self._identity[request.job_id]["lora_served"] = verify_zimage_loras(
                 profile, tuple(tag.name for tag in lora_tags), client=pipeline.client
             )
         elif lora_tags:
-            self._identity[request.job_id]["lora_served"] = self._assert_lora_served(pipeline, request)
+            self._identity[request.job_id]["lora_served"] = self._assert_lora_served(
+                pipeline, request
+            )
         if request.stage_name == "img2img" and isinstance(profile, KleinProfile):
             self._verified_source[request.job_id] = self._verify_frozen_source(request)
 
@@ -955,7 +1127,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         for item in (provenance.get("reprocess") or {}).get("source_items") or []:
             if os.path.normcase(os.path.abspath(str(item.get("input_image_path") or ""))) == wanted:
                 marker = (item.get("metadata") or {}).get(KLEIN_EDIT_METADATA_KEY)
-                frozen = str(marker.get("source_image_sha256") or "") if isinstance(marker, dict) else ""
+                frozen = (
+                    str(marker.get("source_image_sha256") or "") if isinstance(marker, dict) else ""
+                )
                 break
         if not frozen:
             raise KleinProfileError(
@@ -969,7 +1143,12 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 f"The Klein edit source image {source.name} changed after the job was admitted "
                 f"(frozen SHA-256 {frozen}, current {actual}); refusing to dispatch."
             )
-        return {"name": source.name, "sha256": actual, "frozen_sha256": frozen, "verified_before_dispatch": True}
+        return {
+            "name": source.name,
+            "sha256": actual,
+            "frozen_sha256": frozen,
+            "verified_before_dispatch": True,
+        }
 
     @staticmethod
     def _assert_assets_listed(pipeline: Any, profile: ForgeExactModelProfile) -> None:
@@ -991,7 +1170,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         )
 
         def missing_modules(modules: Any) -> list[str]:
-            listed = {_name_key(str(m.get("model_name") or "")) for m in modules or [] if isinstance(m, dict)}
+            listed = {
+                _name_key(str(m.get("model_name") or ""))
+                for m in modules or []
+                if isinstance(m, dict)
+            }
             return [a.filename for a in profile.modules if _name_key(a.filename) not in listed]
 
         def lists_transformer(models: Any) -> bool:
@@ -1019,7 +1202,8 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 )
         if not lists_transformer(models if isinstance(models, list) else []):
             raise KleinProfileError(
-                f"Forge does not list the checkpoint {profile.transformer.filename}. " + install_hint
+                f"Forge does not list the checkpoint {profile.transformer.filename}. "
+                + install_hint
             )
 
     # ------------------------------------------------------------------ projection
@@ -1031,7 +1215,10 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         if profile is None:
             units = self._controlnet_units.get(request.job_id)
             if units is not None and request.stage_name == "txt2img":
-                return {**config, UNITS_RUNTIME_KEY: {"models": units.models, "record": units.record}}
+                return {
+                    **config,
+                    UNITS_RUNTIME_KEY: {"models": units.models, "record": units.record},
+                }
             admitted = self._openpose.get(request.job_id)
             if admitted is not None and request.stage_name == "txt2img":
                 # The executor sends exactly the model name Forge advertised (never the operator's spelling).
@@ -1053,7 +1240,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             pipeline[key] = False
         # A family profile runs the selected (structurally verified) transformer; an exact profile its pinned file.
         checkpoint = (
-            str(request.selected_model or "") if isinstance(profile, Flux1Profile) else profile.transformer.filename
+            str(request.selected_model or "")
+            if isinstance(profile, Flux1Profile)
+            else profile.transformer.filename
         )
         projected.update(
             model=checkpoint,
@@ -1080,18 +1269,25 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 for key in ("mask_image_path", "mask_path", "negative_adjust", "prompt_adjust"):
                     projected.pop(key, None)
             projected.update(
-                backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
-                width=width, height=height, clip_skip=1,
+                backend_options=request.backend_options,
+                distilled_cfg_scale=profile.distilled_cfg_scale,
+                width=width,
+                height=height,
+                clip_skip=1,
                 zimage_provenance={
-                    "model_profile": profile.reference(), "family": "z_image",
-                    "forge_revision": profile.forge_revision, "job_id": request.job_id, "seed": request.seed,
+                    "model_profile": profile.reference(),
+                    "family": "z_image",
+                    "forge_revision": profile.forge_revision,
+                    "job_id": request.job_id,
+                    "seed": request.seed,
                     "asset_identity": self._identity.get(request.job_id),
                     "qualification_status": profile.qualification_status,
                 },
             )
         if isinstance(profile, Flux1Profile):
             projected.update(
-                backend_options=request.backend_options, distilled_cfg_scale=profile.distilled_cfg_scale,
+                backend_options=request.backend_options,
+                distilled_cfg_scale=profile.distilled_cfg_scale,
                 clip_skip=FLUX1_CLIP_SKIP,
             )
         if request.stage_name == "img2img" and isinstance(profile, KleinProfile):
@@ -1113,7 +1309,9 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             readiness = self._readiness.get(request.job_id)
             checker = getattr(request.cancel_token, "is_cancelled", None)
             if readiness is not None and not (callable(checker) and checker()):
-                append_memory_warning(exc, readiness.warnings)  # warn, don't block: the failure names it
+                append_memory_warning(
+                    exc, readiness.warnings
+                )  # warn, don't block: the failure names it
             for scratch in (
                 self._readiness,
                 self._identity,
@@ -1161,19 +1359,45 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         lora_block = lora_blocks[0] if lora_blocks else None  # Klein admits one
         if isinstance(profile, ZImageProfile):
             evidence = {
-                "model_profile": profile.reference(), "family": "z_image", "backend_id": profile.backend_id,
-                "mode": mode, "forge_revision": profile.forge_revision,
+                "model_profile": profile.reference(),
+                "family": "z_image",
+                "backend_id": profile.backend_id,
+                "mode": mode,
+                "forge_revision": profile.forge_revision,
                 "qualification_status": profile.qualification_status,
-                "transformer": {"name": profile.transformer.filename, "size": profile.transformer.size,
-                                "sha256": profile.transformer.sha256},
-                "modules": [{"name": a.filename, "size": a.size, "sha256": a.sha256} for a in profile.modules],
-                "requested_parameters": {"sampler_name": request.sampler, "scheduler": request.scheduler,
-                                         "steps": request.steps, "cfg_scale": request.cfg_scale,
-                                         "distilled_cfg_scale": profile.distilled_cfg_scale,
-                                         "width": request.width, "height": request.height, "seed": request.seed},
+                "transformer": {
+                    "name": profile.transformer.filename,
+                    "size": profile.transformer.size,
+                    "sha256": profile.transformer.sha256,
+                },
+                "modules": [
+                    {"name": a.filename, "size": a.size, "sha256": a.sha256}
+                    for a in profile.modules
+                ],
+                "requested_parameters": {
+                    "sampler_name": request.sampler,
+                    "scheduler": request.scheduler,
+                    "steps": request.steps,
+                    "cfg_scale": request.cfg_scale,
+                    "distilled_cfg_scale": profile.distilled_cfg_scale,
+                    "width": request.width,
+                    "height": request.height,
+                    "seed": request.seed,
+                },
                 "job_id": request.job_id,
                 "effective_request": result.raw_result.get("config"),
             }
+            if request.stage_name == "upscale":
+                # The extras upscale ran no checkpoint: say so, and record what it did take instead of the recipe.
+                stage_settings = {
+                    **(request.stage_config or {}),
+                    **(request.stage_config or {}).get("extra", {}),
+                }
+                evidence["checkpoint_run"] = False
+                evidence["requested_parameters"] = {
+                    key: stage_settings.get(key)
+                    for key in ("upscaler", "upscaling_resize", "upscale_mode")
+                }
             if lora_blocks:
                 evidence["loras"] = lora_blocks
         elif isinstance(profile, Flux1Profile):
@@ -1182,14 +1406,19 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             evidence = klein_provenance(profile, mode=mode, lora=lora_block)
         if readiness is not None:
             evidence["host_memory_before_dispatch"] = readiness.as_dict()
-        evidence["observed"] = self._observe(pipeline)  # Forge's reported names: supplementary evidence
+        evidence["observed"] = self._observe(
+            pipeline
+        )  # Forge's reported names: supplementary evidence
         if identity is not None:
             evidence["asset_identity"] = identity  # local size + SHA-256 of the files Forge loads
         if verified_source is not None:
             evidence["source_image"] = verified_source
         key = (
-            "zimage_profile" if isinstance(profile, ZImageProfile)
-            else FLUX1_PROVENANCE_KEY if isinstance(profile, Flux1Profile) else "klein_profile"
+            "zimage_profile"
+            if isinstance(profile, ZImageProfile)
+            else FLUX1_PROVENANCE_KEY
+            if isinstance(profile, Flux1Profile)
+            else "klein_profile"
         )
         result.backend_metadata[key] = evidence
         return result

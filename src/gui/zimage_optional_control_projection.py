@@ -19,13 +19,18 @@ class ZImageOptionalControlProjection:
         self._states: list[tuple[Any, str]] = []
         self._active = False
         self._lora_slot = False
+        self._upscale_slot = False
         self._clip_draft: Any = None
 
-    def _roots(self, lora_slot: bool) -> list[Any]:
+    def _roots(self, lora_slot: bool, upscale_slot: bool = False) -> list[Any]:
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)
         txt = getattr(cards, "txt2img_card", None)
-        return [getattr(cards, name + "_card", None) for name in ("img2img", "upscale")] + [
-            getattr(txt, "_refiner_frame", None), getattr(txt, "_hires_frame", None),
+        # FP8 v6 / full precision v4 admit the upscaler-model upscale as the last stage, so its card stays usable (its
+        # diffusion "img2img" mode is refused at compile with its reason); the other versions keep it locked.
+        locked_cards = ("img2img",) if upscale_slot else ("img2img", "upscale")
+        return [getattr(cards, name + "_card", None) for name in locked_cards] + [
+            getattr(txt, "_refiner_frame", None),
+            getattr(txt, "_hires_frame", None),
             # v3 admits one pinned LoRA, so the picker stays usable; admission refuses anything else.
             None if lora_slot else getattr(self.prompt_tab, "lora_picker", None),
             getattr(self.prompt_tab, "negative_editor", None),
@@ -43,27 +48,36 @@ class ZImageOptionalControlProjection:
     def apply(self, projection: Any) -> None:
         active = projection.policy.policy_id in ZIMAGE_PROFILE_IDS
         lora_slot = active and projection.policy.feature("lora").supported
-        if active == self._active and lora_slot == self._lora_slot:
+        upscale_slot = active and projection.policy.feature("upscale").supported
+        if (
+            active == self._active
+            and lora_slot == self._lora_slot
+            and upscale_slot == self._upscale_slot
+        ):
             return
         cards = getattr(self.pipeline_tab, "stage_cards_panel", None)
         txt = getattr(cards, "txt2img_card", None)
         clip = getattr(txt, "clip_skip_var", None)
-        if active and self._active:  # the other Z-Image checkpoint: restore first, then apply its own set
+        if (
+            active and self._active
+        ):  # the other Z-Image checkpoint: restore first, then apply its own set
             self._restore(clip)
         self._lora_slot = lora_slot
+        self._upscale_slot = upscale_slot
         if not active:
             self._restore(clip)
             return
         if clip is not None:
             self._clip_draft = clip.get()
             clip.set(1)
-        roots = self._roots(lora_slot)
+        roots = self._roots(lora_slot, upscale_slot)
         control = getattr(txt, "_setting_controls", {}).get("clip_skip")
         roots.append(control)
         variables = {
             str(v)
             for name, v in getattr(self.sidebar, "stage_states", {}).items()
-            if name not in {"txt2img", "adetailer"}  # Z-Image v2 runs ADetailer after txt2img
+            # Z-Image v2 runs ADetailer after txt2img; FP8 v6 / full precision v4 end with an upscaler-model upscale
+            if name not in {"txt2img", "adetailer", *(("upscale",) if upscale_slot else ())}
         }
         # PR-IMG-MODELS-159: global positive terms are composed into the positive prompt at compile time, so that toggle
         # stays operable; the global negative has no channel for this profile and its toggle stays locked.
