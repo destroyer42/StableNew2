@@ -50,6 +50,13 @@
     "governance_state": "approved",
     "output_route": "Reprocess",
     "seed": 1234,
+    "source_identity": {
+     "original_path": "<tmp>/in/portrait.png",
+     "original_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63",
+     "preparation_policy": "cover_resize_center_crop",
+     "prepared_path": "<tmp>/output/prepared_video_sources/9bda9198329e7626b41d_480x832_cover_resize_center_crop.png",
+     "prepared_sha256": "<env_digest>"
+    },
     "source_preparation": {
      "orientation": "portrait",
      "orientation_rule": "landscape when source width is greater than height; otherwise portrait",
@@ -234,6 +241,13 @@
     "governance_state": "approved",
     "output_route": "Reprocess",
     "seed": 1234,
+    "source_identity": {
+     "original_path": "<tmp>/in/portrait.png",
+     "original_sha256": "9bda9198329e7626b41d7777d25e1838275bfcd11c35987fa7bcf7bee6becd63",
+     "preparation_policy": "cover_resize_center_crop",
+     "prepared_path": "<tmp>/output/prepared_video_sources/9bda9198329e7626b41d_480x832_cover_resize_center_crop.png",
+     "prepared_sha256": "<env_digest>"
+    },
     "source_preparation": {
      "orientation": "portrait",
      "orientation_rule": "landscape when source width is greater than height; otherwise portrait",

@@ -95,6 +95,10 @@ def build_v2_app(
         from src.review.rework_results import attach_rework_recorder
 
         attach_rework_recorder(getattr(app_controller, "job_service", None))
+        # LEARN-PAIR P1b: a finished clip records which picture it was made from (one id-and-digest row).
+        from src.learning.clip_pair_links import attach_clip_pair_recorder
+
+        attach_clip_pair_recorder(getattr(app_controller, "job_service", None))
 
         # --- BEGIN PR-CORE1-D21A: Diagnostics/Watchdog wiring ---
         # The watchdog observes the Tk heartbeat that MainWindowV2 installs, so it is attached

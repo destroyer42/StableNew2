@@ -144,10 +144,43 @@ class RepositorySources:
         self._files[path] = found
         return found
 
-    def _read_picture(self, text: str) -> PictureFile:
+    def picture_file_now(self, path: str) -> PictureFile:
+        """The picture at ``path`` read again, past the cache (P1b: a file changed since the report is caught)."""
+
+        return self._read_picture(path)
+
+    def resolve(self, text: str) -> Path:
+        """A recorded path as the app wrote it: relative paths are relative to the app's checkout."""
+
         path = Path(text)
-        if not path.is_absolute():
-            path = self._root / path
+        return path if path.is_absolute() else self._root / path
+
+    def artifact_references(self, job_id: str) -> list[str]:
+        """The output paths the repository recorded for a job (P1b), ``[]`` when none or the column is absent."""
+
+        try:
+            row = _retrying(
+                lambda: self._connection.execute(
+                    "SELECT artifact_references FROM jobs WHERE job_id = ?", (job_id,)
+                ).fetchone(),
+                self._sleep,
+            )
+        except sqlite3.OperationalError as error:
+            if "no such column" in str(error).lower():
+                return []
+            raise  # a database still locked after the retries is an error, not "no clip"
+        try:
+            loaded = json.loads(row[0]) if row is not None and row[0] else []
+        except (TypeError, ValueError, RecursionError):
+            return []
+        return (
+            [str(item) for item in loaded if isinstance(item, str)]
+            if isinstance(loaded, list)
+            else []
+        )
+
+    def _read_picture(self, text: str) -> PictureFile:
+        path = self.resolve(text)
         try:
             if not path.is_file():
                 return PictureFile()

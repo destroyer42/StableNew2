@@ -120,10 +120,12 @@ def test_baseline_single_source_submission_is_one_job_per_call(tmp_path):
     )
     assert len(service.calls) == 1 and len(service.calls[0]) == 1
     assert service.calls[0][0].job_id == job_id
-    # Single-source provenance is unchanged: no batch descriptor and no source-identity block.
+    # Single-source provenance: no batch descriptor and no lineage. Since LEARN-PAIR P1b a single clip records its
+    # picture's identity (bytes only) like a batch member does.
     metadata = dict(service.calls[0][0].provenance.metadata)
-    assert "batch" not in metadata
-    assert "source_identity" not in dict(metadata["video_workflow"])
+    assert "batch" not in metadata and "parent_job_id" not in metadata
+    identity = dict(dict(metadata["video_workflow"])["source_identity"])
+    assert identity["original_sha256"] and "source_job_id" not in identity
 
 
 # ------------------------------------------------------------------ source-count boundaries
