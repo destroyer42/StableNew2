@@ -16,8 +16,9 @@ Four things are kept apart on purpose, because the same MP4 means different thin
 4. **Tensor the model consumes** - ``ConditioningContract.consumes``.
 
 No single catalog field, and no generic ``pose_video`` transport name, says that representations are interchangeable.  A
-precomputed edge map is refused for both registered mechanisms (Fun Control would run Canny a second time on it), and no
-registered graph consumes an explicit pose map; a skeleton *render* is not an OpenPose map.
+precomputed edge map is refused for every registered mechanism (Fun Control Canny would run Canny a second time on it), and
+no registered graph takes an explicit pose map as the driving clip: the Fun Control pose trial *draws* its own from an
+RGB clip (FUN-POSE); a skeleton *render* is not an OpenPose map.
 
 Statements about the pinned runtime were read from ComfyUI v0.38.0 (``config/managed_comfy_runtime.json``) source:
 ``comfy_extras/nodes_wan.py`` (``Wan22FunControlToVideo``, ``WanAnimate2ToVideo``) and ``comfy_extras/nodes_canny.py``.  They are
@@ -74,9 +75,12 @@ PROFILE_REPRESENTATION = {
 
 MECH_RGB_VAE = "rgb_frames_vae_encoded"
 MECH_CANNY_THEN_RESIZE = "rgb_canny_edges_then_resize"
+MECH_POSE_MAP_THEN_RESIZE = "rgb_pose_map_then_resize"
 MECHANISM_LABELS = {
     MECH_RGB_VAE: "RGB frames, resized and VAE-encoded directly",
     MECH_CANNY_THEN_RESIZE: "Canny edge map of the RGB frames, then cropped, resized and VAE-encoded",
+    MECH_POSE_MAP_THEN_RESIZE: "Pose map drawn from the RGB frames (person detection, SDPose keypoints), then cropped, "
+    "resized and VAE-encoded",
 }
 MECH_UNKNOWN = "unrecognized"
 
@@ -99,6 +103,7 @@ _DRIVER_PLACEHOLDER = re.compile(r"\{\{\s*input\.pose_video\s*\}\}")
 _EV_212 = "docs/Subsystems/Video/PR-VID-MOTION-212_Conditioning_Semantics_and_Fidelity.md"
 _EV_352 = "docs/Subsystems/Video/PR-VID-FUN-352_Fun_Control_5B.md"
 _EV_354 = "docs/Subsystems/Video/PR-VID-MOTION-354_Motion_Conversion_and_Fun_Qualification.md"
+_EV_FUN_POSE = "docs/work_packages/FUN-POSE_pose_map_fun_control.md"
 _EV_410 = "docs/Subsystems/Video/PR-VID-MOTION-410_Motion_Fidelity_and_Transfer_Evaluation.md"
 _EV_420 = "docs/Subsystems/Video/PR-VID-MOTION-420_Subject_Alignment_and_Compatibility.md"
 
@@ -115,6 +120,20 @@ _STAGE_KNOWLEDGE: dict[str, tuple[str, str]] = {
         "edge_detect",
         "Canny edge detection (kornia) on each frame at the size it arrives, thresholds fixed in the graph; "
         "the result is a one-channel edge image repeated to three channels",
+    ),
+    "RTDETR_detect": (
+        "person_detect",
+        "RT-DETR person detection on each resized frame (at most one box); the box only crops what the pose model sees",
+    ),
+    "SDPoseKeypointExtractor": (
+        "pose_extract",
+        "SDPose whole-body keypoints (body, hands, face, feet) of the detected person in each frame; no pixels of the "
+        "frame travel on",
+    ),
+    "SDPoseDrawKeypoints": (
+        "pose_draw",
+        "draws the keypoints as an OpenPose-style skeleton on a black canvas the size of the resized frame; the "
+        "result is the only thing the model sees of the driver",
     ),
     "CLIPVisionEncode": (
         "vision_context",
@@ -296,18 +315,37 @@ def trace_driver_path(
     return path, consumers
 
 
+_POSE_RESIZE_DETAIL = (
+    "scales each frame so its longer edge has a fixed length (aspect kept, no crop) before person detection and pose "
+    "extraction"
+)
+_POSE_CONSUMES = (
+    "VAE-encoded pose image (control_video, first `length` frames of the drawn skeleton, centre-cropped to the aspect "
+    "and bilinearly resized to width x height inside the node)"
+)
+
+
 def _stages(
-    path: Sequence[tuple[str, str]], consumer: tuple[str, str] | None
+    path: Sequence[tuple[str, str]],
+    consumer: tuple[str, str] | None,
+    *,
+    pose_map: bool = False,
 ) -> tuple[ConditioningStage, ...]:
     stages: list[ConditioningStage] = []
     for order, (_node_id, class_type) in enumerate(path, start=1):
         kind, detail = _STAGE_KNOWLEDGE.get(
             class_type, ("unrecognized", f"{class_type}: not described by this module")
         )
+        if pose_map and class_type == "ResizeImageMaskNode":
+            kind, detail = "pose_prepare", _POSE_RESIZE_DETAIL
         stages.append(ConditioningStage(order, kind, class_type, detail))
     if consumer is not None:
         _mechanism, consumes, _port = _CONSUMER_KNOWLEDGE[consumer[1]]
-        stages.append(ConditioningStage(len(stages) + 1, "vae_encode", consumer[1], consumes))
+        stages.append(
+            ConditioningStage(
+                len(stages) + 1, "vae_encode", consumer[1], _POSE_CONSUMES if pose_map else consumes
+            )
+        )
     return tuple(stages)
 
 
@@ -332,7 +370,26 @@ def _required_preparation(spec: Any) -> tuple[str, ...]:
 
 def _limitations(mechanism: str, *, trial: bool, edge_size: bool) -> tuple[tuple[str, str], ...]:
     notes: list[tuple[str, str]] = []
-    if mechanism == MECH_RGB_VAE:
+    if mechanism == MECH_POSE_MAP_THEN_RESIZE:
+        notes += [
+            (
+                "Only a drawn skeleton reaches the model: the driver's clothing, hair, outline and background are "
+                "discarded, so they cannot bleed into the result. Fine facial rotation survives only as far as the "
+                "drawn face points carry it, and whether the model was trained on that style of face is not verified.",
+                BASIS_RUNTIME_SOURCE,
+            ),
+            (
+                "One person is detected per frame; a frame with no detection is drawn from the whole frame, which can "
+                "put a stray or empty skeleton in the control video.",
+                BASIS_RUNTIME_SOURCE,
+            ),
+            (
+                "The pose model's memory use and time are not measured, and the visual quality of this arm has not "
+                "been compared with the Canny arm; the weights' licence (an SD2 fine-tune) is not fully verified.",
+                BASIS_CATALOG,
+            ),
+        ]
+    elif mechanism == MECH_RGB_VAE:
         notes += [
             (
                 "The driver's pixels reach the model resized only: its appearance and background are visible to the "
@@ -394,7 +451,12 @@ def conditioning_contract(spec: Any) -> ConditioningContract | None:
     path, consumers = trace_driver_path(template if isinstance(template, Mapping) else {})
     consumer = consumers[0] if consumers else None
     mechanism = _CONSUMER_KNOWLEDGE[consumer[1]][0] if consumer is not None else MECH_UNKNOWN
-    stages = _stages(path, consumer)
+    pose_map = mechanism == MECH_CANNY_THEN_RESIZE and any(
+        class_type == "SDPoseDrawKeypoints" for _node_id, class_type in path
+    )
+    if pose_map:
+        mechanism = MECH_POSE_MAP_THEN_RESIZE
+    stages = _stages(path, consumer, pose_map=pose_map)
     edge_index = next((s.order for s in stages if s.kind == "edge_detect"), None)
     resize_index = next((s.order for s in stages if s.kind == "resize"), None)
     if edge_index is None:
@@ -415,9 +477,13 @@ def conditioning_contract(spec: Any) -> ConditioningContract | None:
     preparation = defaults.get("source_preparation")
     geometry: dict[str, Any] = dict(preparation) if isinstance(preparation, Mapping) else {}
     consumes = _CONSUMER_KNOWLEDGE[consumer[1]][1] if consumer is not None else "unrecognized"
+    if pose_map:
+        consumes = _POSE_CONSUMES
     evidence = (
         (_EV_212, _EV_352, _EV_354)
         if mechanism == MECH_CANNY_THEN_RESIZE
+        else (_EV_212, _EV_352, _EV_FUN_POSE)
+        if mechanism == MECH_POSE_MAP_THEN_RESIZE
         else (_EV_212, _EV_410, _EV_420)
     )
     policy_block = defaults.get("motion_source_policy")
@@ -444,7 +510,9 @@ def conditioning_contract(spec: Any) -> ConditioningContract | None:
         resource_readiness=readiness,
         refusal_reason=refusal,
         limitations=_limitations(
-            mechanism, trial=trial, edge_size=mechanism == MECH_CANNY_THEN_RESIZE
+            mechanism,
+            trial=trial,
+            edge_size=mechanism in (MECH_CANNY_THEN_RESIZE, MECH_POSE_MAP_THEN_RESIZE),
         ),
         evidence=evidence,
     )
@@ -495,14 +563,29 @@ def representation_acceptance(
             False,
             "This workflow's driving-video path is not recognized, so nothing can be claimed.",
         )
+    pose_graph = contract.mechanism == MECH_POSE_MAP_THEN_RESIZE
     if representation == REP_PRECOMPUTED_EDGES:
-        reason = (
-            "Refused: this graph runs Canny on whatever clip it is given, so a precomputed edge video would be edge-"
-            "detected a second time. There is no direct edge-input mode; one would need its own versioned workflow."
-            if contract.edge_preprocessing
-            else "Refused: no registered graph feeds an edge map to this workflow; the clip is consumed as RGB frames."
-        )
+        if pose_graph:
+            reason = (
+                "Refused: this graph looks for a person in the frames and draws a skeleton; an edge video is not a "
+                "recorded person, so nothing it detects there is verified. There is no direct edge-input mode."
+            )
+        elif contract.edge_preprocessing:
+            reason = (
+                "Refused: this graph runs Canny on whatever clip it is given, so a precomputed edge video would be edge-"
+                "detected a second time. There is no direct edge-input mode; one would need its own versioned workflow."
+            )
+        else:
+            reason = "Refused: no registered graph feeds an edge map to this workflow; the clip is consumed as RGB frames."
         return RepresentationAcceptance(representation, False, reason)
+    if representation == REP_POSE_MAP and pose_graph:
+        return RepresentationAcceptance(
+            representation,
+            False,
+            "Refused: this graph draws its own pose map from a recorded or rendered clip. A clip that already is a "
+            "pose map (OpenPose image) would be sent through person detection and pose extraction a second time, which "
+            "is not a verified input; there is no direct pose-map input mode.",
+        )
     if representation == REP_POSE_MAP:
         return RepresentationAcceptance(
             representation,
@@ -510,7 +593,18 @@ def representation_acceptance(
             "Refused: no registered graph consumes an explicit pose map. Rendered skeletons are ordinary RGB renders, "
             "not OpenPose maps, and are never relabelled as one.",
         )
-    if contract.mechanism == MECH_CANNY_THEN_RESIZE:
+    if pose_graph:
+        detail = {
+            REP_RGB_FOOTAGE: "Accepted as an RGB clip; a person is detected and only the drawn skeleton reaches the "
+            "model, so the driver's clothing, hair and background are not carried.",
+            REP_RENDERED_CHARACTER: "Accepted as an RGB clip; the render is treated as a person if the detector finds "
+            "one, and only its drawn skeleton reaches the model.",
+            REP_RENDERED_SILHOUETTE: "Accepted as RGB frames; whether a flat silhouette is detected as a person and "
+            "posed correctly is untested.",
+            REP_RENDERED_SKELETON: "Accepted as RGB frames; the detector and pose model look for a person in a drawn "
+            "skeleton, and a spindle render is not a verified input here.",
+        }[representation]
+    elif contract.mechanism == MECH_CANNY_THEN_RESIZE:
         detail = {
             REP_RGB_FOOTAGE: "Accepted as an RGB clip; Canny keeps its edges, including background and clothing "
             "texture.",
@@ -707,6 +801,7 @@ __all__ = [
     "BASIS_RUNTIME_SOURCE",
     "MECHANISM_LABELS",
     "MECH_CANNY_THEN_RESIZE",
+    "MECH_POSE_MAP_THEN_RESIZE",
     "MECH_RGB_VAE",
     "MECH_UNKNOWN",
     "PINNED_RUNTIME",
