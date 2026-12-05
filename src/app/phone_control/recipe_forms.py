@@ -13,6 +13,7 @@ from typing import Any, Final
 from src.app.phone_control import clip_helpers
 from src.app.phone_control.clip_sets import (
     LABELS,
+    RECIPE_FORM_VERSION,
     SETTINGS_VERSION,
     length_entry,
     make_video_set,
@@ -96,6 +97,12 @@ def _settings(target: str) -> list[dict[str, Any]] | None:
     )
 
 
+def form_version(target: str) -> int:
+    """The version of one recipe form: only ``continue_clip`` (which gained ``smooth``) is past the action sets'."""
+
+    return RECIPE_FORM_VERSION if target == CONTINUE else SETTINGS_VERSION
+
+
 def clip_form(target: str) -> dict[str, Any] | None:
     """The set of one clip recipe, without the ticks; ``None`` for a form this PC cannot check."""
 
@@ -103,7 +110,7 @@ def clip_form(target: str) -> dict[str, Any] | None:
     if settings is None:
         return None
     return setting_set(
-        target, [*settings, *helper_entries()], version=SETTINGS_VERSION, action=target
+        target, [*settings, *helper_entries()], version=form_version(target), action=target
     )
 
 
@@ -115,7 +122,13 @@ def check_helpers(target: str, values: Mapping[str, Any]) -> None:
         return
     named = engine_catalog().get(str(values.get("workflow_id") or ""))
     spec = named.spec if named is not None else helper_spec()
-    clip_helpers.checked(target, spec, slots, SETTINGS_VERSION)
+    clip_helpers.checked(target, spec, slots, form_version(target))
 
 
-__all__: Sequence[str] = ("check_helpers", "clip_form", "helper_entries", "helper_spec")
+__all__: Sequence[str] = (
+    "check_helpers",
+    "clip_form",
+    "form_version",
+    "helper_entries",
+    "helper_spec",
+)

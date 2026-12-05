@@ -2414,7 +2414,7 @@ sections 35 and 37. The pipeline is untouched.
 | Recipes of the other clip forms | A sheet's Recipes list shows this form's recipes, then a heading **Other clip recipes** with the rest (Make and Again are one group, Continue the other). Page-side only: entries already carry `kind`, `target` and `applies`. |
 | What an apply did | One line, the desktop's sentence: "Filled from “X”: ... Not applied: ...", and a details list (`li[data-key][data-state]`) with the reason for each value not applied (no such setting on this form, helper not on this PC, engine not offered, a name over the limit). The report is `core/applied.js`; the sheet announces it on the new bus topic `form:applied`. |
 | Any length | Applies on Again and Continue as its own chip (the PC uses the engine's nearest length, and the line says so); on Make a length the engine lacks moves to the nearest preset and says "moved from X s". At most two chip rows. |
-| `smooth` | An absent `smooth` leaves the toggle alone (RC-0). Continue's recipe form now has the key (settings set **version 2**, `clip_sets.SETTINGS_VERSION`); the phone's own sheet has no such toggle, so it reports it not applied. A phone page still at version 1 is answered (the PC tolerates the older set's keys); a version-3 phone is refused `setting_unknown`. |
+| `smooth` | An absent `smooth` leaves the toggle alone (RC-0). Continue's recipe form now has the key (that form alone is **version 2**, `clip_sets.RECIPE_FORM_VERSION`; the action sets, `SETTINGS_VERSION`, stay at 1 so `setting_unknown` still refuses an unknown key from a version-1 phone); the phone's own sheet has no such toggle, so it reports it not applied. A phone page still at version 1 is answered (the PC tolerates the older set's keys); a version-3 phone is refused `setting_unknown`. |
 | A stale editor | The open editor watches the list. A clean one reloads with "Updated from the desktop, 14:05". An edited one shows a banner naming the changed fields: **Load theirs** or **Keep editing**. A save the PC refuses `settings_stale` offers **Load theirs** and **Save as a copy** (`recipe_save` target `{recipe: null}`, `copy_of`, "X copy"); a recipe deleted meanwhile (`choice_unavailable`) offers **Save as a new recipe** and **Close**. |
 | A rename after a change | A clip or desktop-profile rename names its `revision`, so a recipe changed meanwhile is refused `settings_stale` and offers Load theirs. A phone-saved image recipe and an older PC send the rename they always did. |
 | Create tab | A Recipes card opens the list, drawn only when the PC keeps editable recipes (an older PC keeps "coming soon"). |
@@ -2425,7 +2425,7 @@ The shared apply table, `tests/data/clip_recipe_apply_cases.json`, is run agains
 Continue, no start frame on Again), the table says so per surface. The page's pure wording is also run under Node
 (`tests/review_gateway_service/test_recipe_pages_js.py`).
 
-**Gateway deploy.** The page files changed, so the phone needs the gateway deployed to see them; the PC change (version 2)
+**Gateway deploy.** The page files changed, so the phone needs the gateway deployed to see them; the PC change (the Continue recipe form's version 2)
 is harmless without it.
 
 **Not verified.** The browser tests were not run on this PC (the GPU campaign is running, so nothing was started here, and

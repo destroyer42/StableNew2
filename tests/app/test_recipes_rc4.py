@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 
 from src.app.phone_control import recipe_forms
-from src.app.phone_control.clip_sets import SETTINGS_VERSION
+from src.app.phone_control.clip_sets import RECIPE_FORM_VERSION, SETTINGS_VERSION
 from src.app.phone_control.plan import ActionRefused
 from src.app.review_gateway_protocol import ControlRequest
 from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
@@ -36,16 +36,19 @@ def _apply(service, context, request: ControlRequest) -> Any:
     return _compile(_handler(service), context, request).apply(uuid.uuid4().hex)
 
 
-def test_the_continue_recipe_form_has_smooth_and_the_set_is_version_two() -> None:
-    assert SETTINGS_VERSION == 2
+def test_the_continue_recipe_form_has_smooth_and_only_it_is_version_two() -> None:
+    # The action sets stay at 1: raising them would tell a version-1 phone that unknown keys are tolerated, and
+    # ``setting_unknown`` would stop refusing them (PB-2's clip_batch test).
+    assert (SETTINGS_VERSION, RECIPE_FORM_VERSION) == (1, 2)
     form = recipe_forms.clip_form("continue_clip")
     assert form is not None and form["settings_version"] == 2
     smooth = next(item for item in form["settings"] if item["key"] == "smooth")
     assert (smooth["kind"], smooth["default"]) == ("toggle", True)
-    # Added, nothing removed: the forms of the other clip recipes are as they were.
+    # Added, nothing removed: the forms of the other clip recipes are as they were, version included.
     for target in ("make_video", "rerun_clip"):
-        keys = {item["key"] for item in recipe_forms.clip_form(target)["settings"]}
-        assert ("smooth" in keys) is (target == "make_video")
+        other = recipe_forms.clip_form(target)
+        assert other["settings_version"] == 1
+        assert ("smooth" in {item["key"] for item in other["settings"]}) is (target == "make_video")
 
 
 @pytest.mark.parametrize("version", [1, 2])
@@ -60,7 +63,7 @@ def test_a_continue_recipe_keeps_smooth_off_from_a_phone_of_either_version(
     )
     recipe = service.video_recipes.load(made["recipe"]["id"])
     assert dict(recipe.values) == values
-    assert recipe.settings_version == SETTINGS_VERSION
+    assert recipe.settings_version == RECIPE_FORM_VERSION
 
 
 def test_an_older_phones_unknown_key_is_still_refused_at_its_own_version_only() -> None:
