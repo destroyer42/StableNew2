@@ -51,6 +51,25 @@ from src.utils.file_io import read_prompt_pack
 from src.utils.image_metadata import extract_embedded_metadata
 
 
+def _own_backend_models(listed: list[Any]) -> list[Any]:
+    """MODEL-AUDIT: the models that run on their own backend (Ideogram 4, Qwen-Image), as the desktop picker adds them.
+
+    The desktop's Base Generation list appends them to the WebUI checkpoints (``offered_backend_models``); the phone's
+    Create form read only the WebUI list, so those models were missing from the phone. They are txt2img-only, so
+    ``gateway_models`` (the another-model rework choices) deliberately does not list them.
+    """
+
+    from src.api.webui_resources import WebUIResource, WebUIResourceType
+    from src.image_backends.model_backend_routing import offered_backend_models
+
+    present = {str(getattr(entry, "name", entry) or "") for entry in listed}
+    return [
+        WebUIResource(WebUIResourceType.MODEL, internal, display)
+        for display, internal in offered_backend_models()
+        if internal not in present
+    ]
+
+
 class PhonePreviewHost:
     def __init__(self, app: Any, repository: JobRepository, review_records: Path) -> None:
         self._app = app
@@ -294,10 +313,15 @@ class PhonePreviewHost:
         def read() -> dict[str, list[Any]]:
             resources = getattr(app.app_state, "resources", None)
             found = resources if isinstance(resources, Mapping) else {}
-            return {
+            lists = {
                 name: list(found.get(name) or ())
                 for name in ("models", "vaes", "samplers", "schedulers")
             }
+            if lists[
+                "models"
+            ]:  # until the backend lists models, the form waits (``RunPackHandler.ready``)
+                lists["models"] += _own_backend_models(lists["models"])
+            return lists
 
         return self._capture(read)
 
