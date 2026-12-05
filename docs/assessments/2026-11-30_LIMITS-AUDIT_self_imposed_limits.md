@@ -320,6 +320,22 @@ only if the owner uses FLUX.1), a correct Klein 9B resource run (K9).
 5. **Qualification records end with "Not tested, therefore not limits"**, listing each excluded value and its cheapest
    test. Excluded-because-untested becomes a backlog item, not an envelope sentence.
 
+*Status (2026-12-05, LIM-PROC): code and docs done; no admission or behaviour changed.* (1) Limit records:
+`src/image_backends/limit_records.json` and `src/video/limit_records.json`, one per limit of the newest versions that
+sections 4 and 5 list (origin, evidence path and date or `unknown`, runtime pin and host class measured on,
+`review_trigger`), read only by `tools/diagnostics/limit_records.py` and its tests; a test fails if anything under `src/`
+reads them. (2) Refusal policy: `tests/tools/test_limit_records_lim_proc.py` lists every qualification, resource or
+unknown-origin limit that refuses without a `refusal_reason` against an explicit "known, to be converted" list that can
+only shrink; nothing was converted here. (3) Pin check: the same test compares each record with
+`config/managed_forge_runtime.json`, `config/managed_comfy_runtime.json` and the new `config/declared_host.json` (the
+repository declared the host only in prose before). (4) `python -m tools.diagnostics.refusal_tally` counts refusal
+reasons in the app log and lists a limit refused three or more times. (5) The "Not tested, therefore not limits" rule is in
+`docs/AGENT_OPERATING_MODEL.md` and the work-package template; `MODEL_PROFILES.md` section 15 and `VIDEO_PIPELINE.md`
+section 13 describe the records. Records that predate the 2026-11-29 RAM change, sit on another pin or have no evidence
+are listed for re-qualification against this audit (`requalification_lists`), not re-confirmed. Not done: converting any
+refusal to a warning or a swap (a later package), and records for versions not yet on `main` (LIM-LONG's TI2V 1.5.0 and
+Animate-2 1.4.0 add theirs when they merge).
+
 ## 8. What this audit did not establish
 
 - No limit was tested; "would work" is never claimed.

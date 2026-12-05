@@ -85,6 +85,16 @@ The figure of about 9 s per image at 1024 is a best case; budgets below use the 
 | Recommended on 2026-11-30 for SDXL | 0.4, 28 steps | 0.35 to 0.4, 28 steps |
 | Found destructive on Z-Image | 0.4 | 0.6 |
 | Recommended on 2026-11-30 for Z-Image | 0.2 | off |
+| **Owner decision 2026-12-05 for Z-Image** | **0.5** | **0.5** |
+
+**Decision (owner, 2026-12-05, "Z-image fix at .5").** The Z-Image Turbo re-work default (Review and phone "fix
+face / hands / both", the ADetailer pass on an existing picture) is now 0.5 for the face and the hands, up from 0.2
+(`ZIMAGE_REWORK_ADETAILER_DENOISE`, `src/image_backends/forge_zimage_profile.py`). The 0.4 the card holds is the SDXL
+value; the Z-Image value was 0.2. It is a default only: a strength the source picture recorded or a request names
+(the phone's Denoise control) still wins, and a stored job keeps the strength it was compiled with, so no profile
+version changed. This is the value chosen by the owner, not a study result: the table above records that 0.4 on the face was
+found destructive on Z-Image, and the 0.5 hand-only run that completed 24 of 24 had no verdict recorded. The ADS study is
+the place to confirm or lower it.
 
 A Z-Image hand-only run at 0.5 completed 24 of 24 with nothing changed outside the masks. Its sitting
 `zimage-hands-ad` shows `done` on the PC, but no result is recorded in the repository. Read it before choosing the

@@ -82,6 +82,9 @@ def test_the_record_changes_nothing_a_job_executes(tmp_path):
     assert recorded_meta.pop(MOTION_INTENT_FIELD)
     for meta in (plain_meta, recorded_meta):
         meta.pop("source_preparation", None)
+        # LEARN-PAIR P1b: the picture's identity is recorded too; its paths are per test, its bytes are compared.
+        identity = dict(meta.pop("source_identity"))
+        meta["source_sha256"] = (identity["original_sha256"], identity["prepared_sha256"])
     assert plain_meta == recorded_meta
     assert MOTION_INTENT_FIELD not in plain.extra_metadata["video_workflow"]
 

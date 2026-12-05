@@ -1,0 +1,717 @@
+{
+  "schema_version": 1,
+  "domain": "image",
+  "conventions": "Metadata only (LIMITS-AUDIT section 7). Nothing under src/ reads this file: admission and the compiler judge a request by the frozen profile, never by a record. One record per limit of the newest published version of each profile the audit's section 4 lists, plus the shared surfaces. A record is keyed by profile id and version (or surface id and source file). Origin: model, backend, qualification, licence (also governance and owner policy that is not a model fact), resource, safety, or unknown (the audit's '?'). Behaviour is what the limit does today: refusal, warning, swap, not_offered or none. Evidence is a path in this repository and a date, or the word unknown; an evidence date is the date the record entered the repository unless the audit gives one. measured_on is the runtime pin and host class the evidence was gathered on, or unknown; evidence at or after the managed-runtime adoption on 2026-10-03 is recorded on the managed pins of that date and evidence before 2026-11-29 on the 32 GB host (audit section 1). A limit is 'current' when everything it depends on equals today's pins and declared host, and 'listed' when it names a requalification list made against today's values (tools/diagnostics/limit_records.py). Versions not on main are never recorded here.",
+  "review_trigger_defaults": {
+    "model": "Re-read the vendor card when the model revision changes or the vendor publishes a new limit.",
+    "backend": "Re-check on a change of the Forge, ComfyUI or torch pin it depends on.",
+    "qualification": "Test the refused or fixed value, cheapest test first, when the owner asks for it or any pin or host class it depends on changes; until then it is a scope of the first run, not a model fact.",
+    "licence": "Re-read the licence or governance decision when the model revision or the intended use changes.",
+    "resource": "Re-measure when the GPU or host RAM class or a runtime pin it depends on changes.",
+    "safety": "Revisit only by an explicit owner decision.",
+    "unknown": "Find the origin first (read the vendor card and the first qualification record), then classify the limit."
+  },
+  "requalification_lists": {
+    "audit-2026-11-30": {
+      "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+      "listed_on": "2026-12-05",
+      "note": "Every limit measured before the 2026-11-29 RAM change, or on a pin that is not today's, or with no recorded evidence is listed here as 'not re-confirmed since the audit'. Sections 4 and 6 of the audit rank the re-qualification packages; the record stays listed until someone confirms it (confirmed_on) or a later list replaces this one.",
+      "against": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_48gb"
+      }
+    }
+  },
+  "subjects": [
+    {
+      "kind": "image_profile",
+      "id": "z_image_turbo_fp8_scaled",
+      "version": 6,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-MODELS-155_ZImage_Turbo_FP8_Forge_Enablement.md",
+        "date": "2026-10-11",
+        "kind": "physical_run",
+        "note": "One 1024x1024 generation (PR-IMG-MODELS-154B, 2026-10-10), INSTRUMENTATION_GAP; the rest of the envelope was set on paper at that scope."
+      },
+      "measured_on": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "Z1r",
+          "log_match": {"profile_label": "Z-Image-Turbo FP8", "reason": "^(width|height) N conflicts with fixed N"},
+          "limit": "Sizes: multiples of 16 from 512x512 to 2048x2048 pixels in total; any other size is swapped with a notice (owner decision 2026-11-30 opened v1's single 1024x1024).",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-11-30",
+            "kind": "owner_decision",
+            "note": "Section 2.2f. The vendor card states no size limit; the range is the owner's opening, not a measured edge."
+          }
+        },
+        {
+          "id": "Z2",
+          "limit": "One image per job: batch_size, n_iter and images_per_prompt must be 1.",
+          "origin": "qualification",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "Z3",
+          "limit": "Still refused: hires fix, refiner, restore faces, tiling, styles, masked inpaint and outpaint, any txt2img-then-img2img chain, and the upscale stage's diffusion (img2img) mode.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "Written at the 155 scope. MODEL_PROFILES.md records no incompatibility and the audit found no test of these values (audit Z3). LIM-IMAGE and LIM-ZUP opened img2img and the extras upscale; these remain."
+          },
+          "log_match": {"profile_label": "Z-Image-Turbo", "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"}
+        },
+        {
+          "id": "Z6",
+          "limit": "Sampling lock: CFG 1, 9 steps, no negative prompt (distilled Turbo).",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-11-29",
+            "kind": "vendor_card",
+            "note": "Section 2.2e. The card states guidance 0 for Turbo and 9 steps = 8 forwards; the owner rule of 2026-11-29 locks it."
+          }
+        },
+        {
+          "id": "Z7",
+          "limit": "Euler / Beta, distilled_cfg_scale (shift) 9.0, CLIP skip 1, no VAE choice, pinned server sampling options.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "Part of the owner-locked Turbo recipe (owner rule 2026-11-29); the audit rates it low value to reopen.",
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md"
+          }
+        },
+        {
+          "id": "Z8",
+          "limit": "Natural-language positive prompt only: weights, brackets and embedding tokens are refused.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "A v1 regex. Whether Forge applies weights to this text encoder is not recorded (audit Z8)."
+          }
+        },
+        {
+          "id": "Z9",
+          "limit": "LoRA: only the two pinned files (name, size, SHA-256).",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/work_packages/ZIMAGE-LORA_qualification.md",
+            "date": "2026-11-29",
+            "kind": "owner_decision",
+            "note": "Hash pins are exact-asset identity, which the audit keeps."
+          }
+        },
+        {
+          "id": "Z9b",
+          "limit": "LoRA strength 0.4 to 1.0 each, at most 1.4 combined.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/work_packages/ZIMAGE-LORA_qualification.md",
+            "date": "2026-11-29",
+            "kind": "physical_run",
+            "note": "0.4 to 1.0 holds both authors' recommended strengths; 1.4 combined is 'the strongest pair planned', not a measured edge. The GPU run showed Forge applies the LoRAs; the anatomy comparison was not run."
+          },
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "Z10",
+          "limit": "ControlNet, hypernetwork, alwayson_scripts and override_settings are refused.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "ControlNet support for Z-Image on this pin is not established either way (audit Z10)."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "z_image_turbo_bf16",
+      "version": 4,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-MODELS-155_ZImage_Turbo_FP8_Forge_Enablement.md",
+        "date": "2026-10-11",
+        "kind": "physical_run",
+        "note": "Built from the FP8 envelope of v2; the full-precision file itself was run once on 2026-11-29 (Z11)."
+      },
+      "measured_on": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {
+          "id": "Z1r",
+          "log_match": {"profile_label": "Z-Image-Turbo full precision", "reason": "^(width|height) N conflicts with fixed N"},
+          "limit": "Sizes: multiples of 16 from 512x512 to 2048x2048 pixels in total; any other size is swapped with a notice.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-11-30",
+            "kind": "owner_decision",
+            "note": "Section 2.2f."
+          }
+        },
+        {
+          "id": "Z2",
+          "limit": "One image per job: batch_size, n_iter and images_per_prompt must be 1.",
+          "origin": "qualification",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "Z3",
+          "limit": "Still refused: hires fix, refiner, restore faces, tiling, styles, masked inpaint and outpaint, any txt2img-then-img2img chain, and the upscale stage's diffusion (img2img) mode.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "Written at the 155 scope; no test of these values is recorded (audit Z3)."
+          },
+          "log_match": {"profile_label": "Z-Image-Turbo", "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"}
+        },
+        {
+          "id": "Z6",
+          "limit": "Sampling lock: CFG 1, 9 steps, no negative prompt (distilled Turbo).",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md",
+            "date": "2026-11-29",
+            "kind": "vendor_card",
+            "note": "Section 2.2e."
+          }
+        },
+        {
+          "id": "Z7",
+          "limit": "Euler / Beta, distilled_cfg_scale (shift) 9.0, CLIP skip 1, no VAE choice, pinned server sampling options.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "Part of the owner-locked Turbo recipe (owner rule 2026-11-29); the audit rates it low value to reopen.",
+            "ref": "docs/Subsystems/Image/MODEL_PROFILES.md"
+          }
+        },
+        {
+          "id": "Z8",
+          "limit": "Natural-language positive prompt only: weights, brackets and embedding tokens are refused.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "A v1 regex; not tested (audit Z8)."
+          }
+        },
+        {
+          "id": "Z9n",
+          "limit": "No LoRA slot: full precision was built from v2, which has none.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "The audit: 'only because it was built from v2'. Needs its own bf16 LoRA run, not a pure profile change (audit section 6 item 3)."
+          }
+        },
+        {
+          "id": "Z10",
+          "limit": "ControlNet, hypernetwork, alwayson_scripts and override_settings are refused.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "Not established either way (audit Z10)."
+          }
+        },
+        {
+          "id": "Z11",
+          "limit": "Full precision is not GPU-qualified: one run, partly offloaded, free host RAM down to 0.01 GiB on the 48 GB host; the owner rated no difference from FP8. Runs with a not-qualified warning.",
+          "origin": "resource",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-11-30",
+            "kind": "physical_run",
+            "note": "Audit Z11 gives the run; the run's own record is not cited there."
+          },
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        }
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "flux2_klein_4b_fp8",
+      "version": 2,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-115_FLUX2_Klein_4B_FP8_Target_Hardware_Qualification.md",
+        "date": "2026-10-04",
+        "kind": "physical_run",
+        "note": "Three cases, 32 GB host, VRAM peak 9.4 to 9.7 GiB of 12, 17 to 19 s. Never repeated."
+      },
+      "measured_on": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {"id": "K1", "limit": "Sizes: 768x1024 or 1024x1024 only. The card shows 1024 only and states no limit.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "K2",
+          "limit": "4 steps, CFG 1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-116_FLUX2_Klein_Forge_Production_Slice.md",
+            "date": "2026-10-04",
+            "kind": "vendor_card",
+            "note": "Distilled recipe stated by the model card (audit K2)."
+          }
+        },
+        {"id": "K3", "limit": "Euler / Beta fixed; the card names no sampler.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "K4",
+          "limit": "No negative prompt: compile clears a carried one and validation refuses one ('semantics were not qualified'); inert at CFG 1.",
+          "origin": "qualification",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "K5",
+          "limit": "Edit takes exactly one reference image at denoise 1.0.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "note": "PR-IMG-115 row 4: Forge's reference mechanism was rejected by the pinned API before any generation, so multi-reference is 'not determined', not 'not supported'."
+        },
+        {
+          "id": "K6",
+          "limit": "No ordinary img2img, hires, refiner, ADetailer, upscale or ControlNet.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "Untested (audit K6); Forge Neo has a setting to switch edit models between img2img and reference."
+          }
+        },
+        {"id": "K7", "limit": "One image per job.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "K8",
+          "limit": "One LoRA, txt2img only, and its metadata must name Klein 4B (the evidence rule).",
+          "origin": "safety",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-117_FLUX2_Klein_LoRA_Qualification_and_Profile_v2.md",
+            "date": "2026-10-06",
+            "kind": "physical_run",
+            "note": "The audit: the evidence rule is deliberate."
+          }
+        }
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "klein_base_9b_no_profile",
+      "source": "src/image_backends/forge_klein_readiness.py",
+      "version": null,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-MODELS-151_Klein_Base_9B_Feasibility.md",
+        "date": "2026-10-04",
+        "kind": "offline_only",
+        "note": "NO_GO_RESOURCE_RISK on paper: no model was loaded and no generation run. Estimated on the 32 GB host."
+      },
+      "limits": [
+        {
+          "id": "K9",
+          "limit": "Klein 9B has no profile (NO_GO_RESOURCE_RISK); it runs with a warning since N1. The card puts 4B itself at about 13 GB.",
+          "origin": "resource",
+          "behaviour": "warning",
+          "note": "The RAM part of the estimate is stale; the 12 GB VRAM part holds (audit K9)."
+        }
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "flux1_dev_gguf",
+      "version": 1,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
+        "date": "2026-11-20",
+        "kind": "offline_only",
+        "note": "Never physically run. The record says nothing here is measured."
+      },
+      "limits": [
+        {"id": "F1", "limit": "Five sizes only (1024x1024, 896x1152, 1152x896, 832x1216, 1216x832), chosen on paper.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "F2", "limit": "20 steps, distilled guidance 3.5 and Euler / Simple fixed; steps and guidance are normal dev controls.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "F4", "limit": "txt2img only, one image, no LoRA, no other stage.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "flux1_schnell",
+      "version": 1,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
+        "date": "2026-11-20",
+        "kind": "offline_only",
+        "note": "Never physically run."
+      },
+      "limits": [
+        {"id": "F1", "limit": "Five sizes only (1024x1024, 896x1152, 1152x896, 832x1216, 1216x832), chosen on paper.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "F3",
+          "limit": "4 steps, CFG 1 (distilled schnell).",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-FLUX-130_Generic_FLUX_Families.md",
+            "date": "2026-11-20",
+            "kind": "vendor_card",
+            "note": "Distilled recipe (audit F3)."
+          }
+        },
+        {"id": "F4", "limit": "txt2img only, one image, no LoRA, no other stage.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "ideogram4_nf4_diffusers",
+      "version": 2,
+      "runtime": "diffusers",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-110R_Ideogram4_Requalification.md",
+        "date": "2026-09-21",
+        "kind": "physical_run",
+        "note": "PASS - CONSTRAINED on the 12 GB card, 32 GB host. PR-IMG-120 built the production path on those measurements and never physically qualified it. The Diffusers child's own pins are not in a config/*_runtime.json."
+      },
+      "measured_on": {"gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {
+          "id": "I1",
+          "limit": "Nine sizes (the five of v1 and four multiples-of-16 sizes near 1 MP), no side above 1344; 1536 and 2048 are refused. The vendor README admits 256 to 2048 in multiples of 16.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
+            "date": "2026-11-19",
+            "kind": "offline_only",
+            "note": "'2048 was never tested.' The four added sizes (LIM-IDEO) have not been run either; their GPU matrix is planned in docs/work_packages/LIM-IDEO_ideogram4_sizes.md."
+          },
+          "measured_on": {"gpu": "unknown", "ram": "unknown"}
+        },
+        {
+          "id": "I2",
+          "limit": "12, 20 or 48 steps with the official guidance and schedule fixed.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
+            "date": "2026-11-19",
+            "kind": "vendor_card",
+            "note": "The official presets."
+          }
+        },
+        {"id": "I3", "limit": "1 to 4 images per job.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "I4",
+          "limit": "No negative prompt: the unconditional branch takes no text in the code; the README mentions positive and negative branches.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "Audit I4: needs a check against the vendor repository."
+          }
+        },
+        {
+          "id": "I5",
+          "limit": "No img2img, LoRA, embeddings or other stages.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "unknown",
+            "date": "unknown",
+            "kind": "unknown",
+            "note": "The vendor README states none either way (audit I5)."
+          }
+        },
+        {
+          "id": "I6",
+          "limit": "Caption at most 2,048 tokens (the Diffusers default).",
+          "origin": "backend",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
+            "date": "2026-11-19",
+            "kind": "code_reading",
+            "note": "Diffusers default; the Diffusers child's version is not pinned by a config/*_runtime.json."
+          },
+          "depends_on": []
+        },
+        {
+          "id": "I7",
+          "limit": "Non-commercial licence accepted by the owner.",
+          "origin": "licence",
+          "behaviour": "none",
+          "evidence": {
+            "ref": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
+            "date": "2026-11-18",
+            "kind": "owner_decision",
+            "note": "Owner decision 2026-11-18 (section 14 of that record)."
+          }
+        },
+        {
+          "id": "I8",
+          "limit": "A new child process and load per job; floors 10,700 MiB VRAM and 16 GiB RAM warn only; child memory cap 36,864 MB (containment, deliberate).",
+          "origin": "resource",
+          "behaviour": "warning",
+          "note": "Measured on the 32 GB host (about 30 GiB commit); the RAM figure is stale (audit I8)."
+        }
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "qwen_image_20b_fp8",
+      "version": 3,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
+        "date": "2026-11-19",
+        "kind": "offline_only",
+        "note": "Offline only; the 20B model has never been physically run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05), also not run."
+      },
+      "limits": [
+        {"id": "Q1", "limit": "Sizes: the card's seven (1328x1328 to 1056x1584, 1472x1136 and 1136x1472) and the seven 1 MP sizes; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^size NxN is not one of the supported sizes"}},
+        {"id": "Q4", "limit": "Euler / Simple and shift 3.1 fixed; steps selectable 10 to 50 (default 20, the ComfyUI template; the card example uses 50).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q6",
+          "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^variation seeds are unsupported"},
+          "limit": "Variation seeds (subseed, strength, resize) are swapped off with a Preview notice; frozen NJRs and Model Comparison arms still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-04",
+            "kind": "code_reading",
+            "note": "Section 6 item 2 status (LIM-IMAGE). The stock graph has no variation node."
+          }
+        },
+        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^adetailer(_enabled)? is unsupported"}},
+        {"id": "Q8", "limit": "Floors 11 GiB VRAM and 28 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "qwen_image_21_int8_comfy",
+      "version": 1,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
+        "date": "2026-11-19",
+        "kind": "offline_only",
+        "note": "Offline only; not physically qualified. The vendor facts for 2.1 were not checked in the audit."
+      },
+      "limits": [
+        {"id": "Q1", "limit": "Seven 1 MP sizes only; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q5", "limit": "Fixed steps and sampler from the ComfyUI template.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q6",
+          "limit": "Variation seeds are swapped off with a Preview notice; frozen NJRs still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-04",
+            "kind": "code_reading",
+            "note": "Section 6 item 2 status (LIM-IMAGE)."
+          }
+        },
+        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q8", "limit": "Floors 10 GiB VRAM and 12 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
+      ]
+    },
+    {
+      "kind": "image_profile",
+      "id": "qwen_image_21_turbo_int8_comfy",
+      "version": 1,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-COMFY-100_Comfy_Still_Image_Backend.md",
+        "date": "2026-11-19",
+        "kind": "offline_only",
+        "note": "Offline only; not physically qualified."
+      },
+      "limits": [
+        {"id": "Q1", "limit": "Seven 1 MP sizes only; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q5", "limit": "Fixed steps and sampler from the ComfyUI template.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q6",
+          "limit": "Variation seeds are swapped off with a Preview notice; frozen NJRs still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-04",
+            "kind": "code_reading",
+            "note": "Section 6 item 2 status (LIM-IMAGE)."
+          }
+        },
+        {"id": "Q7", "limit": "txt2img only, one image, no LoRA, embeddings, ControlNet or other stages; no VAE choice.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "Q8", "limit": "Floors 10 GiB VRAM and 12 GiB RAM warn only; proposals, never measured.", "origin": "resource", "behaviour": "warning"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "sdxl_comfy_txt2img",
+      "source": "src/image_backends/comfy_sdxl_profile.py",
+      "version": null,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/work_packages/IMG-COMFY-381_SDXL_on_Comfy_Backend_Toggle_and_Forge_Comparison.md",
+        "date": "2026-11-22",
+        "kind": "offline_only",
+        "note": "Offline-tested, never physically run."
+      },
+      "limits": [
+        {"id": "S1", "limit": "ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale and ControlNet are refused (Forge does all of it).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "S2", "limit": "One image per job.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "S2v",
+          "limit": "Variation seeds are swapped off with a Preview notice; frozen NJRs still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-04",
+            "kind": "code_reading",
+            "note": "Section 6 item 2 status (LIM-IMAGE)."
+          }
+        },
+        {"id": "S3", "limit": "8 LoRAs, 150 steps, sides 64 to 4096 in steps of 8, mapped samplers only (generous sanity bounds; the audit says leave).", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "forge_sdxl_controlnet",
+      "source": "src/conditioning/controlnet.py",
+      "version": null,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Image/PR-IMG-CNET-210_SDXL_OpenPose_ControlNet.md",
+        "date": "2026-10-12",
+        "kind": "physical_run",
+        "note": "One owner-authorized Forge check on the pinned Forge Neo after the offline work (CNET-210/211); weights evidence is a hash pin."
+      },
+      "measured_on": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_32gb"
+      },
+      "limits": [
+        {"id": "S4", "limit": "ControlNet: SDXL on Forge, base txt2img only; at most two units; pre-rendered maps only (no automatic preprocessor).", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "forge_sdxl_masked_edit",
+      "source": "docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md",
+      "version": null,
+      "runtime": "forge",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "unknown",
+        "date": "unknown",
+        "kind": "unknown",
+        "note": "Masked inpaint and outpaint for SDXL on Forge: an unclassified checkpoint warns (N1b). The audit gives no evidence (S5)."
+      },
+      "limits": [
+        {"id": "S5", "limit": "Masked inpaint and outpaint are classified for SDXL only; a checkpoint of another family warns.", "origin": "qualification", "behaviour": "warning"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "executor_stage_bounds",
+      "source": "src/pipeline/executor.py",
+      "version": null,
+      "runtime": "none",
+      "evidence": {
+        "ref": "unknown",
+        "date": "unknown",
+        "kind": "unknown",
+        "note": "Generous sanity bounds with no recorded origin (audit S6)."
+      },
+      "limits": [
+        {"id": "S6", "limit": "Executor: sides at most 4096 and 150 steps.", "origin": "qualification", "behaviour": "refusal", "depends_on": [], "requalify": null},
+        {
+          "id": "S7",
+          "limit": "Hypernetworks are refused on Forge; AnimateDiff is retired.",
+          "origin": "backend",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-11-30",
+            "kind": "owner_decision",
+            "note": "Backend fact for hypernetworks and an owner retirement for AnimateDiff (audit S7: leave)."
+          },
+          "depends_on": [],
+          "requalify": null
+        }
+      ]
+    }
+  ]
+}

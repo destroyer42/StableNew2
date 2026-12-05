@@ -51,6 +51,16 @@ authorities and exact start state.
 - Physical/External Evidence Freeze (when applicable):
 - Stop condition after the allowed repair/reverification cycle:
 
+## Qualification record (only when the package qualifies, measures or opens a model, engine or workflow)
+
+- End the record with **Not tested, therefore not limits**: each value the run did not exercise, and the cheapest test
+  that would (C CPU only, G a GPU run, S an owner blind sitting). A value excluded only because it was not tested is a
+  backlog item, never a sentence in the envelope.
+- A new or changed profile or catalog version adds its limit records in the same pull request (`MODEL_PROFILES.md`
+  section 15, `VIDEO_PIPELINE.md` section 13): origin, evidence or `unknown`, the pin and host class measured on, and
+  when to look again. A limit whose origin is qualification or resource warns or swaps; it refuses only with a stated
+  `refusal_reason`.
+
 ## Token-Efficient Validation Plan
 
 1. Run focused changed-behavior checks.

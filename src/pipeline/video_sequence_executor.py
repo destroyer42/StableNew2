@@ -34,6 +34,7 @@ from src.controller.runtime_state import CancellationError, CancelToken
 from src.pipeline.artifact_contract import OUTPUT_ROLE_PRIMARY, OUTPUT_ROLE_RETAINED_SOURCE
 from src.video.container_metadata import write_video_container_metadata
 from src.video.licence_attestation import ATTESTATION_KEY, recorded_attestation
+from src.video.rife_runtime import default_rife_multiplier
 from src.video.sequence_admission import (
     verify_plan_source,
     verify_provided_anchors,
@@ -52,6 +53,7 @@ from src.video.sequence_frames import (
     SequenceFrameError,
     collect_segment_artifacts,
     decode_clip_to_frames,
+    decode_leading_frames,
     match_segment_colors,
     require_png,
     require_still,
@@ -105,7 +107,11 @@ from src.video.storyboard_cut import (
     write_cut_manifest,
 )
 from src.video.svd_errors import SVDExportError, SVDPostprocessError
-from src.video.video_interpolation import VideoInterpolationRequest, interpolate_cut_frames
+from src.video.video_interpolation import (
+    SMOOTH_SCOPE_NEW_SEGMENTS,
+    VideoInterpolationRequest,
+    interpolate_cut_frames,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -300,8 +306,11 @@ class VideoSequenceExecutor:
         assembly_stem: str = "",
         licence_attestation: Mapping[str, Any] | None = None,
         convert_rate: Callable[..., Any] | None = None,
+        decode_smoothed: Callable[..., list[Path]] | None = None,
     ) -> None:
         self._plan = plan
+        #: CONT-SMOOTH: decodes the first N frames of the parent take's smoothed movie (``decode_leading_frames``).
+        self._decode_smoothed = decode_smoothed or decode_leading_frames
         #: NAME-INFO: the assembled movie's file stem when the plan keeps the default name.
         self._assembly_stem = assembly_stem
         #: VID-FRAME: the job's frozen ``cut_interpolation`` block; only the assembled cut is smoothed.
@@ -778,7 +787,11 @@ class VideoSequenceExecutor:
             "color_match_reference": str(reference) if matching else None,
         }
         if self._smoothing and self._smoothing.get("enabled"):
-            self._smooth_movie(frames)
+            # CONT-SMOOTH: a take smooths only what it made when the job froze ``scope`` (older jobs smooth the cut).
+            new_only = (
+                lead_in is not None and self._smoothing.get("scope") == SMOOTH_SCOPE_NEW_SEGMENTS
+            )
+            self._smooth_movie(frames, lead_in=lead_in if new_only else None)
         return str(self._ledger.assembly["output_path"]), str(outcome.manifest_path)
 
     def _join_frame_rate(
@@ -812,14 +825,88 @@ class VideoSequenceExecutor:
             logger.warning("Segment %s frame-rate join: %s", spec.index, join.warning)
         return join
 
-    def _smooth_movie(self, frames: Sequence[Path]) -> None:
-        """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained."""
+    def _reusable_parent_smoothing(self, lead_in: StoryboardLeadIn) -> list[Path] | str:
+        """CONT-SMOOTH: the parent take's already-smoothed frames for the lead-in, or why they cannot be used.
+
+        The first ``K - 1`` lead-in frames (K = ``lead_in.frame_count``; the K-th is the hand-off, which RIFE reads again
+        as context) were smoothed by the parent at ``multiplier`` frames each. They are reused when the parent was smoothed
+        at this job's multiplier and rate, its movie is present and its SHA-256 is the recorded one. Returns the decoded
+        PNG paths (``(K - 1) * multiplier`` of them) or a one-line reason; the caller then smooths the whole cut."""
+
+        assert self._smoothing is not None
+        recorded = self._smoothing.get("lead_in_smoothed")
+        if not isinstance(recorded, Mapping):
+            return "the parent take's smoothed movie was not recorded"
+        count = lead_in.frame_count
+        if count < 2:
+            return "the hand-off is the first frame, so no earlier frames exist"
+        multiplier = int(
+            self._smoothing.get("multiplier") or default_rife_multiplier(self._plan.fps)
+        )
+        try:
+            matches = (
+                int(recorded["multiplier"]) == multiplier
+                and int(recorded["native_fps"]) == self._plan.fps
+                and int(recorded["output_frames"]) == int(recorded["frames"]) * multiplier
+                and int(recorded["frames"]) >= count
+            )
+            movie = Path(str(recorded["path"]))
+            expected = str(recorded["sha256"]).lower()
+        except (KeyError, TypeError, ValueError):
+            return "the parent take's smoothed movie record is incomplete"
+        if not matches:
+            return f"the parent take was not smoothed at x{multiplier} and {self._plan.fps} fps"
+        if not movie.is_file():
+            return "the parent take's smoothed movie is missing"
+        try:
+            if self._hash_file(movie).lower() != expected:
+                return "the parent take's smoothed movie changed since it was recorded"
+            return self._decode_smoothed(
+                movie,
+                self._run_dir / "sequence" / "lead_in_smoothed",
+                (count - 1) * multiplier,
+                self._cancel_token,
+            )
+        except (SequenceFrameError, OSError) as exc:
+            return f"the parent take's smoothed frames could not be read ({type(exc).__name__})"
+
+    def _smooth_movie(
+        self, frames: Sequence[Path], *, lead_in: StoryboardLeadIn | None = None
+    ) -> None:
+        """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained.
+
+        CONT-SMOOTH: with a ``lead_in`` (a Continue take that froze ``scope``), RIFE runs only on the take's new frames,
+        reading the hand-off frame as context. The lead-in's frames come from the parent take's own smoothed movie when
+        that is usable (``_reusable_parent_smoothing``): same multiplier and rate, file present, recorded hash. When it
+        is not, the whole cut is smoothed as before; never a lead-in of repeated native frames. ``assembly.smoothing_scope``
+        records which path ran and why."""
 
         assert self._ledger.assembly is not None and self._smoothing is not None
         native = Path(str(self._ledger.assembly["output_path"]))
+        call: dict[str, Any] = {"frame_paths": frames}
+        scope: dict[str, Any] | None = None
+        if lead_in is not None:
+            reused = self._reusable_parent_smoothing(lead_in)
+            if isinstance(reused, str):
+                logger.warning("Continue smooths the whole cut: %s", reused)
+                scope = {"scope": SMOOTH_SCOPE_NEW_SEGMENTS, "path": "whole_cut", "reason": reused}
+            else:
+                count = lead_in.frame_count
+                call = {
+                    "frame_paths": frames[count:],
+                    "context_frame_path": frames[count - 1],
+                    "earlier_output_paths": reused,
+                }
+                recorded = dict(self._smoothing["lead_in_smoothed"])
+                scope = {
+                    "scope": SMOOTH_SCOPE_NEW_SEGMENTS,
+                    "path": "parent_smoothed",
+                    "reused_frames": len(reused),
+                    "new_source_frames": len(frames) - count,
+                    "source": {key: recorded.get(key) for key in ("job_id", "path", "sha256")},
+                }
         try:
             result = self._interpolate(
-                frame_paths=frames,
                 output_path=native.with_name(f"{native.stem}_smooth.mp4"),
                 source_fps=self._plan.fps,
                 request=VideoInterpolationRequest(
@@ -828,6 +915,7 @@ class VideoSequenceExecutor:
                     model_dir=self._smoothing.get("model_dir"),
                 ),
                 cancel_token=self._cancel_token,
+                **call,
             )
         except (SVDPostprocessError, SVDExportError, OSError) as exc:
             # Every segment is already generated: keep the native-rate movie and say why it is not smoothed.
@@ -837,6 +925,8 @@ class VideoSequenceExecutor:
                 "interpolation_error": f"{type(exc).__name__}: {exc}"[:500],
             }
             return
+        finally:
+            shutil.rmtree(self._run_dir / "sequence" / "lead_in_smoothed", ignore_errors=True)
         smoothed = Path(result.video_path)
         for path, role in ((native, OUTPUT_ROLE_RETAINED_SOURCE), (smoothed, OUTPUT_ROLE_PRIMARY)):
             write_video_container_metadata(
@@ -856,6 +946,8 @@ class VideoSequenceExecutor:
             fps=result.output_fps,
             interpolation=result.to_dict(),
         )
+        if scope is not None:
+            assembly["smoothing_scope"] = scope
         self._ledger.assembly = assembly
 
     def _segment_outputs(self) -> list[str]:

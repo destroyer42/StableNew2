@@ -153,6 +153,16 @@ without that instruction, do not use the permission. Merge with plain
 `full-suite` and `windows` checks are the branch-protection identities and a
 skipped run leaves them unreported, so wait for the cheap docs-only run.
 
+**Owner's blanket merge authority (2026-12-05).** The "merge a named PR" rule above is overridden by the owner's standing
+authorization: "for low risk or moderate certainty tasks, you have the authority to push, publish, and merge when CI is
+green." The owner confirmed it on 2026-12-05 with "Yes blanket merge authority overrides." So for such work a session
+needs no PR to be named or a per-PR instruction before it pushes a feature branch, publishes a PR or merges it once CI is
+green. What it does not change: merge with plain `gh pr merge <number>` (never `--auto`, `--admin`, `[skip ci]` or a CI
+bypass); the fail-closed checks and the required `required`, `full-suite` and `windows` checks must be green; force-push,
+direct push to `main`, remote branch deletion, history rewrite, tag/release, deployment, secrets and any change the
+owner reserved by name (for example a GPU run or a material architecture decision) still need their own explicit
+authorization; and work that is high risk or low certainty is outside the authority and is asked about first.
+
 StableNew may control lifecycle only for a process its appropriate process
 manager launched and owns. An external A1111/Comfy process may use supported
 API, health/progress observation, and A1111 interrupt/cancellation, but is

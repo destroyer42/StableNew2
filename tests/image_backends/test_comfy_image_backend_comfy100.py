@@ -31,6 +31,7 @@ from src.image_backends.comfy_image_backend import (
 from src.image_backends.comfy_image_graphs import (
     QWEN_IMAGE_20B_FP8_T2I,
     QWEN_IMAGE_20B_FP8_T2I_V11,
+    QWEN_IMAGE_20B_FP8_T2I_V12,
     QWEN_IMAGE_21_T2I,
     QWEN_IMAGE_21_TURBO_T2I,
 )
@@ -42,6 +43,9 @@ from src.image_backends.comfy_image_readiness import (
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_20B_FP8_PROFILE_V1 as ORIGINAL
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V2 as ORIGINAL_V2,
+)
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_20B_FP8_PROFILE_V3 as ORIGINAL_V3,
 )
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1 as BASE
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO
@@ -574,7 +578,7 @@ def _structural_qwen_runner(tmp_path, monkeypatch, *, config_extra=None):
     compatibility = registry.inspect_checkpoint(checkpoint).compatibility
     assert compatibility.family is ModelFamily.QWEN_IMAGE
     policy = resolve_model_policy(checkpoint.name, family_lookup=lambda _: compatibility)
-    assert policy.profile_ref == ORIGINAL_V2.reference()  # fresh work freezes the latest version
+    assert policy.profile_ref == ORIGINAL_V3.reference()  # fresh work freezes the latest version
     assert policy.required_backend == "comfyui"
 
     monkeypatch.setattr(qwen, "_structural_lookup", lambda name: name == checkpoint.name)
@@ -679,8 +683,11 @@ def test_structural_qwen_v1_replay_and_runner_use_the_selected_file(tmp_path, mo
         )
 
 
-@pytest.mark.parametrize(("width", "height"), [(1328, 1328), (928, 1664), (1664, 928)])
-def test_structural_qwen_v2_runner_sends_card_sizes_steps_and_negative(
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [(1328, 1328), (928, 1664), (1664, 928), (1472, 1136), (1136, 1472)],
+)
+def test_structural_qwen_v3_runner_sends_card_sizes_steps_and_negative(
     tmp_path, monkeypatch, width, height
 ):
     """The payload the runner sends (not only admission): size, chosen steps and negative text reach the graph."""
@@ -689,13 +696,13 @@ def test_structural_qwen_v2_runner_sends_card_sizes_steps_and_negative(
         tmp_path, monkeypatch, config_extra={"width": width, "height": height, "steps": 32}
     )
     record = JobBuilderV2().build_jobs(base_config=config)[0]
-    assert record.backend_options["image"] == options(ORIGINAL_V2)["image"]
+    assert record.backend_options["image"] == options(ORIGINAL_V3)["image"]
     assert (record.width, record.height, record.steps) == (width, height, 32)
     result = runner.run_njr(record)
     assert result.success, result.error
     payload = client.payloads[0]
-    assert payload["extra_data"]["version"] == "1.1.0"
-    assert payload["extra_data"]["template_sha256"] == QWEN_IMAGE_20B_FP8_T2I_V11.template_sha256
+    assert payload["extra_data"]["version"] == "1.2.0"
+    assert payload["extra_data"]["template_sha256"] == QWEN_IMAGE_20B_FP8_T2I_V12.template_sha256
     graph = payload["prompt"]
     assert graph["6"]["inputs"] == {"width": width, "height": height, "batch_size": 1}
     assert graph["7"]["inputs"]["steps"] == 32 and graph["7"]["inputs"]["cfg"] == 4.0
@@ -705,7 +712,36 @@ def test_structural_qwen_v2_runner_sends_card_sizes_steps_and_negative(
     manifest = next(Path(result.output_paths[0]).parent.glob("manifests/*.json"))
     recorded = json.loads(manifest.read_text(encoding="utf-8"))
     assert recorded["qwen_image"]["steps"] == 32 and recorded["config"]["steps"] == 32
-    assert recorded["model_profile"] == ORIGINAL_V2.reference()
+    assert recorded["model_profile"] == ORIGINAL_V3.reference()
+
+
+def test_structural_qwen_v2_replay_keeps_its_graph_and_refuses_the_four_three_sizes(
+    tmp_path, monkeypatch
+):
+    """A job that froze v2 (stored before the 4:3 sizes) runs graph 1.1.0 and still refuses 1472x1136."""
+
+    checkpoint, config, runner, client, manager = _structural_qwen_runner(
+        tmp_path, monkeypatch, config_extra={"width": 1328, "height": 1328, "steps": 32}
+    )
+    record = JobBuilderV2().build_jobs(
+        base_config={**config, "backend_options": options(ORIGINAL_V2)}
+    )[0]
+    assert record.backend_options["image"] == options(ORIGINAL_V2)["image"]
+    result = runner.run_njr(record)
+    assert result.success, result.error
+    payload = client.payloads[0]
+    assert payload["extra_data"]["version"] == "1.1.0"
+    assert payload["extra_data"]["template_sha256"] == QWEN_IMAGE_20B_FP8_T2I_V11.template_sha256
+    assert payload["prompt"]["6"]["inputs"]["width"] == 1328
+    with pytest.raises(QwenImageProfileError, match="1472"):
+        JobBuilderV2().build_jobs(
+            base_config={
+                **config,
+                "backend_options": options(ORIGINAL_V2),
+                "width": 1472,
+                "height": 1136,
+            }
+        )
 
 
 def test_structural_qwen_v2_same_seed_pair_differs_only_in_the_negative(tmp_path, monkeypatch):

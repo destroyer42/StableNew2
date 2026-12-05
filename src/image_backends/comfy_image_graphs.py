@@ -22,6 +22,7 @@ from typing import Any
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
+    QWEN_IMAGE_20B_FP8_PROFILE_V3,
     QWEN_IMAGE_21_PROFILE_V1,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
     QwenImageProfile,
@@ -151,6 +152,12 @@ def _qwen_image_t2i_fp8_v11(slots: GraphSlots) -> dict[str, dict[str, Any]]:
     """Graph 1.1.0 (profile v2): the 1.0.0 nodes with the step count taken from the typed ``steps`` slot."""
 
     return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V2, slots)
+
+
+def _qwen_image_t2i_fp8_v12(slots: GraphSlots) -> dict[str, dict[str, Any]]:
+    """Graph 1.2.0 (profile v3): the 1.1.0 nodes; a graph is bound to its profile version, which adds two sizes."""
+
+    return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V3, slots)
 
 
 def _fp8_nodes(p: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -449,6 +456,9 @@ QWEN_IMAGE_20B_FP8_T2I = ComfyImageGraph(
 QWEN_IMAGE_20B_FP8_T2I_V11 = ComfyImageGraph(
     "qwen_image_20b_fp8_t2i", "1.1.0", QWEN_IMAGE_20B_FP8_PROFILE_V2, _qwen_image_t2i_fp8_v11
 )
+QWEN_IMAGE_20B_FP8_T2I_V12 = ComfyImageGraph(
+    "qwen_image_20b_fp8_t2i", "1.2.0", QWEN_IMAGE_20B_FP8_PROFILE_V3, _qwen_image_t2i_fp8_v12
+)
 _GRAPHS = {
     (g.graph_id, g.version): g
     for g in (
@@ -456,6 +466,7 @@ _GRAPHS = {
         QWEN_IMAGE_21_TURBO_T2I,
         QWEN_IMAGE_20B_FP8_T2I,
         QWEN_IMAGE_20B_FP8_T2I_V11,
+        QWEN_IMAGE_20B_FP8_T2I_V12,
     )
 }
 

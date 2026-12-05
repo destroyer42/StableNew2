@@ -77,6 +77,10 @@ PROPOSAL_DECISION_KIND = "learning_proposal_decision"
 #: sitting. Not a rating and not evidence about any picture; the recommendation engine and analytics skip it, and only
 #: the digest's findings read it. A video sitting's result sits under its own key (invariant 8a).
 SITTING_OUTCOME_KIND = "blind_sitting_outcome"
+#: LEARN-PAIR P1b: which picture a finished clip was made from (``src/learning/clip_pair_links.py``): ids and digests
+#: under ``metadata.clip_pair``, no prompt text and none of the image rating keys. Not a rating and not a decision; the
+#: recommendation engine and analytics skip it (invariant 8a).
+CLIP_PAIR_LINK_KIND = "clip_pair_link"
 
 
 def is_set_aside(metadata: Any) -> bool:

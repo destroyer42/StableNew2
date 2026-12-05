@@ -153,12 +153,14 @@ and omits distilled guidance from the Forge payload. Physical qualification is p
   [model card](https://huggingface.co/Qwen/Qwen-Image) passes `negative_prompt` at `true_cfg_scale` 4; the cfg 1
   profiles take none, and global prompt terms stay unsupported). The profile needs the 9.38 GB Qwen2.5-VL-7B FP8 scaled encoder in `models/text_encoders` and
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
-- `qwen_image_20b_fp8` **v2** (LIM-QWEN, 2026-12-05; graph `qwen_image_20b_fp8_t2i` 1.1.0) is what fresh work on a 20B
-  transformer freezes. It admits the model card's own sizes, 1328x1328 (the default), 1664x928, 928x1664, 1584x1056 and
+- `qwen_image_20b_fp8` **v2** (LIM-QWEN, 2026-12-05; graph `qwen_image_20b_fp8_t2i` 1.1.0) was what fresh work on a 20B
+  transformer froze until v3 (below). It admits the model card's own sizes, 1328x1328 (the default), 1664x928, 928x1664, 1584x1056 and
   1056x1584, then v1's seven 1-megapixel sizes, and a selectable step count, an integer 10 to 50 (default 20; the card's
   example uses 50; the range is a proposal, not measured). The negative prompt, cfg 4, Euler/Simple and shift 3.1 are as in
-  v1. The card's 4:3 sizes (1472x1140, 1140x1472) are not multiples of 16 and are not admitted. v1 (seven sizes, 20 fixed
-  steps, graph 1.0.0) is unchanged and a stored v1 job replays as v1. Offline-tested including the runner payload; no
+  v1. The card's 4:3 sizes (1472x1140, 1140x1472) are not multiples of 16 and v2 does not admit them. v1 (seven sizes, 20 fixed
+  steps, graph 1.0.0) is unchanged and a stored v1 job replays as v1. **v3** (owner decision 2026-12-05; graph 1.2.0, the
+  1.1.0 nodes) adds 1472x1136 and 1136x1472 (the 4:3 sizes rounded to multiples of 16) after the card's five, and is what fresh
+  work freezes; a stored v2 job replays as v2 (no 4:3 sizes, graph 1.1.0). Offline-tested including the runner payload; no
   physical run yet, the plan is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB
@@ -389,6 +391,8 @@ New envelope for an existing model (for example a Klein v3):
 2. Teach every consumer of the changed field: `validate_klein_intent` / `detect_unsupported_features`, `policy_for_profile`, `_finalize_config`, `klein_provenance`, and the backend checks that read `profile.max_loras`.
 3. If assets change: `config/forge_klein_assets.json` and its equality test, `verify_klein_assets`, the install script.
 4. Tests for old versions must keep passing unchanged (a v1/v2 NJR must behave as before). Add version-pair tests, then update this file.
+
+**Limit records (LIM-PROC).** Every limit of a published profile version has a small metadata record in `src/image_backends/limit_records.json`, keyed by profile id and version (or a surface and its source file): `origin` (model, backend, qualification, licence, resource, safety), the evidence (a path in this repository and a date, or the word `unknown`), the runtime pin and host class it was measured on, and a `review_trigger`. A record never feeds admission or the compiler (a test fails if anything under `src/` reads it), so it is not a second authority and the frozen profile objects stay untouched. A new profile version adds records for its limits in the same pull request (a test names the version that has none). A limit whose origin is qualification or resource but that refuses must carry a `refusal_reason` or be on the explicit "known, to be converted" list in `tests/tools/test_limit_records_lim_proc.py`, which only shrinks: warn (N1) or swap with a notice instead. A change of the Forge, ComfyUI or torch pin or of `config/declared_host.json` (GPU and RAM class) fails that test until each affected record is re-confirmed (`confirmed_on`) or listed for re-qualification. `python -m tools.diagnostics.limit_records` prints the counts; `python -m tools.diagnostics.refusal_tally` counts refusal reasons in the app log and lists a limit refused three or more times as a planning candidate. A qualification record ends with "Not tested, therefore not limits" (`docs/AGENT_OPERATING_MODEL.md`).
 
 New exact profile for another model: follow IMAGE_PIPELINE section 12 (profile file, `exact_model_profile.py`, `model_policy.py`, `forge_webui_backend.py`, builders, readiness, tests). Additions specific to this file: a `normalize_profile_owned_values` branch if it owns inherited values, the global-positive decision (cleared like Klein or composed like Z-Image), an operation-compatibility mode in `ModelPolicy.modes`, a Model Comparison eligibility check (it will need `exact_identity_authority` and an explicit position on every feature), and `QUALIFIED_REGISTRY_POLICY_IDS` only for ordinary registry-evidenced families.
 
