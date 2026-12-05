@@ -745,6 +745,9 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `baseline_authoring.py`: Learning's independently authored experiment baseline (toolkit-neutral)
 - `baseline_draft.py`: The editable Learning baseline draft: lifecycle rules over ``LearningState.baseline_draft``
 - `baseline_exclusions.py`: Settings a controlled Learning study refuses, detected in and cleared from the Learning baseline draft only
+- `clip_pair_sources.py`: LEARN-PAIR P1a: the read-only sources the pair join reads (the job repository and the picture files)
+- `clip_pair_summary.py`: LEARN-PAIR P1a: what the pairs add up to, for the read-only report (counts and ids only, never prompt text)
+- `clip_pairs.py`: LEARN-PAIR P1a: the join from a clip job to its source picture and the prompt that made that picture
 - `clip_review_tallies.py`: CLIP-REVIEW CR-5: what the owner's clip ratings add up to, for the Learning digest and What You Keep
 - `compatibility_probe.py`: Compatibility probe design (MEC-901): "does this checkpoint run here, and what kind of model is it?"
 - `controlled_study_display.py`: Presentation dispatch for the controlled single-position studies (Prompt Slot, LoRA Composition, Embedding)
@@ -776,6 +779,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `fix_strength.py`: ADETAILER-STUDY (ADS-2): the ``fix_strength`` Learning study type, its frozen cells and its record kind
 - `fix_strength_outcome.py`: ADETAILER-STUDY (ADS-2): what the verdicts of a fix-strength study say, as counts and the design's decision r…
 - `fix_strength_rating.py`: ADETAILER-STUDY ADS-2: the RG-170 result adapter ``fix_strength``, a phone sitting's answers as study evidence
+- `framing_rules.py`: LEARN-PAIR P1a: a picture's kind as closed values, read from its positive prompt and its size (rules version…
 - `grid_contact_sheet.py`: Labeled PNG contact sheet for a Two-Axis Grid, rendered only from recorded artifacts
 - `grid_results.py`: Toolkit-neutral projection of a Two-Axis Grid experiment: cell coordinates, exact artifacts, placeholders
 - `guided_workflow.py`: Toolkit-neutral guide for the Designed Experiments workflow: Design, Preview, Run, Compare, Rate
