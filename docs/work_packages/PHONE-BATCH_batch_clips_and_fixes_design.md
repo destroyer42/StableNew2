@@ -361,6 +361,8 @@ batch id in their provenance and uses `remove_queued_jobs`, which never touches 
 many are waiting, running and done. Offered on the batch receipt and on a batch group. Estimate: 200 product, 150
 test.
 
+*Built* (branch `claude/pb-5`): REVIEW_GATEWAY section 44.1. As designed; the gateway lists the feature `queue_batch`.
+
 Known limit: a picture sent for rework stays marked ↻ if its job is later cancelled (the mark is derived from the phone
 request, not the job). It can still be decided from the grid. Clearing the mark on cancel is not designed here.
 

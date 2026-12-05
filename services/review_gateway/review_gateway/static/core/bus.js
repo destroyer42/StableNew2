@@ -24,6 +24,7 @@ const TOPICS = Object.freeze([
   "item:suggest", // ({item, action, open?}) the action an item's lane suggests; open: ask it now (Fix ▸)
   // PHONE-BATCH.
   "fixes:run", // ({name, heading, entries, settings, finished, ...}) fix many pictures: ask, one summary, confirm
+  "batch:cancel", // ({batch}) cancel the waiting jobs of a batch: the PC's summary first (PB-5)
 ]);
 
 export function createBus() {

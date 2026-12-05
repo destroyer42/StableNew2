@@ -1,5 +1,7 @@
 // PHONE-CONTROL P8: one queue operation, as the PC's two steps: "prepare" asks what it would do, "confirm" does it.
 // Cancelling the running job, and anything with a warning, is shown and waits for the owner; the rest confirms itself.
+// PHONE-BATCH PB-5: ``batch`` in place of ``job`` cancels the waiting jobs of a batch; the PC's summary (how many wait,
+// run and are done) is always shown first.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -26,13 +28,22 @@ const REFUSED = {
   app_shutting_down: "StableNew is shutting down.",
 };
 
-const refusal = (answer) => REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
+// What the PC's codes mean for a batch.
+const REFUSED_BATCH = {
+  choice_unavailable: "That batch has nothing waiting or running any more.",
+  no_change: "Nothing of that batch is waiting. What is running keeps running.",
+  operation_unsupported: "That batch has changed. Look again.",
+};
 
-// run: {op, job, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
-export async function run({ op, job, alive, asking, settled }) {
+const refusal = (answer, batch = false) =>
+  (batch && REFUSED_BATCH[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+// run: {op, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
+export async function run({ op, job, batch, alive, asking, settled }) {
   const request = (params) => ({
     control: "queue_op",
-    target: job ? { job } : {},
+    target: batch ? { batch } : job ? { job } : {},
     params,
     idempotency_key: idempotencyKey(),
   });
@@ -65,9 +76,10 @@ export async function run({ op, job, alive, asking, settled }) {
       const changed = answer.receipt && answer.receipt.action_summary;
       // The job moved on in between: the PC says what it would do now, and the owner is asked. A cancel changes this
       // way when the waiting job has started, so it is the running one's now.
-      if (answer.reason_code === "summary_changed" && changed) return review(found.recordId, changed, op === "cancel");
-      if (answer.state === "refused") return fail(refusal(answer));
-      toast(stops ? "Stopping…" : DONE[op]);
+      if (answer.reason_code === "summary_changed" && changed) return review(found.recordId, changed, op === "cancel" && !batch);
+      if (answer.state === "refused") return fail(refusal(answer, Boolean(batch)));
+      if (batch) toast(`Cancelled ${plural(answer.receipt.result?.queue_op?.batch?.removed || 0, "waiting job")}`);
+      else toast(stops ? "Stopping…" : DONE[op]);
       return settled();
     });
 
@@ -76,7 +88,7 @@ export async function run({ op, job, alive, asking, settled }) {
     const go = el("button", {
       type: "button",
       class: "primary",
-      text: GO[op],
+      text: batch ? "Cancel waiting jobs" : GO[op],
       onclick: () => {
         closeSheet();
         asking();
@@ -98,9 +110,9 @@ export async function run({ op, job, alive, asking, settled }) {
     if (!found) return settled();
     const { answer, recordId } = found;
     const summary = answer.receipt && answer.receipt.action_summary;
-    if (answer.state === "refused" || !summary) return fail(refusal(answer));
+    if (answer.state === "refused" || !summary) return fail(refusal(answer, Boolean(batch)));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || batch || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }

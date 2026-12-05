@@ -98,6 +98,8 @@ CONTROL_FEATURE = "control_requests"
 SECTIONS_FEATURE = "catalog_sections"
 #: REVIEW-LANES: only such a gateway takes the review_lists and lanes sections, and so the phone's new members.
 LANES_FEATURE = "review_lanes"
+#: PHONE-BATCH PB-5: only such a gateway takes ``result.clip_batch.batch_id`` (and cancels a batch's waiting jobs).
+QUEUE_BATCH_FEATURE = "queue_batch"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -139,6 +141,17 @@ _MESSAGES = {
 
 _REQUEST_KINDS = ("action_request", "control_request")
 _STEPS = ("prepare", "confirm", "queue")
+
+
+def _without_batch_id(receipt: Any) -> Any:
+    """``receipt`` without ``result.clip_batch.batch_id``, which a gateway without ``queue_batch`` would refuse."""
+
+    result = receipt.get("result") if isinstance(receipt, dict) else None
+    found = result.get("clip_batch") if isinstance(result, dict) else None
+    if not isinstance(found, dict) or "batch_id" not in found:
+        return receipt
+    kept = {name: value for name, value in found.items() if name != "batch_id"}
+    return {**receipt, "result": {**result, "clip_batch": kept}}
 
 
 def _log_request_timing(raw: Any, outcome: str, answered_s: float) -> None:
@@ -742,6 +755,8 @@ class ReviewGatewaySync:
             and receipt.get("detail") in CLIP_REFUSALS
         ):
             receipt = {**receipt, "detail": "provenance_unverified"}
+        if receipt and QUEUE_BATCH_FEATURE not in self._gateway_features:
+            receipt = _without_batch_id(receipt)
         if receipt and CONTROL_FEATURE not in self._gateway_features:
             receipt = {
                 name: value

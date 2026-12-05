@@ -205,6 +205,7 @@ class ClipBatchHandler(ControlHandler):
             "queued_count": len(clips),
             "skipped": skipped[:_SKIPPED_LIMIT],
         }
+        outcome["batch_id"] = batch_id  # PB-5: so the phone can cancel the batch's waiting jobs
         if not clips:
             # Nothing to queue: the reason of the first skipped item, and the list, so the phone can say which.
             raise ActionRefused(skipped[0]["detail"], result=outcome)

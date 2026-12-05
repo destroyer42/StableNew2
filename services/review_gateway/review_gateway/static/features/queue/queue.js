@@ -78,8 +78,8 @@ function elapsed(startedAt) {
   return hours ? `${hours}:${two(minutes)}:${two(seconds % 60)}` : `${minutes}:${two(seconds % 60)}`;
 }
 
-async function look() {
-  await Promise.all([refreshSection("queue", LOOK_MS - 1000), readPresence()]);
+async function look(now = false) {
+  await Promise.all([refreshSection("queue", now ? 0 : LOOK_MS - 1000), readPresence()]);
   if (!open || !open.alive()) return;
   draw();
   tick();
@@ -242,5 +242,5 @@ export async function render(params, view) {
     tick();
     if (!document.hidden) look();
   }, LOOK_MS);
-  look(); // not waited for: the screen does not hang on a slow PC
+  look(true); // not waited for: the screen does not hang on a slow PC; opening it asks again at once
 }

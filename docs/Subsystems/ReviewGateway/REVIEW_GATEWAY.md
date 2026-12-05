@@ -2403,6 +2403,44 @@ phrases, and the preview shows every result before Queue). Compiling 50 pictures
 Rework picture compiling its plain job once more to learn whether its model takes a negative prompt. An older PC answers
 `setting_unknown`; it is never sent a batch, because its settings section does not name `prompt_edit`.
 
+### 44.1 Cancel a batch's waiting jobs (PHONE-BATCH PB-5)
+
+Built on the PC side and the gateway (tests: `tests/app/test_phone_batch_cancel.py`, the protocol, schema and sync API tests) and on the
+phone page (headless-browser tests `tests/phone_e2e/test_batch_cancel.py`, run locally against hosted Chromium and by the `phone-e2e`
+job); not deployed, not tried on a real phone, no job cancelled on a running queue. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+section 7. **The gateway needs a redeploy** (the wire and the health feature are new), gateway first, then the PC; a PC that is newer
+than its gateway sends nothing new (the offer and the batch id are stripped).
+
+**The button.** **Cancel waiting jobs** is on the receipt of **Make clips** and of a batched fix (Fix face, hands, both), and on a
+batch's group in the inbox (`batch:` runs, Tweak and clip groups included). It is offered only while the PC's queue section says
+`batch_cancel` (the PC lists the feature `queue_batch`, and so does the gateway); the phone keeps that section without the Queue tab
+being opened. Without it there is no button and the receipts are as before. A run folder is no batch and has none.
+
+**One tap asks, a second confirms.** The tap sends `queue_op` with `target: {batch: <id>}` and `op: cancel` (prepare). The PC's own
+summary is always shown first ("4 waiting jobs are removed from the queue. Not touched: 1 running, 2 finished. A job that has started
+keeps running."); nothing is cut until **Cancel waiting jobs** on that sheet sends the confirm, which carries the summary's revision as
+every queue operation does. If a job started in between, the PC refuses the confirm with `summary_changed` and the new summary, which the
+sheet shows again. A batch with nothing waiting or running gives "That batch has nothing waiting or running any more."
+
+**On the PC.** The target is any of the batch's ids: the History batch (`resolve_batch_membership`) or the `phone_batch` id of the
+queued jobs, which is how a Tweak group or a phone-made fix batch is found. The jobs are removed with `remove_queued_jobs`, which never
+touches a started job (`BatchOperationsService` counts); the prepare reports `{batch: {waiting, running, done}}` (`done` is the count
+History knows, best effort) and the confirm `{batch: {waiting, running, removed}}`. Only `cancel` takes a batch; there is no pause,
+move or priority for a batch.
+
+**The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change).
+
+| Member | Value |
+|---|---|
+| `control_request.target` of `queue_op` | Also `{batch: <8 to 64 characters of letters, digits and hyphens>}`, only with `op: cancel`; a gateway that does not list `queue_batch` refuses it |
+| `receipt.result.queue_op.batch` | `{waiting, running}` and `done` (prepare) or `removed` (confirm) |
+| `receipt.result.clip_batch.batch_id` | The id the clips were grouped under, which the receipt's button names; removed for a gateway without `queue_batch` |
+| queue section `batch_cancel` | `true` when this PC cancels a batch, sent only to a gateway that lists `queue_batch` |
+| health `features` | `queue_batch` |
+
+**Not verified.** A real queue: the counts were checked against test queues only, and a batch of 50 jobs was not cancelled. A cancelled
+job's picture stays marked as sent for rework (design section 7, known limit).
+
 ## 45. The phone catches up with the recipe library (RECIPES-3 RC-4)
 
 A phone page change (`review_gateway/static`) plus one PC change; additive, and an older PC or gateway is answered as it

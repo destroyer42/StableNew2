@@ -10,7 +10,9 @@ One operation on the one queue, each through the call the desktop already uses; 
   priority. No priority changes, nothing passes higher-priority work and the running job is not stopped;
 * ``retry`` of a failed job: a Replay (``compile_replay_intent``), admitted by ``GatewayActions`` like every phone
   job, through ``admit_phone_records`` into ``JobService.submit_njrs``;
-* ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``.
+* ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``;
+* ``cancel`` of a batch (PHONE-BATCH PB-5, ``target.batch``): every job of that batch that is still waiting, through
+  the same ``remove_queued_jobs``. A job that has started is never touched.
 
 Prepare and confirm only (there is no offline queue step). The summary's identity holds the state the operation
 depends on, so a job that started between the two steps gives a new summary instead of being stopped unasked. An
@@ -31,6 +33,7 @@ from src.app.phone_control.plan import (
     SectionSource,
 )
 from src.app.phone_control.sections_queue import (
+    BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
     QueueSectionSource,
     describe,
@@ -38,13 +41,17 @@ from src.app.phone_control.sections_queue import (
     running_job,
 )
 from src.app.review_gateway_protocol import ControlRequest
+from src.controller.batch_operations_service import BatchOperationsService
 from src.controller.job_service_queue_batch import remove_queued_jobs
 from src.controller.pipeline_controller_services.history_handoff_service import (
     HistoryHandoffService,
 )
 from src.image_backends.model_policy_warnings import shown_model_warnings
 from src.pipeline.job_models_v2 import WorkloadKind
+from src.pipeline.phone_settings_provenance import read_phone_batch
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+from src.queue.batch_membership import BatchKey, BatchKind, resolve_batch_membership
+from src.queue.batch_projection import snapshot_metadata
 from src.queue.job_model import Job, JobStatus
 
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
@@ -53,6 +60,8 @@ QUEUE_OPS = frozenset({"pause", "resume"})
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
+#: How many past jobs are read to count a batch's finished ones (a bounded, read-only look at the history).
+BATCH_HISTORY_SCAN = 5000
 
 
 def _on_ui(app: Any, call: Callable[[], None]) -> None:
@@ -88,15 +97,15 @@ def _change(
     title: str,
     lines: tuple[str, ...],
     state: tuple[str, ...],
-    apply: Callable[[], None],
+    apply: Callable[[], Mapping[str, Any] | None],
     *,
     ask: bool = False,
+    result: Mapping[str, Any] | None = None,
 ) -> CompiledAction:
     """An operation that queues nothing."""
 
     def applied(_receipt_id: str) -> Mapping[str, Any]:
-        apply()
-        return {}
+        return apply() or {}
 
     return CompiledAction(
         (),
@@ -107,7 +116,7 @@ def _change(
         kind="followup",
         title=title,
         apply=applied,
-        result={"ask": True} if ask else None,
+        result={"ask": True} if ask else result,
     )
 
 
@@ -188,6 +197,89 @@ def _cancel(app: Any, service: Any, job_id: str) -> CompiledAction:
     )
 
 
+def _batches_of(job: Job) -> set[str]:
+    """The ids of the batches a job belongs to, read from its immutable snapshot: a Review or Video Workflow batch (the
+    one History shows) and a phone batch (a Tweak prompt group). A job whose identifiers contradict is in none."""
+
+    metadata = snapshot_metadata(job.snapshot)
+    found: set[str] = set()
+    resolution = resolve_batch_membership(metadata)
+    if resolution.is_member and resolution.membership is not None:
+        found.add(resolution.membership.key.batch_id)
+    phone = read_phone_batch(metadata)
+    if phone is not None:
+        found.add(phone[0])
+    return found
+
+
+def _finished_of(service: Any, batch_id: str) -> int | None:
+    """How many jobs of the batch are no longer waiting or running, where History knows the batch (a Review or Video
+    Workflow batch); ``None`` when it does not (a regenerated Tweak prompt has no History batch) or cannot be read."""
+
+    try:
+        catalog = (
+            BatchOperationsService(job_service=service, max_candidates=BATCH_HISTORY_SCAN)
+            .refresh()
+            .catalog
+        )
+    except Exception:  # noqa: BLE001 - a count the phone can do without
+        return None
+    counts = [
+        found.counts
+        for kind in (BatchKind.REVIEW, BatchKind.VIDEO_WORKFLOW)
+        if (found := catalog.get(BatchKey(kind, batch_id))) is not None
+    ]
+    if not counts:
+        return None
+    return sum(one.completed + one.failed + one.cancelled for one in counts)
+
+
+def _cancel_batch(service: Any, batch_id: str) -> CompiledAction:
+    """PB-5: the waiting jobs of one batch. The summary's identity holds the ids that are waiting, so a job that
+    started between the two steps gives a new summary instead of being cut unasked."""
+
+    members = [
+        job for job in service.job_queue.list_active_jobs_ordered() if batch_id in _batches_of(job)
+    ]
+    waiting = [job for job in members if job.status is JobStatus.QUEUED]
+    running = [job for job in members if job.status is JobStatus.RUNNING]
+    if not members:
+        raise ActionRefused("choice_unavailable")  # finished, or not a batch of this queue
+    if not waiting:
+        raise ActionRefused("no_change")
+    finished = _finished_of(service, batch_id)
+    counts = {"waiting": len(waiting), "running": len(running)}
+    shown = {**counts, **({} if finished is None else {"done": finished})}
+    ids = [job.job_id for job in waiting]
+
+    def remove() -> Mapping[str, Any]:
+        outcome = remove_queued_jobs(service, ids, REMOVE_REASON)
+        if not outcome.removed:
+            raise ActionRefused(
+                "operation_unsupported" if outcome.running else "choice_unavailable"
+            )
+        return {
+            "batch": {
+                "waiting": len(ids) - len(outcome.removed),
+                "running": len(running) + len(outcome.running),
+                "removed": len(outcome.removed),
+            }
+        }
+
+    passed = f"{len(running)} running" + ("" if finished is None else f", {finished} finished")
+    return _change(
+        "cancel",
+        "Cancel the waiting jobs of this batch",
+        (
+            f"{len(waiting)} waiting {'job is' if len(waiting) == 1 else 'jobs are'} removed from the queue.",
+            f"Not touched: {passed}. A job that has started keeps running.",
+        ),
+        ("batch", batch_id, *sorted(ids)),
+        remove,
+        result={"batch": shown},
+    )
+
+
 def _run_next(app: Any, service: Any, job_id: str) -> CompiledAction:
     def level_front() -> bool:
         waiting = _waiting(service)
@@ -250,10 +342,11 @@ class QueueOpHandler(ControlHandler):
     ) -> CompiledAction:
         op = request.params.get("op")
         job_id = request.target.get("job", "")
+        batch_id = request.target.get("batch", "")
         if (
             not isinstance(op, str)
             or op not in JOB_OPS | QUEUE_OPS
-            or (op in JOB_OPS) != bool(job_id)
+            or (op != "cancel" if batch_id else (op in JOB_OPS) != bool(job_id))
         ):
             raise ActionRefused("operation_unsupported")
         app = context.app
@@ -262,6 +355,8 @@ class QueueOpHandler(ControlHandler):
             raise ActionRefused("app_busy")
         if op in QUEUE_OPS:
             return _pause(app, service, op)
+        if batch_id:
+            return _cancel_batch(service, str(batch_id))
         if op == "cancel":
             return _cancel(app, service, str(job_id))
         if op == "run_next":
@@ -271,7 +366,14 @@ class QueueOpHandler(ControlHandler):
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         if context.app is None:
             return ()
-        return (SectionSource(QueueSectionSource(context), BUILD_EVERY),)
+        # PB-5: a gateway that lists ``queue_batch`` is told this PC cancels a batch's waiting jobs; an older one is
+        # sent today's section, which its schema accepts.
+        return (
+            SectionSource(QueueSectionSource(context), BUILD_EVERY, without=BATCH_CANCEL_FEATURE),
+            SectionSource(
+                QueueSectionSource(context, batch=True), BUILD_EVERY, feature=BATCH_CANCEL_FEATURE
+            ),
+        )
 
 
 HANDLER = QueueOpHandler()

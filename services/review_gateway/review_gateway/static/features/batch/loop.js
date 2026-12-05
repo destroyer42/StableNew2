@@ -10,6 +10,7 @@ import { pcAway, sendRequest, waitFor } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { REWORK, actionLabel, refusalText, section, warningBlock } from "../../core/catalog.js";
 import { changeLine } from "../../core/controls.js";
+import { cancelBatchButton } from "../../core/batchcancel.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush, isRequest, readList } from "../../core/outbox.js";
@@ -170,7 +171,7 @@ export async function runFixes(job) {
       ...changed.map((found) => itemLine(found, job.review ? null : check(found))), // a reviewed batch asks again as a whole
       refused.length ? el("p", { class: "error", text: `${plural(refused.length, "item")} not queued:` }) : null,
       ...refused.map((found) => itemLine(found)),
-      actions(button("Close", closeSheet, true)),
+      actions(cancelBatchButton(queued.length ? batchId : ""), button("Close", closeSheet, true)),
     );
   }
 
