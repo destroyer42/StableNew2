@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -54,7 +54,7 @@ def clip_group_reader(repository: Any, identity: BatchIdentity) -> ClipGroupOf:
 
 
 def earlier_members(
-    facts: ClipGroupFacts, root: Path, published: Callable[[str], Mapping[str, Any] | None]
+    facts: ClipGroupFacts, root: Path, published: Callable[[str], Any]
 ) -> list[tuple[str, str, dict[str, Any]]]:
     """``(library_id, relative path, clip_group member)`` of the other members whose clip is already published.
 

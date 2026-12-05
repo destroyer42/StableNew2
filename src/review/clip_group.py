@@ -32,6 +32,7 @@ import sqlite3
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from src.pipeline.history_variation_marker import VARIATION_KEY
@@ -104,7 +105,7 @@ def _node(entry: Any) -> _Node | None:
     )
     return _Node(
         str(entry.job_id),
-        created.isoformat() if hasattr(created, "isoformat") else str(created or ""),
+        str(created.isoformat() if isinstance(created, datetime) else created or ""),
         entry.status,
         njr,
         outputs,
@@ -243,7 +244,9 @@ class ClipGroupReader:
 
     def _variants_batch(self, njr: Mapping[str, Any]) -> str:
         batch = self._identity(njr)
-        name = batch.get("name") if batch else None
+        if batch is None:
+            return ""
+        name = batch.get("name")
         if isinstance(name, str) and name.startswith(VARIANTS_NAME):
             return str(batch.get("batch_id") or "")
         return ""
