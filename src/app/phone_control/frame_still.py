@@ -111,6 +111,7 @@ def ask_of(params: Mapping[str, Any]) -> Ask:
     # A bool is not a time; JavaScript sends a whole number for 0 and for 3.
     if (
         pick == PICK_AT
+        and seconds is not None
         and type(seconds) in (int, float)
         and math.isfinite(seconds)
         and seconds >= 0
