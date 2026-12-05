@@ -453,7 +453,7 @@ def test_branch_from_a_middle_chain_take_uses_its_prefix(service, tree_with_fini
 def test_a_continue_from_a_take_hands_the_parents_smoothed_record_to_the_job(
     service, tree_with_finished_chain, monkeypatch
 ):
-    from src.controller import storyboard_submission_service as module
+    from src.video import storyboard_smoothing as module
 
     seen: list[str] = []
     record = {"job_id": "parent", "path": "p.mp4", "sha256": "ab" * 32, "multiplier": 2}
@@ -475,7 +475,7 @@ def test_a_continue_from_a_take_hands_the_parents_smoothed_record_to_the_job(
 def test_a_continue_from_the_root_clip_has_no_parent_smoothed_record(
     service, tree_with_clip_root, monkeypatch
 ):
-    from src.controller import storyboard_submission_service as module
+    from src.video import storyboard_smoothing as module
 
     monkeypatch.setattr(
         module,
