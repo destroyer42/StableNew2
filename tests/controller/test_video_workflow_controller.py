@@ -59,6 +59,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_i2v_audio_v1",  # VID-CAND-LTX25 experimental eval candidates
         "ltx25_distilled_i2v_v1",
         "wan22_fun_control_5b_canny_i2v_v1",
+        "wan22_fun_control_5b_pose_i2v_v1",  # FUN-POSE trial
         "wan22_i2v_a14b_4step_ck_v1",
         "wan22_i2v_a14b_4step_full_picture_standard_v1",
         "wan22_i2v_a14b_4step_full_picture_v1",
@@ -77,6 +78,7 @@ def test_list_workflow_specs_offers_the_approved_a14b_and_ti2v_and_the_experimen
         "ltx25_distilled_i2v_audio_v1": True,
         "ltx25_distilled_i2v_v1": True,
         "wan22_fun_control_5b_canny_i2v_v1": True,
+        "wan22_fun_control_5b_pose_i2v_v1": True,
         "wan22_i2v_a14b_4step_ck_v1": True,
         "wan22_i2v_a14b_4step_full_picture_standard_v1": False,
         "wan22_i2v_a14b_4step_full_picture_v1": False,

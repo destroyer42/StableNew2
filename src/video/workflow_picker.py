@@ -62,6 +62,11 @@ _PICKER_TIERS: Mapping[str, PickerTier] = {
     "wan22_i2v_a14b_svi": PickerTier(
         TIER_EXPERIMENTAL_ONLY, "Unrated SVI 2.0 arm of Wan2.2 I2V-A14B 4-step."
     ),
+    "wan22_fun_control_5b_pose_i2v_v1": PickerTier(
+        TIER_EXPERIMENTAL_ONLY,
+        "Unrated trial (FUN-POSE): Fun Control 5B driven by a pose map drawn from the driving clip; needs the two "
+        "SDPose model files and is never recommended or preselected.",
+    ),
     "hunyuan_video15_i2v_480p_8step_v1": PickerTier(
         TIER_RETIRED,
         "Retired from the picker: HunyuanVideo 1.5 (8 steps) was retired by the owner on 2026-11-28. "
@@ -116,6 +121,7 @@ _SHORT_NAMES: Mapping[str, str] = {
     "wan_animate2_drive_i2v_v1": "Animate-2",
     "wan_animate2_prompt_i2v_v1": "Animate-2 prompt",
     "wan22_fun_control_5b_canny_i2v_v1": "Fun Control",
+    "wan22_fun_control_5b_pose_i2v_v1": "Fun Pose",
     "ltx25_distilled_i2v_v1": "LTX-2.5",
     "ltx25_distilled_i2v_audio_v1": "LTX-2.5 audio",
     "ltx25_distilled_flf_v1": "LTX-2.5 start/end",

@@ -23,6 +23,7 @@ RETIRED = {PROMPT_MODE} | HUNYUAN
 ARMS = {
     "wan22_i2v_a14b_4step_ck_v1",
     "wan22_i2v_a14b_svi",
+    "wan22_fun_control_5b_pose_i2v_v1",
     "ltx25_distilled_i2v_audio_v1",
 }
 ALWAYS = {

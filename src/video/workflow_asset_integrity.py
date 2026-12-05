@@ -83,26 +83,32 @@ def model_folders(
     return roots
 
 
-def verify_assets(spec: Any, folders: Mapping[str, Sequence[Path]]) -> tuple[str, ...]:
-    """Return precise missing/size/digest/identity failures; stream hashes, never load weights."""
-    policy = spec.backend_defaults.get("asset_integrity")
-    if not policy:
-        return ()
+_UNKNOWN_REVISION = "Model asset upstream revision is unknown or differs from the pinned workflow."
+_VIDEO_KINDS = frozenset({"diffusion_models", "text_encoders", "vae"})
+
+
+def _verify_source(
+    folders: Mapping[str, Sequence[Path]],
+    *,
+    revision: str,
+    repository: str,
+    files: Mapping[str, Any],
+    pinned_revision: Any,
+    pinned_repository: Any,
+    pinned_files: Mapping[str, Any],
+) -> list[str]:
+    """Check one upstream repository's files against the provenance the catalog pins for it."""
     # Catalog versions own immutable provenance; no 'main'/unknown revision or ad hoc replacement.
-    provenance = spec.backend_defaults.get("provenance") or {}
-    revision = str(policy.get("revision") or "")
     if (
         len(revision) != 40
         or any(c not in "0123456789abcdef" for c in revision)
-        or revision != provenance.get("upstream_revision")
-        or policy.get("repository") != provenance.get("upstream_repo")
+        or revision != pinned_revision
+        or repository != pinned_repository
     ):
-        return ("Model asset upstream revision is unknown or differs from the pinned workflow.",)
+        return [_UNKNOWN_REVISION]
     issues: list[str] = []
-    for filename, asset in policy["files"].items():
-        if Path(filename).name != filename or asset["sha256"] != provenance.get("files", {}).get(
-            filename
-        ):
+    for filename, asset in files.items():
+        if Path(filename).name != filename or asset["sha256"] != pinned_files.get(filename):
             issues.append(f"Model manifest identity mismatch: {filename}")
             continue
         candidates = [root / filename for root in folders.get(asset["folder"], ())]
@@ -119,7 +125,56 @@ def verify_assets(spec: Any, folders: Mapping[str, Sequence[Path]]) -> tuple[str
                     issues.append(f"Model SHA-256 mismatch: {path}")
             except OSError as exc:
                 issues.append(f"Model could not be verified: {path}: {exc}")
+    return issues
+
+
+def verify_assets(spec: Any, folders: Mapping[str, Sequence[Path]]) -> tuple[str, ...]:
+    """Return precise missing/size/digest/identity failures; stream hashes, never load weights.
+
+    A policy may also list ``additional_sources`` (FUN-POSE): further upstream repositories whose files the
+    graph needs, each pinned by its own repository, revision and digests in the provenance's
+    ``additional_sources`` block.  A policy without them is checked exactly as before."""
+    policy = spec.backend_defaults.get("asset_integrity")
+    if not policy:
+        return ()
+    provenance = spec.backend_defaults.get("provenance") or {}
+    issues = _verify_source(
+        folders,
+        revision=str(policy.get("revision") or ""),
+        repository=policy.get("repository"),
+        files=policy["files"],
+        pinned_revision=provenance.get("upstream_revision"),
+        pinned_repository=provenance.get("upstream_repo"),
+        pinned_files=provenance.get("files", {}),
+    )
+    pinned_extra = {
+        str(item.get("repository")): item for item in provenance.get("additional_sources") or ()
+    }
+    for source in policy.get("additional_sources") or ():
+        pinned = pinned_extra.get(str(source.get("repository"))) or {}
+        issues.extend(
+            _verify_source(
+                folders,
+                revision=str(source.get("revision") or ""),
+                repository=source.get("repository"),
+                files=source["files"],
+                pinned_revision=pinned.get("revision"),
+                pinned_repository=pinned.get("repository"),
+                pinned_files=pinned.get("files", {}),
+            )
+        )
     return tuple(issues)
+
+
+def _asset_kinds(spec: Any) -> tuple[str, ...]:
+    """Model folder kinds the policy's files live in beyond the three video workflows always search."""
+    policy = spec.backend_defaults.get("asset_integrity") or {}
+    kinds = {
+        str(asset.get("folder"))
+        for source in (policy, *(policy.get("additional_sources") or ()))
+        for asset in (source.get("files") or {}).values()
+    }
+    return tuple(sorted(kinds - _VIDEO_KINDS))
 
 
 def configured_asset_issues(spec: Any, config: Any) -> tuple[str, ...]:
@@ -127,7 +182,9 @@ def configured_asset_issues(spec: Any, config: Any) -> tuple[str, ...]:
         return ()
     try:
         folders = model_folders(
-            tuple(getattr(config, "command", ()) or ()), getattr(config, "working_dir", None)
+            tuple(getattr(config, "command", ()) or ()),
+            getattr(config, "working_dir", None),
+            extra_kinds=_asset_kinds(spec),
         )
         return verify_assets(spec, folders)
     except (OSError, ValueError) as exc:
