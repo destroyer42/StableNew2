@@ -106,15 +106,17 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ("wan22_i2v_a14b_svi", "1.1.0"),
             ("wan22_i2v_a14b_svi", "1.2.0"),
             ("wan22_i2v_a14b_svi", "1.3.0"),  # LIM-VIDEO full-picture sizes
+            ("wan22_ti2v_5b_i2v_v1", "1.5.0"),  # LIM-LONG 121-frame clips
             *(
                 (wid, ver)
                 for wid in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID)
                 for ver in ("1.0.0", "1.1.0", "1.2.0")
             ),
             (WAN_ANIMATE2_DRIVE_ID, "1.3.0"),  # PR-VID-ANIMATE-CK-WARM
+            (WAN_ANIMATE2_DRIVE_ID, "1.4.0"),  # LIM-LONG 121-frame clips
         }
     )
-    assert len(states) == 39
+    assert len(states) == 41
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -131,7 +133,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED,
         APPROVED_FRAMES_OUT,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 39
+    assert len(registry.list_offerable_specs("comfy")) == 41
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

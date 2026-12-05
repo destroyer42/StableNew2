@@ -160,12 +160,19 @@ def latest_spec_per_workflow(specs: list[Any]) -> list[Any]:
     The entry is the newest ``approved`` version when the workflow has one, otherwise its newest
     registered version.  A newer experimental version (an eval-only candidate such as TI2V-5B
     1.4.0) therefore never displaces the approved version the picker offers and recommends; it
-    stays registered and reachable only by an explicit version plus the job's own opt-in.  Older
-    versions stay registered so existing jobs replay against their exact pinned revision."""
+    stays registered and reachable only by an explicit version plus the job's own opt-in.  A version
+    whose ``backend_defaults`` say ``picker_default: false`` (LIM-LONG: Animate-2 1.4.0 and TI2V-5B
+    1.5.0) is opt-in in the same way when the workflow has no approved version: it never displaces
+    an older one as the picker's version, so the default version and the default length of a driver
+    stay what they were.  Older versions stay registered so existing jobs replay against their exact
+    pinned revision."""
 
-    def rank(spec: Any) -> tuple[bool, tuple[Any, ...]]:
+    def rank(spec: Any) -> tuple[bool, bool, tuple[Any, ...]]:
+        defaults = getattr(spec, "backend_defaults", None)
+        opt_in_only = isinstance(defaults, dict) and defaults.get("picker_default") is False
         return (
             spec.governance_state == WORKFLOW_GOVERNANCE_APPROVED,
+            not opt_in_only,
             _version_key(spec.workflow_version),
         )
 

@@ -659,6 +659,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         # LIM-VIDEO: 1.0.0's recipe with the full-picture size family, pinned from its first registration.
         "wan22_i2v_a14b_svi@1.3.0": "ea841acb8dbc05d8a91aba39594d6bc85c6b1a27cf2fd964353fbe881fd7d7e7",
         "wan22_ti2v_5b_i2v_720p_v1@1.0.0": "00a676cfe01120df98e24d1ccebb5a14084a6cb5181f759cb0b84b5a15da766e",  # VID-CLIP-372
+        # LIM-LONG: the 1.3.0 graph with 121 frames and `picker_default: false`, pinned from its first registration (re-pinned before merge).
+        "wan22_ti2v_5b_i2v_v1@1.5.0": "13f1000e1449e46a2f03b0bd471bdc4ba2d0c9094917ae5b15542d032377b931",
         "wan22_ti2v_5b_i2v_v1@1.0.0": "42dac69b34130c4db06ea5dc0e91dd7b35bba2ff0c960ab24b406437adb58332",
         "wan22_ti2v_5b_i2v_v1@1.1.0": "e5821b1cf6eadf0d93e666f4a606d7540d53298cf3bfc51402393f80388fe731",
         "wan22_ti2v_5b_i2v_v1@1.2.0": "5bce60b5e7d0b233a3ddbff2225546e41b7f4415af001a0da6de443757df0bec",
@@ -668,6 +670,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan_animate2_drive_i2v_v1@1.1.0": "75da00b523e0762d2d42e67dca30a328e99ace1175d6d7fa23041394de68d9d3",
         "wan_animate2_drive_i2v_v1@1.2.0": "57ca14d77b305beca3626fbfa5dde75144c06bb49b065807ba88666ac8f979db",
         "wan_animate2_drive_i2v_v1@1.3.0": "53635637b93be7d8ee9e053429c0b0db402f3d45752fe6b1221e0b7338b42e59",
+        # LIM-LONG: the 1.3.0 graph and launch with 121 frames and `picker_default: false`, pinned from its first registration (re-pinned before merge).
+        "wan_animate2_drive_i2v_v1@1.4.0": "410c69bedb6845150e05321d29f3c238b760e9835daa8ec14a21bf4ec4b6458b",
         "wan_animate2_prompt_i2v_v1@1.0.0": "fdf40c2c1c7539eafd3eb59a16fd2a4283cb0677e9548489919c178ea9a74e2d",
         "wan_animate2_prompt_i2v_v1@1.1.0": "4fc2170abcfcc83e16ea113509b8e083807dce722a051d93d9a0742de5d7d3ba",
         "wan_animate2_prompt_i2v_v1@1.2.0": "7fde86f85e8f5f3f654459ce21eb48fb95e52ac10f0758176d008a1629ef755d",

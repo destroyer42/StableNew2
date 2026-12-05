@@ -34,7 +34,8 @@ from pathlib import Path
 from typing import Any
 
 from src.pipeline.video import resolve_ffmpeg_executable
-from src.video.driver_intent import driver_cover_size
+from src.video.comfy_api_client import MAX_UPLOAD_BODY_BYTES
+from src.video.driver_intent import driver_cover_size, working_cover
 from src.video.driving_video_inspection import (
     MAX_PREVIEW_DECODE_PIXELS,
     STATUS_FAILED,
@@ -96,7 +97,7 @@ FUN_CONTROL_RESIZE_POLICY = "fun-control-canny-max-832"
 #: V1-3 (D8): a driver scaled to cover the working frame uses the node's own "area" filter.
 COVER_RESIZE_FILTER = "area"
 #: ComfyUI refused a 107,409,268 byte driver upload (HTTP 413, limit 104,857,600); 1 MiB is left for the request.
-MAX_UPLOADABLE_BYTES = 103_809_024
+MAX_UPLOADABLE_BYTES = MAX_UPLOAD_BODY_BYTES
 STALE_TEMP_SECONDS = 24 * 3600
 
 STATUS_PREPARED = "prepared"
@@ -151,6 +152,10 @@ class MotionSourceRequest:
     #: The display frame (width, height) the driver only needs to cover; ``None`` keeps the clip's own size.
     #: A larger clip is scaled down to cover it (same aspect, never cropped) and must stay uploadable.
     cover: tuple[int, int] | None = None
+    #: The prepared clip is sent to ComfyUI as an upload (every registered workflow's driver is): the encode is capped at
+    #: what one upload accepts and a larger result is refused here with ``output_too_large_to_upload`` (LIM-LONG), never
+    #: left to fail as an HTTP 413 at submit.  Implied by ``cover``.
+    for_upload: bool = False
     #: VUX-6: what a driver shorter than the clip does, and (lead-in) how long it holds still first, in clip seconds.
     length_mode: str = LENGTH_FIT_DRIVER
     driver_lead_in_s: float | None = None
@@ -305,8 +310,10 @@ def build_encode_command(
     *,
     compact_timestamps: bool = False,
     resize_filter: str = FUN_CONTROL_RESIZE_FILTER,
+    max_bytes: int | None = None,
 ) -> list[str]:
-    """Write exactly the plan's frames, losslessly, with no metadata and a hard size cap."""
+    """Write exactly the plan's frames, losslessly, with no metadata and a hard size cap (``max_bytes``, default
+    ``MAX_PREPARED_BYTES``; FFmpeg stops one byte past it, so a result over the cap is detectable)."""
 
     scale = f"scale={resize[0]}:{resize[1]}:flags={resize_filter}" if resize else ""
     return [
@@ -329,7 +336,7 @@ def build_encode_command(
         "-flags:v",
         "+bitexact",
         "-fs",
-        str(MAX_PREPARED_BYTES + 1),
+        str((MAX_PREPARED_BYTES if max_bytes is None else max_bytes) + 1),
         "-y",
         "-f",
         "mp4",
@@ -538,6 +545,7 @@ def prepare_motion_source(
     facts: DrivingVideoFacts | None = None
     resize: tuple[int, int] | None = None
     resize_filter, resize_policy = FUN_CONTROL_RESIZE_FILTER, FUN_CONTROL_RESIZE_POLICY
+    bounded_for_upload = request.for_upload or request.cover is not None
 
     def finish(status: str, message: str = "", code: str = "", **extra: Any) -> PreparationOutcome:
         return PreparationOutcome(
@@ -672,6 +680,7 @@ def prepare_motion_source(
                 resize,
                 compact_timestamps=compact_timestamps,
                 resize_filter=resize_filter,
+                max_bytes=MAX_UPLOADABLE_BYTES if bounded_for_upload else None,
             ),
             max_stdout=MAX_VERSION_STDOUT_BYTES,
             what="while writing the prepared clip",
@@ -688,12 +697,13 @@ def prepare_motion_source(
                 f"The lossless prepared clip would exceed {MAX_PREPARED_BYTES // (1024 * 1024)} MB "
                 "(the clip's resolution is too high for exact preparation). Choose a lower-resolution clip.",
             )
-        if request.cover is not None and size > MAX_UPLOADABLE_BYTES:
+        if bounded_for_upload and size > MAX_UPLOADABLE_BYTES:
             raise _Stop(
                 STATUS_FAILED_PREPARATION,
                 "output_too_large_to_upload",
-                f"The prepared driver is {size // (1024 * 1024)} MB, more than ComfyUI accepts "
-                f"({MAX_UPLOADABLE_BYTES // (1024 * 1024)} MB). Choose a shorter duration or a smaller clip.",
+                f"The prepared driver is more than ComfyUI accepts in one upload "
+                f"({MAX_UPLOADABLE_BYTES // (1024 * 1024)} MB), even scaled to the working size. "
+                "Choose a shorter duration or a lower-resolution or less detailed clip.",
             )
 
         # 3. The file must hold precisely what the plan selected.
@@ -1008,6 +1018,16 @@ def validate_prepared_record(
             raise PreparedMotionSourceError(f"The {label} is no longer readable: {path}") from exc
         if actual != expected:
             raise PreparedMotionSourceError(f"The {label} changed since it was prepared: {path}")
+    try:
+        derived_size = derived_path.stat().st_size
+    except OSError:  # the hash read just succeeded; a custom ``hash_file`` may not touch the disk
+        derived_size = 0
+    if derived_size > MAX_UPLOADABLE_BYTES:
+        raise PreparedMotionSourceError(
+            f"The prepared motion source is {derived_size // (1024 * 1024)} MB, more than ComfyUI accepts in one "
+            f"upload ({MAX_UPLOADABLE_BYTES // (1024 * 1024)} MB). Prepare it again at a shorter length or from a "
+            "lower-resolution clip."
+        )
     return {key: _copy(value) for key, value in data.items()}
 
 
@@ -1067,6 +1087,17 @@ def verify_driver_length(
         raise ValueError(refusal)
 
 
+def _default_cover(spec: Any) -> tuple[int, int] | None:
+    """The working frame the registered workflow's graph crops a driver to (large enough for either source orientation),
+    for a request that names no ``cover``: a 4K driver is then scaled down to it instead of being uploaded as it is
+    (LIM-LONG: a 121-frame lossless 4K driver was over ComfyUI's upload limit).  ``None`` when the workflow declares no
+    source-preparation targets."""
+
+    defaults = getattr(spec, "backend_defaults", None)
+    policy = defaults.get("source_preparation") if isinstance(defaults, Mapping) else None
+    return working_cover(policy if isinstance(policy, Mapping) else None)
+
+
 def prepare_for_form(
     spec: Any,
     form: Mapping[str, Any],
@@ -1077,14 +1108,15 @@ def prepare_for_form(
     """Prepare the clip the form names for the form's registered workflow and length.
 
     ``request`` carries the operator's ``start``, ``end``, ``unit`` and ``fps_conversion``, and the optional
-    ``cover`` frame (width, height) a large driver is scaled down to (V1-3), and the optional
+    ``cover`` frame (width, height) a large driver is scaled down to (V1-3; the workflow's own working frame when the
+    request names none), and the optional
     ``driver_length_mode`` / ``driver_lead_in_s`` (VUX-6).  A
     workflow that cannot honestly offer preparation returns a failed outcome, not an exception."""
 
     try:
         length_mode, lead_in_s = requested_driver_length(spec, request)
         contract = motion_source_contract(spec, form.get("frame_count"))
-        cover = request.get("cover")
+        cover = request.get("cover") or _default_cover(spec)
         window = MotionSourceRequest(
             clip_path=str(form.get("pose_video_path") or ""),
             contract=contract,
@@ -1093,6 +1125,7 @@ def prepare_for_form(
             unit=str(request.get("unit") or "seconds"),
             fps_conversion=str(request.get("fps_conversion") or FPS_CONVERSION_NONE),
             cover=None if not cover else (int(cover[0]), int(cover[1])),
+            for_upload=True,
             length_mode=length_mode,
             driver_lead_in_s=lead_in_s,
         )

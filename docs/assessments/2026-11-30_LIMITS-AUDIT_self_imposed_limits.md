@@ -274,6 +274,13 @@ is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
 **7. Longer TI2V-5B and Animate-2 clips (V2, V3). G + S.** Raise to 121 frames as new versions with the long-clip
 advisory above 81 and timeouts re-set. *Accept:* three sources per engine complete at 121 frames; the owner rates
 drift against 81 frames; no case ends in OOM or timeout.
+*Status (2026-12-05, LIM-LONG): code done; GPU run not run.* TI2V-5B 1.5.0 and Animate-2 driving video 1.4.0 are new
+experimental versions that allow 17 to 121 frames with the long-clip advisory above 81 and history timeouts of 900 s and
+1800 s (from 600 s and 1200 s); every earlier version caps at 81 as before. The picker keeps the approved TI2V 1.3.0
+(1.5.0 needs *Show experimental*) and offers Animate 1.4.0; the two-shot option follows Animate 1.4.0. Found and fixed
+on the way: FFmpeg failed to prepare any driving clip of 100 or more frames (a flat 100-term expression). Executor-path
+tests capture the payload length at 121. Two suites (a suite is one engine's arms), 12 jobs, and the blind 81-against-121
+rating are in `docs/work_packages/LIM-LONG_121_frame_clips.md`.
 
 **8. Ideogram 4 aspect sizes, then a large-size trial (I1). C + G.** First add multiples-of-16 sizes at about 1 MP
 (1216x832, 832x1216, 1344x768, 768x1344), the same memory class as the measured 1024. Separately try 1536 and 2048

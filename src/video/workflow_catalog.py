@@ -37,6 +37,7 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         _build_wan22_ti2v_5b_i2v_v1_2(),
         _build_wan22_ti2v_5b_i2v_v1_3(),
         _build_wan22_ti2v_5b_i2v_v1_4(),
+        _build_wan22_ti2v_5b_i2v_v1_5(),
         _build_wan22_ti2v_5b_i2v_720p_v1(),
         *build_wan_animate2_specs(),
         fun_control_published,
@@ -54,6 +55,9 @@ __all__ = [
     "WAN22_720P_VERSION",
     "WAN22_720P_WORKFLOW_ID",
     "WAN22_720P_WORKFLOW_VERSION",
+    "WAN22_LONG_FRAME_COUNT_POLICY",
+    "WAN22_LONG_HISTORY_TIMEOUT_SECONDS",
+    "WAN22_LONG_VERSION",
     "WAN22_WORKFLOW_ID",
     "WAN22_FRAMES_VERSION",
     "WAN22_RUNTIME_PROVENANCE",
@@ -131,6 +135,21 @@ WAN22_FRAME_COUNT_POLICY = {
     "offset": 1,
     "fps": 24,
 }
+# LIM-LONG (LIMITS-AUDIT V2): 1.5.0 is the 1.3.0 frames-out graph with the maximum raised to 121 frames (5.0 s at 24 fps,
+# the length the model card's own examples use).  17..81 stays the envelope of every earlier version, so a stored job
+# replays on the length it froze.  Lengths above 81 show the long-clip advisory (``advisory_above``, read by
+# src/video/workflow_frame_count.py): legal and selectable, but a longer run, more memory, and drift in identity,
+# colour and motion at the end of the clip are unmeasured here.  Default stays 49.
+WAN22_LONG_VERSION = "1.5.0"
+WAN22_LONG_FRAME_COUNT_POLICY = {
+    **WAN22_FRAME_COUNT_POLICY,
+    "maximum": 121,
+    "advisory_above": 81,
+}
+# The 480p versions wait 600 s for an 81-frame clip (slowest seen 132 s, PR-VID-190).  The wait scales with the clip, so
+# 121 frames gets 600 * 121 / 81 = 896 s, rounded up to 900 s.  Generation cost grows faster than linearly with length
+# (attention), so this is a floor that the GPU plan (docs/work_packages/LIM-LONG_121_frame_clips.md) re-checks.
+WAN22_LONG_HISTORY_TIMEOUT_SECONDS = 900
 # Release the StableNew-owned Comfy after every job so the next queued job starts from a fresh
 # runtime instead of failing resource readiness against a resident one (PR-VID-190).  Only a
 # process StableNew launched and still owns is ever stopped, through ComfyProcessManager.stop().
@@ -256,6 +275,57 @@ def _build_wan22_ti2v_5b_i2v_v1_4() -> WorkflowSpec:
             "geometry: GPU memory and visual quality at 720p are unmeasured, and the readiness "
             "floors are 1.3.0's. The approved 1.3.0 stays the version the picker offers. The "
             "StableNew-owned ComfyUI is released after every job (PR-VID-190)."
+        ),
+        backend_defaults=defaults,
+    )
+
+
+def _build_wan22_ti2v_5b_i2v_v1_5() -> WorkflowSpec:
+    """The 1.3.0 frames-out graph, files and runtime policy with the length envelope raised to 121 frames and the
+    long-clip advisory above 81 (LIM-LONG).  EXPERIMENTAL: needs the job's own opt-in, is never recommended or
+    preselected (the picker keeps offering the approved 1.3.0) and has no physical evidence above 81 frames until the
+    LIM-LONG run; the readiness floors are 1.3.0's.  The graph, files and prompt template equal 1.3.0's, so only the
+    length envelope, the history timeout and the provenance text differ, and 1.3.0 keeps its 81-frame cap for replay."""
+
+    base = _build_wan22_ti2v_5b_i2v(
+        workflow_version=WAN22_LONG_VERSION,
+        frame_count_policy=WAN22_LONG_FRAME_COUNT_POLICY,
+        runtime_policy=WAN22_RUNTIME_POLICY,
+        provenance_overrides=WAN22_RUNTIME_PROVENANCE,
+        governance_state=WORKFLOW_GOVERNANCE_EXPERIMENTAL,
+        frames_out=True,
+    )
+    defaults = deepcopy(base.backend_defaults)
+    defaults["history_timeout_seconds"] = WAN22_LONG_HISTORY_TIMEOUT_SECONDS
+    defaults["picker_default"] = (
+        False  # opt-in: never the picker's version (latest_spec_per_workflow)
+    )
+    defaults["provenance"]["qualification"] = (
+        "1.3.0 graph and files, 17..121 frames; NOT QUALIFIED above 81 frames (LIM-LONG, LIMITS-AUDIT V2)"
+    )
+    fixed = defaults["operator_projection"]["fixed_settings"]
+    fixed["length"] = (
+        "17 to 121 frames (4n+1) at 24 fps; lengths above 81 show a long-clip advisory"
+    )
+    fixed["hardware"] = (
+        "NOT QUALIFIED above 81 frames; GPU memory and host RAM at 121 frames are unmeasured here"
+    )
+    return replace(
+        base,
+        display_name="Wan2.2 TI2V-5B Prompt-Directed I2V, Long Clips (Experimental)",
+        description=(
+            "Experimental prompt-directed image-to-video with the same stock ComfyUI nodes and Wan2.2 TI2V-5B "
+            "files as the approved 1.3.0, taking up to 121 frames (5 s at 24 fps). One source image and a prompt; "
+            "no anchors, control video or pose video. Above 81 frames the form warns that the run is longer and "
+            "that identity, colour and motion may drift toward the end."
+        ),
+        governance_notes=(
+            "EXPERIMENTAL, per-job opt-in only. The 1.3.0 frames-out graph, files and runtime policy with the length "
+            "maximum raised from 81 to 121 frames (LIM-LONG). Not qualified above 81 frames: memory, time and drift at "
+            "121 frames are unmeasured until the owner-authorized run and rating sitting, and the readiness floors are "
+            "1.3.0's. The approved 1.3.0 stays the version the picker offers and keeps its 81-frame cap. The "
+            "StableNew-owned ComfyUI is released after every job (PR-VID-190). The history timeout is 900 s "
+            "(600 s for 81 frames, scaled to 121)."
         ),
         backend_defaults=defaults,
     )

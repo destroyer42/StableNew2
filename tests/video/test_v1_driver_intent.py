@@ -129,7 +129,9 @@ def _md5(count: int) -> bytes:
     return ("\n".join(rows) + "\n").encode()
 
 
-def _prepare(tmp_path: Path, *, cover, encoded_bytes: int = 64, derived=(1480, 832)):
+def _prepare(
+    tmp_path: Path, *, cover, encoded_bytes: int = 64, derived=(1480, 832), **request_fields
+):
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"four k clip")
     commands: list[str] = []
@@ -156,6 +158,7 @@ def _prepare(tmp_path: Path, *, cover, encoded_bytes: int = 64, derived=(1480, 8
             MotionSourceContract("wan_animate2_drive_i2v_v1", "1.3.0", 17, 24, "rev", "rule"),
             fps_conversion=FPS_CONVERSION_NONE,
             cover=cover,
+            **request_fields,
         ),
         output_root=tmp_path / "out",
         runner=runner,
