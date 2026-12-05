@@ -11,12 +11,22 @@ import { el } from "../../core/dom.js";
 import { mediaPath, shownTime } from "../../core/media.js";
 import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
 import { helperPicker } from "./helpers.js";
+import { cut, seconds } from "../../core/applied.js";
 
 const ONE_BOX = 200; // an older PC takes the words only as the request's text, at most this long
 const MOTION_MAX = 1000;
 const WORDS_MAX = 4000;
 const SHARPEST = "sharpest";
 const CUT = "Too long to edit here; leaving it keeps all of it.";
+// What a recipe may hold that this sheet has no control for (the desktop's Continue form has some of them).
+const SKIPPED = [
+  ["workflow_id", "a continuation keeps the clip's own engine"],
+  ["preset", "this sheet has no motion preset"],
+  ["seed", "a continuation always uses a new seed"],
+  ["smooth", "the phone's continuation always smooths the joined clip"],
+  ["more_motion", "only Again with changes moves the movement by a step"],
+  ["less_motion", "only Again with changes moves the movement by a step"],
+];
 
 // A multi-line box that grows with its text, so none of it scrolls out of sight inside the box.
 function growing(label, heading, placeholder, max, counted = false) {
@@ -182,15 +192,26 @@ export function continueSheet(item, frame) {
     if (start.value() !== "at") found.frame = start.value();
     return found;
   };
-  const apply = (wanted) => {
-    if (typeof wanted.duration_seconds === "number") length.set(String(Math.round(wanted.duration_seconds)));
+  // RC-4: any length (one more chip, which the PC moves to the engine's nearest), what is cut or not applied is said.
+  const apply = (wanted, report) => {
+    const asked = wanted.duration_seconds;
+    if (typeof asked === "number" && asked > 0) {
+      length.add(String(asked), seconds(asked));
+      report.fill("duration_seconds", seconds(asked), "the PC uses the engine's nearest length");
+    } else if (asked !== undefined) report.skip("duration_seconds", "not a length in seconds");
     for (const [key, box] of Object.entries(words)) {
       if (typeof wanted[key] !== "string") continue;
-      box.replace(wanted[key]);
+      const [text, note] = cut(wanted[key], box.input.maxLength);
+      box.replace(text);
       filledByRecipe = true;
+      report.fill(key, "", note);
     }
-    if (typeof wanted.frame === "string") start.set(wanted.frame);
-    helpers.set(wanted);
+    if (wanted.frame !== undefined) {
+      if (start.set(wanted.frame)) report.fill("frame", wanted.frame === SHARPEST ? "sharpest near the end" : "last frame");
+      else report.skip("frame", "not a hand-off this sheet offers");
+    }
+    for (const [key, why] of SKIPPED) if (wanted[key] !== undefined) report.skip(key, why);
+    report.helpers(helpers.set(wanted));
     if (own === null && filledByRecipe) more.hidden = false;
     fit();
   };

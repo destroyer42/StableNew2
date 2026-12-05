@@ -2066,7 +2066,8 @@ window) is merged into the longer stored order: the phone's entries take the pho
 and recipes the phone does not list keep theirs. The phone's result `count` stays at most 200; the wire is unchanged.
 G8 was pulled forward into RC-0: a recipe that names no smoothing leaves the phone's Smooth playback toggle as it was.
 
-**Not built here.** The Video Workflow picker and the apply planner (RC-2, RC-3); the other phone page fixes (RC-4).
+**Not built here.** The Video Workflow picker and the apply planner (RC-2, RC-3). The phone page fixes are in section 45
+(RC-4).
 
 ## 39. Movements on the phone: Create > Movements (PHONE-MOTION PM-2)
 
@@ -2401,3 +2402,32 @@ untried; the rules were tried on prompts written as comma-separated terms, not o
 phrases, and the preview shows every result before Queue). Compiling 50 pictures takes about 50 x 0.14 s (as sections 42 and 43), a
 Rework picture compiling its plain job once more to learn whether its model takes a negative prompt. An older PC answers
 `setting_unknown`; it is never sent a batch, because its settings section does not name `prompt_edit`.
+
+## 45. The phone catches up with the recipe library (RECIPES-3 RC-4)
+
+A phone page change (`review_gateway/static`) plus one PC change; additive, and an older PC or gateway is answered as it
+was. Design: [RECIPES-3](../../work_packages/RECIPES-3_desktop_recipe_library_design.md) sections 6 and 10. Extends
+sections 35 and 37. The pipeline is untouched.
+
+| Case | Now |
+|---|---|
+| Recipes of the other clip forms | A sheet's Recipes list shows this form's recipes, then a heading **Other clip recipes** with the rest (Make and Again are one group, Continue the other). Page-side only: entries already carry `kind`, `target` and `applies`. |
+| What an apply did | One line, the desktop's sentence: "Filled from “X”: ... Not applied: ...", and a details list (`li[data-key][data-state]`) with the reason for each value not applied (no such setting on this form, helper not on this PC, engine not offered, a name over the limit). The report is `core/applied.js`; the sheet announces it on the new bus topic `form:applied`. |
+| Any length | Applies on Again and Continue as its own chip (the PC uses the engine's nearest length, and the line says so); on Make a length the engine lacks moves to the nearest preset and says "moved from X s". At most two chip rows. |
+| `smooth` | An absent `smooth` leaves the toggle alone (RC-0). Continue's recipe form now has the key (settings set **version 2**, `clip_sets.SETTINGS_VERSION`); the phone's own sheet has no such toggle, so it reports it not applied. A phone page still at version 1 is answered (the PC tolerates the older set's keys); a version-3 phone is refused `setting_unknown`. |
+| A stale editor | The open editor watches the list. A clean one reloads with "Updated from the desktop, 14:05". An edited one shows a banner naming the changed fields: **Load theirs** or **Keep editing**. A save the PC refuses `settings_stale` offers **Load theirs** and **Save as a copy** (`recipe_save` target `{recipe: null}`, `copy_of`, "X copy"); a recipe deleted meanwhile (`choice_unavailable`) offers **Save as a new recipe** and **Close**. |
+| A rename after a change | A clip or desktop-profile rename names its `revision`, so a recipe changed meanwhile is refused `settings_stale` and offers Load theirs. A phone-saved image recipe and an older PC send the rename they always did. |
+| Create tab | A Recipes card opens the list, drawn only when the PC keeps editable recipes (an older PC keeps "coming soon"). |
+
+The shared apply table, `tests/data/clip_recipe_apply_cases.json`, is run against the desktop planner
+(`tests/video/test_clip_recipe_apply_cases_rc4.py`) and against the phone sheets
+(`tests/phone_e2e/test_recipe_apply_cases.py`); where the phone's form differs by design (no smooth, seed or preset on
+Continue, no start frame on Again), the table says so per surface. The page's pure wording is also run under Node
+(`tests/review_gateway_service/test_recipe_pages_js.py`).
+
+**Gateway deploy.** The page files changed, so the phone needs the gateway deployed to see them; the PC change (version 2)
+is harmless without it.
+
+**Not verified.** The browser tests were not run on this PC (the GPU campaign is running, so nothing was started here, and
+Playwright is not installed); CI runs them. The 8-poll "Load theirs" wait (about 20 s) is as long as the phone waits for
+the PC's next sync; a PC that never republishes leaves the old copy with a message.

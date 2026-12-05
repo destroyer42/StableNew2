@@ -4,7 +4,7 @@
 
 import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
-import { isRecipeList, sync } from "./book.js";
+import { editable, isRecipeList, sync } from "./book.js";
 import { moreRow, showCopy, showList, showNew, showRecipe } from "./list.js";
 import { formTools } from "./tools.js";
 
@@ -32,6 +32,8 @@ export default {
   ],
   start({ bus, slots }) {
     slots.contribute("more.rows", moreRow);
+    // RECIPES-3 RC-4: the Create tab opens the same list, once the PC has sent its recipes (an older PC sends none).
+    slots.contribute("create.cards", () => (editable() ? moreRow() : null));
     slots.contribute("form.tools", formTools);
     // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.
     slots.contribute("home.prepare", () => void refresh());

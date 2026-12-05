@@ -2,11 +2,15 @@
 // PC" shows the PC's summary, then Save; the whole recipe is sent, so a field left empty is no longer in it. The
 // fields are the PC's "recipe_forms" section, and the PC checks every value again.
 
+import { bus } from "../../core/bus.js";
 import { el, show } from "../../core/dom.js";
 import { route } from "../../core/router.js";
-import { allRecipes, askPc, forLine, recipeById, saveable, sameName } from "./book.js";
+import { allRecipes, askPc, forLine, isRecipeList, recipeById, saveable, sameName, sync } from "./book.js";
+import { changedFields, copyName, updatedLine } from "./conflict.js";
 
 const MAX_NAME = 60;
+const LOADS = 8; // "Load theirs" asks the PC's list up to this many times,
+const LOAD_MS = 2500; // this far apart
 const LONG = 400;
 const NOT_SET = "Not set";
 const LOOK_MS = 500;
@@ -105,8 +109,12 @@ async function arrive(node, { name, recipe }) {
   if (node.isConnected) node.replaceChildren(el("p", { class: "muted", text: `Saved “${name}”. It is listed once the PC sends it.` }));
 }
 
+const button = (text, onclick) => el("button", { type: "button", class: "grow", text, onclick });
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 // ``recipe``: the one being edited or copied, null for a new one. ``remove(recipe, place)`` asks to delete it.
-export function editRecipe({ recipe, target, title, descriptors, copy = false, remove }) {
+// ``notice``: a line above the editor ("Updated from the desktop, 14:05" after it was reloaded from a newer copy).
+export function editRecipe({ recipe, target, title, descriptors, copy = false, remove, notice = "" }) {
   const editing = Boolean(recipe && !copy);
   const held = recipe?.values || {};
   const fields = fieldsOf(descriptors, held, target);
@@ -120,6 +128,8 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
   });
   const error = el("p", { class: "error", role: "alert" });
   const place = el("div", { class: "recipe-ask" });
+  const banner = el("div", { class: "recipe-banner", role: "status", hidden: "" });
+  let settled = false; // saved: this screen is about to be replaced
 
   // What the recipe would hold: each field that says something, and anything it held that this form does not draw.
   const read = () => {
@@ -128,42 +138,115 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
     const now = fields.map((field) => [field.key, field.read()]).filter(([, value]) => value !== undefined);
     return Object.fromEntries([...kept, ...now]);
   };
-
-  const send = () => {
-    const named = tidy(name.value);
-    const values = read();
-    const taken = allRecipes().find(
+  const opened = JSON.stringify(read());
+  const dirty = () => tidy(name.value) !== recipe?.name || JSON.stringify(read()) !== opened || place.childNodes.length > 0;
+  const taken = (named, except) =>
+    allRecipes().some(
       (other) =>
-        !(editing && other.id === recipe.id) &&
+        other.id !== except &&
         other.target === target &&
         (other.kind === "clip" || other.model_label === recipe?.model_label) &&
         sameName(other.name, named),
     );
+
+  const submit = (into, { id, named, confirmText = "Save", extra = {} }) =>
+    askPc(into, {
+      control: "recipe_save",
+      target: { recipe: id },
+      params: { name: named, for: target, values: read(), settings_version: descriptors.settings_version, ...extra },
+      confirmText,
+      confirming: () => (settled = true),
+      refused: (code) => {
+        settled = false;
+        return editing ? conflict(code) : null;
+      },
+      done: (result) => void arrive(body, result),
+    });
+
+  const send = () => {
+    const named = tidy(name.value);
+    const values = read();
     if (!named || /[\\/]/.test(named)) error.textContent = "Give it a name (no / or \\).";
-    else if (taken) error.textContent = "A recipe of that name exists. Open it to edit it, or choose another name.";
+    else if (taken(named, editing ? recipe.id : undefined)) error.textContent = "A recipe of that name exists. Open it to edit it, or choose another name.";
     else if (!Object.keys(values).length) error.textContent = "Fill at least one field.";
     else error.textContent = "";
     if (error.textContent) return;
-    askPc(place, {
-      control: "recipe_save",
-      target: { recipe: editing ? recipe.id : null },
-      params: {
-        name: named,
-        for: target,
-        values,
-        settings_version: descriptors.settings_version,
-        ...(editing ? { revision: recipe.revision } : {}),
-        ...(copy ? { copy_of: recipe.id } : {}),
-      },
-      confirmText: "Save",
-      done: (result) => void arrive(body, result),
+    submit(place, {
+      id: editing ? recipe.id : null,
+      named,
+      extra: { ...(editing ? { revision: recipe.revision } : {}), ...(copy ? { copy_of: recipe.id } : {}) },
     });
   };
 
-  const button = (text, onclick) => el("button", { type: "button", class: "grow", text, onclick });
+  // RC-4 (G9): the PC's copy changed after this was opened, or the recipe is gone. Nothing is lost: theirs can be
+  // loaded, mine saved as a copy (or, once it is gone, as a new recipe).
+  const saveCopy = () =>
+    submit(place, {
+      id: null,
+      named: copyName(recipe.name, (named) => taken(named)),
+      confirmText: "Save as a copy",
+      extra: { copy_of: recipe.id },
+    });
+  const saveNew = () => submit(place, { id: null, named: tidy(name.value) || recipe.name, confirmText: "Save as a new recipe" });
+  const goneButtons = () => [button("Save as a new recipe", saveNew), button("Close", () => (location.hash = "#/recipes"))];
+  const conflict = (code) => {
+    if (code === "settings_stale") {
+      return [
+        el("p", { text: "This recipe changed on the PC after you opened it." }),
+        el("div", { class: "tools" }, [button("Load theirs", () => void loadTheirs(place)), button("Save as a copy", saveCopy)]),
+      ];
+    }
+    if (code === "choice_unavailable") {
+      return [el("p", { text: "This recipe is no longer on the PC." }), el("div", { class: "tools" }, goneButtons())];
+    }
+    return null;
+  };
+  // The PC's newer copy, asked for until this phone has it (the PC sends its list on a later sync cycle).
+  async function loadTheirs(into) {
+    into.replaceChildren(el("p", { class: "muted", role: "status", text: "Loading the PC's copy…" }));
+    for (let tried = 0; tried < LOADS && body.isConnected; tried += 1) {
+      await sync(true);
+      const theirs = recipeById(recipe.id);
+      if (!theirs) return into.replaceChildren(el("p", { text: "This recipe is no longer on the PC." }), el("div", { class: "tools" }, goneButtons()));
+      if (theirs.revision > recipe.revision) return reload(theirs);
+      await wait(LOAD_MS);
+    }
+    if (body.isConnected) into.replaceChildren(el("p", { class: "error", text: "The PC's newer copy has not reached this phone yet. Try again in a moment." }));
+  }
+  const reload = (theirs) => editRecipe({ recipe: theirs, target, title: theirs.name, descriptors, remove, notice: updatedLine(theirs) });
+
+  // While this is open the PC's list may change (the desktop or another phone saved): a clean editor reloads, one
+  // with unsaved edits says what changed and keeps them until told.
+  let dismissed = recipe?.revision || 0;
+  const watch = (changed) => {
+    if (!body.isConnected) return bus.off("catalog:changed", watch);
+    if (!editing || settled || !isRecipeList(changed)) return;
+    const theirs = recipeById(recipe.id);
+    if (!theirs) {
+      banner.hidden = false;
+      return banner.replaceChildren(el("p", { text: "This recipe is no longer on the PC." }), el("div", { class: "tools" }, goneButtons()));
+    }
+    if (theirs.revision <= dismissed) return;
+    if (!dirty()) return reload(theirs);
+    const fieldsChanged = changedFields(recipe, theirs, descriptors);
+    banner.hidden = false;
+    banner.replaceChildren(
+      el("p", { text: `${updatedLine(theirs)}${fieldsChanged.length ? `: ${fieldsChanged.join(", ")}` : ""}.` }),
+      el("div", { class: "tools" }, [
+        button("Load theirs", () => reload(theirs)),
+        button("Keep editing", () => {
+          dismissed = theirs.revision;
+          banner.hidden = true;
+        }),
+      ]),
+    );
+  };
+
   const body = el("div", { class: "recipe-editor" });
   body.append(
     ...[
+      notice ? el("p", { class: "recipe-notice", role: "status", text: notice }) : null,
+      banner,
       recipe ? el("p", { class: "muted", text: forLine(recipe) }) : null,
       el("div", { class: "setting" }, [el("span", { class: "setting-name", text: "Name" }), name]),
       ...fields.map((field) => field.node),
@@ -184,4 +267,6 @@ export function editRecipe({ recipe, target, title, descriptors, copy = false, r
   );
   show(title, true, body);
   for (const field of fields) field.fit?.();
+  if (editing) bus.on("catalog:changed", watch);
 }
+

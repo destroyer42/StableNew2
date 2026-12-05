@@ -12,6 +12,7 @@ from typing import Any, Final
 
 from src.app.phone_control import clip_helpers
 from src.app.phone_control.clip_sets import (
+    LABELS,
     SETTINGS_VERSION,
     length_entry,
     make_video_set,
@@ -68,10 +69,13 @@ def _continue_settings() -> list[dict[str, Any]]:
     found = continue_set(length_entry(0.5, DURATION_MAX_SECONDS), version=SETTINGS_VERSION)
     kept = [item for item in found["settings"] if item["key"] not in _NOT_SAVED]
     picks = [choice_entry(name, label) for name, label in PICK_LABELS.items() if name != PICK_AT]
-    return [
+    shaped = [
         {**item, "choices": picks, "default": DEFAULT_PICK} if item["key"] == "frame" else item
         for item in kept
     ]
+    # RC-4: the desktop's Continue form has a Smooth playback box (PR #661), so a Continue recipe may hold it. The
+    # phone's Continue sheet draws none, and says so when a recipe names one.
+    return [*shaped, entry("smooth", LABELS["smooth"], "toggle", default=True, group="advanced")]
 
 
 def _settings(target: str) -> list[dict[str, Any]] | None:

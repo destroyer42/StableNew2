@@ -1,9 +1,12 @@
 // The clip sheets' controls. Each reads as the PC's setting keys; a control left alone reads as nothing.
 
+import { recipesEditable, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 
 export const NOTHING = ""; // "as the PC has it"
-export const SETTINGS_VERSION = 1; // the version of the clip sets these keys are from
+// The oldest version of the clip sets these keys are from (the PC is at 2 since RECIPES-3 RC-4, which only added a
+// recipe key): a PC accepts a phone's older set, so every request keeps saying 1 and an older PC is not told more.
+export const SETTINGS_VERSION = 1;
 export const SHORT = [["2", "2 s"], ["3", "3 s"], ["5", "5 s"]]; // lengths offered without the PC's engine
 
 export const field = (label, ...parts) =>
@@ -26,10 +29,12 @@ export function chipRow(label, changed) {
   const node = el("div", { class: "clip-chips", role: "group", "aria-label": label });
   let chosen = NOTHING;
   let buttons = [];
+  let drawn = [];
   const mark = () => {
     for (const [value, button] of buttons) button.setAttribute("aria-pressed", String(value === chosen));
   };
   const fill = (options) => {
+    drawn = [...options];
     buttons = options.map(([value, text]) => [
       value,
       el("button", {
@@ -46,13 +51,20 @@ export function chipRow(label, changed) {
     node.replaceChildren(...buttons.map(([, button]) => button));
     mark();
   };
-  // P5: a recipe chooses one of the options drawn (a value not among them is left alone).
+  // P5: a recipe chooses one of the options drawn (a value not among them is left alone); true when it was.
   const set = (value) => {
-    if (!buttons.some(([option]) => option === value)) return;
+    if (!buttons.some(([option]) => option === value)) return false;
     chosen = value;
     mark();
+    return true;
   };
-  return { node, fill, value: () => chosen, set };
+  // RC-4: a length the recipe holds that is not one of the chips becomes one more chip, chosen.
+  const add = (value, text) => {
+    if (set(value)) return;
+    fill([...drawn, [value, text]]);
+    set(value);
+  };
+  return { node, fill, value: () => chosen, set, add };
 }
 
 export function tickBox(text) {
@@ -75,14 +87,19 @@ export function seedControl(label, same, changed) {
     const value = Number(number.value);
     return mode.value === "number" && number.value.trim() !== "" && Number.isInteger(value) && value >= 0 ? value : undefined;
   };
-  // P5: a recipe's seed: "keep" where the sheet offers it, else a number.
+  // P5: a recipe's seed: "keep" where the sheet offers it, else a number. RC-4: the answer is ``{shown}`` when it was
+  // set and ``{why}`` when it could not be; ``undefined`` when the recipe says nothing.
   const set = (value) => {
+    if (value === undefined) return undefined;
     if (value === "keep" && same) mode.value = "same";
+    else if (value === "keep") return { why: "there is no earlier clip whose seed to keep" };
+    else if (value === "random" || value === -1) mode.value = "new";
     else if (Number.isInteger(value) && value >= 0) {
       mode.value = "number";
       number.value = String(value);
-    } else return;
+    } else return { why: "not a seed this form can read" };
     number.hidden = mode.value !== "number";
+    return { shown: mode.value === "number" ? String(value) : mode.value === "same" ? "the clip's own" : "new" };
   };
   return { nodes: [mode, number], read, set };
 }
@@ -147,6 +164,42 @@ export function confirmation(count = 1) {
       if (!wanted) return { settings: {} };
       if (!box.input.checked) return { problem: "Tick the confirmation first." };
       return { settings: { licence_attestation: true, attestation_version: wanted.version } };
+    },
+  };
+}
+
+// -- shared by the Make a clip and Again with changes sheets ---------------------------------------------------------
+
+export const MAX_VARIANTS = 4;
+export const engines = () => section("engines")?.body?.engines || [];
+// PHONE-HELPERS: absent from an older PC or gateway, and then no sheet offers helpers.
+export const helperCatalog = () => section("engines")?.body?.helper_loras;
+export const presets = (engine) => [["none", "None"], ...(engine?.motion_presets || []).map((p) => [p.id, p.label])];
+export const count = (n) => `${n} clip${n === 1 ? "" : "s"}${n > 1 ? " · one group" : ""} · runs after queued work`;
+
+export const put = (settings, key, value) => {
+  if (value !== undefined && value !== "" && value !== false) settings[key] = value;
+};
+
+// RECIPES-2: the negative prompt, where the PC takes one; else no box.
+export const negativeBox = (placeholder) => (recipesEditable() ? wordsInput("Negative prompt", placeholder, 2000, true) : null);
+
+// A sheet's request: its settings, the confirmation, and the variants asked for (or a problem to say first).
+export function ready(settings, tries, attest) {
+  const confirmed = attest.settings();
+  if (confirmed.problem) return confirmed;
+  const key = tries.key();
+  const values = tries.values();
+  if (key) {
+    if (values.length < 2 || values.length > MAX_VARIANTS) return { problem: `Choose 2 to ${MAX_VARIANTS} values to try.` };
+    delete settings[key];
+  }
+  const all = { ...settings, ...confirmed.settings };
+  const used = Object.keys(all).length;
+  return {
+    params: {
+      ...(used ? { settings: all, settings_version: SETTINGS_VERSION } : {}),
+      ...(key ? { variants: { key, values } } : {}),
     },
   };
 }

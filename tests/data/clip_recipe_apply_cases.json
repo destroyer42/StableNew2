@@ -1,0 +1,156 @@
+{
+  "_about": "RECIPES-3 6.2: one table of apply cases, run against the desktop's planner (tests/video/test_clip_recipe_apply_cases_rc4.py) and the phone page (tests/phone_e2e/test_recipe_apply_cases.py), so the two cannot drift. A case applies a recipe made for `target` to the form `form` (make: Make a clip / Prompt-only motion; again: Again with changes / Re-run; continue: Continue a clip) and says which recipe keys were filled and which were named as not applied. `both` holds for the desktop and the phone; `desktop` and `phone` add what only that surface does, where the forms differ by design (the phone's Continue and Again sheets have no Smooth playback, seed or motion preset to set). An engine id that no PC has is used so that the answer does not depend on which engines are installed. A value {\"repeat\": text, \"times\": n} stands for that text n times (a prompt over a limit).",
+  "cases": [
+    {
+      "name": "RC4 A",
+      "about": "A Continue recipe on Make a clip: the words and the length fill, the hand-off is named",
+      "form": "make",
+      "target": "continue_clip",
+      "values": {
+        "prompt": "a harbour",
+        "negative": "blurry",
+        "motion": "walks on",
+        "frame": "last",
+        "duration_seconds": 3.1
+      },
+      "both": {
+        "filled": ["prompt", "negative", "motion", "duration_seconds"],
+        "skipped": ["frame"]
+      }
+    },
+    {
+      "name": "RC4 B",
+      "about": "A Make a clip recipe on Make a clip: everything fills but an engine no PC has",
+      "form": "make",
+      "target": "make_video",
+      "values": {
+        "workflow_id": "no_such_engine_v9",
+        "preset": "gesture",
+        "duration_seconds": 3.1,
+        "motion": "she waves",
+        "prompt": "a lighthouse",
+        "negative": "grainy",
+        "seed": 7,
+        "smooth": false
+      },
+      "both": {
+        "filled": ["preset", "duration_seconds", "motion", "prompt", "negative", "seed", "smooth"],
+        "skipped": ["workflow_id"]
+      }
+    },
+    {
+      "name": "RC4 C",
+      "about": "Make a clip: no earlier clip to keep the seed of, and a setting this form never had",
+      "form": "make",
+      "target": "make_video",
+      "values": {
+        "prompt": "a lighthouse",
+        "seed": "keep",
+        "mystery_key": 1
+      },
+      "both": {
+        "filled": ["prompt"],
+        "skipped": ["seed", "mystery_key"]
+      }
+    },
+    {
+      "name": "RC4 D",
+      "about": "Make a clip: a prompt over the form's limit is cut, and said",
+      "form": "make",
+      "target": "make_video",
+      "values": {
+        "prompt": { "repeat": "words, ", "times": 400 }
+      },
+      "both": {
+        "filled": ["prompt"],
+        "skipped": []
+      },
+      "note": {
+        "prompt": "cut to 2000 characters"
+      }
+    },
+    {
+      "name": "RC4 E",
+      "about": "A Make a clip recipe on Again with changes: the clip keeps its engine; the seed 'same as the clip' fills",
+      "form": "again",
+      "target": "make_video",
+      "values": {
+        "workflow_id": "no_such_engine_v9",
+        "preset": "gesture",
+        "duration_seconds": 4.3,
+        "motion": "she waves",
+        "prompt": "a lighthouse",
+        "seed": "keep"
+      },
+      "both": {
+        "filled": ["preset", "duration_seconds", "motion", "prompt", "seed"],
+        "skipped": ["workflow_id"]
+      }
+    },
+    {
+      "name": "RC4 F",
+      "about": "Again with changes: smoothing is the desktop re-run form's, not the phone sheet's",
+      "form": "again",
+      "target": "make_video",
+      "values": {
+        "prompt": "a lighthouse",
+        "smooth": false
+      },
+      "both": {
+        "filled": ["prompt"],
+        "skipped": []
+      },
+      "desktop": {
+        "filled": ["smooth"],
+        "skipped": []
+      },
+      "phone": {
+        "filled": [],
+        "skipped": ["smooth"]
+      }
+    },
+    {
+      "name": "RC4 G",
+      "about": "A Continue recipe on Continue: any length, the hand-off and the words fill, an engine no PC has is named",
+      "form": "continue",
+      "target": "continue_clip",
+      "values": {
+        "workflow_id": "no_such_engine_v9",
+        "prompt": "a harbour",
+        "negative": "blurry",
+        "motion": "walks on",
+        "frame": "sharpest",
+        "duration_seconds": 4.3
+      },
+      "both": {
+        "filled": ["prompt", "negative", "motion", "frame", "duration_seconds"],
+        "skipped": ["workflow_id"]
+      }
+    },
+    {
+      "name": "RC4 H",
+      "about": "A Make a clip recipe on Continue: the phone's Continue sheet has no preset, seed or smoothing control",
+      "form": "continue",
+      "target": "make_video",
+      "values": {
+        "preset": "gesture",
+        "duration_seconds": 3.1,
+        "motion": "she waves",
+        "seed": 7,
+        "smooth": false
+      },
+      "both": {
+        "filled": ["duration_seconds", "motion"],
+        "skipped": []
+      },
+      "desktop": {
+        "filled": ["preset", "seed", "smooth"],
+        "skipped": []
+      },
+      "phone": {
+        "filled": [],
+        "skipped": ["preset", "seed", "smooth"]
+      }
+    }
+  ]
+}

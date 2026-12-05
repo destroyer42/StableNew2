@@ -20,8 +20,10 @@ from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS, preset_by_id
 from src.video.motion_rerun import DURATION_MAX_SECONDS, PROMPT_MAX, SEED_RANDOM
 
-#: Raise only when a key below is removed or changes meaning.
-SETTINGS_VERSION: Final = 1
+#: Raise when a key below is removed or changes meaning. History: 2 (RECIPES-3 RC-4) added ``smooth`` to the
+#: ``continue_clip`` *recipe* form (the Continue sheet itself has none: a joined clip is always smoothed), raised so a
+#: page or PC can tell the forms apart. A phone that sends 1 is still answered: every key of the older set is kept.
+SETTINGS_VERSION: Final = 2
 #: The tick and the version of the sentence it was given for.
 TICK: Final = "licence_attestation"
 TICK_VERSION: Final = "attestation_version"

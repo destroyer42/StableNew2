@@ -413,14 +413,14 @@ def test_the_saved_recipe_reads_back_as_the_same_form(env):
 # -- Continue -----------------------------------------------------------------------------------------------------------
 
 
-def test_continue_mode_keeps_smooth_a_real_recipe_field_and_save_names_it_not_kept(env):
-    """G11: PR #661 made the Continue form's Smooth playback box control smoothing, so apply honours ``smooth``."""
+def test_continue_mode_saves_smooth_since_rc4_gave_the_continue_recipe_form_the_key(env):
+    """G11, closed by RC-4: the Continue recipe form holds ``smooth`` (settings set version 2), so a save keeps it."""
 
     from src.video.clip_recipe_apply import SaveFacts, values_to_save
 
     plan = values_to_save(SaveFacts(mode=TASK_CONTINUE, prompt="x", smooth=False))
-    assert "smooth" not in plan.values
-    assert any(label.lower().startswith("smooth") for label, _reason in plan.not_saved)
+    assert plan.values["smooth"] is False
+    assert plan.not_saved == ()
 
 
 # -- Use in Video and Manage recipes ----------------------------------------------------------------------------------

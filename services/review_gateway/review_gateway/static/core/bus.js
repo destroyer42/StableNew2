@@ -15,6 +15,7 @@ const TOPICS = Object.freeze([
   // PHONE-CONTROL 4.2.
   "catalog:changed", // (name) a catalog section the PC publishes changed on this phone
   "form:apply", // ({target, values, note}) fill a settings form, from a recipe or a suggestion
+  "form:applied", // ({target, name, filled, skipped}) a clip sheet applied a recipe: what it set and what it could not
   "queue:changed", // the PC's queue as this phone knows it changed
   // REVIEW-LANES.
   "decision:held", // (keys, by) new decisions are held for Undo; ``by`` is whoever made them

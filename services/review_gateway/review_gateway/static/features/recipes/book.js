@@ -48,11 +48,12 @@ export const allRecipes = () => {
 export const recipeById = (id) => allRecipes().find((recipe) => recipe.id === id) || null;
 
 // ``order``: the order revision waited for, so that its pages are read again even when just read.
-export async function sync(now = false, order = 0) {
+// ``old``: how old this phone's copy may be before it is read again (RC-4: a picker being opened allows 10 s).
+export async function sync(now = false, order = 0, old = 60000) {
   const before = section("recipes")?.revision;
-  await refreshSection("recipes", now ? 0 : 60000);
+  await refreshSection("recipes", now ? 0 : old);
   if (!editable()) return;
-  const age = now || order > orderRevision() || section("recipes")?.revision !== before ? 0 : 60000;
+  const age = now || order > orderRevision() || section("recipes")?.revision !== before ? 0 : old;
   await Promise.all(["recipe_forms", ...pageNames()].map((name) => refreshSection(name, age)));
 }
 
@@ -98,6 +99,11 @@ export function recipesFor(target, item) {
   );
 }
 
+// RECIPES-3 RC-4: the clip recipes made for other clip forms, which can fill ``target``'s form too: what fits is
+// filled and the rest is said. ``own`` are the ones already listed for it.
+export const otherClipRecipes = (target, own) =>
+  isClipForm(target) ? allRecipes().filter((recipe) => recipe.kind === "clip" && !own.some((one) => one.id === recipe.id)) : [];
+
 export const forLine = (recipe) =>
   [FORMS[recipe.target] || recipe.target, recipe.model_label, recipe.source === "desktop" ? "from the desktop" : ""]
     .filter(Boolean)
@@ -121,7 +127,10 @@ const button = (text, onclick, primary = false) =>
 
 // One control in two steps, drawn into ``place``: the PC's summary, then the button that confirms it. ``done(result)``
 // after the PC applied it. With no answer the request can be left for the PC (a ``queue`` step in the outbox).
-export async function askPc(place, { control, target, params, confirmText, done, later = true }) {
+// RC-4: ``refused(code)`` may answer a refusal with buttons (an array of nodes), as the editor does for a recipe that
+// changed or was deleted on the PC; without it, or when it returns nothing, the refusal is only said.
+// ``confirming()`` runs as the confirm is sent (the editor then ignores the list changing under its own save).
+export async function askPc(place, { control, target, params, confirmText, done, later = true, refused = () => null, confirming = () => {} }) {
   const status = el("p", { class: "muted", text: "Asking the PC…" });
   place.replaceChildren(status);
   const alive = () => document.body.contains(place);
@@ -145,14 +154,21 @@ export async function askPc(place, { control, target, params, confirmText, done,
     if (!answer || !alive()) return;
     if (answer.state === "pending") return status.replaceChildren("The PC has not answered yet. It may be off.");
     const summary = answer.receipt?.action_summary;
-    if (answer.state !== "applied" || !summary) return place.replaceChildren(el("p", { class: "error", text: `Not possible: ${refusalText(answer)}` }));
+    if (answer.state !== "applied" || !summary) {
+      const text = `Not possible: ${refusalText(answer)}`;
+      return place.replaceChildren(el("p", { class: "error", text }), ...(refused(answer.receipt?.detail) || []));
+    }
     const go = button(confirmText, async (event) => {
       event.currentTarget.disabled = true;
+      confirming();
       const confirmed = await exchange({ step: "confirm", prepared_record: recordId, summary_revision: summary.revision });
       if (!alive() || !confirmed.answer) return;
       const result = confirmed.answer.receipt?.result?.[control];
       if (confirmed.answer.state !== "applied" || !result) {
-        return place.replaceChildren(el("p", { class: "error", text: `Not done: ${refusalText(confirmed.answer)}` }));
+        return place.replaceChildren(
+          el("p", { class: "error", text: `Not done: ${refusalText(confirmed.answer)}` }),
+          ...(refused(confirmed.answer.receipt?.detail) || []),
+        );
       }
       await sync(true);
       done(result);
