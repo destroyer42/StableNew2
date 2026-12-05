@@ -383,6 +383,21 @@ in the library's order (`saved_ideas` reads `ClipRecipeLibrary.snapshot()`, so r
 Motion ideas on the desktop and the phone's saved list; a shelf without a library keeps newest first). Tests:
 `tests/video/test_clip_recipe_apply_rc3.py`, `tests/gui_v2/test_recipe_rows_rc3.py`.
 
+**Export and import (RC-5).** The Recipes tab's **Export all...**, **Export selected...** and **Import...** write and read one
+`stablenew.clip_recipes.v1` JSON file (`src/app/clip_recipe_transfer.py`, toolkit-free, over the one write path). The file
+holds, per recipe, only its name, clip form, form version and values: no id, revision, history, provenance or time. In SFW
+mode a recipe the resolver hides is left out of an export and the status says how many. **Import only ever makes new
+recipes**: it never writes a revision of an existing one. A name already used for that form is imported as "name copy"
+(then "name copy 2"), unless that recipe has the same values, which is a duplicate and skipped, so importing a file twice
+adds nothing. Every entry goes through the library's own check, as a save from the editor does: a setting this PC's form has
+no key for, a value it does not offer (an engine, preset or helper not installed here), a file path or file tag in words, a
+value of the wrong kind, a bad name or a form version newer than this build is refused **for that entry only**; a number
+outside a bound is moved to it and text is made one line or cut, and both are said. A file of another schema version, of
+another kind, over 4 MiB, with over 500 recipes, with duplicate keys or NaN is refused whole before anything is written. The
+report (a window when anything was renamed, skipped, a duplicate or adjusted) names every such entry and why. Order is not
+carried: imported recipes are new, so they list first in their groups. Tests: `tests/app/test_clip_recipe_transfer_rc5.py`,
+`tests/gui_v2/test_recipes_tab_transfer_rc5.py`.
+
 Not built yet: the phone's cross-form picker (RC-4), and drag-to-reorder in the list (buttons only).
 
 ## 5. Motion sources and guidance

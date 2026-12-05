@@ -14,6 +14,8 @@ or second write path:
 * **Delete** moves the recipe to the archive with **Undo** in place; **Deleted** lists and restores. Reordering permutes
   only the slots one group holds, so the pictures and the other groups keep their places.
 * The library tells this tab after any write (the phone's included): a clean editor reloads, an edited one gets a banner.
+* **Export all / Export selected / Import** (RC-5) write and read one ``stablenew.clip_recipes.v1`` file through
+  ``src.app.clip_recipe_transfer``: an import only makes new recipes and reports every entry it renamed or skipped.
 
 Every library call runs on a worker (``BackgroundWorkRunner``); results come back on the Tk thread. Nothing here builds
 a job, queues or touches the Video Workflow tab: ``Intent -> Compiler -> NJR -> JobService`` is untouched.
@@ -43,6 +45,7 @@ from src.gui.view_contracts.recipe_library_contract import (
     ListView,
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
+from src.gui.views import recipes_tab_transfer_v2 as transfer_ui
 from src.gui.views.recipes_tab_dialogs_v2 import DeletedDialog, HistoryDialog
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.utils.thread_registry import get_thread_registry
@@ -135,10 +138,18 @@ class RecipesTabFrameV2(ttk.Frame):
         ask_name_clash: Callable[[str], str | None] = _default_ask_name_clash,
         confirm_discard: Callable[[], bool] = _default_confirm_discard,
         use_in_video: Callable[[str], None] | None = None,
+        ask_export_path: Callable[[], str | None] | None = None,
+        ask_import_path: Callable[[], str | None] | None = None,
+        show_report: Callable[[str, str], None] | None = None,
         **kwargs: Any,
     ) -> None:
         super().__init__(master, style="Panel.TFrame", **kwargs)
         self._use_in_video = use_in_video
+        self._ask_export_path = ask_export_path or (lambda: transfer_ui.ask_export_path(self))
+        self._ask_import_path = ask_import_path or (lambda: transfer_ui.ask_import_path(self))
+        self._show_report = show_report or (
+            lambda title, text: transfer_ui.show_report(self, title, text)
+        )
         self.app_state = app_state
         self._provider = library_provider
         self._runner = runner
@@ -253,8 +264,21 @@ class RecipesTabFrameV2(ttk.Frame):
             button.grid(row=0, column=column, padx=(0, 6))
         self.deleted_button = ttk.Button(left, text="Deleted...", command=self.show_deleted)
         self.deleted_button.grid(row=3, column=0, sticky="w", pady=(6, 0))
+        files = ttk.Frame(left, style="Panel.TFrame")
+        files.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        self.export_all_button = ttk.Button(
+            files, text="Export all...", command=lambda: self.export_recipes()
+        )
+        self.export_one_button = ttk.Button(
+            files, text="Export selected...", command=lambda: self.export_recipes(True)
+        )
+        self.import_button = ttk.Button(files, text="Import...", command=self.import_recipes)
+        for column, button in enumerate(
+            (self.export_all_button, self.export_one_button, self.import_button)
+        ):
+            button.grid(row=0, column=column, padx=(0, 6))
         status = ttk.Frame(left, style="Panel.TFrame")
-        status.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        status.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(6, 0))
         status.columnconfigure(0, weight=1)
         self.status_var = tk.StringVar(self, value="")
         self.status_label = ttk.Label(
@@ -952,6 +976,9 @@ class RecipesTabFrameV2(ttk.Frame):
         picked = bool(self._selected_id and self._selected_id in self._by_id)
         self.copy_button.configure(state=state(picked))
         self.delete_button.configure(state=state(picked))
+        self.export_all_button.configure(state=state(True))
+        self.export_one_button.configure(state=state(picked))
+        self.import_button.configure(state=state(True))
         movable = self._movable_ids()
         self.up_button.configure(state=state(bool(movable) and movable[0] != self._selected_id))
         self.down_button.configure(state=state(bool(movable) and movable[-1] != self._selected_id))
@@ -1302,6 +1329,74 @@ class RecipesTabFrameV2(ttk.Frame):
             self.reload()
 
         self._call("RecipesCopy", work, done)
+
+    # ------------------------------------------------------------------ files (RC-5)
+
+    def export_recipes(self, selected_only: bool = False) -> None:
+        """Write every clip recipe (or the selected one) to one ``stablenew.clip_recipes.v1`` file.
+
+        In SFW mode a recipe the resolver hides is left out of the file, and the status says how many.
+        """
+
+        from src.app.clip_recipe_transfer import export_file
+
+        library = self._library()
+        if library is None or self._writing:
+            return
+        shown = self._visible_check()
+        chosen = self._by_id.get(self._selected_id)
+        if selected_only and chosen is None:
+            return
+        pool = [chosen] if selected_only and chosen is not None else list(self._entries)
+        ids = [recipe.recipe_id for recipe in pool if shown(recipe)]
+        hidden = len(pool) - len(ids)
+        if not ids and hidden:
+            self.status_var.set("Nothing to export: every recipe is hidden in SFW mode.")
+            return
+        path = self._ask_export_path()
+        if not path:
+            return
+        wanted = None if not selected_only and hidden == 0 else ids
+
+        def done(result: Outcome) -> None:
+            if not result.ok:
+                self.status_var.set(f"Could not export: {result.value}")
+                return
+            note = f" {hidden} hidden in SFW mode left out." if hidden else ""
+            made = result.value
+            self.status_var.set(f"Exported {made.count} recipe(s) to {made.path}.{note}")
+
+        self._call("RecipesExport", lambda: export_file(library, path, wanted), done)
+
+    def import_recipes(self) -> None:
+        """Add the recipes of a recipe file as new ones; nothing is overwritten and every entry is reported."""
+
+        from src.app.clip_recipe_transfer import import_file
+
+        library = self._library()
+        if library is None or self._writing:
+            return
+        path = self._ask_import_path()
+        if not path:
+            return
+        self._writing = True
+        self._refresh_buttons()
+        self.status_var.set("Importing recipes...")
+
+        def done(result: Outcome) -> None:
+            self._writing = False
+            self._refresh_buttons()
+            if not result.ok:
+                self.status_var.set(f"Could not import: {result.value}")
+                self._show_report("Import recipes", f"Nothing was imported.\n{result.value}")
+                return
+            report = result.value
+            self.status_var.set(f"Import done: {report.summary()}")
+            if report.text().count("\n"):
+                self._show_report("Import recipes", report.text())
+            self.reload()
+
+        self._call("RecipesImport", lambda: import_file(library, path), done)
 
     def delete_selected(self) -> None:
         """Move the selected recipe to the archive, with Undo in place; no question box."""
