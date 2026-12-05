@@ -48,6 +48,8 @@ _COLUMNS = (
 #: The clip count table (REVIEW-LANES 7): counts only, with no comparison.
 FACTOR_CLIPS = "Clips"
 CLIPS_NO_COMPARISON = "counts only (clips are few)"
+#: CR-5: the limitation that goes with every clip rating shown.
+CLIP_RATINGS_NOTE = "rated while seeing the model; not a controlled comparison"
 _NOTE = (
     "Observed, not controlled: packs, models and days are mixed, so a difference shows what you kept, not why. "
     f"A difference appears only with at least {MIN_IMAGES_PER_SIDE} images on each side and a 95% interval "
@@ -239,19 +241,47 @@ class KeepRatesWindow(tk.Toplevel):
     def _clip_rows(self) -> tuple[ClipRow, ...]:
         return self._report.clips if self._report is not None else ()
 
-    def _model_chosen(self) -> None:
-        self.tree.delete(*self.tree.get_children())
-        if self.factor_var.get() == FACTOR_CLIPS:
-            clips = self._clip_rows()
-            for clip in clips:
+    def _show_clips(self) -> None:
+        """Clip decisions by engine and workflow, with the clip ratings beside them (CR-5)."""
+
+        reviews = self._report.clip_reviews if self._report is not None else None
+        shown = set()
+        for clip in self._clip_rows():
+            shown.add((clip.engine, clip.workflow))
+            rated = reviews.row(clip.engine, clip.workflow) if reviews is not None else None
+            self.tree.insert(
+                "",
+                "end",
+                text=f"{clip.engine} · {clip.workflow}",
+                values=self._values(
+                    clip.counts,
+                    rated.text if rated is not None else CLIPS_NO_COMPARISON,
+                    CLIP_RATINGS_NOTE if rated is not None else CLIPS_NO_COMPARISON,
+                ),
+            )
+        if reviews is not None:
+            for rated in reviews.rows:
+                if (rated.engine, rated.workflow) not in shown:
+                    self.tree.insert(
+                        "",
+                        "end",
+                        text=f"{rated.engine} · {rated.workflow}",
+                        values=self._values(Counts(), rated.text, CLIP_RATINGS_NOTE),
+                    )
+            for pair in reviews.pairs:
                 self.tree.insert(
                     "",
                     "end",
-                    text=f"{clip.engine} · {clip.workflow}",
-                    values=self._values(clip.counts, CLIPS_NO_COMPARISON, CLIPS_NO_COMPARISON),
+                    text="Best of group",
+                    values=self._values(Counts(), pair.text, CLIP_RATINGS_NOTE),
                 )
-            if not clips and self._report is not None:
-                self.tree.insert("", "end", text="No decided clips yet.")
+        if not self.tree.get_children() and self._report is not None:
+            self.tree.insert("", "end", text="No decided clips yet.")
+
+    def _model_chosen(self) -> None:
+        self.tree.delete(*self.tree.get_children())
+        if self.factor_var.get() == FACTOR_CLIPS:
+            self._show_clips()
             return
         rows = self._rows()
         for row in rows:
