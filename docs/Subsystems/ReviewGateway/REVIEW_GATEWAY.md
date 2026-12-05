@@ -2471,3 +2471,56 @@ heights, one-gesture keep, ratings, Same person, Undo, offline once, a refusal).
 them. Nothing was tried on a phone, and playback, tap-to-pause and swipe feel are unobserved (hosted Chromium cannot
 play the clips). The source image itself is not shown under More (it is not published for a clip); only whether the clip
 has one is said.
+
+## 47. Clip dispositions: Again and Frame (CLIP-REVIEW CR-4)
+
+A phone page change (`review_gateway/static/features/clipreview/`, `core/clipframe.js`, `core/lists.js`,
+`features/triage/`), one new lane in the PC's default lists, one new control (`use_frame`) with its gateway feature, and a
+frame writer in `src/review/clip_frames.py`; additive, and an older PC or gateway is answered as it was. Design:
+[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 6 and 9 (CR-4), OD-C4. Builds on section 46. Not in this
+package: variant groups and Best (CR-3), the Learning view (CR-5), a compiler change, and smoothing, looping or upscaling
+from the phone.
+
+| Case | Now |
+|---|---|
+| Row 2 | **Continue**, **Again**, **Frame**, **Harvest**, **Later**, as the PC's lists offer them. Each lane chip is a Keep into that lane; **Frame** is a plain Keep that opens the Frame sheet (below). Again appears only when the PC's lists have the `again` lane, Frame only when they say `use_frame`. |
+| Again | New lane `again` (clips; action `rerun_clip`, labelled "Again with changes"; **upload `on_leave`**, OD-C4, as Rework). The chip is a Keep into it and opens the **Again** sheet, which holds today's Again with changes (`rerun_clip`, with variants). A PC without the lane has Again with changes on the Continue sheet, as before; with it, the Continue sheet holds Continue clip. **Nothing is queued** until the owner asks the PC and confirms its summary: the sheets are today's, and queueing is still `admit_phone_records` only, with today's lineage (a re-run's `parent_job_id`, a continuation's take). No queue or runner is reachable from the apply modules (RG-100 invariant 6, `test_no_phone_record_can_reach_the_runner`). |
+| Done rule | `continue` and `again` are done when a clip made from the item has been decided since it entered the lane (`review_lanes._RESULT_MEDIA`), or by Mark done. The gateway's hold is data driven (`upload: on_leave` in the lists), so it needed no code: an `again` Keep waits for the item to leave the lane; Continue, Harvest and Frame upload as any Keep. |
+| Make again instead | After any **Delete** of a clip, the chip row offers "✚ Make again instead?" when the PC has the `again` lane. It is the existing rescue: the held Delete becomes a Keep into `again` (one record), nothing is queued, and the row then has **Again ▸**. A Delete a bad rating already explained shows only this (no reasons, as section 46 says); a reason's own rescue (Wrong length: Continue) takes precedence once chosen. |
+| Frame | The chip pauses the clip, keeps it (a plain Keep, no lane) and opens the **Frame** sheet: **Last frame** or **This frame · 1.23 s** (the time the clip was paused at; the phone sends it, the PC rounds it to a frame). The sheet asks the PC (`prepare`), shows its summary (which frame, where its picture comes from) and **Save picture** confirms that summary. With the PC away, "Save when the PC is back" queues the request on the phone (`step: queue`). |
+| What the PC writes | A **new PNG**, `<Output>/clip_stills/<clip sha[:16]>_frame<6 digits>.png`, with the lineage `(job_id, artifact_sha256, frame number)` in a PNG text chunk (`stablenew.clip_frame`: `{"v":1,"job_id","artifact_sha256","frame","source"}`; no path, no engine workflow). The clip's bytes are never changed. `clip_stills` is a root folder the publisher does not treat as working files (`continue_frames` and the others still are), so the picture is published as an ordinary image and Make video and the Rework actions apply to it. It uses the job's recorded frame while it exists and the clip is what the job generated (the exact pixels), else it is **decoded from the video** (a smoothed, trimmed, looped or upscaled clip, or a frame the 7-day clean-up recycled), and the sheet says which. |
+| One file | The name is made of the clip's digest and the frame, and each receipt's outcome is kept in `use_frame/<receipt>.json` beside the sync ledger, so a replayed record, a repeated tap or the same frame asked again by another receipt writes nothing ("saved" the first time, "existing" after). |
+| Never during a job | `use_frame` is a control on the one background slot Harvest uses (`PrepWorker`), so their CPU work never overlaps. Before an extraction starts, a running job (`queue_depth.jobs_running`, which takes an unreadable repository to be busy) leaves the record unanswered (`StillWorking`), and it is asked again on the next cycle; one already started is let finish. It is a bounded FFmpeg child (`clip_frames.decode_frame`), never a generation job: no NJR, no queue, no runner, no GPU. |
+| A disposition that cannot run | It says why and the lane is still recorded. A Continue or Again chip whose sheet cannot open (no queue grant, or the PC has published no video engines) keeps the clip and tells the owner "Nothing to open: ..."; the PC's refusals of a Frame are closed codes (`time_outside`, `variable_frame_rate`, `frame_rate_unknown`, `probe_failed`, `ffmpeg_unavailable`, `clip_unreadable`, `frame_unavailable`, `source_changed`, `use_frame_failed`) that the phone words itself, since a tool's message can name a PC path. A time on a clip whose frame rate varies is refused (the last frame is not). |
+
+**Wire.** `docs/schemas/stablenew.review-gateway-sync.v1.json` gains the control `use_frame` (params `frame`: `last` or
+`at`, `time_s` 0 to 86400 with `at` only; target: one video item), its `result.use_frame` (`frame`, `frames`, `seconds`,
+`fps`, `source`, `existing`, then `status`, `name`, `width`, `height`, or only `code`) and `review_lists.use_frame: true`.
+The gateway lists the feature **`use_frame`** (`sync_app.FEATURES`) and accepts the control for a video item only
+(`VIDEO_CONTROLS`). The PC says `use_frame` in its lists only when it has its job repository and the gateway lists the
+feature, so an older gateway or PC shows no Frame chip. The `again` lane needs no feature: it is an entry in the lists.
+
+**Not changed.** The compiler, the NJR, the queue and the runner; `admit_phone_records`; every settings or action set
+version (`SETTINGS_VERSION` included: an unknown setting is still tolerated); `clip_review` and the CR-1 evidence.
+
+**Gateway deploy.** Deploy the gateway before the PC (the page files and the `use_frame` feature are the gateway's).
+Without the new gateway the PC sends no flag, there is no Frame chip, and the Again lane is an ordinary lane.
+
+**Deviation from the design.** The design says to reuse `clip_last_frame` and `decode_clip_to_frames`. The writer uses the
+single-frame decode `clip_frames.decode_frame` (PM-3: one bounded FFmpeg child, handed the open file) and the same
+recorded-frame evidence `clip_last_frame` reads (`video_workflow_artifact.frame_paths`), because `decode_clip_to_frames`
+decodes the whole clip to a folder and one frame is all a Frame needs.
+
+**Tests.** `tests/review/test_clip_frame_keep.py` (real FFmpeg: rounding, lineage, one file, recorded against decoded, the
+clip unchanged), `tests/app/test_phone_use_frame.py` (the composed handler: prepare, confirm, queue, restart, refusals,
+never during a job, no job queued, the lists flag), `tests/app/test_review_gateway_sources.py` (the publisher),
+`tests/review/test_review_lists_lanes_a.py` and `test_review_lanes_a.py` (the lane, its upload hold and done rule),
+`tests/review_gateway_service/test_review_lanes_gateway.py` (the hold at the gateway), `test_control_requests.py`,
+`tests/app/test_phone_control_protocol.py`, `test_clip_frame_pages_js.py` (the page logic under Node) and the browser
+journeys in `tests/phone_e2e/test_clip_dispositions.py`.
+
+**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs them.
+Nothing was tried on a phone: the pause position, "This frame" against what is on screen, and tap feel are unobserved
+(hosted Chromium cannot play the clips). The phone cannot show the picture it took until the Output Library has indexed and
+the publisher has published it; the receipt says the frame number and where it came from, and the picture then appears in
+Review as an ordinary image.

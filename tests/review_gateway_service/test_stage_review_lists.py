@@ -134,6 +134,28 @@ def test_the_seed_offers_harvest_with_a_clip_in_the_lane_only_to_a_gateway_that_
     assert published({"catalog_sections", "review_lanes", "motion_harvest"}) == (True, ["clip"])
 
 
+def test_the_seed_offers_frame_and_the_again_lane_only_as_the_pc_would() -> None:
+    """CLIP-REVIEW CR-4: staging shows the clip screen's Again and Frame chips; the Again lane is a list entry (it is the
+    PC's own default), Frame is a feature the gateway must take."""
+
+    from tools.review_gateway_stage import seed
+
+    def published(features: set[str]) -> tuple[bool, dict[str, str]]:
+        client = _Client(features)
+        seed(client)  # type: ignore[arg-type]
+        body = dict(client.sections)["review_lists"]["body"]
+        Contract(SCHEMA_PATH).validate("section_body_review_lists", body)
+        return body.get("use_frame", False), {
+            lane["id"]: lane["upload"] for lane in body["lanes"] if lane["id"] == "again"
+        }
+
+    assert published({"catalog_sections", "review_lanes"}) == (False, {"again": "on_leave"})
+    assert published({"catalog_sections", "review_lanes", "use_frame"}) == (
+        True,
+        {"again": "on_leave"},
+    )
+
+
 def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
     """LANES-I: the owner's staging check needs a two-stage and a three-stage group, each labelled as LANES-H does."""
 

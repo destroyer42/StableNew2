@@ -5,6 +5,7 @@
 
 import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
+import { laneOffered } from "../../core/lists.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
 import { showClipLab } from "./picker.js";
@@ -28,9 +29,11 @@ function takeAction({ why, item, action }) {
   return true;
 }
 
-// On the triage it is on a clip's Continue sheet with Continue clip (owner, 2026-11-29).
+// On the triage it is on a clip's Continue sheet with Continue clip (owner, 2026-11-29); a PC with an Again lane
+// (CLIP-REVIEW CR-4) has it on that lane's own sheet instead.
 function again(item, place) {
-  if (item.kind !== "video" || !canQueue() || !offered() || (place && place !== "continue")) return null;
+  const own = laneOffered("again", "clip");
+  if (item.kind !== "video" || !canQueue() || !offered() || (place && place !== (own ? "again" : "continue"))) return null;
   return el("div", { class: "clip-again", role: "group", "aria-label": "Clip" }, [
     el("button", {
       type: "button",

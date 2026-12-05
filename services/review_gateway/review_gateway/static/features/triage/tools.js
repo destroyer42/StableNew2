@@ -1,7 +1,7 @@
 // The item's actions in their workflow (owner, 2026-11-29: "the old chips should be moved to their respective
 // workflow"). The review screen shows none of them under the picture. Rework holds the fixes, More like this, Another
 // model, Aspect ratio and the prompt changes; Make clip holds Make video; a clip's Continue holds Continue clip and
-// Again with changes. A lane chip, the chip row's ▸ button or (with an older PC) the band's ▸ button opens the
+// Again with changes (a PC with an Again lane keeps that one under Again). A lane chip, the chip row's ▸ button or (with an older PC) the band's ▸ button opens the
 // workflow's sheet. What is on it is whatever the features contribute to "item.tools" for that place, so a feature
 // adds its own action there without the triage knowing it.
 
@@ -15,9 +15,10 @@ export const PLACES = {
   rework: { title: "Rework", open: "Fix ▸" },
   clip: { title: "Make clip", open: "Make video ▸" },
   continue: { title: "Continue", open: "Continue ▸" },
+  again: { title: "Again", open: "Again ▸" }, // CLIP-REVIEW CR-4: Again with changes, in its own lane
   harvest: { title: "Harvest", open: "Harvest ▸" },
 };
-const BY_MEDIA = { image: ["rework", "clip"], clip: ["continue", "harvest"] };
+const BY_MEDIA = { image: ["rework", "clip"], clip: ["continue", "again", "harvest"] };
 
 const toolsFor = (item, place) => slots.render("item.tools", { item, place });
 
@@ -42,12 +43,13 @@ export function openTools(item, place) {
   return true;
 }
 
-// With an older PC (no lists, so no lane chips): the band's second line opens the workflows for the item on screen.
+// With an older PC (no lists, so no lane chips): the band's second line opens the workflows for the item on screen. It
+// has no Again lane, so Again with changes is on its Continue sheet.
 export function toolLine(item) {
   return el(
     "div",
     { class: "toolline", role: "group", "aria-label": "Workflows" },
-    placesOf(item).map((place) =>
+    placesOf(item).filter((place) => place !== "again").map((place) =>
       el("button", { type: "button", text: `${PLACES[place].title} ▸`, onclick: () => openTools(item, place) }),
     ),
   );

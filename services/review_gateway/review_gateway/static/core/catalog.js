@@ -75,6 +75,7 @@ const OTHER_LABELS = {
   queue_op: "Queue change",
   learned: "Learned",
   motion_harvest: "Harvest",
+  use_frame: "Use a frame",
   follow_motion: "Follow a movement",
 };
 

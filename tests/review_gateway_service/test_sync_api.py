@@ -255,6 +255,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "clip_batch",
             "phone_batch",
             "batch_tweak",
+            "use_frame",
         ],
     }
 

@@ -45,6 +45,8 @@ REWORK_LANE = "rework"
 CLIP_LANE = "clip"
 RATE_LANE = "rate"
 CONTINUE_LANE = "continue"
+#: CLIP-REVIEW CR-4: make a clip again with changes. Like Rework it holds the Immich upload until the item leaves it.
+AGAIN_LANE = "again"
 DONE_LANE = "done"
 #: A lane action that is done on the desktop, and the one that names an Immich album.
 DESK_ACTION = "desk"
@@ -199,7 +201,8 @@ _KEEP_REASONS = (
     _keep_reason("good_camera", "Good camera", 90, CLIP),
 )
 
-#: Lanes (design 5.2). Rework holds its Immich upload until the item leaves it (owner decision D2).
+#: Lanes (design 5.2). Rework holds its Immich upload until the item leaves it (owner decision D2); so does Again
+#: (CLIP-REVIEW OD-C4), because a clip kept for making again is usually one the owner does not want to keep.
 _LANES = (
     Lane(
         REWORK_LANE,
@@ -210,6 +213,7 @@ _LANES = (
         upload=UPLOAD_ON_LEAVE,
     ),
     Lane(CONTINUE_LANE, "Continue", (CLIP,), ("continue_clip",), 12),
+    Lane(AGAIN_LANE, "Again", (CLIP,), ("rerun_clip",), 13, upload=UPLOAD_ON_LEAVE),
     Lane("storyboard", "Storyboard", (CLIP,), (DESK_ACTION,), 14),
     Lane("harvest", "Harvest motion", (CLIP,), (DESK_ACTION,), 16),
     Lane(CLIP_LANE, "Make clip", (IMAGE,), ("make_video",), 20),
@@ -556,6 +560,7 @@ def _overlaid(base: Sequence[Any], changes: Any, change: Any, custom: Any) -> li
 
 
 __all__ = [
+    "AGAIN_LANE",
     "ALBUM_ACTION",
     "ALBUM_ID",
     "CLIP",

@@ -445,6 +445,9 @@ def review_lists_section(features: frozenset[str] = frozenset()) -> dict[str, An
     if "motion_harvest" in features:
         # PHONE-MOTION: as from a PC that can harvest; staging has no PC, so a request stays waiting.
         body["motion_harvest"] = True
+    if "use_frame" in features:
+        # CLIP-REVIEW CR-4: as from a PC that can keep a frame of a clip; staging has no PC, so a request stays waiting.
+        body["use_frame"] = True
     return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
 
 

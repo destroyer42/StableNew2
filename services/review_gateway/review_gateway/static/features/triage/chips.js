@@ -32,13 +32,15 @@ let shown = null;
 // The row's node, for the screen showing the next item to hold. A route that is not review keeps none.
 export const chipRow = () => row;
 
-// `held` is the decision's idempotency key, or (a stage group) one target per member's record.
-export function showChips(item, verdict, favorite, held, lists, lane = null) {
+// `held` is the decision's idempotency key, or (a stage group) one target per member's record. CLIP-REVIEW CR-4: `extra`
+// is {offer, askWhy}: a rescue the Delete always has ({lane}), and false when the reasons are not to be asked again.
+export function showChips(item, verdict, favorite, held, lists, lane = null, extra = {}) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
   const aside = { verdict: "delete", reasons: [], note: "", noting: false, open: false };
   const state = { verdict, reasons: [], note: "", lane, why: false, noting: false, aside };
   const compact = lists.body.lane_hold === true;
-  shown = { item, lists, media: mediaOf(item), favorite, state, targets, compact, lane: lane?.id };
+  const { offer = null, askWhy = true } = extra;
+  shown = { item, lists, media: mediaOf(item), favorite, state, targets, compact, lane: lane?.id, offer, askWhy };
   draw();
 }
 
@@ -51,7 +53,7 @@ export function hideChips() {
 function heading() {
   const { lists, media, state, favorite } = shown;
   const clip = media === "clip";
-  if (state.verdict === "delete" && shown.compact) return "Deleted";
+  if (state.verdict === "delete" && (shown.compact || !shown.askWhy)) return "Deleted";
   if (state.verdict === "delete") return `${clip ? "Clip deleted" : "Deleted"} · why?`;
   return `${favorite ? "★ " : ""}${clip ? "Clip kept" : "Kept"} → ${laneText(lists, state.lane, media)}`;
 }
@@ -64,7 +66,7 @@ function nodes() {
     const back = el("button", { type: "button", "aria-pressed": "true", text: "‹ Lanes", onclick: () => send({ open: false }) });
     return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, { change: () => send() })];
   }
-  const found = choiceNodes(lists, media, state, { change: () => send(), rescue, withLanes: !shown.compact });
+  const found = choiceNodes(lists, media, state, { change: () => send(), rescue, withLanes: !shown.compact, offer: shown.offer, askWhy: shown.askWhy });
   if (!setAside() || state.why) return found;
   const others = shown.targets.filter((target) => !target.kept).length;
   const text = others > 1 ? "Why not the others? +" : "Why not the other? +";

@@ -67,7 +67,10 @@ def test_the_default_lists_are_the_designs_and_fit_the_section():
     assert truncated is False
     assert body["default_lane"] == {"image": "gallery", "clip": "gallery"}  # owner decision D1
     assert lists.lane("rework").upload == "on_leave"  # D2
-    assert [lane.upload for lane in lists.lanes if lane.id != "rework"] == ["now"] * 8
+    assert lists.lane("again").upload == "on_leave"  # CLIP-REVIEW OD-C4
+    assert lists.lane("again").media == ("clip",) and lists.lane("again").actions == ("rerun_clip",)
+    held = ("rework", "again")
+    assert [lane.upload for lane in lists.lanes if lane.id not in held] == ["now"] * 8
     assert lists.reason("hands").rescue.action == "fix_hands"
     assert lists.reason("eyes").rescue.action == "fix_face"
     assert lists.reason("wrong_length").rescue.lane == "continue"

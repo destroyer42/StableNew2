@@ -65,6 +65,7 @@ ACTION_LABELS: Mapping[str, str] = {
     "make_video": "Make Video",
     "rate_sitting": "Rate",
     "continue_clip": "Continue",
+    "rerun_clip": "Again with changes",
     "album": "Album",
     "prompt_edit": "Edit prompt",
 }

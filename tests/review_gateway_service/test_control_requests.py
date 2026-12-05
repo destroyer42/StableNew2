@@ -232,6 +232,34 @@ def test_a_harvest_is_about_a_video_and_waits_for_an_away_pc(queue_rig) -> None:
     assert harvest(video, {"step": "prepare", "first_s": 1.0}).status_code == 422
 
 
+def test_a_frame_is_about_a_video_names_a_frame_and_waits_for_an_away_pc(queue_rig) -> None:
+    """CLIP-REVIEW CR-4: the phone sends the time it was paused at (a whole number as one); the PC rounds it."""
+
+    video = queue_rig.publish("clip", kind="video")
+    paused = {"step": "queue", "frame": "at", "time_s": 3}
+
+    def frame(item, params):
+        target = {"item": {"library_id": item["library_id"], "sha256": item["sha256"]}}
+        return control(queue_rig, "use_frame", target, params)
+
+    assert frame(video, {"step": "prepare", "frame": "last"}).status_code == 200
+    queued = frame(video, paused)
+    assert queued.status_code == 200, queued.text
+    assert read(queue_rig, queued.json()["record_id"])["params"] == paused
+    assert frame(video, {"step": "prepare", "frame": "at", "time_s": 0}).status_code == 200
+    assert (
+        frame(queue_rig.item, {"step": "prepare", "frame": "last"}).status_code == 422
+    )  # a picture
+    assert (
+        control(queue_rig, "use_frame", PACK, {"step": "prepare", "frame": "last"}).status_code
+        == 422
+    )
+    assert frame(video, {"step": "queue"}).status_code == 422  # no frame named
+    assert frame(video, {"step": "prepare", "frame": "at"}).status_code == 422  # no time
+    assert frame(video, {"step": "prepare", "frame": "last", "time_s": 1}).status_code == 422
+    assert frame(video, {"step": "prepare", "frame": "at", "time_s": -1}).status_code == 422
+
+
 def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
     params = {
         "settings": {"upscale": True},
