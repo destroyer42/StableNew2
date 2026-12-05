@@ -217,8 +217,8 @@ QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
 #: The card's own sizes (https://huggingface.co/Qwen/Qwen-Image, read 2026-12-05): 1:1, 16:9, 9:16 and 3:2, 2:3, each
 #: with both sides a multiple of 16 (ComfyUI floors a latent side to a multiple of 8 and the pipeline packs 2x2 latent
 #: patches, so only such sizes come out exactly as asked). The card's 4:3 and 3:4 sizes (1472x1140, 1140x1472) are not
-#: a multiple of 16, would come out 1472x1136 and are not admitted. v2 admits these five first (the default is the first, 1328x1328),
-#: then the 1-megapixel set v1 had, so a size v1 ran still runs.
+#: a multiple of 16 and would come out 1472x1136: v2 does not admit them, v3 admits 1472x1136 and 1136x1472. v2 admits
+#: these five first (the default is the first, 1328x1328), then the 1-megapixel set v1 had, so a size v1 ran still runs.
 _QWEN_20B_CARD_GEOMETRIES: tuple[tuple[int, int], ...] = (
     (1328, 1328),
     (1664, 928),
@@ -236,10 +236,26 @@ QWEN_IMAGE_20B_FP8_PROFILE_V2 = replace(
     geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_GEOMETRIES),
     steps_range=(10, 50),
 )
+#: The card's 4:3 and 3:4 sizes (1472x1140, 1140x1472) rounded down to multiples of 16, the sizes the reference
+#: pipeline really produces from them. Admitted by v3 (owner decision 2026-12-05).
+_QWEN_20B_FOUR_THREE_GEOMETRIES: tuple[tuple[int, int], ...] = (
+    (1472, 1136),
+    (1136, 1472),
+)
+#: v3 (2026-12-05, LIM-QWEN owner decision 1): v2 plus 1472x1136 and 1136x1472, listed after the card's own sizes so
+#: the default stays 1328x1328. Same steps range, negative prompt and nodes as v2, so the graph is the 1.1.0 nodes as
+#: graph 1.2.0 (a graph is bound to one profile version and checks that profile's sizes). v1 and v2 are never edited.
+QWEN_IMAGE_20B_FP8_PROFILE_V3 = replace(
+    QWEN_IMAGE_20B_FP8_PROFILE_V2,
+    version=3,
+    graph_version="1.2.0",
+    geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_QWEN_20B_FOUR_THREE_GEOMETRIES, *_GEOMETRIES),
+)
 #: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
 QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
+    QWEN_IMAGE_20B_FP8_PROFILE_V3,
 )
 LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
 _PUBLISHED: tuple[QwenImageProfile, ...] = (*QWEN_IMAGE_PROFILES, *QWEN_IMAGE_20B_FP8_PROFILES)

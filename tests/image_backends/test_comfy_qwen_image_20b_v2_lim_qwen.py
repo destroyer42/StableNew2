@@ -15,6 +15,7 @@ from src.image_backends import comfy_qwen_image_profile as qwen
 from src.image_backends.comfy_image_graphs import (
     QWEN_IMAGE_20B_FP8_T2I,
     QWEN_IMAGE_20B_FP8_T2I_V11,
+    QWEN_IMAGE_20B_FP8_T2I_V12,
     ComfyImageGraphError,
     graph_for_profile,
 )
@@ -33,10 +34,14 @@ from src.image_backends.comfy_qwen_image_profile import (
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V2 as V2,
 )
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_20B_FP8_PROFILE_V3 as V3,
+)
 from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.model_policy import policy_for_profile
 
 CARD_SIZES = [(1328, 1328), (1664, 928), (928, 1664), (1584, 1056), (1056, 1584)]
+FOUR_THREE = [(1472, 1136), (1136, 1472)]
 MODEL = "renamed-original.safetensors"
 
 
@@ -73,15 +78,18 @@ def _build(graph, *, negative: str = "", width: int = 1328, height: int = 1328, 
 
 
 def test_versions_are_published_side_by_side_and_v1_is_untouched() -> None:
-    assert (V1.version, V2.version) == (1, 2) and V1.profile_id == V2.profile_id
-    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V2
+    assert (V1.version, V2.version, V3.version) == (1, 2, 3)
+    assert V1.profile_id == V2.profile_id == V3.profile_id
+    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V3
     # Fresh work freezes the latest; a stored reference resolves to exactly the version it names.
-    assert qwen_image_profile_for_model(MODEL) is V2
+    assert qwen_image_profile_for_model(MODEL) is V3
     assert qwen_image_profile_for_reference(V1.reference()) is V1
     assert qwen_image_profile_for_reference(V2.reference()) is V2
+    assert qwen_image_profile_for_reference(V3.reference()) is V3
     assert resolve_model_profile({"image": {"model_profile": V1.reference()}}) is V1
-    with pytest.raises(QwenImageProfileError, match="v1, v2"):
-        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 3})
+    assert resolve_model_profile({"image": {"model_profile": V2.reference()}}) is V2
+    with pytest.raises(QwenImageProfileError, match="v1, v2, v3"):
+        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 4})
     # v1's envelope is exactly what it was: the 1 MP set, 20 fixed steps, cfg 4, a negative prompt.
     assert V1.geometries == qwen._GEOMETRIES and V1.steps_range is None
     assert (V1.steps, V1.cfg_scale, V1.graph_version) == (20, 4.0, "1.0.0")
@@ -111,16 +119,55 @@ def test_old_version_still_refuses_the_cards_sizes(width: int, height: int) -> N
         _build(QWEN_IMAGE_20B_FP8_T2I, width=width, height=height)
 
 
-@pytest.mark.parametrize(("width", "height"), CARD_SIZES)
-def test_fresh_compile_freezes_v2_at_the_cards_sizes(width: int, height: int) -> None:
+def test_v3_adds_the_four_three_sizes_after_the_card_sizes_and_keeps_the_default() -> None:
+    """Owner decision 2026-12-05: 1472x1136 and 1136x1472 (the card's 4:3 sizes rounded to multiples of 16)."""
+
+    for width, height in FOUR_THREE:
+        assert width % 16 == 0 and height % 16 == 0
+        validate_qwen_image_config(V3, {"width": width, "height": height}, model_name=MODEL)
+        # Admitted by v3 only: a stored v1 or v2 job keeps its own size set.
+        for older in (V1, V2):
+            with pytest.raises(QwenImageProfileError, match="supported sizes"):
+                validate_qwen_image_config(older, {"width": width, "height": height})
+    assert V3.geometries[0] == (1328, 1328)
+    assert set(V2.geometries) | set(FOUR_THREE) == set(V3.geometries)
+    assert V3.geometries[: len(CARD_SIZES)] == tuple(CARD_SIZES)
+    # The card's own non-multiple sizes are still not admitted by any version.
+    for width, height in ((1472, 1140), (1140, 1472)):
+        with pytest.raises(QwenImageProfileError, match="supported sizes"):
+            validate_qwen_image_config(V3, {"width": width, "height": height})
+    # Everything else about v3 is v2.
+    assert (V3.steps_range, V3.steps, V3.cfg_scale) == (V2.steps_range, V2.steps, V2.cfg_scale)
+    for width, height in FOUR_THREE:
+        built = _build(QWEN_IMAGE_20B_FP8_T2I_V12, width=width, height=height, steps=24)
+        assert built["6"]["inputs"] == {"width": width, "height": height, "batch_size": 1}
+        with pytest.raises(ComfyImageGraphError, match="supported sizes"):
+            _build(QWEN_IMAGE_20B_FP8_T2I_V11, width=width, height=height)
+
+
+@pytest.mark.parametrize(("width", "height"), [*CARD_SIZES, *FOUR_THREE])
+def test_fresh_compile_freezes_v3_at_the_cards_sizes_and_the_four_three_sizes(
+    width: int, height: int
+) -> None:
     config = apply_qwen_image_compile_policy(
         _config(width=width, height=height, negative_prompt="blurry")
     )
-    assert config["backend_options"]["image"]["model_profile"] == V2.reference()
-    assert resolve_model_profile(config["backend_options"]) is V2
+    assert config["backend_options"]["image"]["model_profile"] == V3.reference()
+    assert resolve_model_profile(config["backend_options"]) is V3
     stage = config["txt2img"]
     assert (stage["width"], stage["height"], stage["steps"]) == (width, height, 20)
     assert stage["negative_prompt"] == "blurry"  # kept, not cleared
+
+
+def test_a_stored_v2_reference_compiles_as_v2_and_refuses_the_four_three_sizes() -> None:
+    stored = {"backend_id": "comfyui", "model_profile": V2.reference()}
+    config = {**_config(width=1328, height=1328, steps=30), "backend_options": {"image": stored}}
+    apply_qwen_image_compile_policy(config)
+    assert config["backend_options"]["image"]["model_profile"] == V2.reference()
+    assert config["txt2img"]["steps"] == 30
+    refused = {**_config(width=1472, height=1136), "backend_options": {"image": stored}}
+    with pytest.raises(QwenImageProfileError, match="supported sizes"):
+        apply_qwen_image_compile_policy(refused)
 
 
 def test_a_stored_v1_reference_compiles_as_v1_not_v2() -> None:
@@ -134,7 +181,7 @@ def test_a_stored_v1_reference_compiles_as_v1_not_v2() -> None:
 
 
 def test_the_negative_text_reaches_the_negative_conditioning_node() -> None:
-    for graph in (QWEN_IMAGE_20B_FP8_T2I, QWEN_IMAGE_20B_FP8_T2I_V11):
+    for graph in (QWEN_IMAGE_20B_FP8_T2I, QWEN_IMAGE_20B_FP8_T2I_V11, QWEN_IMAGE_20B_FP8_T2I_V12):
         width, height = graph.profile.geometries[0]
         built = _build(graph, negative="blurry, watermark", width=width, height=height)
         ksampler = built["7"]["inputs"]
@@ -219,6 +266,15 @@ def test_plan_carries_the_steps_and_refuses_ones_the_version_cannot_run() -> Non
 def test_graph_versions_are_pinned_and_one_per_profile() -> None:
     assert graph_for_profile(V1) is QWEN_IMAGE_20B_FP8_T2I
     assert graph_for_profile(V2) is QWEN_IMAGE_20B_FP8_T2I_V11
+    assert graph_for_profile(V3) is QWEN_IMAGE_20B_FP8_T2I_V12
+    # v2's graph 1.1.0 digest is pinned too, so a stored v2 job's recorded digest still matches; 1.2.0 has the same
+    # nodes (its two added sizes live in the profile) and so the same template, under its own version.
+    assert (
+        QWEN_IMAGE_20B_FP8_T2I_V11.template_sha256
+        == "59a0e594da66c7663340b9fdabfc9c9a5b6db16e8e6a8e3aa524c12c193b3d1f"
+    )
+    assert QWEN_IMAGE_20B_FP8_T2I_V12.template_sha256 == QWEN_IMAGE_20B_FP8_T2I_V11.template_sha256
+    assert QWEN_IMAGE_20B_FP8_T2I_V12.reference()["version"] == "1.2.0"
     # Pinned: v1's frozen graph is byte-identical to what stored jobs recorded (any change would be a new version).
     assert (
         QWEN_IMAGE_20B_FP8_T2I.template_sha256

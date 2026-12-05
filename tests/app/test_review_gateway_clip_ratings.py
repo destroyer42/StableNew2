@@ -133,6 +133,43 @@ def test_group_best_and_group_size_are_kept(clips):
     )
 
 
+def test_two_phones_each_deciding_a_best_leave_one_best_on_the_pc(clips):
+    """CR-3: the phone enforces one Best for itself; the PC enforces it across phones when it applies the records."""
+
+    second_id, second_job = "clip-library-0002", "job-clip-2"
+    second = clips.clip.with_name("clip2.mp4")
+    second.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"other" * 256)
+    second_sha = hashlib.sha256(second.read_bytes()).hexdigest()
+    clips.ledger.mark_published(
+        second_id,
+        "v",
+        second.relative_to(clips.root).as_posix(),
+        second_sha,
+        "video",
+        "published",
+        "2026-11-30T10:00:00Z",
+    )
+    best = {"v": 1, "group": GROUP, "best": True, "group_size": 2, "motion": "good"}
+
+    first_record = clips.gateway.decide(CLIP_ID, clips.sha, "keep", clip_review=best)
+    second_record = clips.gateway.decide(second_id, second_sha, "keep", clip_review=best)
+    assert clips.applier.handle(first_record).outcome == "applied"
+    clips.job = second_job
+    assert clips.applier.handle(second_record).outcome == "applied"
+
+    current = read_clip_reviews(clips.records)
+    assert {key: row.best for key, row in current.items()} == {
+        ("job-clip-1", clips.sha): False,
+        (second_job, second_sha): True,
+    }
+    # Both keeps stand as decided; only the Best mark moved, and it says why.
+    assert len(clips.dispositions()) == 2
+    moved = [row for row in clips.ratings() if row.get("best_cleared_by")]
+    assert [(row["job_id"], row["best"]) for row in moved] == [("job-clip-1", False)]
+    assert moved[0]["best_cleared_by"] == {"artifact_sha256": second_sha, "job_id": second_job}
+    assert moved[0]["categories"] == {"motion": "good"} and moved[0]["revision"] == 2
+
+
 def test_unset_stays_unset(clips):
     clips.send("keep", clip_review={"v": 1, "motion": "bad"})
 

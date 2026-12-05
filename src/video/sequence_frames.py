@@ -193,6 +193,54 @@ def decode_clip_to_frames(
     return [Path(frame) for frame in frames]
 
 
+def decode_leading_frames(
+    clip: Path, out_dir: Path, count: int, cancel_token: CancelToken | None = None
+) -> list[Path]:
+    """Decode the first ``count`` frames of an encoded clip to PNG, in order (CONT-SMOOTH: a parent's smoothed frames).
+
+    Exactly ``count`` frames or an error: a clip with fewer is refused, never padded."""
+
+    if count < 1:
+        raise SequenceFrameError("Decoding needs at least one frame")
+    ffmpeg = resolve_ffmpeg_executable()
+    if ffmpeg is None:
+        raise SequenceFrameError("FFmpeg is not available to decode the clip's frames")
+    if out_dir.exists():
+        shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    command = [
+        str(ffmpeg),
+        "-v",
+        "error",
+        "-i",
+        str(clip),
+        "-fps_mode",
+        "passthrough",
+        "-frames:v",
+        str(int(count)),
+        "-y",
+        str(out_dir / "d_%06d.png"),
+    ]
+    try:
+        completed = run_ffmpeg(
+            command,
+            timeout_seconds=DECODE_TIMEOUT_SECONDS,
+            cancel=None if cancel_token is None else cancel_token.is_cancelled,
+        )
+    except VideoEncodeCancelled as exc:
+        raise CancellationError("sequence frame decode cancelled") from exc
+    if completed.returncode != 0:
+        raise SequenceFrameError(
+            f"FFmpeg could not decode {clip.name}: {completed.stderr.strip()[:300]}"
+        )
+    frames = natural_frame_order(sorted(out_dir.glob("d_*.png")))
+    if len(frames) != count:
+        raise SequenceFrameError(
+            f"{clip.name} gave {len(frames)} frames, not the {count} asked for"
+        )
+    return [Path(frame) for frame in frames]
+
+
 def _expected_svd_exported_frames(
     raw_result: Mapping[str, Any], generated: int, segment_index: int
 ) -> int:
@@ -435,6 +483,7 @@ __all__ = [
     "color_match_luts",
     "copy_verified",
     "decode_clip_to_frames",
+    "decode_leading_frames",
     "match_segment_colors",
     "trim_overlap",
 ]

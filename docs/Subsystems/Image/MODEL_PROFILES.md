@@ -153,12 +153,14 @@ and omits distilled guidance from the Forge payload. Physical qualification is p
   [model card](https://huggingface.co/Qwen/Qwen-Image) passes `negative_prompt` at `true_cfg_scale` 4; the cfg 1
   profiles take none, and global prompt terms stay unsupported). The profile needs the 9.38 GB Qwen2.5-VL-7B FP8 scaled encoder in `models/text_encoders` and
   the pinned Qwen-Image VAE. A uniquely identifiable renamed VAE with the pinned bytes is accepted.
-- `qwen_image_20b_fp8` **v2** (LIM-QWEN, 2026-12-05; graph `qwen_image_20b_fp8_t2i` 1.1.0) is what fresh work on a 20B
-  transformer freezes. It admits the model card's own sizes, 1328x1328 (the default), 1664x928, 928x1664, 1584x1056 and
+- `qwen_image_20b_fp8` **v2** (LIM-QWEN, 2026-12-05; graph `qwen_image_20b_fp8_t2i` 1.1.0) was what fresh work on a 20B
+  transformer froze until v3 (below). It admits the model card's own sizes, 1328x1328 (the default), 1664x928, 928x1664, 1584x1056 and
   1056x1584, then v1's seven 1-megapixel sizes, and a selectable step count, an integer 10 to 50 (default 20; the card's
   example uses 50; the range is a proposal, not measured). The negative prompt, cfg 4, Euler/Simple and shift 3.1 are as in
-  v1. The card's 4:3 sizes (1472x1140, 1140x1472) are not multiples of 16 and are not admitted. v1 (seven sizes, 20 fixed
-  steps, graph 1.0.0) is unchanged and a stored v1 job replays as v1. Offline-tested including the runner payload; no
+  v1. The card's 4:3 sizes (1472x1140, 1140x1472) are not multiples of 16 and v2 does not admit them. v1 (seven sizes, 20 fixed
+  steps, graph 1.0.0) is unchanged and a stored v1 job replays as v1. **v3** (owner decision 2026-12-05; graph 1.2.0, the
+  1.1.0 nodes) adds 1472x1136 and 1136x1472 (the 4:3 sizes rounded to multiples of 16) after the card's five, and is what fresh
+  work freezes; a stored v2 job replays as v2 (no 4:3 sizes, graph 1.1.0). Offline-tested including the runner payload; no
   physical run yet, the plan is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
 - A shared checkpoint library must be visible to Comfy's `diffusion_models` loader. See the
   [managed Comfy runtime runbook](../../runbooks/managed_comfy_runtime.md). The pre-dispatch floors are 11 GiB

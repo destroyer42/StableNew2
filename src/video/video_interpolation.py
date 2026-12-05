@@ -40,6 +40,9 @@ DECODE_TIMEOUT_SECONDS = 600.0
 MAX_SOURCE_FRAMES = 400
 # VID-FRAME: a stitched cut can be far longer, so it is interpolated this many frames at a time.
 CUT_CHUNK_FRAMES = 200
+#: CONT-SMOOTH: the frozen ``cut_interpolation["scope"]`` of a Continue take; RIFE smooths only the newly made segments
+#: and the lead-in goes into the movie as it was. Absent (every job queued before) smooths the whole assembled cut.
+SMOOTH_SCOPE_NEW_SEGMENTS = "new_segments"
 #: The temporary folder a smoothing pass makes beside its clip (``<stem>_smooth_work``); removed when it ends.
 WORK_DIR_SUFFIX = "_smooth_work"
 
@@ -225,31 +228,51 @@ def interpolate_cut_frames(
     source_fps: int,
     request: VideoInterpolationRequest,
     cancel_token: CancelToken | None = None,
+    context_frame_path: str | Path | None = None,
+    earlier_output_paths: Sequence[str | Path] = (),
 ) -> VideoInterpolationResult:
     """Smooth a stitched cut of any length: RIFE in chunks to PNGs on disk, then one encode.
 
     Each chunk but the last also reads the next chunk's first frame, so the in-between frames at the join are made,
     and drops that frame's own output; every source frame appears exactly ``multiplier`` times, as in one pass.
-    """
+
+    CONT-SMOOTH: a Continue take smooths only what it made. ``earlier_output_paths`` are the cut's earlier frames
+    *already smoothed* (the parent take's own smoothed frames, ``multiplier`` for each source frame before the
+    hand-off); they go into the movie as they are. ``context_frame_path`` is the hand-off frame, the cut's last earlier
+    source frame: RIFE reads it before the new frames so the in-betweens between it and the first new frame are made,
+    and its own output starts the new part. The movie therefore has the same frame count as smoothing the whole cut
+    and one frame rate, and RIFE only runs on the new frames. The result counts the whole cut's source frames."""
 
     paths = [Path(path) for path in frame_paths]
+    earlier = [Path(path) for path in earlier_output_paths]
+    context = None if context_frame_path is None else Path(context_frame_path)
     if not paths:
         raise SVDExportError("No frames were provided for interpolation")
     if source_fps < 1:
         raise ValueError("source_fps must be a positive integer")
+    if earlier and context is None:
+        raise SVDExportError("Earlier smoothed frames need the hand-off frame as context")
     target = Path(output_path)
     work_dir = target.with_name(f"{target.stem}_work")
+    earlier_sources = 0
     try:
         frames = interpolate_frames_to_dir(
-            frame_paths=paths,
+            frame_paths=[context, *paths] if context is not None else paths,
             out_dir=work_dir / "frames",
             work_dir=work_dir / "rife",
             source_fps=source_fps,
             request=request,
             cancel_token=cancel_token,
         )
+        if earlier:
+            if len(earlier) % frames.multiplier:
+                raise SVDExportError(
+                    f"The {len(earlier)} earlier smoothed frames are not a whole number of x{frames.multiplier} frames"
+                )
+            earlier_sources = len(earlier) // frames.multiplier
+        ordered = [*earlier, *frames.paths]
         export_image_sequence_video(
-            image_paths=frames.paths,
+            image_paths=ordered,
             output_path=target,
             fps=source_fps * frames.multiplier,
             settings=VideoEncodeSettings(),
@@ -261,8 +284,9 @@ def interpolate_cut_frames(
     return VideoInterpolationResult(
         source_video_path=str(paths[0].parent),
         video_path=str(target),
-        input_frame_count=len(paths),
-        output_frame_count=len(frames.paths),
+        # The whole cut's source frames: the earlier ones, the hand-off (once) and the new ones.
+        input_frame_count=earlier_sources + len(paths) + (1 if context is not None else 0),
+        output_frame_count=len(ordered),
         input_fps=int(source_fps),
         output_fps=int(source_fps) * frames.multiplier,
         multiplier=frames.multiplier,

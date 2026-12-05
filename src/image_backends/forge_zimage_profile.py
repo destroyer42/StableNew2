@@ -351,9 +351,11 @@ def turbo_lock_for(model_name: str | None) -> SamplingLock | None:
     return ZIMAGE_TURBO_LOCK if ZIMAGE_TURBO_LOCK.matches(model_name) else None
 
 
-#: The ADetailer strength a re-work of a Z-Image Turbo picture starts from (owner, 2026-11-30). The ADetailer stage card
-#: holds values for SDXL-class models; on this 9-step flow model they redraw far too much.
-ZIMAGE_REWORK_ADETAILER_DENOISE = 0.2
+#: The ADetailer strength a re-work of a Z-Image Turbo picture starts from (owner: 0.2 on 2026-11-30, 0.5 on
+#: 2026-12-05). The ADetailer stage card holds values for SDXL-class models (face 0.4, hands 0.35), which redraw far
+#: too much on this 9-step flow model. A default only: a value the source recorded or a request names wins, and a
+#: stored job keeps the strength it was compiled with, so nothing is versioned.
+ZIMAGE_REWORK_ADETAILER_DENOISE = 0.5
 
 
 def zimage_rework_adetailer_defaults(model_name: str | None) -> dict[str, Any]:

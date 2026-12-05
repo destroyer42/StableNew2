@@ -30,4 +30,8 @@ capability only: act on it when the owner has explicitly told you in chat to pus
 PR, and then do not ask again. Never force-push, push to `main`, or use `--admin`, `--auto` or `[skip ci]`; a docs-only PR
 still runs the cheap required checks, which must pass before merge (`AGENTS.md` section 5).
 
+The owner's blanket merge authority overrides the "named" requirement above (2026-12-05): "for low risk or moderate
+certainty tasks, you have the authority to push, publish, and merge when CI is green." ("Yes blanket merge authority
+overrides.") Everything else in this paragraph still holds; see `AGENTS.md` section 5.
+
 Completion reports follow `AGENTS.md` section 8.

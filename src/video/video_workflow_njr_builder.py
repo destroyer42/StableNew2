@@ -65,7 +65,10 @@ from src.video.seedvr2_upscale import (
     upscale_warning,
 )
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
-from src.video.video_interpolation import normalize_interpolation_request
+from src.video.video_interpolation import (
+    SMOOTH_SCOPE_NEW_SEGMENTS,
+    normalize_interpolation_request,
+)
 from src.video.video_workflow_intent import (
     EXPERIMENTAL_OPT_IN_FIELD,
     WARNING_SURFACE_FIELD,
@@ -788,6 +791,7 @@ class VideoWorkflowNjrBuilder:
         batch: Mapping[str, Any] | None = None,
         lineage: Mapping[str, Any] | None = None,
         sequence_plan: Mapping[str, Any] | None = None,
+        lead_in_smoothed: Mapping[str, Any] | None = None,
     ) -> VideoWorkflowBuild:
         """Build one immutable NJR.
 
@@ -932,6 +936,12 @@ class VideoWorkflowNjrBuilder:
                 else str(resolved_executable),
                 "model_dir": smoothing.model_dir,
             }
+            if sequence_plan is not None and (sequence_plan.get("storyboard") or {}).get("lead_in"):
+                # CONT-SMOOTH: a Continue take smooths only what it made; frozen so older jobs replay as queued.
+                frozen_interpolation["scope"] = SMOOTH_SCOPE_NEW_SEGMENTS
+                if lead_in_smoothed:
+                    # The parent take's own smoothed movie, so the executor can reuse its frames for the lead-in.
+                    frozen_interpolation["lead_in_smoothed"] = dict(lead_in_smoothed)
             workflow_config[interpolation_key] = frozen_interpolation
         finishing = self._freeze_finishing(
             spec,

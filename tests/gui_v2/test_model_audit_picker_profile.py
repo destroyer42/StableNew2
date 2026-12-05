@@ -1,4 +1,4 @@
-"""MODEL-AUDIT: Ideogram 4 (profile v2) and Qwen-Image 20B (profile v2) in the model picker, and the profile a job freezes.
+"""MODEL-AUDIT: Ideogram 4 (profile v2) and Qwen-Image 20B (latest profile, v3) in the model picker, and the profile a job freezes.
 
 Offline and CPU only. Chain under test, per engine: the desktop Base Generation model list offers the entry -> the model
 policy for that selection says which sizes, steps and negative prompt it takes -> the canonical job builder freezes the
@@ -43,7 +43,7 @@ IDEOGRAM = IDEOGRAM4_PROFILE_LATEST
 QWEN = (
     qwen.QWEN_IMAGE_20B_FP8_PROFILE_V1
 )  # the profile the picker offers; fresh work freezes the latest version
-QWEN_V2 = qwen.LATEST_QWEN_IMAGE_20B_FP8_PROFILE
+QWEN_LATEST = qwen.LATEST_QWEN_IMAGE_20B_FP8_PROFILE
 #: How the WebUI checkpoint folder lists the user's own 20B file (the real file on this machine).
 FOLDER_QWEN = "qwenImage_qwenImageFp8E4m3fn.safetensors"
 
@@ -127,12 +127,16 @@ def test_selecting_ideogram_shows_the_v2_sizes_three_step_presets_and_no_negativ
 
 def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_prompt() -> None:
     policy = resolve_model_policy(FOLDER_QWEN, family_lookup=_resolved_20b)
-    assert policy.profile_ref == QWEN_V2.reference() and QWEN_V2.version == 2
+    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 3
     assert policy.required_backend == "comfyui"
     projection = project_model_controls(policy, "forge_webui", model_name=FOLDER_QWEN)
     sizes = [(w, h) for _label, w, h in projection.presets]
     assert sizes[:5] == [(1328, 1328), (1664, 928), (928, 1664), (1584, 1056), (1056, 1584)]
-    assert set(sizes) == set(QWEN_V2.geometries)
+    # v3 (owner 2026-12-05): the card's 4:3 sizes rounded to multiples of 16, offered after the card's five. The
+    # card's own 1472x1140 and 1140x1472 are still not offered (1140 is not a multiple of 16).
+    assert sizes[5:7] == [(1472, 1136), (1136, 1472)]
+    assert (1472, 1140) not in sizes and (1140, 1472) not in sizes
+    assert set(sizes) == set(QWEN_LATEST.geometries)
     assert policy.control(CONTROL_STEPS).mode is ControlMode.CONFIGURABLE
     assert "10-50" in policy.note
     assert policy.control(CONTROL_GEOMETRY).allowed[0] == (1328, 1328)
@@ -189,8 +193,10 @@ def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_profile_v2(
 
 
 @pytest.mark.usefixtures("installed")
-@pytest.mark.parametrize(("width", "height"), [(1328, 1328), (1664, 928), (1056, 1584)])
-def test_a_qwen_20b_selection_freezes_profile_v2_with_its_size_and_steps(
+@pytest.mark.parametrize(
+    ("width", "height"), [(1328, 1328), (1664, 928), (1056, 1584), (1472, 1136), (1136, 1472)]
+)
+def test_a_qwen_20b_selection_freezes_profile_v3_with_its_size_and_steps(
     width: int, height: int
 ) -> None:
     config = {
@@ -207,7 +213,7 @@ def test_a_qwen_20b_selection_freezes_profile_v2_with_its_size_and_steps(
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "comfyui",
-        "model_profile": {"id": QWEN.profile_id, "version": 2},
+        "model_profile": {"id": QWEN.profile_id, "version": 3},
     }
     assert (record.width, record.height, record.steps) == (width, height, 32)
     assert record.negative_prompt == "blurry"
@@ -241,19 +247,19 @@ def test_qwen_20b_resets_a_step_count_outside_10_to_50_to_the_default(steps: int
 
 
 @pytest.mark.usefixtures("isolated_cwd")
-@pytest.mark.parametrize(("width", "height"), [(1664, 928), (928, 1664)])
-def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_profile_v2(
+@pytest.mark.parametrize(("width", "height"), [(1664, 928), (928, 1664), (1472, 1136)])
+def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_profile_v3(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, width: int, height: int
 ) -> None:
     checkpoint, config, runner, client, _manager = comfy100._structural_qwen_runner(
         tmp_path, monkeypatch, config_extra={"width": width, "height": height, "steps": 24}
     )
     record = JobBuilderV2().build_jobs(base_config=config)[0]
-    assert record.backend_options["image"]["model_profile"] == QWEN_V2.reference()
+    assert record.backend_options["image"]["model_profile"] == QWEN_LATEST.reference()
     result = runner.run_njr(record)
     assert result.success, result.error
     payload = client.payloads[0]
-    assert payload["extra_data"]["version"] == "1.1.0"
+    assert payload["extra_data"]["version"] == "1.2.0"
     assert payload["prompt"]["6"]["inputs"]["width"] == width
     assert payload["prompt"]["7"]["inputs"]["steps"] == 24
 
