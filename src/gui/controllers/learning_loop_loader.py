@@ -13,8 +13,10 @@ from pathlib import Path
 from typing import Any
 
 from src.generation_profiles.service import GenerationProfileService
+from src.gui.controllers.clip_pairs_loader import load_clip_pair_report
 from src.learning import decision_rates as rates
 from src.learning import proposal_decisions as acts
+from src.learning.clip_pair_tables import ClipPairReport
 from src.learning.intelligence_sources import read_rating_log
 from src.learning.learning_digest import Digest, Proposal, load_digest
 from src.learning.learning_journal import JournalEntry, load_journal
@@ -43,6 +45,7 @@ class LearningLoop:
         experiments_root: Path | None = None,
         snapshot_lookup: SnapshotLookup | None = None,
         catalogs: Callable[[], Mapping[str, Any]] | None = None,
+        app_root: Path | None = None,
     ) -> None:
         self._records = Path(records_path)
         self._repository = repository_path
@@ -50,6 +53,8 @@ class LearningLoop:
         self._experiments_root = experiments_root
         self._snapshot_lookup = snapshot_lookup
         self._catalogs = catalogs
+        #: LEARN-PAIR P1c: with the app's folder the digest also lists clip-pair findings (read-only).
+        self._app_root = app_root
         self._captured: Mapping[str, Any] = {}
 
     def capture(self) -> None:
@@ -83,7 +88,11 @@ class LearningLoop:
             ),
             catalogs=self._captured,
             snapshot_lookup=self._snapshot_lookup,
+            clip_pair_report=self._clip_pairs if self._app_root is not None else None,
         )
+
+    def _clip_pairs(self) -> ClipPairReport:
+        return load_clip_pair_report(self._records, self._repository, self._app_root)  # type: ignore[arg-type]
 
     def _rating_rows(self) -> Sequence[Mapping[str, Any]]:
         return read_rating_log(self._records, self._snapshot_lookup).rows

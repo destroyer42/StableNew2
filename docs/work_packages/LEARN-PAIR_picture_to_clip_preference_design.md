@@ -2,7 +2,7 @@
 
 Status: **approved by the owner 2026-12-05** (OD-P1 to OD-P12, each recommendation as written; the owner also said
 "Learning redesign OD-3 can be ignored"). Package P1a is built (`src/learning/clip_pairs.py`, `framing_rules.py`,
-`clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`); every other package is not built, and
+`clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`); P1c is built (the Clip pairs pane and digest findings, LEARNING section 3.28); every other package is not built, and
 each still needs its own start. Stage 2 starts only after the owner has seen P1a's measured report (OD-P5). Nothing
 here authorizes a GPU run.
 Written by Claude Code on 2026-12-05 from the repository at `origin/main` `b2b8db28`. Nothing was run against the

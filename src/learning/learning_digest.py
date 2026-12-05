@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from src.generation_profiles.contract import KIND_LEARNING, GenerationProfile, ProfileRef
+from src.learning import clip_pair_tables as pair_tables
 from src.learning import clip_review_tallies as clip_tallies
 from src.learning import decision_rates as rates
 from src.learning import study_catalog
@@ -207,6 +209,8 @@ class DigestInputs:
     clip_reviews: clip_tallies.ClipReviewReport = field(
         default_factory=clip_tallies.ClipReviewReport
     )
+    #: LEARN-PAIR P1c: what the owner kept by kind of picture. Findings only.
+    clip_pairs: pair_tables.ClipPairReport | None = None
 
 
 # -- helpers ------------------------------------------------------------------------------------------------------
@@ -533,6 +537,60 @@ def _clip_review_findings(
     return found
 
 
+def _clip_pair_findings(report: pair_tables.ClipPairReport | None) -> list[DigestFinding]:
+    """LEARN-PAIR P1c: kept-by-picture-kind cells that clear the CR-5 floors, and Best of group between recipes.
+
+    Class ``video``; listed, never a proposal. Helper sets are left out (their names can be prompt-bearing); a cell
+    below the floor is not a finding. One line says how many clips did not join.
+    """
+
+    if report is None or not report.clips:
+        return []
+    limitation = pair_tables.PAIR_LIMITATION
+    found = [
+        _finding(
+            CLASS_VIDEO,
+            "clip_pairs:coverage",
+            f"Clip pairs: {report.joined} of {report.clips} clips joined to their picture; "
+            f"{report.evidence_clips} used from {report.evidence_pictures} pictures.",
+            [report.clips, report.joined, report.evidence_clips, report.evidence_pictures],
+            limitation,
+        )
+    ]
+    for block in report.kinds:
+        for cell in block.cells:
+            if cell.element == pair_tables.ELEMENT_HELPERS or not cell.shown:
+                continue
+            parts = [
+                f"{cell.keep_text}" if cell.rated >= clip_tallies.MIN_RATED else "",
+                f"{cell.motion_text}" if cell.motion_rated >= clip_tallies.MIN_RATED else "",
+            ]
+            found.append(
+                _finding(
+                    CLASS_VIDEO,
+                    f"clip_pairs:{block.label}:{cell.element}:{cell.value}",
+                    f"Clip pairs, {block.label}, {pair_tables.ELEMENTS[cell.element]} {cell.value}: "
+                    + "; ".join(part for part in parts if part)
+                    + ".",
+                    [cell.tried, cell.rated, cell.kept, cell.motion_rated, cell.motion_good],
+                    limitation,
+                )
+            )
+    for pair in report.groups:
+        if pair_tables.NO_HELPERS != pair.first[3] or pair_tables.NO_HELPERS != pair.second[3]:
+            continue  # a helper's name can be prompt-bearing
+        found.append(
+            _finding(
+                CLASS_VIDEO,
+                f"clip_pair_group:{pair.first}:{pair.second}",
+                f"Best of group, by recipe: {pair.text()}",
+                [pair.first, pair.second, pair.first_wins, pair.second_wins],
+                limitation,
+            )
+        )
+    return found
+
+
 def _sitting_findings(outcomes: Sequence[SittingOutcome]) -> list[DigestFinding]:
     """One finding per recorded sitting outcome (LOOP-4). Listed, never turned into a proposal."""
 
@@ -741,6 +799,7 @@ def build_digest(inputs: DigestInputs) -> Digest:
     findings.extend(_stage_pick_findings(inputs.stage_picks))
     findings.extend(_clip_findings(inputs.report))
     findings.extend(_clip_review_findings(inputs.report, inputs.clip_reviews))
+    findings.extend(_clip_pair_findings(inputs.clip_pairs))
     findings.extend(_sitting_findings(inputs.sitting_outcomes))
     return Digest(tuple(findings), tuple(sorted(proposals, key=_rank)), inputs.problems)
 
@@ -792,6 +851,19 @@ def _load_clip_reviews(records: Path, problems: list[str]) -> clip_tallies.ClipR
         return clip_tallies.ClipReviewReport()
 
 
+def _load_clip_pairs(
+    load: Callable[[], pair_tables.ClipPairReport] | None, problems: list[str]
+) -> pair_tables.ClipPairReport | None:
+    if load is None:
+        return None
+    try:
+        return load()
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
+        logger.warning("Clip pairs unavailable", exc_info=True)
+        problems.append(f"Clip pairs could not be read ({type(exc).__name__}).")
+        return None
+
+
 def load_digest(
     records_path: str | os.PathLike[str],
     read_snapshots: Callable[[Sequence[str]], Mapping[str, Mapping[str, Any]]],
@@ -802,6 +874,7 @@ def load_digest(
     catalogs: Mapping[str, Any] | None = None,
     snapshot_lookup: SnapshotLookup | None = None,
     labels: Mapping[str, str] | None = None,
+    clip_pair_report: Callable[[], pair_tables.ClipPairReport] | None = None,
 ) -> Digest:
     """Read the existing sources and derive the digest. Blocking; call from a worker. Writes nothing.
 
@@ -854,6 +927,7 @@ def load_digest(
             models=models,
             sitting_outcomes=_load_sitting_outcomes(records, problems),
             clip_reviews=_load_clip_reviews(records, problems),
+            clip_pairs=_load_clip_pairs(clip_pair_report, problems),
             problems=tuple(problems),
         )
     )

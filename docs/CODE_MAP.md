@@ -405,6 +405,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 ## src/gui/controllers/
 
+- `clip_pairs_loader.py`: LEARN-PAIR P1c: compose the read-only sources of the Clip pairs pane
 - `history_compare_service.py`: Read-only "Compare with Parent" (PR-HISTORY-610B): resolve and assess ONE direct parent/child pair
 - `history_iterate_service.py`: Glue for "Iterate from History" (PR-HISTORY-610A): re-reads the canonical record, then hands off - never queu…
 - `keep_rates_loader.py`: LEARN-JOIN: compose the three read-only sources of the keep-rates report
@@ -517,6 +518,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Views package for GUI v2
 - `character_training_frame.py`: Collect and validate character training form inputs for queued LoRA training
+- `clip_pairs_pane.py`: LEARN-PAIR P1c: the Clip pairs pane of the What You Keep window
 - `clip_row_recipes_v2.py`: Clip recipes on one row: a Storyboard Continue row or a Multi-shot shot (RECIPES-3 RC-3)
 - `compatibility_probe_dialog.py`: Compatibility probe dialog (MEC-901): choose 2–4 lineage recipes, a prompt and an image budget, then queue
 - `diagnostics_dashboard_v2.py`: Diagnostics dashboard for StableNew V2
@@ -747,6 +749,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `baseline_exclusions.py`: Settings a controlled Learning study refuses, detected in and cleared from the Learning baseline draft only
 - `clip_pair_sources.py`: LEARN-PAIR P1a: the read-only sources the pair join reads (the job repository and the picture files)
 - `clip_pair_summary.py`: LEARN-PAIR P1a: what the pairs add up to, for the read-only report (counts and ids only, never prompt text)
+- `clip_pair_tables.py`: LEARN-PAIR P1c: what the owner kept, by kind of picture and recipe element (the Clip pairs pane and digest fi…
 - `clip_pairs.py`: LEARN-PAIR P1a: the join from a clip job to its source picture and the prompt that made that picture
 - `clip_review_tallies.py`: CLIP-REVIEW CR-5: what the owner's clip ratings add up to, for the Learning digest and What You Keep
 - `compatibility_probe.py`: Compatibility probe design (MEC-901): "does this checkpoint run here, and what kind of model is it?"
