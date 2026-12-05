@@ -15,7 +15,8 @@ Authority is `AGENTS.md`: nothing here adds a queue, runner, compiler or history
 | Conditioning contract: mechanism `rgb_pose_map_then_resize`, honest stage list, representation answers | `src/video/workflow_conditioning.py` |
 | "Pose preview not available" instead of a misleading Canny preview | `src/video/motion_conversion/conditioning_preview.py` (`PREVIEW_UNAVAILABLE_POSE`) |
 | Picker tier (offered only with Show experimental), short names, output name `FunPose-5B` | `workflow_picker.py`, `config/output_model_names.json` |
-| Tests | `tests/video/test_fun_pose_workflow.py` (46 cases) plus two edited assertions listed in section 7 |
+| Model file health check knows `CheckpointLoaderSimple` reads `models/checkpoints` (the report will list the two pose weights as missing until they are installed) | `src/services/model_file_health.py` |
+| Tests | `tests/video/test_fun_pose_workflow.py` (46 cases) plus the catalog pins and counts listed in section 7 |
 
 The Canny workflow and every existing version are untouched: the test pins the Canny graph digest `42a6f0b6...c385fd` (recorded by 1.0.0 and 1.1.0 since FUN-352) and asserts the pose graph differs from the Canny trial only in node 8's `control_video` link and nodes 14-19.
 
@@ -99,3 +100,4 @@ No GPU run, no weight download, no depth arm, no SCAIL-2 or VACE, no change to A
 
 * `tests/video/test_pr_vid_motion_430_conditioning_contract.py`: the allowed-mechanisms assertion now includes the pose mechanism.
 * `tests/video/test_n13_picker_tiers.py`: the pose workflow is in the experimental-only group.
+* `tests/video/test_pr_vid_196_readiness_and_guidance.py` (graph digest pin), `test_pr_vid_gov_316_ti2v_governance.py` (experimental set and counts), `test_workflow_registry.py` and `tests/controller/test_video_workflow_controller.py` (catalog lists): the new id is added; every existing entry, including both Canny digests, is unchanged.
