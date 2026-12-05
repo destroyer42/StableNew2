@@ -251,7 +251,7 @@ def _recipe(job: Mapping[str, Any]) -> dict[str, Any]:
         "recipe_revision": _number(recipe.get("revision")),
         "frame_count": _number(workflow.get("frame_count") or config_workflow.get("frame_count")),
         "fps": _number(workflow.get("fps") or config_workflow.get("fps")),
-        "seconds": float(seconds) if type(seconds) in (int, float) else None,
+        "seconds": float(seconds) if isinstance(seconds, (int, float)) else None,
         "helper_ids": tuple(
             slot["helper"]
             for slot in (helpers if isinstance(helpers, (list, tuple)) else ())

@@ -266,10 +266,10 @@ def render_report(summary: PairSummary, *, header: Sequence[str] = ()) -> str:
     if not any(summary.reasons.values()):
         lines.append("  none")
     lines += ["", "By workflow: clips | lineage batch hash path | unjoined | verified | kept"]
-    for row in summary.workflows:
-        methods = " ".join(str(row.by_method.get(method, 0)) for method in METHODS)
+    for flow in summary.workflows:
+        methods = " ".join(str(flow.by_method.get(method, 0)) for method in METHODS)
         lines.append(
-            f"  {row.workflow}: {row.clips} | {methods} | {row.unjoined} | {row.verified} | {row.kept}"
+            f"  {flow.workflow}: {flow.clips} | {methods} | {flow.unjoined} | {flow.verified} | {flow.kept}"
         )
     verdicts = summary.verdicts
     lines += [
