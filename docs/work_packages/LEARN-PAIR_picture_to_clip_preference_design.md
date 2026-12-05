@@ -1,6 +1,10 @@
 # LEARN-PAIR: learning which clip recipe the owner prefers for which picture (design)
 
-Status: design for owner approval. Nothing here is built; this document authorizes no implementation.
+Status: **approved by the owner 2026-12-05** (OD-P1 to OD-P12, each recommendation as written; the owner also said
+"Learning redesign OD-3 can be ignored"). Package P1a is built (`src/learning/clip_pairs.py`, `framing_rules.py`,
+`clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`); every other package is not built, and
+each still needs its own start. Stage 2 starts only after the owner has seen P1a's measured report (OD-P5). Nothing
+here authorizes a GPU run.
 Written by Claude Code on 2026-12-05 from the repository at `origin/main` `b2b8db28`. Nothing was run against the
 app, the job database, ComfyUI or the GPU; the code and documents named below were read, and the one data figure used
 (section 8) is quoted from LEARN-LOOP section 2.1, not re-read. One model wrote it; section 10 is self-critique, not an
@@ -549,6 +553,8 @@ Order: P3a, P3b, then P3c (alone on the gateway files). Model recommendation: P3
   `clip_pair_matcher.py`) that a redesigned Learning can call from wherever it moves them. If the redesign changes where
   Learning views live, P1c is the only package that moves; P1a, P1b and Stage 2 and 3 do not depend on it.
   Section 12 proposes a one-line STATUS.md clarification so the pending item names its document.
+  **Resolved 2026-12-05:** the owner said "Learning redesign OD-3 can be ignored"; it is removed from STATUS.md's pending
+  decisions and LEARN-PAIR takes its place in Next.
 
 ## 8. Data volume needed before suggestions are trustworthy
 
@@ -602,20 +608,20 @@ per common picture kind. The honest sequence is therefore:
 
 ## 11. Owner decisions
 
-| ID | Question | Recommendation |
+| ID | Question | Recommendation (all approved by the owner 2026-12-05, as written) |
 |---|---|---|
-| **OD-P1** | Does the pairing record store prompt text? | **No.** One small `clip_pair_link` row of ids and digests; the pair table is derived on read from NJR snapshots and picture metadata; reports and panes show closed values and counts only |
-| **OD-P2** | Which pairs teach Stage 2? | **Verified single clips from one still picture**, in tiers: Best of group, then CR-2 Motion good or a 4-5 rating, then a plain Keep; a Delete with a reason is negative evidence. Path-only joins, continuations, sequences, storyboards, driving-video and SVD clips are shown but do not teach |
-| **OD-P3** | May observational pair evidence **pre-fill one clip form** with a suggested recipe (the owner presses Apply and Queue)? This extends OD-L1 and OD-C5 one step; nothing becomes a default | **Yes**, per job only, labelled, with the reason and support count; never a default, a profile or a stored recipe |
-| **OD-P4** | How are pictures matched? | **Rule-based tiers on closed features** (same pack row, then subject count + framing + orientation, then framing + orientation), prompt-word overlap only to order and tie-break; no learned model or embedding in v1. Picture-based framing detection is decided after the data shows whether prompt-only framing is enough |
-| **OD-P5** | When is a suggestion trustworthy enough to show, and when does Stage 2 start? | Show only when the neighbourhood has **at least 8 distinct pictures with a kept clip and 3 for the proposed recipe**; Learning-pane rates keep CR-5's 20 rated. **Start Stage 2 only after P1a's measured corpus clears this for the owner's common picture kinds**; the owner decides on seeing the report |
-| **OD-P6** | May the AI Motion ideas request carry up to 3 kept examples (P2d)? | **Optional and off by default**, examples shown in the request preview, never when SFW mode would redact one. Build only if the owner asks after P2b |
-| **OD-P7** | How do pictures and clips happen in one step? | **Queue the clips when the pictures exist** (batch finished, or picture kept), compiled by the existing builders and admitted through `JobService.submit_njrs`. **Do not** add a waiting-on-parent status or placeholder NJRs |
-| **OD-P8** | Clips for every picture, or only kept ones? | **Pictures I keep** is the default; **every picture** is allowed under a cap (25 desktop, 50 phone) with the "no time estimate yet" line |
-| **OD-P9** | Is "make clips for this batch" a per-batch plan or a standing setting? | **Per batch only**, decided when the pictures are queued (a plan inside the picture jobs), expiring after **3 days**, with **Stop this plan**; never a global "always". The Queue tap is the opt-in for warnings found later (RG-160's rule); LTX-2.5 and experimental workflows are not part of v1 plans |
-| **OD-P10** | Do clips made from accepted suggestions teach the next suggestion? | **Only when the owner rates them, picks one Best of a group, or edits the suggestion.** A plain Keep of an accepted suggestion is counted apart and does not raise that recipe's support |
-| **OD-P11** | Which clips get suggestions? | **Single Comfy-workflow clips from one picture** that the picker offers now (motion preset or words, length, helpers, engine). SVD, driving-video, Continue, sequences, storyboards and finishing are recorded and not suggested |
-| **OD-P12** | Where does the Learning view live, given the pending redesign? | **What You Keep (a Clip pairs pane) plus digest findings of class `video`**, with the logic in new pure modules. Proceed without waiting for the redesign; if it moves Learning's views, only P1c moves. Please also confirm which document "Learning redesign OD-3" in STATUS.md item 12 refers to (section 7) |
+| **OD-P1** | Does the pairing record store prompt text? | **No.** One small `clip_pair_link` row of ids and digests; the pair table is derived on read from NJR snapshots and picture metadata; reports and panes show closed values and counts only Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P2** | Which pairs teach Stage 2? | **Verified single clips from one still picture**, in tiers: Best of group, then CR-2 Motion good or a 4-5 rating, then a plain Keep; a Delete with a reason is negative evidence. Path-only joins, continuations, sequences, storyboards, driving-video and SVD clips are shown but do not teach Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P3** | May observational pair evidence **pre-fill one clip form** with a suggested recipe (the owner presses Apply and Queue)? This extends OD-L1 and OD-C5 one step; nothing becomes a default | **Yes**, per job only, labelled, with the reason and support count; never a default, a profile or a stored recipe Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P4** | How are pictures matched? | **Rule-based tiers on closed features** (same pack row, then subject count + framing + orientation, then framing + orientation), prompt-word overlap only to order and tie-break; no learned model or embedding in v1. Picture-based framing detection is decided after the data shows whether prompt-only framing is enough Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P5** | When is a suggestion trustworthy enough to show, and when does Stage 2 start? | Show only when the neighbourhood has **at least 8 distinct pictures with a kept clip and 3 for the proposed recipe**; Learning-pane rates keep CR-5's 20 rated. **Start Stage 2 only after P1a's measured corpus clears this for the owner's common picture kinds**; the owner decides on seeing the report Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P6** | May the AI Motion ideas request carry up to 3 kept examples (P2d)? | **Optional and off by default**, examples shown in the request preview, never when SFW mode would redact one. Build only if the owner asks after P2b Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P7** | How do pictures and clips happen in one step? | **Queue the clips when the pictures exist** (batch finished, or picture kept), compiled by the existing builders and admitted through `JobService.submit_njrs`. **Do not** add a waiting-on-parent status or placeholder NJRs Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P8** | Clips for every picture, or only kept ones? | **Pictures I keep** is the default; **every picture** is allowed under a cap (25 desktop, 50 phone) with the "no time estimate yet" line Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P9** | Is "make clips for this batch" a per-batch plan or a standing setting? | **Per batch only**, decided when the pictures are queued (a plan inside the picture jobs), expiring after **3 days**, with **Stop this plan**; never a global "always". The Queue tap is the opt-in for warnings found later (RG-160's rule); LTX-2.5 and experimental workflows are not part of v1 plans Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P10** | Do clips made from accepted suggestions teach the next suggestion? | **Only when the owner rates them, picks one Best of a group, or edits the suggestion.** A plain Keep of an accepted suggestion is counted apart and does not raise that recipe's support Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P11** | Which clips get suggestions? | **Single Comfy-workflow clips from one picture** that the picker offers now (motion preset or words, length, helpers, engine). SVD, driving-video, Continue, sequences, storyboards and finishing are recorded and not suggested Approved by the owner 2026-12-05 (recommendation as written). |
+| **OD-P12** | Where does the Learning view live, given the pending redesign? | **What You Keep (a Clip pairs pane) plus digest findings of class `video`**, with the logic in new pure modules. Proceed without waiting for the redesign; if it moves Learning's views, only P1c moves. Please also confirm which document "Learning redesign OD-3" in STATUS.md item 12 refers to (section 7) Approved by the owner 2026-12-05 (recommendation as written). |
 
 ## 12. Proposed edits to other documents (not made here)
 
