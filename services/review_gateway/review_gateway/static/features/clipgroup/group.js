@@ -136,7 +136,7 @@ function render({ item, step, advance, rerender }, id, members) {
   const keep = button("Keep", "Keep", () => decide("keep"), "keep");
   const rest = button("Best, delete rest", "", bestDeleteRest, "rest");
   const state = el("span", { id: "group-state", role: "status" });
-  const alonely = button("Open alone", "Open this clip on its own", openAlone);
+  const alonely = button("Open alone", "", openAlone);
 
   function draw() {
     const member = members[shown];

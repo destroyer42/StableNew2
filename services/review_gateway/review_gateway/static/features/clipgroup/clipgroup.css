@@ -7,6 +7,8 @@
   grid-auto-rows: minmax(0, 1fr);
   gap: 0.3rem;
   padding: 0 0.3rem;
+  align-items: stretch; /* the stage centres what it holds; a clip's cell is the row it is in, whatever its own size */
+  align-content: stretch;
 }
 .stage.cg.side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stage.cg:not(.side) .cg-clip:not(.shown) { display: none; }
