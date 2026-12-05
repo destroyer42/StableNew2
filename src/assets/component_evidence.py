@@ -225,6 +225,10 @@ def _z_image_dit(shapes: Mapping[str, list[int]], dtypes: Mapping[str, str]) -> 
     caption = shapes["cap_embedder.0.weight"]
     if len(caption) == 1:
         facts["required_text_encoder_hidden_size"] = caption[0]  # the caption embedder's input width
+    patch_in = shapes.get("x_embedder.weight")
+    if patch_in and len(patch_in) == 2 and patch_in[1] % _PATCH_FACTOR == 0:
+        # The patch embedder's input is the latent channels times the 2x2 patch (64 -> the 16-channel FLUX.1 VAE).
+        facts["required_vae_latent_channels"] = patch_in[1] // _PATCH_FACTOR
     return ComponentEvidence(
         ROLE_TRANSFORMER if not bundled else ROLE_BUNDLED, ARCH_Z_IMAGE_DIT, facts, dependency_bearing=not bundled
     )

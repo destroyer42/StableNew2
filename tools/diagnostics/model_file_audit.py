@@ -315,6 +315,7 @@ def checkpoint_pickers(webui_root: Path) -> list[dict[str, Any]]:
 
     from src.api.webui_resource_service import WebUIResourceService
     from src.api.webui_resources import WebUIResource, WebUIResourceType
+    from src.assets.flux_variant import classify_flux_variant
 
     folder = webui_root / "models" / "Stable-diffusion"
     if not folder.is_dir():
@@ -336,13 +337,19 @@ def checkpoint_pickers(webui_root: Path) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for entry in service._classify_pickers(lambda: resources, vae=False):  # noqa: SLF001 - the picker's own classifier
         evidence = entry.picker
+        component = getattr(evidence, "component", None)
+        flux = classify_flux_variant(component)
         rows.append(
             {
                 "name": entry.name,
                 "file": Path((entry.raw or {}).get("path", "")).name,
                 "family": getattr(evidence, "family", None),
-                "architecture": getattr(getattr(evidence, "component", None), "architecture", ""),
-                "role": getattr(getattr(evidence, "component", None), "role", ""),
+                "architecture": getattr(component, "architecture", ""),
+                "role": getattr(component, "role", ""),
+                #: ``(layout class, bundled)`` of a FLUX transformer from the file's own header, else ``None``.
+                "variant": (flux.variant, flux.bundled) if flux is not None else None,
+                #: What a recognised-nothing transformer says it is in its own metadata (e.g. ``f3-image-small``).
+                "declared": str(component.fact("declared_architecture") or "") if component else "",
                 "excluded": bool(getattr(evidence, "excluded", False)),
                 #: Why the picker hides it by default (the recorded never-worked list), else "".
                 "hidden": hidden_reason(entry, hidden),

@@ -1694,6 +1694,9 @@ class SDWebUIClient:
         if not normalized_image:
             _log_stage_failure("upscale", "Missing image payload for upscale")
             return None
+        if raise_on_error and (unavailable := self._unavailable_upscaler_reason(upscaler)):
+            # Forge answers an unknown upscaler with a bare HTTP 500; say which names are installed before sending.
+            raise WebUIPayloadValidationError(unavailable)
 
         payload = {
             "resize_mode": 0,
@@ -1795,8 +1798,14 @@ class SDWebUIClient:
                 parsed = None
             if isinstance(parsed, dict):
                 error_name = str(parsed.get("error") or "").strip()
+                # Forge puts the reason in ``message`` and leaves ``detail`` empty (``AssertionError`` alone said nothing
+                # about a missing Qwen3 text encoder), so ``message`` is the last place to look.
                 error_detail = str(
-                    parsed.get("errors") or parsed.get("detail") or parsed.get("body") or ""
+                    parsed.get("errors")
+                    or parsed.get("detail")
+                    or parsed.get("body")
+                    or parsed.get("message")
+                    or ""
                 ).strip()
                 if error_name and error_detail:
                     return f"{error_name}: {error_detail}"
@@ -2073,6 +2082,33 @@ class SDWebUIClient:
         logger.debug("Retrieved %s samplers", len(data))
         self.samplers = data
         return data
+
+    def _unavailable_upscaler_reason(self, upscaler: str) -> str | None:
+        """Why the extras upscale cannot use ``upscaler``, or ``None`` (also when the endpoint's list is unreadable).
+
+        The product default "R-ESRGAN 4x+" is A1111's name; the managed Forge lists only the upscalers whose files are
+        installed (LIM-ZUP: Lanczos, Nearest, 4xUltrasharp_4xUltrasharpV10, ESRGAN_4x). Nothing is substituted.
+        """
+
+        try:
+            listed = self.get_upscalers()
+        except Exception:  # noqa: BLE001 - an unreadable list is "unknown", never a block
+            return None
+        if not isinstance(listed, list):
+            return None
+        names = [
+            str(item.get("name") or item.get("model_name") or "").strip()
+            for item in listed
+            if isinstance(item, Mapping)
+        ]
+        names = [name for name in names if name]
+        wanted = str(upscaler or "").strip()
+        if not names or not wanted or wanted.lower() in {name.lower() for name in names}:
+            return None
+        return (
+            f"The upscaler '{wanted}' is not installed on this Forge, so nothing was sent. "
+            f"Choose one of: {', '.join(names)}."
+        )
 
     def get_upscalers(self) -> list[dict[str, Any]]:
         """

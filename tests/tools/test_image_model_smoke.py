@@ -70,7 +70,7 @@ def test_a_picker_block_or_missing_recipe_is_listed_but_not_dispatched_by_defaul
     plan = _plan([SDXL_ROW, BLOCKED_ROW, UNKNOWN_ROW, EXCLUDED_ROW])
     assert {job.label for job in plan} == {"realvisxl", "needs-a-file", "mystery"}
     blocked = {job.label: job.blocked for job in plan if job.blocked}
-    assert "unambiguous" in blocked["needs-a-file"] and "no recipe" in blocked["mystery"]
+    assert "unambiguous" in blocked["needs-a-file"] and "unsupported layout" in blocked["mystery"]
 
     dispatched: list[str] = []
 
