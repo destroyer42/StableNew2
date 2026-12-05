@@ -12,12 +12,15 @@ import logging
 import queue
 import tkinter as tk
 from collections.abc import Callable
+from pathlib import Path
 from tkinter import ttk
 from typing import Any
 
 from src.gui.controllers.learning_loop_loader import LearningLoop
 from src.gui.theme_v2 import apply_toplevel_theme
+from src.gui.views.clip_pairs_pane import ClipPairsPane
 from src.gui.views.learning_loop_panes import Confirm, LoopPanes
+from src.learning.clip_pair_tables import ClipPairReport
 from src.learning.decision_rates import (
     FACTOR_BATCH,
     FACTOR_MODEL,
@@ -74,6 +77,8 @@ class KeepRatesWindow(tk.Toplevel):
         loop: LearningLoop | None = None,
         confirm: Confirm | None = None,
         on_changed: Callable[[], None] | None = None,
+        clip_pairs: Callable[[], ClipPairReport] | None = None,
+        sfw: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(master)
         self.title("What you keep")
@@ -87,9 +92,10 @@ class KeepRatesWindow(tk.Toplevel):
         self._poll_id: str | None = None
         self._loading = False
         self.loop_panes: LoopPanes | None = None
+        self.clip_pairs_pane: ClipPairsPane | None = None
 
         body: tk.Misc = self
-        if loop is not None:
+        if loop is not None or clip_pairs is not None:
             self.notebook = ttk.Notebook(self)
             self.notebook.pack(fill="both", expand=True)
             body = ttk.Frame(self.notebook)
@@ -138,15 +144,27 @@ class KeepRatesWindow(tk.Toplevel):
             anchor="w", fill="x"
         )
         self.bind("<Destroy>", self._on_destroy, add="+")
+        if clip_pairs is not None:
+            # LEARN-PAIR P1c: read on first showing (it opens files), then on Refresh while it is the open tab.
+            self.clip_pairs_pane = ClipPairsPane(self.notebook, clip_pairs, sfw=sfw)
+            self.notebook.add(self.clip_pairs_pane, text="Clip pairs")
+            self.notebook.bind("<<NotebookTabChanged>>", self._tab_changed, add="+")
         if loop is not None:
             self.loop_panes = LoopPanes(self.notebook, loop, confirm=confirm, on_changed=on_changed)
         self.reload()
 
     # -- loading ------------------------------------------------------------------------------------------------
 
+    def _tab_changed(self, _event: Any = None) -> None:
+        pane = self.clip_pairs_pane
+        if pane is not None and not pane.loaded and self.notebook.select() == str(pane):
+            pane.reload()
+
     def reload(self) -> None:
         if self.loop_panes is not None:
             self.loop_panes.reload()
+        if self.clip_pairs_pane is not None and self.clip_pairs_pane.loaded:
+            self.clip_pairs_pane.reload()
         if self._loading:
             return
         self._loading = True
@@ -303,6 +321,7 @@ class KeepRatesWindow(tk.Toplevel):
 def open_keep_rates(owner: Any) -> KeepRatesWindow:
     """Open (or raise) the window for the Learning tab ``owner``."""
 
+    from src.gui.controllers.clip_pairs_loader import load_clip_pair_report
     from src.gui.controllers.keep_rates_loader import load_keep_rates
     from src.learning.learning_paths import (
         get_learning_experiments_root,
@@ -334,12 +353,17 @@ def open_keep_rates(owner: Any) -> KeepRatesWindow:
             experiments_root=get_learning_experiments_root(create=False),
             snapshot_lookup=getattr(learning, "lookup_experiment_snapshot", None),
             catalogs=profiles.catalogs,
+            app_root=workspace_paths.root,
         )
     window = KeepRatesWindow(
         owner,
         lambda: load_keep_rates(records, database),
         loop=loop,
         on_changed=getattr(profiles, "notify_changed", None),
+        clip_pairs=lambda: load_clip_pair_report(
+            Path(records), Path(database), workspace_paths.root
+        ),
+        sfw=lambda: str(getattr(owner, "_content_visibility_mode", "nsfw")).lower() == "sfw",
     )
     owner._keep_rates_window = window
     return window

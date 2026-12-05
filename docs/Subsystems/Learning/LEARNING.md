@@ -765,7 +765,7 @@ that went to the Rework lane (a Keep into Rework still counts as a keep). Each s
 group by the same Newcombe rule and 30-image floor, Bonferroni-corrected over every share tested in the group; otherwise
 the column reads "not enough yet". Reasons come from `review_reasons`, else from an older phone's `review_tags` (the
 REVIEW-LANES 4.2 mapping; `needs_fix` means Rework). Ids are shown under their label in the review lists, a retired one
-included; an id the lists no longer have is shown as it is. A **Clips** view counts clip decisions and their reasons by
+included; an id the lists no longer have is shown as it is. A **Clip pairs** tab beside it shows what you kept by kind of picture (section 3.28). A **Clips** view counts clip decisions and their reasons by
 the engine and workflow of the clip's NJR, with no significance rule. Phone scores from a Rate-lane sitting are ordinary
 review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
 window.
@@ -1092,6 +1092,33 @@ sent to the phone's To rate as an ordinary blind RG-170 sitting over its unrated
 `LearningController.record_rating` through the `learning_rating` adapter. Closing one that still awaits ratings records
 it as insufficient evidence, unrated, and is confirmed as such. Nothing is deleted and no outcome or recommendation rule
 changes; the Learning tab is unchanged.
+
+### 3.28 Clip pairs: what you kept, by kind of picture (LEARN-PAIR P1c)
+
+The **What You Keep** window has a **Clip pairs** tab (read on first showing, on a worker) and the Learning digest lists
+the same figures as findings of class `video`. Design: `docs/work_packages/LEARN-PAIR_picture_to_clip_preference_design.md`
+section 3.6. The pure tables are `src/learning/clip_pair_tables.py` over P1a's join (`clip_pairs.py`,
+`clip_pair_sources.py`, `clip_pair_summary.py`, `framing_rules.py`); the pane is `src/gui/views/clip_pairs_pane.py`, its
+read-only composition `src/gui/controllers/clip_pairs_loader.py`. Every finding carries the line "chosen by you while
+seeing the model, for different pictures; not a controlled comparison".
+
+- **Rows:** a picture kind (`framing / subject count / orientation`, rules v1) against one recipe element at a time:
+  motion preset, engine and workflow, length band, helper set. Only verified single clips from one still picture count
+  (`ClipPair.teaches`). A cell counts **pictures**: "kept k of n pictures" (Keep) and "Motion good in g of r rated"
+  (CR-2) are shown apart and never combined.
+- **CR-5 rules, reused by name from `clip_review_tallies`:** a cell with fewer than `MIN_RATED` (20) rated reads "not
+  enough yet (n rated)" and shows no share; a clip's rating counts once by its latest revision; Best of group is tallied
+  only inside one group, between recipes that differed, shown from `MIN_GROUPS` (8) groups, with seed-only groups and
+  groups with no or an ambiguous Best left out. A blind sitting on the same clips is its own `sitting:` finding, listed
+  beside and never merged (blind ratings are not read here).
+- **Honest holes:** "N of M clips could not be joined to their picture" with the closed reasons, "N clips have no motion
+  words recorded (older jobs)", "N pairs are by path, not verified", and an `unknown` framing bucket shown as it is.
+- **SFW mode:** the pane shows no thumbnail at all, and hides the labels that can name a LoRA or a user-made preset
+  (helper sets, presets outside the built-in list). The digest leaves helper sets out. No prompt text is ever read into
+  the pane: a pair holds ids and closed values.
+- It proposes nothing, adds no `user_rating`, and reading writes nothing (repository `mode=ro`, files read-only). Before
+  the P1b link rows exist the pane works from P1a's join alone, so coverage is the report's (about 81% joined on the
+  first measured run).
 
 ## 4. Data and persistence
 
