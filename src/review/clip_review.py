@@ -278,6 +278,54 @@ def _video(video_of_job: VideoOfJob | None, job_id: str) -> tuple[str, str]:
         return "", ""
 
 
+def _clear_other_bests(
+    writer: LearningRecordWriter,
+    group: str,
+    winner_sha256: str,
+    winner_job_id: str,
+    decision_record_id: str,
+) -> list[SavedClipRating]:
+    """Append a revision with ``best: false`` for every other clip of ``group`` whose current rating is the Best.
+
+    Called under the evidence file's lock. The clip's other ratings are copied unchanged; the row names the Best that
+    replaced it (``best_cleared_by``) and takes its own record id, so reading shows when and why the mark moved and
+    the original rows stay. Raises ``OSError`` when a row was not confirmed saved."""
+
+    cleared: list[SavedClipRating] = []
+    for key, row in read_clip_reviews(writer.records_path).items():
+        if row.group != group or row.best is not True or row.artifact_sha256 == winner_sha256:
+            continue
+        payload: dict[str, Any] = {
+            "job_id": row.job_id,
+            "artifact_sha256": row.artifact_sha256,
+            "engine": row.engine,
+            "workflow_id": row.workflow_id,
+            "categories": dict(row.categories),
+            "blind": False,
+            "decision_record_id": f"{decision_record_id}#best-moved:{row.artifact_sha256[:16]}",
+            "revision": row.revision + 1,
+            "group": group,
+            "best": False,
+            "best_cleared_by": {"artifact_sha256": winner_sha256, "job_id": winner_job_id},
+        }
+        if row.group_size is not None:
+            payload["group_size"] = row.group_size
+        record = LearningRecord.from_pipeline_context(
+            base_config={},
+            variant_configs=[],
+            randomizer_mode=RECORD_KIND,
+            metadata={"record_kind": RECORD_KIND, REVIEW_KEY: payload},
+        )
+        record.run_id = f"clip-review-{uuid.uuid4().hex}"
+        if not writer.append_record(record):
+            raise OSError("The clip rating was not confirmed saved.")
+        saved = _saved(payload)
+        if saved is not None:
+            cleared.append(saved)
+        log.info("The Best of clip group %s moved from job %s", group, key[0] or "(unknown)")
+    return cleared
+
+
 def save_clip_review(
     writer: LearningRecordWriter,
     review: ClipReview,
@@ -301,6 +349,10 @@ def save_clip_review(
         rows = _of_bytes(writer.records_path, artifact_sha256)
         if any(row.decision_record_id == decision_record_id for row in rows):
             return None
+        if review.group and review.best is True:
+            # CR-3: one Best per group. The later Best applied wins; the earlier ones are cleared first, so a
+            # retry after a failed append still ends with one Best.
+            _clear_other_bests(writer, review.group, artifact_sha256, job_id, decision_record_id)
         latest = _latest(rows)
         if not job_id and latest is not None:
             job_id = latest.job_id

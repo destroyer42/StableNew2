@@ -2579,6 +2579,26 @@ read side by side on a real screen, tap feel, and whether the numbers row is com
 cannot play the clips). Nothing was run against the app or a real job history: the derivation was tested on seeded job
 rows.
 
+### 48.1 One Best per group on the PC (owner decision 2026-12-05)
+
+The PC now enforces what the phone only enforced for itself. This replaces the limit above that said the PC records each
+`video_clip_review` row on its own: two phones deciding at the same moment could each send a Best for a different clip of
+one group.
+
+| Case | Rule |
+|---|---|
+| Rule | **The later Best wins.** When the PC saves a `video_clip_review` row with `best: true` and a `group`, every *other* clip of that group whose current rating is the Best gets a new revision with `best: false`, then the new Best's own row is appended. "Later" is the order the PC applies the records (under the evidence file's lock), not the time on either phone. The same clip decided Best again keeps its mark and clears nobody. |
+| Recorded | The clearing row copies the earlier clip's ratings, group and `group_size`, takes the next revision, and says what moved it: `best_cleared_by` `{artifact_sha256, job_id}` of the new Best, with its own `decision_record_id` (`<record>#best-moved:<16 hex>`). No row is rewritten or removed; readers still take the latest revision (`read_clip_reviews`), so a group shows one Best. |
+| Not touched | The clip's Keep or Delete (`review_disposition`) and its other ratings; a decision with `best: false` or no `best`; clips with no group; other groups. The earlier clip is not refused or un-decided, so the phone and gateway still show it as decided. The gateway's copy of the earlier clip's decision still says `best: true` until that item is decided again; the PC's evidence is the authority Learning reads. |
+| Retries | The clearing rows are written before the new Best's own row, under one lock, so a save that is not confirmed (the record stays pending and is applied again) ends with one Best, and a record already saved appends nothing again. |
+
+Why not refuse the second Best: the phone has already shown the owner that clip as decided, a refusal would leave it
+pending or ask for a decision again for a choice that was valid, and the owner chose it a moment before. Not changed: the
+wire, the manifest, the gateway, the phone page, `admit_phone_records`, the canonical path. Code:
+`src/review/clip_review.py` (`save_clip_review`, `_clear_other_bests`). Tests: `tests/review/test_clip_group_one_best.py`
+(the rule, a third Best, other groups, a failed append retried, six threads deciding at once) and
+`tests/app/test_review_gateway_clip_ratings.py` (two records for two clips through `RecordApplier`).
+
 ## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
 
 The Learned screen's **Finish or close N open experiment(s)** card (section 31) used to say "Nothing changes from
