@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "description": "The declared development and production host, as a small data file. It exists so the limit-record pin test (tests/tools/test_limit_records_lim_proc.py) can notice a GPU or RAM change. Nothing in the application reads it and nothing here is probed from the machine: edit it by hand when the hardware changes, and in the same pull request re-confirm or list for re-qualification every limit record that depends on the host class (docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md section 7). Before this file the repository declared the host only in prose (catalog hardware strings, docs) and, for the GPU, in config/managed_forge_runtime.json (torch.qualified_gpu_name_contains).",
+  "declared_on": "2026-11-30",
+  "source": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md section 1 (nvidia-smi read for that audit; host RAM 47.8 GiB, 32 GB before 2026-11-29)",
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 4070 Ti",
+    "vram_mib": 12282,
+    "host_class": "rtx_4070_ti_12gb"
+  },
+  "ram": {
+    "installed_gib": 47.8,
+    "host_class": "ram_48gb",
+    "previous_host_class": "ram_32gb",
+    "changed_on": "2026-11-29"
+  }
+}

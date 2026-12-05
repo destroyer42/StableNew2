@@ -1,0 +1,762 @@
+{
+  "schema_version": 1,
+  "domain": "video",
+  "conventions": "Metadata only (LIMITS-AUDIT section 7). Nothing under src/ reads this file: admission, the catalog and the builders judge a request by the frozen workflow spec, never by a record. A record is keyed by workflow id and version (or by a cross-cutting surface and its source file) and covers the limits the audit's section 5 lists for the newest published version of each workflow on main; a version that is not on main is never recorded (LIM-LONG's TI2V 1.5.0 and Animate-2 1.4.0 get theirs when they merge). Fields and the meaning of origin, behaviour, evidence and measured_on are those of src/image_backends/limit_records.json. Evidence at or after the managed-runtime adoption on 2026-10-03 is recorded on the managed ComfyUI and torch pins of that date (pins_basis says so); evidence before it names the ComfyUI version its record states; evidence before 2026-11-29 is on the 32 GB host. The frame-count grids (4n+1, 8n+1) are model facts; the caps inside them are what the first qualification or an owner request chose.",
+  "review_trigger_defaults": {
+    "model": "Re-read the vendor card when the model revision changes or the vendor publishes a new limit.",
+    "backend": "Re-check on a change of the ComfyUI or torch pin it depends on.",
+    "qualification": "Test the refused or fixed value, cheapest test first, when the owner asks for it or any pin or host class it depends on changes; until then it is a scope of the first run, not a model fact.",
+    "licence": "Re-read the licence or governance decision when the model revision or the intended use changes.",
+    "resource": "Re-measure when the GPU or host RAM class or a runtime pin it depends on changes.",
+    "safety": "Revisit only by an explicit owner decision.",
+    "unknown": "Find the origin first (read the vendor card and the first qualification record), then classify the limit."
+  },
+  "requalification_lists": {
+    "audit-2026-11-30": {
+      "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+      "listed_on": "2026-12-05",
+      "note": "Every limit measured before the 2026-11-29 RAM change, or on a pin that is not today's, or with no recorded evidence is listed here as 'not re-confirmed since the audit'. Sections 5 and 6 of the audit rank the re-qualification packages; the record stays listed until someone confirms it (confirmed_on) or a later list replaces this one.",
+      "against": {
+        "forge_revision": "d70373ebcf1a96d210b78cd6f77196459e783e2a",
+        "forge_torch": "2.13.0+cu130",
+        "comfyui_version": "0.38.0",
+        "comfy_torch": "2.14.0+cu130",
+        "gpu": "rtx_4070_ti_12gb",
+        "ram": "ram_48gb"
+      }
+    }
+  },
+  "subjects": [
+    {
+      "kind": "video_workflow",
+      "id": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.3.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-190_Comfy_Runtime_Recycling_and_Frame_Count.md",
+        "date": "2026-09-29",
+        "kind": "physical_run",
+        "note": "Frame counts up to 81 accepted on the target host on ComfyUI 0.3.65, 32 GB; VRAM was nearly flat with length. 1.3.0 is the approved frames-out revision (graph of 1.2.0, re-qualified on 0.38.0 by PR-COMFY-RUNTIME-100)."
+      },
+      "measured_on": {"comfyui_version": "0.3.65", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V2", "limit": "Length 17 to 81 frames at 24 fps (the longest tried in PR-VID-190).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1 (the VAE compresses time by 4).",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V9", "limit": "Two sizes (the qualification size and its transpose), before the runtime upgrade.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "V35", "limit": "The owned runtime is released after every job: TI2V-5B has no keep-warm and reloads each time; launches with --disable-pinned-memory.", "origin": "resource", "behaviour": "none"},
+        {"id": "V36", "limit": "History timeout 600 s.", "origin": "resource", "behaviour": "none", "note": "A timeout fails the job after it ran; it is not an admission refusal."}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.4.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-CLIP-371_Three_Engine_Eval.md",
+        "date": "2026-11-18",
+        "kind": "physical_run",
+        "note": "VID-CLIP-370: the 1.3.0 frames-out graph at the model's 720p design point (1280x704), an experimental eval candidate."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V2", "limit": "Length 17 to 81 frames at 24 fps (carried over from the 480p revision).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {
+          "id": "V10",
+          "limit": "720p sizes: 704x1280 or 1280x704.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "The Wan2.2 TI2V-5B card's 720p design point (audit V10: keep)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_ti2v_5b_i2v_720p_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-CLIP-371_Three_Engine_Eval.md",
+        "date": "2026-11-18",
+        "kind": "physical_run",
+        "note": "The approved 720p alternate (VID-CLIP-372), promoted by owner decision, not ledger-qualified."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V2", "limit": "Length 17 to 81 frames at 24 fps.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V10",
+          "limit": "720p sizes: 704x1280 or 1280x704.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "The Wan2.2 TI2V-5B card's 720p design point (audit V10: keep)."}
+        },
+        {"id": "V36", "limit": "History timeout 1,200 s.", "origin": "resource", "behaviour": "none", "note": "A timeout fails the job after it ran; it is not an admission refusal."}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_prompt_i2v_v1",
+      "version": "1.2.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-191_Comfy_v037_Runtime_and_Wan_Animate_2.md",
+        "date": "2026-09-29",
+        "kind": "physical_run",
+        "note": "Lengths up to 81 frames on ComfyUI 0.37.0, 32 GB (PR-VID-190 part 2 and 191)."
+      },
+      "measured_on": {"comfyui_version": "0.37.0", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V3", "limit": "Length 17 to 81 frames at 24 fps.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V9", "limit": "Two sizes, the qualification size and its transpose, before the runtime upgrade.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V17",
+          "limit": "Controls limited to pose and reference strength and window; no other control is exposed.",
+          "origin": "backend",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/Subsystems/Video/PR-VID-192_Animate2_Control_Truth.md", "date": "2026-09-30", "kind": "code_reading", "note": "Node ranges (audit V17: leave)."},
+          "measured_on": {"comfyui_version": "0.37.0"}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_drive_i2v_v1",
+      "version": "1.3.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-191_Comfy_v037_Runtime_and_Wan_Animate_2.md",
+        "date": "2026-09-29",
+        "kind": "physical_run",
+        "note": "Lengths up to 81 frames on ComfyUI 0.37.0, 32 GB (PR-VID-190 part 2 and 191)."
+      },
+      "measured_on": {"comfyui_version": "0.37.0", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V3", "limit": "Length 17 to 81 frames at 24 fps.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V9", "limit": "Two sizes, the qualification size and its transpose, before the runtime upgrade.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V17",
+          "limit": "Controls limited to pose and reference strength and window; no other control is exposed.",
+          "origin": "backend",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/Subsystems/Video/PR-VID-192_Animate2_Control_Truth.md", "date": "2026-09-30", "kind": "code_reading", "note": "Node ranges (audit V17: leave)."},
+          "measured_on": {"comfyui_version": "0.37.0"}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_fun_control_5b_canny_i2v_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-MOTION-354_Motion_Conversion_and_Fun_Qualification.md",
+        "date": "2026-11-02",
+        "kind": "physical_run",
+        "note": "Run 3 (VID-MOTION-354): 14 of 14 cases at 480x832 inputs, 49 frames peaked 11.0 to 11.9 GB VRAM, ComfyUI v0.38.0, 32 GB RAM. The upstream template uses 121."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "pins_basis": "ComfyUI version from the record; torch inferred from the managed pins of 2026-10-03",
+      "limits": [
+        {"id": "V4", "limit": "Length 17 to 49 frames (a trial engine).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V9", "limit": "Two sizes, the qualification size and its transpose.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_fun_control_5b_pose_i2v_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-MOTION-354_Motion_Conversion_and_Fun_Qualification.md",
+        "date": "2026-11-02",
+        "kind": "physical_run",
+        "note": "Inherited from the Canny trial (FUN-POSE reuses its frame policy and sizes); the pose graph itself was not run for these figures."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "pins_basis": "ComfyUI version from the record; torch inferred from the managed pins of 2026-10-03",
+      "limits": [
+        {"id": "V4", "limit": "Length 17 to 49 frames (a trial engine).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V9", "limit": "Two sizes, the qualification size and its transpose.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_v1",
+      "version": "1.3.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/VID-FRAME_full_picture_clips.md",
+        "date": "2026-11-26",
+        "kind": "physical_run",
+        "note": "The same weights completed seven sizes in the full-picture workflow; 81 frames peaked 10.3 GiB VRAM at 480p-class, 32 GB host. The newest id of this workflow (a speed arm) keeps the 1.0.0 envelope."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host, VRAM 8.9 to 9.2 GiB (audit V1); drift risk past 121 is untested."},
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V7", "limit": "Sizes 480x832 or 832x480 only; a square source becomes portrait (inherited from the first size; the full-picture ids took the seven sizes).", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p (the vendor lists 480p and 720p).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift or fps: distilled 4-step graph with a speed LoRA, pinned.",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Wan2.2-Lightning card: 4 steps, no CFG (audit V14). A 5 or 6 step trial would be a new version."}
+        },
+        {
+          "id": "V15",
+          "limit": "No non-distilled A14B engine.",
+          "origin": "unknown",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit records no origin (V15)."}
+        },
+        {
+          "id": "V16",
+          "limit": "A negative prompt is inert at CFG 1; the form says so.",
+          "origin": "model",
+          "behaviour": "none",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Distilled sampling at CFG 1 does not sample the negative branch (audit V16: keep)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_full_picture_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/VID-FRAME_full_picture_clips.md",
+        "date": "2026-11-26",
+        "kind": "physical_run",
+        "note": "All 18 test clips completed at their sizes; 81 frames peaked 10.3 GiB VRAM; 32 GB host. 1.1.0 is the Make Video default on Comfy Kitchen attention."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1)."},
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V8", "limit": "At most about 399,360 pixels at the seven sizes; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Wan2.2-Lightning card (audit V14)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_full_picture_standard_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/VID-FRAME_full_picture_clips.md",
+        "date": "2026-11-26",
+        "kind": "physical_run",
+        "note": "The configuration the owner approved on 2026-11-27 (VID-FRAME), under its own id; 32 GB host."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1)."},
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V8", "limit": "At most about 399,360 pixels at the seven sizes; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Wan2.2-Lightning card (audit V14)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_flf_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/work_packages/LIM-VIDEO_gpu_plan.md",
+        "date": "2026-12-04",
+        "kind": "offline_only",
+        "note": "LIM-VIDEO: the seven sizes are code only; the physical runs of 1.0.0 were 480x832 and 832x480. The GPU matrix is planned, not run."
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
+          "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V7r", "limit": "Sizes outside the two physically run (480x832, 832x480) warn with the figure and run; the end image is prepared to the start image's size.", "origin": "qualification", "behaviour": "warning"},
+        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Wan2.2-Lightning card (audit V14)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_4step_ck_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/VID-FRAME_full_picture_clips.md",
+        "date": "2026-11-26",
+        "kind": "physical_run",
+        "note": "The sizes are those of the first A14B size; the Comfy Kitchen arm itself is an owner opt-in."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
+        },
+        {"id": "V7", "limit": "Sizes 480x832 or 832x480 only; the CK id was not changed to the seven sizes.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_i2v_a14b_svi",
+      "version": "1.3.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/work_packages/LIM-VIDEO_gpu_plan.md",
+        "date": "2026-12-04",
+        "kind": "offline_only",
+        "note": "LIM-VIDEO: the seven sizes are code only; the GPU matrix is planned, not run."
+      },
+      "limits": [
+        {
+          "id": "V1",
+          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
+          "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+          "requalify": null
+        },
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        },
+        {"id": "V7r", "limit": "Sizes outside the two physically run warn with the figure and run.", "origin": "qualification", "behaviour": "warning"},
+        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V14",
+          "limit": "No control for steps, CFG, sampler, shift or fps (SVI 2.0 recipe pinned).",
+          "origin": "model",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "Wan2.2-Lightning card (audit V14)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "ltx25_distilled_i2v_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "pins_basis": "ComfyUI 0.38.0 and torch 2.14.0+cu130 as the record states; 48 GB host",
+      "evidence": {
+        "ref": "docs/work_packages/VID-CAND-LTX25_ltx25_candidate.md",
+        "date": "2026-11-27",
+        "kind": "physical_run",
+        "note": "Candidate suite on ComfyUI 0.38.0, torch 2.14.0+cu130, the 48 GB host; VRAM 11.8 to 11.9 GB at the 1 MP sizes. The vendor card is gated and was not read."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified (the card is gated; one third-party summary says 121 for the open weights).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5g",
+          "limit": "Frame count must be 8n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog_ltx25.py", "date": "2026-11-30", "kind": "code_reading", "note": "The catalog's frame policy (step 8, offset 1); the vendor card was not read."}
+        },
+        {"id": "V11", "limit": "Seven sizes near 1 MP, multiples of 64; VRAM already 11.8 to 11.9 GB.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V30",
+          "limit": "Per-job non-explicit attestation of the LTX use policy; never a default.",
+          "origin": "licence",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/work_packages/VID-CAND-LTX25_rematch_plan.md", "date": "2026-11-28", "kind": "owner_decision", "note": "Licence and owner decision of 2026-11-28; the stability floor was missed in the rematch (audit V30: keep)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "ltx25_distilled_i2v_audio_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/work_packages/VID-CAND-LTX25_ltx25_candidate.md",
+        "date": "2026-11-27",
+        "kind": "offline_only",
+        "note": "The audio graph has never run."
+      },
+      "limits": [
+        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5g",
+          "limit": "Frame count must be 8n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog_ltx25.py", "date": "2026-11-30", "kind": "code_reading", "note": "The catalog's frame policy (step 8, offset 1); the vendor card was not read."}
+        },
+        {"id": "V11", "limit": "Seven sizes near 1 MP, multiples of 64.", "origin": "qualification", "behaviour": "refusal"},
+        {"id": "V19", "limit": "The audio graph sits behind Show experimental and has never been run.", "origin": "qualification", "behaviour": "warning"},
+        {
+          "id": "V30",
+          "limit": "Per-job non-explicit attestation of the LTX use policy; never a default.",
+          "origin": "licence",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/work_packages/VID-CAND-LTX25_rematch_plan.md", "date": "2026-11-28", "kind": "owner_decision", "note": "Licence and owner decision of 2026-11-28 (audit V30: keep)."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "ltx25_distilled_flf_v1",
+      "version": "1.0.0",
+      "runtime": "comfyui",
+      "pins_basis": "ComfyUI 0.38.0 and torch 2.14.0+cu130 as the LTX candidate record states; 48 GB host",
+      "evidence": {
+        "ref": "docs/work_packages/VID-CAND-LTX25_ltx25_candidate.md",
+        "date": "2026-11-27",
+        "kind": "physical_run",
+        "note": "The LTX-2.5 candidate record; the start-and-end graph reuses its frame policy and sizes."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5g",
+          "limit": "Frame count must be 8n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog_ltx25.py", "date": "2026-11-30", "kind": "code_reading", "note": "The catalog's frame policy (step 8, offset 1); the vendor card was not read."}
+        },
+        {"id": "V11", "limit": "Seven sizes near 1 MP, multiples of 64.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V30",
+          "limit": "Per-job non-explicit attestation of the LTX use policy; never a default.",
+          "origin": "licence",
+          "behaviour": "refusal",
+          "evidence": {"ref": "docs/work_packages/VID-CAND-LTX25_rematch_plan.md", "date": "2026-11-28", "kind": "owner_decision", "note": "Licence and owner decision of 2026-11-28 (audit V30: keep)."}
+        }
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "wan_helper_loras",
+      "source": "src/video/wan_helper_loras.py",
+      "version": null,
+      "runtime": "comfyui",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/WAN-LORA_helper_slots.md",
+        "date": "2026-11-30",
+        "kind": "physical_run",
+        "note": "Helper LoRAs on A14B, 48 GB host. 'No author states a stacking limit.' LIM-SEQ (2026-12-05) froze the helper block into sequence segments."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {
+          "id": "V21f",
+          "limit": "Helpers: only the three pinned files on the six A14B ids (exact asset identity).",
+          "origin": "safety",
+          "behaviour": "refusal"
+        },
+        {"id": "V21", "limit": "Helpers: two slots, strength 0.2 to 1.0 each, combined at most 1.5.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V22",
+          "limit": "The phone cannot choose helper LoRAs.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "code_reading", "note": "Audit V22: a sibling session is working on it."},
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "video_sequences",
+      "source": "src/video/sequence_admission.py",
+      "version": null,
+      "runtime": "comfyui",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-SEQ-330_Acceptance.md",
+        "date": "2026-10-22",
+        "kind": "owner_decision",
+        "note": "SEQ-330 policy limits ('change if you want longer'); nothing measured set them."
+      },
+      "limits": [
+        {"id": "V6", "limit": "Sequences: 1 to 12 segments and 972 requested frames.", "origin": "qualification", "behaviour": "refusal", "depends_on": []},
+        {"id": "V23", "limit": "Sequences and storyboards refuse end images.", "origin": "qualification", "behaviour": "refusal", "depends_on": []},
+        {
+          "id": "V24",
+          "limit": "Sequences refuse loop, trim and upscale.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "VID-FINISH records no reason (audit V24)."},
+          "depends_on": []
+        },
+        {"id": "V25", "limit": "Sequences: one frame size and backend; limited driver, operator and per-shot controls.", "origin": "qualification", "behaviour": "refusal", "depends_on": []},
+        {"id": "V26", "limit": "Two-shot: only a driven shot then a prompt shot (Animate then TI2V-5B); driving-video clips cannot be continued.", "origin": "qualification", "behaviour": "refusal", "depends_on": []}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "video_workflow_batch",
+      "source": "src/video/video_workflow_batch.py",
+      "version": null,
+      "runtime": "none",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-BATCH-200_MultiSource_Workflow_Batch.md",
+        "date": "2026-10-11",
+        "kind": "owner_decision",
+        "note": "Policy counts chosen at the first batch package."
+      },
+      "limits": [
+        {"id": "V29", "limit": "Batch 25 sources; experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs.", "origin": "qualification", "behaviour": "refusal", "depends_on": []}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "video_finishing_caps",
+      "source": "src/video/movie_assembly_compiler.py",
+      "version": null,
+      "runtime": "none",
+      "requalify": "audit-2026-11-30",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit records mixed or no origins for these caps; no current clip reaches them."},
+      "limits": [
+        {"id": "V13", "limit": "Smaller caps: RIFE x2/x4 and 400 frames; crossfade 2 s; export 60 s; movie assembly 4096 px and 10,000 frames; storyboard panel 6 rows.", "origin": "unknown", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "seedvr2_upscale",
+      "source": "src/video/seedvr2_upscale.py",
+      "version": null,
+      "runtime": "comfyui",
+      "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
+      "evidence": {
+        "ref": "docs/work_packages/VID-FINISH_loop_trim_upscale.md",
+        "date": "2026-11-28",
+        "kind": "physical_run",
+        "note": "The 121-frame pass completed on the 48 GB host; the owner rated 8 of 8 'same'."
+      },
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {"id": "V27", "limit": "SeedVR2: 2x only, 5-frame chunks.", "origin": "qualification", "behaviour": "refusal", "note": "The audit marks the origin (b)/(c): it may be a backend fact."},
+        {"id": "V28", "limit": "SeedVR2 399,360 px and 121 frames are a warning only; the 121-frame pass completed.", "origin": "resource", "behaviour": "warning"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "svd_native",
+      "source": "src/video/svd_service.py",
+      "version": null,
+      "runtime": "native",
+      "requalify": "audit-2026-11-30",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit did not re-check SVD against its vendor (section 8)."},
+      "limits": [
+        {"id": "V12", "limit": "SVD: 25 or 14 frames; seven sizes near 0.6 MP.", "origin": "qualification", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "comfy_workflow_readiness",
+      "source": "src/video/workflow_readiness.py",
+      "version": null,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {
+        "ref": "docs/Subsystems/Video/PR-VID-110_Directed_Motion_Qualification.md",
+        "date": "2026-09-21",
+        "kind": "physical_run",
+        "note": "Floors from the PR-VID-110 measurements on the 12 GB card, 32 GB host; the LTX figures are unmeasured."
+      },
+      "measured_on": {"comfyui_version": "unknown", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
+      "limits": [
+        {"id": "V33", "limit": "VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured) warn only.", "origin": "resource", "behaviour": "warning"},
+        {"id": "V34", "limit": "RAM advisories 16 GB (LTX 24 GB, unmeasured) warn only; set on the 32 GB host.", "origin": "resource", "behaviour": "warning"},
+        {
+          "id": "V38",
+          "limit": "No CUDA device or an unreadable nvidia-smi refuses.",
+          "origin": "backend",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_readiness.py", "date": "2026-11-30", "kind": "code_reading", "note": "Audit V38: keep."},
+          "depends_on": []
+        }
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "comfy_supply_chain_policy",
+      "source": "src/video/comfy_workflow_backend.py",
+      "version": null,
+      "runtime": "comfyui",
+      "evidence": {
+        "ref": "AGENTS.md",
+        "date": "2026-10-20",
+        "kind": "owner_decision",
+        "note": "Owner decision D2 (2026-10-20): experimental workflows run only on the job's own recorded opt-in; the supply-chain rules are the owner's choice (audit V31, V32)."
+      },
+      "limits": [
+        {"id": "V31", "limit": "No automatic downloads; hashes verified; no custom ComfyUI nodes.", "origin": "safety", "behaviour": "refusal", "note": "The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted."},
+        {"id": "V32", "limit": "An experimental workflow needs the job's own recorded opt-in (N1 otherwise warns and never blocks).", "origin": "safety", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "motion_source_preparation",
+      "source": "src/video/motion_source_preparation.py",
+      "version": null,
+      "runtime": "none",
+      "requalify": "audit-2026-11-30",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit records mixed or no origins (V37); not read for this package."},
+      "limits": [
+        {"id": "V37", "limit": "Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP.", "origin": "unknown", "behaviour": "refusal"}
+      ]
+    },
+    {
+      "kind": "surface",
+      "id": "video_conditioning_controls",
+      "source": "src/video/workflow_conditioning.py",
+      "version": null,
+      "runtime": "comfyui",
+      "requalify": "audit-2026-11-30",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "The audit records a mixed (b)/(c) origin and no recorded demand (V18); not read for this package."},
+      "limits": [
+        {"id": "V18", "limit": "No ControlNet, camera control, mid anchors or depth for video; precomputed edge or pose maps are refused.", "origin": "qualification", "behaviour": "refusal", "note": "The audit marks the origin (b)/(c): part of it is what the pinned workflows can do."}
+      ]
+    }
+  ]
+}
