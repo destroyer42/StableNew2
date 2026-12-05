@@ -432,13 +432,16 @@ class _Client:
 def test_the_section_goes_only_to_a_gateway_that_lists_learning_loop(env):
     env.controlled()
     sources = registry.CONTROLS["learned"].section_sources(env.context)
-    assert [source.feature for source in sources] == ["learning_loop"]
+    # LEARN-PHONE-OPEN: a second source for a gateway that also lists learning_open (the first then stands down).
+    assert [source.feature for source in sources] == ["learning_loop", "learning_open"]
     older, newer = _Client("catalog_sections"), _Client("catalog_sections", "learning_loop")
+    newest = _Client("catalog_sections", "learning_loop", "learning_open")
 
     SectionPublisher(sources).step(older, 0.0)
     SectionPublisher(sources).step(newer, 0.0)
+    SectionPublisher(sources).step(newest, 0.0)
 
-    assert older.sent == [] and newer.sent == ["learned"]
+    assert older.sent == [] and newer.sent == ["learned"] and newest.sent == ["learned"]
     assert isinstance(sources[0], SectionSource)
 
 

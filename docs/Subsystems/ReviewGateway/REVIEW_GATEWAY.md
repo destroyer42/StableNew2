@@ -2578,3 +2578,64 @@ them, and the group view was written without a browser to look at it. Nothing wa
 read side by side on a real screen, tap feel, and whether the numbers row is comfortable are unobserved (hosted Chromium
 cannot play the clips). Nothing was run against the app or a real job history: the derivation was tested on seeded job
 rows.
+
+## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
+
+The Learned screen's **Finish or close N open experiment(s)** card (section 31) used to say "Nothing changes from
+here: rate or close these on the PC." It now lists the experiments and lets the owner finish them. This supersedes the
+last row of section 31's table; the PC's Learning tab is unchanged. Additive: an older PC or gateway is answered as it
+was. Learning's rules are `docs/Subsystems/Learning/LEARNING.md` (closure) and `src/learning/phone_open.py`.
+
+**Decision: a tap per experiment, plus a convenience for all.** The owner asked to bring the open experiments "into the
+phone's To rate section". Sending every open experiment at once would put 26 finished ones and 10 unrated ones into one
+queue and ask for a hundred ratings the owner may not want. So each experiment that awaits ratings has **Rate on phone**
+(one tap), and the card has **Send all N to To rate** (the PC's summary, one Confirm) for the owner who does want all.
+A finished experiment is not offered for rating: it has nothing left to rate, so it is only closed.
+
+| Case | Now |
+|---|---|
+| The card | Counts ("N await ratings · M finished and left open"), **Send all N to To rate**, **Close all M finished**, and a collapsed list **The N experiments**. Each row: name, Learning's own label, and the buttons below. At most 60 rows; **N more are on the PC** says the rest. The card text says what the phone can now do. |
+| Rate on phone | One tap (`queue` step). The PC registers an ordinary RG-170 `scores` sitting over the experiment's **unrated** pictures, shuffled, with the varied value kept off the phone (`src/app/phone_control/learning.py`, the registration the Learning tests already use). The row then says **Preparing the pictures for the phone...** until the gateway lists the sitting, then **Open in To rate** (`#/rate/<task>`). |
+| Answers | The submitted sitting is applied by the existing `learning_rating` adapter through `LearningController.record_rating`, all or nothing, refusing a picture whose bytes changed or that was already rated with another score. There is no second rating path. |
+| Again | Only pictures not yet rated are put in a sitting. When a sitting is fully rated and the experiment still awaits ratings (it had more pictures than one sitting holds), **Rate on phone** makes the next round with its own task id (`id#n`, at most 8). While a sitting is still to be rated no second one is made, and the Learning section's `rate` follows the newest round. |
+| Rated only on the PC | An experiment the PC cannot sit blind (a study scored by its own review, or no picture left to rate) says it is rated only on the PC, in the Learning tab, and offers only Close. |
+| Close | **Close...** per experiment (the PC's summary, Confirm) and **Close all M finished** (one summary, one Confirm). Only the experiment's `closure` block is written, by `experiment_outcome.close_experiment`, the Learning tab's own Close. No job, picture, rating, draft or repository is touched, and nothing is deleted. |
+| Close unrated | An experiment that still awaits ratings is closed only by **Close without rating...**, whose summary says it is recorded as insufficient evidence, closed by operator, unrated. **Close all** never includes one. |
+| Undo | Every close made here is listed under **Closed from the phone** (the last 10) with **Undo**, one tap, which calls `reopen_experiment`. A close made at the desk is never listed and never reopened from the phone. |
+| Stale | The PC names each experiment by a revision of its own evidence (not the card's, which moves with every rating). A tap made on an old list is refused in the PC's words and nothing changes; a close is re-derived just before it is written, so an experiment rated since is skipped and said so. Closing something already closed answers "already closed". |
+| A close is never a queue step | The phone always asks for the summary first; a close is refused as a one-tap `queue` request. A close never waits for an away PC ("Wait for the PC" is offered only for **Rate on phone** and **Undo**). |
+
+**The wire** (additive).
+- Gateway feature **`learning_open`**. The PC builds the open block and the closed list only for a gateway that lists
+  it; otherwise the card keeps its old text and no `open`. Both ends use paired `feature`/`without` section sources, so one
+  section name is built per gateway.
+- Section `learned` (`section_body_learned`): the finish card may carry `open {awaiting, finished, offer, rate_revision,
+  close_revision, items[<=60], more}` (each item `id, name, state, label, unrated, revision, rate, task`), and the body
+  may carry `closed[<=10] {id, proposal, name, date}`. Names are plain text (no paths, no markup).
+- Control `learned` (`CONTROL_PARAMS` gains `experiment`): `act` `rate`, `close` and `reopen` take `experiment`; `rate`,
+  `rate_all`, `close`, `close_all` take the matching `revision`; `rate` and `reopen` are `queue` steps, `rate_all`,
+  `close` and `close_all` are `prepare` then `confirm`. The target is the finish card's proposal id. The schema requires
+  those members, so the gateway refuses a request without them.
+- Result words come back in `receipt.result.learned.message` or `.why`.
+
+**Old phones and gateways.** An older gateway does not list `learning_open`: the PC publishes the plain section and
+the card says what it always said. An older phone page ignores `open` and `closed` (it never drew them) and shows the
+card's new text, which names To rate; the buttons for it are Not now and Never only. A PC that is older than the
+gateway sends no block, and the phone draws no list.
+
+**Deploy.** Gateway first (the schema and the feature), then restart the app on the PC (the sections and the handler),
+then reload the phone page. With the gateway only, nothing changes on the phone.
+
+**Not changed.** How ratings are computed, the recommendations and the digest's rule for what is open (the phone uses
+the digest's own `is_open_work`), `record_rating`, the rating wire and `learning_rating`'s conflict rules, the clip
+review screens (CR-*), the queue, runner and compiler, and the PC's Learning tab.
+
+**Tests.** `tests/app/test_phone_control_learning_open.py` (registration, blind shuffle, the executor-level proof that
+a submitted sitting writes ratings through `record_rating`, rounds, refusals, close, close unrated, close all, reopen,
+old-gateway text), `tests/review_gateway_service/test_learning_open.py` (the feature, shapes, the five acts and their
+refusals, staging), and the browser journeys in `tests/phone_e2e/test_learning_open.py` at 375 x 812.
+
+**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs
+them. Nothing was tried on the owner's phone or against the live gateway, and the owner's real experiments were not
+touched: the tests use temporary copies. A sitting's pictures are prepared by the sync worker in a few minutes, which
+the row says while it waits.

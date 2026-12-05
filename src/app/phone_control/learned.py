@@ -24,6 +24,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from src.app.phone_control import learning, learning_open
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -44,6 +45,7 @@ from src.app.phone_control.sections_learned import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.gui.controllers.learning_loop_loader import LearningLoop
+from src.learning import phone_open as work
 from src.learning import proposal_decisions as acts
 from src.learning.learning_digest import (
     KIND_MAKE_DEFAULT,
@@ -61,6 +63,8 @@ log = logging.getLogger(__name__)
 CONTROL = "learned"
 #: The gateway feature the section and the control need (an older gateway's schema would refuse them).
 FEATURE = "learning_loop"
+#: LEARN-PHONE-OPEN: the gateway feature the finish-or-close card's open-experiment block and its acts need.
+OPEN_FEATURE = learning_open.FEATURE
 #: How often the section is looked at; it is derived again only when its sources changed.
 BUILD_EVERY = 60.0
 
@@ -208,6 +212,8 @@ class LearnedHandler(ControlHandler):
             raise ActionRefused("setting_unknown")
         act = request.params.get("act")
         proposal_id = str(request.target.get("proposal") or "")
+        if act in learning_open.OPEN_ACTS:
+            return self._open(context, request)
         loop = self._loop(context)
         try:
             if act == ACT_UNDO:
@@ -219,6 +225,12 @@ class LearnedHandler(ControlHandler):
             self.written()  # the phone's card is out of date: send what is true now
             raise
         return self._decide(context, loop, proposal, str(act))
+
+    def _open(self, context: ControlContext, request: ControlRequest) -> CompiledAction:
+        """LEARN-PHONE-OPEN: rate, close or reopen the open experiments of the finish-or-close card."""
+
+        found = learning_open.plan(context, request, self.written)
+        return _change_nothing(found.title, found.lines, found.identity, found.apply)
 
     def _apply(
         self,
@@ -325,24 +337,44 @@ class LearnedHandler(ControlHandler):
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         if context.app is None:
             return ()
-        source = LearnedSectionSource(context, self)
-        return (SectionSource(source, BUILD_EVERY, due=lambda: self._written, feature=FEATURE),)
+        # One ``learned`` section for each gateway: with the open-experiment block for one that lists
+        # ``learning_open``, else as LOOP-3 sent it.
+        plain = LearnedSectionSource(context, self)
+        opened = LearnedSectionSource(context, self, open_work=True)
+        return (
+            SectionSource(
+                plain,
+                BUILD_EVERY,
+                due=lambda: self._written,
+                feature=FEATURE,
+                without=OPEN_FEATURE,
+            ),
+            SectionSource(opened, BUILD_EVERY, due=lambda: self._written, feature=OPEN_FEATURE),
+        )
 
 
 class LearnedSectionSource:
     """Builds the ``learned`` section, deriving the digest again only when a source of it changed."""
 
-    def __init__(self, context: ControlContext, handler: LearnedHandler) -> None:
+    def __init__(
+        self, context: ControlContext, handler: LearnedHandler, *, open_work: bool = False
+    ) -> None:
         self._context = context
         self._handler = handler
+        #: LEARN-PHONE-OPEN: also publish the finish-or-close card's experiments and the closes to undo.
+        self._open = open_work
         self._built: tuple[Any, Section | None] = (None, None)
 
-    @staticmethod
-    def _stamp(loop: LearningLoop, favourites: Any) -> str:
+    def _stamp(self, loop: LearningLoop, favourites: Any) -> str:
         paths = [loop.records_path]
         root = loop.experiments_root
         if root is not None and root.is_dir():
             paths.extend(sorted(root.rglob("*.json")))
+        if self._open:
+            folder = learning.rating_folder(self._context)
+            if folder is not None and folder.is_dir():
+                paths.extend(sorted(folder.glob("*.json")))
+                paths.extend(sorted((folder / "state").glob("*.json")))
         found = []
         for path in paths:
             try:
@@ -351,6 +383,22 @@ class LearnedSectionSource:
                 continue
             found.append((str(path), stat.st_size, stat.st_mtime_ns))
         return json.dumps([found, repr(favourites)])
+
+    def _section(self, loop: LearningLoop, view: Any) -> Section:
+        decisions = loop.decisions()
+        if not self._open:
+            return learned_section(view, decisions)
+        try:
+            found = learning_open.parts(self._context)
+        except ActionRefused:
+            return learned_section(view, decisions)
+        survey = work.survey(found.store, loop.records_path)
+        return learned_section(
+            view,
+            decisions,
+            open_block=learning_open.card_block(survey, found),
+            closed=learning_open.closed_block(survey),
+        )
 
     def __call__(self) -> tuple[Section, ...]:
         self._handler._written = False
@@ -362,7 +410,7 @@ class LearnedSectionSource:
         stamp = self._stamp(loop, service.store.favorites())
         if self._built[0] != stamp or self._built[1] is None:
             view = loop.load()
-            self._built = (stamp, learned_section(view, loop.decisions()))
+            self._built = (stamp, self._section(loop, view))
         assert self._built[1] is not None
         return (self._built[1],)
 

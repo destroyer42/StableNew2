@@ -1082,6 +1082,17 @@ Not built, and why: a picture with several LoRAs cannot be tested from the phone
 LoRA Composition does it. LoRA strength on a Learned card ("Test it") and LoRA weight as an observational digest factor
 are not built (they would change `learning_digest`).
 
+### 3.27 Open experiments from the phone (LEARN-PHONE-OPEN)
+
+The `finish_or_close` card's experiments can be finished from the phone (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md`
+section 49). `src/learning/phone_open.py` is the Learning side: it uses the digest's own rule (`is_open_work`), so the
+phone's list is the card's list, and it writes only the closure block through `close_experiment` (and `reopen_experiment`
+for an Undo of a close made from the phone, marked by its note). Rating is not new: an experiment that awaits ratings is
+sent to the phone's To rate as an ordinary blind RG-170 sitting over its unrated pictures, and the answers are saved by
+`LearningController.record_rating` through the `learning_rating` adapter. Closing one that still awaits ratings records
+it as insufficient evidence, unrated, and is confirmed as such. Nothing is deleted and no outcome or recommendation rule
+changes; the Learning tab is unchanged.
+
 ## 4. Data and persistence
 
 | Data | Location | Writer | Atomic |
