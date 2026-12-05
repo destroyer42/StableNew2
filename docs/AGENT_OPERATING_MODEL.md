@@ -129,6 +129,17 @@ reproducibility of captured evidence, or a required-CI defect blocking publicati
 when none is authorized; a new run is a new package with its own acceptance contract. Do not rerun physical evidence because
 deterministic post-run processing was corrected unless the correction invalidates the captured run.
 
+### Qualification records: not tested, therefore not limits
+
+A qualification, feasibility or envelope record ends with **Not tested, therefore not limits**: every value the run did
+not exercise, each with its cheapest test (C CPU only, G a GPU run, S an owner blind sitting). What a first run did not
+try is a backlog item for the re-qualification list, not a refusal written into the profile or catalog. The limit records
+beside the profiles and the video catalog (`docs/Subsystems/Image/MODEL_PROFILES.md` section 15,
+`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 13) state each limit's origin and when to look at it again; they are
+metadata, never an admission input. `tests/tools/test_limit_records_lim_proc.py` fails a new qualification or resource
+refusal without a stated reason and fails a runtime pin or host change until the affected records are re-confirmed or
+listed. The template: `docs/CODEX_WORK_PACKAGE_TEMPLATE.md`.
+
 ## Definition of PR-ready
 
 The requested observable behavior is implemented; acceptance criteria are satisfied; regression coverage is present where
