@@ -223,9 +223,9 @@ class PcieWatch:
     """Polls the PCIe link while a job runs (the harness sampler has no link fields); owned thread, always joined."""
 
     def __init__(
-        self, query: Callable[[], tuple[int, int]] = _pcie_query, interval: float = 2.0
+        self, query: Callable[[], tuple[int, int]] | None = None, interval: float = 2.0
     ) -> None:
-        self._query = query
+        self._query = query or _pcie_query  # resolved per run, so a test can replace it
         self._interval = interval
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
