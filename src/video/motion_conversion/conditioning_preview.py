@@ -32,7 +32,11 @@ import numpy as np
 from src.utils.managed_process import ProcessOutcome, run_bounded
 from src.video import conditioning_advisories as adv
 from src.video.conditioning_advisories import ConditioningAdvisory
-from src.video.workflow_conditioning import BASIS_HEURISTIC, ConditioningContract
+from src.video.workflow_conditioning import (
+    BASIS_HEURISTIC,
+    MECH_POSE_MAP_THEN_RESIZE,
+    ConditioningContract,
+)
 
 LOW_THRESHOLD = 0.1
 HIGH_THRESHOLD = 0.6
@@ -42,6 +46,11 @@ EXACT_PARITY_VERIFIED = False
 EXACTNESS_REASON = (
     "Approximation: the edge detector matches the pinned Canny node on four recorded synthetic vectors, but exact parity on "
     "real clips is not verified (reduced-size analysis, CPU instead of the model's path). Advisory only."
+)
+#: What an engine that draws a pose map instead of running Canny is told (FUN-POSE); a real pose preview is not built.
+PREVIEW_UNAVAILABLE_POSE = (
+    "Pose preview not available: this engine draws a pose map from the driving clip, and this preview only shows "
+    "the Canny stage. Nothing was decoded."
 )
 #: Operation order of the Fun Control graph (pinned ComfyUI v0.38.0), which this preview follows.
 OPERATION_ORDER = (
@@ -486,6 +495,9 @@ def build_preview(
             workflow_key=workflow_key,
         )
 
+    if contract is not None and contract.mechanism == MECH_POSE_MAP_THEN_RESIZE:
+        # FUN-POSE: this preview re-implements the Canny stage only; showing edges for a pose-map engine would mislead.
+        return failed(PREVIEW_UNAVAILABLE_POSE)
     if total <= 0:
         return failed("The video's frame count is unknown, so a window cannot be previewed.")
     count = window_frames or total - window_start

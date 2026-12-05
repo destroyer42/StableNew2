@@ -1280,6 +1280,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_asset_integrity.py`: Read-only verification of catalog-pinned assets in the configured Comfy model folders
 - `workflow_catalog.py`: Assemble the versioned Comfy catalog with governance, dependencies, and runtime policies
 - `workflow_catalog_fun_control.py`: Pinned stock-node Fun Control graph; no installation or physical qualification
+- `workflow_catalog_fun_control_pose.py`: FUN-POSE: the pinned Fun Control 5B graph fed an identity-neutral pose map instead of Canny edges
 - `workflow_catalog_hunyuan15.py`: HunyuanVideo 1.5 480p image-to-video, step-distilled FP8: an EXPERIMENTAL eval candidate (VID-CAND-382)
 - `workflow_catalog_ltx25.py`: LTX-2.5 22B distilled image-to-video: an EXPERIMENTAL eval candidate (VID-CAND-LTX25)
 - `workflow_catalog_ltx25_flf.py`: LTX-2.5 start and end image: an EXPERIMENTAL workflow (LTX-CONTROL-1, owner decision 2026-11-28)
