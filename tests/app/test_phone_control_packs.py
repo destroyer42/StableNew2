@@ -26,6 +26,7 @@ from src.app.phone_control.sections_packs import (
 )
 from src.app.review_gateway_protocol import CONTROLS, ControlRequest, encode_json, utc_now
 from src.app.site_pack_catalog import pack_digest
+from src.image_backends import model_backend_routing as routing
 from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
 from src.utils.prompt_packs import PromptPackInfo
 from tests.app.test_phone_control_flow import ControlEnv, _summary
@@ -176,7 +177,9 @@ def test_a_long_pack_is_paged_and_a_crowded_list_is_cut_and_marked(site, tmp_pat
     assert sum(len(rows) for rows in pack_pages(many)) == MAX_ROWS
 
 
-def test_the_settings_set_is_the_sites_create_settings_with_runs_and_stages(site):
+def test_the_settings_set_is_the_sites_create_settings_with_runs_and_stages(site, monkeypatch):
+    # No backend model installed on this machine (Ideogram, Qwen-Image) is offered: the list is the fixture's alone.
+    monkeypatch.setattr(routing, "_OFFERS", ())
     [found] = run_pack.HANDLER.setting_sets(site.context)
     validate_def(found, "setting_set")
     keys = [item["key"] for item in found["settings"]]
