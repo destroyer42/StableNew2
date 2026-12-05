@@ -2,7 +2,7 @@
 
 Status: design accepted by the owner 2026-12-01 (section 10: OD-B1 to OD-B11 as recommended). Slice status: **PB-1
 built** on branch `claude/phone-batch-pb1` (phone only, REVIEW_GATEWAY section 41; no feature contributes to Do ▾ yet, so it
-is hidden until a PC offers an action); **PB-2 built** on branch `claude/phone-batch-pb2` (REVIEW_GATEWAY section 42); **PB-3a built** on branch `claude/phone-batch-pb3a` (REVIEW_GATEWAY section 43); **PB-3b built** on branch `claude/phone-batch-pb3b` (REVIEW_GATEWAY section 44); PB-4 and PB-5 are not built.
+is hidden until a PC offers an action); **PB-2 built** on branch `claude/phone-batch-pb2` (REVIEW_GATEWAY section 42); **PB-3a built** on branch `claude/phone-batch-pb3a` (REVIEW_GATEWAY section 43); **PB-3b built** on branch `claude/phone-batch-pb3b` (REVIEW_GATEWAY section 44); **PB-4 built** on branch `claude/pb-4` (REVIEW_GATEWAY section 41.1; phone only); **PB-5 built** on branch `claude/pb-5` (REVIEW_GATEWAY section 44.1; the gateway needs a redeploy).
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `de1a2afc`). Nothing was run
 against the app, a phone, the gateway, ComfyUI or the GPU. One model wrote it; section 9 is self-critique, not an
 independent review.
@@ -361,7 +361,7 @@ batch id in their provenance and uses `remove_queued_jobs`, which never touches 
 many are waiting, running and done. Offered on the batch receipt and on a batch group. Estimate: 200 product, 150
 test.
 
-*Built* (branch `claude/pb-5`): REVIEW_GATEWAY section 44.1. As designed; the gateway lists the feature `queue_batch`.
+*Built*: REVIEW_GATEWAY section 44.1. As designed; the gateway lists the feature `queue_batch`.
 
 Known limit: a picture sent for rework stays marked ↻ if its job is later cancelled (the mark is derived from the phone
 request, not the job). It can still be decided from the grid. Clearing the mark on cancel is not designed here.

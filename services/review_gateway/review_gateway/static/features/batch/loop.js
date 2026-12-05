@@ -31,7 +31,7 @@ const actions = (...buttons) => el("div", { class: "sheet-actions" }, buttons);
 export const batchOffer = () => section("settings")?.body?.batch || null;
 
 // A random version-4 UUID: one for the whole selection, so the PC makes its N fixes one Review batch.
-function newId() {
+export function newId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -58,13 +58,18 @@ const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: en
 export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
 
 // ``job``: {name, heading(n), entries: [{item, action}], settings(action), recipe?, finished(), back?, deferrable?, mark?,
+// batch? ({id, offset, count}: the reference of a step-through, shared by its fixes, so they are one Review batch),
 // review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
 // refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
 // waiting twice (words differ), unit? is the noun of a saved request}
 export async function runFixes(job) {
   const chosen = job.entries.slice(0, Math.min(MAX_ACTION, batchOffer()?.max_items || MAX_ACTION));
-  const batchId = batchOffer() ? newId() : "";
-  const refs = (index) => (batchId ? { batch: { id: batchId, index, count: chosen.length } } : {});
+  const shared = job.batch;
+  const batchId = batchOffer() ? shared?.id || newId() : "";
+  const refs = (index) => {
+    if (!batchId) return {};
+    return { batch: shared ? { id: batchId, index: shared.offset + index, count: shared.count } : { id: batchId, index, count: chosen.length } };
+  };
   const flows = chosen.map((entry, index) => ({ ...entry, ...refs(index) }));
   const sent = new Set(); // prepares the PC may still be working on
   const refuse = job.refusal || refusalText;

@@ -13,7 +13,7 @@ import { slots } from "../../core/slots.js";
 import { currentFilter, itemsOf, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
-import { isSelected, selectBar, selectHeader, selectable, selecting } from "./select.js";
+import { isSelected, selectBar, selectHeader, selectable, selecting, stepThrough } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
@@ -273,6 +273,7 @@ export function renderGrid(runId) {
       toggle("todo", `To review (${todo.length})`),
       toggle("all", `All (${items.length})`),
       el("span", { class: "grow" }),
+      items.length ? stepThrough(shown) : null,
       items.length
         ? el("button", {
             type: "button",

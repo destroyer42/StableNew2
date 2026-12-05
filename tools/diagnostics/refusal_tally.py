@@ -11,7 +11,9 @@ Where the refusals are (audit section 3): ``logs/stablenew.log.jsonl`` and its r
 * ``[batch] ... did not compile: <reason>``: a batch arm the model profile refused.
 * ``Runtime admission refused before <stage>: <word>``: a runtime hold (for example a device-loss quarantine). It is
   listed, but it is a safety hold, never a planning candidate.
-* ``Review gateway answered a phone ... request (prepare, refused)``: counted apart; the log line gives no reason.
+* ``Review gateway answered a phone <kind> (<step>, refused)``: a phone request or record the PC refused, counted apart,
+  by the closed reason code the line now carries (``reason=<code>, detail=<code>``; PHONE-REFUSAL-REASON). Lines
+  written before that carry none and are counted as ``not_logged``.
 
 A profile refusal reads ``<profile name> cannot run this work: reason; reason``. Each reason becomes a reason code
 (``size_conflicts_with_fixed``, ``adetailer_unsupported``, ...) by the patterns in ``REASON_PATTERNS``. The report holds
@@ -40,6 +42,16 @@ LOG_GLOB = "stablenew.log.jsonl*"
 DEFAULT_THRESHOLD = 3
 UNLABELLED = "unlabelled"
 UNCLASSIFIED = "unclassified"
+#: A phone refusal line written before it named its reason.
+NOT_LOGGED = "not_logged"
+#: What the PC wrote: the kind of record, its step and the closed codes. Anything else is not counted by name.
+_PHONE_LINE = re.compile(
+    r"answered a phone (?P<what>action request|control request|admin request|decision|record) "
+    r"\((?P<step>prepare|confirm|queue|other|record), refused\)"
+)
+_PHONE_CODES = re.compile(
+    r"\breason=(?P<reason>[a-z][a-z_]{0,39}), detail=(?P<detail>[a-z][a-z_]{0,39})"
+)
 #: Reason-code prefixes of holds that protect the machine; counted, never offered as a limit to reopen.
 HOLD_PREFIXES = ("runtime_admission_refused",)
 _SEPARATOR = " cannot run this work: "
@@ -119,6 +131,9 @@ class Tally:
         default_factory=dict
     )  # (profile, code) -> shapes seen
     phone_refusals: int = 0
+    phone_reasons: Counter[tuple[str, str, str, str]] = field(
+        default_factory=Counter
+    )  # (record kind, step, reason code, detail code)
     unclassified_events: int = 0
     first_day: str = ""
     last_day: str = ""
@@ -141,6 +156,18 @@ class Tally:
         if UNCLASSIFIED in seen:
             self.unclassified_events += 1
 
+    def add_phone(self, message: str, day: str) -> None:
+        """One refused phone answer: the closed codes it names, or ``not_logged`` (an older line)."""
+
+        line = _PHONE_LINE.search(message)
+        if line is None:
+            return
+        self.phone_refusals += 1
+        self._see(day)
+        codes = _PHONE_CODES.search(message)
+        reason, detail = (codes[1], codes[2]) if codes else (NOT_LOGGED, "none")
+        self.phone_reasons[(line["what"], line["step"], reason, detail)] += 1
+
     def _see(self, day: str) -> None:
         if day:
             self.first_day = min(self.first_day or day, day)
@@ -155,7 +182,7 @@ def _events(lines: Iterable[str]) -> Iterator[tuple[str, str, str]]:
             "Preview build timing" in line
             or "did not compile:" in line
             or "Runtime admission refused" in line
-            or "(prepare, refused)" in line
+            or ", refused)" in line
         ):
             continue
         try:
@@ -178,8 +205,8 @@ def _events(lines: Iterable[str]) -> Iterator[tuple[str, str, str]]:
         elif "Runtime admission refused before" in message:
             tail = message[message.index("Runtime admission refused before") :]
             yield "runtime", tail, day
-        elif "(prepare, refused)" in message and logger.endswith("review_gateway_sync"):
-            yield "phone", "", day
+        elif ", refused)" in message and logger.endswith("review_gateway_sync"):
+            yield "phone", message, day
 
 
 def read_logs(logs_dir: Path) -> Tally:
@@ -192,7 +219,7 @@ def read_logs(logs_dir: Path) -> Tally:
             for source, text, day in _events(handle):
                 count += 1
                 if source == "phone":
-                    tally.phone_refusals += 1
+                    tally.add_phone(text, day)
                 else:
                     tally.add(source, text, day)
         tally.files.append((path.name, count))
@@ -246,7 +273,7 @@ def render(tally: Tally, logs_dir: Path, threshold: int, records: Iterable[objec
         + ", ".join(
             f"{source} {tally.events[source]}" for source in ("preview", "batch", "runtime")
         )
-        + f"; phone requests refused (no reason logged) {tally.phone_refusals}",
+        + f"; phone requests refused {tally.phone_refusals}",
         "Each press of Preview on a refused draft counts again; a refusal with several reasons counts once per reason.",
         "A log line names the profile, not its version: a limit opened since may still appear, with the record that now covers it.",
         "",
@@ -259,6 +286,15 @@ def render(tally: Tally, logs_dir: Path, threshold: int, records: Iterable[objec
         linked = linked_limits(label, code, tally.normalized.get((label, code), ()), records)
         suffix = f"  [records: {', '.join(linked)}]" if linked else ""
         lines.append(f"  {count:>5}  {source:<8} {label}  {code}{suffix}")
+    lines += [
+        "",
+        "Phone requests refused (count, record, step, reason code, detail code; not_logged: an older log line):",
+    ]
+    phone = sorted(tally.phone_reasons.items(), key=lambda item: (-item[1], item[0]))
+    for (what, step, reason, detail), count in phone:
+        lines.append(f"  {count:>5}  {what:<15} {step:<8} {reason}  {detail}")
+    if not phone:
+        lines.append("  none")
     lines += ["", f"Planning candidates (a limit refused {threshold} or more times):"]
     picked = candidates(tally, threshold)
     if not picked:

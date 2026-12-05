@@ -6,6 +6,7 @@ import { refreshSection } from "../../core/catalog.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { runFixes } from "./loop.js";
 import { fixEntries } from "./sheet.js";
+import { leave as leaveStep, stepEntries } from "./step.js";
 import { tweakEntries } from "./tweak.js";
 
 async function sync() {
@@ -19,6 +20,8 @@ export default {
   start({ bus, slots }) {
     slots.contribute("select.actions", fixEntries);
     slots.contribute("select.actions", tweakEntries); // PB-3b: after the fixes
+    slots.contribute("select.actions", stepEntries); // PB-4: last in Do ▾
+    bus.on("route:start", leaveStep);
     bus.on("fixes:run", (job) => void runFixes(job));
     slots.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);
