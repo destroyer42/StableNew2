@@ -79,6 +79,8 @@ PAGE_LIMIT = 500
 #: picture), its ``result.use_frame``, and the ``review_lists`` section may say the PC takes it.
 #: ``clip_groups`` (CLIP-REVIEW CR-3): the manifest's ``clip_group`` (a clip's place in a group of variants), the same on
 #: the item-sources route for an earlier member of a group, and the run ``clipgroup:<id>`` that lists a group's members.
+#: ``learning_open`` (LEARN-PHONE-OPEN): the ``learned`` section's ``cards[].open`` and ``closed`` members and the
+#: ``learned`` control's ``rate``, ``rate_all``, ``close``, ``close_all`` and ``reopen`` acts (with ``experiment``).
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -111,6 +113,7 @@ FEATURES = (
     "batch_tweak",
     "use_frame",
     "clip_groups",
+    "learning_open",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

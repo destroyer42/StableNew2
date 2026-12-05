@@ -27,3 +27,12 @@
 .learned-card details, .learned-change details { margin: 0.2rem 0 0.4rem; }
 .learned-acts { display: flex; gap: 0.4rem; }
 .learned-acts button { flex: 1; min-height: 2.75rem; }
+
+/* LEARN-PHONE-OPEN: the finish-or-close card's experiments. A row stacks its text above its buttons so a long name
+   never pushes them off a 375 px screen. */
+.learned-open { margin: 0.3rem 0 0.5rem; }
+.open-bulk { flex-wrap: wrap; margin: 0.3rem 0; }
+.open-list > summary { min-height: 2.75rem; display: flex; align-items: center; font-weight: 600; }
+.open-row { flex-direction: column; align-items: stretch; }
+.open-row .learned-acts { flex-wrap: wrap; }
+.learned-closed p { margin-bottom: 0.4rem; }

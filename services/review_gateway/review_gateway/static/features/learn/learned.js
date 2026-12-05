@@ -12,6 +12,7 @@ import { route } from "../../core/router.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { openTest, pictureGrid, testSources } from "./builder.js";
+import { closedView, openView } from "./open.js";
 
 const TITLE = "Learned";
 const SHOWN = 3; // the rest are behind "More"
@@ -32,7 +33,7 @@ const button = (text, onclick, primary) => el("button", { type: "button", class:
 const learned = () => section("learned")?.body || null;
 let showAll = false;
 
-export const hasLearned = () => Boolean(learned()?.cards.length || learned()?.changes.length);
+export const hasLearned = () => Boolean(learned()?.cards.length || learned()?.changes.length || learned()?.closed?.length);
 
 export function learnedRow() {
   if (!canQueue() || !hasLearned()) return null;
@@ -71,13 +72,14 @@ const say = (title, text, ...actions) =>
 const messageOf = (answer) => answer.receipt?.result?.learned?.message || "Done on the PC.";
 
 // ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise the PC's summary comes first.
-async function act(title, request, oneTap) {
+// ``canWait`` offers "Wait for the PC" when it cannot be reached (never for a close: the PC shows its summary first).
+async function act(title, request, oneTap, canWait = true) {
   const before = section("learned")?.revision;
   const refreshed = () => refreshSection("learned", 0);
   const exchange = async (params, waiting) => {
     const node = say(title, waiting);
     const alive = () => document.getElementById("sheet") === node;
-    const away = (text) => say(title, text, button("Wait for the PC", () => waitForPc(request), true));
+    const away = (text) => say(title, text, canWait ? button("Wait for the PC", () => waitForPc(request), true) : null);
     try {
       const sent = { control: "learned", target: request.target, params, idempotency_key: idempotencyKey() };
       const { record_id: recordId } = await sendRequest(sent);
@@ -159,6 +161,7 @@ function cardView(card, scope) {
       el("p", { class: "muted", text: card.limitation }),
       card.kind === "make_default" ? el("p", { class: "muted", text: scope }) : null,
     ]),
+    card.open ? openView(card, act) : null,
     cardActs(card),
   ]);
 }
@@ -196,6 +199,7 @@ function draw() {
     body.hidden ? note(`${body.hidden} you put aside are hidden.`) : null,
     el("h2", { text: "What changed" }),
     ...(body.changes.length ? body.changes.map((change) => changeView(change, body.scope)) : [note("No recipe has been changed yet.")]),
+    ...(body.closed?.length ? [el("h2", { text: "Closed from the phone" }), ...closedView(body.closed, act)] : []),
   );
 }
 

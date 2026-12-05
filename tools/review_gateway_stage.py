@@ -680,10 +680,11 @@ def recipes_fixture() -> Section:
     return Section("recipes", body)
 
 
-def learned_fixture() -> Section:
+def learned_fixture(open_work: bool = False) -> Section:
     """LEARN-LOOP LOOP-3: sample Learned cards (a make-default, a test and a prompt note) and one change, built by the
     PC's own section code. Staging has no PC: an act asked for there waits unanswered. The test card names the
-    fixtures' model, so its picture picker has pictures."""
+    fixtures' model, so its picture picker has pictures. LEARN-PHONE-OPEN (``open_work``, for a gateway listing
+    ``learning_open``): also the finish-or-close card with sample open experiments and one close to undo."""
 
     def card(kind: str, number: int, title: str, **fields: Any) -> digest_kinds.Proposal:
         return digest_kinds.Proposal(
@@ -757,7 +758,61 @@ def learned_fixture() -> Section:
         kind=digest_kinds.KIND_MAKE_DEFAULT,
         decision=acts.ACCEPTED,
     )
-    return learned_section(LoopView(proposals, 1, (change,)), (row,))
+    if not open_work:
+        return learned_section(LoopView(proposals, 1, (change,)), (row,))
+    finish = digest_kinds.Proposal(
+        proposal_id=digest_kinds.proposal_id_for(digest_kinds.KIND_FINISH_OR_CLOSE),
+        kind=digest_kinds.KIND_FINISH_OR_CLOSE,
+        title="Finish or close 3 open experiment(s)",
+        fingerprint=f"{5:024x}",
+        reasons=("2 await ratings; 1 finished and was left open.",),
+        changes="Opens Learning Review, or closes an experiment as it stands.",
+        evidence="3 open experiment(s)",
+        evidence_class=digest_kinds.CLASS_CONTROLLED,
+        limitation=digest_kinds.FINISH_LIMITATION,
+        targets=("stage-open-1", "stage-open-2", "stage-open-3"),
+    )
+
+    def sample(number: int, state: str, label: str, rate: str, task: str = "") -> dict[str, Any]:
+        return {
+            "id": f"stage-open-{number}",
+            "name": f"Sample experiment {number}",
+            "state": state,
+            "label": label,
+            "unrated": 9 if state == "awaiting" else 0,
+            "revision": f"{number:024x}",
+            "rate": rate,
+            "task": task,
+        }
+
+    items = [
+        sample(1, "awaiting", "Awaiting ratings (3 more needed)", "offer"),
+        sample(2, "awaiting", "Awaiting ratings (2 more needed)", "sent", "learn-" + "a" * 32),
+        sample(3, "finished", "Inconclusive", "none"),
+    ]
+    block = {
+        "awaiting": 2,
+        "finished": 1,
+        "offer": 1,
+        "rate_revision": "1" * 24,
+        "close_revision": "2" * 24,
+        "items": items,
+        "more": 0,
+    }
+    closed = [
+        {
+            "id": "stage-closed-1",
+            "proposal": finish.proposal_id,
+            "name": "Sample closed experiment",
+            "date": "2026-12-04",
+        }
+    ]
+    return learned_section(
+        LoopView((finish, *proposals), 1, (change,)),
+        (row,),
+        open_block=block,
+        closed=closed,
+    )
 
 
 def seed(client: GatewayClient) -> int:
@@ -813,7 +868,8 @@ def seed(client: GatewayClient) -> int:
         print("published the learning tests")
     # LEARN-LOOP LOOP-3: the Learned row on Review home and under More.
     if {"catalog_sections", "learning_loop"} <= features and client.send_catalog_section(
-        "learned", envelope(learned_fixture(), datetime.now(UTC))
+        "learned",
+        envelope(learned_fixture("learning_open" in features), datetime.now(UTC)),
     ):
         print("published the Learned cards")
     # PHONE-CONTROL P3: Create lists the sample pack once the PC has published its packs and the run's settings.

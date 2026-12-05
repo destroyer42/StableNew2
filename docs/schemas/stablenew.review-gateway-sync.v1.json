@@ -3867,7 +3867,7 @@
       ]
     },
     "control_params_learned": {
-      "description": "LOOP-3: act on one Learned card. accept, not_now and never name the card's revision; undo names the journal entry (decision). A confirm sends only its prepare.",
+      "description": "LOOP-3: act on one Learned card. accept, not_now and never name the card's revision; undo names the journal entry (decision). LEARN-PHONE-OPEN (a gateway listing learning_open): on the finish-or-close card, rate and close name one open experiment and the evidence the phone was shown (experiment, revision), rate_all and close_all name the revision of the whole list, and reopen names the experiment whose close it takes back. A confirm sends only its prepare.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -3892,7 +3892,12 @@
             "accept",
             "not_now",
             "never",
-            "undo"
+            "undo",
+            "rate",
+            "rate_all",
+            "close",
+            "close_all",
+            "reopen"
           ]
         },
         "revision": {
@@ -3901,6 +3906,10 @@
         },
         "decision": {
           "$ref": "#/$defs/uuid"
+        },
+        "experiment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,64}$"
         }
       },
       "allOf": [
@@ -3963,7 +3972,11 @@
                 "enum": [
                   "accept",
                   "not_now",
-                  "never"
+                  "never",
+                  "rate",
+                  "rate_all",
+                  "close",
+                  "close_all"
                 ]
               }
             },
@@ -3974,6 +3987,27 @@
           "then": {
             "required": [
               "revision"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "act": {
+                "enum": [
+                  "rate",
+                  "close",
+                  "reopen"
+                ]
+              }
+            },
+            "required": [
+              "act"
+            ]
+          },
+          "then": {
+            "required": [
+              "experiment"
             ]
           }
         }
@@ -4449,7 +4483,12 @@
             "accept",
             "not_now",
             "never",
-            "undo"
+            "undo",
+            "rate",
+            "rate_all",
+            "close",
+            "close_all",
+            "reopen"
           ]
         },
         "message": {
@@ -6414,6 +6453,106 @@
                 "type": "string",
                 "maxLength": 10,
                 "pattern": "^[0-9-]*$"
+              },
+              "open": {
+                "description": "LEARN-PHONE-OPEN (only for a gateway listing learning_open; only on a finish_or_close card): the open experiments the card lists, so the phone can send one that awaits ratings to To rate, or close it. awaiting and finished count every experiment; items are the first 60 (more counts the rest). offer counts those a sitting can be made for now; rate_revision and close_revision name the whole offer list and the whole finished list for rate_all and close_all. An item's revision is the evidence it was derived from; its rate says whether a sitting can be sent (offer), is in To rate (sent, with its task), can only be rated on the PC (pc) or has nothing to rate (none).",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "awaiting",
+                  "finished",
+                  "offer",
+                  "rate_revision",
+                  "close_revision",
+                  "items",
+                  "more"
+                ],
+                "properties": {
+                  "awaiting": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "finished": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "offer": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rate_revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{24}$"
+                  },
+                  "close_revision": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{24}$"
+                  },
+                  "more": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "items": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "state",
+                        "label",
+                        "unrated",
+                        "revision",
+                        "rate",
+                        "task"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "name": {
+                          "type": "string",
+                          "maxLength": 120,
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        "state": {
+                          "enum": [
+                            "awaiting",
+                            "finished"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "maxLength": 120,
+                          "pattern": "^[^\\\\/]*$"
+                        },
+                        "unrated": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{24}$"
+                        },
+                        "rate": {
+                          "enum": [
+                            "offer",
+                            "sent",
+                            "pc",
+                            "none"
+                          ]
+                        },
+                        "task": {
+                          "type": "string",
+                          "pattern": "^([a-z0-9][a-z0-9-]{2,63})?$"
+                        }
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -6477,6 +6616,41 @@
             "type": "string",
             "maxLength": 200,
             "pattern": "^[^\\\\/]*$"
+          }
+        },
+        "closed": {
+          "description": "LEARN-PHONE-OPEN (only for a gateway listing learning_open): the experiments closed from the phone, newest first, each with Undo (the reopen act). A close made in the Learning tab is not listed.",
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "proposal",
+              "name",
+              "date"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              },
+              "proposal": {
+                "type": "string",
+                "pattern": "^prp-[0-9a-f]{16}$"
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "date": {
+                "type": "string",
+                "maxLength": 10,
+                "pattern": "^[0-9-]*$"
+              }
+            }
           }
         }
       }

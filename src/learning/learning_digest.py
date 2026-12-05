@@ -234,11 +234,29 @@ def _finding(
     )
 
 
+def proposal_id_for(kind: str, model: str = "", factor: str = "") -> str:
+    """The stable id of a card of this kind, model and factor (the finish-or-close card has neither)."""
+
+    return "prp-" + digest([kind, checkpoint_key(model), factor])[:16]
+
+
+def is_open_work(entry: ExperimentEntry) -> bool:
+    """Whether the finish-or-close card offers this experiment: its jobs ended, it is not closed, and its study
+    is not an envelope one. The one rule ``_experiments`` and the phone's open-experiment list share."""
+
+    outcome = entry.outcome
+    if outcome.code == OUTCOME_AWAITING_EXECUTION:
+        return False
+    descriptor = study_catalog.lookup(outcome.study)
+    study = descriptor.evidence_class if descriptor else study_catalog.CLASS_EXPLORATORY
+    return entry.ended and not outcome.closed and study != study_catalog.CLASS_ENVELOPE
+
+
 def _proposal(
     kind: str, claim: Any, *, model: str = "", factor: str = "", **fields: Any
 ) -> Proposal:
     return Proposal(
-        proposal_id="prp-" + digest([kind, checkpoint_key(model), factor])[:16],
+        proposal_id=proposal_id_for(kind, model, factor),
         kind=kind,
         fingerprint=digest(claim)[:24],
         model=model,
@@ -659,7 +677,7 @@ def _experiments(inputs: DigestInputs) -> tuple[list[DigestFinding], list[Propos
                 limitation,
             )
         )
-        if entry.ended and not outcome.closed and evidence_class != CLASS_ENVELOPE:
+        if is_open_work(entry):
             open_work.append(entry)
     if not open_work:
         return findings, []

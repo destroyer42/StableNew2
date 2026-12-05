@@ -193,7 +193,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"ask", "for", "text", "row", "settings"}),
     "queue_op": frozenset({"op"}),
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
-    "learned": frozenset({"act", "revision", "decision"}),
+    # LEARN-PHONE-OPEN: ``experiment`` names the open experiment a rate, close or reopen is about.
+    "learned": frozenset({"act", "revision", "decision", "experiment"}),
     "motion_harvest": frozenset({"first_s", "last_s", "name", "label"}),
     # CLIP-REVIEW CR-4: Frame. ``frame`` is ``last`` or ``at``; ``time_s`` is the paused time, with ``at`` only.
     "use_frame": frozenset({"frame", "time_s"}),

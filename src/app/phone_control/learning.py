@@ -528,8 +528,26 @@ def _arm(label: str, item: Mapping[str, Any], arms: Mapping[str, str] | None = N
     return plain(f"{label} variant {item.get('variant_id') or ''}", 120)
 
 
-def task_id_for(experiment_id: str) -> str:
-    return TASK_PREFIX + hashlib.sha256(experiment_id.encode()).hexdigest()[:32]
+def task_id_for(experiment_id: str, round_number: int = 0) -> str:
+    """The sitting's task id. Round 0 is the one every experiment always had; LEARN-PHONE-OPEN's later rounds are
+    new sittings over what a finished one left unrated (``learning_open``)."""
+
+    name = experiment_id if round_number == 0 else f"{experiment_id}#{round_number}"
+    return TASK_PREFIX + hashlib.sha256(name.encode()).hexdigest()[:32]
+
+
+MAX_ROUNDS = 8
+
+
+def latest_task(folder: Path, experiment_id: str) -> tuple[str, int]:
+    """``(task id, round)`` of the newest registered sitting of this experiment (``("", -1)`` when it has none)."""
+
+    found = ("", -1)
+    for number in range(MAX_ROUNDS):
+        task_id = task_id_for(experiment_id, number)
+        if (folder / f"{task_id}.json").exists():
+            found = (task_id, number)
+    return found
 
 
 def rating_folder(context: ControlContext) -> Path | None:
@@ -643,8 +661,9 @@ class LearningSectionSource:
         builder = SittingBuilder(self._context, folder, Path(store.root), records)
         for identity, payload in payloads.items():
             task_id = task_id_for(identity)
-            if (folder / f"{task_id}.json").exists():
-                found[identity] = task_id
+            newest, _round = latest_task(folder, identity)
+            if newest:
+                found[identity] = newest
                 continue
             own = phone.is_phone_test(payload)
             if not own:
@@ -789,7 +808,9 @@ __all__ = [
     "PROPOSAL",
     "LearningHandler",
     "LearningSectionSource",
+    "MAX_ROUNDS",
     "SittingBuilder",
+    "latest_task",
     "plain",
     "task_id_for",
 ]

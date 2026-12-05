@@ -9,7 +9,7 @@ note (OD-L1). Each card says what would change, why, and on how much evidence. N
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import PureWindowsPath
 from typing import Any
 
@@ -90,13 +90,22 @@ def model_label(model: str) -> str:
     return words(PureWindowsPath(model).name, 120)
 
 
-def _will(proposal: Proposal) -> str:
+#: LEARN-PHONE-OPEN: what the finish-or-close card says the phone can do, for a gateway that takes the open block.
+OPEN_WILL = (
+    "From here you can send an experiment that awaits ratings to To rate and rate it blind, or close a finished one. "
+    "Every close is confirmed and nothing is deleted; Undo is under Closed from the phone."
+)
+
+
+def _will(proposal: Proposal, *, phone_open: bool = False) -> str:
     if proposal.kind == KIND_TEST_THIS:
         return (
             f"Test it prepares at most {MAX_TEST_IMAGES} pictures from one picture made with this model; queueing "
             "them is a separate confirm. No setting changes unless your ratings later earn a make-default card."
         )
     if proposal.kind == KIND_FINISH_OR_CLOSE:
+        if phone_open:
+            return OPEN_WILL
         return (
             "Nothing changes from here: rate or close these on the PC, in the Learning tab. A phone test is rated "
             "under More, To rate."
@@ -113,13 +122,15 @@ def _why(proposal: Proposal) -> list[str]:
     return [*reasons[: MAX_WHY - 1], f"And {len(reasons) - MAX_WHY + 1} more on the PC."]
 
 
-def _card(proposal: Proposal, tested: str) -> dict[str, Any]:
+def _card(
+    proposal: Proposal, tested: str, open_block: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     card: dict[str, Any] = {
         "id": proposal.proposal_id,
         "revision": card_revision(proposal),
         "kind": proposal.kind,
         "title": words(proposal.title, 160),
-        "will": _will(proposal),
+        "will": _will(proposal, phone_open=open_block is not None),
         "why": _why(proposal),
         "evidence": words(proposal.evidence, 120),
         "evidence_class": proposal.evidence_class,
@@ -134,6 +145,8 @@ def _card(proposal: Proposal, tested: str) -> dict[str, Any]:
         }
     if tested:
         card["tested"] = tested
+    if open_block is not None and proposal.kind == KIND_FINISH_OR_CLOSE:
+        card["open"] = dict(open_block)
     return card
 
 
@@ -158,11 +171,21 @@ def _change(entry: JournalEntry, proposal_id: str) -> dict[str, Any]:
     }
 
 
-def learned_section(view: LoopView, decisions: Sequence[acts.ProposalDecision]) -> Section:
+def learned_section(
+    view: LoopView,
+    decisions: Sequence[acts.ProposalDecision],
+    *,
+    open_block: Mapping[str, Any] | None = None,
+    closed: Sequence[Mapping[str, Any]] | None = None,
+) -> Section:
+    """``open_block`` (the finish-or-close card's experiments) and ``closed`` (closes made from the phone, to undo)
+    are given only for a gateway that lists ``learning_open``; without them the section is as LOOP-3 sent it."""
+
     tested = _tested(decisions)
     proposals = {row.decision_id: row.proposal_id for row in decisions}
     cards = [
-        _card(found, tested.get(found.proposal_id, "")) for found in view.proposals[:MAX_CARDS]
+        _card(found, tested.get(found.proposal_id, ""), open_block)
+        for found in view.proposals[:MAX_CARDS]
     ]
     body: dict[str, Any] = {
         "scope": words(SCOPE_TEXT, 400),
@@ -176,6 +199,8 @@ def learned_section(view: LoopView, decisions: Sequence[acts.ProposalDecision]) 
         ],
         "problems": [words(problem, 200) for problem in view.problems[:2]],
     }
+    if closed is not None:
+        body["closed"] = [dict(item) for item in closed]
     while body["cards"] and len(encode_json(body)) > MAX_SECTION_BYTES:
         body["cards"].pop()
         body["more"] += 1
