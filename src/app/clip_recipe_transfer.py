@@ -19,7 +19,7 @@ Import is conservative (the choices the design left open):
 * **Every entry goes through the library's own check**, as a save from the editor does: unknown settings, values this PC
   does not offer, helpers that could not run, file paths and file-naming tags in words, values out of shape are refused
   for that entry (the others still import); numbers outside a bound are moved to it and text is cut, both said.
-* **The file is untrusted:** a size cap, a count cap, no duplicate keys, no NaN or Infinity, nothing but the four named
+* **The file is untrusted:** a size cap, a count cap, a nesting cap (the same on every platform), no duplicate keys, no NaN or Infinity, nothing but the four named
   members of an entry is read, and a file of another schema version is refused as a whole with a plain sentence.
 * Order is not carried: imported recipes are new, so the library lists them first in their groups, newest first.
 """
@@ -27,6 +27,7 @@ Import is conservative (the choices the design left open):
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -221,9 +222,33 @@ def _no_constant(name: str) -> Any:
     raise ValueError(f"{name} is not a number a recipe can hold")
 
 
+#: A recipe file is shallow (file, list, entry, values); anything deeper is not one.
+NESTING_MAX = 32
+_BRACKETS = re.compile(r'"(?:[^"\\]|\\.)*"|[\[\]{}]')
+
+
+def _too_deep(text: str) -> bool:
+    """Whether brackets outside strings nest deeper than ``NESTING_MAX`` (checked before parsing, on every platform)."""
+
+    depth = 0
+    for found in _BRACKETS.finditer(text):
+        char = found.group()
+        if char in "[{":
+            depth += 1
+            if depth > NESTING_MAX:
+                return True
+        elif char in "]}":
+            depth -= 1
+    return False
+
+
 def parse_file_text(text: str) -> list[Any]:
     """The entries of a recipe file's text, or ``TransferError`` saying why the file as a whole is refused."""
 
+    if _too_deep(text):
+        raise TransferError(
+            f"This is not a readable recipe file (it nests deeper than {NESTING_MAX} levels)."
+        )
     try:
         document = json.loads(
             text, object_pairs_hook=_no_duplicate_keys, parse_constant=_no_constant

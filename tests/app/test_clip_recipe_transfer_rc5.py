@@ -170,6 +170,21 @@ def test_a_deeply_nested_file_is_refused_not_crashed_on(library, tmp_path) -> No
         import_file(library, path)
 
 
+def test_nesting_over_the_limit_is_refused_by_count_not_by_the_platforms_recursion_limit() -> None:
+    from src.app.clip_recipe_transfer import NESTING_MAX
+
+    def nested(levels: int) -> str:
+        return '{"schema": "' + SCHEMA + '", "recipes": ' + "[" * levels + "]" * levels + "}"
+
+    with pytest.raises(TransferError, match="nests deeper"):
+        parse_file_text(nested(NESTING_MAX + 1))
+    # at the limit the shallow-file check passes (the entries are then judged one by one)
+    assert len(parse_file_text(nested(NESTING_MAX - 1))) == 1
+    # brackets inside strings do not count
+    text = json.dumps({"schema": SCHEMA, "recipes": [{"name": "[" * 500 + "{" * 500}]})
+    assert len(parse_file_text(text)) == 1
+
+
 def test_wrong_version_is_refused_whole_and_says_which(library, tmp_path) -> None:
     path = _file(tmp_path, [_entry()], schema="stablenew.clip_recipes.v2")
     with pytest.raises(TransferError, match=r"stablenew\.clip_recipes\.v2.*reads.*v1"):
