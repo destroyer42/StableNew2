@@ -36,7 +36,7 @@ from src.assets.flux_variant import (
     variant_label,
 )
 from src.image_backends.comfy_qwen_image_profile import (
-    QWEN_IMAGE_20B_FP8_PROFILE_V1,
+    LATEST_QWEN_IMAGE_20B_FP8_PROFILE,
     QwenImageProfile,
     apply_qwen_image_compile_policy,
     frozen_qwen_image_profile,
@@ -622,6 +622,15 @@ def _flux_refused_policy(variant: str) -> ModelPolicy:
     )
 
 
+def _qwen_steps_policy(profile: QwenImageProfile) -> ControlPolicy:
+    if profile.steps_range is None:
+        return ControlPolicy(ControlMode.FIXED, profile.steps)
+    low, high = profile.steps_range
+    return ControlPolicy(
+        ControlMode.CONFIGURABLE, reason=f"{low} to {high} steps (default {profile.steps})"
+    )
+
+
 def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
     """Qwen-Image txt2img on the managed Comfy backend with immutable graph values."""
 
@@ -632,7 +641,7 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
         profile_ref=profile.reference(), stages=(STAGE_TXT2IMG,), modes=profile.modes,
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler), scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
+            steps=_qwen_steps_policy(profile), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
             vae=ControlPolicy(fixed, ""), geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries),
         ),
         features=_features(
@@ -641,8 +650,18 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(f"{profile.display_name} runs on StableNew's own managed ComfyUI, one image per job, after StableNew "
               f"releases its own Forge/A1111 and SVD runtimes; ComfyUI is stopped after each job, so each job loads the "
-              f"model again. Fixed {profile.steps} steps, cfg {profile.cfg_scale:g}; sizes are the 1-megapixel set "
-              "(1024x1024 and six aspect ratios). Plain natural-language prompts only: "
+              f"model again. "
+              + (
+                  f"Steps {profile.steps_range[0]}-{profile.steps_range[1]} (default {profile.steps}), "
+                  if profile.steps_range else f"Fixed {profile.steps} steps, "
+              )
+              + f"cfg {profile.cfg_scale:g}; sizes are "
+              + (
+                  "the model card's own: 1328x1328, 1664x928, 928x1664, 1584x1056 and 1056x1584. "
+                  if profile.structural_transformer and profile.version > 1
+                  else "the 1-megapixel set (1024x1024 and six aspect ratios). "
+              )
+              + "Plain natural-language prompts only: "
               + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
               + "no LoRA, embeddings or extra stages. Weights are never downloaded by StableNew. "
               + (
@@ -787,7 +806,7 @@ def _resolve_checkpoint_policy(
     family_value = str(getattr(family, "value", family))
     architecture = getattr(compat, "checkpoint_architecture", None)
     if family_value == FAMILY_QWEN_IMAGE and architecture == "qwen_image_20b_fp8":
-        return policy_for_profile(QWEN_IMAGE_20B_FP8_PROFILE_V1)
+        return policy_for_profile(LATEST_QWEN_IMAGE_20B_FP8_PROFILE)
     if family_value == "z_image":
         refusal = z_image_variant_refusal()
         return ModelPolicy(

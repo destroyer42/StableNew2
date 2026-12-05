@@ -30,6 +30,7 @@ from src.image_backends.comfy_image_backend import (
 )
 from src.image_backends.comfy_image_graphs import (
     QWEN_IMAGE_20B_FP8_T2I,
+    QWEN_IMAGE_20B_FP8_T2I_V11,
     QWEN_IMAGE_21_T2I,
     QWEN_IMAGE_21_TURBO_T2I,
 )
@@ -39,6 +40,9 @@ from src.image_backends.comfy_image_readiness import (
     check_installation,
 )
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_20B_FP8_PROFILE_V1 as ORIGINAL
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_20B_FP8_PROFILE_V2 as ORIGINAL_V2,
+)
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1 as BASE
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO
 from src.image_backends.comfy_qwen_image_profile import QwenImageProfileError
@@ -561,14 +565,16 @@ def _write_original_fp8(root: Path) -> Path:
     return path
 
 
-def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monkeypatch):
+def _structural_qwen_runner(tmp_path, monkeypatch, *, config_extra=None):
+    """A real runner on a fake Comfy with the renamed original 20B file; returns what a test needs to run jobs."""
+
     folders = {name: [tmp_path / name] for name in ("diffusion_models", "text_encoders", "vae")}
     checkpoint = _write_original_fp8(folders["diffusion_models"][0])
     registry = AssetRegistry(tmp_path, cache_path=tmp_path / "registry.json")
     compatibility = registry.inspect_checkpoint(checkpoint).compatibility
     assert compatibility.family is ModelFamily.QWEN_IMAGE
     policy = resolve_model_policy(checkpoint.name, family_lookup=lambda _: compatibility)
-    assert policy.profile_ref == ORIGINAL.reference()
+    assert policy.profile_ref == ORIGINAL_V2.reference()  # fresh work freezes the latest version
     assert policy.required_backend == "comfyui"
 
     monkeypatch.setattr(qwen, "_structural_lookup", lambda name: name == checkpoint.name)
@@ -580,6 +586,7 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
         "seed": 5,
         "width": 1024,
         "height": 1024,
+        **(config_extra or {}),
     }
     with pytest.raises(QwenImageProfileError, match="needs the Qwen2.5-VL-7B text encoder"):
         JobBuilderV2().build_jobs(base_config=config)
@@ -599,11 +606,6 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
         comfy_image_readiness,
         "check_installation",
         lambda profile, **kwargs: check_installation(test_profile, **kwargs),
-    )
-    record = JobBuilderV2().build_jobs(base_config=config)[0]
-    assert (
-        record.base_model == checkpoint.name
-        and record.backend_options["image"] == options(ORIGINAL)["image"]
     )
     info = object_info()
     info.update(
@@ -630,16 +632,33 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
         ),
         temp_root=str(tmp_path),
     )
-    registry = ImageBackendRegistry()
-    registry.register(backend)
+    image_registry = ImageBackendRegistry()
+    image_registry.register(backend)
     runner = PipelineRunner(
-        Mock(), Mock(), runs_base_dir=str(tmp_path / "runs"), image_backend_registry=registry
+        Mock(), Mock(), runs_base_dir=str(tmp_path / "runs"), image_backend_registry=image_registry
     )
     runner._pipeline = _NoWebUIPipeline()
+    return checkpoint, config, runner, client, manager
+
+
+def test_structural_qwen_v1_replay_and_runner_use_the_selected_file(tmp_path, monkeypatch):
+    """A job that froze v1 (stored before v2) keeps its sizes, fixed steps and negative prompt."""
+
+    checkpoint, config, runner, client, manager = _structural_qwen_runner(tmp_path, monkeypatch)
+    record = JobBuilderV2().build_jobs(
+        base_config={**config, "backend_options": options(ORIGINAL)}
+    )[0]
+    assert (
+        record.base_model == checkpoint.name
+        and record.backend_options["image"] == options(ORIGINAL)["image"]
+    )
     result = runner.run_njr(record)
     assert result.success, result.error
     assert len(client.payloads) == 1 and manager.stops == 1
-    graph = client.payloads[0]["prompt"]
+    payload = client.payloads[0]
+    assert payload["extra_data"]["version"] == "1.0.0"
+    assert payload["extra_data"]["template_sha256"] == QWEN_IMAGE_20B_FP8_T2I.template_sha256
+    graph = payload["prompt"]
     assert graph["1"]["inputs"] == {"unet_name": checkpoint.name, "weight_dtype": "fp8_e4m3fn"}
     assert graph["7"]["inputs"]["steps"] == 20 and graph["7"]["inputs"]["cfg"] == 4.0
     assert record.negative_prompt == "blurry"
@@ -648,6 +667,63 @@ def test_structural_qwen_preview_and_runner_use_the_selected_file(tmp_path, monk
     manifest = next(Path(result.output_paths[0]).parent.glob("manifests/*.json"))
     identity = json.loads(manifest.read_text(encoding="utf-8"))["model_identity"]
     assert identity["files"][checkpoint.name] == hashlib.sha256(checkpoint.read_bytes()).hexdigest()
+    # v1 still refuses the card's own sizes (LIM-QWEN: a new version admits them, this one is untouched).
+    with pytest.raises(QwenImageProfileError, match="1328"):
+        JobBuilderV2().build_jobs(
+            base_config={
+                **config,
+                "backend_options": options(ORIGINAL),
+                "width": 1328,
+                "height": 1328,
+            }
+        )
+
+
+@pytest.mark.parametrize(("width", "height"), [(1328, 1328), (928, 1664), (1664, 928)])
+def test_structural_qwen_v2_runner_sends_card_sizes_steps_and_negative(
+    tmp_path, monkeypatch, width, height
+):
+    """The payload the runner sends (not only admission): size, chosen steps and negative text reach the graph."""
+
+    checkpoint, config, runner, client, manager = _structural_qwen_runner(
+        tmp_path, monkeypatch, config_extra={"width": width, "height": height, "steps": 32}
+    )
+    record = JobBuilderV2().build_jobs(base_config=config)[0]
+    assert record.backend_options["image"] == options(ORIGINAL_V2)["image"]
+    assert (record.width, record.height, record.steps) == (width, height, 32)
+    result = runner.run_njr(record)
+    assert result.success, result.error
+    payload = client.payloads[0]
+    assert payload["extra_data"]["version"] == "1.1.0"
+    assert payload["extra_data"]["template_sha256"] == QWEN_IMAGE_20B_FP8_T2I_V11.template_sha256
+    graph = payload["prompt"]
+    assert graph["6"]["inputs"] == {"width": width, "height": height, "batch_size": 1}
+    assert graph["7"]["inputs"]["steps"] == 32 and graph["7"]["inputs"]["cfg"] == 4.0
+    assert (
+        graph["7"]["inputs"]["negative"] == ["10", 0] and graph["10"]["inputs"]["text"] == "blurry"
+    )
+    manifest = next(Path(result.output_paths[0]).parent.glob("manifests/*.json"))
+    recorded = json.loads(manifest.read_text(encoding="utf-8"))
+    assert recorded["qwen_image"]["steps"] == 32 and recorded["config"]["steps"] == 32
+    assert recorded["model_profile"] == ORIGINAL_V2.reference()
+
+
+def test_structural_qwen_v2_same_seed_pair_differs_only_in_the_negative(tmp_path, monkeypatch):
+    checkpoint, config, runner, client, manager = _structural_qwen_runner(
+        tmp_path, monkeypatch, config_extra={"width": 928, "height": 1664, "steps": 30}
+    )
+    with_negative = JobBuilderV2().build_jobs(base_config=config)[0]
+    without = JobBuilderV2().build_jobs(base_config={**config, "negative_prompt": ""})[0]
+    assert (with_negative.seed, without.seed) == (5, 5)
+    for record in (with_negative, without):
+        result = runner.run_njr(record)
+        assert result.success, result.error
+    first, second = (p["prompt"] for p in client.payloads)
+    for graph in (first, second):  # the per-job output folder is the only other difference
+        graph["9"]["inputs"]["filename_prefix"] = ""
+    assert first["10"]["inputs"]["text"] == "blurry" and second["10"]["inputs"]["text"] == ""
+    first["10"]["inputs"]["text"] = second["10"]["inputs"]["text"] = ""
+    assert first == second
 
 
 def test_the_registered_comfy_owner_wins_and_construction_stays_in_the_video_module(

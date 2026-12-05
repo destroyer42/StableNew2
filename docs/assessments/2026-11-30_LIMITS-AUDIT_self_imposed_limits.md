@@ -260,6 +260,12 @@ each changed setting shows a gain or is left alone; no `nvlddmkm` event.
 negative prompt wired into the graph, and optionally selectable steps. It is also the model's first physical run.
 *Accept:* graph test shows the negative text in the negative conditioning; one run each at 1328x1328 and 928x1664
 completes; a same-seed pair with and without a negative differs.
+*Status (2026-12-05, LIM-QWEN): code done; GPU run not run.* `qwen_image_20b_fp8` v2 (graph 1.1.0) admits the card's
+1328x1328, 1664x928, 928x1664, 1584x1056 and 1056x1584 (plus v1's seven sizes) and steps 10 to 50 (default 20); v1 and
+graph 1.0.0 are untouched, so stored jobs replay as before. The negative prompt (Q3) was already sent at cfg 4 on `main`
+since 2026-11-30; v2 keeps it and tests show the text in the negative conditioning node of the payload the runner sends, and
+that a same-seed pair differs only there. The card's 4:3 sizes (1140 is not a multiple of 16) are not admitted. The GPU plan
+is in `docs/work_packages/LIM-QWEN_qwen_image_envelope.md`.
 
 **7. Longer TI2V-5B and Animate-2 clips (V2, V3). G + S.** Raise to 121 frames as new versions with the long-clip
 advisory above 81 and timeouts re-set. *Accept:* three sources per engine complete at 121 frames; the owner rates

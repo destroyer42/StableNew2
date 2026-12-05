@@ -249,6 +249,7 @@ class ComfyImageBackend:
             seed=request.seed,
             images=request.image_count,
             rng=self._rng,
+            steps=request.steps,
         )
         return profile, graph_for_profile(profile), plan
 
@@ -335,6 +336,7 @@ class ComfyImageBackend:
             diffusion_model=names.get("diffusion_model", ""),
             vae=names.get("vae", ""),
             negative_prompt=str(request.negative_prompt or ""),
+            steps=plan.steps,
         )
         prompt_id = str(uuid.uuid4())
         payload = {
@@ -995,14 +997,14 @@ class ComfyImageBackend:
             "qwen_image": {
                 "graph": graph.reference(),
                 "licence": profile.licence,
-                "steps": profile.steps,
+                "steps": plan.steps or profile.steps,
                 "width": plan.width,
                 "height": plan.height,
                 **dict(evidence),
             },
             "config": {
                 "model": model_name,
-                "steps": profile.steps,
+                "steps": plan.steps or profile.steps,
                 "width": plan.width,
                 "height": plan.height,
                 "sampler_name": profile.sampler,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -104,6 +104,8 @@ class QwenImageProfile:
     max_loras: int = 0
     resources: QwenImageResources = QwenImageResources()
     structural_transformer: bool = False
+    #: Inclusive ``(low, high)`` step counts the operator may choose; ``None`` keeps ``steps`` fixed.
+    steps_range: tuple[int, int] | None = None
 
     @property
     def model_name(self) -> str:
@@ -118,6 +120,19 @@ class QwenImageProfile:
         above 1. The 2.1 profiles run at cfg 1.
         """
         return self.cfg_scale > 1
+
+    @property
+    def selectable_steps(self) -> bool:
+        return self.steps_range is not None
+
+    def steps_allowed(self, steps: Any) -> bool:
+        """Whether ``steps`` is a step count this version runs (a real ``int``; never a bool or a float)."""
+
+        if type(steps) is not int:
+            return False
+        if self.steps_range is None:
+            return steps == self.steps
+        return self.steps_range[0] <= steps <= self.steps_range[1]
 
     @property
     def assets(self) -> tuple[ComfyModelAsset, ...]:
@@ -199,9 +214,38 @@ QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
     resources=QwenImageResources(min_free_vram_bytes=11 * 1024**3, min_free_ram_bytes=28 * 1024**3),
     structural_transformer=True,
 )
-_BY_ID = {
-    profile.profile_id: profile for profile in (*QWEN_IMAGE_PROFILES, QWEN_IMAGE_20B_FP8_PROFILE_V1)
-}
+#: The card's own sizes (https://huggingface.co/Qwen/Qwen-Image, read 2026-12-05): 1:1, 16:9, 9:16 and 3:2, 2:3, each
+#: with both sides a multiple of 16 (ComfyUI floors a latent side to a multiple of 8 and the pipeline packs 2x2 latent
+#: patches, so only such sizes come out exactly as asked). The card's 4:3 and 3:4 sizes (1472x1140, 1140x1472) are not
+#: a multiple of 16, would come out 1472x1136 and are not admitted. v2 admits these five first (the default is the first, 1328x1328),
+#: then the 1-megapixel set v1 had, so a size v1 ran still runs.
+_QWEN_20B_CARD_GEOMETRIES: tuple[tuple[int, int], ...] = (
+    (1328, 1328),
+    (1664, 928),
+    (928, 1664),
+    (1584, 1056),
+    (1056, 1584),
+)
+#: v2 (2026-12-05, LIM-QWEN): v1 plus the card's own sizes, a negative prompt (v1 already sends one at cfg 4) and a
+#: selectable step count. The card's example runs 50 steps and the ComfyUI template 20 (the default, kept); the range
+#: is a proposal, no step count was measured. v1 is never edited, so stored jobs replay unchanged.
+QWEN_IMAGE_20B_FP8_PROFILE_V2 = replace(
+    QWEN_IMAGE_20B_FP8_PROFILE_V1,
+    version=2,
+    graph_version="1.1.0",
+    geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_GEOMETRIES),
+    steps_range=(10, 50),
+)
+#: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
+QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
+    QWEN_IMAGE_20B_FP8_PROFILE_V1,
+    QWEN_IMAGE_20B_FP8_PROFILE_V2,
+)
+LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
+_PUBLISHED: tuple[QwenImageProfile, ...] = (*QWEN_IMAGE_PROFILES, *QWEN_IMAGE_20B_FP8_PROFILES)
+_BY_ID: dict[str, tuple[QwenImageProfile, ...]] = {}
+for _published in _PUBLISHED:
+    _BY_ID[_published.profile_id] = (*_BY_ID.get(_published.profile_id, ()), _published)
 
 _structural_lookup: Callable[[str], bool] | None = None
 
@@ -267,7 +311,7 @@ def qwen_image_profile_for_model(
     if exact is not None:
         return exact
     if structural and _structural_lookup is not None and _structural_lookup(name):
-        return QWEN_IMAGE_20B_FP8_PROFILE_V1
+        return LATEST_QWEN_IMAGE_20B_FP8_PROFILE
     return None
 
 
@@ -298,14 +342,19 @@ def qwen_image_profile_for_reference(reference: Any) -> QwenImageProfile | None:
 
     if not isinstance(reference, Mapping):
         return None
-    profile = _BY_ID.get(str(reference.get("id") or ""))
-    if profile is None:
+    published = _BY_ID.get(str(reference.get("id") or ""))
+    if published is None:
         return None
-    if type(reference.get("version")) is not int or dict(reference) != profile.reference():
-        raise QwenImageProfileError(
-            f"Unsupported {profile.display_name} profile reference; only immutable v1 is supported"
-        )
-    return profile
+    if type(reference.get("version")) is int:
+        for profile in published:
+            if dict(reference) == profile.reference():
+                return profile
+    versions = ", ".join(f"v{p.version}" for p in published)
+    raise QwenImageProfileError(
+        f"Unsupported {published[-1].display_name} profile reference; only immutable "
+        + (f"{versions} are" if len(published) > 1 else f"{versions} is")
+        + " supported"
+    )
 
 
 def frozen_qwen_image_profile(backend_options: Any) -> QwenImageProfile | None:
@@ -366,8 +415,13 @@ def validate_qwen_image_config(
                 f"cfg_scale {section['cfg_scale']!r} conflicts with the fixed {p.cfg_scale:g}"
             )
         steps = section.get("steps")
-        if steps is not None and (type(steps) is not int or steps != p.steps):
-            problems.append(f"steps {steps!r} conflicts with the fixed {p.steps}")
+        if steps is not None and not p.steps_allowed(steps):
+            if p.steps_range is None:
+                problems.append(f"steps {steps!r} conflicts with the fixed {p.steps}")
+            else:
+                problems.append(
+                    f"steps {steps!r} is not an integer from {p.steps_range[0]} through {p.steps_range[1]}"
+                )
         width, height = section.get("width"), section.get("height")
         if width is not None and height is not None and (width, height) not in p.geometries:
             problems.append(f"size {width}x{height} is not one of the supported sizes")
@@ -443,7 +497,8 @@ def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> Non
             ("cfg_scale", profile.cfg_scale),
             ("steps", profile.steps),
         ):
-            if key in section:
+            # A version with selectable steps keeps a step count it admits; any other value is the default.
+            if key in section and not (key == "steps" and profile.steps_allowed(section[key])):
                 section[key] = value
         for key in ("apply_global_positive_txt2img", "apply_global_negative_txt2img"):
             if key in section:
@@ -468,6 +523,10 @@ def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     profile = qwen_image_selected(config)
     if profile is None and frozen is not None and frozen.structural_transformer and model_name:
         profile = frozen
+    if profile is not None and frozen is not None and frozen is not profile:
+        # A configuration that already names a published version of this profile is judged by that version.
+        if frozen.profile_id == profile.profile_id:
+            profile = frozen
     if profile is None:
         if frozen is not None:
             raise QwenImageProfileError(
@@ -517,11 +576,12 @@ def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
         "vae": "",
         "prompt_optimizer": {"enabled": False},
     }
+    authoritative = _STAGE_AUTHORITATIVE | ({"steps"} if profile.selectable_steps else set())
     for key, default in defaults.items():
         # The txt2img stage value is the one the runner dispatches; the flat mirror follows it.
         value = next((t[key] for t in (stage, config) if t.get(key) is not None), default)
         for target in (stage, config):
-            if target.get(key) is None or (target is config and key in _STAGE_AUTHORITATIVE):
+            if target.get(key) is None or (target is config and key in authoritative):
                 target[key] = dict(value) if isinstance(value, dict) else value
     config["global_prompt_policy_source"] = "frozen_njr"
     config["global_positive_prompt"] = ""
@@ -604,6 +664,7 @@ class QwenImagePlan:
     height: int
     seed: int
     requested_seed: int | None
+    steps: int = 0
 
 
 def resolve_qwen_image_plan(
@@ -614,8 +675,9 @@ def resolve_qwen_image_plan(
     seed: Any,
     images: Any = 1,
     rng: random.Random | None = None,
+    steps: Any = None,
 ) -> QwenImagePlan:
-    """Resolve geometry and the seed; a missing/-1 seed is drawn once by StableNew and recorded."""
+    """Resolve geometry, steps and the seed; a missing/-1 seed is drawn once by StableNew and recorded."""
 
     default_w, default_h = profile.geometries[0]
     size = (width or default_w, height or default_h)
@@ -625,6 +687,11 @@ def resolve_qwen_image_plan(
         )
     if images not in (None, 0, 1):
         raise QwenImageProfileError(f"{profile.display_name} generates one image per job")
+    resolved_steps = profile.steps if steps is None else steps
+    if not profile.steps_allowed(resolved_steps):
+        raise QwenImageProfileError(
+            f"{profile.display_name} steps {resolved_steps!r} are not a step count this version runs"
+        )
     requested = seed if type(seed) is int else None
     if requested is not None and not -1 <= requested <= _MAX_SEED:
         raise QwenImageProfileError(f"seed must be an integer from -1 through {_MAX_SEED}")
@@ -633,11 +700,15 @@ def resolve_qwen_image_plan(
         if requested is not None and requested >= 0
         else (rng or random.SystemRandom()).randrange(2**32)
     )
-    return QwenImagePlan(int(size[0]), int(size[1]), resolved, requested)
+    return QwenImagePlan(int(size[0]), int(size[1]), resolved, requested, int(resolved_steps))
 
 
 __all__ = [
     "COMFY_IMAGE_BACKEND_ID",
+    "LATEST_QWEN_IMAGE_20B_FP8_PROFILE",
+    "QWEN_IMAGE_20B_FP8_PROFILES",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V1",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V2",
     "QWEN_IMAGE_21_PROFILE_V1",
     "QWEN_IMAGE_21_TURBO_PROFILE_V1",
     "QWEN_IMAGE_FAMILY",
