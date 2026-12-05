@@ -889,6 +889,8 @@ the card claims (the options that differ and which way, or the controlled eviden
 Limitation: "jobs have ended" is read from the saved sessions, so a session saved while its jobs were still queued
 counts as unfinished until it is opened.
 
+**Clip ratings (CLIP-REVIEW CR-5).** `clip_review_tallies.py` tallies the `video_clip_review` rows (`src/review/clip_review.py`) for the digest and the What You Keep Clips view. Per engine and workflow it shows the keep share and, per category (Motion, Action, Prompt, Same person), good out of rated with counts; under 20 rated clips a category reads "not enough yet", unset is not rated, and categories are never combined into one score. Best of group is tallied only inside a group, between the workflows that differed, shown from 8 groups up; seed-only groups are left out. A clip counts once, by its latest revision. Findings are class `video` with the limitation "rated while seeing the model; not a controlled comparison", propose nothing, add no `user_rating`, and a blind sitting on the same clips is a separate finding that overwrites nothing. Reading writes nothing.
+
 ### 3.23 Accept, Undo and the What changed journal (LEARN-LOOP LOOP-2)
 
 The What You Keep window has two more panes when the app's generation-profile service is available:

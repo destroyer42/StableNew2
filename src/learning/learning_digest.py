@@ -26,6 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from src.generation_profiles.contract import KIND_LEARNING, GenerationProfile, ProfileRef
+from src.learning import clip_review_tallies as clip_tallies
 from src.learning import decision_rates as rates
 from src.learning import study_catalog
 from src.learning.experiment_outcome import (
@@ -88,6 +89,7 @@ ENVELOPE_LIMITATION = (
 EXPLORATORY_LIMITATION = "Descriptive only; it names no winner."
 LOCAL_LIMITATION = "It holds inside this experiment only and sets nothing."
 VIDEO_LIMITATION = "Clip counts with no significance rule; video evidence stays separate."
+CLIP_REVIEW_LIMITATION = clip_tallies.LIMITATION
 SITTING_LIMITATION = (
     "Counts from one rated blind sitting, with no significance rule. It names no default and feeds no "
     "recommendation; a default changes only by the owner's decision."
@@ -201,6 +203,10 @@ class DigestInputs:
     problems: tuple[str, ...] = ()
     #: LOOP-4: the recorded outcomes of rated blind sittings. They give findings only.
     sitting_outcomes: tuple[SittingOutcome, ...] = ()
+    #: CR-5: the owner's clip ratings, tallied. They give findings only.
+    clip_reviews: clip_tallies.ClipReviewReport = field(
+        default_factory=clip_tallies.ClipReviewReport
+    )
 
 
 # -- helpers ------------------------------------------------------------------------------------------------------
@@ -470,6 +476,45 @@ def _clip_findings(report: rates.Report) -> list[DigestFinding]:
     ]
 
 
+def _clip_review_findings(
+    report: rates.Report, reviews: clip_tallies.ClipReviewReport
+) -> list[DigestFinding]:
+    """CR-5: keep share and good-out-of-rated per category, per engine and workflow; Best of group by pair.
+
+    Class ``video``; listed, never a proposal. Categories are kept apart and never combined into one score.
+    """
+
+    kept = {(row.engine, row.workflow): row.counts for row in report.clips}
+    found = []
+    for row in reviews.rows:
+        counts = kept.get((row.engine, row.workflow))
+        share = f"{_share(counts)}; " if counts is not None and counts.decided else ""
+        found.append(
+            _finding(
+                CLASS_VIDEO,
+                f"clip_review:{row.engine}:{row.workflow}",
+                f"Clip ratings, {row.engine} / {row.workflow} ({row.clips} rated): {share}{row.text}.",
+                [
+                    row.clips,
+                    _counts(counts) if counts is not None else [],
+                    [(t.category, t.rated, t.good, t.partly) for t in row.categories],
+                ],
+                CLIP_REVIEW_LIMITATION,
+            )
+        )
+    for pair in reviews.pairs:
+        found.append(
+            _finding(
+                CLASS_VIDEO,
+                f"clip_group:{pair.first}:{pair.second}",
+                f"Best of group: {pair.text}",
+                [pair.first, pair.second, pair.first_wins, pair.second_wins],
+                CLIP_REVIEW_LIMITATION,
+            )
+        )
+    return found
+
+
 def _sitting_findings(outcomes: Sequence[SittingOutcome]) -> list[DigestFinding]:
     """One finding per recorded sitting outcome (LOOP-4). Listed, never turned into a proposal."""
 
@@ -677,6 +722,7 @@ def build_digest(inputs: DigestInputs) -> Digest:
         proposals.extend(built[1])
     findings.extend(_stage_pick_findings(inputs.stage_picks))
     findings.extend(_clip_findings(inputs.report))
+    findings.extend(_clip_review_findings(inputs.report, inputs.clip_reviews))
     findings.extend(_sitting_findings(inputs.sitting_outcomes))
     return Digest(tuple(findings), tuple(sorted(proposals, key=_rank)), inputs.problems)
 
@@ -717,6 +763,15 @@ def _load_sitting_outcomes(records: Path, problems: list[str]) -> tuple[SittingO
         logger.warning("Sitting outcomes unavailable", exc_info=True)
         problems.append(f"Blind-sitting outcomes could not be read ({type(exc).__name__}).")
         return ()
+
+
+def _load_clip_reviews(records: Path, problems: list[str]) -> clip_tallies.ClipReviewReport:
+    try:
+        return clip_tallies.load_clip_review_report(str(records))
+    except OSError as exc:
+        logger.warning("Clip ratings unavailable", exc_info=True)
+        problems.append(f"Clip ratings could not be read ({type(exc).__name__}).")
+        return clip_tallies.ClipReviewReport()
 
 
 def load_digest(
@@ -780,6 +835,7 @@ def load_digest(
             experiments=_load_experiments(experiments_root, records, problems),
             models=models,
             sitting_outcomes=_load_sitting_outcomes(records, problems),
+            clip_reviews=_load_clip_reviews(records, problems),
             problems=tuple(problems),
         )
     )

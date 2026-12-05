@@ -35,7 +35,7 @@ import os
 import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from statistics import NormalDist
 from typing import Any
@@ -189,6 +189,8 @@ class Report:
     #: Reason id -> label, for showing (``reason_labels``); an id without one is shown as it is.
     labels: Mapping[str, str] = field(default_factory=dict)
     reworks: ReworkCounts = field(default_factory=ReworkCounts)
+    #: CR-5: the clip ratings tallied (``clip_review_tallies``); ``None`` when none were read.
+    clip_reviews: Any = None
 
     @property
     def joined(self) -> int:
@@ -915,13 +917,19 @@ def load_report(
     decisions = read_current_decisions(records_path)
     job_ids = sorted({d.job_id for d in decisions if d.job_id})
     facts = {job_id: job_facts(snapshot) for job_id, snapshot in read_snapshots(job_ids).items()}
-    return build_report(
+    report = build_report(
         decisions,
         facts,
         published=published,
         labels=labels,
         reworks=read_rework_results(records_path),
     )
+    try:
+        from src.learning.clip_review_tallies import load_clip_review_report
+
+        return replace(report, clip_reviews=load_clip_review_report(str(records_path)))
+    except OSError:
+        return report
 
 
 # -- text ---------------------------------------------------------------------------------------------------------

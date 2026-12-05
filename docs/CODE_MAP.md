@@ -744,6 +744,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `baseline_authoring.py`: Learning's independently authored experiment baseline (toolkit-neutral)
 - `baseline_draft.py`: The editable Learning baseline draft: lifecycle rules over ``LearningState.baseline_draft``
 - `baseline_exclusions.py`: Settings a controlled Learning study refuses, detected in and cleared from the Learning baseline draft only
+- `clip_review_tallies.py`: CLIP-REVIEW CR-5: what the owner's clip ratings add up to, for the Learning digest and What You Keep
 - `compatibility_probe.py`: Compatibility probe design (MEC-901): "does this checkpoint run here, and what kind of model is it?"
 - `controlled_study_display.py`: Presentation dispatch for the controlled single-position studies (Prompt Slot, LoRA Composition, Embedding)
 - `decision_rates.py`: LEARN-JOIN: what the owner keeps
