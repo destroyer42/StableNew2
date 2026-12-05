@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "domain": "video",
-  "conventions": "Metadata only (LIMITS-AUDIT section 7). Nothing under src/ reads this file: admission, the catalog and the builders judge a request by the frozen workflow spec, never by a record. A record is keyed by workflow id and version (or by a cross-cutting surface and its source file) and covers the limits the audit's section 5 lists for the newest published version of each workflow on main; a version that is not on main is never recorded (LIM-LONG's TI2V 1.5.0 and Animate-2 1.4.0 get theirs when they merge). Fields and the meaning of origin, behaviour, evidence and measured_on are those of src/image_backends/limit_records.json. Evidence at or after the managed-runtime adoption on 2026-10-03 is recorded on the managed ComfyUI and torch pins of that date (pins_basis says so); evidence before it names the ComfyUI version its record states; evidence before 2026-11-29 is on the 32 GB host. The frame-count grids (4n+1, 8n+1) are model facts; the caps inside them are what the first qualification or an owner request chose.",
+  "conventions": "Metadata only (LIMITS-AUDIT section 7). Nothing under src/ reads this file: admission, the catalog and the builders judge a request by the frozen workflow spec, never by a record. A record is keyed by workflow id and version (or by a cross-cutting surface and its source file) and covers the limits the audit's section 5 lists for the newest published version of each workflow on main; a version that is not on main is never recorded (LIM-LONG's TI2V 1.5.0 and Animate-2 1.4.0 are recorded with evidence unknown, pending its GPU run). Fields and the meaning of origin, behaviour, evidence and measured_on are those of src/image_backends/limit_records.json. Evidence at or after the managed-runtime adoption on 2026-10-03 is recorded on the managed ComfyUI and torch pins of that date (pins_basis says so); evidence before it names the ComfyUI version its record states; evidence before 2026-11-29 is on the 32 GB host. The frame-count grids (4n+1, 8n+1) are model facts; the caps inside them are what the first qualification or an owner request chose.",
   "review_trigger_defaults": {
     "model": "Re-read the vendor card when the model revision changes or the vendor publishes a new limit.",
     "backend": "Re-check on a change of the ComfyUI or torch pin it depends on.",
@@ -52,6 +52,24 @@
         {"id": "V9", "limit": "Two sizes (the qualification size and its transpose), before the runtime upgrade.", "origin": "qualification", "behaviour": "refusal"},
         {"id": "V35", "limit": "The owned runtime is released after every job: TI2V-5B has no keep-warm and reloads each time; launches with --disable-pinned-memory.", "origin": "resource", "behaviour": "none"},
         {"id": "V36", "limit": "History timeout 600 s.", "origin": "resource", "behaviour": "none", "note": "A timeout fails the job after it ran; it is not an admission refusal."}
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.5.0",
+      "runtime": "comfyui",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "unknown / pending LIM-LONG GPU run 2026-12-05 (plan: docs/work_packages/LIM-LONG_121_frame_clips.md); no clip of this length has been run."},
+      "limits": [
+        {"id": "V2", "limit": "Length 17 to 121 frames at 24 fps (raised from 81 as a new TI2V-5B version; nothing above 121 is offered).", "origin": "qualification", "behaviour": "refusal", "review_trigger": "The LIM-LONG GPU run (three sources per engine at 121 and 81 frames) plus the owner's blind rating of drift; until then the cap is the scope of an unrun plan, not a measured limit.", "depends_on": [], "refusal_reason": {"reason": "121 frames is the longest length LIM-LONG plans to run; above it nothing is sized or timed (the history timeout is set for it), so a longer request would load the model and fail late instead of being refused at admission.", "ref": "docs/work_packages/LIM-LONG_121_frame_clips.md"}},
+        {"id": "V2a", "limit": "Above 81 frames the long-clip advisory is shown (a warning, not a refusal): longer run, more RAM, the motion may drift.", "origin": "qualification", "behaviour": "warning", "review_trigger": "The LIM-LONG GPU run (three sources per engine at 121 and 81 frames) plus the owner's blind rating of drift; until then the cap is the scope of an unrun plan, not a measured limit.", "depends_on": []},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        }
       ]
     },
     {
@@ -142,6 +160,24 @@
           "behaviour": "not_offered",
           "evidence": {"ref": "docs/Subsystems/Video/PR-VID-192_Animate2_Control_Truth.md", "date": "2026-09-30", "kind": "code_reading", "note": "Node ranges (audit V17: leave)."},
           "measured_on": {"comfyui_version": "0.37.0"}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_drive_i2v_v1",
+      "version": "1.4.0",
+      "runtime": "comfyui",
+      "evidence": {"ref": "unknown", "date": "unknown", "kind": "unknown", "note": "unknown / pending LIM-LONG GPU run 2026-12-05 (plan: docs/work_packages/LIM-LONG_121_frame_clips.md); no clip of this length has been run."},
+      "limits": [
+        {"id": "V3", "limit": "Length 17 to 121 frames at 24 fps (raised from 81 as a new Animate-2 version; nothing above 121 is offered).", "origin": "qualification", "behaviour": "refusal", "review_trigger": "The LIM-LONG GPU run (three sources per engine at 121 and 81 frames) plus the owner's blind rating of drift; until then the cap is the scope of an unrun plan, not a measured limit.", "depends_on": [], "refusal_reason": {"reason": "121 frames is the longest length LIM-LONG plans to run; above it nothing is sized or timed (the history timeout is set for it), so a longer request would load the model and fail late instead of being refused at admission.", "ref": "docs/work_packages/LIM-LONG_121_frame_clips.md"}},
+        {"id": "V3a", "limit": "Above 81 frames the long-clip advisory is shown (a warning, not a refusal): longer run, more RAM, the motion may drift.", "origin": "qualification", "behaviour": "warning", "review_trigger": "The LIM-LONG GPU run (three sources per engine at 121 and 81 frames) plus the owner's blind rating of drift; until then the cap is the scope of an unrun plan, not a measured limit.", "depends_on": []},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         }
       ]
     },
