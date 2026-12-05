@@ -47,6 +47,7 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_config,
     validate_zimage_njr,
     zimage_chain_allowed,
+    zimage_chain_samples,
     zimage_needs_source_picture,
     zimage_profile_for_model,
     zimage_profile_for_reference,
@@ -186,8 +187,9 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         profile, intent["stage_names"]
     ):
         raise ZImageProfileError(
-            "Z-Image supports only Forge txt2img, with ADetailer after it from v2 and img2img on one existing "
-            "picture from FP8 v5 or full precision v3"
+            "Z-Image supports only Forge txt2img, with ADetailer after it from v2, img2img on one existing "
+            "picture from FP8 v5 or full precision v3, and the upscaler-model upscale as the last stage from "
+            "FP8 v6 or full precision v4"
         )
     if intent.get("unsupported_features"):
         raise ZImageProfileError(
@@ -195,20 +197,29 @@ def validate_profile_intent(profile: ExactModelProfile, **intent: Any) -> str:
         )
     # A re-work (no txt2img stage) keeps its source picture's own size; the txt2img size rule does not apply to it.
     rework = zimage_needs_source_picture(intent["stage_names"])
+    # A chain that only upscales runs no sampler (the record's job-level values are re-work defaults), so the recipe is
+    # judged only for chains that run the checkpoint.
+    sampling = zimage_chain_samples(intent["stage_names"])
     validate_zimage_config(
         {
             "model": intent["model_name"],
-            "sampler_name": intent["sampler"],
-            "scheduler": intent["scheduler"],
-            "steps": intent["steps"],
-            "cfg_scale": intent["cfg_scale"],
+            **(
+                {
+                    "sampler_name": intent["sampler"],
+                    "scheduler": intent["scheduler"],
+                    "steps": intent["steps"],
+                    "cfg_scale": intent["cfg_scale"],
+                }
+                if sampling
+                else {}
+            ),
             "width": None if rework else intent["width"],
             "height": None if rework else intent["height"],
         },
         negative=str(intent.get("negative_prompt") or ""),
         profile=profile,
     )
-    required = ("sampler", "scheduler", "steps", "cfg_scale") + (
+    required = (("sampler", "scheduler", "steps", "cfg_scale") if sampling else ()) + (
         () if rework else ("width", "height")
     )
     if (

@@ -7,19 +7,19 @@
    "outcome": "accepted"
   }
  },
+ "exact_profile_unsupported_chain_at_reprocess_wrapper": {
+  "wrapper": {
+   "message": "Z-Image-Turbo FP8 (limited support) cannot run this request: stage chain ['upscale', 'adetailer'] is not a qualified mode (supported: txt2img, txt2img followed by ADetailer, or ADetailer alone on one existing picture, img2img on one existing picture (a re-work), with or without ADetailer after it, an upscaler-model upscale as the last stage, or alone on one existing picture (not diffusion upscale or hires fix)). Nothing was queued and no setting was changed.",
+   "outcome": "refused",
+   "type": "OperationNotSupportedError"
+  }
+ },
  "exact_profile_unsupported_img2img_at_builder": {
   "admission": {
    "outcome": "accepted"
   },
   "compile": {
    "outcome": "accepted"
-  }
- },
- "exact_profile_unsupported_upscale_at_reprocess_wrapper": {
-  "wrapper": {
-   "message": "Z-Image-Turbo FP8 (limited support) cannot run this request: stage(s) upscale are outside its qualified envelope (supported: txt2img, txt2img followed by ADetailer, or ADetailer alone on one existing picture, img2img on one existing picture (a re-work), with or without ADetailer after it); no stage is omitted or rewritten for you. Nothing was queued and no setting was changed.",
-   "outcome": "refused",
-   "type": "OperationNotSupportedError"
   }
  },
  "missing_input_image": {

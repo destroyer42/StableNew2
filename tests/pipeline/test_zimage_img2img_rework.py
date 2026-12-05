@@ -19,8 +19,10 @@ from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
+    ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
+    ZIMAGE_PROFILE_V6,
     ZImageProfileError,
     validate_zimage_img2img,
     validate_zimage_njr,
@@ -42,8 +44,8 @@ from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, rework_notice_line
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_adetailer_v2 import OWNERS, _dispatched
 
-FP8 = ZIMAGE_PROFILE_V5
-FULL = ZIMAGE_BF16_PROFILE_V3
+FP8 = ZIMAGE_PROFILE_V6  # what fresh work freezes (v5 plus the upscale mode, LIM-ZUP)
+FULL = ZIMAGE_BF16_PROFILE_V4
 FILES = {"fp8": FP8.transformer.filename, "bf16": FULL.transformer.filename}
 CHAINS = [("img2img",), ("img2img", "adetailer")]
 
@@ -323,13 +325,14 @@ def test_a_mask_or_canvas_extension_is_still_refused(tmp_path, key):
         ForgeWebUIImageBackend().validate_njr_intent(record, ["img2img"])
 
 
-def test_two_pictures_upscale_and_chains_with_other_stages_are_still_refused(tmp_path):
+def test_two_pictures_and_chains_with_other_stages_are_still_refused(tmp_path):
     two = rework(tmp_path, pictures=2)
     assert SOURCE_IMAGE_COUNT in assess_njr(two).codes()
     with pytest.raises(ZImageProfileError):
         validate_zimage_njr(two)
 
-    for stages in (("img2img", "upscale"), ("upscale",), ("adetailer", "img2img")):
+    # upscale is admitted from FP8 v6 (LIM-ZUP) only as the last stage; the other orders stay refused
+    for stages in (("upscale", "img2img"), ("upscale", "adetailer"), ("adetailer", "img2img")):
         record = rework(tmp_path, stages=stages)
         assert not assess_njr(record).ready, stages
         with pytest.raises(ZImageProfileError):

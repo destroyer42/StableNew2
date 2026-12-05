@@ -244,7 +244,9 @@ def test_the_projection_matches_the_legacy_application_on_synthetic_payloads(
         _zimage_payload(seed=-5),
         _zimage_payload(prompt="a (red dress:1.2) harbor"),
         _zimage_payload(enable_hr=True),
-        _zimage_payload(stages=["txt2img", "upscale"]),
+        _zimage_payload(
+            stages=["txt2img", "upscale", "adetailer"]
+        ),  # LIM-ZUP: upscale is last or refused
         _zimage_payload(backend_options={"image": {"backend_id": "a1111_webui"}}),
         {
             "backend_options": {"image": {"model_profile": ZIMAGE_PROFILE_V1.reference()}},
