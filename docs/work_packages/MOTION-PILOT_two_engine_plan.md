@@ -202,3 +202,31 @@ VRAM and never stops on it). The evidence folder holds `acceptance.json`, `telem
 peak VRAM, minimum available RAM, peak GPU temperature, PCIe width and generation), the sampler's `telemetry_<job>.csv`, and the run folder
 `workspace\output\video_eval\<run_id>\` with `run.json` and the built report. Step 3 (PCIe x16 Gen4) and step 6 (the blind sheet and ratings)
 stay manual; the table's PCIe columns are the width and generation seen while each job ran.
+
+## Run record 2026-12-05: run headless, rated blind on the phone
+
+**Run.** Headless with `tools/acceptance/eval_suite_acceptance.py` (no VRAM ceiling, per `TESTING_AND_CI.md` section 11d): 10 of 10 jobs
+completed. Animate-2 1.2.0 took 140 to 160 s per clip and Fun Control 5B Canny 1.1.0 took 75 to 99 s; peak VRAM 11.2 to 11.7 GB for both;
+PCIe x16 Gen4 throughout; free RAM never below 21 GB; peak GPU temperature 83.3 °C. All clips are 480x832, 24 fps, 33 frames, so size, rate and
+length gave no hint of the engine. Run folder: `workspace\output\video_eval\20261205_040040_motion-pilot-two-engine_fe01aee7\` under the
+evidence root `C:\Users\rob\qual\mpilot\headless_run`.
+
+**Rating (blind).** The owner rated on the phone as review-gateway sitting `motion-pilot-01` (kind `pairs`): each clip showed the driving clip
+and the result side by side, the source picture as reference, A and B assigned by a coin flip per case, the mapping kept outside the sitting
+and revealed after rating. Five A/B/Same questions per pair, replacing the 1-5 rubric in section 4 (so `ratings.csv` in the report stays unrated):
+
+| Question | Animate-2 better | Fun Control better | Same |
+|---|---|---|---|
+| Follows the driver | 1 | 0 | 4 |
+| Action completed | 2 | 0 | 3 |
+| No driver bleed | 4 | 0 | 1 |
+| Same person | 1 | 0 | 4 |
+| **Overall** | **5** | **0** | **0** |
+
+Per case, Animate-2 was preferred overall on all five (walk, touch chest and left turn full-body; touch chest on both armour portraits). The
+clearest gap is driver bleed: Fun Control's results showed more of the driving clip leaking into the picture on four of five pairs. Following the
+driver and keeping the person were mostly the same.
+
+**Reading.** Five pairs from one seed is a pilot, not a qualification. It points at Animate-2 as the stronger motion-transfer engine for these
+framings, at about 1.7 times Fun Control's time per clip. Per section 4 it creates no recipe, changes no default and promotes nothing; Fun
+Control stays unqualified. A Learning `blind_sitting_outcome` row was recorded for the sitting (`record-outcome motion-pilot-01`).
