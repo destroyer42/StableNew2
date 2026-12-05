@@ -1,6 +1,6 @@
 # LIM-SEQ: helper LoRAs in sequences, storyboards and two-shot segments
 
-Status: **code done 2026-12-05; GPU run not run.** Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
+Status: **code done 2026-12-05; GPU check run 2026-12-05: PASS on the stated criteria** (section "Result (2026-12-05)" at the end; per-segment ledger and join times not extracted). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 5.3 (V20) and section 6 item 4. Not in scope: helper slot counts, strengths or the pinned file list (V21), a phone
 helper choice (V22), end images in sequences (V23). Single-clip behaviour is unchanged.
 
@@ -73,3 +73,15 @@ Pass: all six segments complete; the three helped segments' manifests name the s
 step time with helpers is within the range of the control (and no segment's carry or assembly path changes); no
 `nvlddmkm` event. The owner's look at the two movies is optional and is about whether the helper's effect stays
 consistent across the joins, not a pass condition. A second pass with a Storyboard take (Continue a clip) is not needed.
+
+
+## Result (2026-12-05)
+
+**PASS on the stated criteria.** A14B full-picture 1.1.0, 3 segments x 17 frames, source helperscreen combo-a, seeds 20001 to 20003, run twice. Evidence: `C:\Users\rob\qual\gpu-batch\limseq_helper` and `C:\Users\rob\qual\gpu-batch\limseq_control` (source clip from the helperscreen run; movies under each run's `workspace\output\Reprocess`).
+
+| Run | Wall (s) | Peak VRAM (MiB) |
+|---|---|---|
+| `limseq_helper` | 167.4 | 11,754 |
+| `limseq_control` | 137.8 | 11,690 |
+
+All six segments completed. The three helped segments' manifests name the same helper (dr34ml4y-i2v-v2, high 0.6, low 0.6) and the same two file hashes (d9931756, 066ee4bf); the control manifests have no `helper_loras`. No device loss and no fallback. **Not extracted:** the ledger's per-segment times and the join step timing, so the plan's "join time within the control's range" line is not evidenced. No rating sitting was made (the owner's look is optional).

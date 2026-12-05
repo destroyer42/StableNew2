@@ -1,7 +1,6 @@
 # HELPER-SCREEN: blind comparison of the three Wan2.2 A14B helper LoRAs
 
-Status: **prepared, not run** (2026-12-05). The suite, sources and phone-sitting builder exist outside the repo; the
-GPU run is the owner's to start. Nothing here changes the helper rules, pins or strength limits
+Status: **run 2026-12-05 (48 of 48 jobs completed); sitting a rated (inconclusive between helpers, every helper beat base); sittings b and c built and not yet rated; sitting d not built** (section "Result (2026-12-05)" at the end). The suite, sources and phone-sitting builder exist outside the repo. Nothing here changes the helper rules, pins or strength limits
 (`docs/work_packages/WAN-LORA_helper_slots.md`).
 
 This is a **screen, not a qualification**. One seed per source shows what each helper does on that seed; it cannot say
@@ -107,3 +106,21 @@ to `d_selection.json` outside the blind folder. `python build_sittings.py unblin
 With three combos and one seed, a helper that places first on all three in a and b is a signal; a split is
 inconclusive. The outcome is a recommendation for the owner's helper defaults or a reason to run more seeds, never a
 qualification and never a change to the pins or limits.
+
+## Result (2026-12-05)
+
+**Run:** 48 of 48 jobs completed, 84.0 minutes of job time, 100.4 to 128.8 s per job, peak VRAM 11,258 MiB, lowest free RAM 12.9 GB, peak temperature 86.4 C, PCIe x16 throughout. Evidence: `C:\Users\rob\qual\helperscreen\run` (eval folder `workspace\output\video_eval\20261205_154009_helper-screen_f8f31806`).
+
+**Sittings built:** `helperscreen-a-same-strength` (ranking, 3 items), `helperscreen-b-strength` (ranking, 9), `helperscreen-c-order` (pairs, 9). Sitting d is not built: `build_sittings.py final` needs b and c rated first, and it stops on ties.
+
+**Sitting a, rated** (overall only, the action question was left blank, identity answered once as all tie on combo-a). Place on "overall", 1 is best:
+
+| Combo | 1st | 2nd | 3rd | 4th |
+|---|---|---|---|---|
+| combo-a | k3nk-65 | dr-65 | gen-65 | base |
+| combo-b | dr-65 | gen-65 | k3nk-65 | base |
+| combo-c | k3nk-65 | dr-65 | gen-65 | base |
+
+Mean place: k3nk 1.67, dr 1.67, gen 2.67, base 4.00. **Reading against section 6: inconclusive between helpers.** k3nk is first on two combos and third on one, dr is first on one and second on two, gen is never first. The one consistent result is that every helper beat base on every combo (9 of 9). One seed and three combos, so this is a screen only.
+
+**Still open:** rate sittings b (strength) and c (order), then build and rate d. Tooling note: `build_sittings.py unblind` crashes with `KeyError: 'TIE'` on the identity criterion because of the all-tie answer (`ranking_places` upper-cases the order before `_places` checks for "tie"); the tables above were computed separately and the overall table matches the tool's printout before it crashed. No helper default, pin or limit changes.

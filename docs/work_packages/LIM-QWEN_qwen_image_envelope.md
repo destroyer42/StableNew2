@@ -1,6 +1,6 @@
 # LIM-QWEN: Qwen-Image 20B at its own envelope
 
-Status: **code done 2026-12-05; GPU run not run.** Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
+Status: **code done 2026-12-05; GPU run done 2026-12-05 (4 of 4) and the negative-prompt pair rated; acceptance met as far as one pair can show** (section "Result (2026-12-05)" at the end). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 4.5 (Q2, Q3, Q4) and section 6 item 6. Not in scope: the 2.1 and Turbo profiles (Q1, Q5), LoRA (Q7), floors
 (Q8), the variation-seed swap (Q6, done by LIM-IMAGE item 2). Qwen-Image 20B has never had a physical run in StableNew.
 
@@ -109,3 +109,20 @@ measured figures.
    a GPU; the GPU plan above is unchanged and may add one 4:3 run.
 2. The steps range 10 to 50 and the default 20: keep, or set the default from the GPU run.
 3. Whether to build a small harness for this run or use the four ordinary jobs above.
+
+## Result (2026-12-05)
+
+**Run:** 4 of 4 completed through the `image_model_smoke` executor (Qwen 20B FP8 profile v3), seed 12345, 20 steps, cfg 4. Two earlier attempts of a generic harness failed on harness problems (an unclassified model name, then a webui-readiness hold) before anything ran. Evidence: `C:\Users\rob\qual\gpu-batch\qwen_run` and `C:\Users\rob\qual\gpu-batch\limqwen_run`; the sitting key is in `C:\Users\rob\qual\gpu-batch\_key_images`.
+
+| Job | Size | Wall (s) | Peak VRAM (MiB) | Lowest free RAM (GB) |
+|---|---|---|---|---|
+| 1 | 1328x1328 | 132.6 | 11,124 | 26.3 |
+| 2 | 928x1664 | 97.3 | 11,156 | 26.0 |
+| 3 (negative on) | 1328x1328 | 107.2 | 11,060 | 26.1 |
+| 4 (repeat of 1) | 1328x1328 | 107.2 | 11,124 | 26.0 |
+
+Sizes are exactly as requested. Runs 1 and 4 are pixel-identical (the PNG bytes differ by metadata only), so the pair is clean; run 3 differs from run 1.
+
+**Rating** (sitting `lim-qwen-negative`, one pair, same size and seed, negative on against off): better picture, with the negative; fewer flaws, without it; matches the description, tie.
+
+**Reading against the acceptance line:** met as far as one pair can show. Runs 1 and 2 complete at the exact sizes, 1 and 3 differ, and the owner preferred the look with the negative while judging it to have more flaws, so a single pair does not favour on or off. The manifest check (graph version and negative text) was not extracted into this record. A dry run of `record-outcome` with the real key would record 1 item, arms with_negative and without_negative, "mixed: one arm led 2 of 3 measured point(s), none led all"; the key file needs rewrapping first (it is flat, the tool wants `{"key": {"qwen_negative__p01": ...}}`); nothing was written. Open decisions 2 and 3 above are unchanged.

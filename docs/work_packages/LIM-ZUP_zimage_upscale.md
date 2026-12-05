@@ -1,6 +1,6 @@
 # LIM-ZUP: Z-Image upscaler-model upscale (FP8 v6, full precision v4)
 
-Status: **code done 2026-12-05; GPU run not run.** Limits audit item 3 remainder, limit Z3 "upscale"
+Status: **code done 2026-12-05; GPU run done 2026-12-05 (6 of 6) and all six pictures rated good; two flags from the run (1896x1896 instead of 2048x2048, host RAM 0.01 GB on one bf16 job): the size is fixed by #724, the RAM observation is documented and open** (section "Result (2026-12-05)" at the end). Limits audit item 3 remainder, limit Z3 "upscale"
 (`docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`). Profile text: `docs/Subsystems/Image/MODEL_PROFILES.md`
 section 2.2h. The GPU plan below needs the owner's go-ahead for this exact plan (`tools/qualification/README.md`),
 StableNew closed, and the PCIe link confirmed at x16 Gen4 first (`docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md`).
@@ -137,3 +137,23 @@ extras upscale: it runs the checkpoint, so it falls under the sampling lock and 
 exists for (`MODEL_PROFILES.md` 2.2g). It needs its own work package: tile and denoise evidence from a GPU run, a decision
 on the lock's shift for a larger canvas, and the VRAM ceiling at 2x. Until then it is refused with a clear reason, at the
 compile and at the backend.
+
+
+## Result (2026-12-05)
+
+**Run:** 6 of 6 completed (harness `zup_run.py`, managed Forge started twice: FP8 v6, then bf16 v4). `R-ESRGAN 4x+` is not an upscaler on this Forge (its list: Lanczos, Nearest, 4xUltrasharp_4xUltrasharpV10, ESRGAN_4x), so the first attempt got an HTTP 500 AssertionError in 3 s; the run was repeated once with 4xUltrasharp_4xUltrasharpV10 at resize 2.0 on LIM-IMAGE source A (1024x1024). Evidence: `C:\Users\rob\qual\gpu-batch\zup_run`; the sitting key is in `C:\Users\rob\qual\gpu-batch\_key_images`.
+
+| Job | FP8 v6: wall s / peak MiB / low RAM GB | bf16 v4: wall s / peak MiB / low RAM GB |
+|---|---|---|
+| upscale alone | 11.8 / 11,372 / 26.4 | 11.2 / 11,073 / 26.3 |
+| txt2img + upscale | 71.6 / 11,746 / 10.9 | 71.3 / 11,974 / 0.01 |
+| img2img + upscale | 48.4 / 11,695 / 2.5 | 45.4 / 11,966 / 5.1 |
+
+**Rating** (sitting `lim-zup-upscale`, six pictures, one enum "Upscaled quality"): all six "good" (sharp and clean), no notes, no difference between FP8 and bf16 or between the three modes, nothing broken. The sitting has no key (an `answer_file` sitting never has one), so it cannot be recorded as an outcome.
+
+**Flags, not answered by the rating:**
+
+1. Every final picture was 1896x1896, not 2048x2048 (resize 2.0 of 1024): the unsafe-band downgrade cut it. **Fixed by #724**, which makes 4xUltrasharp the default upscaler and admits a true 2048 upscale; that has not been re-run on the GPU.
+2. Host RAM fell to 0.01 GB on the bf16 txt2img + upscale job, which meets this plan's reject criterion ("host-RAM exhaustion"). #724 documents the host-RAM risk; the observation itself is not resolved and the profile stays `not_gpu_qualified`.
+
+The five other jobs kept more than 2.5 GB free; the plan's "accept" line is therefore met on the six completions and the broken-picture test, and not met on RAM for one job.
