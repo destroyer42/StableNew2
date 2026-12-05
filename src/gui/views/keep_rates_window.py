@@ -148,16 +148,16 @@ class KeepRatesWindow(tk.Toplevel):
             # LEARN-PAIR P1c: read on first showing (it opens files), then on Refresh while it is the open tab.
             self.clip_pairs_pane = ClipPairsPane(self.notebook, clip_pairs, sfw=sfw)
             self.notebook.add(self.clip_pairs_pane, text="Clip pairs")
-            self.notebook.bind("<<NotebookTabChanged>>", self._tab_changed, add="+")
+            self.clip_pairs_pane.bind("<Map>", self._pane_shown, add="+")
         if loop is not None:
             self.loop_panes = LoopPanes(self.notebook, loop, confirm=confirm, on_changed=on_changed)
         self.reload()
 
     # -- loading ------------------------------------------------------------------------------------------------
 
-    def _tab_changed(self, _event: Any = None) -> None:
+    def _pane_shown(self, _event: Any = None) -> None:
         pane = self.clip_pairs_pane
-        if pane is not None and not pane.loaded and self.notebook.select() == str(pane):
+        if pane is not None and not pane.loaded and not pane.loading:
             pane.reload()
 
     def reload(self) -> None:
