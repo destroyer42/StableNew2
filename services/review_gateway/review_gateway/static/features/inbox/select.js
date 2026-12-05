@@ -7,7 +7,7 @@ import { finalOf, groupChoices, isHeld, isStageGroup, membersOf } from "../../co
 import { defaultLane, holdLists, keepMembers, standing } from "../../core/lanefree.js";
 import { decisionSheet, mediaOf } from "../../core/lists.js";
 import { decideUndoably } from "../../core/outbox.js";
-import { doButton, isChosen, leave, pressable, selectTools, selecting as selectingIn } from "../../core/select.js";
+import { doButton, isChosen, leave, pressable, selectTools, selecting as selectingIn, stepButton } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key, needsReview } from "../../core/store.js";
 
@@ -21,6 +21,9 @@ export const isSelected = (item) => isChosen(key(item));
 export function selectable(node, runId, item, open, redraw) {
   pressable(node, { scope: scope(runId), key: key(item), open, redraw });
 }
+
+// PB-4: "Step through ›" over what the grid shows (its first 50), a stage group as its final; null when the PC offers nothing.
+export const stepThrough = (shown) => stepButton(shown.map(finalOf), "grid");
 
 // The header over a grid in select mode: ``shown`` is what the grid shows, in order.
 export function selectHeader(shown) {

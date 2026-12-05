@@ -49,6 +49,7 @@ function makeClips({ items }) {
   const pictures = items.filter((item) => item.kind === "image");
   const left = items.length - pictures.length;
   return {
+    id: "make_clips", // PB-4: Step through finds this entry by it
     label: "Make clips",
     applies: pictures.length,
     note: left ? `${left} ${left === 1 ? "is" : "are"} not ${left === 1 ? "a picture" : "pictures"}` : "",

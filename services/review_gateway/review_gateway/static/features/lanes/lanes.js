@@ -6,7 +6,7 @@ import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { el, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
-import { begin, chosenCount, doButton, isChosen, pressable, selecting, selectTools, stop } from "../../core/select.js";
+import { begin, chosenCount, doButton, isChosen, pressable, selecting, selectTools, stepButton, stop } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
 import { fixAll, fixable, rateThese, ratableIn } from "./fix.js";
@@ -154,6 +154,7 @@ function laneTools(model, lane) {
   }
   return el("div", { class: "tools" }, [
     el("span", { class: "grow" }),
+    stepButton(onScreen(lane).filter((item) => !item.mark), "lane"), // PB-4: its first 50, in screen order
     lane.items.length ? el("button", { type: "button", text: "Select", onclick: () => begin(scope(lane), undefined, redraw) }) : null,
   ]);
 }
