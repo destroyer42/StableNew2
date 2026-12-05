@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 #: The ComfyUI model folder each stock loader node reads.
 LOADER_FOLDERS = {
     "UNETLoader": "diffusion_models",
+    "CheckpointLoaderSimple": "checkpoints",
     "CLIPLoader": "text_encoders",
     "DualCLIPLoader": "text_encoders",
     "VAELoader": "vae",
@@ -29,7 +30,7 @@ LOADER_FOLDERS = {
     "LatentUpscaleModelLoader": "latent_upscale_models",
 }
 # Beside the roots the model-path files name, this includes the managed ComfyUI's own ``models/<kind>``.
-_EXTRA_FOLDER_KINDS = ("loras", "clip_vision", "latent_upscale_models")
+_EXTRA_FOLDER_KINDS = ("loras", "clip_vision", "latent_upscale_models", "checkpoints")
 
 
 @dataclass(frozen=True)
