@@ -148,6 +148,21 @@ def sha256_file(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def embedded_picture_job_id(path: str | Path) -> str:
+    """The ``stablenew:job_id`` a picture file carries, or ``""`` (LEARN-PAIR P1b; never raises).
+
+    Read beside the source hash at freeze time so a clip records which job wrote the exact bytes it was made from. It
+    is the file's own claim, not a trusted hand-off: it never becomes ``source_job_id`` or the job's parent."""
+
+    from src.utils.image_metadata import ImageMetadataContractV26, read_image_metadata
+
+    try:
+        found = read_image_metadata(Path(path)).get(ImageMetadataContractV26.KEY_JOB_ID)
+    except Exception:  # noqa: BLE001 - provenance only: an unreadable picture records no id, never refuses the clip
+        return ""
+    return found.strip()[:200] if isinstance(found, str) else ""
+
+
 def _mapping_dict(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
@@ -285,6 +300,8 @@ class FrozenVideoInputs:
     library_asset: Mapping[str, Any] | None = None
     #: V1 end frame: the end image prepared to this source's target size (original and prepared path and hash).
     end_frame: Mapping[str, Any] | None = None
+    #: LEARN-PAIR P1b: the job id embedded in the source picture when it was hashed ("" when it carries none).
+    picture_job_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -618,6 +635,7 @@ class VideoWorkflowNjrBuilder:
                 hash_file=lambda _path: source_sha256,
             )
         end_frame = self._prepare_end_frame(spec, form_data, source_preparation)
+        picture_job_id = embedded_picture_job_id(source_image_path)
         return FrozenVideoInputs(
             source_image_path=str(Path(source_image_path).expanduser()),
             source_sha256=source_sha256,
@@ -630,6 +648,7 @@ class VideoWorkflowNjrBuilder:
             motion_source_preparation=shared.motion_source_preparation,
             library_asset=shared.library_asset,
             end_frame=end_frame,
+            picture_job_id=picture_job_id,
         )
 
     def _prepare_end_frame(
@@ -1067,9 +1086,11 @@ class VideoWorkflowNjrBuilder:
         }
         if batch is not None:
             extra_metadata["batch"] = dict(batch)
-        if batch is not None or any(trusted_lineage.values()):
-            # A batch always records the source identity; a single-image job records it only when a
-            # handoff (Make Video from History or Review) supplied a trustworthy parent.
+        if sequence_plan is None or batch is not None or any(trusted_lineage.values()):
+            # Every clip made from one picture records the picture's identity (LEARN-PAIR P1b: single clips too, not
+            # only batches and hand-offs), so which picture a clip came from stays provable after the file moves.
+            # Additive provenance: admission never reads it, and a stored job replays exactly as it was frozen.
+            # A sequence keeps its own record (its source is not one picture), as before.
             identity: dict[str, Any] = {
                 "original_path": frozen.source_image_path,
                 "original_sha256": frozen.source_sha256,
@@ -1077,6 +1098,9 @@ class VideoWorkflowNjrBuilder:
                 "prepared_sha256": frozen.prepared_source_sha256,
                 "preparation_policy": str((source_preparation or {}).get("policy") or "none"),
             }
+            if frozen.picture_job_id:
+                # The file's own claim, kept apart from ``source_job_id``: it invents no lineage or parent.
+                identity["picture_job_id"] = frozen.picture_job_id
             parent_job = trusted_lineage["source_job_id"]
             parent_artifact = trusted_lineage["source_artifact_id"]
             if parent_job:

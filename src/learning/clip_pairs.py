@@ -13,7 +13,8 @@ The join method says how the picture's job was found, in order of trust:
 
 * ``lineage``: the clip's own provenance names the picture's job (a Make Video hand-off from History or Review);
 * ``batch``: a multi-picture batch recorded the picture's SHA-256, and a decision row or the unchanged file names the job;
-* ``hash``: a single clip recorded the picture's SHA-256 (exact-motion workflows, phone hand-offs), resolved the same way;
+* ``hash``: a single clip recorded the picture's SHA-256 (exact-motion workflows, phone hand-offs, and every single clip
+  since P1b), resolved the same way, or by the job id the clip read from those bytes when it hashed them (P1b);
 * ``path``: nothing was recorded but the path; the file at that path *now* names the job. Unverified.
 
 A clip that cannot be joined is still a pair, with one reason from ``UNJOINED_REASONS``.
@@ -269,6 +270,8 @@ class _PictureRef:
     sha256: str
     source_job_id: str
     batch: bool
+    #: P1b: the job id the picture file carried when the clip hashed it (the file's claim, not a hand-off).
+    picture_job_id: str = ""
 
 
 def _sha(value: Any) -> str:
@@ -300,7 +303,14 @@ def _picture_ref(job: Mapping[str, Any]) -> _PictureRef:
         sha256=sha,
         source_job_id=_text(identity.get("source_job_id")),
         batch=bool(_mapping(metadata.get("batch"))),
+        picture_job_id=_text(identity.get("picture_job_id")) if sha else "",
     )
+
+
+def picture_path(snapshot: Mapping[str, Any]) -> str:
+    """The path a clip job recorded for its source picture ("" when none); read-only, as the join reads it."""
+
+    return _picture_ref(snapshot_job(snapshot)).path
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,6 +328,9 @@ def _find_picture_job(ref: _PictureRef, sources: PairSources) -> _Found | str:
         return _Found("lineage", True, ref.source_job_id, ref.sha256)
     if ref.sha256:
         method = "batch" if ref.batch else "hash"
+        if ref.picture_job_id:
+            # P1b: the clip read this id from the very bytes it hashed, so no file has to survive for the proof.
+            return _Found(method, True, ref.picture_job_id, ref.sha256)
         if job_id := sources.job_of_digest(ref.sha256):
             return _Found(method, True, job_id, ref.sha256)
         if not ref.path:
@@ -476,5 +489,6 @@ __all__ = [
     "PictureFile",
     "clip_kind",
     "join_clip",
+    "picture_path",
     "snapshot_job",
 ]
