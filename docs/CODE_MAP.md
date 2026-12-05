@@ -720,6 +720,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `forge_klein_lora.py`: FLUX.2 Klein 4B LoRA compatibility interpretation and v2 admission (PR-IMG-117)
 - `forge_klein_profile.py`: FLUX.2 Klein 4B FP8 model profile for the existing ``forge_webui`` backend (PR-IMG-116)
 - `forge_klein_readiness.py`: Conservative host-memory readiness for the FLUX.2 Klein profile (PR-IMG-116)
+- `forge_module_choice.py`: Which Forge modules an unqualified multi-component checkpoint runs with (MODEL-FIX, 2026-12-05)
 - `forge_webui_backend.py`: Forge WebUI image backend (PR-IMG-FORGE-100): the ``forge_webui`` identity, the new-work default (PR-IMG-FORG…
 - `forge_zimage_profile.py`: PR-IMG-MODELS-155: immutable Z-Image bundles; pure intent and wire contracts
 - `ideogram4_caption.py`: Ideogram 4 structured-caption verification and prompt mapping (PR-IMG-120, owner decision 2)
