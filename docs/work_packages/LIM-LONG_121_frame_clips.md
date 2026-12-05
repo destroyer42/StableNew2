@@ -37,6 +37,9 @@ It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_g
   two-shot option does not vanish when 1.4.0 becomes the picker's version. Because 1.4.0 allows more frames, the driven shot of
   such a clip can now be longer than 81 frames; the prompt shot (TI2V 1.3.0) is unchanged. The plan, not the picker, decides what
   is queued, and no two-shot clip longer than 81 frames in its driven shot has been run on a GPU.
+- **Driver clips follow the longer cap.** In *Follow a driving video* (and on the phone, `follow_engine` section) the longest clip of Animate-2
+  is now 5.0 s (121 frames) instead of 3.4 s, so a driver of 4 s becomes a 93-frame clip by default (it was capped at 81) and the card's
+  "at most" line says 5.0 s. Tests that pinned 3.4 s or 81 were updated; the new length is shown with the advisory above 81 frames.
 - **A real bug found on the way: preparing a driving clip of 100 frames or more failed.** The Animate-2 driving clip is prepared
   with FFmpeg (`src/video/motion_source_plan.py`), whose frame-stamp expression was one flat sum of `gte(N,i)*k` terms; FFmpeg's
   expression parser fails with "Cannot allocate memory" at 100 or more terms, so no prepared driver of 100 or more output frames
