@@ -160,13 +160,13 @@ def test_review_home_offers_the_clips_and_opens_them_on_the_clip_screen(phone, g
     gateway.publish("pic", colour=0)
     start(phone, gateway, SIZES[0])
 
+    expect(
+        phone.get_by_role("button", name="Review all (4)")
+    ).to_be_visible()  # the ordinary stream is as it was
     open_clips(phone, 3)
 
     expect(phone.locator(".cr-ratings button")).to_have_count(4)  # clip "a" has a source image
     expect(phone.locator(".triage .stage > img")).to_have_count(0)
-    expect(
-        phone.get_by_role("button", name="Review all (4)")
-    ).to_be_visible()  # the ordinary stream is as it was
 
 
 def test_an_older_pc_has_no_clips_button_and_a_clip_looks_as_before(phone, gateway) -> None:
