@@ -372,7 +372,7 @@ def _one(
     problem = _name_problem(raw_name)
     if problem:
         return skipped(shown if not problem.startswith("its name has control") else "", problem)
-    name = raw_name.strip()
+    name = str(raw_name).strip()
     target = entry.get("target")
     if target not in VIDEO_TARGETS:
         return skipped(name, "it is for a form this StableNew does not have")
