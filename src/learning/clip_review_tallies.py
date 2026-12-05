@@ -146,7 +146,7 @@ def _pairs(
     for rating in ratings:
         if rating.group:
             groups.setdefault(rating.group, []).append(rating)
-    wins: dict[tuple[str, str], list[int]] = {}
+    wins: dict[tuple[tuple[str, str], tuple[str, str]], list[int]] = {}
     tallied = seed_only = 0
     for members in groups.values():
         keys = {_key(m) for m in members}
