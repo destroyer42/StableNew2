@@ -44,7 +44,7 @@ from src.image_backends.comfy_qwen_image_profile import (
     qwen_image_selected,
 )
 from src.image_backends.diffusers_ideogram4_profile import (
-    IDEOGRAM4_PROFILE_V1,
+    IDEOGRAM4_PROFILE_LATEST,
     Ideogram4Profile,
     apply_ideogram4_compile_policy,
     frozen_profile_is_ideogram4,
@@ -507,6 +507,11 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
     )
 
 
+def _size_list(sizes: tuple[tuple[int, int], ...]) -> str:
+    names = [f"{w}x{h}" for w, h in sizes]
+    return ", ".join(names[:-1]) + " and " + names[-1]
+
+
 def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
     """Ideogram 4 NF4 via Diffusers (PR-IMG-120): txt2img only, the official presets, the 110R-tested sizes."""
 
@@ -541,7 +546,7 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
         note=(
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
             "its own Forge/A1111, Comfy and SVD runtimes. Steps choose the official preset: 12 Turbo, 20 Default, "
-            "48 Quality; sizes are the tested 1024x1024, 768x1024, 1024x768, 768x768 and 512x512; 1-4 images per job. "
+            f"48 Quality; sizes are the tested {_size_list(profile.geometries)}; 1-4 images per job. "
             "Write plain text, or paste an Ideogram JSON caption (checked against the official caption schema before "
             "queueing). No negative prompt, LoRA, embeddings or extra stages. Each job loads the model again "
             "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
@@ -776,7 +781,7 @@ def _resolve_checkpoint_policy(
     if is_zimage_transformer_name(model_name):
         return policy_for_profile(latest_zimage_profile(model_name))
     if is_ideogram4_model_name(model_name):
-        return policy_for_profile(IDEOGRAM4_PROFILE_V1)
+        return policy_for_profile(IDEOGRAM4_PROFILE_LATEST)
     qwen = qwen_image_profile_for_model(model_name, structural=False)
     if qwen is not None:
         return policy_for_profile(qwen)

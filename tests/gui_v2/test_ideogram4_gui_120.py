@@ -9,7 +9,7 @@ import pytest
 from src.gui.base_generation_panel_v2 import BaseGenerationPanelV2
 from src.gui_v2.model_policy_projection import project_model_controls
 from src.image_backends import model_backend_routing as routing
-from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_V1 as P
+from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST as P
 from src.image_backends.diffusers_readiness import InstallationStatus
 from src.image_backends.model_policy import ControlMode, resolve_model_policy
 

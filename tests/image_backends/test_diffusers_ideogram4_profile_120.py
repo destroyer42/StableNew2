@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_LATEST as L
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_V1 as P
 from src.image_backends.diffusers_ideogram4_profile import (
     Ideogram4ProfileError,
@@ -80,13 +81,14 @@ def test_identity_is_one_exact_name_and_routes_to_diffusers() -> None:
         assert not is_ideogram4_model_name(name)
         assert required_backend_for_model(name) is None
     assert required_backend_for_model(P.model_name) == "diffusers"
-    assert model_profile_for_model(P.model_name) == P.reference()
+    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 2
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
+    assert resolve_model_profile({"image": {"model_profile": L.reference()}}) is L
     assert (
         resolve_model_profile({"image": {"model_profile": KLEIN_PROFILE_V2.reference()}})
         is KLEIN_PROFILE_V2
     )
-    for reference in ({"id": P.profile_id, "version": 2}, {"id": P.profile_id, "version": True}):
+    for reference in ({"id": P.profile_id, "version": 3}, {"id": P.profile_id, "version": True}):
         with pytest.raises(KleinProfileError):
             resolve_model_profile({"image": {"model_profile": reference}})
 
@@ -94,7 +96,7 @@ def test_identity_is_one_exact_name_and_routes_to_diffusers() -> None:
 def test_new_work_is_stamped_for_diffusers_but_explicit_identity_is_never_rewritten() -> None:
     assert normalize_image_backend_options({}, model_name=P.model_name)["image"] == {
         "backend_id": "diffusers",
-        "model_profile": P.reference(),
+        "model_profile": L.reference(),
     }
     explicit = normalize_image_backend_options(
         {"image": {"backend_id": "forge_webui"}}, model_name=P.model_name
@@ -112,10 +114,10 @@ def test_new_work_is_stamped_for_diffusers_but_explicit_identity_is_never_rewrit
 def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> None:
     policy = resolve_model_policy(P.model_name)
     assert policy.family == FAMILY_IDEOGRAM4 and policy.required_backend == "diffusers"
-    assert policy.allowed_backends == ("diffusers",) and policy.profile_ref == P.reference()
+    assert policy.allowed_backends == ("diffusers",) and policy.profile_ref == L.reference()
     assert policy.stages == ("txt2img",) and policy.qualified and policy.explicit_capabilities
     assert policy.control("steps").allowed == (20, 12, 48)
-    assert policy.control("geometry").allowed == P.geometries
+    assert policy.control("geometry").allowed == L.geometries
     for name in ("sampler", "scheduler", "cfg_scale", "vae"):
         assert policy.control(name).mode is ControlMode.FIXED
     for feature in (
@@ -143,7 +145,7 @@ def test_compile_freezes_the_profile_and_stage_values_win() -> None:
     )
     apply_ideogram4_compile_policy(data)
     image = data["backend_options"]["image"]
-    assert image == {"backend_id": "diffusers", "model_profile": P.reference()}
+    assert image == {"backend_id": "diffusers", "model_profile": L.reference()}
     assert (data["steps"], data["width"], data["height"]) == (12, 768, 1024)
     assert data["txt2img"]["steps"] == 12
     assert (
@@ -242,10 +244,10 @@ def _njr(**changes):
                     "image": {"backend_id": "forge_webui", "model_profile": P.reference()}
                 }
             },
-            "frozen v1",
+            "frozen published",
         ),
-        ({"backend_options": {"image": {"backend_id": "diffusers"}}}, "frozen v1"),
-        ({"base_model": "sdxl.safetensors"}, "frozen v1"),
+        ({"backend_options": {"image": {"backend_id": "diffusers"}}}, "frozen published"),
+        ({"base_model": "sdxl.safetensors"}, "frozen published"),
         (
             {
                 "stage_chain": [
@@ -280,11 +282,11 @@ def test_cli_builder_and_serialized_replay_keep_the_exact_profile() -> None:
     ]
     assert record.backend_options["image"] == {
         "backend_id": "diffusers",
-        "model_profile": P.reference(),
+        "model_profile": L.reference(),
     }
     validate_ideogram4_njr(record)
     restored = NormalizedJobRecord.from_dict(json.loads(json.dumps(record.to_dict())))
-    assert restored.backend_options["image"]["model_profile"] == P.reference()
+    assert restored.backend_options["image"]["model_profile"] == L.reference()
     validate_ideogram4_njr(restored)
     assert source == config()
 

@@ -275,6 +275,11 @@ drift against 81 frames; no case ends in OOM or timeout.
 (1216x832, 832x1216, 1344x768, 768x1344), the same memory class as the measured 1024. Separately try 1536 and 2048
 and record what happens. *Accept:* one run per new size with VRAM peak within 5% of 1024x1024; the large trial ends
 in a written result either way.
+*Status (2026-12-05, LIM-IDEO): code done; GPU run not run.* Profile v2 admits 1216x832, 832x1216, 1344x768 and 768x1344
+alongside the five v1 sizes; fresh work freezes v2, stored v1 jobs replay unchanged and still refuse the new sizes, and
+1536 and 2048 stay refused. Executor-path tests capture the request sent to the child at each new size. The GPU matrix
+(one run per size, peak within 5% of 1024x1024) and the separate 1536/2048 trial are planned in
+`docs/work_packages/LIM-IDEO_ideogram4_sizes.md`.
 
 **9. Klein v3: multi-reference edit and more sizes (K1, K5). C + G + S.** Two or three references through Forge's
 edit path, plus landscape and portrait sizes near 1 MP. *Accept:* frozen NJR records each source hash in order; a run

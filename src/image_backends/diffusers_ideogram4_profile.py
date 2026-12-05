@@ -1,7 +1,8 @@
-"""PR-IMG-120: the one immutable Ideogram 4 NF4 (Diffusers) profile; pure intent contracts.
+"""PR-IMG-120: the immutable Ideogram 4 NF4 (Diffusers) profile versions; pure intent contracts.
 
-The envelope is exactly what PR-IMG-110R measured on the RTX 4070 Ti 12 GB (PASS - CONSTRAINED): the official presets,
-sides of at most 1024, txt2img only, under the explicit residency policy that ``diffusers_residency`` implements. This
+The v1 envelope is exactly what PR-IMG-110R measured on the RTX 4070 Ti 12 GB (PASS - CONSTRAINED): the official presets,
+sides of at most 1024, txt2img only, under the explicit residency policy that ``diffusers_residency`` implements. v2
+(LIM-IDEO) adds four multiples-of-16 sizes at about 1 MP and nothing else; v1 stays exactly as it was. This
 module holds no runtime ownership, I/O, GPU or model work; the backend (``diffusers_backend``) and its contained child do
 that. Not a qualification: no physical run of this product code has been made.
 """
@@ -10,7 +11,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.forge_klein_profile import KleinProfileError, _model_key
@@ -152,6 +153,33 @@ class Ideogram4Profile:
 
 IDEOGRAM4_PROFILE_V1 = Ideogram4Profile()
 
+#: LIM-IDEO (limit I1): the multiples-of-16 sizes at about 1 MP, added as a new version so stored v1 jobs replay exactly
+#: as before. Every one has fewer pixels than 1024x1024 (the measured class), so the latent grid and the swap peak are
+#: not larger; the GPU plan in ``docs/work_packages/LIM-IDEO_ideogram4_sizes.md`` checks that on the device.
+IDEOGRAM4_ASPECT_GEOMETRIES: tuple[tuple[int, int], ...] = (
+    (1216, 832),
+    (832, 1216),
+    (1344, 768),
+    (768, 1344),
+)
+IDEOGRAM4_PROFILE_V2 = replace(
+    IDEOGRAM4_PROFILE_V1,
+    version=2,
+    geometries=(*IDEOGRAM4_PROFILE_V1.geometries, *IDEOGRAM4_ASPECT_GEOMETRIES),
+)
+#: Every published version, oldest first. Fresh work freezes the last one; a persisted reference names its own exactly.
+IDEOGRAM4_PROFILES: tuple[Ideogram4Profile, ...] = (IDEOGRAM4_PROFILE_V1, IDEOGRAM4_PROFILE_V2)
+IDEOGRAM4_PROFILE_LATEST = IDEOGRAM4_PROFILES[-1]
+
+
+def ideogram4_profile_for_reference(reference: Any) -> Ideogram4Profile | None:
+    """The published version a persisted ``{"id", "version"}`` reference names, exactly; otherwise ``None``."""
+
+    if not isinstance(reference, Mapping) or type(reference.get("version")) is not int:
+        return None
+    return next((p for p in IDEOGRAM4_PROFILES if reference == p.reference()), None)
+
+
 _MODEL_KEYS = ("model", "model_name", "base_model", "sd_model_checkpoint")
 _FIXED_EMPTY = ("negative_prompt", "global_positive_prompt", "global_negative_prompt")
 _UNSUPPORTED_FLAGS = (
@@ -215,12 +243,44 @@ def frozen_profile_is_ideogram4(backend_options: Any) -> bool:
     return isinstance(reference, Mapping) and reference.get("id") == IDEOGRAM4_PROFILE_V1.profile_id
 
 
-def validate_ideogram4_config(
-    config: Mapping[str, Any], *, prompt: str = "", negative: str = ""
-) -> None:
-    """Reject every represented conflict with the v1 envelope; missing values take v1 defaults."""
+def _frozen_reference(backend_options: Any) -> Any:
+    image = backend_options.get("image") if isinstance(backend_options, Mapping) else None
+    return image.get("model_profile") if isinstance(image, Mapping) else None
 
-    p = IDEOGRAM4_PROFILE_V1
+
+def judging_profile(config: Mapping[str, Any]) -> Ideogram4Profile:
+    """The version a configuration is judged by: the published one it already names, else the latest."""
+
+    return (
+        ideogram4_profile_for_reference(_frozen_reference(config.get("backend_options")))
+        or IDEOGRAM4_PROFILE_LATEST
+    )
+
+
+def _size_refusal(p: Ideogram4Profile, width: Any, height: Any) -> str:
+    text = f"size {width}x{height} is outside the tested sizes"
+    if (width, height) in IDEOGRAM4_PROFILE_LATEST.geometries:
+        text += (
+            f" of profile v{p.version} (v{IDEOGRAM4_PROFILE_LATEST.version} admits it; "
+            "queue new work instead of replaying this job)"
+        )
+    return text
+
+
+def validate_ideogram4_config(
+    config: Mapping[str, Any],
+    *,
+    prompt: str = "",
+    negative: str = "",
+    profile: Ideogram4Profile | None = None,
+) -> None:
+    """Reject every represented conflict with the profile's envelope; missing values take its defaults.
+
+    ``profile`` is the one version judging the configuration; without it, the version the configuration already names,
+    else the latest (a configuration with no frozen reference is fresh work).
+    """
+
+    p = profile or judging_profile(config)
     problems: list[str] = []
     pipeline = config.get("pipeline")
     for section in (*_sections(config), pipeline if isinstance(pipeline, Mapping) else {}):
@@ -243,7 +303,7 @@ def validate_ideogram4_config(
             problems.append(f"steps {steps!r} must be one of {list(p.allowed_steps)}")
         width, height = section.get("width"), section.get("height")
         if width is not None and height is not None and (width, height) not in p.geometries:
-            problems.append(f"size {width}x{height} is outside the tested sizes")
+            problems.append(_size_refusal(p, width, height))
         for key in ("width", "height"):
             value = section.get(key)
             if value is not None and (
@@ -336,7 +396,7 @@ def _clear_unsupported(config: dict[str, Any]) -> None:
 
 
 def apply_ideogram4_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
-    """Freeze the v1 profile into a merged run configuration (in place); a no-op unless Ideogram 4 is selected."""
+    """Freeze the profile into a merged run configuration (in place); a no-op unless Ideogram 4 is selected."""
 
     if not ideogram4_selected(config):
         if frozen_profile_is_ideogram4(config.get("backend_options")):
@@ -344,9 +404,11 @@ def apply_ideogram4_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
                 "The frozen Ideogram 4 profile requires its exact model selection"
             )
         return config
-    p = IDEOGRAM4_PROFILE_V1
+    # A configuration that already names a published version is judged by it (stored work replays unchanged); fresh
+    # work has no reference yet and freezes the latest.
+    p = judging_profile(config)
     _clear_unsupported(config)
-    validate_ideogram4_config(config)
+    validate_ideogram4_config(config, profile=p)
     from src.image_backends.exact_model_profile import resolve_model_profile
     from src.image_backends.image_backend_types import (
         normalize_image_backend_options,
@@ -358,7 +420,7 @@ def apply_ideogram4_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     )
     if resolve_image_backend_id(options) != p.backend_id or resolve_model_profile(options) is not p:
         raise Ideogram4ProfileError(
-            f"{p.display_name} runs only on the '{p.backend_id}' image backend with its exact v1 profile; "
+            f"{p.display_name} runs only on the '{p.backend_id}' image backend with its exact published profile; "
             "StableNew never switches or falls back between backends"
         )
     config["backend_options"] = options
@@ -396,13 +458,12 @@ def validate_ideogram4_njr(njr: Any, stage_names: list[str] | None = None) -> No
 
     from src.image_backends.image_backend_types import resolve_image_backend_id
 
-    p = IDEOGRAM4_PROFILE_V1
     options = getattr(njr, "backend_options", None) or {}
     selected = is_ideogram4_model_name(getattr(njr, "base_model", None))
     if not selected and not frozen_profile_is_ideogram4(options):
         return
-    image = options.get("image") if isinstance(options, Mapping) else None
-    reference = image.get("model_profile") if isinstance(image, Mapping) else None
+    reference = _frozen_reference(options)
+    p = ideogram4_profile_for_reference(reference) or IDEOGRAM4_PROFILE_LATEST
     stages = (
         list(stage_names)
         if stage_names is not None
@@ -414,11 +475,11 @@ def validate_ideogram4_njr(njr: Any, stage_names: list[str] | None = None) -> No
     )
     if (
         not selected
-        or reference != p.reference()
+        or ideogram4_profile_for_reference(reference) is None
         or resolve_image_backend_id(options) != p.backend_id
     ):
         raise Ideogram4ProfileError(
-            f"{p.display_name} requires its frozen v1 profile on the '{p.backend_id}' backend"
+            f"{p.display_name} requires its frozen published profile on the '{p.backend_id}' backend"
         )
     if stages != ["txt2img"]:
         raise Ideogram4ProfileError(f"{p.display_name} supports only txt2img")
@@ -433,6 +494,7 @@ def validate_ideogram4_njr(njr: Any, stage_names: list[str] | None = None) -> No
         getattr(njr, "config", None) or {},
         prompt=str(getattr(njr, "positive_prompt", "") or ""),
         negative=str(getattr(njr, "negative_prompt", "") or ""),
+        profile=p,
     )
     validate_ideogram4_config(
         {
@@ -441,7 +503,8 @@ def validate_ideogram4_njr(njr: Any, stage_names: list[str] | None = None) -> No
             "height": getattr(njr, "height", None),
             "seed": getattr(njr, "seed", None),
             "images_per_prompt": getattr(njr, "images_per_prompt", None),
-        }
+        },
+        profile=p,
     )
 
 
@@ -454,22 +517,29 @@ class Ideogram4Plan:
     height: int
     seeds: tuple[int, ...]
     requested_seed: int | None
+    #: The published profile version that judged the job (its reference is what the artifacts record).
+    profile: Ideogram4Profile
 
 
 def resolve_plan(
-    *, steps: Any, width: Any, height: Any, seed: Any, images: Any, rng: random.Random | None = None
+    *,
+    steps: Any,
+    width: Any,
+    height: Any,
+    seed: Any,
+    images: Any,
+    rng: random.Random | None = None,
+    profile: Ideogram4Profile | None = None,
 ) -> Ideogram4Plan:
     """Resolve preset, geometry and per-image seeds; a missing/-1 seed is drawn once and recorded."""
 
-    p = IDEOGRAM4_PROFILE_V1
+    p = profile or IDEOGRAM4_PROFILE_LATEST
     steps = p.default_steps if steps in (None, 0) else steps
     preset = p.preset_for_steps(steps)
     default_w, default_h = p.geometries[0]
     size = (width or default_w, height or default_h)
     if size not in p.geometries:
-        raise Ideogram4ProfileError(
-            f"{p.display_name} size {size[0]}x{size[1]} is outside the tested sizes"
-        )
+        raise Ideogram4ProfileError(f"{p.display_name} {_size_refusal(p, size[0], size[1])}")
     count = images if images not in (None, 0) else 1
     if type(count) is not int or not 1 <= count <= p.max_images:
         raise Ideogram4ProfileError(f"{p.display_name} generates 1-{p.max_images} images per job")
@@ -482,12 +552,16 @@ def resolve_plan(
         else (rng or random.SystemRandom()).randrange(2**32)
     )
     seeds = tuple((base + index) % 2**32 for index in range(count))
-    return Ideogram4Plan(preset, int(size[0]), int(size[1]), seeds, requested)
+    return Ideogram4Plan(preset, int(size[0]), int(size[1]), seeds, requested, p)
 
 
 __all__ = [
     "DIFFUSERS_BACKEND_ID",
+    "IDEOGRAM4_ASPECT_GEOMETRIES",
+    "IDEOGRAM4_PROFILES",
+    "IDEOGRAM4_PROFILE_LATEST",
     "IDEOGRAM4_PROFILE_V1",
+    "IDEOGRAM4_PROFILE_V2",
     "Ideogram4Plan",
     "Ideogram4Preset",
     "Ideogram4Profile",
@@ -495,8 +569,10 @@ __all__ = [
     "Ideogram4Residency",
     "apply_ideogram4_compile_policy",
     "frozen_profile_is_ideogram4",
+    "ideogram4_profile_for_reference",
     "ideogram4_selected",
     "is_ideogram4_model_name",
+    "judging_profile",
     "resolve_plan",
     "validate_ideogram4_config",
     "validate_ideogram4_njr",
