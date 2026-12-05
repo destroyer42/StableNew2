@@ -28,8 +28,10 @@ digest still matches).
 - **Sizes.** From the card (`https://huggingface.co/Qwen/Qwen-Image`, read 2026-12-05): 1:1 1328x1328, 16:9 1664x928, 9:16
   928x1664, 4:3 1472x1140, 3:4 1140x1472, 3:2 1584x1056, 2:3 1056x1584. The two 4:3 sizes are not multiples of 16
   (1140 = 71.25 x 16): ComfyUI's empty latent floors a side to a multiple of 8 and the pipeline packs 2x2 latent
-  patches, so the picture would not come out at the size asked. They are **not admitted**; the owner may choose to admit
-  1472x1136 and 1136x1472 instead (the sizes the reference pipeline really produces), see Open decisions.
+  patches, so the picture would not come out at the size asked. Those two exact sizes are **not admitted** by any
+  version. **v3** (owner decision 2026-12-05, "For QWEN, add the sizes") admits **1472x1136 and 1136x1472** instead, the
+  sizes the reference pipeline really produces, listed after the card's five (the default stays 1328x1328). v2 does not
+  admit them and a stored v2 job replays as v2.
 - **Steps.** The card's example runs 50 steps; the ComfyUI template and v1 use 20 (the default, kept). The range 10 to 50
   is a proposal; no step count was measured on this host. The control is enabled in the model policy (v1: fixed).
   Compile keeps a carried step count that is in range and resets any other to 20 (the same swap v1 does for every value).
@@ -37,7 +39,9 @@ digest still matches).
   manifest records them.
 - **Negative prompt.** The job's negative text goes to a `CLIPTextEncode` node wired to the KSampler's `negative` input
   (node 10); an empty negative is an empty string, as on the card. Global prompt terms stay unsupported.
-- **Versioning.** Fresh work on a 20B transformer freezes the latest version (v2). A stored `{"id", "version"}` resolves to
+- **Versioning.** Fresh work on a 20B transformer freezes the latest version (v3 since 2026-12-05; v3 is v2 plus the two
+  4:3 sizes, bound to graph 1.2.0, which has the 1.1.0 nodes and template: a graph checks its own profile's sizes, so a
+  size-set change is a new profile version and graph version, not an edit of v2). A stored `{"id", "version"}` resolves to
   exactly that version (`qwen_image_profile_for_reference`), and a configuration that already names a published version
   of this profile is judged by it, so replay of a v1 job runs as v1 (its sizes, fixed steps and 1.0.0 graph). Any other
   version number is refused naming the published ones. The pattern is the Z-Image one (`ZIMAGE_PROFILES`).
@@ -98,6 +102,10 @@ measured figures.
 
 ## Open decisions (owner)
 
-1. Admit 1472x1136 and 1136x1472 (what the reference pipeline makes from the card's 1472x1140 and 1140x1472)? Not admitted.
+1. ~~Admit 1472x1136 and 1136x1472 (what the reference pipeline makes from the card's 1472x1140 and 1140x1472)?~~
+   **Decided 2026-12-05 (owner): yes**, as `qwen_image_20b_fp8` v3 with graph 1.2.0 (branch `claude/qwen-43-sizes`). Tests:
+   `test_comfy_qwen_image_20b_v2_lim_qwen.py` (v3 sizes, v1 and v2 still refuse them, stored v2 replays as v2) and
+   `test_comfy_image_backend_comfy100.py` (the runner sends the 1472x1136 and 1136x1472 payloads on graph 1.2.0). Not run on
+   a GPU; the GPU plan above is unchanged and may add one 4:3 run.
 2. The steps range 10 to 50 and the default 20: keep, or set the default from the GPU run.
 3. Whether to build a small harness for this run or use the four ordinary jobs above.
