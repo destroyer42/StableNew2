@@ -40,14 +40,24 @@ def preview(tk_root, tmp_path, monkeypatch):
     app._append_log = lambda *_: None
     app._clear_active_operation = lambda *_: None
     coordinator = RuntimeProjectionCoordinator(
-        sink=AppStateProjectionSink(state), background_tasks=BackgroundTaskCoordinator(run_inline=True),
-        build_queue_projection=lambda: ([], []), load_history_entries=lambda _: [],
+        sink=AppStateProjectionSink(state),
+        background_tasks=BackgroundTaskCoordinator(run_inline=True),
+        build_queue_projection=lambda: ([], []),
+        load_history_entries=lambda _: [],
         summarize_running_job=lambda _: None,
     )
     app._runtime_projection_coordinator = coordinator
     panel = PreviewPanelV2(tk_root, controller=app, app_state=state)
-    yield SimpleNamespace(state=state, pipeline=pipeline, app=app, panel=panel,
-                          builder=builder, template=template, path=path, original=original)
+    yield SimpleNamespace(
+        state=state,
+        pipeline=pipeline,
+        app=app,
+        panel=panel,
+        builder=builder,
+        template=template,
+        path=path,
+        original=original,
+    )
     assert path.read_bytes() == original
     panel.destroy()
 
@@ -57,7 +67,11 @@ def add_entries(preview, *, batch_size=1, count=6, stage=None):
     for seed in range(count):
         entry = deepcopy(preview.template)
         entry.config_snapshot = {
-            "txt2img": {**preview.builder._config_manager._config["txt2img"], "batch_size": batch_size, "seed": seed},
+            "txt2img": {
+                **preview.builder._config_manager._config["txt2img"],
+                "batch_size": batch_size,
+                "seed": seed,
+            },
         }
         if stage:
             entry.stage_flags[stage] = True
@@ -117,18 +131,22 @@ def test_valid_zimage_completion_enables_queue_without_draft_rerender(preview):
 
 
 @pytest.mark.gui
-@pytest.mark.parametrize("model", ["sdxl.safetensors", "other.safetensors", "flux-2-klein-4b-fp8.safetensors"])
+@pytest.mark.parametrize(
+    "model", ["sdxl.safetensors", "other.safetensors", "flux-2-klein-4b-fp8.safetensors"]
+)
 def test_model_switch_and_new_pack_can_recover_current_preview(preview, model):
     entries = add_entries(preview, batch_size=2, count=1)
     refresh(preview)
     assert preview.state.preview_jobs == []
     entry = entries[0]
-    entry.config_snapshot["txt2img"].update(model=model, width=512, height=512, steps=20,
-                                             cfg_scale=7, scheduler="Normal", batch_size=1)
+    entry.config_snapshot["txt2img"].update(
+        model=model, width=512, height=512, steps=20, cfg_scale=7, scheduler="Normal", batch_size=1
+    )
     entry.config_snapshot["backend_options"] = {"image": {"backend_id": "forge_webui"}}
     if "klein" in model:
-        entry.config_snapshot["txt2img"].update(width=768, height=1024, steps=4,
-                                               cfg_scale=1, scheduler="Beta")
+        entry.config_snapshot["txt2img"].update(
+            width=768, height=1024, steps=4, cfg_scale=1, scheduler="Beta"
+        )
     preview.app._refresh_preview_from_state_async()
     assert len(preview.state.preview_jobs) == 1
     assert preview.panel.add_to_queue_button.instate(["!disabled"])
@@ -176,8 +194,11 @@ def test_clear_with_managed_pipeline_tab_subscriber_does_not_recompile_retained_
         fallback_calls.append(True) or [make_pipeline_njr()]
     )
     tab = SimpleNamespace(
-        app_state=preview.state, app_controller=preview.app, pipeline_controller=preview.pipeline,
-        _mark_hot_surface_dirty=lambda *_: None, _measure_callback=lambda _, callback: callback(),
+        app_state=preview.state,
+        app_controller=preview.app,
+        pipeline_controller=preview.pipeline,
+        _mark_hot_surface_dirty=lambda *_: None,
+        _measure_callback=lambda _, callback: callback(),
     )
     preview.app.request_preview_refresh = preview.app._refresh_preview_from_state_async
     preview.state.subscribe("job_draft", lambda: PipelineTabFrame._on_job_draft_changed(tab))
@@ -192,10 +213,15 @@ def test_clear_with_managed_pipeline_tab_subscriber_does_not_recompile_retained_
 
 @pytest.mark.gui
 def test_unsupported_stage_explains_failure_and_can_be_cleared(preview):
-    add_entries(preview, stage="upscale")
+    add_entries(
+        preview, stage="img2img"
+    )  # LIM-ZUP: a fresh txt2img + upscale is admitted now; img2img is not
     refresh(preview)
     assert not preview.state.preview_jobs
-    assert "only txt2img, optionally followed by ADetailer, is supported" in preview.panel.preview_error_label.cget("text")
+    assert (
+        "only txt2img, optionally followed by ADetailer, is supported"
+        in preview.panel.preview_error_label.cget("text")
+    )
     assert preview.panel.clear_draft_button.instate(["!disabled"])
     preview.panel._on_clear_draft()
     assert not preview.state.job_draft.packs
@@ -207,7 +233,8 @@ def test_pending_worker_cannot_restore_cleared_preview(preview):
     pending, registry = [], _ThreadRegistryStub()
     coordinator = preview.app._runtime_projection_coordinator
     coordinator._background_tasks = BackgroundTaskCoordinator(
-        dispatcher=pending.append, thread_registry=registry,
+        dispatcher=pending.append,
+        thread_registry=registry,
     )
     original = preview.pipeline.get_preview_jobs_for_request
 
@@ -236,7 +263,8 @@ def test_pending_worker_cannot_restore_cleared_preview(preview):
 def test_projection_awaiting_second_ui_dispatch_is_rejected_after_clear(preview):
     pending = []
     preview.app._runtime_projection_coordinator._sink = AppStateProjectionSink(
-        preview.state, dispatcher=pending.append,
+        preview.state,
+        dispatcher=pending.append,
     )
     add_entries(preview, count=1)
     preview.app._refresh_preview_from_state_async()

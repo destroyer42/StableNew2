@@ -182,7 +182,6 @@
       "tests/gui_v2/test_pipeline_layout_scroll_v2.py",
       "tests/gui_v2/test_pipeline_view_contracts.py",
       "tests/gui_v2/test_pr_mvp_060_phase3a_r1_queue.py",
-      "tests/gui_v2/test_preview_draft_recovery_112.py",
       "tests/gui_v2/test_prompt_adaptation_130c.py",
       "tests/gui_v2/test_prompt_tab_openpose_210.py",
       "tests/gui_v2/test_prompt_target_130b.py",
