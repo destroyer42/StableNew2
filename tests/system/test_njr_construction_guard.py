@@ -98,6 +98,10 @@ REPLACE_ALLOWED: dict[str, tuple[int, str]] = {
         1,
         "operator-only acceptance tool: redirects the record's output directory to its report folder",
     ),
+    "tools/acceptance/image_model_smoke.py": (
+        1,
+        "operator-only acceptance tool: redirects the record's output directory to its report folder",
+    ),
 }
 
 FAMILY_IDENTIFIERS = re.compile(
