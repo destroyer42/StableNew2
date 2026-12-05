@@ -5,6 +5,7 @@ import { bus } from "./bus.js";
 import { actionLabel } from "./catalog.js";
 import { el, show, toast } from "./dom.js";
 import { mediaUrl } from "./media.js";
+import { ratingsText } from "./clipratings.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
 
 // PHONE-FAST: the last decision stays on the phone this long, so it can be undone. REVIEW-LANES: a chip that edits it
@@ -12,7 +13,7 @@ import { currentTriage, findItem, key, noteDecided } from "./store.js";
 const UNDO_MS = 8000;
 const HOLD_MAX_MS = 30000;
 // REVIEW-LANES 4.1: what a decision may carry besides its verdict, favourite and tags (pair: its stage group, 3.9).
-const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair"];
+const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair", "clip_review"];
 
 export const QUEUE_KEY = "rg.unsent";
 export const REJECTED_KEY = "rg.rejected";
@@ -286,7 +287,7 @@ export function showRejected() {
     const item = entry.library_id ? entry : entry.target?.item;
     return el("section", { class: "run" }, [
       el("h2", { text: `${choice} was not saved` }),
-      el("p", { class: "muted", text: NOT_SAVED[entry.reason] || "the gateway did not accept it" }),
+      el("p", { class: "muted", text: [NOT_SAVED[entry.reason] || "the gateway did not accept it", ratingsText(entry.clip_review)].filter(Boolean).join(" · ") }),
       item ? el("div", { class: "covers" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "" })]) : null,
       el("div", { class: "tools" }, [
         el("button", { type: "button", class: "primary", text: "Try again", onclick: () => retry(entry) }),

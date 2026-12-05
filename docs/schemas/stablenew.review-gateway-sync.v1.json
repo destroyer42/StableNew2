@@ -298,6 +298,10 @@
           "type": "string",
           "pattern": "^[0-9]{8}-[0-9]{4}_[A-Za-z0-9._+-]{1,120}\\.(png|jpe?g|webp|mp4|webm)$"
         },
+        "source_image": {
+          "description": "CLIP-REVIEW CR-2: the clip was made from a source image, so the phone offers Same person. Sent only to a gateway that lists the clip_source feature.",
+          "const": true
+        },
         "helpers": {
           "description": "PHONE-HELPERS: the helper LoRA slots a clip ran, for the phone's Again with changes. Sent only to a gateway that lists the clip_helpers feature.",
           "type": "array",

@@ -176,7 +176,7 @@ export async function showHome(view) {
     : [el("p", { class: "muted", text: "Nothing to review yet. Items appear after the PC syncs." })];
   // Above the folders: the PC's state, what waits for it, and To rate. Eval clips are rated there, never a folder here.
   const above = slots.render("home.top", { status });
-  const lanes = slots.render("review.home", { status }); // REVIEW-LANES: the Lanes row, after the folders
+  const lanes = slots.render("review.home", { status, sections }); // REVIEW-LANES: the Lanes row, after the folders (and CR-2's clips row)
   const below = slots.render("home.bottom");
   show("Review", false, ...[...above, reviewAllButton(waiting, "all"), ...content, ...lanes, ...below].filter(Boolean));
 }

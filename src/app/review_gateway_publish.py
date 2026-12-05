@@ -498,6 +498,8 @@ class GatewayPublisher:
             info.pop("phone_settings", None)
         if "clip_helpers" not in client.features:  # PHONE-HELPERS, likewise
             info.pop("helpers", None)
+        if "clip_source" not in client.features:  # CLIP-REVIEW CR-2, likewise
+            info.pop("source_image", None)
         return info
 
     def _stage(self, path: Path) -> StageFacts | None:

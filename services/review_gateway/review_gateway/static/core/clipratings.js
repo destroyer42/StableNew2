@@ -1,0 +1,62 @@
+// CLIP-REVIEW CR-2 (REVIEW_GATEWAY section 46): what the phone knows about rating a clip. Pure: no page, no storage, so
+// the same code runs under Node. The PC checks every value again (``src/review/clip_review.py``); this only builds the
+// closed sets it takes.
+
+export const WIRE_VERSION = 1;
+
+// The four categories, in the order the chips are drawn. ``values`` is the cycle after "not set"; ``label`` is what a
+// chip says for each value. Same person is asked only of a clip made from a source image.
+export const CATEGORIES = Object.freeze([
+  { id: "motion", name: "Motion", values: ["good", "bad"] },
+  { id: "action", name: "Action", values: ["yes", "partly", "no"] },
+  { id: "prompt", name: "Prompt", values: ["good", "bad"] },
+  { id: "identity", name: "Same person", values: ["good", "bad"], needsSource: true },
+]);
+
+const MARKS = { good: "✓", bad: "✗", yes: "yes", partly: "partly", no: "no" };
+const TEXT = { good: "good", bad: "bad", yes: "yes", partly: "partly", no: "no" };
+
+// A clip is "made from a source image" when the PC said so in its info (``info.source_image``).
+export const hasSource = (item) => item?.info?.source_image === true;
+
+// The categories this clip is asked.
+export const categoriesFor = (item) => CATEGORIES.filter((category) => !category.needsSource || hasSource(item));
+
+// The next value of a category after a tap: unset, then each value, then unset again.
+export function cycle(category, value) {
+  const at = value === undefined ? -1 : category.values.indexOf(value);
+  return at + 1 < category.values.length ? category.values[at + 1] : undefined;
+}
+
+// The chip's words: "Motion ·" while unset, "Motion ✓", "Action partly".
+export const chipText = (category, value) => `${category.name} ${value === undefined ? "·" : MARKS[value]}`;
+
+// The ratings the clip's last decision carried (the member as stored on the gateway), as a plain {category: value}.
+export function ratingsFrom(review, item) {
+  const found = {};
+  if (!review || typeof review !== "object") return found;
+  for (const category of categoriesFor(item)) {
+    if (category.values.includes(review[category.id])) found[category.id] = review[category.id];
+  }
+  return found;
+}
+
+// The decision's ``clip_review`` member, or undefined when nothing was rated (a plain keep sends nothing new).
+export function wireOf(ratings, item) {
+  const set = categoriesFor(item).filter((category) => category.values.includes(ratings?.[category.id]));
+  if (!set.length) return undefined;
+  return { v: WIRE_VERSION, ...Object.fromEntries(set.map((category) => [category.id, ratings[category.id]])) };
+}
+
+// A Delete with a category marked bad that stands for a reason (Motion, Prompt, Same person) needs no reason row: the PC
+// adds it. Action "no" has none. Anything else, and the reasons are asked.
+export const derivesReason = (ratings, item) =>
+  categoriesFor(item).some((category) => category.id !== "action" && ratings?.[category.id] === "bad");
+
+// "Motion good · Action partly", for the not-saved list.
+export function ratingsText(review) {
+  if (!review || typeof review !== "object") return "";
+  return CATEGORIES.filter((category) => category.values.includes(review[category.id]))
+    .map((category) => `${category.name} ${TEXT[review[category.id]]}`)
+    .join(" · ");
+}

@@ -2431,3 +2431,43 @@ is harmless without it.
 **Not verified.** The browser tests were not run on this PC (the GPU campaign is running, so nothing was started here, and
 Playwright is not installed); CI runs them. The 8-poll "Load theirs" wait (about 20 s) is as long as the phone waits for
 the PC's next sync; a PC that never republishes leaves the old copy with a message.
+
+## 46. The clip screen (CLIP-REVIEW CR-2)
+
+A phone page change (`review_gateway/static/features/clipreview/`, `core/clipratings.js`) plus one small PC and gateway
+addition; additive, and an older PC or gateway is answered as it was. Design:
+[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 3 and 9 (CR-2). Builds on the wire and evidence of CR-1
+(`decision.clip_review`, feature `clip_ratings`, `src/review/clip_review.py`); that contract is unchanged. Not in this
+package: variant groups and Best (CR-3), Again, Frame and the Continue and Again sheets from the screen (CR-4), the
+Learning view (CR-5).
+
+| Case | Now |
+|---|---|
+| When it shows | A clip in the triage (from the review stream, a run grid or a lane) opens the clip screen when the PC's `review_lists` section says `clip_ratings`, so both ends take ratings (OD-C6). Otherwise the clip is shown as before. It takes the `item.view` slot after the variants compare (feature order 67 against 65), so a group of variants still goes there. |
+| Entry | **Review clips (N)** on Review home (the `review.home` slot, which now also gets `sections`): the Movie clips section's undecided clips in the ordinary stream `#/triage/all:video`. No second inbox. |
+| Room | The clip fills the picture screen's frame: at 375 x 812 and 412 x 915 at least 75% of the height under the header, a thin status line, a band of two 2-rem rows and **Delete, ★ Favorite, Keep** at the bottom (with the arrows). Row 1 is the ratings, row 2 the lanes. |
+| Ratings | Motion, Action, Prompt and Same person, each a chip that cycles unset, good, bad (Action: unset, yes, partly, no). Nothing is required or preselected. Same person is drawn only for a clip made from a source image (below). A tap that returns to unset sends nothing. |
+| One gesture | Swipe right or **Keep**, left or **Delete**, up or **★**. A plain Keep sends the ordinary decision and no `clip_review`. Ratings, if any were tapped, ride on the same decision as `clip_review` (`{"v":1, ...}`, only the categories set), so Undo, the outbox, the receipts and a refusal need nothing of their own. A tap on the clip pauses or plays it. |
+| Row 2 | **Continue**, **Harvest** and **Later**, as the PC's lists offer them for a clip: each is a Keep into that lane and moves on; Continue and Harvest then open their workflow's sheet for the clip kept, as a lane chip does on the picture screen. Under **More** (the status line's button) are the rest of the clip lanes (Storyboard, Gallery with its album pick). **Rate** is not offered for a clip: the PC drops clips from a rating sitting (PR 683), so a clip put there would never be rated. Again and Frame arrive with CR-4. |
+| Reasons | A Delete with a Motion, Prompt or Same person marked bad asks nothing more: the PC adds the reason it stands for (CR-1). A Delete with none (or only Action "no", which stands for no reason) shows the picture screen's reason row in the same band, taking the second line (the compact row) or both (the older two-line row); it can be ignored and goes with the next decision or its ×. |
+| Undo | The existing 8 s strip. The held decision and its ratings are one record, so Undo takes both back and the clip returns with its chips unset. |
+| Offline | The ordinary outbox: the decision, with its ratings, waits on the phone and is sent once with its idempotency key when the gateway is back. |
+| Refused | A decision the PC refuses is still to be reviewed (the run, the stream and **Review clips (N)** count it), its status line says why, and its chips come back as they were tapped. A decision the gateway will not take is in **N not saved** with its ratings written under the reason, and **Try again** sends the same record. |
+| New fact: source image | The phone had no way to know that a clip was made from a source image, so a manifest's `info` may carry `source_image: true` for a clip whose job names one (`OutputDescriber`, `src/review/output_info.py`). It is its own gateway feature, **`clip_source`**, because a gateway deployed with `clip_ratings` alone would refuse the whole manifest over the new member; the PC sends it only to a gateway that lists it. Clips published before this change have no flag until they are published again, so Same person is absent for them (the safe side). |
+
+**Not changed.** The sync schema's `clip_review` and `review_lists.clip_ratings`, the writer and reader, the
+category-to-reason map, `SETTINGS_VERSION` and every action set version. The only schema addition is `info.source_image`.
+The canonical path, the queue, the runner and the compiler are untouched.
+
+**Gateway deploy.** Deploy the gateway before the PC (the page files and the `clip_source` feature are the gateway's).
+Without the new gateway the PC sends no flag, Same person is absent, and everything else works.
+
+**Tests.** `tests/review_gateway_service/test_clip_review_pages_js.py` (the pure rating logic under Node),
+`tests/review_gateway_service/test_clip_source.py`, `tests/app/test_review_gateway_clip_source.py`,
+`tests/review/test_output_info.py`, and the browser journeys in `tests/phone_e2e/test_clip_review.py` (both viewport
+heights, one-gesture keep, ratings, Same person, Undo, offline once, a refusal).
+
+**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs
+them. Nothing was tried on a phone, and playback, tap-to-pause and swipe feel are unobserved (hosted Chromium cannot
+play the clips). The source image itself is not shown under More (it is not published for a clip); only whether the clip
+has one is said.
