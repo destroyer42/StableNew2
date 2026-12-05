@@ -153,6 +153,7 @@ class RecordingService(StoryboardSubmissionService):
     fake_job_service: RecordingJobService
 
     def _admit(self, position: int, **kwargs: Any) -> Any:
+        self.smoothed_records = [*getattr(self, "smoothed_records", []), kwargs["lead_in_smoothed"]]
         if self.fail_build_on_row is not None and position == self.fail_build_on_row - 1:
             raise SequencePlanError(f"row {self.fail_build_on_row} refused by the test")
         return super()._admit(position, **kwargs)
@@ -447,6 +448,44 @@ def test_branch_from_a_middle_chain_take_uses_its_prefix(service, tree_with_fini
         and len(cut.frames) == 81 + 80 + 80
         and cut.ranges[-1].owner == middle.take_id
     )
+
+
+def test_a_continue_from_a_take_hands_the_parents_smoothed_record_to_the_job(
+    service, tree_with_finished_chain, monkeypatch
+):
+    from src.controller import storyboard_submission_service as module
+
+    seen: list[str] = []
+    record = {"job_id": "parent", "path": "p.mp4", "sha256": "ab" * 32, "multiplier": 2}
+
+    def descriptor(_repository, take, _roots):
+        seen.append(take.take_id)
+        return record
+
+    monkeypatch.setattr(module, "parent_smoothed_lead_in", descriptor)
+    middle = _chain_take(tree_with_finished_chain, position=1)
+
+    service.submit(
+        _request(tree_with_finished_chain, rows=1, parent_id=middle.take_id, handoff_index=120)
+    )
+
+    assert seen == [middle.take_id] and service.smoothed_records[-1] == record
+
+
+def test_a_continue_from_the_root_clip_has_no_parent_smoothed_record(
+    service, tree_with_clip_root, monkeypatch
+):
+    from src.controller import storyboard_submission_service as module
+
+    monkeypatch.setattr(
+        module,
+        "parent_smoothed_lead_in",
+        lambda *_a: pytest.fail("a root clip has no per-frame record of its smoothed movie"),
+    )
+
+    service.submit(_request(tree_with_clip_root, rows=1, handoff_index=77))
+
+    assert service.smoothed_records[-1] is None
 
 
 def test_handoff_outside_the_parent_cut_is_refused(service, tree_with_clip_root):

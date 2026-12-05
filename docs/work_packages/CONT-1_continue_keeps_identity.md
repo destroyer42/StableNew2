@@ -46,8 +46,10 @@ CONT-3).
 - **Desktop form:** Continue fills the negative prompt and helper rows from the clip; what happens next goes in
   **Motion words**. Editing the Prompt box still changes the scene: that is the operator's visible choice.
 - Unchanged: a new seed each time, the last-frame hand-off, the Storyboard tab's own Continue.
-- **Smoothing (CONT-SMOOTH, owner 2026-12-05):** a Continue smooths only the frames it made, not the earlier cut; see
-  `docs/Subsystems/Video/VIDEO_PIPELINE.md` (Continue smooths only what it made). Smoothing is still on by default.
+- **Smoothing (CONT-SMOOTH, owner 2026-12-05):** a Continue smooths only the frames it made. The earlier part reuses
+  the parent take's already-smoothed frames (same multiplier and rate, file present, recorded hash); otherwise the whole
+  cut is smoothed. `assembly.smoothing_scope.path` says which. See `docs/Subsystems/Video/VIDEO_PIPELINE.md` (Continue
+  smooths only what it made). Smoothing is still on by default.
 
 ## Limits
 

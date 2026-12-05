@@ -39,7 +39,13 @@ from src.video.sequence_plan import (
 )
 from src.video.storyboard import timestamp
 from src.video.storyboard_cut import CutManifest
-from src.video.storyboard_cuts import read_job, root_cut, take_cut, write_lead_in
+from src.video.storyboard_cuts import (
+    parent_smoothed_lead_in,
+    read_job,
+    root_cut,
+    take_cut,
+    write_lead_in,
+)
 from src.video.storyboard_import import ClipImporter, ClipImportPlan
 from src.video.storyboard_projection import TakeView, first_missing_frame, project_storyboard
 from src.video.storyboard_reconcile import adopt_job
@@ -291,6 +297,7 @@ class StoryboardSubmissionService:
             if cut is None
             else write_lead_in(self._output_root(), tree.storyboard_id, batch_id, cut)
         )
+        smoothed = None if lead_in is None else self._parent_smoothed(tree, request)
         seeds = self._draw_seeds(rows)
         takes = self._pending_takes(request, rows, batch_id)
         pending = tree
@@ -311,6 +318,7 @@ class StoryboardSubmissionService:
                     seeds=group_seeds,
                     take_ids=group_ids,
                     lead_in=lead_in,
+                    lead_in_smoothed=smoothed,
                 )
                 njr = with_handoff(built.njr, request.handoff)
                 njrs.append(with_attestation(njr, request.licence_attestation))
@@ -342,6 +350,7 @@ class StoryboardSubmissionService:
         seeds: tuple[str, ...],
         take_ids: tuple[str, ...],
         lead_in: StoryboardLeadIn | None,
+        lead_in_smoothed: Mapping[str, Any] | None = None,
     ) -> VideoWorkflowBuild:
         """Build job ``position``'s NJR (one per row in parallel, one for a chain); nothing is queued."""
 
@@ -376,7 +385,25 @@ class StoryboardSubmissionService:
             storyboard=link,
             exact_source=lead_in is not None,
             check_frozen=check_frozen,
+            lead_in_smoothed=lead_in_smoothed,
         )
+
+    def _parent_smoothed(
+        self, tree: StoryboardTree, request: ContinueRequest
+    ) -> dict[str, Any] | None:
+        """CONT-SMOOTH: the parent take's smoothed-movie record, for a Continue from a take that was smoothed.
+
+        ``None`` for a root clip (no per-frame record of its smoothed movie) or whenever the parent attempt's ledger does
+        not show a usable smoothed assembly; the job then smooths its whole cut."""
+
+        if request.parent_id == ROOT_PARENT or not request.smooth:
+            return None
+        try:
+            return parent_smoothed_lead_in(
+                self._repo(), _find(tree, request.parent_id), [self._output_root()]
+            )
+        except (OSError, ValueError, KeyError):
+            return None
 
     def _form(self, tree: StoryboardTree, request: ContinueRequest) -> dict[str, Any]:
         """The root's inherited settings; the experimental opt-in only from this request, never from the file."""
