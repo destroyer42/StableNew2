@@ -159,5 +159,31 @@ folder (`default_rating_folder()`, shared by every checkout on this PC), for the
 stays in the study folder. An unblinded contact sheet for the report meeting (do not look at it before rating) is
 `C:\Users\rob\qual\limimage\contact_sheet_UNBLINDED.png`.
 
-Not done: the owner's ratings, then `python -m tools.qualification.zimage_img2img report --root ...`. No range is stated
-until then and the warning text is unchanged.
+The owner's blind ratings of these sittings are in "Ratings 2026-12-05" below.
+
+## Ratings 2026-12-05
+
+The owner rated `limimg-01` and `limimg-02` blind (22 items); source: `C:\Users\rob\qual\limimage\study\report.md`.
+Each cell is difference / quality / problems. A = admitted size, B = size swap. "ad" = ADetailer after img2img at 0.60.
+
+| Denoise | FP8 A | FP8 B | BF16 A | BF16 B |
+|---|---|---|---|---|
+| 0.30 | little / better / none | little / cant_tell / none | little / same / none | little / worse / face |
+| 0.45 | clearly / worse / face | little / same / hands | little / better / none | little / same / none |
+| 0.60 | clearly / same / none | little / better / none | clearly / same / none | clearly / same / none |
+| 0.60 + ad | clearly / same / none | not run | clearly / same / none | not run |
+| 0.75 | clearly / worse / artifacts | clearly / worse / face | clearly / better / none | clearly / better / face |
+| 0.90 | clearly / worse / face | clearly / same / none | clearly / same / none | clearly / better / none |
+
+**Applying "Reading it":** the only denoise with no "worse" and no "a different picture" on both sources and both files is
+0.60 (the report's own line: `Denoise values with no 'worse' and no 'different picture': [0.6]`).
+
+**What was seen:**
+
+- 0.30 to 0.45 changed little and were mixed: FP8 A at 0.45 was worse with face problems, BF16 B at 0.30 was worse.
+- 0.75 to 0.90 were often worse on FP8 (face and artifacts) but better or the same on BF16.
+- ADetailer after 0.60 was rated "same" on both files.
+
+**Decision:** one point is not a range, so the profile stays "not qualified" and nothing is enforced; the validator keeps
+accepting (0, 1]. The warning text now says one blind test has been rated, that 0.6 was the only strength not rated worse,
+and suggests starting at 0.6.

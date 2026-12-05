@@ -136,10 +136,11 @@ def zimage_img2img_warning(model: str | None) -> PolicyWarning | None:
         subject=f"{profile.display_name}: img2img",
         title="Z-Image img2img is not qualified yet.",
         why=(
-            "StableNew runs it under Z-Image Turbo's locked recipe (Euler, Beta, 9 steps, CFG 1, shift 9), but no "
-            "denoise strength has been rated for it, so there is no recommended range."
+            "StableNew runs it under Z-Image Turbo's locked recipe (Euler, Beta, 9 steps, CFG 1, shift 9). One blind "
+            "test of 22 pictures has been rated, and 0.6 was the only strength not rated worse on either test "
+            "picture or file, so there is still no qualified range."
         ),
-        fix="Try a few strengths between 0.4 and 0.85 on the same picture and keep the one you like.",
+        fix="Start at 0.6. Lower strengths change little; 0.75 and above often hurt faces on the FP8 file.",
         source_gate="forge.zimage_profile",
     )
 

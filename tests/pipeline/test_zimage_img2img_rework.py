@@ -287,7 +287,7 @@ def test_an_unrated_img2img_travels_to_preview_as_a_warning_not_a_block(tmp_path
 
     [warning] = pending_warnings(record)
     assert warning.code == CODE_IMAGE_MODE_UNQUALIFIED and "img2img" in warning.subject
-    assert "no denoise strength has been rated" in warning.why
+    assert "no qualified range" in warning.why
     assert assess_njr(record).ready  # a warning, never a refusal
 
 
