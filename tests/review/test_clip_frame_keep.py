@@ -17,6 +17,7 @@ import pytest
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 
+from src.pipeline.video import resolve_ffmpeg_executable
 from src.review.clip_frames import (
     LINEAGE_KEY,
     SOURCE_DECODED,
@@ -29,6 +30,7 @@ from src.review.clip_frames import (
     read_lineage,
     usable_recorded_frame,
 )
+from src.video.container_metadata import resolve_ffprobe_executable
 from tests.review.test_clip_frames import (
     FPS,
     FRAMES,
@@ -41,12 +43,17 @@ from tests.review.test_clip_frames import (
 
 RATE = Fraction(FPS)
 SHA = "ab" * 32
+# The hosted runner has no FFmpeg (the CI-parity gate hides it too): what decodes a real clip is skipped there.
+NO_FFMPEG = resolve_ffmpeg_executable() is None or resolve_ffprobe_executable() is None
+needs_ffmpeg = pytest.mark.skipif(NO_FFMPEG, reason="FFmpeg/FFprobe are not installed")
 
 
 @pytest.fixture
 def made(tmp_path: Path) -> tuple[Path, Path, str]:
     """``(the Output root, the clip, the clip's SHA-256)``."""
 
+    if NO_FFMPEG:
+        pytest.skip("FFmpeg/FFprobe are not installed")
     root = tmp_path / "output"
     clip = _clip(root / "run")
     return root, clip, hashlib.sha256(clip.read_bytes()).hexdigest()
@@ -248,6 +255,7 @@ def test_a_repository_that_fails_is_a_decode_never_a_failure(made) -> None:
 # -- what goes wrong ----------------------------------------------------------------------------------------------
 
 
+@needs_ffmpeg
 def test_a_file_that_is_not_a_video_is_a_closed_failure_that_leaves_nothing(tmp_path) -> None:
     root = tmp_path / "output"
     junk = root / "run" / "not-a-video.mp4"
