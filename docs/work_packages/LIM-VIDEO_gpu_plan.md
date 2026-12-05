@@ -1,7 +1,9 @@
-# LIM-VIDEO: GPU run plan (not run)
+# LIM-VIDEO: GPU run plan (run 2026-12-04, 12 of 12 completed)
 
-Status: plan only. Nothing here has been run on a GPU, and no ComfyUI was contacted. The run needs the owner's go-ahead
-and **StableNew closed** (the harness launches its own managed ComfyUI and refuses when anything serves the endpoint).
+Status: **run 2026-12-04 (GPU-1204): 12 of 12 jobs completed, no failure, no stop; peak VRAM 9,975 MiB; the owner has not looked at the contact sheets yet.**
+Run on Claude Code Sonnet 5.5 (High) with the owner's go-ahead in chat and StableNew closed (the harness launches its own managed ComfyUI and
+refuses when anything serves the endpoint). Record: section "Run record 2026-12-04" at the end. The sizes are not added to the run-size
+tuples; that is the next revision.
 
 Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md` section 6, item 1 (V7). The code part is done:
 the experimental start-and-end workflow `wan22_i2v_a14b_flf_v1` **1.1.0** and the SVI workflow `wan22_i2v_a14b_svi`
@@ -119,3 +121,29 @@ evidence gap and is reported as one.
 
 The approved full-picture workflow's own sizes, LTX, 720p-class sizes (audit item 10), lengths above 81 frames and the
 CK-attention profile are not part of this run.
+
+
+## Run record 2026-12-04 (GPU-1204)
+
+Run on Claude Code Sonnet 5.5 (High) from branch `claude/gpu-1204`, StableNew closed, PCIe 4 of 4 and x16 of x16 before
+each run, `python -m tools.acceptance.lim_video_acceptance` from the worktree with the project interpreter. Evidence (outside the
+repository): `C:\Users\rob\qual\limvideo\` (`pictures\cases.json` and the 12 pictures, `source_record.json` with every source
+path and SHA-256, `canary\`, `full\` with `acceptance.json`, `telemetry_*.csv` and `sheet_*.png` contact sheets).
+
+**Result: 12 of 12 jobs completed (F1 to F6 start-and-end, S1 to S6 SVI single clip), no failure, no stop, no `nvlddmkm` event.**
+The dry run matched every `expect`; the canary (F1 alone) passed; the full run then re-ran F1 with the other 11.
+
+| Item | Value |
+|---|---|
+| Subjects | 2 people, each a set of clothed pictures of one woman in different poses (not a mirrored start): subject a, Z-Image (Stormlight set, `output\Pipeline\20261018_194458_Stormlight_C-zImageTurb3fnKJ-none`, 1024x1024 pictures p01 to p10); subject b, FLUX.2 klein (`20261018_194321_Stormlight_C-flux-2-kleb-fp8-none`, 768x1024). Both were looked at on a contact sheet first (the aprons set was dropped because two of its pictures were not clearly clothed) |
+| Shapes | square 624x624 (a: p02 to p06, 1024x1024 as is; b: 768x768 crops of p02 and p06), 3:4 544x720 (a: 768x1024 crops of p04 and p10; b: p03 to p07 as is), 4:3 720x544 (a: 1024x768 crops of p01 and p03; b: 768x576 crops of p01 and p09). End pictures are different pictures of the same woman (crop boxes in `source_record.json`) |
+| Prompt, seeds | "she turns toward the camera and smiles", seeds 41000 to 41011 as the harness freezes them, 81 frames, 16 fps |
+| Sizes chosen | every job froze the planned size; each carried `video_experimental_workflow` and `video_size_not_run` warnings |
+| Wall time per job | F: 146 s (first, cold) then 102 to 104 s; S: 176 to 225 s |
+| Peak VRAM | 9,443 to 9,975 MiB of 12,282 (highest S6 9,975) |
+| Host-RAM low | 14.7 GB (S5), 20.8 GB at the start; ownership released after each job, teardown clean |
+
+Whether each F clip arrives at its end picture and each S clip keeps the person is the owner's call on the contact sheets
+(`full\sheet_F1.png` to `sheet_S6.png`). From the F3 sheet seen by the delegate: it starts on the start picture, turns away and ends
+on the end picture across a background change. The next revision (adding the sizes to `WAN_A14B_FLF_RUN_SIZES` or
+`WAN_A14B_SVI_RUN_SIZES`) is not made here.

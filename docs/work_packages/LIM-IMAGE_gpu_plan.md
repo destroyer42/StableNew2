@@ -1,7 +1,9 @@
 # LIM-IMAGE GPU plan: Z-Image img2img re-work (FP8 v5, full precision v3)
 
-Status: **written 2026-12-04, not run.** Nothing here has touched Forge or the GPU. It needs the owner's go-ahead for
-this exact plan (`tools/qualification/README.md`), StableNew closed (the harness starts and stops its own managed
+Status: **run 2026-12-04 (GPU-1204): 22 of 22 jobs completed (FP8 v5 11/11, full precision v3 11/11), no failure, no stop; the owner has not rated the blind sittings yet.**
+Run on Claude Code Sonnet 5.5 (High), owner's go-ahead in chat the same day, StableNew closed, PCIe x16 Gen4 confirmed
+before each group. Record: section "Run record 2026-12-04" at the end. Written 2026-12-04 before the run; the plan
+needed the owner's go-ahead for this exact plan (`tools/qualification/README.md`), StableNew closed (the harness starts and stops its own managed
 Forge), and the PCIe link confirmed at x16 Gen4 first (`docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md`).
 
 Code under test: LIM-IMAGE item 3 (`docs/Subsystems/Image/MODEL_PROFILES.md` section 2.2g). The code admits img2img on
@@ -133,3 +135,29 @@ time: locked recipe, profile, denoise, seed, admission).
   package, not a catalog edit.
 - **Upscale (audit Z3)** and masked inpaint or outpaint on Z-Image: still refused.
 - **Learning's stage list**: Learning does not offer img2img for Z-Image; a range from this run would be the reason to.
+
+
+## Run record 2026-12-04 (GPU-1204)
+
+Run on Claude Code Sonnet 5.5 (High) from branch `claude/gpu-1204`, StableNew closed (ports 7860/8188 free, no `src.main`),
+PCIe 4 of 4 and x16 of x16 before each group. Plan digest approved by the owner's go-ahead in chat:
+`536db766d0f61c79a6da75566655a288c72d5c645741512f7a47fd4787212a1a`. Study folder (outside the repository):
+`C:\Users\rob\qual\limimage\study`; sources and hashes in `C:\Users\rob\qual\limimage\source_record.json`.
+
+| Item | Value |
+|---|---|
+| A (admitted size) | Z-Image FP8 picture, 1024x1024, a spearman in a blue uniform, `output\Pipeline\20261017_163527_Stormlight_c-zImageTurb3fnKJ-none\txt2img_p01_v01_Stormlight_aad3bef2.png`, SHA-256 `a5d22eba6c5e...` (copied unchanged) |
+| B (size swap) | Pillow centre crop to 1000x950 of the same folder's `txt2img_p04_v01_Stormlight_12d97c13.png` (armoured commander, 1024x1024, SHA-256 `69df572b53e8...`); the crop is a new file, SHA-256 `79ddfb7da77e...`, and runs with its recorded prompt |
+| Both pictures | clothed, viewed before use |
+| FP8 v5 | 11 of 11 completed, no flag (black frame, wrong size, unreadable), 5.1 to 33.4 s per img2img job (33.4 s is the first, with the model load), 54.1 s for img2img + ADetailer; peak VRAM 11,186 MiB (baseline 1,779), host-RAM low 0.48 GB, peak GPU 73 C |
+| Full precision v3 | 11 of 11 completed, no flag, 8.1 to 40.9 s per img2img job (40.9 s first), 79.9 s for img2img + ADetailer; peak VRAM 11,306 MiB (baseline 1,788), host-RAM low 0.01 GB (recorded, not a stop), peak GPU 70 C |
+| Stops | none; no device loss, no `nvlddmkm` event, no resource refusal |
+| Notes | the runtime admission state logged `degraded` (cause `process_warning`: "suspicious long-lived StableNew-like processes detected"), a warning the runs continued past; the harness's `plan` listed the expected `image_mode_unqualified` warning and the lock notices |
+
+Blind sittings: `limimg-01` and `limimg-02` (22 items, ids are digests, shuffled) are registered in the default rating
+folder (`default_rating_folder()`, shared by every checkout on this PC), for the phone. The key (`study/sittings/*.key.json`)
+stays in the study folder. An unblinded contact sheet for the report meeting (do not look at it before rating) is
+`C:\Users\rob\qual\limimage\contact_sheet_UNBLINDED.png`.
+
+Not done: the owner's ratings, then `python -m tools.qualification.zimage_img2img report --root ...`. No range is stated
+until then and the warning text is unchanged.

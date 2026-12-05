@@ -1,6 +1,6 @@
 # MOTION-PILOT: two-engine motion-driven pilot, input selection and plan for owner approval
 
-Status: **plan only; nothing run, nothing authorized.** Date: 2026-12-04. Docs-only package: one plan and one offline-validated draft suite
+Status: **plan; GPU-1204 (2026-12-04) did not run it: the pilot can only be queued from the StableNew GUI, so inputs were bound and steps written instead (section "Run record 2026-12-04" at the end). 0 of 10 jobs run.** Date: 2026-12-04. Docs-only package: one plan and one offline-validated draft suite
 (`docs/runbooks/examples/video_eval_motion_pilot_two_engine.suite.json`). No GPU run, no ComfyUI contact, no copy or change of any owner file (paths below are
 references). Executed on Claude Code Sonnet 5.5 (Medium, matrix row: doc change / evaluation planning).
 
@@ -148,3 +148,35 @@ time window.
 5. **Rating**: blind A/B sheet or stock unblinded review; who rates and when.
 
 Nothing here queues a job, starts a runtime or qualifies a workflow. Any physical run needs the owner's separate authorization of this exact plan.
+
+
+## Run record 2026-12-04 (GPU-1204): not run, staged
+
+The motion pilot was **not run**. It can only be queued from the StableNew GUI (Video Workflow, Evaluate, **Queue...**,
+`VideoEvalController` to one `JobService.submit_njrs` call); no headless runner exists (no module under `tools/` builds an eval
+run, and the 410/420/430 pilots were queued through the app). The delegate was told not to open the app. Nothing was queued and
+no GPU was used for this package.
+
+Staged for the owner (outside the repository, `C:\Users\rob\qual\mpilot\`):
+
+* `bound\` holds the suite with the real inputs next to it at the suite's relative paths: `images\source_fullbody.png`,
+  `images\subject_a.png`, `images\subject_b.png`, `motion\Walking_...b6e43346b708.mp4`, `motion\Touch_chest_-Thankful_...bff99d9107c7.mp4`,
+  `motion\Left_Turn_...be3c7d6cf1fd.mp4` (byte copies; SHA-256 of each source and copy in `input_record.json`, equal and matching the
+  prefixes in section 2). The three pictures were viewed and are clothed (athletic wear, two women in plate armour).
+* The bound suite loads through `load_eval_suite` (5 cases) and `validate_draft` returns no errors with the real files present. Its SHA-256
+  as copied on this PC is `042ffa3f53a5ab2558f9993be4b9456902eac89cc30665b0970e689ce1d83ba5` (line endings differ from the committed template
+  digest in section 3; the GUI saves its own bytes, so authorize the digest of what the editor saves).
+
+Exact steps for the owner or a session that may open the app (about 60 minutes, StableNew's Forge closed):
+
+1. Copy `bound\motion_pilot_two_engine.suite.json`, `bound\images\` and `bound\motion\` into `<Output>\eval_plans\video\` (suite beside the two folders).
+2. Open StableNew, Video Workflow, Evaluate, select the plan `motion-pilot-two-engine`. Open **Preview Conditioning...** for each driver and
+   both engines; record the advisories, the D2 window 0-33 and the D3 eight held frames, and that the Fun Control edges are not dense or faint.
+3. Check the PCIe link reads x16 Gen4 (`nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv`), start no other GPU job.
+4. **Queue...**, read the confirmation (10 jobs: Animate-2 1.2.0 and Fun Control 1.1.0 trial opt-in, 33 frames, seed 430, alignment off), confirm.
+5. Stop on device loss, a resource refusal, two consecutive failures, VRAM above about 12,100 MiB, a changed or incomparable finding, or the time window.
+   Record per job from History and the harness telemetry: wall time, cold or warm, peak VRAM, minimum available RAM, peak GPU temperature, PCIe width and generation.
+6. **Build report**. For the blind sheet: take each case's two clips from the report folder, make a copy of each named `item-NN-left.mp4` and
+   `item-NN-right.mp4` with the arm chosen by a coin flip per case, write the mapping (case, arm on the left) to
+   `C:\Users\rob\qual\mpilot\_key\mapping.json` (never in the report folder), and rate from the copies. Rate with the rubric in section 4 into
+   `ratings.csv`, then reveal the mapping to fill the arm column.
