@@ -1,8 +1,8 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
 Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
-owner accepted every recommendation in section 13 ("Accept all"). **RC-0, RC-1, RC-2 and RC-3 are built** (2026-12-04, see
-"Slice status" below); RC-4 is not.
+owner accepted every recommendation in section 13 ("Accept all"). **RC-0, RC-1, RC-2 and RC-3 are built** (2026-12-04) **and RC-5** (2026-12-05; see
+"Slice status" below); RC-4 and RC-6 are not.
 
 Execution class: **Standard** per slice (a view and a service over the existing store; no queue, runner, compiler or
 store authority changes). Model recommendation, per slice: Claude Code Sonnet 5.5 High, Codex GPT-6.1 Sol High; for RC-0
@@ -395,7 +395,7 @@ Estimates are rough lines, product + tests. Each ships alone.
 | **RC-2** Use them in Video | Apply and Save as recipe in every Video Workflow mode | Planner, `ClipRecipeBar`, tab adapter, Use in Video, parity, provenance, G11 | 650 + 550 | RC-0 (RC-1 for Manage and Use in) |
 | **RC-3** The other desktop forms | Storyboard rows, Multi-shot shots, Motion ideas in library order | Row-level bar, planner cases | 300 + 250 | RC-2 |
 | **RC-4** Phone catches up | Every clip recipe on every clip sheet, honest "not applied", usable conflicts, Recipes card on the phone's Create tab | Page changes, G8 and G9, shared apply cases | 350 + 350 | RC-0; gateway deploy |
-| **RC-5** (optional) | Export and import recipes as one file | `stablenew.clip_recipes.v1` JSON; import makes new recipes, checked, never overwrites | 200 + 150 | RC-1 |
+| **RC-5** (optional) | Export and import recipes as one file | `stablenew.clip_recipes.v1` JSON; import makes new recipes, checked, never overwrites. **Built 2026-12-05** (section 14) | 200 + 150 | RC-1 |
 | **RC-6** (optional) | Picture recipes in the same tab | Fix G10 first; own design note | not sized | RC-1 |
 
 RC-2 and RC-1 touch different files apart from navigation and can run one after another or, with care, in parallel after
@@ -411,7 +411,8 @@ Documentation per slice: a `REVIEW_GATEWAY.md` section where the phone changes (
 | RC-1 | **Built, 2026-12-04**: Create > Recipes (`recipes_tab_v2.py`, `recipes_tab_dialogs_v2.py`, `recipe_library_contract.py`): list grouped by clip form with a closed Saved motion words group, Find, form filter, warning marks, SFW "Hidden", 500-row cap; descriptor-built editor with *Not set*, Save, Check, Revert, Copy, rename, name-clash question, No longer used / Remove, History with Restore, Delete with Undo, Deleted..., group-only Up/Down with Undo, every conflict row of 6.3, live refresh from the library's listener (a phone write reloads a clean editor, banners an edited one). Also the two RC-0 deferrals: the stored order's bound is 1,000 and the phone's 200 are merged into it (`merge_order`, `ClipRecipeLibrary.reorder_slots`; the phone result `count` stays within its wire bound of 200). Tab id `recipes` appended; shown in Simple and Advanced. **Not in RC-1:** drag-to-reorder (Up/Down buttons only), **Use in Video** and **Manage recipes...** (they need RC-2's Video Workflow bar). |
 | RC-2 | **Built, 2026-12-04**: `src/video/clip_recipe_apply.py` (pure planner: `plan`, `values_to_save`, the provenance record), `ClipRecipeBar` + `VideoRecipeHost` in `video_workflow_recipe_host.py` (header row 1, every mode, hidden in Evaluate), Apply and Save as recipe through `clip_recipe_library.py` on workers, "Apply again"/"was deleted" notice, Use in Video (Recipes tab button, `MainWindowV2.use_recipe_in_video`) and Manage recipes... (`MainWindowV2.show_recipe`), `ContinueClipPanel.pick`/`choose_pick`, `video_workflow.recipe` provenance in the NJR (also through the Continue request). **G11 resolved differently from the design:** PR #661 made the Smooth playback box control smoothing, so `smooth` is a real recipe field in Continue (apply honours it; not "always on"). **Follow-up:** the `continue_clip` recipe form has no `smooth` key (`phone_control/recipe_forms.py`, PM-3's area), so Save in Continue names Smooth playback as not kept. Parity with the phone job: `test_recipe_apply_parity_rc2.py`. |
 | RC-3 | **Built, 2026-12-04**: the same compact `ClipRecipeBar` under each Storyboard Continue row and each Multi-shot shot (`clip_row_recipes_v2.py`: `StoryboardRowRecipeHost`, `ShotRecipeHost`, `ShotRecipeSupport`; `ContinueRowsV2` takes an optional bar factory and gives each row two grid rows), RC-2's planner extended with two row forms (`MODE_ROW`, `MODE_SHOT`: prompt with the motion words added as `compose_prompt` does, Avoid for a Storyboard row, seed, a shot's nearest legal length; everything else named as not applied, smoothing "not per row: a joined clip's cut smoothing is the take's") and `values_to_save` (a Storyboard row saves as Continue clip: prompt and Avoid, seed named as not kept; a shot as Make a clip: prompt, seed, length, keyframe named). Per-row apply fills only that row and queues nothing. Motion ideas' Saved list (and the phone's) follows the library's order (`saved_ideas` reads `snapshot()`). **Not in RC-3:** `video_workflow.recipe` provenance for a row (the Continue request carries one record, not one per row; no `storyboard_submission_service` change), Multi-shot's shared-words apply is RC-2's header bar. |
-| RC-4 to RC-6 | Not started. |
+| RC-5 | **Built, 2026-12-05**: `src/app/clip_recipe_transfer.py` (one `stablenew.clip_recipes.v1` file; export all or the selected recipe, import with a per-entry report) and Export all... / Export selected... / Import... on Create > Recipes (`recipes_tab_v2.py`, `recipes_tab_transfer_v2.py`). Choices the design left open are in section 14. No wire, schema, store or phone change. |
+| RC-4, RC-6 | Not started. |
 
 ## 11. Acceptance criteria and tests
 
@@ -424,6 +425,7 @@ modal boxes).
 | RC-1 | Every key and kind of the three forms has a widget (test fails on a new one); create, edit, copy, rename, delete, undo, restore, reorder within a group without moving others, history restore; each conflict row of 6.3; a phone write updates an open clean editor and only banners a dirty one; no library call on the Tk thread (a test double that fails on the Tk thread); SFW mode hides; tab id appended and stored tab restores; Simple and Advanced both show it; 500-entry list |
 | RC-2 | Apply case table for every cell of 6.2; values read back equal the plan in each mode; unknown engine, preset, helper applies the rest and says so; Save as recipe then apply is identity on the same form; desktop NJR equals phone NJR for a `make_video` recipe; applying queues nothing and records no consent; a changed recipe never rewrites fields; recipe provenance survives replay |
 | RC-3 | Row apply and save; shared-words apply; Motion ideas Saved follows library order; Storyboard queue unchanged without a recipe |
+| RC-5 | Round trip (export, then import into an empty store, gives equal recipes: name, form, version, values); a file of another version, kind or shape is refused whole with nothing written; an entry with an unknown setting, an unavailable value, a file path or tag, a bad name or a newer form version is skipped alone and named; a name already used is renamed, never overwritten, and an identical recipe is a duplicate (importing a file twice adds nothing); the file carries no id, revision, provenance or time |
 | RC-4 | Phone e2e: other forms' recipes listed under a second heading; the shared apply cases; absent `smooth` leaves the toggle; any length applies on Again and Continue (nearest, said); not-applied line; stale editor loads theirs; rename after a change refuses; older PC and older gateway unchanged; picture at least 75% of the screen and at most two chip rows wherever a sheet changes |
 
 Validation per slice: focused tests, then `python tools/ci/run_pr_gate.py --parity`; the hosted `full-suite` and
@@ -460,3 +462,27 @@ Accepted 2026-12-03: every recommendation below, as written ("Accept all").
 | RD-10 | Should a form follow later edits to the recipe it applied? | **No:** copy values; offer **Apply again**. |
 | RD-11 | Record on a desktop-made job which recipe filled it? | **Yes**, as provenance only. |
 | RD-12 | Is "phone or desktop, and when" enough for "where it was edited"? | **Yes** (no wire change). A device name would need a gateway change. |
+
+## 14. RC-5 as built: export and import (choices the design left open)
+
+The design (section 10) gave RC-5 one row: `stablenew.clip_recipes.v1` JSON, import makes new recipes, checked, never
+overwrites. Choosing the conservative option each time:
+
+- **File.** `{"schema": "stablenew.clip_recipes.v1", "exported_at": ..., "recipes": [{name, target, settings_version, values}]}`,
+  in the owner's order. Ids, revisions, history, provenance, receipts and times are not exported and are never read on import.
+  A newer schema (`...v2`) is refused whole, with the version named. At most 4 MiB and 500 recipes.
+- **Import never writes a revision of an existing recipe.** Every accepted entry is a new recipe (a new id, revision 1,
+  `surface: desktop`, `made_as: import`). Same form and name (any case or spacing) with different values: imported as
+  "name copy" / "name copy 2" and said. Same form, same values and the same name or an earlier import's copy of it:
+  a duplicate, skipped and said, so a second import of one file adds nothing. No "replace" or "update" choice is offered.
+- **Safety is the library's own check**, not a second rule set: the form's descriptors (unknown keys refused), the PC's
+  offered engines, presets and helpers, words that name a file (path separators, `..`, drive letters, file tags), one-line
+  text, bounds. A refusal skips that entry only. Because a choice not offered on this PC cannot be saved anywhere (6.6), a
+  recipe naming an engine, preset or helper that is not installed here is skipped on import (and named) rather than imported
+  with a warning; a library moved to a PC that lacks the engine loses those entries from the import, not from the file.
+- **Versions.** An entry's `settings_version` above this build's form version is skipped; an older one is imported as it
+  was (the values were checked against the current form). An unknown form target is skipped by name.
+- **Not carried:** order (imported recipes list first in their groups, newest first), the archive, history, and recipes of
+  forms this build lacks. Export in SFW mode leaves out the recipes the resolver hides and says how many.
+- **Phone:** nothing changes. Imported recipes reach the phone through the ordinary 30 s `recipes` section, as any desktop
+  write does.

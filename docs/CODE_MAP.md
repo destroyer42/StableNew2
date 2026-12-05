@@ -60,6 +60,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: Shared application bootstrap and capability helpers
 - `bootstrap.py`: Build the shared GUI and CLI application kernel with injected configuration and runtime adapters
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
+- `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
@@ -564,6 +565,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `qualification_rating_card.py`: One image's existing overall/details rating controls in guided qualification review
 - `qualification_review_window.py`: Guided Compare & Rate over verified qualification pairs and existing image ratings
 - `recipes_tab_dialogs_v2.py`: RECIPES-3 RC-1: the two windows of the Recipes tab, History and Deleted
+- `recipes_tab_transfer_v2.py`: The Recipes tab's file pickers and import report (RECIPES-3 RC-5)
 - `recipes_tab_v2.py`: The Recipes tab (RECIPES-3 RC-1): Create > Recipes, the one desktop place to see and manage clip recipes
 - `review_lanes_v2.py`: REVIEW-LANES on the Review tab (design 6.1, 6.2): the lane filter, the lane view, Lane ▾ and the reasons afte…
 - `review_lists_window_v2.py`: REVIEW-LANES 5.3: the "Review reasons and lanes" window (opened from Settings and from the Review tab's lane…
