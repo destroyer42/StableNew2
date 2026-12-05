@@ -37,6 +37,12 @@ model hashes.  It declares two operator-level launch settings measured in the 20
 ComfyUI is launched with Comfy Kitchen attention (``--use-ck-attention``, verified at startup exactly like the A14B CK
 profile) and is kept warm for an idle grace between jobs.  It is the newest revision, so the picker offers it by default;
 ``1.2.0`` stays registered, byte-identical, as the no-CK baseline and for replay.
+
+``1.4.0`` (LIM-LONG, driving-video workflow only; LIMITS-AUDIT V3) is the identical ``1.3.0`` graph, controls, model hashes
+and CK/keep-warm launch, with the length maximum raised from 81 to 121 frames (5 s at 24 fps), a long-clip advisory above
+81 frames and the history timeout scaled to match.  It is the newest revision, so the picker offers it by default (the
+default length stays 41); ``1.3.0`` keeps its 81-frame cap for replay.  Prompt mode is retired from the picker and gets no
+new revision.
 """
 
 from __future__ import annotations
@@ -102,7 +108,12 @@ WAN_ANIMATE2_BASE_NODES = (
     "CreateVideo",
     "SaveVideo",
 )
-WAN_ANIMATE2_DRIVE_NODES = ("LoadVideo", "GetVideoComponents", "ResizeImageMaskNode", "ImageFromBatch")
+WAN_ANIMATE2_DRIVE_NODES = (
+    "LoadVideo",
+    "GetVideoComponents",
+    "ResizeImageMaskNode",
+    "ImageFromBatch",
+)
 # The stock Wan negative prompt, verbatim from the qualified graph.
 WAN_ANIMATE2_DEFAULT_NEGATIVE = (
     "色调艳丽，过曝，静态，细节"
@@ -127,6 +138,17 @@ WAN_ANIMATE2_FRAME_COUNT_POLICY = {
     "offset": 1,
     "fps": 24,
 }
+# LIM-LONG: 1.4.0 raises the maximum to 121 frames; lengths above 81 show the long-clip advisory (``advisory_above``).
+WAN_ANIMATE2_LONG_VERSION = "1.4.0"
+WAN_ANIMATE2_LONG_FRAME_COUNT_POLICY = {
+    **WAN_ANIMATE2_FRAME_COUNT_POLICY,
+    "maximum": 121,
+    "advisory_above": 81,
+}
+# 1,200 s covers an 81-frame clip (326-406 s warm, longer cold; PR-VID-184R: 164 s for 41 frames with a cold load).  The
+# wait scales with the clip: 1,200 * 121 / 81 = 1,793 s, rounded up to 1,800 s.  Generation cost grows faster than
+# linearly with length (attention), so the GPU plan (docs/work_packages/LIM-LONG_121_frame_clips.md) re-checks it.
+WAN_ANIMATE2_LONG_HISTORY_TIMEOUT_SECONDS = 1800
 WAN_ANIMATE2_REQUIRED_LAUNCH_FLAGS = ("--disable-pinned-memory",)
 WAN_ANIMATE2_BASELINE_VERSION = "1.0.0"
 WAN_ANIMATE2_CONTROLS_VERSION = "1.1.0"
@@ -269,8 +291,14 @@ def _prompt_template(*, driving_video: bool, controlled: bool = False) -> dict[s
             },
         },
         "3": {"class_type": "VAELoader", "inputs": {"vae_name": "Wan2_1_VAE_bf16.safetensors"}},
-        "4": {"class_type": "CLIPVisionLoader", "inputs": {"clip_name": "clip_vision_h.safetensors"}},
-        "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{input.prompt}}", "clip": ["2", 0]}},
+        "4": {
+            "class_type": "CLIPVisionLoader",
+            "inputs": {"clip_name": "clip_vision_h.safetensors"},
+        },
+        "5": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": "{{input.prompt}}", "clip": ["2", 0]},
+        },
         "6": {
             "class_type": "CLIPTextEncode",
             "inputs": {"text": "{{input.negative_prompt}}", "clip": ["2", 0]},
@@ -445,14 +473,22 @@ def _build(
     controlled: bool = False,
     runtime_qualified: bool = False,
     speed_profile: bool = False,
+    long_clips: bool = False,
 ) -> WorkflowSpec:
-    runtime_qualified = runtime_qualified or speed_profile  # 1.3.0 is the 1.2.0 graph with a launch profile
+    speed_profile = (
+        speed_profile or long_clips
+    )  # 1.4.0 is the 1.3.0 launch profile with a longer length envelope
+    runtime_qualified = (
+        runtime_qualified or speed_profile
+    )  # 1.3.0 is the 1.2.0 graph with a launch profile
     controlled = controlled or runtime_qualified  # 1.2.0 is the 1.1.0 graph, requalified
     stock_nodes = WAN_ANIMATE2_BASE_NODES + (WAN_ANIMATE2_DRIVE_NODES if driving_video else ())
     capability_tags = (WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,) + (
         (WORKFLOW_CAP_POSE_VIDEO,) if driving_video else ()
     )
-    if speed_profile:
+    if long_clips:
+        version = WAN_ANIMATE2_LONG_VERSION
+    elif speed_profile:
         version = WAN_ANIMATE2_SPEED_VERSION
     elif runtime_qualified:
         version = WAN_ANIMATE2_RUNTIME_VERSION
@@ -461,7 +497,9 @@ def _build(
     if controlled:
         mode = "Driving Video Motion" if driving_video else "Reference Image + Prompt"
         display_name = (
-            f"Wan-Animate-2 {mode} (Experimental)"
+            f"Wan-Animate-2 {mode}, Long Clips (Experimental)"
+            if long_clips
+            else f"Wan-Animate-2 {mode} (Experimental)"
             if driving_video
             else f"Wan-Animate-2 {mode} (Experimental, subtle motion)"
         )
@@ -541,6 +579,13 @@ def _build(
                 if speed_profile
                 else ""
             )
+            + (
+                " LIM-LONG: the length maximum is 121 frames (5 s at 24 fps) with a long-clip advisory above 81, the "
+                "history timeout is 1,800 s, and nothing above 81 frames has a physical record until the "
+                "owner-authorized run and rating sitting; version 1.3.0 keeps its 81-frame cap."
+                if long_clips
+                else ""
+            )
         ),
         backend_defaults={
             "workflow_family": "wan_animate2",
@@ -548,8 +593,14 @@ def _build(
             "output_transport": "comfy_view",
             "default_negative_prompt": WAN_ANIMATE2_DEFAULT_NEGATIVE,
             # PR-VID-184R: 164 s for 41 frames including a cold load; longer lengths scale up.
-            "history_timeout_seconds": 1200,
-            "frame_count_policy": dict(WAN_ANIMATE2_FRAME_COUNT_POLICY),
+            "history_timeout_seconds": (
+                WAN_ANIMATE2_LONG_HISTORY_TIMEOUT_SECONDS if long_clips else 1200
+            ),
+            "frame_count_policy": dict(
+                WAN_ANIMATE2_LONG_FRAME_COUNT_POLICY
+                if long_clips
+                else WAN_ANIMATE2_FRAME_COUNT_POLICY
+            ),
             "runtime_policy": {
                 "release_owned_runtime_after_job": True,
                 **(
@@ -571,6 +622,16 @@ def _build(
                 "files": {name: digest for _id, name, _hint, digest in WAN_ANIMATE2_MODEL_FILES},
                 **(WAN_ANIMATE2_RUNTIME_PROVENANCE if runtime_qualified else {}),
                 **(WAN_ANIMATE2_SPEED_PROVENANCE if speed_profile else {}),
+                **(
+                    {
+                        "qualification": (
+                            "1.3.0 graph, controls, model hashes and CK launch profile, 17..121 frames; NOT QUALIFIED "
+                            "above 81 frames (LIM-LONG, LIMITS-AUDIT V3)"
+                        )
+                    }
+                    if long_clips
+                    else {}
+                ),
             },
             # PR-VID-184S pinned-OFF evidence: ~11.8 GB peak whole-GPU VRAM from a ~1.1 GB
             # baseline and a ~12-14 GB host-memory rise; the same floors as the TI2V workflow.
@@ -626,7 +687,8 @@ def _build(
             **(
                 {
                     OPERATOR_CONTROLS_KEY: [
-                        dict(control) for control in (_DRIVE_CONTROLS if driving_video else _PROMPT_CONTROLS)
+                        dict(control)
+                        for control in (_DRIVE_CONTROLS if driving_video else _PROMPT_CONTROLS)
                     ],
                     **(
                         {ORDERED_PAIRS_KEY: [["pose_start_percent", "pose_end_percent"]]}
@@ -650,17 +712,17 @@ def build_wan_animate2_specs() -> tuple[WorkflowSpec, ...]:
         _build(workflow_id=WAN_ANIMATE2_PROMPT_ID, driving_video=False, runtime_qualified=True),
         _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, runtime_qualified=True),
         _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, speed_profile=True),
+        _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, long_clips=True),
     )
 
 
 def animate2_launch_attention(spec: WorkflowSpec) -> str | None:
-    """``"ck"`` for the 1.3.0 driving-video workflow, resolved from its immutable identity; ``None`` otherwise,
-    so every earlier version (including jobs frozen at 1.2.0) keeps its launch exactly as it was."""
+    """``"ck"`` for the 1.3.0 and 1.4.0 driving-video workflows, resolved from their immutable identity; ``None``
+    otherwise, so every earlier version (including jobs frozen at 1.2.0) keeps its launch exactly as it was."""
 
-    if (
-        getattr(spec, "workflow_id", None) == WAN_ANIMATE2_DRIVE_ID
-        and getattr(spec, "workflow_version", None) == WAN_ANIMATE2_SPEED_VERSION
-    ):
+    if getattr(spec, "workflow_id", None) == WAN_ANIMATE2_DRIVE_ID and getattr(
+        spec, "workflow_version", None
+    ) in (WAN_ANIMATE2_SPEED_VERSION, WAN_ANIMATE2_LONG_VERSION):
         return WAN_ANIMATE2_CK_ATTENTION_PROFILE
     return None
 
@@ -673,6 +735,9 @@ __all__ = [
     "WAN_ANIMATE2_DRIVE_ID",
     "WAN_ANIMATE2_FRAME_COUNT_POLICY",
     "WAN_ANIMATE2_KEEP_WARM_SECONDS",
+    "WAN_ANIMATE2_LONG_FRAME_COUNT_POLICY",
+    "WAN_ANIMATE2_LONG_HISTORY_TIMEOUT_SECONDS",
+    "WAN_ANIMATE2_LONG_VERSION",
     "WAN_ANIMATE2_MODEL_FILES",
     "WAN_ANIMATE2_PROMPT_ID",
     "WAN_ANIMATE2_QUALIFIED_GRAPH_SHA256",

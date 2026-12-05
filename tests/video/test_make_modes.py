@@ -476,7 +476,8 @@ def test_length_options_come_from_the_engines_policy(records: list[dict]) -> Non
         return [option.label for option in mm.length_options(_record(records, workflow_id))]
 
     assert labels("wan22_i2v_a14b_4step_full_picture_v1")[-1] == "7.6 s (longest)"
-    assert labels(DRIVE_ENGINE) == ["2.0 s", "3.0 s", "3.4 s (longest)"]
+    # LIM-LONG: the offered Animate-2 revision (1.4.0) takes up to 121 frames, so its longest clip is 5 s.
+    assert labels(DRIVE_ENGINE) == ["2.0 s", "3.0 s", "5.0 s (longest)"]
     assert mm.length_options({"frame_count": None}) == ()
 
 

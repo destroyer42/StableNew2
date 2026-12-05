@@ -495,6 +495,29 @@ def goes_back(plan: FramePlan) -> bool:
     return any(b < a for a, b in zip(plan.source_indices, plan.source_indices[1:], strict=False))
 
 
+#: FFmpeg's expression parser refuses a flat ``a+b+c+...`` of 100 or more terms (it reports ``Cannot allocate memory``;
+#: measured on the pinned FFmpeg: 99 terms parse, 100 do not).  A sum with more terms than this is parenthesised as a
+#: balanced tree, which has the same value and a nesting depth that grows with the logarithm of the term count, so a
+#: 121-frame LIM-LONG clip prepares like an 81-frame one.  A shorter sum keeps its exact text.
+_FLAT_SUM_LIMIT = 99
+
+
+def _sum_expression(terms: list[str]) -> str:
+    """``terms`` joined with ``+``: flat up to ``_FLAT_SUM_LIMIT`` terms (the text every shorter plan has always had),
+    otherwise the same sum as a balanced tree of parentheses."""
+
+    if len(terms) <= _FLAT_SUM_LIMIT:
+        return "+".join(terms)
+
+    def grouped(part: list[str]) -> str:
+        if len(part) == 1:
+            return part[0]
+        middle = len(part) // 2
+        return f"({grouped(part[:middle])}+{grouped(part[middle:])})"
+
+    return grouped(terms)
+
+
 def _reordering_chain(plan: FramePlan, per_frame_filter: str) -> str:
     """A sequence that goes back: ``select`` cannot replay a frame, so ``shuffleframes`` lays the
     selected frames out in plan order (the same pixels, still one pass).  ``per_frame_filter`` runs
@@ -503,7 +526,7 @@ def _reordering_chain(plan: FramePlan, per_frame_filter: str) -> str:
     unique = plan.used_sources
     position = {index: slot for slot, index in enumerate(unique)}
     rate = plan.output_rate
-    selection = "+".join(f"between(n,{low},{high})" for low, high in _runs(unique))
+    selection = _sum_expression([f"between(n,{low},{high})" for low, high in _runs(unique)])
     order = " ".join(str(position[index]) for index in plan.source_indices)
     steps = [f"select='{selection}'"]
     if per_frame_filter:
@@ -545,14 +568,16 @@ def ffmpeg_filter_chain(
     unique = plan.used_sources
     slots = [plan.source_indices.index(index) for index in unique] + [plan.output_frames]
     rate = plan.output_rate
-    selection = "+".join(f"between(n,{low},{high})" for low, high in _runs(unique))
+    selection = _sum_expression([f"between(n,{low},{high})" for low, high in _runs(unique)])
     uniform = all(slots[i] - slots[i - 1] == 1 for i in range(1, len(slots)))
     stamp = (
         f"N*{rate.denominator}"
         if compact_timestamps and uniform
-        else "+".join(
-            f"gte(N,{i})*{(slots[i] - slots[i - 1]) * rate.denominator}"
-            for i in range(1, len(slots))
+        else _sum_expression(
+            [
+                f"gte(N,{i})*{(slots[i] - slots[i - 1]) * rate.denominator}"
+                for i in range(1, len(slots))
+            ]
         )
     )
     return ",".join(

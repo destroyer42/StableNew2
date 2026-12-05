@@ -31,6 +31,7 @@ pytestmark = pytest.mark.gui
 
 TI2V = ("wan22_ti2v_5b_i2v_v1", "1.3.0")
 ANIMATE = ("wan_animate2_drive_i2v_v1", "1.3.0")
+ANIMATE_LONG = ("wan_animate2_drive_i2v_v1", "1.4.0")  # LIM-LONG: the picker's version
 LONGEST = "3.4 s (longest)"
 
 
@@ -41,7 +42,7 @@ def env(tk_root, tmp_path, monkeypatch):
     built.tab.destroy()
 
 
-def _driver(env, seconds: float = 4.0) -> None:
+def _driver(env, seconds: float = 3.4) -> None:
     env.state.facts = env.state.facts.__class__(**_facts_fields(env.state.facts, seconds))
     _choose_driver(env)
 
@@ -75,13 +76,21 @@ def _summary(env) -> str:
 
 
 def test_only_driven_then_prompt_is_offered_and_only_for_the_stage_a_engines() -> None:
-    assert [(p.order, (p.driven_id, p.driven_version), (p.prompt_engine_id, p.prompt_version))
-            for p in OFFERED_PAIRINGS] == [(ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V)]  # fmt: skip
+    # LIM-LONG: the picker's Animate-2 is 1.4.0 (121-frame capable); it keeps the pairing, and 1.3.0 stays for replay.
+    assert [
+        (p.order, (p.driven_id, p.driven_version), (p.prompt_engine_id, p.prompt_version))
+        for p in OFFERED_PAIRINGS
+    ] == [  # fmt: skip
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V),
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE_LONG, TI2V),
+    ]
 
 
 def test_the_option_is_shown_for_a_long_enough_driver_and_hidden_elsewhere(env):
     tab, option = env.tab, env.card.two_shot
-    _driver(env)  # covers the clip, so VUX-7's choices are hidden
+    _driver(
+        env, 6.0
+    )  # covers the clip (121 frames at most on Animate-2 1.4.0), so VUX-7's choices are hidden
     assert not env.card.choices_frame.winfo_manager()
     assert option.winfo_manager() and not option.body.winfo_manager()
     assert tuple(option.engine_combo["values"]) == ("TI2V-5B",)
@@ -186,7 +195,7 @@ def test_queue_calls_the_facade_with_the_9a_plan_and_queues_one_sequence_job(env
 
     njr = env.service.submitted[0]
     plan = _plan_of(njr)
-    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [ANIMATE, TI2V]
+    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [ANIMATE_LONG, TI2V]
     assert [s.frame_count for s in plan.segments] == [81, 81]
     assert [s.overlap_frames for s in plan.segments] == [0, 1]
     assert plan.assembled_frames == shown.total_frames == 161

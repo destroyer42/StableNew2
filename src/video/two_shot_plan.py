@@ -288,6 +288,18 @@ OFFERED_PAIRINGS: Final = (
         "1.3.0",
         "TI2V-5B",
     ),
+    # LIM-LONG: Animate-2 1.4.0 is the newest driving-video revision and so the picker's version; it keeps the pairing.
+    # It differs from 1.3.0 only in length (121 frames at most, with the long-clip advisory above 81), so a driven shot
+    # can now be longer than the 81 frames Stage A ran; the prompt engine is unchanged.
+    OfferedPairing(
+        ORDER_DRIVEN_THEN_PROMPT,
+        "wan_animate2_drive_i2v_v1",
+        "1.4.0",
+        "Animate-2",
+        "wan22_ti2v_5b_i2v_v1",
+        "1.3.0",
+        "TI2V-5B",
+    ),
 )
 
 
