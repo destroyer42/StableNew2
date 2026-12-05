@@ -310,6 +310,9 @@ def _gateway_lane_sections(app: Any, ledger: Any, lanes: Any, root: Path, record
 
     facts = LedgerLaneFacts(ledger, root, job_outputs_reader(lambda: repository_of(app)))
     facts.can_harvest = _gateway_video_controller(app) is not None  # PHONE-MOTION
+    facts.can_frame = (
+        repository_of(app) is not None
+    )  # CLIP-REVIEW CR-4: the phone actions need the repository
     return LaneSections(lane_section_sources(lanes, records, facts, load_review_lists), facts)
 
 

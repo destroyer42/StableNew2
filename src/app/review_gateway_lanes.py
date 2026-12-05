@@ -42,6 +42,8 @@ UNAVAILABLE_FEATURE = "lane_item_unavailable"
 LANE_HOLD_FEATURE = "lane_hold"
 #: PHONE-MOTION: the gateway takes the ``motion_harvest`` control, and ``review_lists`` may say this PC does too.
 MOTION_HARVEST_FEATURE = "motion_harvest"
+#: CLIP-REVIEW CR-4: the gateway takes the ``use_frame`` control, and ``review_lists`` may say this PC does too.
+USE_FRAME_FEATURE = "use_frame"
 #: Lanes are rebuilt at most this often (design 4.5), the lists less often.
 LANES_BUILD_SECONDS = 5.0
 LISTS_BUILD_SECONDS = 15.0
@@ -95,6 +97,9 @@ class LedgerLaneFacts:
         #: PHONE-MOTION: this PC can harvest (it has its Video Workflow controller), and the gateway takes it.
         self.can_harvest = False
         self.motion_harvest = False
+        #: CLIP-REVIEW CR-4: this PC can keep a frame of a clip (it has its job repository), and the gateway takes it.
+        self.can_frame = False
+        self.use_frame = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
 
     def revision(self) -> Any:
@@ -219,6 +224,8 @@ def lane_section_sources(
             body["lane_hold"] = True
         if facts.motion_harvest:
             body["motion_harvest"] = True
+        if facts.use_frame:
+            body["use_frame"] = True
         return (Section("review_lists", body, truncated),)
 
     #: ``(what the build was made from, when, the sections)`` of the last build.
@@ -299,6 +306,7 @@ class LaneSections(SectionPublisher):
         self._facts.motion_harvest = (
             self._facts.can_harvest and MOTION_HARVEST_FEATURE in client.features
         )
+        self._facts.use_frame = self._facts.can_frame and USE_FRAME_FEATURE in client.features
         super().step(client, now)
 
 

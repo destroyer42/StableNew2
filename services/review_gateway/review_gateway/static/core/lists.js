@@ -46,6 +46,11 @@ const reasonsFor = (lists, media, verdict) =>
   lists.body.reasons.filter((r) => r.verdict === verdict && offered(r, media)).sort(byOrder);
 const lanesFor = (lists, media) => lists.body.lanes.filter((lane) => offered(lane, media)).sort(byOrder);
 const laneOf = (lists, id) => lists.body.lanes.find((lane) => lane.id === id);
+// CLIP-REVIEW CR-4: whether the PC offers this lane for this media (a lane an older PC does not know is not).
+export const laneOffered = (id, media) => {
+  const lists = reviewLists();
+  return Boolean(lists) && lanesFor(lists, media).some((lane) => lane.id === id);
+};
 const defaultLane = (lists, media) => lists.body.default_lane?.[[media].flat()[0]] || "gallery";
 const albumLabel = (album) => album.label || album.name;
 const albumText = (lists, album) => (album.id ? (lists.body.albums || []).find((a) => a.id === album.id)?.label || "album" : album.name);
@@ -75,8 +80,14 @@ export function rescueFor(lists, reasons, media) {
   return lane(chosen).actions.includes(chosen.action) ? chosen : { lane: chosen.lane };
 }
 
+// A lane named for what the owner is doing, not for where the item sits ("✚ Make again instead?").
+const RESCUE_WORDS = { again: "Make again" };
 export const rescueText = (lists, rescue) =>
-  rescue.action === "desk" ? "Rework (on the desk)" : rescue.action ? actionText(rescue.action) : laneOf(lists, rescue.lane)?.label || rescue.lane;
+  rescue.action === "desk"
+    ? "Rework (on the desk)"
+    : rescue.action
+      ? actionText(rescue.action)
+      : RESCUE_WORDS[rescue.lane] || laneOf(lists, rescue.lane)?.label || rescue.lane;
 
 // A decision's members for these choices: only what was chosen, with the revision of the lists it was chosen from. A
 // member that is undefined is not sent (and is taken off a held record).
@@ -129,14 +140,19 @@ export function laneChips(lists, media, current, pick, cancel = closeSheet) {
 // until Done. Each tap changes the state and calls
 // ``change(state)``; ``rescue(found)`` is offered only where the caller passes it, and ``cancel`` is what backing
 // out of the album picker does. ``withLanes: false`` leaves a Keep only its Why? (LANE-FREE: the lanes are the item's).
-export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet, withLanes = true }) {
+// CLIP-REVIEW CR-4: ``offer`` ({lane}) is the rescue a Delete always has when its reasons give none (a clip's "Make
+// again"), and ``askWhy: false`` leaves a Delete only that, for a clip a rating has already explained.
+export function choiceNodes(lists, media, state, { change, rescue = null, cancel = closeSheet, withLanes = true, offer = null, askWhy = true }) {
   const set = (values) => change(Object.assign(state, values));
   if (state.verdict === "delete") {
-    const found = rescue && rescueFor(lists, state.reasons, media);
+    const extra = offer && laneOf(lists, offer.lane) && offered(laneOf(lists, offer.lane), media) ? offer : null;
+    const found = rescue && (rescueFor(lists, state.reasons, media) || extra);
+    const rescueButton = found
+      ? el("button", { type: "button", class: "rescue", text: `✚ ${rescueText(lists, found)} instead?`, onclick: () => rescue(found) })
+      : null;
+    if (!askWhy) return rescueButton ? [rescueButton] : [];
     const nodes = [
-      found
-        ? el("button", { type: "button", class: "rescue", text: `✚ ${rescueText(lists, found)} instead?`, onclick: () => rescue(found) })
-        : null,
+      rescueButton,
       chipGroup("Why it was deleted", reasonsFor(lists, media, "delete"), (id) => state.reasons.includes(id), (id) => {
         const reasons = toggled(state, id);
         set({ reasons, noting: id === "other" && reasons.includes("other") });

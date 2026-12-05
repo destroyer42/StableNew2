@@ -23,3 +23,9 @@
 .cr-band:has(> .chiprow:not([hidden])) > .cr-then { display: none; }
 .cr-band:has(> .chiprow:not(.one):not([hidden])) > .cr-ratings { display: none; }
 .cr-more { flex-wrap: wrap; height: auto; padding: 0.3rem 0; }
+
+/* CLIP-REVIEW CR-4: the Frame sheet. Last frame and This frame side by side; the PC's summary under them. */
+.frame-choices { flex-wrap: nowrap; }
+.frame-choices button { flex: 1; }
+.frame-said { min-height: 3.5rem; }
+.frame-confirm { flex-wrap: wrap; }

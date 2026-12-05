@@ -40,6 +40,7 @@ from src.review.review_evidence import (
     normalize_digest,
 )
 from src.review.review_lists import (
+    AGAIN_LANE,
     CLIP,
     CONTINUE_LANE,
     DESK_ACTION,
@@ -67,7 +68,12 @@ MAX_PAGE_NUMBER = 999
 MAX_SECTION_LANES = 32
 IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 #: The media a lane's result has, for the lanes that finish when their result is decided.
-_RESULT_MEDIA = {REWORK_LANE: IMAGE, MAKE_CLIP_LANE: CLIP, CONTINUE_LANE: CLIP}
+_RESULT_MEDIA = {
+    REWORK_LANE: IMAGE,
+    MAKE_CLIP_LANE: CLIP,
+    CONTINUE_LANE: CLIP,
+    AGAIN_LANE: CLIP,  # CLIP-REVIEW CR-4: done when a re-run of the clip has been decided
+}
 _TAIL = 4096
 #: Raised when the index records something more from the same rows, so an existing index is replayed once.
 _REPLAY = "2"

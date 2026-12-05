@@ -52,6 +52,12 @@ class PrepWorker:
         with self._lock:
             return bool(self._running)
 
+    def started(self, key: str) -> bool:
+        """Whether ``key``'s work is running or has an answer waiting (CLIP-REVIEW CR-4 asks before it starts work)."""
+
+        with self._lock:
+            return key == self._running or key in self._done
+
     def _start(self, key: str, work: Work) -> None:
         """Called with the lock held. A closing application takes no new work: the request waits."""
 

@@ -195,6 +195,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"op", "action", "settings", "settings_version", "recipe"}),
     "learned": frozenset({"act", "revision", "decision"}),
     "motion_harvest": frozenset({"first_s", "last_s", "name", "label"}),
+    # CLIP-REVIEW CR-4: Frame. ``frame`` is ``last`` or ``at``; ``time_s`` is the paused time, with ``at`` only.
+    "use_frame": frozenset({"frame", "time_s"}),
     # PHONE-BATCH PB-2: Make clips. No ``variants``: a batch has one setting set for N pictures.
     "clip_batch": frozenset({"settings", "settings_version", "recipe"}),
 }
@@ -212,6 +214,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "lane_op": frozenset({"lane"}),
     "learned": frozenset({"proposal"}),
     "motion_harvest": frozenset({"item"}),
+    "use_frame": frozenset({"item"}),
     "clip_batch": frozenset({"items"}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.

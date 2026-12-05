@@ -39,6 +39,9 @@ LISTS = {
         lane("inbox"),
         lane("rework", media=["image"], actions=["fix_hands", "desk"], upload="on_leave"),
         lane("clip", media=["image"], actions=["make_video"]),
+        lane("continue", media=["clip"], actions=["continue_clip"]),
+        lane("again", media=["clip"], actions=["rerun_clip"], upload="on_leave"),
+        lane("harvest", media=["clip"], actions=["desk"]),
         lane("done", system=True),
     ],
     "default_lane": {"image": "gallery", "clip": "gallery"},
@@ -202,6 +205,53 @@ def test_a_rework_keep_waits_and_a_move_to_gallery_uploads_it_once(lanes) -> Non
     assert len(lanes.fake.uploads) == 1
     assert lanes.receipts()[moved]["status"] == "uploaded"
     assert lanes.settle(seconds=3600) == ["idle"]
+
+
+def test_an_again_keep_holds_a_clips_upload_until_it_leaves_the_lane(lanes) -> None:
+    """CLIP-REVIEW OD-C4: a clip kept to be made again is usually one the owner does not want to keep."""
+
+    clip = lanes.rig.publish("clip", kind="video")
+    held = lanes.move(clip, lane={"id": "again", "action": "rerun_clip"})
+
+    assert lanes.settle(seconds=3600) == ["idle"]
+    assert lanes.fake.requests == [] and held not in lanes.receipts()
+
+    moved = lanes.move(clip, lane={"id": "gallery"})  # it was worth keeping after all
+
+    assert lanes.settle() == ["done", "idle"]
+    assert len(lanes.fake.uploads) == 1 and lanes.receipts()[moved]["status"] == "uploaded"
+
+
+def test_marking_an_again_clip_done_ends_the_hold(lanes) -> None:
+    clip = lanes.rig.publish("clip", kind="video")
+    lanes.move(clip, lane={"id": "again"})
+    assert lanes.settle() == ["idle"]
+
+    lanes.move(clip, lane={"id": "done"})  # Mark done
+
+    assert lanes.settle() == ["done", "idle"]
+    assert len(lanes.fake.uploads) == 1
+
+
+@pytest.mark.parametrize("lane_id", ["continue", "harvest", None])  # None: Frame's plain Keep
+def test_a_continue_a_harvest_and_a_frame_clip_upload_as_any_keep(lanes, lane_id) -> None:
+    clip = lanes.rig.publish("clip", kind="video")
+
+    lanes.move(clip, **({"lane": {"id": lane_id}} if lane_id else {}))
+
+    assert lanes.settle() == ["done", "idle"]
+    assert len(lanes.fake.uploads) == 1
+
+
+def test_a_clip_sent_to_again_after_its_upload_left_leaves_immich_alone(lanes) -> None:
+    clip = lanes.rig.publish("clip", kind="video")
+    lanes.move(clip)
+    lanes.settle()
+
+    lanes.move(clip, lane={"id": "again"})
+
+    assert lanes.settle() == ["idle"]
+    assert len(lanes.fake.uploads) == 1 and len(lanes.fake.assets) == 1
 
 
 def test_mark_done_ends_the_hold(lanes) -> None:

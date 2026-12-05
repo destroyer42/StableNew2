@@ -75,6 +75,8 @@ PAGE_LIMIT = 500
 #: ``phone_batch`` (PHONE-BATCH PB-3a): ``params.batch`` on ``fix_face``, ``fix_hands`` and ``fix_both`` (prepare or
 #: queue), their ``result.<fix>.runs_before`` and the ``settings`` section's ``batch`` member.
 #: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
+#: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
+#: picture), its ``result.use_frame``, and the ``review_lists`` section may say the PC takes it.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -105,6 +107,7 @@ FEATURES = (
     "clip_batch",
     "phone_batch",
     "batch_tweak",
+    "use_frame",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

@@ -1,13 +1,15 @@
-"""A still picture from a published clip, kept as a new content-addressed PNG under the Output root.
+"""A still picture from a published clip, kept as a new PNG under the Output root.
 
-PHONE-MOTION PM-3 (Follow a movement from a clip) writes it; CLIP-REVIEW CR-4 may use it too. Tk-free, CPU only.
+Two writers share the decode. PHONE-MOTION PM-3 (Follow a movement from a clip) keeps a content-addressed working file
+(``clip_still``). CLIP-REVIEW CR-4 (the clip screen's **Frame**) keeps a picture the owner chose (``keep_frame``): a
+new PNG with lineage, in ``clip_stills``, a folder the review gateway publishes as ordinary images. Tk-free, CPU only.
 
 * ``last``: the clip's last generated frame, taken from the frames its job recorded while they exist and the published
   video is exactly what the job generated. A smoothed, trimmed, looped or upscaled clip is a different video, and a
   job with no recorded frames has none to use, so for those the **published video is decoded** and the caller says so.
 * ``at``: the frame on screen at a presentation time of the published video (always decoded).
 
-Nothing here changes the clip, and the PNG is never an item the phone is shown: it lives in ``continue_frames``, a
+Nothing here changes the clip. A follow's PNG is never an item the phone is shown: it lives in ``continue_frames``, a
 working folder the review gateway never publishes. A decode is a bounded FFmpeg child that is handed the open file
 (``fd:``), so FFmpeg never opens a path or follows a reference inside a file.
 """
@@ -22,13 +24,17 @@ import tempfile
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from fractions import Fraction
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Final
 
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from src.pipeline.video import resolve_ffmpeg_executable
 from src.utils.managed_process import run_bounded
+from src.video.motion_source_plan import frame_from_seconds
 
 log = logging.getLogger(__name__)
 
@@ -57,8 +63,20 @@ _INPUT_OPTIONS: Final = (
     "-analyzeduration",
     "2000000",
 )
+#: CLIP-REVIEW CR-4: where a chosen frame is kept (directly under the Output root, and published by the review gateway
+#: as an ordinary image), and the PNG text chunk that says where it came from.
+STILLS_FOLDER: Final = "clip_stills"
+LINEAGE_KEY: Final = "stablenew.clip_frame"
+LINEAGE_VERSION: Final = 1
 _SAFE_CODES: Final = frozenset(
-    {"ffmpeg_unavailable", "clip_unreadable", "frame_unavailable", "cancelled", "bad_time"}
+    {
+        "ffmpeg_unavailable",
+        "clip_unreadable",
+        "frame_unavailable",
+        "cancelled",
+        "bad_time",
+        "time_outside",
+    }
 )
 
 
@@ -291,16 +309,204 @@ def clip_still(
     )
 
 
+# -- CLIP-REVIEW CR-4: a frame the owner chose, kept as a picture -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class FrameLineage:
+    """Where a picture came from: the job that made the clip (``""`` when the evidence cannot prove it), the clip's
+    SHA-256 and the frame's number (the first frame is 0)."""
+
+    job_id: str
+    artifact_sha256: str
+    frame: int
+
+    def text(self, source: str) -> str:
+        """The PNG text chunk: one short line of JSON, never a path."""
+
+        return json.dumps(
+            {
+                "v": LINEAGE_VERSION,
+                "job_id": self.job_id,
+                "artifact_sha256": self.artifact_sha256,
+                "frame": self.frame,
+                "source": source,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ClipFrame:
+    """The picture kept, and how it was made. ``written`` is ``False`` when the same frame was already there."""
+
+    path: Path
+    lineage: FrameLineage
+    source: str
+    written: bool
+    width: int
+    height: int
+
+
+def frame_path(root: Path, artifact_sha256: str, frame: int) -> Path:
+    """Where a frame of a clip is kept: named by the clip's digest and the frame, so asking again finds it."""
+
+    return Path(root) / STILLS_FOLDER / f"{artifact_sha256[:16]}_frame{frame:06d}.png"
+
+
+def frame_number(seconds: float, rate: Fraction, frames: int) -> int:
+    """The frame nearest a presentation time of a clip of ``frames`` frames; the PC rounds what the phone measured.
+
+    A time at the clip's very end (a clip paused where it stopped) is its last frame; later is outside it.
+    """
+
+    if seconds < 0 or frames < 1:
+        raise ClipFrameError("bad_time")
+    frame = frame_from_seconds(seconds, rate)
+    if frame >= frames:
+        if frame > frames:
+            raise ClipFrameError("time_outside")
+        frame = frames - 1
+    return frame
+
+
+def recorded_frame(repository: Any, job_id: str, frame: int, frames: int) -> Path | None:
+    """The generated PNG of this frame when the job recorded it and it is still on disk, else ``None``.
+
+    The recorded sequence must be as long as the clip: otherwise its numbers are not the clip's. The 7-day clean-up
+    keeps a clip's first and last frames and recycles the others, so a frame in between may be gone.
+    """
+
+    from src.video.frames_out import natural_frame_order
+
+    try:
+        job = repository.get_job_model(job_id)
+        artifact = _result_metadata(getattr(job, "result", None)).get("video_workflow_artifact")
+        paths = natural_frame_order(artifact.get("frame_paths") or ()) if artifact else []
+        found = Path(paths[frame]) if len(paths) == frames and 0 <= frame < frames else None
+        return found if found is not None and found.is_file() else None
+    except Exception as error:  # noqa: BLE001 - the clip is decoded instead
+        log.debug("A clip's recorded frame could not be found (%s)", type(error).__name__)
+        return None
+
+
+def usable_recorded_frame(
+    repository: Any, job_id: str, clip: Path, frame: int, frames: int
+) -> Path | None:
+    """``recorded_frame``, when ``clip`` is exactly what the job generated (a smoothed, trimmed, looped or upscaled
+    clip is another video, so its paused time is not a recorded frame number), else ``None``."""
+
+    if not job_id or repository is None or not published_is_generated(repository, job_id, clip):
+        return None
+    return recorded_frame(repository, job_id, frame, frames)
+
+
+def _with_lineage(png: bytes, lineage: FrameLineage, source: str) -> tuple[bytes, int, int]:
+    """The same pixels as a fresh PNG that carries only the lineage chunk, never an engine's embedded workflow."""
+
+    with Image.open(BytesIO(png)) as image:
+        image.load()
+        info = PngInfo()
+        info.add_text(LINEAGE_KEY, lineage.text(source))
+        out = BytesIO()
+        image.save(out, format="PNG", pnginfo=info)
+        return out.getvalue(), image.width, image.height
+
+
+def read_lineage(path: Path) -> dict[str, Any] | None:
+    """The lineage chunk of a kept frame, or ``None`` for any other picture."""
+
+    try:
+        with Image.open(path) as image:
+            found = json.loads(str(getattr(image, "text", {}).get(LINEAGE_KEY, "")))
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def keep_frame(
+    root: Path,
+    clip: Path,
+    *,
+    artifact_sha256: str,
+    frame: int,
+    rate: Fraction,
+    last: bool = False,
+    job_id: str = "",
+    recorded: Path | None = None,
+    cancel: threading.Event | Cancel | None = None,
+    ffmpeg: Path | None = None,
+) -> ClipFrame:
+    """Keep frame ``frame`` of ``clip`` as a new PNG under ``root``; raises ``ClipFrameError``.
+
+    The recorded PNG is used when ``recorded`` names one (the exact generated frame, lossless); otherwise the published
+    video is decoded (``last`` takes its final frame). The clip is only read. The name says the clip and the frame, so
+    a request made again finds the picture and writes nothing: there is one file per frame.
+    """
+
+    lineage = FrameLineage(job_id, artifact_sha256, frame)
+    target = frame_path(root, artifact_sha256, frame)
+    if target.is_file():
+        found = read_lineage(target) or {}
+        try:
+            with Image.open(target) as image:
+                width, height = image.size
+        except OSError as error:
+            raise ClipFrameError("frame_unavailable") from error
+        source = str(found.get("source") or SOURCE_DECODED)
+        return ClipFrame(target, lineage, source, False, width, height)
+    source = SOURCE_DECODED
+    png: bytes | None = None
+    if recorded is not None:
+        try:
+            png = _as_png(recorded)
+            source = SOURCE_RECORDED
+        except (OSError, ValueError) as error:
+            log.debug("A recorded frame could not be read (%s)", type(error).__name__)
+    if png is None:
+        png = decode_frame(
+            clip,
+            PICK_LAST if last else PICK_AT,
+            at_seconds=float(Fraction(frame) / rate),
+            fps=float(rate),
+            cancel=cancel,
+            ffmpeg=ffmpeg,
+        )
+    try:
+        data, width, height = _with_lineage(png, lineage, source)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(f"part-{target.name}")
+        try:
+            partial.write_bytes(data)
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
+    except (OSError, ValueError) as error:
+        raise ClipFrameError("frame_unavailable") from error
+    return ClipFrame(target, lineage, source, True, width, height)
+
+
 __all__ = [
     "FRAMES_FOLDER",
+    "LINEAGE_KEY",
     "PICK_AT",
     "PICK_LAST",
     "SOURCE_DECODED",
     "SOURCE_RECORDED",
+    "STILLS_FOLDER",
+    "ClipFrame",
     "ClipFrameError",
     "ClipStill",
+    "FrameLineage",
     "clip_still",
     "decode_frame",
+    "frame_number",
+    "frame_path",
+    "keep_frame",
     "kept_path",
     "published_is_generated",
+    "read_lineage",
+    "recorded_frame",
+    "usable_recorded_frame",
 ]

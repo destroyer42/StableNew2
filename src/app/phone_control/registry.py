@@ -12,6 +12,7 @@ from src.app.phone_control import (
     clip_batch,
     clips,
     follow,
+    frame_still,
     lane_ops,
     learned,
     learning,
@@ -36,6 +37,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "lane_op": lane_ops.HANDLER,
         "learned": learned.HANDLER,
         "motion_harvest": motion_harvest.HANDLER,
+        "use_frame": frame_still.HANDLER,  # CLIP-REVIEW CR-4
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
     }
 )

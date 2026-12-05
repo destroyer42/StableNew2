@@ -294,6 +294,38 @@ def test_an_admitted_job_starts_a_lane_item_and_a_decided_result_finishes_it(env
     assert state == "done" and done_at == env.index.decided_at(result)
 
 
+@pytest.mark.parametrize("lane", ["continue", "again"])
+def test_a_clip_lane_is_done_when_a_clip_made_from_it_has_been_decided(env, lane):
+    # CLIP-REVIEW CR-4: ``continue`` and ``again`` are done when a result of the action has been decided (or by Mark done).
+    facts = Facts()
+    clip = env.decide("clip", lane=lane, suffix=".mp4")
+    _path, made = env.image("again-result", ".mp4")
+    _path, still = env.image("a-picture")
+    entry = _entry(env, clip)
+    assert (entry.media, entry.lane) == ("clip", lane)
+    assert lane_state(entry, env.index, facts) == ("waiting", "")
+
+    env.index.note_jobs(clip, ["job-1"], _later())
+    facts.made[clip] = [(made, "clip"), (still, "image")]
+    assert lane_state(entry, env.index, facts) == ("started", "")  # made, not yet decided
+
+    env.decide("a-picture")  # a picture is not the clip the action makes
+    assert lane_state(entry, env.index, facts)[0] == "started"
+    env.decide("again-result", suffix=".mp4")
+    state, done_at = lane_state(entry, env.index, facts)
+    assert state == "done" and done_at == env.index.decided_at(made)
+
+
+def test_a_clip_in_the_again_lane_is_not_done_by_a_clip_decided_before_it_entered(env):
+    facts = Facts()
+    env.decide("old", suffix=".mp4")
+    _path, old = env.image("old", ".mp4")
+    clip = env.decide("clip", lane="again", suffix=".mp4")
+    facts.made[clip] = [(old, "clip")]
+
+    assert lane_state(_entry(env, clip), env.index, facts)[0] == "waiting"
+
+
 def test_a_result_of_the_wrong_media_or_decided_before_does_not_finish(env):
     facts = Facts()
     env.decide("early", lane="inbox")

@@ -81,11 +81,12 @@ PHONE_CONTROLS = frozenset(
         "lane_op",
         "learned",
         "motion_harvest",
+        "use_frame",
         "clip_batch",
     }
 )
-#: PHONE-MOTION: controls about a video item.
-VIDEO_CONTROLS = frozenset({"motion_harvest"})
+#: PHONE-MOTION: controls about a video item (CLIP-REVIEW CR-4: and Frame).
+VIDEO_CONTROLS = frozenset({"motion_harvest", "use_frame"})
 #: RG-140: not a quota (the owner set none, 2026-11-26). A technical bound on one phone's *unanswered* action requests,
 #: far above a person's use (a whole 300-item batch fixed while the PC sleeps fits). It protects the outbox and the PC's
 #: next sync from a phone stuck resending in a loop with fresh keys; answered requests never count.

@@ -28,6 +28,7 @@ CONTROLS = (
     "lane_op",
     "learned",
     "motion_harvest",
+    "use_frame",
     "clip_batch",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
@@ -77,6 +78,8 @@ EXAMPLES = {
         {"item": ITEM},
         {"step": "queue", "first_s": 1.2, "last_s": 3.1, "name": "wave", "label": "wave"},
     ),
+    # CLIP-REVIEW CR-4: Frame. The phone sends the paused time; the PC rounds it to a frame.
+    "use_frame": ({"item": ITEM}, {"step": "prepare", "frame": "at", "time_s": 3}),
     "clip_batch": (
         {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
         {
@@ -198,6 +201,10 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("lane_op", {"items": [ITEM]}, None),  # a lane op names its lane
         ("clip_batch", {"items": []}, None),
         ("clip_batch", {"items": [ITEM, ITEM]}, None),
+        ("use_frame", PACK, None),
+        ("use_frame", {"items": [ITEM]}, None),
+        ("use_frame", None, {"step": "prepare", "frame": "last", "path": "x"}),
+        ("use_frame", None, _confirm(frame="last")),
         (
             "clip_batch",
             {"items": [{"library_id": str(n).zfill(32), "sha256": "e" * 64} for n in range(51)]},
@@ -222,6 +229,23 @@ def test_a_wrong_target_step_or_member_is_refused_by_both(control, target, param
         _valid(raw, "outbox_record")
     with pytest.raises(ProtocolError):
         parse_record(raw)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"step": "prepare", "frame": "at"},  # a paused time goes with ``at``
+        {"step": "prepare", "frame": "last", "time_s": 1.5},  # and with nothing else
+        {"step": "prepare", "frame": "first"},
+        {"step": "prepare", "frame": "at", "time_s": -1},
+        {"step": "prepare", "frame": "at", "time_s": 86401},
+        {"step": "prepare", "time_s": 1},
+    ],
+)
+def test_a_frame_the_schema_cannot_name_is_refused_there_and_checked_again_by_the_pc(params):
+    # CLIP-REVIEW CR-4: the PC takes any member it knows by name and checks the values where it works on them.
+    with pytest.raises(ValidationError):
+        _valid(_record("use_frame", params=params), "outbox_record")
 
 
 @pytest.mark.parametrize(

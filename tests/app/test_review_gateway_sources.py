@@ -228,6 +228,35 @@ def test_a_final_output_or_a_file_in_the_owners_folder_is_published(
     assert state(env, item) == "published"
 
 
+@pytest.mark.parametrize("provenance", ["unknown", "embedded"])
+def test_a_frame_the_owner_kept_from_a_clip_is_published_as_an_ordinary_image(
+    env, monkeypatch, provenance
+):
+    """CLIP-REVIEW CR-4: ``clip_stills`` is not a working folder, and its file name is not what the frame filter reads."""
+
+    from src.review.clip_frames import STILLS_FOLDER, frame_path
+
+    kept = frame_path(env.root, "6f" * 32, 3)
+    assert kept.parent.name == STILLS_FOLDER == "clip_stills"
+    item = make_item(env, kept.relative_to(env.root).as_posix(), provenance=provenance)
+
+    result = publish(env, monkeypatch, item)
+
+    assert state(env, item) == "published" and result.published == 1
+    manifest = next(iter(env.gateway.manifests.values()))
+    assert manifest["kind"] == "image"  # an image, so Make video and the Rework actions apply to it
+
+
+def test_a_working_folder_is_never_the_one_a_kept_frame_goes_to(env):
+    from src.app.review_gateway_sources import _WORKING_FOLDERS, SourceFilter
+    from src.review.clip_frames import STILLS_FOLDER
+
+    assert STILLS_FOLDER.casefold() not in _WORKING_FOLDERS
+    assert SourceFilter(env.root).exclusion_of(f"{STILLS_FOLDER}/a.png", "image") == ""
+    # The follow's picture beside it (``continue_frames``) is still kept off the phone.
+    assert SourceFilter(env.root).exclusion_of("continue_frames/follow/a.png", "image") != ""
+
+
 def test_a_video_poster_image_is_never_published(env, monkeypatch):
     run = "SVD/20261126_090000_svd"
     poster = make_item(env, f"{run}/svd_clip_preview.png", provenance="unknown")

@@ -1702,6 +1702,9 @@
                 "motion_harvest": {
                   "$ref": "#/$defs/control_result_motion_harvest"
                 },
+                "use_frame": {
+                  "$ref": "#/$defs/control_result_use_frame"
+                },
                 "follow_motion": {
                   "$ref": "#/$defs/control_result_follow_motion"
                 },
@@ -2957,7 +2960,8 @@
         "lane_op",
         "learned",
         "motion_harvest",
-        "clip_batch"
+        "clip_batch",
+        "use_frame"
       ]
     },
     "control_target": {
@@ -4067,6 +4071,184 @@
         }
       ]
     },
+    "control_params_use_frame": {
+      "description": "CLIP-REVIEW CR-4: keep a frame of the item's clip as a new picture. frame is last (the clip's final frame) or at (the frame on screen at time_s, the time the phone was paused at; the PC rounds it to a frame). time_s goes with at only. A confirm sends only its prepare.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare",
+            "confirm",
+            "queue"
+          ]
+        },
+        "prepared_record": {
+          "$ref": "#/$defs/uuid"
+        },
+        "summary_revision": {
+          "$ref": "#/$defs/sha256"
+        },
+        "frame": {
+          "enum": [
+            "last",
+            "at"
+          ]
+        },
+        "time_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 86400
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "step": {
+                "const": "confirm"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "prepared_record",
+              "summary_revision"
+            ],
+            "maxProperties": 3
+          },
+          "else": {
+            "required": [
+              "frame"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prepared_record"
+                  ]
+                },
+                {
+                  "required": [
+                    "summary_revision"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "frame"
+            ],
+            "properties": {
+              "frame": {
+                "const": "at"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "time_s"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "frame"
+            ],
+            "properties": {
+              "frame": {
+                "const": "last"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "time_s"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "control_result_use_frame": {
+      "description": "CLIP-REVIEW CR-4: what the PC says about a frame of a clip. A prepare answers the frame it would keep (frame counts from 0; frames is the clip's length; source says whether the picture is the frame the job recorded or is decoded from the video; existing says it was already kept). A confirm or queue answers what was kept (status saved, or existing when the same frame was already there). A refusal carries only code, which the phone words itself: tool messages can name PC paths and are never sent.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "time_outside",
+            "frame_rate_unknown",
+            "variable_frame_rate",
+            "probe_failed",
+            "ffmpeg_unavailable",
+            "clip_unreadable",
+            "frame_unavailable",
+            "source_changed",
+            "use_frame_failed"
+          ]
+        },
+        "frame": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000000
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000000
+        },
+        "source": {
+          "enum": [
+            "recorded",
+            "decoded"
+          ]
+        },
+        "existing": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "saved",
+            "existing"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[^\\/]*$"
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      }
+    },
     "control_result_run_pack": {
       "description": "What the PC answers for run_pack beside the summary and job ids. Empty until its package lands.",
       "type": "object",
@@ -4795,6 +4977,32 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_clip_batch"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "use_frame"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {}
+                }
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_use_frame"
               }
             }
           }
@@ -6626,6 +6834,10 @@
         },
         "motion_harvest": {
           "description": "PHONE-MOTION PM-1: this PC takes the motion_harvest control. Sent only to a gateway whose health lists motion_harvest.",
+          "const": true
+        },
+        "use_frame": {
+          "description": "CLIP-REVIEW CR-4: this PC takes the use_frame control (Frame). Sent only to a gateway whose health lists use_frame.",
           "const": true
         },
         "rate_criteria": {
