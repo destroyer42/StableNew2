@@ -15,7 +15,7 @@ child's report states what it ran on.
 | CI or test fix, doc, seed or fixture change, merge or restack help | Sonnet 5.5 Medium |
 | Known-root-cause bug with clear evidence; a small UI change in an established pattern | Sonnet 5.5 Medium/High |
 | A feature package inside known architecture | Sonnet 5.5 High |
-| GPU or evaluation runs through existing harnesses (mostly waiting) | Sonnet 5.5 Medium |
+| GPU or evaluation runs through existing harnesses, CI watching, other script-running jobs (mostly waiting) | Sonnet 5.5 Medium |
 | Protocol, persistence, sequence-admission or ownership design; large refactors | Opus 5.5 High |
 
 Rework is the largest avoidable cost of parallel work. On 2026-11-28/29 every child inherited Opus at full effort, and
@@ -25,7 +25,11 @@ So:
 
 - assign shared section numbers and `STATUS.md` lines (cap 150) before parallel packages start;
 - run packages that touch the same core files one after another;
-- children run focused suites plus `tools/ci/run_pr_gate.py`; hosted CI is the full-suite gate;
+- children run focused suites plus `tools/ci/run_pr_gate.py`; hosted CI is the full-suite gate. The gate goes through
+  the owner's user-level `gate-runner` agent where the child can start one; otherwise the child sends the
+  gate's output to a file and reads only the verdict and the failures, never the whole log;
+- children search large documents (`REVIEW_GATEWAY.md`, `IMAGE_PIPELINE.md`, `VIDEO_PIPELINE.md`, design documents) for
+  the sections their package needs instead of reading them whole, and briefs name those sections;
 - do small merges, conflict fixes and publishing in the orchestrator rather than starting a session for them;
 - check the plan's usage before a new tranche, and past about 60% of the weekly limit, finish what is in flight first.
 
@@ -34,8 +38,14 @@ So:
 Every turn re-reads the whole conversation; cached tokens are cheaper but still count toward plan usage. On 2026-11-29 an
 orchestrator at 80% of a 1M context re-read about 800k tokens per turn, even for one-line CI updates. A long-running
 orchestrator asks the owner to `/compact`, or hands off to a fresh orchestrator with a short brief (open PRs, sessions in
-flight, pending owner items), at about 40-50% context instead of waiting for the automatic compact near 97%. Everything
+flight, pending owner items), at about **200k tokens** of context (or 40-50% of a smaller window, whichever comes first)
+instead of waiting for the automatic compact near 97%. A percentage alone is too loose on a 1M window: on 2026-12-04 an
+orchestrator at 28% still re-read about 257k tokens per turn, and cache reads were about 93% of all tokens used. Everything
 needed to continue lives in the repository, PR bodies and handoff notes.
+
+Two habits keep the turn count down. Stop a background subagent (`TaskStop`) as soon as its report has arrived: one that
+still has background work of its own re-sends its report, and each re-send costs the orchestrator a full re-read (one
+package re-sent its report five times on 2026-12-04). And keep the replies to interim notices to a line.
 
 ## Keep child sessions small too
 
@@ -43,9 +53,9 @@ In the week to 2026-11-29, child sessions used about three-quarters of all token
 tokens per turn, as much as the orchestrator. A session cannot compact itself, so the orchestrator manages this:
 
 - one work package per child session; archive it after its PR merges instead of reusing it for unrelated follow-ups;
-- when a child reports, check its context (`get_usage` with its session id). Under about 40%, send CI failures and
-  review comments back to it. Past about 50% with real work left, have it commit its work in progress, then start a
-  fresh session with a short brief (branch, PR, the failing test or remaining step);
+- when a child reports, check its context (`get_usage` with its session id). Under about 150k tokens (40% of a smaller
+  window), send CI failures and review comments back to it. Past about 200k with real work left, have it commit its
+  work in progress, then start a fresh session with a short brief (branch, PR, the failing test or remaining step);
 - fix a small CI failure (a few lines) in the orchestrator rather than waking a large child for it.
 
 ## Merge order: re-run CI after a related merge
