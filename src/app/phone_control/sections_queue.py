@@ -27,6 +27,8 @@ FINISHED_SHOWN = 20
 #: Looked at this often while a phone asked for something within ``PHONE_SEEN_WITHIN``, else every ``QUIET_EVERY``.
 #: Under the sync worker's five-second cycle, so no cycle is skipped. An unchanged snapshot is not sent again.
 BUILD_EVERY = 4.0
+#: PHONE-BATCH PB-5: the gateway part that takes ``batch_cancel`` in the queue section (its health feature).
+BATCH_CANCEL_FEATURE = "queue_batch"
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -144,8 +146,10 @@ def _held(queue: Any) -> str:
     return ""
 
 
-def queue_section(app: Any) -> Section | None:
-    """The snapshot now, or ``None`` when the application has no job service."""
+def queue_section(app: Any, *, batch: bool = False) -> Section | None:
+    """The snapshot now, or ``None`` when the application has no job service.
+
+    ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -190,14 +194,23 @@ def queue_section(app: Any) -> Section | None:
     }
     if running is not None and _JOB_ID.fullmatch(running.job_id):
         body["running"] = _running_entry(app, running, stopping)
+    if batch:
+        body["batch_cancel"] = True
     return Section("queue", body, len(waiting) > len(queued))
 
 
 class QueueSectionSource:
     """What the sync worker calls: the snapshot, less often while no phone has been there for a while."""
 
-    def __init__(self, context: ControlContext, clock: Callable[[], datetime] = utc_now) -> None:
+    def __init__(
+        self,
+        context: ControlContext,
+        clock: Callable[[], datetime] = utc_now,
+        *,
+        batch: bool = False,
+    ) -> None:
         self._context = context
+        self._batch = batch
         self._clock = clock
         self._built: datetime | None = None
 
@@ -216,7 +229,7 @@ class QueueSectionSource:
             and not self._phone_about(now)
         ):
             return ()
-        section = queue_section(self._context.app)
+        section = queue_section(self._context.app, batch=self._batch)
         if section is None:
             return ()
         self._built = now
@@ -224,6 +237,7 @@ class QueueSectionSource:
 
 
 __all__ = [
+    "BATCH_CANCEL_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",
     "QueueSectionSource",

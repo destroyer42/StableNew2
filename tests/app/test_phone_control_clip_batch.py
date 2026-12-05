@@ -179,6 +179,8 @@ def test_n_pictures_are_n_jobs_in_one_admission_and_one_group(env) -> None:
     batches = [metadata(job)["batch"] for job in jobs]
     assert len({batch["batch_id"] for batch in batches}) == 1
     uuid.UUID(batches[0]["batch_id"])
+    # PB-5: the receipt names the batch, so the phone can cancel its waiting jobs.
+    assert result_of(answer.receipt)["batch_id"] == batches[0]["batch_id"]
     assert [batch["source_index"] for batch in batches] == [0, 1, 2]
     assert {batch["source_count"] for batch in batches} == {3}
     assert {batch["batch_kind"] for batch in batches} == {"video_workflow"}

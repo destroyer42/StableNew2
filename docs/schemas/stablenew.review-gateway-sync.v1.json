@@ -3057,6 +3057,20 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
+            "batch"
+          ],
+          "properties": {
+            "batch": {
+              "description": "PHONE-BATCH PB-5: the id of a batch the phone made (the reference of a batched fix or Tweak prompt, or the batch_id of a Make clips receipt or batch group).",
+              "type": "string",
+              "pattern": "^[A-Za-z0-9-]{8,64}$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
             "lane",
             "items"
           ],
@@ -4449,12 +4463,42 @@
       }
     },
     "control_result_queue_op": {
-      "description": "P8: ask is true on a prepare that the phone shows and has confirmed by hand: cancelling the running job (owner decision Q8).",
+      "description": "P8: ask is true on a prepare that the phone shows and has confirmed by hand: cancelling the running job (owner decision Q8). PHONE-BATCH PB-5: batch says how many jobs of a batch are waiting, running and finished (a prepare), and how many waiting ones were removed (a confirm). done is absent when the PC cannot read its history.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "ask": {
           "type": "boolean"
+        },
+        "batch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "waiting",
+            "running"
+          ],
+          "properties": {
+            "waiting": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "running": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "done": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            },
+            "removed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          }
         }
       }
     },
@@ -4905,6 +4949,16 @@
                     },
                     "required": [
                       "job"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "batch": {}
+                    },
+                    "required": [
+                      "batch"
                     ]
                   },
                   {
@@ -6776,6 +6830,10 @@
           "minimum": 0,
           "maximum": 1000000
         },
+        "batch_cancel": {
+          "description": "PHONE-BATCH PB-5: true when this PC cancels the waiting jobs of a batch (queue_op with a batch target); sent only to a gateway that lists queue_batch.",
+          "type": "boolean"
+        },
         "finished": {
           "type": "array",
           "maxItems": 20,
@@ -7572,6 +7630,11 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1000000
+        },
+        "batch_id": {
+          "description": "PHONE-BATCH PB-5: the id every job of this batch carries, so the phone can cancel the batch's waiting jobs (sent only to a gateway that lists queue_batch).",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9-]{8,64}$"
         }
       }
     }

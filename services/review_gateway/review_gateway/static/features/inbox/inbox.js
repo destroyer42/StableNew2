@@ -12,6 +12,7 @@ import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
 import { currentFilter, itemsOf, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
+import { cancelBatchButton } from "../../core/batchcancel.js";
 import { isSelected, selectBar, selectHeader, selectable, selecting, stepThrough } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
@@ -242,6 +243,11 @@ export function leaveGrid() {
   gridRun = null; // a selection ends with its screen (core/select.js)
 }
 
+function batchRow(batchId) {
+  const cancel = cancelBatchButton(batchId);
+  return cancel ? el("div", { class: "tools" }, [el("span", { class: "grow" }), cancel]) : null;
+}
+
 export function renderGrid(runId) {
   gridRun = runId;
   const items = itemsOf(runId) || [];
@@ -277,6 +283,8 @@ export function renderGrid(runId) {
           })
         : null,
     ]),
+    // PB-5: a batch's group can have its waiting jobs cancelled (when the PC takes that).
+    !choosing && runId.startsWith("batch:") ? batchRow(runId.slice("batch:".length)) : null,
     !choosing && (items.some(needsReview) || items.some(deletable))
       ? el("div", { class: "tools bulk" }, [
           todo.length

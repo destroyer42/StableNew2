@@ -6,6 +6,7 @@
 import { api, idempotencyKey } from "../../core/api.js";
 import { pcAway, sendRequest, summaryView, waitFor } from "../../core/ask.js";
 import { refusalText, warningBlock } from "../../core/catalog.js";
+import { cancelBatchButton } from "../../core/batchcancel.js";
 import { closeSheet, el, sheet, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
 import { QUEUE_KEY, changeList, flush } from "../../core/outbox.js";
@@ -143,6 +144,7 @@ export async function askBatch(items, params, back, done = () => {}) {
         el("p", { text: `${plural(made, "clip")} admitted on the PC. They arrive as one group.` }),
         result.skipped && result.skipped.length ? el("p", { class: "muted", text: `${plural(result.skipped.length, "picture")} skipped.` }) : null,
         actions(
+          cancelBatchButton(made ? result.batch_id : ""),
           button("Open Queue", () => {
             closeSheet();
             location.hash = "#/queue";

@@ -211,7 +211,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "learning_experiment": frozenset({"item"}),
     "learning_proposal": frozenset({"proposal"}),
     "assist": frozenset({"item", "pack"}),
-    "queue_op": frozenset({"job", ""}),
+    "queue_op": frozenset({"job", "batch", ""}),  # PB-5: ``batch``, the waiting jobs of a batch
     "lane_op": frozenset({"lane"}),
     "learned": frozenset({"proposal"}),
     "motion_harvest": frozenset({"item"}),
@@ -240,6 +240,7 @@ SECTION_NAME = re.compile(
 )
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
 _MAX_ITEMS = 200
 _MAX_DEPTH = 3
 #: ``queue`` (RG-160) is the one step of a request made while the PC was away: compiled and admitted on arrival.
@@ -723,6 +724,9 @@ def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef |
         if len({_item_ref(item) for item in items}) != len(items):
             raise _fail()
         return body, None  # many items: the control's handler resolves them
+    if kind == "batch":  # PB-5: a batch's id, as the phone has it (a uuid, or the hex of one)
+        body = _object(value, {"batch"})
+        return {"batch": _text(body["batch"], _BATCH_ID)}, None
     if kind == "pack":
         body = _object(value, {"pack", "digest"})
         _text(body["pack"], _PACK_ID)
