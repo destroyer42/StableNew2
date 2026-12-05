@@ -724,7 +724,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 )
                 if name:
                     upscalers.append(name)
-        return upscalers or ["Latent", "R-ESRGAN 4x+"]
+        return upscalers or ["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"]
 
     # PR-GUI-E: Hires model values builder
     USE_BASE_MODEL_LABEL = "Use base model"
@@ -1172,7 +1172,7 @@ class AdvancedTxt2ImgStageCardV2(BaseStageCardV2):
                 values.insert(0, upscaler)
 
         if not values:
-            values = ["Latent", "R-ESRGAN 4x+"]
+            values = ["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"]
         self._set_combo_values(self.hires_upscaler_combo, self.hires_upscaler_var, values)
 
     def _update_hires_model_options(self, entries: list[Any]) -> None:

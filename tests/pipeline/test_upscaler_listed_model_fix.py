@@ -1,6 +1,6 @@
 """MODEL-FIX: an extras upscale names an upscaler the endpoint lists, or it says so before sending anything.
 
-The product default is "R-ESRGAN 4x+" (A1111's name). The managed Forge lists only the upscalers whose files are installed
+The product default is "4xUltrasharp_4xUltrasharpV10"; "R-ESRGAN 4x+" is A1111's name. The managed Forge lists only the upscalers whose files are installed
 and answered the unknown name with an HTTP 500 ``AssertionError`` and no reason (LIM-ZUP).
 """
 
