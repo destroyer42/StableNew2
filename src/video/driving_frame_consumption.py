@@ -84,6 +84,104 @@ def _canny_consumption(template: Mapping[str, Any], revision: str) -> DrivingFra
     )
 
 
+_PINNED_V038 = "6b747c0428c343e1417219641db93a4fb7cb69ae"
+
+
+def _linked(template: Mapping[str, Any], link: Any, class_type: str, slot: int = 0) -> Any:
+    """The node a ``[node_id, slot]`` link points at, only if it is a ``class_type`` read at output ``slot``."""
+    if (
+        not isinstance(link, (list, tuple))
+        or len(link) != 2
+        or type(link[1]) is not int
+        or link[1] != slot
+    ):
+        return None
+    node = template.get(str(link[0]))
+    if not isinstance(node, Mapping) or node.get("class_type") != class_type:
+        return None
+    return node if isinstance(node.get("inputs"), Mapping) else None
+
+
+def _pose_map_consumption(template: Mapping[str, Any], revision: str) -> DrivingFrameConsumption:
+    """Recognize only the pinned, frame-preserving pose-map path (FUN-POSE).
+
+    ``LoadVideo -> GetVideoComponents -> ResizeImageMaskNode -> SDPoseKeypointExtractor -> SDPoseDrawKeypoints``
+    feeding ``control_video``, with the person boxes from an ``RTDETR_detect`` reading the very same resized frames.
+    Read from ComfyUI v0.38.0 ``comfy_extras/nodes_sdpose.py``, ``nodes_rtdetr.py`` and
+    ``nodes_post_processing.py``: the resize is per frame (batch size and order kept, no frame-rate change); the
+    extractor appends one result per input frame (a frame with no usable box gets an empty person list, never a
+    dropped frame); the drawing node paints one canvas per frame, so frame ``i`` of the driver conditions generated
+    frame ``i``.  A node that selects, repeats or reorders frames anywhere on the path is not recognized."""
+    reason = "The pose-map driving-frame path is not verified."
+    consumers = [
+        node
+        for node in template.values()
+        if isinstance(node, Mapping) and node.get("class_type") == "Wan22FunControlToVideo"
+    ]
+    if len(consumers) != 1 or revision != _PINNED_V038:
+        return DrivingFrameConsumption(
+            False, "The pose-map frame consumer or runtime is not verified."
+        )
+    inputs = consumers[0].get("inputs", {})
+    draw = _linked(template, inputs.get("control_video"), "SDPoseDrawKeypoints")
+    if draw is None or "start_image" in inputs:
+        return DrivingFrameConsumption(False, reason)
+    flags = draw["inputs"]
+    if any(flags.get(name) is not True for name in ("draw_body", "draw_hands", "draw_face")):
+        return DrivingFrameConsumption(False, "The pose map must draw body, hands and face.")
+    extractor = _linked(template, flags.get("keypoints"), "SDPoseKeypointExtractor")
+    if extractor is None:
+        return DrivingFrameConsumption(False, reason)
+    ports = extractor["inputs"]
+    resize = _linked(template, ports.get("image"), "ResizeImageMaskNode")
+    if resize is None:
+        return DrivingFrameConsumption(False, reason)
+    resize_ports = resize["inputs"]
+    longer = resize_ports.get("resize_type.longer_size")
+    if (
+        resize_ports.get("resize_type") != "scale longer dimension"
+        or type(longer) is not int
+        or longer <= 0
+    ):
+        return DrivingFrameConsumption(
+            False, "The pose-map resize is not the verified per-frame resize."
+        )
+    detector = _linked(template, ports.get("bboxes"), "RTDETR_detect")
+    if detector is None or detector["inputs"].get("image") != ports.get("image"):
+        return DrivingFrameConsumption(
+            False, "The person boxes do not read the same frames as the extractor."
+        )
+    checkpoint_link = ports.get("model")
+    checkpoint = _linked(template, checkpoint_link, "CheckpointLoaderSimple")
+    if checkpoint is None or not (
+        isinstance(ports.get("vae"), (list, tuple))
+        and len(ports["vae"]) == 2
+        and ports["vae"][0] == checkpoint_link[0]
+        and ports["vae"][1] == 2
+    ):
+        return DrivingFrameConsumption(
+            False, "The pose extractor's model identity is not verified."
+        )
+    link = resize_ports.get("input")
+    for node_type, port in (("GetVideoComponents", "video"), ("LoadVideo", "file")):
+        node = _linked(template, link, node_type)
+        if node is None:
+            return DrivingFrameConsumption(False, reason)
+        link = node["inputs"].get(port)
+    if link != "{{input.pose_video}}":
+        return DrivingFrameConsumption(False, "The pose-map driving-video binding is not verified.")
+    return DrivingFrameConsumption(
+        True,
+        "Verified against the pinned ComfyUI node source.",
+        rule="Ordered driving frames are resized per frame (long edge fixed), people are detected and SDPose "
+        "keypoints drawn on black, one pose image per driving frame, then per-frame bilinear cover resize and centre "
+        "crop to the frozen geometry. No rate conversion occurs in the graph; admission requires the exact prepared "
+        "length and 24 FPS, preventing truncation or padding.",
+        runtime_revision=revision,
+        requires_prepared_source=True,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class DrivingFrameConsumption:
     verified: bool
@@ -153,7 +251,18 @@ def driving_frame_consumption(spec: Any) -> DrivingFrameConsumption:
         for node in template.values()
     ):
         provenance = defaults.get("provenance") or {}
-        return _canny_consumption(template, str(provenance.get("comfyui_revision") or ""))
+        revision = str(provenance.get("comfyui_revision") or "")
+        consumers = [
+            node
+            for node in template.values()
+            if isinstance(node, Mapping) and node.get("class_type") == "Wan22FunControlToVideo"
+        ]
+        control = (
+            (consumers[0].get("inputs") or {}).get("control_video") if len(consumers) == 1 else None
+        )
+        if _linked(template, control, "SDPoseDrawKeypoints") is not None:
+            return _pose_map_consumption(template, revision)
+        return _canny_consumption(template, revision)
     animate_ids = [
         node_id
         for node_id, node in template.items()

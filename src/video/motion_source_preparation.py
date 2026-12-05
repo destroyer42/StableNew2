@@ -85,6 +85,10 @@ MAX_FRAME_PIXELS = MAX_PREVIEW_DECODE_PIXELS
 # Fun Control runs Canny at source size before the graph's later resize. Keep the
 # prepared input bounded for 12 GB-class hosts; other workflows remain lossless.
 FUN_CONTROL_WORKFLOW_ID = "wan22_fun_control_5b_canny_i2v_v1"
+#: The Fun Control workflows that decode the driver at its own size before their graph shrinks it (Canny, and the pose
+#: trial whose extractor runs after the same decode); both get the same bounded preparation.
+FUN_CONTROL_POSE_WORKFLOW_ID = "wan22_fun_control_5b_pose_i2v_v1"
+FUN_CONTROL_WORKFLOW_IDS = frozenset({FUN_CONTROL_WORKFLOW_ID, FUN_CONTROL_POSE_WORKFLOW_ID})
 FUN_CONTROL_MAX_SOURCE_EDGE = 832
 FUN_CONTROL_RESIZE_FILTER = "bilinear"
 #: The recorded policy of that resize; a record carrying it is the intended (scaled, not lossless) Fun Control input.
@@ -340,7 +344,10 @@ def fun_control_resize(width: int, height: int, workflow_id: str) -> tuple[int, 
     as a lossless pixel copy of the original. The operator's source stays untouched.
     """
 
-    if workflow_id != FUN_CONTROL_WORKFLOW_ID or max(width, height) <= FUN_CONTROL_MAX_SOURCE_EDGE:
+    if (
+        workflow_id not in FUN_CONTROL_WORKFLOW_IDS
+        or max(width, height) <= FUN_CONTROL_MAX_SOURCE_EDGE
+    ):
         return None
     if width <= 0 or height <= 0:
         raise ValueError("The driving video's dimensions are invalid.")
@@ -589,7 +596,7 @@ def prepare_motion_source(
             )
             if (
                 request.cover is not None
-                and request.contract.workflow_id != FUN_CONTROL_WORKFLOW_ID
+                and request.contract.workflow_id not in FUN_CONTROL_WORKFLOW_IDS
             ):
                 resize = driver_cover_size(
                     facts.coded_width, facts.coded_height, facts.rotation_quadrants, request.cover
@@ -951,7 +958,7 @@ def validate_prepared_record(
     ):
         raise PreparedMotionSourceError("The prepared motion source record is inconsistent.")
     # Reject old, validly-hashed but oversized Fun Control derivatives at admission.
-    if contract.workflow_id == FUN_CONTROL_WORKFLOW_ID:
+    if contract.workflow_id in FUN_CONTROL_WORKFLOW_IDS:
         try:
             # Older records hold display dimensions only; a phone-video rotation
             # swaps axes but must never change the Canny decode-size verdict.
@@ -1100,7 +1107,9 @@ __all__ = [
     "DEADLINE_SECONDS",
     "COVER_RESIZE_FILTER",
     "FUN_CONTROL_MAX_SOURCE_EDGE",
+    "FUN_CONTROL_POSE_WORKFLOW_ID",
     "FUN_CONTROL_WORKFLOW_ID",
+    "FUN_CONTROL_WORKFLOW_IDS",
     "fun_control_resize",
     "MAX_PREPARED_BYTES",
     "MAX_UPLOADABLE_BYTES",

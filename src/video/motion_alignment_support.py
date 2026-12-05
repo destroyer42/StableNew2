@@ -97,9 +97,9 @@ def alignment_support(spec: Any) -> AlignmentSupport:
     if consumption.requires_prepared_source:
         return AlignmentSupport(
             False,
-            "Alignment is not offered for this workflow: it converts the driving frames to edges before "
-            "resizing, so a border introduced by alignment would become edges of its own and its effect on "
-            "conditioning is not established.",
+            "Alignment is not offered for this workflow: it converts the driving frames (to edges or to a drawn "
+            "pose map) before resizing, so a border introduced by alignment would become edges or a pose of its "
+            "own and its effect on conditioning is not established.",
         )
     defaults = getattr(spec, "backend_defaults", None) or {}
     policy = defaults.get("source_preparation")

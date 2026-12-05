@@ -125,8 +125,22 @@ def licence_confirmations_needed(plan: Any) -> int:
     )
 
 
+def _helper_summary(workflow: dict[str, Any]) -> str:
+    """The frozen helper slots of a compiled job as ``id high/low + id high/low``, or ``none``."""
+
+    slots = workflow.get("helper_loras") or ()
+    return " + ".join(f"{s['helper']} {s['high']:g}/{s['low']:g}" for s in slots) or "none"
+
+
+def _frozen_size(workflow: dict[str, Any]) -> str:
+    """The picture size the compiled job froze (``WxH``), or an empty string for an engine that records none."""
+
+    target = (workflow.get("source_preparation") or {}).get("target_dimensions") or {}
+    return f"{target['width']}x{target['height']}" if target.get("width") else ""
+
+
 def job_rows(plan: Any) -> list[dict[str, Any]]:
-    """One plain row per compiled job: engine and version, frames, seed, alignment, driver."""
+    """One plain row per compiled job: engine and version, frames, size, seed, helper LoRAs, alignment, driver."""
 
     rows: list[dict[str, Any]] = []
     for job in plan.jobs:
@@ -144,6 +158,8 @@ def job_rows(plan: Any) -> list[dict[str, Any]]:
                 "job_id": job.job_id,
                 "engine": engine,
                 "frames": job.frame_count,
+                "size": _frozen_size(workflow),
+                "helpers": _helper_summary(workflow),
                 "seeds": list(job.segment_seeds or (job.seed,)),
                 "alignment": alignment,
                 "experimental": job.arm_id in plan.experimental_arms,
@@ -167,6 +183,8 @@ def dry_run_text(plan: Any) -> str:
         lines.append(
             f"{number:2d}. {row['case_id']} x {row['arm_id']} | {row['engine']} | {row['frames']} frames | "
             f"seed {','.join(map(str, row['seeds']))} | alignment {row['alignment']}"
+            + (f" | {row['size']}" if row["size"] else "")
+            + (f" | helpers {row['helpers']}" if row["helpers"] != "none" else "")
             + (" | experimental opt-in" if row["experimental"] else "")
             + (f" | driver {row['driver']}" if row["driver"] else "")
             + f" | {row['job_id']}"

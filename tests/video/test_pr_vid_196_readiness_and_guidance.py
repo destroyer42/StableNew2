@@ -118,7 +118,9 @@ def _facts(
         reported_frame_count=frames if basis == "reported" else None,
         estimated_frame_count=frames if basis == "estimated" else None,
         frame_count_basis=basis if frames is not None else "unknown",
-        duration_seconds=duration if duration is not None else (frames / fps if frames and fps else None),
+        duration_seconds=duration
+        if duration is not None
+        else (frames / fps if frames and fps else None),
         duration_basis="stream",
     )
 
@@ -191,10 +193,14 @@ def test_driving_crop_orientation_aspect_and_upscale_advisories():
         geometry=portrait_source, driving=landscape_clip, output=OUTPUT, consumption=VERIFIED
     )
     codes = _codes(result)
-    assert {"orientation_mismatch", "aspect_ratio_differs", "driving_crop_discards_video"} <= set(codes)
+    assert {"orientation_mismatch", "aspect_ratio_differs", "driving_crop_discards_video"} <= set(
+        codes
+    )
     assert result.driving is not None
     # 16:9 clip centre-cropped to 0.577: keeps 0.577/1.778 of the width, so discards ~67.5%.
-    assert result.driving.discarded_fraction == pytest.approx(1 - (480 / 832) / (1920 / 1080), abs=1e-6)
+    assert result.driving.discarded_fraction == pytest.approx(
+        1 - (480 / 832) / (1920 / 1080), abs=1e-6
+    )
     assert result.driving.aspect_difference_fraction == pytest.approx(
         abs(480 / 832 - 1920 / 1080) / (1920 / 1080)
     )
@@ -216,13 +222,21 @@ def test_aspect_and_upscale_and_fps_thresholds_report_their_names():
         consumption=VERIFIED,
     )
     by_code = {item.code: item for item in result.advisories}
-    assert by_code["aspect_ratio_differs"].threshold_name == "ASPECT_RATIO_DIFFERENCE_ADVISORY_FRACTION"
+    assert (
+        by_code["aspect_ratio_differs"].threshold_name
+        == "ASPECT_RATIO_DIFFERENCE_ADVISORY_FRACTION"
+    )
     assert by_code["aspect_ratio_differs"].threshold == ASPECT_RATIO_DIFFERENCE_ADVISORY_FRACTION
-    assert by_code["driving_crop_discards_video"].threshold == DRIVING_CROP_DISCARD_ADVISORY_FRACTION
+    assert (
+        by_code["driving_crop_discards_video"].threshold == DRIVING_CROP_DISCARD_ADVISORY_FRACTION
+    )
     assert by_code["driving_fps_differs"].threshold_name == "FPS_DIFFERENCE_ADVISORY_FRACTION"
     assert by_code["driving_fps_differs"].threshold == FPS_DIFFERENCE_ADVISORY_FRACTION
     small = assess_motion_source(
-        geometry=_geometry((480, 832)), driving=_facts(240, 416), output=OUTPUT, consumption=VERIFIED
+        geometry=_geometry((480, 832)),
+        driving=_facts(240, 416),
+        output=OUTPUT,
+        consumption=VERIFIED,
     )
     flagged = next(i for i in small.advisories if i.code == "driving_video_upscaled")
     assert flagged.threshold == DRIVING_UPSCALE_ADVISORY_FACTOR
@@ -284,7 +298,11 @@ def test_verified_timing_states_frames_used_and_speed():
     )
     timing = longer.timing
     assert timing is not None and timing.consumption_known is True
-    assert (timing.driving_frames_used, timing.driving_frames_unused, timing.last_frame_held_for) == (
+    assert (
+        timing.driving_frames_used,
+        timing.driving_frames_unused,
+        timing.last_frame_held_for,
+    ) == (
         41,
         49,
         0,
@@ -390,9 +408,7 @@ def test_changed_graph_or_unknown_revision_is_not_verified():
         d["prompt_template"]["20"]["inputs"]["input"] = ["24", 0]
 
     assert driving_frame_consumption(variant(add_resampler)).verified is False
-    unknown_revision = variant(
-        lambda d: d["provenance"].update(comfyui_revision="0" * 40)
-    )
+    unknown_revision = variant(lambda d: d["provenance"].update(comfyui_revision="0" * 40))
     result = driving_frame_consumption(unknown_revision)
     assert result.verified is False and "revision" in result.reason
     no_graph = variant(lambda d: d.pop("prompt_template"))
@@ -464,7 +480,10 @@ def test_gesture_improvement_is_separated_from_unresolved_locomotion():
     assert any(p.basis == BASIS_TESTED and "gesture" in p.text for p in wan22)
     unresolved = [p for p in wan22 if p.basis == BASIS_UNRESOLVED]
     assert unresolved and "Walking or stepping was not delivered" in unresolved[0].text
-    assert "not proof" in unresolved[0].text or "unresolved rather than ruled out" in unresolved[0].text
+    assert (
+        "not proof" in unresolved[0].text
+        or "unresolved rather than ruled out" in unresolved[0].text
+    )
 
     animate = _by_topic(motion_guidance(_spec(WAN_ANIMATE2_DRIVE_ID, "1.2.0")))[TOPIC_SUBJECT]
     unresolved = [p for p in animate if p.basis == BASIS_UNRESOLVED]
@@ -580,7 +599,11 @@ def test_advisory_modules_are_not_reachable_from_submission_or_admission_paths()
 def test_readiness_modules_do_not_import_gui_queue_or_nrj_layers():
     root = Path(__file__).resolve().parents[2] / "src" / "video"
     forbidden = re.compile(r"^src\.(gui|queue|controller|pipeline\.job_models_v2|history|learning)")
-    for name in ("motion_source_readiness.py", "workflow_motion_guidance.py", "driving_video_inspection.py"):
+    for name in (
+        "motion_source_readiness.py",
+        "workflow_motion_guidance.py",
+        "driving_video_inspection.py",
+    ):
         offending = [module for module in _imports(root / name) if forbidden.match(module)]
         assert offending == [], (name, offending)
 
@@ -610,6 +633,8 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan22_fun_control_5b_canny_i2v_v1@1.0.0": "8882daeda0571cc4cc00cf6d96e6a4fff25411a571f62626dd5bfc87389beac5",
         # Trial: the identical 1.0.0 graph; only the resource policy (VRAM floor instead of a hard refusal) differs.
         "wan22_fun_control_5b_canny_i2v_v1@1.1.0": "ed7b2ec74ff8971a3276d8510be0e28b47a19754b5cc115bdb1493b91640fed9",
+        # FUN-POSE: the pose-map trial beside the Canny workflow (a separate id; the Canny entries above are unchanged).
+        "wan22_fun_control_5b_pose_i2v_v1@1.0.0": "f7c150b7694c8e373535e9041ffc6c7c693bbb549c71ebdd08caf2f3b91b2c6d",
         "wan22_i2v_a14b_4step_ck_v1@1.0.0": "a8fa85df6368981879c65153deb740b3bb4ec606193723e45b276d4b529fc50a",
         # VID-WARM-373 changed the runtime policy only; VID-A14B-SPEED-374 raised the frame-count maximum to 121 and
         # added advisory_above 81. The graph digest is pinned separately and did not move.

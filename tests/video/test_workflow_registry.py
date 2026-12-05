@@ -31,6 +31,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         "ltx25_distilled_i2v_audio_v1",
         "ltx25_distilled_i2v_v1",
         "wan22_fun_control_5b_canny_i2v_v1",
+        "wan22_fun_control_5b_pose_i2v_v1",
         "wan22_i2v_a14b_4step_ck_v1",
         "wan22_i2v_a14b_4step_full_picture_standard_v1",
         "wan22_i2v_a14b_4step_full_picture_v1",
@@ -45,13 +46,13 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
     # No catalog entry is a disabled placeholder: every registered spec is offerable.
     assert all(spec.is_offerable for spec in build_builtin_workflow_specs())
     assert not any(
-        spec.governance_state == WORKFLOW_GOVERNANCE_DISABLED for spec in build_builtin_workflow_specs()
+        spec.governance_state == WORKFLOW_GOVERNANCE_DISABLED
+        for spec in build_builtin_workflow_specs()
     )
     # The qualified fixed-length revision stays registered for exact replay beside the
     # PR-VID-190 variable-length revision.
     assert [
-        (spec.workflow_id, spec.workflow_version)
-        for spec in registry.list_offerable_specs("comfy")
+        (spec.workflow_id, spec.workflow_version) for spec in registry.list_offerable_specs("comfy")
     ] == [
         ("hunyuan_video15_i2v_480p_12step_v1", "1.0.0"),  # VID-CAND-382 experimental candidates
         ("hunyuan_video15_i2v_480p_8step_v1", "1.0.0"),
@@ -64,6 +65,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("ltx25_distilled_i2v_v1", "1.1.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
+        ("wan22_fun_control_5b_pose_i2v_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_ck_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_full_picture_v1", "1.0.0"),
@@ -203,7 +205,9 @@ def test_disabled_workflow_is_never_offerable_or_runnable_even_with_experimental
         spec.workflow_id for spec in registry.list_specs_for_backend("comfy")
     ]
     # The approved synthetic spec beside it is offered, so the exclusion is by governance state.
-    assert SYNTHETIC_ANCHOR_ID in [spec.workflow_id for spec in registry.list_offerable_specs("comfy")]
+    assert SYNTHETIC_ANCHOR_ID in [
+        spec.workflow_id for spec in registry.list_offerable_specs("comfy")
+    ]
     for lookup in (
         lambda: registry.get(SYNTHETIC_DISABLED_ID, "1.0.0"),
         lambda: registry.get(SYNTHETIC_DISABLED_ID, "1.0.0", allow_experimental=True),

@@ -10,6 +10,7 @@ from src.video.workflow_catalog_fun_control import (
     build_fun_control_spec,
     build_fun_control_trial_spec,
 )
+from src.video.workflow_catalog_fun_control_pose import build_fun_control_pose_spec
 from src.video.workflow_catalog_hunyuan15 import build_hunyuan15_specs
 from src.video.workflow_catalog_ltx25 import build_ltx25_specs
 from src.video.workflow_catalog_ltx25_flf import build_ltx25_flf_specs
@@ -29,6 +30,7 @@ from src.video.workflow_contracts import (
 
 def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
     fun_control_published = build_fun_control_spec(_build_wan22_ti2v_5b_i2v_v1_3())
+    fun_control_trial = build_fun_control_trial_spec(fun_control_published)
     return (
         _build_wan22_ti2v_5b_i2v_v1(),
         _build_wan22_ti2v_5b_i2v_v1_1(),
@@ -38,7 +40,8 @@ def build_builtin_workflow_specs() -> tuple[WorkflowSpec, ...]:
         _build_wan22_ti2v_5b_i2v_720p_v1(),
         *build_wan_animate2_specs(),
         fun_control_published,
-        build_fun_control_trial_spec(fun_control_published),
+        fun_control_trial,
+        build_fun_control_pose_spec(fun_control_trial),
         *build_wan_a14b_specs(),
         *build_wan_a14b_svi_specs(),
         *build_hunyuan15_specs(),

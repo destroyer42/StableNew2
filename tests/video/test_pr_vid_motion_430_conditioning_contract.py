@@ -7,6 +7,7 @@ import pytest
 from src.video.workflow_catalog import build_builtin_workflow_specs
 from src.video.workflow_conditioning import (
     MECH_CANNY_THEN_RESIZE,
+    MECH_POSE_MAP_THEN_RESIZE,
     MECH_RGB_VAE,
     REP_POSE_MAP,
     REP_PRECOMPUTED_EDGES,
@@ -167,7 +168,11 @@ def test_contracts_are_json_plain_and_cover_every_registered_driving_workflow():
     assert {c.workflow_id for c in contracts} >= {FUN, ANIMATE}
     for contract in contracts:
         payload = contract.to_dict()
-        assert payload["mechanism"] in (MECH_RGB_VAE, MECH_CANNY_THEN_RESIZE)
+        assert payload["mechanism"] in (
+            MECH_RGB_VAE,
+            MECH_CANNY_THEN_RESIZE,
+            MECH_POSE_MAP_THEN_RESIZE,
+        )
         assert payload["stages"] and payload["limitations"]
 
 

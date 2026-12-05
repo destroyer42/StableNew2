@@ -9,7 +9,7 @@ from typing import Any
 from src.video.motion_source_plan import motion_source_contract
 from src.video.motion_source_preparation import (
     FUN_CONTROL_RESIZE_POLICY,
-    FUN_CONTROL_WORKFLOW_ID,
+    FUN_CONTROL_WORKFLOW_IDS,
     sha256_file,
     validate_prepared_record,
 )
@@ -70,7 +70,7 @@ def verify_exact_motion(
     processing = data.get("processing") or {}
     resize = processing.get("resize")
     safety_resized = (
-        contract.workflow_id == FUN_CONTROL_WORKFLOW_ID
+        contract.workflow_id in FUN_CONTROL_WORKFLOW_IDS
         and isinstance(resize, Mapping)
         and resize.get("policy") == FUN_CONTROL_RESIZE_POLICY
     )
