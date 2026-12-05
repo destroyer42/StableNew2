@@ -9,7 +9,8 @@
 import { bus } from "../../core/bus.js";
 import { section } from "../../core/catalog.js";
 import { frameClaimed } from "../../core/clipframe.js";
-import { categoriesFor, chipText, cycle, derivesReason, hasSource, ratingsFrom, wireOf } from "../../core/clipratings.js";
+import { forgetRatings, ratingChip, ratingsOf } from "../../core/clipchips.js";
+import { categoriesFor, derivesReason, hasSource, wireOf } from "../../core/clipratings.js";
 import { el, show, toast } from "../../core/dom.js";
 import { holdLists, keepMembers } from "../../core/lanefree.js";
 import { laneOffered, laneText, membersFor, pickAlbum, reviewLists } from "../../core/lists.js";
@@ -17,7 +18,7 @@ import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { canQueue } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
-import { currentTriage, key } from "../../core/store.js";
+import { currentTriage } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 import { frameSheet } from "./frame.js";
 import { attachSwipe } from "./swipe.js";
@@ -40,17 +41,6 @@ const whyNot = (engines) => {
   return engines && !section("engines")?.body?.engines?.length ? "the PC has not published its video engines" : "";
 };
 
-// The ratings tapped for a clip not decided yet, by item. A decision empties its entry; a screen that finds none reads
-// what the clip's decision (a refused one included) carried.
-const pending = new Map();
-
-const ratingsOf = (item) => {
-  if (!pending.has(key(item))) pending.set(key(item), ratingsFrom(item.decision?.clip_review, item));
-  return pending.get(key(item));
-};
-
-export const ratingsClaimed = () => reviewLists()?.body.clip_ratings === true;
-
 const clipLanes = (lists) =>
   lists.body.lanes
     .filter((lane) => !lane.hidden && !lane.retired && !lane.system && lane.media.includes("clip"))
@@ -59,24 +49,6 @@ const clipLanes = (lists) =>
 // ``label`` is for a button whose words alone do not say what it does; a lane chip is named by its own words.
 const button = (text, label, onclick, className = "") =>
   el("button", { type: "button", class: className, text, ...(label ? { "aria-label": label } : {}), onclick });
-
-// One rating chip: a tap goes round unset, each value, unset.
-function ratingChip(category, ratings) {
-  const node = el("button", { type: "button", "data-category": category.id });
-  const draw = () => {
-    node.textContent = chipText(category, ratings[category.id]);
-    node.dataset.value = ratings[category.id] ?? "";
-    node.setAttribute("aria-pressed", String(ratings[category.id] !== undefined));
-  };
-  node.addEventListener("click", () => {
-    const next = cycle(category, ratings[category.id]);
-    if (next === undefined) delete ratings[category.id];
-    else ratings[category.id] = next;
-    draw();
-  });
-  draw();
-  return node;
-}
 
 export function renderClip({ item, step, advance, showStatus, chips, showChips }) {
   const triage = currentTriage();
@@ -105,7 +77,7 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
     const review = wireOf(ratings, item);
     if (review) members = { ...members, clip_review: review };
     const given = { ...ratings };
-    pending.delete(key(item));
+    forgetRatings(item);
     const [held] = decideUndoably([[item, verdict, favorite, [], members]], BY);
     // A bad rating already says why a clip was deleted; with none the reasons are offered, and can be ignored. Either
     // way a Delete can be undone into "Make again" (the existing rescue), when the PC has that lane.

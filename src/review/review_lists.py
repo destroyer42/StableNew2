@@ -180,7 +180,7 @@ _DELETE_REASONS = (
     _image_reason("frozen", "Frozen, no motion", 104, media=(CLIP,)),
     _image_reason("morphing", "Morphing", 106, media=(CLIP,)),
     _image_reason("ugly", "Just ugly", 110, media=MEDIA),
-    _image_reason("duplicate", "Too similar", 120),
+    _image_reason("duplicate", "Too similar", 120, media=MEDIA),
     _image_reason("other", "Other…", 900, media=MEDIA),
 )
 

@@ -45,6 +45,7 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 from src.app import site_library_video
 from src.app.review_gateway_client import GatewayClient, GatewayConflict, GatewayRejected
+from src.app.review_gateway_clip_groups import ClipGroupFacts, ClipGroupOf, earlier_members
 from src.app.review_gateway_origin import InputOf
 from src.app.review_gateway_protocol import (
     CONTENT_TYPES,
@@ -450,8 +451,10 @@ class GatewayPublisher:
         strip: Transcode = ffmpeg_strip_metadata,
         info_of: InfoOf | None = None,
         stage_of: StageOf | None = None,
+        clip_group_of: ClipGroupOf | None = None,
     ) -> None:
         self._library = library
+        self._clip_group_of = clip_group_of
         self._ledger = ledger
         self._transcode = transcode
         self._now = now
@@ -501,6 +504,37 @@ class GatewayPublisher:
         if "clip_source" not in client.features:  # CLIP-REVIEW CR-2, likewise
             info.pop("source_image", None)
         return info
+
+    def _clip_group(
+        self, client: GatewayClient, item: LibraryItem, path: Path
+    ) -> ClipGroupFacts | None:
+        """CLIP-REVIEW CR-3: the variants this clip is one of, only for a gateway that takes them."""
+
+        if (
+            self._clip_group_of is None
+            or item.kind != "video"
+            or "clip_groups" not in client.features
+        ):
+            return None
+        try:
+            return self._clip_group_of(path)
+        except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
+            log.debug("Review gateway publish could not read a clip's variants")
+            return None
+
+    def _join_earlier(self, client: GatewayClient, facts: ClipGroupFacts) -> None:
+        """Put the members already published into the group this clip has just joined. Best effort: the next member
+        to publish tries again, and the clip itself is already on the gateway."""
+
+        try:
+            earlier = earlier_members(facts, self.root, self._ledger.published)
+            if earlier and "item_source" in client.features:
+                client.label_items(
+                    [(library_id, source_of(rel, "video")) for library_id, rel, _body in earlier],
+                    clip_groups={library_id: body for library_id, _rel, body in earlier},
+                )
+        except Exception:  # noqa: BLE001 - grouping is display only; it must never hold publishing back
+            log.debug("Review gateway publish could not join earlier variants")
 
     def _stage(self, path: Path) -> StageFacts | None:
         """REVIEW-LANES: the image's place in its job's stage group (``None`` when in none or unreadable)."""
@@ -1088,6 +1122,7 @@ class GatewayPublisher:
         thumb = self._library.grid_preview(item, cancel=cancel)
         if thumb is None or not thumb.ready or thumb.mime not in CONTENT_TYPES:
             return "pending"
+        clip_facts = self._clip_group(client, item, path)
         # An image already sent as it is stays that item: a second copy of it would be a second item.
         as_before = (
             item.kind == "image"
@@ -1141,6 +1176,8 @@ class GatewayPublisher:
                     if member is not None and "item_stage_group" in client.features
                     else None
                 ),
+                # CLIP-REVIEW CR-3: likewise, only for a gateway that lists clip_groups.
+                clip_group=clip_facts.manifest() if clip_facts is not None else None,
             )
             # The file must still be the bytes the manifest names when the gateway records it.
             self._library.path_for(item)
@@ -1164,6 +1201,8 @@ class GatewayPublisher:
             self._ledger.set_rendition(key)
             if "item_input" in client.features:
                 self._ledger.set_input_checked(key)
+        if clip_facts is not None:
+            self._join_earlier(client, clip_facts)
         return "published"
 
     @contextmanager

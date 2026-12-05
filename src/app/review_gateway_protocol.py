@@ -1009,6 +1009,7 @@ def item_manifest(
     made_from_missing: bool = False,
     info: Mapping[str, Any] | None = None,
     stage_group: Mapping[str, Any] | None = None,
+    clip_group: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build a manifest; refuses anything the contract does not allow rather than trimming silently.
 
@@ -1068,10 +1069,34 @@ def item_manifest(
         body["input_missing"] = True
     if stage_group is not None:
         body["stage_group"] = checked_stage_group(stage_group)
+    if clip_group is not None:
+        body["clip_group"] = checked_clip_group(clip_group)
     return body
 
 
 _STAGE_PATH = re.compile(r"[a-z0-9_]+(\+[a-z0-9_]+){0,7}")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def checked_clip_group(value: Mapping[str, Any]) -> dict[str, Any]:
+    """CLIP-REVIEW CR-3: a manifest ``clip_group`` (``$defs.clip_group``), refused rather than trimmed."""
+
+    found = _object(value, {"group", "order", "of"}, {"varies"})
+    order, total = found["order"], found["of"]
+    if (
+        type(order) is not int
+        or type(total) is not int
+        or not 2 <= total <= 6
+        or not 1 <= order <= total
+    ):
+        raise ProtocolError("invalid_manifest")
+    body: dict[str, Any] = {"group": _text(found["group"], _GROUP_ID), "order": order, "of": total}
+    if "varies" in found:
+        varies = found["varies"]
+        if not isinstance(varies, str) or not 1 <= len(varies) <= 40 or _CONTROL.search(varies):
+            raise ProtocolError("invalid_manifest")
+        body["varies"] = varies
+    return body
 
 
 def checked_stage_group(value: Mapping[str, Any]) -> dict[str, Any]:
@@ -1397,11 +1422,14 @@ def item_withdrawal(library_ids: Sequence[str]) -> dict[str, Any]:
 def item_sources(
     items: Sequence[tuple[str, str]],
     stage_groups: Mapping[str, Mapping[str, Any]] | None = None,
+    clip_groups: Mapping[str, Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """``(library_id, source)`` of items published before manifests carried a source. ``stage_groups`` (REVIEW-LANES,
-    by library id) labels items published before manifests carried a stage group."""
+    by library id) labels items published before manifests carried a stage group. ``clip_groups`` (CLIP-REVIEW CR-3,
+    by library id) puts a clip published earlier into the group a later clip joined."""
 
     groups = stage_groups or {}
+    clipped = clip_groups or {}
     entries: list[dict[str, Any]] = []
     for library_id, source in items:
         entry: dict[str, Any] = {
@@ -1410,6 +1438,8 @@ def item_sources(
         }
         if library_id in groups:
             entry["stage_group"] = checked_stage_group(groups[library_id])
+        if library_id in clipped:
+            entry["clip_group"] = checked_clip_group(clipped[library_id])
         entries.append(entry)
     return {"schema_version": SCHEMA_VERSION, "type": "item_sources", "items": entries}
 

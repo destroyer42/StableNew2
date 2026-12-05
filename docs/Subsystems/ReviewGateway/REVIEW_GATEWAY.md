@@ -2524,3 +2524,57 @@ Nothing was tried on a phone: the pause position, "This frame" against what is o
 (hosted Chromium cannot play the clips). The phone cannot show the picture it took until the Output Library has indexed and
 the publisher has published it; the receipt says the frame number and where it came from, and the picture then appears in
 Review as an ordinary image.
+
+## 48. Variant groups on the clip screen (CLIP-REVIEW CR-3)
+
+A PC derivation (`src/review/clip_group.py`, `src/app/review_gateway_clip_groups.py`), one additive manifest member with
+its gateway feature, and a phone group view (`review_gateway/static/features/clipgroup/`, `core/clipgroup.js`,
+`core/clipchips.js`); additive, and an older PC or gateway is answered as it was. Design:
+[CLIP-REVIEW](../../work_packages/CLIP-REVIEW_design.md) sections 3.3, 4 and 9 (CR-3), OD-C3 and OD-C7. Builds on sections
+46 and 47. Not in this package: the Learning view (CR-5), a compiler change, a new queue or runner path.
+
+| Case | Now |
+|---|---|
+| What is a group | Clips that are variants of one another, and nothing else: (1) the jobs of one batch named **Clip variants** (the phone's P4 batch: Make video or Again with changes with variants), and (2) a clip and its "Again with changes" / "Re-run with tweaks" children (the recorded `parent_job_id` and the `video_rerun_with_tweaks` marker) **with the same source image** (OD-C3). **Never** a group: a desktop batch over several source images, a packs x models batch, a Make-clips batch (other names), clips that only share a name or a time, and a **continuation** (it has no re-run marker, so it is a different request). A group has at most six clips: a bigger family is cut into groups of six, oldest first, so a late member never moves an earlier clip into another group. The group id is the first 16 hex of the SHA-256 of the oldest member's job id, so it stays the same while the family grows. |
+| Lookup is by id | Every read is for a known job: the job, the rows next to it that its batch id names (`list_experiment_sibling_entries`, 64 rows each side), its recorded parent and the jobs that name it as their parent (`read_review_child_rows`). **Nothing scans a newest-N window**, so a group older than a long run of later jobs, or one whose jobs are far apart in the queue, is still whole (this is the mistake BUG-CONTINUE-CLIP was). At most 48 jobs are read for one clip. A job or a source that cannot be read gives no group: the clip is published as a single clip, never held back. |
+| Same source | Compared, not assumed. A job's NJR freezes the source as `source_identity.original_sha256` when it records one, else the content-addressed name of its prepared source image (`prepared_video_sources/<sha256[:20]>_...`, compared on those 20 hex). A job with neither has an unknown source: a batch still groups it (one batch is one source), a re-run family does not. This is narrower than "same source image SHA-256 as frozen in each NJR" in the design (4.2): a re-run reuses the parent's path without an expected digest, so the prepared name is the only digest a re-run carries. |
+| Published | A clip's manifest gets `clip_group` `{group, order, of, varies?}` (`order` 1 to 6 oldest first, `of` 2 to 6, `varies` a short text of what differs: "Seed 41", at most 40 characters, no control characters), only to a gateway that lists the feature **`clip_groups`** (`sync_app.FEATURES`). A clip published before a later variant existed (the original of a re-run) is joined to the group through the item-sources route (`item_sources` entries gain `clip_group`; it is never moved from one group to another), so the group has every member the gateway still holds and nothing is published again. A picture is never put in a group. |
+| Gateway | `item.clip_group` and `clip_group_id` (a column and an index, a migration), `clip_group` on every listed item (null for a single clip), and the run `clipgroup:<id>` that lists one group's members **whatever their state** (decided, pending, refused), oldest first. It is not in the runs list. The gateway checks the shape (the schema's `$defs.clip_group`); `order <= of` is checked by the PC's protocol, since the schema cannot say it. |
+| Entry | A clip with a `clip_group` of two or more clips opens the **group view** instead of the clip screen when the PC's lists say `clip_ratings`; it takes the `item.view` slot first (feature `clipgroup`, order 64, before the variants compare, 65). The review stream still lists each undecided clip once; the group view loads the whole group by its id. If the group cannot be loaded or has one clip, the clip is shown on its own as before. A PC without CR-3 sends no `clip_group`, so a variants batch is the older compare as it was. |
+| The view | One clip is shown full size (**flip**: tap a number to show another, and it starts at the same moment) or all of them (**⇆**, side by side, two across, up to three down: a tap selects a clip; the clips are set to the same moment when the view changes, their loops are not otherwise kept together). Row 1 is the ratings of the clip shown (the clip screen's chips, one set of ratings each clip); row 2 is the numbers (`✓` kept, `✗` deleted, `★` the Best), ⇆ and **★ Best**. Choices: **Delete**, **Keep**, **Best, delete rest**, and the arrows. At 375 x 812 and 412 x 915 the clips have at least 75% of the height under the header with three and with six clips, flipping and side by side (the browser tests measure it). |
+| Decided members | A member decided before (here, on another phone, or from the desk) **stays decided**: it is shown greyed with what was done, its chips and Keep and Delete are off, and it is never decided again by the group's buttons. A member published late is in the group the next time it is opened. A group is finished when every member has a decision; leaving it half decided keeps the rest in the stream. A refused or not-saved decision is to be decided again. |
+| Best | **★ Best** *marks* a clip still to decide; it is not a decision. **One Best per group**: marking another clip moves the mark, marking the clip again takes it off, and once a decided clip is the Best no other can be marked. The mark goes with the decisions: the clip marked says `best: true` when it is decided, every other clip decided while the group has a Best says `best: false`, and a clip deleted is never the Best (its mark is taken off). Every decision made in the group view says `clip_review.group` and `group_size`, with `best` only once the group has one (the CR-1 wire, unchanged). |
+| Best, delete rest | Off until a Best is marked. It **keeps the Best and deletes every other clip still to decide**, as one decision held for the one Undo strip: **no confirm for each clip** (OD-C7: it archives, never removes the file), and the button's name says what it does ("Best, delete rest: keeps Seed 42, deletes 2"). Each clip deleted gets the reason **Too similar** (`duplicate`, which the PC's default lists now offer for clips too) unless a Motion, Prompt or Same person marked bad already says why, and only when the PC's lists offer that reason for a clip. Members decided before are left as they are. |
+| Undo | The decisions of one Best, delete rest (or of one Keep or Delete) are held together by the existing 8 s Undo, so **one Undo restores the whole group** and the view comes back with every clip to decide, the marks and ratings as they were. |
+| Open alone | The status line's **Open alone** shows the clip on the clip screen of section 46, for this visit. |
+
+**Wire.** `docs/schemas/stablenew.review-gateway-sync.v1.json` gains `$defs.clip_group`, used by the manifest and by the
+`item_sources` entries. Nothing else changes: `clip_review`, the lists, the controls and every settings or action set
+version are as they were, and so is the evidence the PC writes (`video_clip_review`, CR-1).
+
+**Not changed.** The compiler, the NJR, the queue and the runner; `admit_phone_records`; the canonical path.
+
+**Gateway deploy.** Deploy the gateway before the PC (the page files, the migration and the `clip_groups` feature are the
+gateway's). Without the new gateway the PC sends no `clip_group`, and the clips are as before.
+
+**Limits, said plainly.**
+
+- **No "Then ▾" in the group view.** The design (3.3) lists it among the group's controls. A clip is sent to a lane from its own screen (**Open alone**), where Continue, Again and Frame are as in sections 46 and 47. This keeps the group's second row to the members, the view and the Best.
+- **The Best mark is held on the phone until a decision carries it.** Reloading the page, or another phone, does not see a mark that was never sent. Once a clip is decided as the Best (or Best, delete rest is used) it is on the gateway and shown on every phone. The PC records each `video_clip_review` row on its own and does not check that a group has one Best: the phone does, so a second Best is only possible from two phones deciding at the same moment.
+- **Side by side does not keep the loops together,** only the moment the view was changed at.
+- **A group that has only one clip left on the gateway** (the others were never published, or have been pruned) is shown as one clip.
+
+**Tests.** `tests/app/test_clip_group.py` (the derivation: the batch and the re-run family, the batch kinds that are not
+groups, a continuation, a different source, lookup beyond any recent window, a failed member, a long family cut by age
+without moving an earlier group), `tests/app/test_review_gateway_clip_groups.py` (publish, the join of an earlier clip and
+of a re-run published later, an older gateway),
+`tests/review_gateway_service/test_clip_groups.py` (the gateway: the member, the run by id, decided and late members, the join),
+`tests/review_gateway_service/test_clip_group_pages_js.py` (the page logic under Node: one Best, the rest plan, the wire)
+and the browser journeys in `tests/phone_e2e/test_clip_groups.py` (the view at both heights with three and six clips,
+Best, Best delete rest, one Undo for the group, a decided member greyed, Open alone, an older PC).
+
+**Not verified.** The browser tests were not run where this was written (Playwright is not installed there); CI runs
+them, and the group view was written without a browser to look at it. Nothing was tried on a phone: how the six clips
+read side by side on a real screen, tap feel, and whether the numbers row is comfortable are unobserved (hosted Chromium
+cannot play the clips). Nothing was run against the app or a real job history: the derivation was tested on seeded job
+rows.

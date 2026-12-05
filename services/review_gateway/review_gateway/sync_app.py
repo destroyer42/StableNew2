@@ -77,6 +77,8 @@ PAGE_LIMIT = 500
 #: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
 #: picture), its ``result.use_frame``, and the ``review_lists`` section may say the PC takes it.
+#: ``clip_groups`` (CLIP-REVIEW CR-3): the manifest's ``clip_group`` (a clip's place in a group of variants), the same on
+#: the item-sources route for an earlier member of a group, and the run ``clipgroup:<id>`` that lists a group's members.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -108,6 +110,7 @@ FEATURES = (
     "phone_batch",
     "batch_tweak",
     "use_frame",
+    "clip_groups",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
@@ -276,7 +279,12 @@ def build_sync_app(
             for entry in body["items"]
             if "stage_group" in entry
         }
-        labelled = await run_in_threadpool(store.label_sources, pairs, groups)
+        clip_groups = {
+            entry["library_id"]: entry["clip_group"]
+            for entry in body["items"]
+            if "clip_group" in entry
+        }
+        labelled = await run_in_threadpool(store.label_sources, pairs, groups, clip_groups)
         return JSONResponse({"labelled": labelled})
 
     async def immich_receipts(request: Request) -> Response:

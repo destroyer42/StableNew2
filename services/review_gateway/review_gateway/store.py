@@ -39,6 +39,9 @@ STALE_FILE_S = 24 * 3600
 _SEEN_RESOLUTION = timedelta(hours=1)
 #: The phone inbox's group key for a named batch (N5); every other group is an output run folder name.
 BATCH_GROUP = "batch:"
+#: CLIP-REVIEW CR-3: the run id that lists one group of clip variants, every member whatever its state (a looked-up
+#: group, not an inbox group: the runs list never has it).
+CLIP_GROUP = "clipgroup:"
 #: PHONE-FAST: not a group but every item still to be reviewed, across all groups (no run folder name looks like it).
 #: ``all:<source>`` is the same within one review section.
 STREAM = "all"
@@ -329,6 +332,12 @@ class Store:
                     " WHERE library_id = ? AND sha256 = ?",
                     (json.dumps(stage_group), stage_group["group"], *key),
                 )
+            if clip_group := manifest.get("clip_group"):  # CLIP-REVIEW CR-3, likewise
+                db.execute(
+                    "UPDATE item SET clip_group = ?, clip_group_id = ?"
+                    " WHERE library_id = ? AND sha256 = ?",
+                    (json.dumps(clip_group), clip_group["group"], *key),
+                )
             missing: list[str] = []
             for variant, entry in media.items():
                 digest, size = entry["sha256"], int(entry["bytes"])
@@ -436,12 +445,17 @@ class Store:
     # --- the phone's view ---------------------------------------------------------------------------------------
 
     def label_sources(
-        self, items: list[tuple[str, str]], groups: dict[str, dict[str, Any]] | None = None
+        self,
+        items: list[tuple[str, str]],
+        groups: dict[str, dict[str, Any]] | None = None,
+        clip_groups: dict[str, dict[str, Any]] | None = None,
     ) -> int:
         """Name the review sections of items published without one (PHONE-FAST). Returns how many it named.
 
         REVIEW-LANES: ``groups`` (by library id) names the stage group of items published without one; an item
-        that already has one keeps it."""
+        that already has one keeps it. CLIP-REVIEW CR-3: ``clip_groups`` puts a clip into the group a later clip
+        joined, when it has none or is already in that group (its place and the group's size are refreshed); a clip
+        in another group stays there."""
 
         with self.write() as db:
             named = db.executemany(
@@ -454,6 +468,15 @@ class Store:
                 [
                     (json.dumps(group), group["group"], library_id)
                     for library_id, group in (groups or {}).items()
+                ],
+            )
+            db.executemany(
+                "UPDATE item SET clip_group = ?, clip_group_id = ?"
+                " WHERE library_id = ? AND kind = 'video'"
+                " AND (clip_group_id IS NULL OR clip_group_id = ?)",
+                [
+                    (json.dumps(group), group["group"], library_id, group["group"])
+                    for library_id, group in (clip_groups or {}).items()
                 ],
             )
             # A rework result belongs to its original's section, whatever folder the PC wrote it to.
@@ -567,6 +590,8 @@ class Store:
             where, value = f"{_SOURCE} = ?", source
         elif batch_id != run_id:
             where, value = "item.batch_id = ?", batch_id.lower()
+        elif run_id.startswith(CLIP_GROUP):
+            where, value = "item.clip_group_id = ?", run_id.removeprefix(CLIP_GROUP).lower()
         else:
             where, value = "item.run_id = ? AND item.batch_id IS NULL", run_id
         with self.connection() as db:
@@ -1534,6 +1559,8 @@ def _described(row: sqlite3.Row) -> dict[str, Any]:
         "display": json.loads(row["display"]),
         "batch": json.loads(row["batch"]) if row["batch_id"] else None,
         "info": json.loads(row["info"]) if row["info"] else None,
+        # CLIP-REVIEW CR-3: a clip's place in its group of variants (``None`` for an item published without one).
+        "clip_group": json.loads(row["clip_group"]) if row["clip_group"] else None,
     }
 
 
@@ -1580,6 +1607,13 @@ def _migrate(db: sqlite3.Connection) -> None:
     for column in ("stage_group", "stage_group_id"):
         if column not in item_columns:
             db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
+    # CLIP-REVIEW CR-3: a clip's place in its group of variants (the manifest's ``clip_group``) and its group key.
+    for column in ("clip_group", "clip_group_id"):
+        if column not in item_columns:
+            db.execute(f"ALTER TABLE item ADD COLUMN {column} TEXT")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS item_clip_group ON item (clip_group_id, created_at, library_id)"
+    )
     # PHONE-FAST: the original a rework result was made from, the item's review section and its desk input.
     for column in (
         "parent_library_id",

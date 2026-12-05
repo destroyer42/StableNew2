@@ -42,10 +42,18 @@ export function ratingsFrom(review, item) {
 }
 
 // The decision's ``clip_review`` member, or undefined when nothing was rated (a plain keep sends nothing new).
-export function wireOf(ratings, item) {
+// CLIP-REVIEW CR-3: a clip of a group of variants (``group``: {id, size, best?}, see clipgroup.js) always says which
+// group it was decided in, and whether it was the Best.
+export function wireOf(ratings, item, group) {
   const set = categoriesFor(item).filter((category) => category.values.includes(ratings?.[category.id]));
-  if (!set.length) return undefined;
-  return { v: WIRE_VERSION, ...Object.fromEntries(set.map((category) => [category.id, ratings[category.id]])) };
+  if (!set.length && !group) return undefined;
+  const wire = { v: WIRE_VERSION, ...Object.fromEntries(set.map((category) => [category.id, ratings[category.id]])) };
+  if (group) {
+    wire.group = group.id;
+    wire.group_size = group.size;
+    if (typeof group.best === "boolean") wire.best = group.best;
+  }
+  return wire;
 }
 
 // A Delete with a category marked bad that stands for a reason (Motion, Prompt, Same person) needs no reason row: the PC

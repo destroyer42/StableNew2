@@ -168,6 +168,9 @@
               },
               "stage_group": {
                 "$ref": "#/$defs/stage_group"
+              },
+              "clip_group": {
+                "$ref": "#/$defs/clip_group"
               }
             }
           }
@@ -445,6 +448,9 @@
         },
         "stage_group": {
           "$ref": "#/$defs/stage_group"
+        },
+        "clip_group": {
+          "$ref": "#/$defs/clip_group"
         }
       }
     },
@@ -7140,6 +7146,36 @@
         }
       },
       "description": "REVIEW-LANES: one of a job's stage versions of one picture. group is the first 16 hex of the SHA-256 of the job id and the name of the job's first image in the chain (a job with batch_size above one makes several groups). Sent only to a gateway whose health lists item_stage_group."
+    },
+    "clip_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "group",
+        "order",
+        "of"
+      ],
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/short_digest"
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "varies": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        }
+      },
+      "description": "CLIP-REVIEW CR-3: this clip's place in a group of variants the PC formed (a phone variants batch, or a clip and its re-runs from one source image). group is the first 16 hex of the SHA-256 of the oldest member's job id, order the clip's place by age, of the group's size (at most six) and varies the short label of what differs (Seed 41). Sent only to a gateway whose health lists clip_groups. An item_sources entry carries it for an earlier member of a group a later clip joined; the gateway sets it only on an item with no group or the same group."
     },
     "lane_item": {
       "type": "object",
