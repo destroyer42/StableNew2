@@ -40,6 +40,9 @@ DECODE_TIMEOUT_SECONDS = 600.0
 MAX_SOURCE_FRAMES = 400
 # VID-FRAME: a stitched cut can be far longer, so it is interpolated this many frames at a time.
 CUT_CHUNK_FRAMES = 200
+#: CONT-SMOOTH: the frozen ``cut_interpolation["scope"]`` of a Continue take; RIFE smooths only the newly made segments
+#: and the lead-in goes into the movie as it was. Absent (every job queued before) smooths the whole assembled cut.
+SMOOTH_SCOPE_NEW_SEGMENTS = "new_segments"
 #: The temporary folder a smoothing pass makes beside its clip (``<stem>_smooth_work``); removed when it ends.
 WORK_DIR_SUFFIX = "_smooth_work"
 
@@ -225,14 +228,21 @@ def interpolate_cut_frames(
     source_fps: int,
     request: VideoInterpolationRequest,
     cancel_token: CancelToken | None = None,
+    held_frame_paths: Sequence[str | Path] = (),
 ) -> VideoInterpolationResult:
     """Smooth a stitched cut of any length: RIFE in chunks to PNGs on disk, then one encode.
 
     Each chunk but the last also reads the next chunk's first frame, so the in-between frames at the join are made,
     and drops that frame's own output; every source frame appears exactly ``multiplier`` times, as in one pass.
+
+    ``held_frame_paths`` are the cut's earlier frames (a Continue take's lead-in) that must stay exactly as they were:
+    RIFE reads only the last of them, as context, so the in-betweens between it and the first new frame are made.
+    Every earlier frame is repeated ``multiplier`` times in the output, so the movie has one frame rate and the
+    earlier part keeps its timing. The result counts earlier and new frames together.
     """
 
     paths = [Path(path) for path in frame_paths]
+    held = [Path(path) for path in held_frame_paths]
     if not paths:
         raise SVDExportError("No frames were provided for interpolation")
     if source_fps < 1:
@@ -241,15 +251,17 @@ def interpolate_cut_frames(
     work_dir = target.with_name(f"{target.stem}_work")
     try:
         frames = interpolate_frames_to_dir(
-            frame_paths=paths,
+            # The last held frame is only the seam's context; its own output is the held original.
+            frame_paths=[held[-1], *paths] if held else paths,
             out_dir=work_dir / "frames",
             work_dir=work_dir / "rife",
             source_fps=source_fps,
             request=request,
             cancel_token=cancel_token,
         )
+        ordered = [path for path in held[:-1] for _ in range(frames.multiplier)] + frames.paths
         export_image_sequence_video(
-            image_paths=frames.paths,
+            image_paths=ordered,
             output_path=target,
             fps=source_fps * frames.multiplier,
             settings=VideoEncodeSettings(),
@@ -259,10 +271,10 @@ def interpolate_cut_frames(
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)
     return VideoInterpolationResult(
-        source_video_path=str(paths[0].parent),
+        source_video_path=str((held or paths)[0].parent),
         video_path=str(target),
-        input_frame_count=len(paths),
-        output_frame_count=len(frames.paths),
+        input_frame_count=len(held) + len(paths),
+        output_frame_count=len(ordered),
         input_fps=int(source_fps),
         output_fps=int(source_fps) * frames.multiplier,
         multiplier=frames.multiplier,

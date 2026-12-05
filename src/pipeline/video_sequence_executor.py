@@ -105,7 +105,11 @@ from src.video.storyboard_cut import (
     write_cut_manifest,
 )
 from src.video.svd_errors import SVDExportError, SVDPostprocessError
-from src.video.video_interpolation import VideoInterpolationRequest, interpolate_cut_frames
+from src.video.video_interpolation import (
+    SMOOTH_SCOPE_NEW_SEGMENTS,
+    VideoInterpolationRequest,
+    interpolate_cut_frames,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -778,7 +782,13 @@ class VideoSequenceExecutor:
             "color_match_reference": str(reference) if matching else None,
         }
         if self._smoothing and self._smoothing.get("enabled"):
-            self._smooth_movie(frames)
+            # CONT-SMOOTH: a take's lead-in is held as it was when the job froze ``scope`` (older jobs smooth it too).
+            held = (
+                lead_in.frame_count
+                if lead_in is not None and self._smoothing.get("scope") == SMOOTH_SCOPE_NEW_SEGMENTS
+                else 0
+            )
+            self._smooth_movie(frames, held=held)
         return str(self._ledger.assembly["output_path"]), str(outcome.manifest_path)
 
     def _join_frame_rate(
@@ -812,14 +822,19 @@ class VideoSequenceExecutor:
             logger.warning("Segment %s frame-rate join: %s", spec.index, join.warning)
         return join
 
-    def _smooth_movie(self, frames: Sequence[Path]) -> None:
-        """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained."""
+    def _smooth_movie(self, frames: Sequence[Path], *, held: int = 0) -> None:
+        """VID-FRAME: the smoothed cut becomes the movie; the native-rate one stays on disk as retained.
+
+        CONT-SMOOTH: the first ``held`` frames (a Continue take's lead-in) are not smoothed; they go into the movie as
+        they were, each repeated by the factor, so the movie keeps one frame rate and the new frames are the only ones
+        RIFE changes (it reads the last held frame as context so the seam gets its in-betweens)."""
 
         assert self._ledger.assembly is not None and self._smoothing is not None
         native = Path(str(self._ledger.assembly["output_path"]))
+        held_args: dict[str, Any] = {"held_frame_paths": list(frames[:held])} if held else {}
         try:
             result = self._interpolate(
-                frame_paths=frames,
+                frame_paths=frames[held:],
                 output_path=native.with_name(f"{native.stem}_smooth.mp4"),
                 source_fps=self._plan.fps,
                 request=VideoInterpolationRequest(
@@ -828,6 +843,7 @@ class VideoSequenceExecutor:
                     model_dir=self._smoothing.get("model_dir"),
                 ),
                 cancel_token=self._cancel_token,
+                **held_args,
             )
         except (SVDPostprocessError, SVDExportError, OSError) as exc:
             # Every segment is already generated: keep the native-rate movie and say why it is not smoothed.
@@ -856,6 +872,12 @@ class VideoSequenceExecutor:
             fps=result.output_fps,
             interpolation=result.to_dict(),
         )
+        if held:
+            assembly["smoothing_scope"] = {
+                "scope": SMOOTH_SCOPE_NEW_SEGMENTS,
+                "held_frames": held,
+                "smoothed_frames": len(frames) - held,
+            }
         self._ledger.assembly = assembly
 
     def _segment_outputs(self) -> list[str]:

@@ -65,7 +65,10 @@ from src.video.seedvr2_upscale import (
     upscale_warning,
 )
 from src.video.video_execution_resolver import VIDEO_EXECUTION_KEY
-from src.video.video_interpolation import normalize_interpolation_request
+from src.video.video_interpolation import (
+    SMOOTH_SCOPE_NEW_SEGMENTS,
+    normalize_interpolation_request,
+)
 from src.video.video_workflow_intent import (
     EXPERIMENTAL_OPT_IN_FIELD,
     WARNING_SURFACE_FIELD,
@@ -913,6 +916,9 @@ class VideoWorkflowNjrBuilder:
                 else str(resolved_executable),
                 "model_dir": smoothing.model_dir,
             }
+            if sequence_plan is not None and (sequence_plan.get("storyboard") or {}).get("lead_in"):
+                # CONT-SMOOTH: a Continue take smooths only what it made; frozen so older jobs replay as queued.
+                frozen_interpolation["scope"] = SMOOTH_SCOPE_NEW_SEGMENTS
             workflow_config[interpolation_key] = frozen_interpolation
         finishing = self._freeze_finishing(
             spec,

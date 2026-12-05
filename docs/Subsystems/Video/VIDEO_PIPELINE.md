@@ -468,6 +468,15 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   overlap (`interpolate_cut_frames`). The `_smooth.mp4` is the movie (primary); the native-rate movie stays as
   `retained_source` and is recorded under `assembly.native`. The form suggests it on, and Storyboard takes always ask
   for it (SMOOTH-DEFAULT); a failed pass keeps the native-rate movie. Deterministic tests only; no physical RIFE run.
+- **Continue smooths only what it made (CONT-SMOOTH, owner 2026-12-05) [V]:** a Storyboard take with a lead-in (every
+  Continue) freezes `cut_interpolation.scope = "new_segments"`. The executor then hands RIFE only the take's new
+  frames and the lead-in goes into the movie exactly as the parent cut recorded it (native frames, re-hashed). RIFE
+  also reads the lead-in's last frame (the hand-off) as context, so the seam gets its in-betweens. One frame rate for
+  the movie: every lead-in frame is repeated by the job's multiplier (same total as before, `native` + smoothed counts
+  agree), so the earlier part plays at its native motion cadence inside the higher-rate file. The ledger records
+  `assembly.smoothing_scope` (held and smoothed frame counts). Jobs frozen before this have no `scope` and smooth the
+  whole assembled cut as they were queued (replay unchanged). Cut manifests never held smoothed frames, so a later
+  Continue is built from the same native frames as before.
 - **Carry-forward** is the exact last frame as a lossless PNG with a recorded SHA-256, never an MP4 path (`src/video/sequence_frames.py`). Basis
   `native`: the last PNG a frames-out Comfy workflow saved (byte-identical, cross-checked against the backend's own per-frame hashes) or, for native SVD,
   the last generated frame saved before RIFE, loop export or upscaling (`SVDResult.native_final_frame`, written under the run's `sequence/native`
