@@ -30,6 +30,7 @@ from src.video.video_workflow_njr_builder import (
     VideoWorkflowBuild,
     VideoWorkflowNjrBuilder,
 )
+from src.video.wan_helper_loras import HELPER_LORAS_KEY
 from src.video.workflow_controls import OPERATOR_CONTROLS_KEY, resolve_operator_controls
 from src.video.workflow_frame_count import frame_count_policy
 
@@ -113,6 +114,9 @@ def build_sequence_njr(
     controls = unsupported_controls(form)
     if controls:
         raise SequencePlanError(" ".join(controls))
+    # LIM-SEQ: the helper block is frozen into every segment by the plan, which names any segment whose engine takes
+    # none; the form's own check (one segment's engine alone) would give a less useful answer, so it runs on the plan.
+    helper_slots = form.pop(HELPER_LORAS_KEY, None)
     driver_form = dict(form)
     # VID-FRAME: smoothing applies to the assembled cut only, so it is frozen apart from a segment's own setting.
     form["cut_interpolation"] = form.pop("interpolation", None)
@@ -167,9 +171,12 @@ def build_sequence_njr(
         plan_origin=plan_origin,
         storyboard=storyboard,
         freeze_driver=_driver_freezer(njr_builder, driver_form),
+        helper_slots=helper_slots,
     )
     if check_plan is not None:
         check_plan(plan)
+    if helper_slots:
+        form[HELPER_LORAS_KEY] = helper_slots
     return njr_builder.build_job(form, frozen, sequence_plan=plan.to_dict())
 
 

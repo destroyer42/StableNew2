@@ -128,6 +128,8 @@ ALLOWED_OVERRIDES: dict[str, frozenset[str]] = {
             "pose_video_sha256",
             "motion_source_preparation",
             "operator_controls",
+            # LIM-SEQ: the pinned helper LoRA block a segment of a plan that froze one chains into its graph.
+            "helper_loras",
         }
     ),
     STAGE_SVD_NATIVE: frozenset({"inference.seed", "inference.num_frames", "output.save_frames"}),
@@ -204,6 +206,10 @@ def segment_overrides(
             "experimental_opt_in": plan.experimental_opt_in,
         },
     }
+    if segment.helper_loras is not None:
+        # LIM-SEQ: the segment's own frozen record (the same block on every segment of the plan).  A plan stored
+        # before this field has none, and its segments keep inheriting the job's record unchanged.
+        overrides["helper_loras"] = _deep_copy(segment.helper_loras)
     if not plan.has_drivers:
         return overrides
     driver = segment.driver

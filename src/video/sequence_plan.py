@@ -105,6 +105,7 @@ SEGMENT_KEYS: Final = frozenset(
         "driver",
         "fps",
         "seam_blend_frames",
+        "helper_loras",
     }
 )
 #: VUX-9b: a driven segment's frozen driver (absent from a segment without one, so older digests are unchanged).
@@ -292,6 +293,20 @@ def _frozen_json(value: Mapping[str, Any]) -> dict[str, Any]:
     return frozen
 
 
+def _helper_records(value: Any) -> tuple[Mapping[str, Any], ...] | None:
+    """A segment's frozen helper block, deep-copied (``None``: the segment states none)."""
+
+    if value is None:
+        return None
+    if (
+        not isinstance(value, (list, tuple))
+        or not value
+        or not all(isinstance(slot, Mapping) for slot in value)
+    ):
+        raise ValueError("a segment's helper_loras must be a non-empty list of frozen slots")
+    return tuple(_frozen_json(slot) for slot in value)
+
+
 @dataclass(frozen=True, slots=True)
 class SegmentSpec:
     """Everything one segment needs, concrete."""
@@ -316,6 +331,10 @@ class SegmentSpec:
     #: VUX-9c: how many of this segment's first kept frames dissolve from the hand-off frame (the cut's frame before
     #: them).  0, and no key at all, is a hard cut as before.  The frame count is unchanged.
     seam_blend_frames: int = 0
+    #: LIM-SEQ: the pinned helper LoRAs this segment's graph chains (``wan_helper_loras`` frozen records, each file's
+    #: name, size and SHA-256 included).  ``None``, and no key at all, for a segment without them, so every older plan's
+    #: digest stays byte-identical; a stored plan whose segments have none inherits the job's own record (CONT-1).
+    helper_loras: tuple[Mapping[str, Any], ...] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -339,6 +358,8 @@ class SegmentSpec:
             data["fps"] = self.fps
         if self.seam_blend_frames:
             data["seam_blend_frames"] = self.seam_blend_frames
+        if self.helper_loras is not None:
+            data["helper_loras"] = [_frozen_json(slot) for slot in self.helper_loras]
         return data
 
     @classmethod
@@ -364,6 +385,7 @@ class SegmentSpec:
                 else SegmentDriver.from_dict(data["driver"]),
                 fps=None if data.get("fps") is None else _strict_int(data["fps"]),
                 seam_blend_frames=_strict_int(data.get("seam_blend_frames", 0)),
+                helper_loras=_helper_records(data.get("helper_loras")),
             )
         except (KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, SequencePlanError):
@@ -654,6 +676,7 @@ class SequencePlan:
         for position, segment in enumerate(self.segments):
             errors.extend(self._validate_segment(position, segment, max_seed))
         errors.extend(self._validate_join())
+        errors.extend(self._validate_helpers())
         return errors
 
     def _validate_join(self) -> list[str]:
@@ -859,7 +882,29 @@ class SequencePlan:
             if self.stage != STAGE_VIDEO_WORKFLOW:
                 errors.append(f"{label}: only a Comfy workflow segment follows a driving video")
             errors.extend(segment.driver.problems(label, segment.frame_count))
+        if segment.helper_loras is not None and self.stage != STAGE_VIDEO_WORKFLOW:
+            errors.append(f"{label}: only a Comfy workflow segment takes helper LoRAs")
         return errors
+
+    def _validate_helpers(self) -> list[str]:
+        """LIM-SEQ: one helper block for the whole job, so a plan that names it names it on every segment alike."""
+
+        blocks = [segment.helper_loras for segment in self.segments]
+        if all(block is None for block in blocks):
+            return []
+        missing = [str(i) for i, block in enumerate(blocks) if block is None]
+        if missing:
+            return [
+                "helper LoRAs are frozen into every segment or none; segment(s) "
+                f"{', '.join(missing)} state none"
+            ]
+        different = [str(i) for i, block in enumerate(blocks) if block != blocks[0]]
+        if different:
+            return [
+                "every segment carries the same helper LoRA block; segment(s) "
+                f"{', '.join(different)} differ from segment 0"
+            ]
+        return []
 
     @property
     def has_drivers(self) -> bool:
