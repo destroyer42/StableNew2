@@ -28,6 +28,7 @@ export async function api(path, body) {
   if (response.status === 401) {
     wipeMedia().catch((error) => console.warn("saved pictures", error));
     forgetSettings("rg.section.");
+    forgetSettings("rg.step."); // Step through's marks (PB-4) are this phone's, for this pairing
   }
   if (!response.ok) throw new ApiError(response.status, data.error || "failed");
   return data;
