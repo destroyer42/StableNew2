@@ -1,6 +1,6 @@
 # FUN-POSE: Fun Control 5B driven by a pose map (trial workflow)
 
-Status: **code built and tested offline (2026-12-05); not run on the GPU; the two weight files are not downloaded.** The owner's blind motion pilot (2026-12-05, 5 pairs) preferred Wan-Animate-2 over Fun Control 5B Canny 5 of 5, mostly on driver bleed (4 of 5): Canny edges of an RGB driver carry its clothing, hair, outline and background into the result. The assessment `docs/assessments/2026-11-25_vid_motion_430_alternative_conditioning_candidates.md` (sections 2, 4, 8) ranks the same pinned Fun Control weights fed an identity-neutral pose map first ("PURSUE first"); the owner approved building it. This package is the code part, the provenance and the GPU plan. Built on Claude Code Sonnet 5.5 (High, matrix row: feature build).
+Status: **code built and tested offline (2026-12-05); GPU three-arm run done and rated blind on the phone 2026-12-05 (section "Result (2026-12-05)" at the end): the success rule is met (pose clearly below Canny on driver bleed), Animate-2 is still best overall, nothing is promoted and no default changes.** The owner's blind motion pilot (2026-12-05, 5 pairs) preferred Wan-Animate-2 over Fun Control 5B Canny 5 of 5, mostly on driver bleed (4 of 5): Canny edges of an RGB driver carry its clothing, hair, outline and background into the result. The assessment `docs/assessments/2026-11-25_vid_motion_430_alternative_conditioning_candidates.md` (sections 2, 4, 8) ranks the same pinned Fun Control weights fed an identity-neutral pose map first ("PURSUE first"); the owner approved building it. This package is the code part, the provenance and the GPU plan. Built on Claude Code Sonnet 5.5 (High, matrix row: feature build).
 
 Authority is `AGENTS.md`: nothing here adds a queue, runner, compiler or history. The pose workflow is one more catalog entry on the existing path Intent -> Compiler -> NJR -> JobService -> Queue -> `PipelineRunner.run_njr`.
 
@@ -101,3 +101,29 @@ No GPU run, no weight download, no depth arm, no SCAIL-2 or VACE, no change to A
 * `tests/video/test_pr_vid_motion_430_conditioning_contract.py`: the allowed-mechanisms assertion now includes the pose mechanism.
 * `tests/video/test_n13_picker_tiers.py`: the pose workflow is in the experimental-only group.
 * `tests/video/test_pr_vid_196_readiness_and_guidance.py` (graph digest pin), `test_pr_vid_gov_316_ti2v_governance.py` (experimental set and counts), `test_workflow_registry.py` and `tests/controller/test_video_workflow_controller.py` (catalog lists): the new id is added; every existing entry, including both Canny digests, is unchanged.
+
+## Result (2026-12-05)
+
+GPU plan steps 2, 3 and 5 done: one three-arm headless run of the five motion-pilot cases (15 of 15 completed, cold start, one managed ComfyUI, exit 0) and a blind phone sitting `funpose-3arm-01` (10 pairs: pose vs Canny and pose vs Animate-2 on 5 cases, driver and result side by side, A/B shuffled). Evidence: `C:\Users\rob\qual\mpilot\bound3\run` (`telemetry_table.txt`), probe run `C:\Users\rob\qual\mpilot\bound3\probe_run`. The real answer key is kept outside the sitting folder (`C:\Users\rob\qual\gpu-batch\_key_funpose`).
+
+| Arm | Wall per clip (s) | Peak VRAM (MiB of 12,282) |
+|---|---|---|
+| Animate-2 1.2.0 | 141.6 to 160.8 | 11,387 to 11,718 |
+| Fun Canny 1.1.0 | 73.1 to 80.5 | 11,620 to 11,648 |
+| Fun Pose 1.0.0 | 90.9 to 96.5 | 11,740 to 11,744 |
+
+The pose arm costs about 17 to 20 s per clip over Canny (the extractor) and about 100 MiB more peak VRAM, still inside the card. The extractor's own time was not taken from the ComfyUI log. The probe job (touch chest, full body, 135 s) showed that RT-DETR finds the mannequin driver; pose frames are not saved by the graph, so plan step 4 was judged from the result clips.
+
+Head-to-head wins per question (tie = the owner said same):
+
+| Question | pose vs Canny (5 pairs) | pose vs Animate-2 (5 pairs) |
+|---|---|---|
+| Follows the driver | Canny 2, pose 0, tie 3 | Animate-2 2, pose 0, tie 3 |
+| Action completed | Canny 1, pose 0, tie 4 | Animate-2 3, pose 0, tie 2 |
+| No driver bleed | Canny 0, pose 4, tie 1 | Animate-2 1, pose 0, tie 4 |
+| Same person | Canny 0, pose 3, tie 2 | Animate-2 2, pose 0, tie 3 |
+| Overall | Canny 0, pose 4, tie 1 | Animate-2 5, pose 0, tie 0 |
+
+Overall across the ten pairs: Animate-2 5 wins 0 losses; Fun Pose 4 wins 5 losses 1 tie; Fun Canny 0 wins 4 losses 1 tie. Pose never won "follows the driver" or "action completed" against either arm. Owner notes: on p09 (portrait b, pose vs Canny, overall tie) neither is good, Canny does the wrong motion because of the scaling difference and pose does not do the intended motion; on p02 pose has less background artifacting than Animate-2, yet Animate-2 still won overall.
+
+**Reading against the rule in section 4 (pursue if driver bleed is clearly below Canny's; stop if equal or worse or if the extractor breaks the card): met.** Pose beat Canny on driver bleed 4 to 0 and on same person 3 to 0, and peak VRAM is inside the card. Caveats: pose is weaker than Canny on following the driver (0 to 2) and on completing the action (0 to 1), Animate-2 remains the best arm overall (5 of 5 against pose), and this is 5 cases with one seed, a pilot and not a qualification. Fun Pose stays experimental and opt-in; no default or recipe changes. A dry run of `record-outcome` with the real key would record 10 items, arms animate2, fun_control, fun_pose, "mixed: one arm led 4 of 5 measured point(s), none led all"; nothing was written.

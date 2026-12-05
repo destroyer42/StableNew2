@@ -1,6 +1,6 @@
 # MODEL-AUDIT: model picker, linked files and an every-model image smoke (2026-12-05)
 
-Status: **offline work done; the GPU smoke run is not run** (it needs the owner's go-ahead and the app closed, see the GPU plan).
+Status: **offline work done; GPU smoke run made 2026-12-05 (results in "Result (2026-12-05)" at the end).** Klein 9B, juggernautZ fp8 and the FLUX.1 gguf recipes were fixed in code by #723 and need a GPU re-run; `flux3Klein` int8 stays unsupported.
 Owner's request: check that the new image engines (Ideogram 4, Qwen-Image) are in the checkpoint picker and run the right
 profile; validate that every model has its VAEs and encoders linked; validate that every model produces images, and if
 not, investigate why and propose a fix. Authority: `AGENTS.md`; no second queue, runner or compiler was added.
@@ -120,3 +120,19 @@ link at x16 (`DIAG-GPU-160`; the table records `pcie_width_min` per model).
   Ideogram/Qwen GUI, `model_file_health` and gateway tests still pass.
 - `python -m tools.diagnostics.model_file_audit --out-dir <dir>` (add `--hash` for SHA-256 of the pinned files; about 5 minutes).
 - `python -m tools.acceptance.image_model_smoke --dry-run` (offline); a real run is the GPU plan above.
+
+
+## Result (2026-12-05)
+
+The GPU plan was run in several invocations of `image_model_smoke` (no `--include-blocked`) on `origin/main` of the time. Evidence: `C:\Users\rob\qual\gpu-batch\smoke_*` (run folders `smoke_run1_klein_fail`, `smoke_run`, `smoke_qi`, `smoke_klein`).
+
+| Invocation | Result |
+|---|---|
+| `smoke_run1_klein_fail` | stopped by the three-failures rule on the first three Klein 9B models (AssertionError) |
+| `smoke_run` (`--skip klein`, before the F1 and F2 fixes) | 64 listed: 58 completed; 2 failed (juggernautZ v10ByRundiffusion fp8 and v10FastBy fp8, txt2img AssertionError); 4 blocked then (Ideogram, Qwen 2.1 int8, Qwen 2.1 Turbo, Qwen 20B) |
+| `smoke_qi` (`--only ideogram,qwen`, after the fixes) | all 4 completed: Ideogram 181.5 s, 10,479 MiB; Qwen 2.1 int8 58.2 s, 11,213 MiB; Qwen 2.1 Turbo int8 27.9 s, 11,230 MiB; Qwen 20B FP8 131.2 s, 11,188 MiB |
+| `smoke_klein` (on `fd19b041`, new downloads present) | Klein 4B FP8 completed (28.0 s, 9,265 MiB); the three Klein 9B (fp8, Q6_K, Q8_0) failed AssertionError in 3 to 6 s; `flux3Klein` int8 not dispatched (stop rule) |
+
+Still blocked by the picker (no recipe for the file layout): `flux1-dev-Q4_K_S.gguf` and `flux1-schnell-Q5_K_S.gguf` (`flux_dit`) and `flux3Klein_klein_pruned_int8` (`unrecognized_dit`). The 58 SDXL, Z-Image and other completions in `smoke_run` ran on the earlier commit and were not repeated.
+
+**Fixed in code by #723 after these runs, GPU re-run pending:** the Klein 9B files and the juggernautZ fp8 files (Forge text-encoder and VAE modules chosen from header evidence and written with the job), and the FLUX.1 gguf smoke recipes. **Still unsupported:** `flux3Klein` int8 (unrecognised layout). This answers F7: the Klein 9B and Juggernaut-Z files did not produce a picture as they stood. F1 and F2 were fixed before `smoke_qi`; Ideogram 4 and the three Qwen entries then produced pictures.

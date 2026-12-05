@@ -1,6 +1,6 @@
 # LIM-IDEO: Ideogram 4 aspect sizes at about 1 MP (limit I1)
 
-Status: **code done 2026-12-05; GPU run not run.** Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
+Status: **code done 2026-12-05; GPU part 1 run 2026-12-05 (6 of 6, VRAM rule passes), the owner's rating of the six pictures is pending; part 2 (1536 and 2048) not run** (section "Result (2026-12-05)" at the end). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 4.4 (I1) and section 6 item 8. Not in scope: sizes above 1 MP (1536, 2048: a GPU trial only, below), counts, steps,
 negative prompt, LoRA, img2img (I2 to I8), and any change to the residency or memory logic.
 
@@ -107,3 +107,19 @@ V4_DEFAULT_20 first and V4_QUALITY_48 only if the default completes.
 ## Run record
 
 Not run.
+
+
+## Result (2026-12-05)
+
+**Part 1 run: 6 of 6 completed** (the plain caption at five sizes plus one JSON-caption run at 1024), V4_QUALITY_48, seed 4242, 349 to 367 s each, lowest free host RAM 11.4 GB. Evidence: `C:\Users\rob\qual\gpu-batch\limideo_run` (manifests); the sitting key is in `C:\Users\rob\qual\gpu-batch\_key_images`.
+
+| Size | Peak VRAM (MiB) |
+|---|---|
+| 1024x1024 (run 0) | 11,221 |
+| 1216x832 | 10,621 |
+| 832x1216 | 10,452 |
+| 1344x768 | 10,649 |
+| 768x1344 | 10,649 |
+| 1024x1024, JSON caption | 10,785 |
+
+All new sizes are below run 0, so the 5 percent rule passes. Not extracted from the manifests: swap count, `max_resident_transformers` and teardown evidence. The owner's rating of the six pictures (sitting `lim-ideo-sizes`, scores, 6 items) is **pending**, so the by-eye check (composed for the shape, no tiling or stretching) is not recorded yet. **Part 2 (1536 and 2048 with `run_diffusers`) was not run:** it is outside the product path and needs the img110r harness. The "Run record" above stays open for part 2; 1536 and 2048 stay refused.

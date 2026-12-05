@@ -1,9 +1,9 @@
 # LEARN-PAIR: learning which clip recipe the owner prefers for which picture (design)
 
 Status: **approved by the owner 2026-12-05** (OD-P1 to OD-P12, each recommendation as written; the owner also said
-"Learning redesign OD-3 can be ignored"). Package P1a is built (`src/learning/clip_pairs.py`, `framing_rules.py`,
-`clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`); P1c is built (the Clip pairs pane and digest findings, LEARNING section 3.28); every other package is not built, and
-each still needs its own start. Stage 2 starts only after the owner has seen P1a's measured report (OD-P5). Nothing
+"Learning redesign OD-3 can be ignored"). Stage 1 is merged 2026-12-05: P1a (#709), P1c (#714) and P1b (#717), see "Result (2026-12-05)" at the end (the backfill was applied on the live records: 3068 link rows). P1a is `src/learning/clip_pairs.py`, `framing_rules.py`,
+`clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`; P1c is the Clip pairs pane and digest findings (LEARNING section 3.28); every Stage 2 and Stage 3 package is not built, and
+each still needs its own start. Stage 2 waits on the owner's decision on P1a's measured report (OD-P5). Nothing
 here authorizes a GPU run.
 Written by Claude Code on 2026-12-05 from the repository at `origin/main` `b2b8db28`. Nothing was run against the
 app, the job database, ComfyUI or the GPU; the code and documents named below were read, and the one data figure used
@@ -657,3 +657,18 @@ Per the exclusions, these are proposals for the packages or the orchestrator to 
   P1a report shows too few joined kept pairs for the owner's decision; (f) any new record would carry prompt text.
 - **Authorization:** this document authorizes no implementation. Each package needs the owner's answers that touch it
   (OD-P1 to OD-P12) and, for any GPU run, the owner's explicit go-ahead naming the plan.
+
+
+## Result (2026-12-05)
+
+Stage 1 is merged to `origin/main` the same day:
+
+| Package | PR | Delivered |
+|---|---|---|
+| P1a | #709 | the read-only join (`src/learning/clip_pairs.py`, `framing_rules.py`, `clip_pair_sources.py`, `clip_pair_summary.py`) and `tools/learn_pair_report.py` |
+| P1c | #714 | the Clip pairs pane and digest findings |
+| P1b | #717 | forward `source_identity`, the `clip_pair_link` records and `tools/backfill_clip_pair_links.py` |
+
+The backfill was **applied on the live records: 3068 `clip_pair_link` rows.** Stage 1 is complete.
+
+**Stage 2 waits on the owner's decision under OD-P5**, taken on seeing P1a's measured report; nothing in Stage 2 or Stage 3 is built and no GPU run is authorized by this document.
