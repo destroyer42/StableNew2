@@ -120,7 +120,6 @@
       "src/video/comfy_workflow_backend.py",
       "src/video/restoration/upscaler.py",
       "src/video/svd_preprocess.py",
-      "src/video/workflow_catalog_wan_animate2.py",
       "src/video/workflow_controls.py",
       "src/video/workflow_source_preparation.py",
       "tests/api/test_forge_client.py",
