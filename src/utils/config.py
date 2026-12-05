@@ -307,7 +307,7 @@ class ConfigManager:
                 "negative_adjust": "",
             },
             "upscale": {
-                "upscaler": "R-ESRGAN 4x+",
+                "upscaler": "4xUltrasharp_4xUltrasharpV10",
                 "upscaling_resize": 2.0,
                 "upscale_mode": "single",  # "single" (direct) or "img2img" (more control)
                 "denoising_strength": 0.35,  # For img2img-based upscaling

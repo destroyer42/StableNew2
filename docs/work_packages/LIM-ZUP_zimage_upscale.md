@@ -96,7 +96,7 @@ Goal: confirm the admitted chains run end to end on managed Forge for both files
 this machine. The profile stays `not_gpu_qualified`; the run is evidence, not qualification.
 
 Source pictures (owner picks; copied into the study folder, never modified): **A** a Z-Image picture at 1024x1024.
-Upscaler: the owner's usual (default `R-ESRGAN 4x+`), resize 2.0 (so 2048x2048 from A).
+Upscaler: the owner's usual (default `4xUltrasharp_4xUltrasharpV10` since UPSCALE-OD; it was `R-ESRGAN 4x+`, not installed then), resize 2.0 (so 2048x2048 from A).
 
 **One run per chain, per file** (FP8 v6 first, then BF16 v4, so the model loads twice):
 

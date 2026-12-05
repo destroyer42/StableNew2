@@ -1820,7 +1820,7 @@ class LearningController:
                     "upscale_enabled": False,
                 },
                 "upscale": {
-                    "upscaler": "R-ESRGAN 4x+",
+                    "upscaler": "4xUltrasharp_4xUltrasharpV10",
                     "upscaling_resize": 2.0,
                     "upscale_mode": "single",
                     "denoising_strength": 0.35,

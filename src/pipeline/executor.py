@@ -4429,7 +4429,7 @@ class Pipeline:
 
                 logger.info(
                     "UPSCALE DIAG: mode=img2img, upscaler=%s, resize=%s, input=%sx%s, target=%sx%s",
-                    config.get("upscaler", "R-ESRGAN 4x+"),
+                    config.get("upscaler", "4xUltrasharp_4xUltrasharpV10"),
                     upscale_factor,
                     orig_width,
                     orig_height,
@@ -4524,7 +4524,7 @@ class Pipeline:
                 image_key = 0
             else:
                 # Use extra-single-image upscaling via client API
-                upscaler = config.get("upscaler", "R-ESRGAN 4x+")
+                upscaler = config.get("upscaler", "4xUltrasharp_4xUltrasharpV10")
                 upscaling_resize = config.get("upscaling_resize", 2.0)
                 gfpgan_vis = config.get("gfpgan_visibility", 0.0)
                 codeformer_vis = config.get("codeformer_visibility", 0.0)

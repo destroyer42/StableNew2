@@ -1028,7 +1028,7 @@ class PhotoOptimizeTabFrameV2(
 
         samplers = self._resource_values("samplers")
         schedulers = self._resource_values("schedulers")
-        upscalers = self._resource_values("upscalers", fallback=["Latent", "R-ESRGAN 4x+"])
+        upscalers = self._resource_values("upscalers", fallback=["Latent", "4xUltrasharp_4xUltrasharpV10", "R-ESRGAN 4x+"])
         adetailer_models = self._resource_values(
             "adetailer_models",
             fallback=["face_yolov8n.pt", "hand_yolov8n.pt", "mediapipe_face_full"],

@@ -28,6 +28,12 @@ from src.utils import LogContext, log_with_ctx
 
 logger = logging.getLogger(__name__)
 
+# Upscale pressure band (owner, 2026-12-05: "allow a true 2048"). A target of this many output pixels or more is
+# "unsafe" and is lowered to ``UPSCALE_SAFE_TARGET_PIXELS``. 2048x2048 (4,194,304) is admitted whole; the threshold sits
+# just above it so a 1024x1024 picture at 2.0 is no longer cut to 1896x1896.
+UPSCALE_UNSAFE_PIXELS = 4_300_000
+UPSCALE_SAFE_TARGET_PIXELS = 4_194_304
+
 
 class PipelineStageError(Exception):
     def __init__(self, error: GenerateError):
@@ -99,7 +105,9 @@ class RuntimeAdmission:
         if effective_load >= 7.0 or (stage_name == "upscale" and pixel_count >= 3_000_000):
             status = "high_pressure"
             reasons.append("stage geometry is large for SDXL-class processing")
-        if effective_load >= 10.0 or (stage_name == "upscale" and pixel_count >= 3_800_000):
+        if effective_load >= 10.0 or (
+            stage_name == "upscale" and pixel_count >= UPSCALE_UNSAFE_PIXELS
+        ):
             status = "unsafe"
             reasons.append("stage geometry is in a known timeout/OOM risk band")
 
@@ -442,7 +450,7 @@ class RuntimeAdmission:
 
         current_resize = float(config.get("upscaling_resize", 2.0) or 2.0)
         base_pixels = max(int(orig_width or 0) * int(orig_height or 0), 1)
-        safe_target_pixels = 3_600_000
+        safe_target_pixels = UPSCALE_SAFE_TARGET_PIXELS
         safe_resize = math.sqrt(safe_target_pixels / float(base_pixels))
         # Forge's upscaler rounds each output side to a multiple of 8 (``round(side * scale / 8) * 8``): land the
         # new factor on that grid so the recorded size is the delivered one (1024 at 2.0 became 1897, delivered 1896).
