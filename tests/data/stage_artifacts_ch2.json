@@ -18253,7 +18253,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
@@ -18614,7 +18614,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
@@ -20078,7 +20078,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
@@ -20452,7 +20452,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
@@ -20812,7 +20812,7 @@
      "global_negative_applied": false,
      "global_negative_terms": "",
      "config": {
-      "upscaler": "R-ESRGAN 4x+",
+      "upscaler": "4xUltrasharp_4xUltrasharpV10",
       "upscaling_resize": 2.0,
       "gfpgan_visibility": 0.0,
       "codeformer_visibility": 0.0,
@@ -21386,10 +21386,10 @@
         "sampler_name": "Euler a",
         "scheduler": "karras",
         "steps": 12,
-        "upscaler": "R-ESRGAN 4x+",
+        "upscaler": "4xUltrasharp_4xUltrasharpV10",
         "upscaling_resize": 2.0
        },
-       "config_hash": "81649e250f781a0566201eb2ddd742bdacb5d2d6d4cb95b9e9996802ee9be8e6",
+       "config_hash": "9db06b519699cd7998bd74327352a2ed0c56100e9b53807f943b4bce8042a251",
        "final_negative_prompt": "source negative",
        "final_prompt": "source prompt",
        "model": "frozen-model.safetensors",
@@ -21427,7 +21427,7 @@
        "sampler_name": "Euler a",
        "scheduler": "karras",
        "steps": 12,
-       "upscaler": "R-ESRGAN 4x+",
+       "upscaler": "4xUltrasharp_4xUltrasharpV10",
        "upscaling_resize": 2.0
       },
       "generation": {
@@ -21479,7 +21479,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
@@ -21865,7 +21865,7 @@
    "global_negative_applied": false,
    "global_negative_terms": "",
    "config": {
-    "upscaler": "R-ESRGAN 4x+",
+    "upscaler": "4xUltrasharp_4xUltrasharpV10",
     "upscaling_resize": 2.0,
     "gfpgan_visibility": 0.0,
     "codeformer_visibility": 0.0,
