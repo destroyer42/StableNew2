@@ -9,6 +9,11 @@ digest other than the plan's own, refuses while anything listens on the managed 
 compiles every job offline first, and then runs the five arms one after the other, each on its own managed-Forge start, writing
 its record under -WorkDir.
 
+With -RetryMissing it runs `--retry-missing` instead of `--run`: only the pictures of a finished screen that did not complete, each
+arm's in its own new retry-<n> folder under arms (the first run's folders are never touched), under the same digest, guards and
+compile. Arms with nothing missing are left alone. Add -DryRun to compile and print the subset and its intent digest without a GPU
+(the app need not be closed for that).
+
 It never closes, kills or restarts anything. Close StableNew yourself first (a normal close with an empty queue; a close while a
 job runs re-queues it). -RestartAppFrom <checkout> starts that checkout's scripts\launch_stablenew.ps1 again afterwards,
 minimized, and nothing else.
@@ -25,7 +30,9 @@ param(
     [string]$RepoRoot = "",
     [string]$Python = "",
     [string]$WorkDir = (Join-Path $env:USERPROFILE "qual\char_lib_cls1\run"),
-    [string]$RestartAppFrom = ""
+    [string]$RestartAppFrom = "",
+    [switch]$RetryMissing,
+    [switch]$DryRun
 )
 
 Set-StrictMode -Version Latest
@@ -53,15 +60,23 @@ try {
 } catch {
     $open = $false
 }
-if ($open) {
+if ($DryRun -and -not $RetryMissing) {
+    Write-Host "-DryRun goes with -RetryMissing here; the plain dry run is python -m tools.qualification.char_lib_cls1 --dry-run." -ForegroundColor Red
+    exit 1
+}
+if ($open -and -not $DryRun) {
     Write-Host "StableNew is running. Close it (normal close, empty queue), then run this again." -ForegroundColor Red
     exit 3
 }
 
+$mode = if ($RetryMissing) { "--retry-missing" } else { "--run" }
 $arguments = @(
-    "-m", "tools.qualification.char_lib_cls1", "--run",
+    "-m", "tools.qualification.char_lib_cls1", $mode,
     "--plan-digest", $PlanDigest, "--workdir", $WorkDir
 )
+if ($DryRun) {
+    $arguments += "--dry-run"
+}
 if ($IntentDigest) {
     $arguments += @("--intent-digest", $IntentDigest)
 }

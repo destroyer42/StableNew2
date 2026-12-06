@@ -2,7 +2,10 @@
 
     python -m tools.qualification.char_lib_cls1 --dry-run [--plan-digest D] [--arms A0,A1] [--workdir DIR] [--check-files]
     python -m tools.qualification.char_lib_cls1 --run --plan-digest D [--intent-digest I] [--arms A0,A1] [--workdir DIR]
+    python -m tools.qualification.char_lib_cls1 --retry-missing --plan-digest D [--intent-digest I] [--arms A1,A2] --workdir DIR
+    python -m tools.qualification.char_lib_cls1 --dry-run --retry-missing [--arms A1,A2] --workdir DIR
     python -m tools.qualification.char_lib_cls1 --build-sittings --workdir DIR [--per-sitting N] [--register]
+    python -m tools.qualification.char_lib_cls1 --build-sittings --supplement --workdir DIR [--register]
     python -m tools.qualification.char_lib_cls1 --verdict --workdir DIR
 
 ``--dry-run`` prints the plan, its digest, the estimated GPU time, the three reference pictures (resolved by SHA-256) and the
@@ -13,7 +16,16 @@ of this plan, refuses while StableNew (port 47631) or any listener on the manage
 arms before the first runtime starts, then runs each arm on its own managed-Forge start. It never closes, kills or restarts
 anything. ``--build-sittings`` and ``--verdict`` read the finished run.
 
-Exit codes: 0 ok, 1 refused (digest, sources, an arm already submitted, a work folder from another plan), 2 stopped (device
+``--retry-missing`` runs again only the pictures of a finished screen that did not complete (a failed or unrecorded one), with the
+same plan digest, guards, backend check and compile as ``--run``. An arm's own folder is evidence and is never touched: each arm
+with something missing runs those pictures in a new ``arms/<arm>/retry-<n>/`` folder (its own submitted marker; a number is never
+reused), an arm with nothing missing is left alone, and ``screen.json`` records the retry and the new ``not_completed``.
+``--dry-run --retry-missing`` prints the subset and the digest of its compiled intent without a GPU. ``--build-sittings`` and
+``--verdict`` read the retried pictures too. ``--build-sittings --supplement`` builds a second sitting, ``cls1-screen-extra``, of
+the completed pictures that are in no existing sitting's key (the main sitting is never rebuilt or relabelled); ``--verdict``
+combines the answers of every sitting of the screen.
+
+Exit codes: 0 ok, 1 refused (digest, sources, an arm already submitted, a work folder from another plan, no screen to retry), 2 stopped (device
 loss, an ambiguous dispatch, a runtime that did not start), 3 refused at the guards (the app or a Forge is up), 4 a job does not
 compile to the plan, 5 the run finished with pictures not completed.
 """
@@ -31,6 +43,7 @@ from src.utils.atomic_io import atomic_write_json
 from tools.qualification.char_lib_cls1 import compile as compile_mod
 from tools.qualification.char_lib_cls1 import plan as plan_mod
 from tools.qualification.char_lib_cls1 import poses as poses_mod
+from tools.qualification.char_lib_cls1 import retry as retry_mod
 from tools.qualification.char_lib_cls1 import run as run_mod
 from tools.qualification.char_lib_cls1 import sittings, verdict
 
@@ -154,6 +167,7 @@ def check_identity_files(
 
 
 def dry_run(args: argparse.Namespace, **injected: Any) -> int:
+    retrying = bool(getattr(args, "retry_missing", False))
     plan = plan_mod.load_plan()
     digest = plan_mod.plan_digest(plan)
     print("\n".join(describe(plan)))
@@ -171,6 +185,8 @@ def dry_run(args: argparse.Namespace, **injected: Any) -> int:
         print(f"STOP: {why}")
         return EXIT_REFUSED
     work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR.with_name("dry")
+    if retrying:
+        return _dry_run_retry(args, plan, arms, work, **injected)
     workspace = _workspace(args, plan, work)
     if workspace is None:
         return EXIT_REFUSED
@@ -209,6 +225,200 @@ def dry_run(args: argparse.Namespace, **injected: Any) -> int:
             "\n".join(f"  {line}" for line in check_identity_files(compiled)) or "  (none needed)"
         )
     return EXIT_OK
+
+
+def _retry_plan(
+    plan: dict[str, Any], work: Path, arms: list[str]
+) -> tuple[dict[str, Any], dict[str, list[str]]] | str:
+    """The screen record and each selected arm's missing job ids, or why a retry cannot start here (nothing is written)."""
+
+    record_path = work / "screen.json"
+    if not record_path.is_file():
+        return f"{work} holds no screen.json; there is no finished screen to retry (use --run)."
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    if record.get("plan_digest") != plan_mod.plan_digest(plan):
+        return (
+            f"{work} holds a run of another plan; a run is never started over another's evidence."
+        )
+    missing: dict[str, list[str]] = {}
+    for arm in arms:
+        if not retry_mod.has_results(work, arm):
+            print(
+                f"arm {arm}: no results file in {work}; it was not run here (use --run --arms {arm})."
+            )
+            continue
+        ids = retry_mod.missing_job_ids(plan, work, arm)
+        if ids:
+            missing[arm] = ids
+        else:
+            print(f"arm {arm}: every picture completed; left alone.")
+    return record, missing
+
+
+def _compile_retry(
+    plan: dict[str, Any],
+    workspace: compile_mod.Workspace,
+    missing: dict[str, list[str]],
+    **injected: Any,
+) -> tuple[dict[str, list[tuple[plan_mod.Job, Any]]], dict[str, Path]]:
+    """Compile each arm through the normal path (pictures pointed at its next retry folder), then keep only the missing pictures."""
+
+    folders = {arm: retry_mod.next_retry_folder(workspace.arm_dir(arm)) for arm in missing}
+    compiled: dict[str, list[tuple[plan_mod.Job, Any]]] = {}
+    for arm, ids in missing.items():
+        pairs = compile_mod.compile_arm(
+            plan, workspace, arm, output_dir=folders[arm] / "output", **injected
+        )
+        compiled[arm] = [(job, record) for job, record in pairs if job.job_id in ids]
+        if [job.job_id for job, _record in compiled[arm]] != ids:
+            raise compile_mod.CompileRefused(
+                [f"{arm}: the missing pictures {ids} are not in the plan's jobs"]
+            )
+    return compiled, folders
+
+
+def _dry_run_retry(
+    args: argparse.Namespace, plan: dict[str, Any], arms: list[str], work: Path, **injected: Any
+) -> int:
+    found = _retry_plan(plan, work, arms)
+    if isinstance(found, str):
+        print(f"STOP: {found}")
+        return EXIT_REFUSED
+    _record, missing = found
+    if not missing:
+        print("nothing to retry: every selected picture completed.")
+        return EXIT_OK
+    workspace = _workspace(args, plan, work)
+    if workspace is None:
+        return EXIT_REFUSED
+    try:
+        compiled, folders = _compile_retry(plan, workspace, missing, **injected)
+    except compile_mod.CompileRefused as exc:
+        print("STOP: a job does not compile to the plan:")
+        print("\n".join(f"  - {problem}" for problem in exc.problems))
+        return EXIT_COMPILE
+    whole, per_arm = intent_digest_of(plan, workspace, compiled)
+    for arm, pairs in compiled.items():
+        print(
+            f"\n== arm {arm}: {plan['arms'][arm]['label']}: retry {len(pairs)} of "
+            f"{len(plan_mod.jobs_of(plan, arm))} pictures into {folders[arm]} (compiled intent {per_arm[arm][:12]})"
+        )
+        for job, _ in pairs:
+            print(f"  {job.job_id}")
+    print(f"\ncompiled intent digest (these retries): {whole}")
+    if args.check_files:
+        print("\nidentity files in place:")
+        print(
+            "\n".join(f"  {line}" for line in check_identity_files(compiled)) or "  (none needed)"
+        )
+    return EXIT_OK
+
+
+def retry_missing_command(
+    args: argparse.Namespace,
+    *,
+    executor: Callable[..., Any] | None = None,
+    guards: run_mod.Guards | None = None,
+    **injected: Any,
+) -> int:
+    """Run again only the pictures that did not complete, each arm's in its own new ``retry-<n>`` folder."""
+
+    executor = executor or run_mod.execute_arm
+    plan = plan_mod.load_plan()
+    digest = plan_mod.plan_digest(plan)
+    print("\n".join(describe(plan)))
+    if args.plan_digest != digest:
+        print(
+            f"STOP: --plan-digest {args.plan_digest!r} is not the digest of this plan; nothing was run."
+        )
+        return EXIT_REFUSED
+    try:
+        arms = _arms(args, plan)
+        (guards or run_mod.Guards()).check()
+    except ValueError as exc:
+        print(f"STOP: {exc}")
+        return EXIT_REFUSED
+    except run_mod.RunRefused as exc:
+        print(f"STOP: {exc}")
+        return EXIT_GUARD
+    why = _check_backend()
+    if why:
+        print(f"STOP: {why}")
+        return EXIT_REFUSED
+    work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR
+    found = _retry_plan(plan, work, arms)
+    if isinstance(found, str):
+        print(f"STOP: {found}")
+        return EXIT_REFUSED
+    record, missing = found
+    if not missing:
+        print("nothing to retry: every selected picture completed; nothing was run.")
+        return EXIT_OK
+    workspace = _workspace(args, plan, work)
+    if workspace is None:
+        return EXIT_REFUSED
+    try:
+        compiled, folders = _compile_retry(plan, workspace, missing, **injected)
+    except compile_mod.CompileRefused as exc:
+        print("STOP: a job does not compile to the plan; nothing was run:")
+        print("\n".join(f"  - {problem}" for problem in exc.problems))
+        return EXIT_COMPILE
+    whole, per_arm = intent_digest_of(plan, workspace, compiled)
+    print(f"compiled intent digest (these retries): {whole}")
+    if args.intent_digest and args.intent_digest != whole:
+        print(
+            f"STOP: --intent-digest {args.intent_digest!r} is not the compiled intent above; nothing was run."
+        )
+        return EXIT_REFUSED
+    code = EXIT_OK
+    for arm, pairs in compiled.items():
+        folder = folders[arm]
+        rows = compile_mod.describe(plan, workspace, arm, pairs)
+        descriptions = {row["job_id"]: row for row in rows}
+        ids = [job.job_id for job, _record in pairs]
+        print(
+            f"\n== arm {arm}: {plan['arms'][arm]['label']}: retrying {len(pairs)} picture(s) in {folder}"
+        )
+        entry = record["arms"].setdefault(arm, {})
+        entry.setdefault("original_not_completed", entry.get("not_completed", len(ids)))
+        note: dict[str, Any] = {
+            "folder": f"arms/{arm}/{folder.name}",
+            "jobs": ids,
+            "intent_digest": per_arm[arm],
+            "results": f"arms/{arm}/{folder.name}/results.json",
+        }
+        entry["retries"] = [*entry.get("retries", []), note]
+        try:
+            result = executor(
+                plan,
+                workspace,
+                arm,
+                pairs,
+                descriptions,
+                plan_sha=digest,
+                intent_sha=per_arm[arm],
+                folder=folder,
+            )
+        except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the retry
+            print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
+            note["error"] = f"{type(exc).__name__}: {exc}"
+            code = EXIT_STOPPED
+            break
+        note["completed"] = sum(row["status"] == "completed" for row in result.rows)
+        entry["not_completed"] = len(retry_mod.missing_job_ids(plan, work, arm))
+        print(f"arm {arm}: {note['completed']} of {len(pairs)} retried pictures completed")
+        if result.device_lost:
+            print(f"STOP: arm {arm} lost the device; later arms were not run.")
+            code = EXIT_STOPPED
+            break
+        if entry["not_completed"]:
+            code = max(code, EXIT_INCOMPLETE)
+        atomic_write_json(work / "screen.json", record, indent=1)
+    atomic_write_json(work / "screen.json", record, indent=1)
+    print(
+        f"\nscreen record: {work / 'screen.json'}\nnext: --build-sittings --supplement --workdir {work}"
+    )
+    return code
 
 
 def run_screen(
@@ -319,9 +529,12 @@ def build_sittings_command(args: argparse.Namespace) -> int:
         print(f"STOP: the run's reference pictures are missing: {', '.join(missing)}")
         return EXIT_REFUSED
     try:
-        built = sittings.build_sittings(
-            plan, work, work / "sittings", references=references, per_sitting=args.per_sitting
-        )
+        if getattr(args, "supplement", False):
+            built = sittings.build_supplement(plan, work, work / "sittings", references=references)
+        else:
+            built = sittings.build_sittings(
+                plan, work, work / "sittings", references=references, per_sitting=args.per_sitting
+            )
     except (sittings.SittingRefused, ValueError, OSError) as exc:
         print(f"STOP: {type(exc).__name__}: {exc}")
         return EXIT_REFUSED
@@ -375,9 +588,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    mode = parser.add_mutually_exclusive_group(required=True)
+    mode = parser.add_mutually_exclusive_group()
     for flag in ("dry-run", "run", "build-sittings", "verdict"):
         mode.add_argument(f"--{flag}", action="store_true")
+    parser.add_argument(
+        "--retry-missing",
+        action="store_true",
+        help="run again only the pictures that did not complete (alone, or with --dry-run)",
+    )
+    parser.add_argument(
+        "--supplement",
+        action="store_true",
+        help="with --build-sittings: build cls1-screen-extra from the pictures no sitting holds",
+    )
     parser.add_argument("--plan-digest", default="")
     parser.add_argument("--intent-digest", default="")
     parser.add_argument("--arms", default="", help="comma list of arms (default: all)")
@@ -396,9 +619,20 @@ def main(argv: list[str] | None = None) -> int:
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="replace")
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.retry_missing and (args.run or args.build_sittings or args.verdict):
+        parser.error("--retry-missing goes alone or with --dry-run")
+    if args.supplement and not args.build_sittings:
+        parser.error("--supplement goes with --build-sittings")
+    if not (args.dry_run or args.run or args.build_sittings or args.verdict or args.retry_missing):
+        parser.error(
+            "one of --dry-run, --run, --retry-missing, --build-sittings, --verdict is required"
+        )
     if args.dry_run:
         return dry_run(args)
+    if args.retry_missing:
+        return retry_missing_command(args)
     if args.run:
         return run_screen(args)
     if not args.workdir:

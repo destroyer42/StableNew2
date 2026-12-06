@@ -22,8 +22,11 @@ from PIL import Image
 from src.utils.atomic_io import atomic_write_json
 from src.video.video_eval_rating_task import SCHEMA, register_rating_task, validate_spec
 from tools.qualification.char_lib_cls1 import plan as plan_mod
+from tools.qualification.char_lib_cls1 import retry as retry_mod
 
 TASK_PREFIX = "cls1-screen"
+#: The sitting for pictures that finished after the main sitting was built (a retry); ``-2``, ``-3`` follow if more come.
+EXTRA_TASK = f"{TASK_PREFIX}-extra"
 SEED = 20261207
 YES_PARTLY_NO = (("yes", "Yes"), ("partly", "Partly"), ("no", "No"))
 YES_NO = (("yes", "Yes"), ("no", "No"))
@@ -85,14 +88,12 @@ def criteria() -> list[dict[str, Any]]:
 
 
 def completed_rows(workdir: Path, arms: Sequence[str]) -> list[dict[str, Any]]:
-    """Every completed picture of the run, from each arm's ``results.json`` (a missing or unfinished arm contributes nothing)."""
+    """Every completed picture of the run, from each arm's results and its retries (``retry.merged_rows``). A missing or
+    unfinished arm contributes nothing."""
 
     rows: list[dict[str, Any]] = []
     for arm in arms:
-        path = workdir / "arms" / arm / "results.json"
-        if not path.is_file():
-            continue
-        for row in json.loads(path.read_text(encoding="utf-8")).get("jobs", []):
+        for row in retry_mod.merged_rows(workdir, arm):
             if row.get("status") == "completed" and row.get("path") and Path(row["path"]).is_file():
                 rows.append(row)
     return rows
@@ -121,46 +122,117 @@ def build_sittings(
     built = []
     for number, chunk in enumerate(chunks, start=1):
         task_id = TASK_PREFIX if len(chunks) == 1 else f"{TASK_PREFIX}-{number:02d}"
-        root = out_dir / task_id
-        if root.exists() or (out_dir / f"{task_id}.key.json").exists():
-            raise SittingRefused(f"{root} exists; sittings are never rebuilt over their answers")
-        spec_items, key = [], {}
-        for ident, row in chunk:
-            _strip(references[row["character"]], root / "reference" / f"{ident}.png")
-            _strip(Path(row["path"]), root / "results" / f"{ident}.png")
-            title, context = item_text(plan, row["case"])
-            spec_items.append(
-                {
-                    "item_id": ident,
-                    "title": title,
-                    "context": context,
-                    "reference": f"reference/{ident}.png",
-                    "clips": [{"clip_id": "A", "label": "Result", "path": f"results/{ident}.png"}],
-                }
-            )
-            key[ident] = {name: row[name] for name in ("job_id", "arm", "character", "case")}
-        spec = {
-            "schema": SCHEMA,
-            "task_id": task_id,
-            "title": f"Character screen, set {number} of {len(chunks)}"
+        title = (
+            f"Character screen, set {number} of {len(chunks)}"
             if len(chunks) > 1
-            else "Character screen",
-            "kind": "scores",
-            "instructions": INSTRUCTIONS,
-            "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
-            "root": str(root.resolve()),
-            "criteria": criteria(),
-            "items": spec_items,
-            "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
-        }
-        validate_spec(spec)
-        (root / "answers").mkdir(parents=True, exist_ok=True)
-        (root / "rating_set.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
-        atomic_write_json(out_dir / f"{task_id}.key.json", {"seed": SEED, "key": key}, indent=1)
-        built.append(
-            {"task_id": task_id, "spec": str(root / "rating_set.json"), "items": len(spec_items)}
+            else "Character screen"
         )
+        built.append(_write_sitting(plan, out_dir, task_id, title, chunk, references))
     return built
+
+
+def _write_sitting(
+    plan: Mapping[str, Any],
+    out_dir: Path,
+    task_id: str,
+    title: str,
+    chunk: Sequence[tuple[str, Mapping[str, Any]]],
+    references: Mapping[str, Path],
+) -> dict[str, Any]:
+    """Write one sitting folder and its key beside it (the format shared by the main sitting and the extra one)."""
+
+    root = out_dir / task_id
+    if root.exists() or (out_dir / f"{task_id}.key.json").exists():
+        raise SittingRefused(f"{root} exists; sittings are never rebuilt over their answers")
+    spec_items, key = [], {}
+    for ident, row in chunk:
+        _strip(references[row["character"]], root / "reference" / f"{ident}.png")
+        _strip(Path(row["path"]), root / "results" / f"{ident}.png")
+        item_title, context = item_text(plan, row["case"])
+        spec_items.append(
+            {
+                "item_id": ident,
+                "title": item_title,
+                "context": context,
+                "reference": f"reference/{ident}.png",
+                "clips": [{"clip_id": "A", "label": "Result", "path": f"results/{ident}.png"}],
+            }
+        )
+        key[ident] = {name: row[name] for name in ("job_id", "arm", "character", "case")}
+    spec = {
+        "schema": SCHEMA,
+        "task_id": task_id,
+        "title": title,
+        "kind": "scores",
+        "instructions": INSTRUCTIONS,
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "root": str(root.resolve()),
+        "criteria": criteria(),
+        "items": spec_items,
+        "result": {"adapter": "answer_file", "path": f"answers/{task_id}.json"},
+    }
+    validate_spec(spec)
+    (root / "answers").mkdir(parents=True, exist_ok=True)
+    (root / "rating_set.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
+    atomic_write_json(out_dir / f"{task_id}.key.json", {"seed": SEED, "key": key}, indent=1)
+    return {"task_id": task_id, "spec": str(root / "rating_set.json"), "items": len(spec_items)}
+
+
+def _extra_task(number: int) -> str:
+    return EXTRA_TASK if number == 1 else f"{EXTRA_TASK}-{number}"
+
+
+def rated_job_ids(out_dir: Path) -> set[str]:
+    """The job ids already in a sitting's key (the main sitting, a split one or an extra one)."""
+
+    ids: set[str] = set()
+    for key_file in out_dir.glob(f"{TASK_PREFIX}*.key.json"):
+        ids |= {
+            item["job_id"]
+            for item in json.loads(key_file.read_text(encoding="utf-8"))["key"].values()
+        }
+    return ids
+
+
+def build_supplement(
+    plan: Mapping[str, Any],
+    workdir: Path,
+    out_dir: Path,
+    *,
+    references: Mapping[str, Path],
+) -> list[dict[str, Any]]:
+    """Build the extra sitting: the completed pictures that are in no existing sitting's key (those a retry finished).
+
+    The existing sitting, its key and its answers are not read for anything but the key's job ids, and are never rewritten. The
+    extra sitting has the same item format, questions and blinding, and its key sits beside the main key. Refuses when no main
+    sitting exists yet, when nothing is new, or when more than 60 pictures are new.
+    """
+
+    if not any(out_dir.glob(f"{TASK_PREFIX}*.key.json")):
+        raise SittingRefused(
+            f"no sitting is built in {out_dir} yet; build it without --supplement first"
+        )
+    known = rated_job_ids(out_dir)
+    rows = [
+        row for row in completed_rows(workdir, plan_mod.arms_of(plan)) if row["job_id"] not in known
+    ]
+    if not rows:
+        raise SittingRefused("every completed picture is already in a sitting; nothing new to rate")
+    if len(rows) > 60:
+        raise SittingRefused(f"{len(rows)} pictures are new; an extra sitting holds at most 60")
+    items = sorted(((item_id(row["job_id"]), row) for row in rows), key=lambda pair: pair[0])
+    number = 1
+    while _extra_task(number) in {
+        path.name.removesuffix(".key.json") for path in out_dir.glob("*.key.json")
+    }:
+        number += 1
+    task_id = _extra_task(number)
+    title = (
+        "Character screen, extra pictures"
+        if number == 1
+        else f"Character screen, extra pictures {number}"
+    )
+    return [_write_sitting(plan, out_dir, task_id, title, items, references)]
 
 
 def relabel(plan: Mapping[str, Any], spec_path: Path, key_path: Path) -> int:
@@ -191,7 +263,10 @@ def register(spec_path: Path, rating_folder: Path) -> Path:
 
 
 def answered(out_dir: Path) -> tuple[list[tuple[dict[str, Any], dict[str, str]]], list[str]]:
-    """``(item key, values)`` of every answered item, and the sittings still without an answer file."""
+    """``(item key, values)`` of every answered item, and the sittings still without an answer file.
+
+    Every sitting key of the screen counts: the main one (or its split parts) and any extra one, so a verdict reads them together.
+    """
 
     rows: list[tuple[dict[str, Any], dict[str, str]]] = []
     waiting: list[str] = []

@@ -332,10 +332,15 @@ def compile_arm(
     *,
     family_lookup: Callable[[str], Any] | None = None,
     header_probe: Callable[[str], Any] | None = None,
+    output_dir: Path | None = None,
 ) -> list[tuple[plan_mod.Job, Any]]:
-    """One arm's records, checked against the plan (``verify_record``). Raises ``CompileRefused`` on any difference."""
+    """One arm's records, checked against the plan (``verify_record``). Raises ``CompileRefused`` on any difference.
 
-    output_dir = workspace.arm_dir(arm) / "output"
+    ``output_dir`` is where the pictures are written (default: the arm's own ``output`` folder); a retry names its own folder.
+    It is not part of the compiled intent.
+    """
+
+    output_dir = output_dir if output_dir is not None else workspace.arm_dir(arm) / "output"
     if plan["arms"][arm]["backend"] == KLEIN:
         pairs = compile_klein_arm(plan, workspace, arm, output_dir=output_dir)
     else:
