@@ -719,6 +719,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `forge_controlnet.py`: Forge ControlNet execution contract for one pre-rendered OpenPose unit (PR-IMG-CNET-210)
 - `forge_controlnet_units.py`: All-or-nothing admission and wire projection for ordered pre-rendered units
 - `forge_flux1_profile.py`: FLUX.1 [dev] family profile for the existing ``forge_webui`` backend (PR-IMG-FLUX-130)
+- `forge_identity_files.py`: Pre-dispatch verification of the files an identity unit needs (CL-0): refuse, never trust Forge to fetch
 - `forge_klein_assets.py`: Local, cryptographic identity of the Klein files the serving Forge will actually load (PR-IMG-116 review repa…
 - `forge_klein_lora.py`: FLUX.2 Klein 4B LoRA compatibility interpretation and v2 admission (PR-IMG-117)
 - `forge_klein_profile.py`: FLUX.2 Klein 4B FP8 model profile for the existing ``forge_webui`` backend (PR-IMG-116)

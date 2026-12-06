@@ -285,8 +285,12 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
         lora_resolver: LoraResolver | None = None,
         identity_attestor: ManagedWebUIIdentityAttestor | None = None,
         controlnet_root: Path | str | None = None,
+        identity_forge_data_dir: Path | str | None = None,
     ) -> None:
         super().__init__(transition=transition, identity_attestor=identity_attestor)
+        self._identity_forge_data_dir = (
+            identity_forge_data_dir  # a seam: otherwise the owned Forge's --data-dir
+        )
         self._memory_probe = memory_probe
         self._controlnet_root_override = controlnet_root
         self._openpose: dict[str | None, OpenPoseAdmission] = {}
@@ -870,9 +874,36 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             version=version if isinstance(version, int) and not isinstance(version, bool) else None,
         )
         if multi is not None:
-            return admit_units(multi, catalog, controlnet_root=self._controlnet_root())
+            admission = admit_units(multi, catalog, controlnet_root=self._controlnet_root())
+            return self._with_identity_files(admission, multi, pipeline)
         assert frozen is not None
         return admit_openpose(frozen, catalog, controlnet_root=self._controlnet_root())
+
+    def _with_identity_files(
+        self, admission: UnitsAdmission, multi: Any, pipeline: Any
+    ) -> UnitsAdmission:
+        """CL-0: refuse an identity job unless every pinned adapter, encoder and face-model file is in place and exact."""
+
+        from src.image_backends.forge_identity_files import verify_for_backend
+
+        def data_dir() -> Path:
+            from src.image_backends.forge_klein_assets import resolve_owned_forge_data_dir
+
+            return resolve_owned_forge_data_dir(
+                str(getattr(getattr(pipeline, "client", None), "base_url", ""))
+            )
+
+        override = self._identity_forge_data_dir
+        files = verify_for_backend(
+            multi,
+            controlnet_root=self._controlnet_root(),
+            data_dir_resolver=(lambda: Path(override)) if override is not None else data_dir,
+        )
+        if not files:
+            return admission
+        return UnitsAdmission(
+            admission.models, admission.record, {**admission.evidence, "identity": files}
+        )
 
     # ------------------------------------------------------------------ module baseline (D110)
 

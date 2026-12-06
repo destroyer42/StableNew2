@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from src.assets.controlnet_identity import IDENTITY_MODALITIES
 from src.conditioning.controlnet import FrozenControlNet, FrozenUnit, parse_units
 from src.conditioning.pose_advisories import assess_geometry
 from src.image_backends.openpose_capability import assess_openpose_target
@@ -56,6 +57,8 @@ def conditioning_advisories(
     found: list[PolicyWarning] = []
     if target_size is not None and min(target_size) > 0:
         for modality, image in images:
+            if modality in IDENTITY_MODALITIES:
+                continue  # a reference picture is not a map laid over the image; its size says nothing about the result
             geometry = assess_geometry((image.width, image.height), target_size, image.resize_mode)
             if geometry is None:
                 continue
@@ -125,6 +128,14 @@ def compile_units(
         raise OpenPoseCompileError(f"{kwargs['label']}: {target.message}")
     units = []
     for index, unit in enumerate(active):
+        if unit.modality in IDENTITY_MODALITIES:
+            # CL-0: the target was judged above (SDXL on Forge, txt2img); the reference is frozen from the identity folder.
+            frozen_reference = build.freeze_identity_reference(
+                unit.settings,
+                label=f"{kwargs['label']} ControlNet unit {index + 1} ({unit.modality})",
+            )
+            units.append(FrozenUnit(unit.modality, frozen_reference, unit.preprocessor))
+            continue
         compiled = build.compile_slot(
             unit.settings.to_dict(),
             **{

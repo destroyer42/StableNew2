@@ -102,7 +102,7 @@ Conditioning is refused, never silently dropped, on any other stage, model famil
 #### Ordered OpenPose, Canny and Depth units
 
 `controlnet_units` is a separate optional slot declaration (`controlnet.v1`) containing an ordered list of at most two
-`controlnet-unit.v1` units. Each unit names its modality (`openpose`, `canny`, `depth`), library-relative `asset`, model,
+pose, Canny or Depth `controlnet-unit.v1` units (identity units add up to three in all, see below). Each unit names its modality (`openpose`, `canny`, `depth`), library-relative `asset`, model,
 enabled flag, strength, guidance interval, control mode and resize mode. It cannot coexist with `controlnet_openpose`.
 The published `openpose.v1` declaration and its replay behavior retain their original meaning and admission rules.
 
@@ -127,7 +127,7 @@ the Xinsir alias is the existing OpenPose contract's documented example. Names a
 integrity or physical quality qualification. Renamed/unknown weights, ambiguous resources and incompatible modalities
 are explicitly refused. No filename substring inference, runtime installation or model substitution occurs.
 
-Only pre-rendered maps with `preprocessor: "None"` are supported. Advertising an automatic module does not qualify its
+Only pre-rendered maps with `preprocessor: "None"` are supported for the pose, Canny and Depth modalities (identity units, below, name their own exact preprocessor). Advertising an automatic module does not qualify its
 detector resources or behavior, so automatic preprocessing is refused even if the module appears in Forge's list.
 The Prompt tab's ordered-unit editor selects, edits and reorders units independently, displays each unit's local
 availability, and refreshes references/weight evidence off Tk without changing saved selections. Preview remains the
@@ -151,6 +151,52 @@ existing ControlNet always-on script. Independently populated ControlNet scripts
 remain intact. Output classification uses metadata plus every input map's decoded identity to reject maps in generation
 slots and unknown trailing images before artifact writes. Unit evidence is recorded as `controlnet_units` and backend
 evidence as `image_backend_metadata.controlnet_conditioning`.
+
+#### Identity units: a reference picture shown to an IP-Adapter family weight (CL-0, experimental)
+
+CHAR-LIB phase CL-0 (`docs/work_packages/CHAR-LIB_character_library_design.md` sections 3.2, 3.3, 10) adds two modalities to the same
+`controlnet.v1` envelope and the same compile, queue, dispatch and wire path (no second compiler, queue or runner): `identity`
+(Plus Face, FaceID Plus v2, and InstantID's face adapter) and `identity_keypoints` (InstantID's ControlNet half). They are not
+offered by the Prompt tab editor (`MODALITIES` stays the three pose modalities): a declaration is authored in a pack file or by
+the CL-S1 screen harness. Differences from a pose unit, all enforced in `src/conditioning/controlnet.py`:
+
+- **The input is a reference picture, not a map.** `asset` names a picture under StableNew's own `<state>/identity_references/`
+  (`identity_reference_root`, not the OpenPose library and not under the WebUI tree), read once through the same bounded reader,
+  hashed, and frozen as a content-addressed snapshot in `<state>/conditioning_inputs/identity/`. CL-1's Character record will place
+  its copied references there. One reference per identity unit (the design's "up to 3 references" waits for CL-1).
+- **`preprocessor` is the exact Forge module that runs on the reference**, never `None` and never free text: `CLIP-ViT-H (IPAdapter)`
+  (Plus Face), `InsightFace+CLIP-H (IPAdapter)` (FaceID Plus v2), `InsightFace (InstantID)` (the InstantID adapter),
+  `instant_id_face_keypoints` (the InstantID ControlNet). It must agree with the documented model (`assets.controlnet_identity`),
+  and dispatch requires Forge to advertise that exact name. Pose units still refuse any preprocessor but `None`.
+- **Units:** at most two pose or structure units, at most one identity adapter, InstantID's two halves travel together (an adapter
+  without its keypoints unit, or the reverse, is refused), and at most three units in all (InstantID plus OpenPose). The wire unit
+  for the keypoints half also carries `processor_res: 1024`; no identity unit sets `pixel_perfect` or saves a detected map.
+- **Identity models are an exact table, by bytes.** `ip-adapter-plus-face_sdxl_vit-h`, `ip-adapter-faceid-plusv2_sdxl`,
+  `instant-id_face-adapter_sdxl`, `instant-id_controlnet_sdxl` (all `.safetensors` in `<WebUI root>/models/ControlNet`), each with its
+  companions pinned by SHA-256 and size: the CLIP ViT-H encoder `CLIP-ViT-H-14.safetensors` and the insightface `buffalo_l` and
+  `antelopev2` packs in the managed Forge's own `--data-dir` (`models/ControlNetPreprocessor`, `models/insightface/models/<pack>`).
+  **No pickle is ever loaded** (decision OD-L7, 2026-12-06): FaceID Plus v2 and the InstantID adapter are admitted only as
+  hash-pinned safetensors conversions of the upstream `.bin`; a `.bin`, `.pt`, `.pth` or `.ckpt` name is not an identity model. The
+  catalog records both the upstream `.bin` hash and the converted hash (`converted_from`, `verified_conversion`).
+- **Readiness refuses, Forge never fetches.** The extension would download a missing encoder or `antelopev2` at first use and
+  insightface would fetch `buffalo_l`. Before any request, `forge_identity_files.verify_for_backend` (called from the Forge backend's
+  admission) checks every file the frozen identity units need by exact size and SHA-256 (cached by stat identity, so the 2.5 GB
+  encoder is hashed once), refuses an ambiguous same-stem duplicate, and names each missing file at once; it needs the managed Forge's
+  data folder, resolved through the same owned-launch authority as the Klein assets, and refuses otherwise. A reinstall to a new Forge
+  revision folder starts with an empty data folder, and if the A1111 home ever gains a `ControlNetPreprocessor` folder Forge would
+  look there instead, so re-verify after either. Offline: `config/curated_asset_catalog.json` has seven `identity-*` resources
+  (capability `identity_unit.*` / `identity_companion.*`, re-derived from the product pins); the registry cannot see the Forge data
+  folder, so `tools/asset_readiness_report.py --refresh --forge-data-dir <data dir>` hashes those exact names, and without it they
+  are `incomplete` (`root_not_inspected`), never `missing` and never `verified`.
+- Licences: Plus Face, the InstantID parts and the encoder carry Apache-2.0 card tags; the FaceID weights and the insightface packs
+  are research-only wording, accepted by the owner for personal, local, non-commercial use (OD-L6).
+- The geometry advisory skips identity units (a reference's size says nothing about the result).
+
+Deterministic coverage: `tests/conditioning/test_identity_units_cl0.py`, `tests/image_backends/test_forge_identity_cl0.py`,
+`tests/assets/test_identity_catalog_cl0.py`, `tests/integration/test_identity_units_cl0.py` (fake files and the fake Forge
+transport only). **Not established by these tests:** that a real Forge loads each converted safetensors and applies the identity,
+that the keypoints unit and an OpenPose map agree, VRAM fit with the 2.5 GB ControlNet plus an adapter and encoder on 12 GB, and
+any likeness. That is the CL-S1 screen, which needs its own GPU go.
 
 #### Operator-created reference maps (PR-IMG-CNET-230)
 

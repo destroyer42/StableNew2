@@ -666,6 +666,14 @@ def test_checked_in_catalog_is_valid_and_states_what_was_verified() -> None:
         "florence-2-base-ft",
         "zimage-lora-nsfw-master",
         "zimage-lora-zpenis",
+        # CL-0 identity files (tests/assets/test_identity_catalog_cl0.py checks them against the product pins).
+        "identity-ip-adapter-plus-face-sdxl",
+        "identity-clip-vit-h-image-encoder",
+        "identity-ip-adapter-faceid-plusv2-sdxl",
+        "identity-insightface-buffalo-l",
+        "identity-instantid-face-adapter-sdxl",
+        "identity-instantid-controlnet-sdxl",
+        "identity-insightface-antelopev2",
         *(
             f"wan-helper-{helper.helper_id}-{half}"
             for helper in WAN_HELPER_LORAS
@@ -678,6 +686,12 @@ def test_checked_in_catalog_is_valid_and_states_what_was_verified() -> None:
             assert resource_.source["url"].startswith("https://civitai.com/models/")
             assert resource_.source["url"].endswith(
                 f"modelVersionId={resource_.source['revision']}"
+            )
+        elif resource_.id == "identity-insightface-buffalo-l":  # a release asset, not a Hub commit
+            assert resource_.source["url"].startswith("https://github.com/deepinsight/insightface/")
+            assert (
+                "80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f"
+                in resource_.source["revision"]
             )
         else:
             assert resource_.source["url"].startswith("https://huggingface.co/")

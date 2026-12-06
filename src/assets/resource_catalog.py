@@ -24,21 +24,34 @@ MAX_CATALOG_BYTES = 1024 * 1024
 ROOT_CONTROLNET = "controlnet"
 ROOT_AUXILIARY = "auxiliary"
 ROOT_LORA = "lora"
+#: The managed Forge's own ``--data-dir`` ``models`` folder (CL-0): the IP-Adapter encoder and the insightface packs live there,
+#: not in the A1111-home folders the asset registry scans. The registry never sees them; readiness reads the exact pinned names
+#: only when told where that folder is (``collect_installed_evidence(forge_data_dir=...)``), and otherwise reports them
+#: ``incomplete`` (never ``missing``, never ``verified``).
+ROOT_FORGE_DATA = "forge_data"
 ROOT_EXTENSIONS: dict[str, frozenset[str]] = {
     ROOT_CONTROLNET: frozenset({".safetensors"}),
     ROOT_AUXILIARY: frozenset({".json", ".onnx", ".safetensors", ".txt"}),
     ROOT_LORA: frozenset({".safetensors"}),
+    ROOT_FORGE_DATA: frozenset({".onnx", ".safetensors"}),
 }
 ROOT_LABELS: dict[str, str] = {
     ROOT_CONTROLNET: "models/ControlNet",
     ROOT_AUXILIARY: "models/StableNewAux",
     ROOT_LORA: "models/Lora",
+    ROOT_FORGE_DATA: "Forge data/models",
 }
+#: Roots whose resources name a placement sub-directory (a file elsewhere is never a candidate for the resource).
+DIRECTORY_ROOTS = frozenset({ROOT_AUXILIARY, ROOT_FORGE_DATA})
 POLICIES = frozenset({"supported_now", "needs_integration", "unsupported"})
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+\- ()]*")
 _ID = re.compile(r"[a-z0-9][a-z0-9\-]*")
+_DIRECTORY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_\-]*(/[A-Za-z0-9][A-Za-z0-9_\-]*)*")
+#: Hash statuses: an upstream digest, or the digest of an offline safetensors conversion of an upstream pickle (CL-0).
+STATUS_UPSTREAM = "verified_upstream"
+STATUS_CONVERSION = "verified_conversion"
 
 
 class CatalogError(ValueError):
@@ -54,6 +67,9 @@ class FileVariant:
     size_bytes: int | None
     hash_status: str
     hash_basis: str | None
+    #: A converted file's source (``upstream_path``, ``upstream_sha256``, ``upstream_size``, ``method``): ``sha256`` is the
+    #: converted bytes' digest, this records the pickle it came from. ``None`` for a file used as published.
+    converted_from: dict[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -157,9 +173,28 @@ def _variant(raw: Any, root: str) -> FileVariant:
         "bad size_bytes",
     )
     status = raw.get("hash_status")
+    converted = raw.get("converted_from")
+    if converted is not None:
+        _require(
+            isinstance(converted, dict)
+            and isinstance(converted.get("upstream_sha256"), str)
+            and _SHA256.fullmatch(converted["upstream_sha256"]) is not None
+            and isinstance(converted.get("upstream_size"), int)
+            and converted["upstream_size"] > 0
+            and bool(converted.get("upstream_path"))
+            and bool(converted.get("method"))
+            and digest is not None
+            and converted["upstream_sha256"] != digest,
+            "a converted file records its upstream path, sha256 and size, the method, and its own (different) sha256",
+        )
+    expected_status = (
+        (STATUS_CONVERSION if converted is not None else STATUS_UPSTREAM)
+        if digest
+        else "pending_verification"
+    )
     _require(
-        status == ("verified_upstream" if digest else "pending_verification"),
-        "hash_status must be verified_upstream exactly when a sha256 is present",
+        status == expected_status,
+        "hash_status must be verified_upstream (verified_conversion for a converted file) exactly when a sha256 is present",
     )
     return FileVariant(
         _text(raw.get("variant_id"), "variant_id"),
@@ -169,6 +204,7 @@ def _variant(raw: Any, root: str) -> FileVariant:
         size,
         status,
         raw.get("hash_basis") if digest else None,
+        dict(converted) if converted is not None else None,
     )
 
 
@@ -182,11 +218,13 @@ def _resource(raw: Any) -> CatalogResource:
     _require(root in ROOT_EXTENSIONS, f"{rid}: unknown placement root {root!r}")
     directory = placement.get("directory", "")
     _require(
-        isinstance(directory, str) and (directory == "" or _ID.fullmatch(directory) is not None),
+        isinstance(directory, str)
+        and (directory == "" or _DIRECTORY.fullmatch(directory) is not None),
         f"{rid}: unsafe placement directory",
     )
     _require(
-        (root == ROOT_AUXILIARY) == bool(directory), f"{rid}: auxiliary resources need a directory"
+        (root in DIRECTORY_ROOTS) == bool(directory),
+        f"{rid}: auxiliary and Forge-data resources need a directory (and no other root has one)",
     )
     capability = raw.get("capability")
     _require(isinstance(capability, dict), f"{rid}: capability missing")
@@ -198,8 +236,13 @@ def _resource(raw: Any) -> CatalogResource:
     # LoRAs are mostly published on Civitai only; every other root keeps official Hub pages.
     _require(
         url.startswith("https://huggingface.co/")
-        or (root == ROOT_LORA and url.startswith("https://civitai.com/models/")),
-        f"{rid}: acquisition links must be official Hub pages (a LoRA may link its Civitai model page)",
+        or (root == ROOT_LORA and url.startswith("https://civitai.com/models/"))
+        or (
+            root == ROOT_FORGE_DATA
+            and url.startswith("https://github.com/deepinsight/insightface/")
+        ),
+        f"{rid}: acquisition links must be official Hub pages (a LoRA may link its Civitai model page; "
+        "insightface's own release page is accepted for its face-model pack)",
     )
     _require(
         source.get("revision_status") in {"pinned", "pending_verification"}
