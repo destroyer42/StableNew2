@@ -228,7 +228,7 @@ def _checklist(item: Mapping[str, Any]) -> list[str]:
     _need(isinstance(value, list) and len(value) <= _MAX_CHECKLIST, "a checklist has up to 6 lines")
     for line in value:
         _text(line, 120, "a checklist line")
-    return value
+    return list(value)
 
 
 def validate_spec(data: Any) -> RatingSpec:
