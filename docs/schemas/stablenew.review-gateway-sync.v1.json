@@ -2321,9 +2321,16 @@
         "required": {
           "type": "boolean"
         },
+        "scope": {
+          "description": "RG-RANK: 'clip' marks a ranking's per-picture criterion (reject, anatomy or adherence; an optional enum). Absent means item. Only a per-picture criterion may offer a single option; the gateway checks the rest.",
+          "enum": [
+            "item",
+            "clip"
+          ]
+        },
         "options": {
           "type": "array",
-          "minItems": 2,
+          "minItems": 1,
           "maxItems": 8,
           "items": {
             "type": "object",
@@ -2393,9 +2400,20 @@
         "reference": {
           "$ref": "#/$defs/media_variant"
         },
-        "clips": {
+        "checklist": {
+          "description": "RG-RANK: up to 6 lines the owner checks each picture of a ranking against; shown once above the grid.",
           "type": "array",
           "maxItems": 6,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "clips": {
+          "description": "At most 12 for a ranking (RG-RANK) and 6 for any other kind, which the gateway checks.",
+          "type": "array",
+          "maxItems": 12,
           "items": {
             "$ref": "#/$defs/rating_clip"
           }
@@ -2532,7 +2550,7 @@
         "answers": {
           "type": "array",
           "minItems": 1,
-          "maxItems": 360,
+          "maxItems": 780,
           "items": {
             "$ref": "#/$defs/rating_answer"
           }

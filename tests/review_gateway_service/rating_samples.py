@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import struct
 import uuid
+import zlib
 from typing import Any
 
 from tests.review_gateway_service.conftest import SCHEMA_VERSION, Rig, sha
@@ -87,6 +89,79 @@ def ranking_task(task_id: str = "demo-ranking") -> dict[str, Any]:
     return task
 
 
+LETTERS = "ABCDEFGHIJKL"
+
+
+def grid_picture(item_id: str, clip_id: str) -> bytes:
+    """A small, real PNG of one picture of a grid task; its colour differs per item and picture."""
+
+    colour = (ord(clip_id) * 20 % 256, int(item_id[1:]) * 50 % 256, 120)
+    rows = b"".join(b"\x00" + bytes(colour) * 8 for _ in range(8))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def grid_task(
+    task_id: str = "demo-grid",
+    counts: tuple[int, ...] = (6, 3),
+    *,
+    checklist: bool = True,
+    adherence: bool = True,
+) -> dict[str, Any]:
+    """A ranking with per-picture criteria (RG-RANK): one item per count, the first with a checklist."""
+
+    def clip(name: str, label: str, values: list[tuple[str, str]]) -> dict[str, Any]:
+        return {
+            "criterion_id": name,
+            "label": label,
+            "type": "enum",
+            "required": False,
+            "scope": "clip",
+            "options": [{"value": value, "label": text} for value, text in values],
+        }
+
+    task = pair_task(task_id, kind="ranking", title="Demo grid")
+    task["criteria"] = [
+        {"criterion_id": "rank", "label": "Best first", "type": "rank", "required": True},
+        clip("reject", "Reject", [("bad", "Bad"), ("blocked", "Blocked")]),
+        clip("anatomy", "Anatomy", [("yes", "Anatomy problem")]),
+    ]
+    if adherence:
+        marks = [("met", "Met"), ("partly", "Partly"), ("missed", "Missed")]
+        task["criteria"].append(clip("adherence", "Against the checklist", marks))
+    items = []
+    for number, count in enumerate(counts, start=1):
+        item_id = f"s{number:02d}"
+        item: dict[str, Any] = {
+            "item_id": item_id,
+            "title": f"Scene {number}",
+            "context": "a placeholder request",
+            "clips": [
+                {
+                    "clip_id": letter,
+                    "label": letter,
+                    "media": media(grid_picture(item_id, letter), "image/png"),
+                }
+                for letter in LETTERS[:count]
+            ],
+        }
+        if checklist and number == 1:
+            item["checklist"] = ["one subject", "red door", "no text"]
+        items.append(item)
+    task["items"] = items
+    return task
+
+
 def choice_task(task_id: str = "demo-choice") -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
@@ -145,6 +220,13 @@ def acknowledgement(
 
 
 BLOBS = {sha(data): data for data in (CLIP_A, CLIP_B, REFERENCE)}
+BLOBS.update(
+    {
+        sha(grid_picture(f"s{number:02d}", letter)): grid_picture(f"s{number:02d}", letter)
+        for number in range(1, 5)
+        for letter in LETTERS
+    }
+)
 
 
 def publish(rig: Rig, task: dict[str, Any]) -> dict[str, Any]:

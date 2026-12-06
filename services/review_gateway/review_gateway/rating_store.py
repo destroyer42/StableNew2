@@ -26,6 +26,15 @@ WITHDRAWN_WINDOW = timedelta(hours=48)
 MAXIMUM_TASKS = 200
 SUBMISSION_PAGE = 20
 _SCORES = frozenset("12345")
+#: RG-RANK: the per-picture criteria of a ranking, and the values each may take (the PC's ``CLIP_CRITERIA``).
+_CLIP_VALUES = {
+    "reject": frozenset({"bad", "blocked"}),
+    "anatomy": frozenset({"yes"}),
+    "adherence": frozenset({"met", "partly", "missed"}),
+}
+#: Pictures per item: a ranking holds a screenful, every other kind the six it always had.
+_MOST_CLIPS = {"ranking": 12}
+_DEFAULT_MOST_CLIPS = 6
 _IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{16,128}")
 
 _TABLES = """
@@ -62,10 +71,13 @@ def _shape(manifest: dict[str, Any]) -> str:
             manifest["kind"],
             [
                 [c["criterion_id"], c["type"], [o["value"] for o in c.get("options", [])]]
+                # A per-picture criterion is part of the shape; an older task has none, so its shape is as it was.
+                + (["clip"] if c.get("scope") == "clip" else [])
                 for c in manifest["criteria"]
             ],
             [
                 [item["item_id"], [clip["clip_id"] for clip in item.get("clips", [])]]
+                + (["checklist"] if item.get("checklist") else [])
                 for item in manifest["items"]
             ],
         ]
@@ -81,6 +93,14 @@ def _media_of(manifest: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
+def _clip_scoped(manifest: dict[str, Any]) -> bool:
+    """A ranking whose pictures are also answered one by one (RG-RANK)."""
+
+    return manifest["kind"] == "ranking" and any(
+        c.get("scope") == "clip" for c in manifest["criteria"]
+    )
+
+
 def _check_manifest(manifest: dict[str, Any]) -> None:
     """The rules the schema cannot state: unique ids and a clip count that suits the kind."""
 
@@ -89,27 +109,62 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
     items = [item["item_id"] for item in manifest["items"]]
     if len(set(criteria)) != len(criteria) or len(set(items)) != len(items):
         raise GatewayError(422, "duplicate_id")
+    scoped = _clip_scoped(manifest)
     for item in manifest["items"]:
         clips = [clip["clip_id"] for clip in item.get("clips", [])]
         if len(set(clips)) != len(clips):
             raise GatewayError(422, "duplicate_id")
         wanted = {"pairs": len(clips) == 2, "scores": len(clips) >= 1, "ranking": len(clips) >= 2}
-        if not wanted.get(kind, True):
+        if not wanted.get(kind, True) or len(clips) > _MOST_CLIPS.get(kind, _DEFAULT_MOST_CLIPS):
             raise GatewayError(422, "invalid_clips")
+        if "none" in clips and scoped:
+            raise GatewayError(
+                422, "invalid_clips"
+            )  # ``none`` is how an order with no picture left is written
+        if item.get("checklist") and not (
+            scoped and "adherence" in criteria and len(item["checklist"]) <= 6
+        ):
+            raise GatewayError(422, "invalid_criterion")
     types = {"pairs": "choice", "ranking": "rank"}
     for criterion in manifest["criteria"]:
         kind_of = criterion["type"]
         if kind_of == "enum" and "options" not in criterion:
             raise GatewayError(422, "invalid_criterion")
+        if criterion.get("scope") == "clip":
+            allowed = _CLIP_VALUES.get(criterion["criterion_id"])
+            values = {o["value"] for o in criterion.get("options", [])}
+            if kind != "ranking" or kind_of != "enum" or criterion["required"] or not allowed:
+                raise GatewayError(422, "invalid_criterion")
+            if not values or not values <= allowed:
+                raise GatewayError(422, "invalid_criterion")
+            continue
+        if kind_of == "enum" and len(criterion["options"]) < 2:
+            raise GatewayError(
+                422, "invalid_criterion"
+            )  # only a per-picture criterion may offer one value
         if kind in types and kind_of != types[kind]:
             raise GatewayError(422, "invalid_criterion")
         if kind == "scores" and kind_of not in ("score", "enum"):
             raise GatewayError(422, "invalid_criterion")
         if kind == "choice" and kind_of != "enum":
             raise GatewayError(422, "invalid_criterion")
+    if scoped:
+        item_level = [c for c in manifest["criteria"] if c.get("scope") != "clip"]
+        if [c["criterion_id"] for c in item_level] != ["rank"] or not item_level[0]["required"]:
+            raise GatewayError(422, "invalid_criterion")
 
 
-def _valid_value(criterion: dict[str, Any], value: Any, clips: list[str]) -> bool:
+def _kept_order(value: str, kept: list[str]) -> bool:
+    """The item's order is exactly the pictures not rejected, best first: ``none`` for none, an id for one."""
+
+    if not kept:
+        return value == "none"
+    return sorted(value.split(">")) == sorted(kept)
+
+
+def _valid_value(
+    criterion: dict[str, Any], value: Any, clips: list[str], *, scoped: bool = False
+) -> bool:
     if not isinstance(value, str):
         return False
     kind = criterion["type"]
@@ -119,12 +174,17 @@ def _valid_value(criterion: dict[str, Any], value: Any, clips: list[str]) -> boo
         return value in {option["value"] for option in criterion["options"]}
     if kind == "choice":
         return value == "tie" or value in clips
+    if scoped:
+        # A clip-scoped order leaves rejected pictures out, so it is only checked for shape here (each picture at most
+        # once, best first); that it is exactly the kept ones is checked when the answers are submitted.
+        parts = value.split(">")
+        return value == "none" or (len(set(parts)) == len(parts) and set(parts) <= set(clips))
     # rank: every clip exactly once, best first, ">" between places and "=" within one.
     return value == "tie" or sorted(re.split(r"[>=]", value)) == sorted(clips)
 
 
 def _units(manifest: dict[str, Any]) -> list[tuple[str, str]]:
-    """What is answered: each clip of a score sheet, otherwise each item."""
+    """What is answered: each clip of a score sheet, otherwise each item; a clip-scoped ranking also each clip."""
 
     if manifest["kind"] == "scores":
         return [
@@ -132,7 +192,48 @@ def _units(manifest: dict[str, Any]) -> list[tuple[str, str]]:
             for item in manifest["items"]
             for clip in item["clips"]
         ]
-    return [(item["item_id"], "") for item in manifest["items"]]
+    found = [(item["item_id"], "") for item in manifest["items"]]
+    if _clip_scoped(manifest):
+        found += [
+            (item["item_id"], clip["clip_id"])
+            for item in manifest["items"]
+            for clip in item["clips"]
+        ]
+    return found
+
+
+def _item_done(item: dict[str, Any], given: dict[tuple[str, str], dict[str, Any]]) -> bool:
+    """A clip-scoped item is whole: its order is the pictures not rejected, and every one of those that has a
+    checklist to meet has its mark (a rejected one has none)."""
+
+    item_id = item["item_id"]
+    rank = given.get((item_id, ""), {}).get("rank")
+    clips = [clip["clip_id"] for clip in item["clips"]]
+    rejected = {c for c in clips if given.get((item_id, c), {}).get("reject")}
+    if not isinstance(rank, str) or not _kept_order(rank, [c for c in clips if c not in rejected]):
+        return False
+    for clip in clips:
+        marked = "adherence" in given.get((item_id, clip), {})
+        if clip in rejected and marked:
+            return False
+        if clip not in rejected and item.get("checklist") and not marked:
+            return False
+    return True
+
+
+def _progress(
+    manifest: dict[str, Any], given: dict[tuple[str, str], dict[str, Any]]
+) -> tuple[int, int]:
+    """``(answered, total)``: units with every required answer, or the whole items of a clip-scoped ranking."""
+
+    if _clip_scoped(manifest):
+        return sum(_item_done(item, given) for item in manifest["items"]), len(manifest["items"])
+    required = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
+    units = _units(manifest)
+    answered = sum(
+        all(criterion in given.get(unit, {}) for criterion in required) for unit in units
+    )
+    return answered, len(units)
 
 
 class RatingStore:
@@ -278,11 +379,7 @@ class RatingStore:
         manifest = json.loads(row["manifest"])
         answers = self._answers(db, row["task_id"])
         given = {(a["item_id"], a["clip_id"]): a["values"] for a in answers}
-        required = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
-        units = _units(manifest)
-        answered = sum(
-            all(criterion in given.get(unit, {}) for criterion in required) for unit in units
-        )
+        answered, total = _progress(manifest, given)
         latest = self._latest(db, row["task_id"])
         status = latest["status"] if latest is not None else None
         if row["state"] == "done" or status == "applied":
@@ -299,7 +396,7 @@ class RatingStore:
             "kind": manifest["kind"],
             "state": state,
             "answered": answered,
-            "total": len(units),
+            "total": total,
             "created_at": manifest["created_at"],
         }
         if "note" in manifest:
@@ -378,8 +475,15 @@ class RatingStore:
                 raise GatewayError(422, "invalid_answer")
             clips = [clip["clip_id"] for clip in item.get("clips", [])]
             criteria = {c["criterion_id"]: c for c in manifest["criteria"]}
+            scoped = _clip_scoped(manifest)
             for name, value in values.items():
-                if name not in criteria or not _valid_value(criteria[name], value, clips):
+                criterion = criteria.get(name)
+                # A clip-scoped ranking asks its per-picture criteria of a picture and its order of the item.
+                if criterion is None or (
+                    scoped and (criterion.get("scope") == "clip") != bool(clip_id)
+                ):
+                    raise GatewayError(422, "invalid_answer")
+                if not _valid_value(criterion, value, clips, scoped=scoped):
                     raise GatewayError(422, "invalid_answer")
             if not values and not notes:
                 db.execute(
@@ -415,12 +519,8 @@ class RatingStore:
             manifest = self._editable(db, task_id)
             answers = self._answers(db, task_id)
             given = {(a["item_id"], a["clip_id"]): a["values"] for a in answers}
-            required = [c["criterion_id"] for c in manifest["criteria"] if c["required"]]
-            if not answers or any(
-                criterion not in given.get(unit, {})
-                for unit in _units(manifest)
-                for criterion in required
-            ):
+            answered, total = _progress(manifest, given)
+            if not answers or answered < total:
                 raise GatewayError(422, "incomplete")
             submission_id = str(uuid.uuid4())
             record = {

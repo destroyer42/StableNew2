@@ -49,6 +49,9 @@ _SPEC_LIMIT = 512 * 1024
 _FILE_LIMIT = 5 * 1024 * 1024
 _MAX_ITEMS = 60
 _MAX_CLIPS = 6
+#: RG-RANK: a ranking item holds up to a screen of pictures; every other kind keeps ``_MAX_CLIPS``.
+_MAX_RANK_CLIPS = 12
+_MAX_CHECKLIST = 6
 _MAX_CRITERIA = 16
 _SPEC_FIELDS = frozenset(
     {
@@ -86,6 +89,21 @@ _CRITERION_TYPES = {
     "scores": {"score", "enum"},
     "ranking": {"rank"},
     "choice": {"enum"},
+}
+#: RG-RANK clip-scope criteria of a ``ranking`` sitting: id -> the values it may offer. ``reject`` takes a picture out of
+#: the order (``blocked`` is the refusal card), ``anatomy`` flags it whatever its place, ``adherence`` is its mark against
+#: the item's checklist. Absent means kept, no flag, no mark.
+CLIP_CRITERIA = {
+    "reject": ("bad", "blocked"),
+    "anatomy": ("yes",),
+    "adherence": ("met", "partly", "missed"),
+}
+#: The ``ranking.csv`` columns of a sitting that has clip-scope criteria; the item's order is ``rank_order``.
+_CLIP_COLUMNS = {
+    "rank": "rank_order",
+    "reject": "rank_reject",
+    "anatomy": "anatomy_flag",
+    "adherence": "adherence",
 }
 
 
@@ -134,12 +152,21 @@ class RatingSpec:
     def result_path(self, name: str) -> Path:
         return self.path(str(self.data["result"][name]))
 
+    @property
+    def clip_scoped(self) -> bool:
+        """A ranking whose pictures are also answered one by one (reject, anatomy, adherence): RG-RANK."""
+
+        return self.kind == "ranking" and any(c.get("scope") == "clip" for c in self.criteria)
+
     def units(self) -> list[tuple[str, str]]:
-        """What is answered: each clip of a score sheet, otherwise each item."""
+        """What is answered: each clip of a score sheet, otherwise each item; a clip-scoped ranking also each clip."""
 
         if self.kind == "scores":
             return [(i["item_id"], c["clip_id"]) for i in self.items for c in i["clips"]]
-        return [(i["item_id"], "") for i in self.items]
+        found = [(i["item_id"], "") for i in self.items]
+        if self.clip_scoped:
+            found += [(i["item_id"], c["clip_id"]) for i in self.items for c in i["clips"]]
+        return found
 
     def required(self) -> list[str]:
         return [c["criterion_id"] for c in self.criteria if c["required"]]
@@ -166,8 +193,11 @@ def _key(value: Any, name: str) -> None:
     _need(isinstance(value, str) and _KEY.fullmatch(value), f"{name} {value!r} is not a short id")
 
 
-def _options(options: Any) -> None:
-    _need(isinstance(options, list) and 2 <= len(options) <= 8, "a choice needs 2 to 8 options")
+def _options(options: Any, least: int = 2) -> None:
+    _need(
+        isinstance(options, list) and least <= len(options) <= 8,
+        f"a choice needs {least} to 8 options",
+    )
     for option in options:
         _need(
             isinstance(option, dict) and not option.keys() - {"value", "label", "recommended"},
@@ -176,6 +206,29 @@ def _options(options: Any) -> None:
         _key(option.get("value"), "option value")
         _text(option.get("label"), 120, "option label")
     _need(len({o["value"] for o in options}) == len(options), "option values repeat")
+
+
+def _clip_criterion(criterion: Mapping[str, Any], kind: str) -> None:
+    """A per-picture criterion (RG-RANK): a ranking's reject, anatomy or adherence, an optional enum with fixed values."""
+
+    name = criterion["criterion_id"]
+    _need(kind == "ranking", "only a ranking has per-picture criteria")
+    _need(name in CLIP_CRITERIA, f"per-picture criteria are {', '.join(CLIP_CRITERIA)}")
+    _need(criterion.get("type") == "enum", "a per-picture criterion is an enum")
+    _need(criterion["required"] is False, "a per-picture criterion is not required")
+    values = [o.get("value") for o in criterion.get("options") or [] if isinstance(o, dict)]
+    _need(
+        values and set(values) <= set(CLIP_CRITERIA[name]),
+        f"{name} offers {', '.join(CLIP_CRITERIA[name])} only",
+    )
+
+
+def _checklist(item: Mapping[str, Any]) -> list[str]:
+    value = item.get("checklist", [])
+    _need(isinstance(value, list) and len(value) <= _MAX_CHECKLIST, "a checklist has up to 6 lines")
+    for line in value:
+        _text(line, 120, "a checklist line")
+    return value
 
 
 def validate_spec(data: Any) -> RatingSpec:
@@ -203,39 +256,62 @@ def validate_spec(data: Any) -> RatingSpec:
     for criterion in criteria:
         _need(
             isinstance(criterion, dict)
-            and not criterion.keys() - {"criterion_id", "label", "type", "required", "options"},
-            "a criterion has criterion_id, label, type, required and options only",
+            and not criterion.keys()
+            - {"criterion_id", "label", "type", "required", "options", "scope"},
+            "a criterion has criterion_id, label, type, required, options and scope only",
         )
         _key(criterion.get("criterion_id"), "criterion_id")
         _text(criterion.get("label"), 160, "criterion label")
         _need(isinstance(criterion.get("required"), bool), "required must be true or false")
-        _need(
-            criterion.get("type") in _CRITERION_TYPES[kind],
-            f"{kind} criteria are of type {sorted(_CRITERION_TYPES[kind])}",
-        )
+        _need(criterion.get("scope", "item") in ("item", "clip"), "scope is item or clip")
+        clip_scope = criterion.get("scope") == "clip"
+        if clip_scope:
+            _clip_criterion(criterion, kind)
+        else:
+            _need(
+                criterion.get("type") in _CRITERION_TYPES[kind],
+                f"{kind} criteria are of type {sorted(_CRITERION_TYPES[kind])}",
+            )
         if criterion["type"] == "enum":
-            _options(criterion.get("options"))
+            _options(criterion.get("options"), 1 if clip_scope else 2)
         else:
             _need("options" not in criterion, "only an enum criterion has options")
     ids = [c["criterion_id"] for c in criteria]
     _need(len(set(ids)) == len(ids) and NOTES not in ids, "criterion ids repeat or use 'notes'")
     _need(any(c["required"] for c in criteria), "at least one criterion must be required")
+    clip_scoped = any(c.get("scope") == "clip" for c in criteria)
+    if clip_scoped:
+        item_level = [c for c in criteria if c.get("scope") != "clip"]
+        _need(
+            len(item_level) == 1
+            and item_level[0]["criterion_id"] == "rank"
+            and item_level[0]["required"],
+            "a ranking with per-picture criteria has one required item criterion, 'rank'",
+        )
 
     items = data.get("items")
     _need(isinstance(items, list) and 1 <= len(items) <= _MAX_ITEMS, "1 to 60 items")
     for item in items:
         _need(
             isinstance(item, dict)
-            and not item.keys() - {"item_id", "title", "context", "reference", "clips"},
-            "an item has item_id, title, context, reference and clips only",
+            and not item.keys()
+            - {"item_id", "title", "context", "reference", "clips", "checklist"},
+            "an item has item_id, title, context, reference, clips and checklist only",
         )
         _key(item.get("item_id"), "item_id")
         if "title" in item:
             _text(item["title"], 120, "item title")
         _text(item.get("context", ""), 2000, "context", required=False)
         _need(isinstance(item.get("reference", ""), str), "reference must be a path")
+        if "checklist" in item:
+            _need(kind == "ranking", "only a ranking item has a checklist")
+            _need(
+                _checklist(item) and any(c["criterion_id"] == "adherence" for c in criteria),
+                "a checklist needs an adherence criterion and at least one line",
+            )
         clips = item.get("clips", [])
-        _need(isinstance(clips, list) and len(clips) <= _MAX_CLIPS, "up to 6 clips per item")
+        most = _MAX_RANK_CLIPS if kind == "ranking" else _MAX_CLIPS
+        _need(isinstance(clips, list) and len(clips) <= most, f"up to {most} clips per item")
         for clip in clips:
             _need(
                 isinstance(clip, dict) and not clip.keys() - {"clip_id", "label", "path", "key"},
@@ -246,6 +322,7 @@ def validate_spec(data: Any) -> RatingSpec:
             _need(isinstance(clip.get("path"), str) and clip["path"], "a clip needs a path")
         clip_ids = [clip["clip_id"] for clip in clips]
         _need(len(set(clip_ids)) == len(clip_ids) and "tie" not in clip_ids, "clip ids repeat")
+        _need("none" not in clip_ids or not clip_scoped, "clip id 'none' is the empty order")
         wanted = {"pairs": len(clips) == 2, "scores": len(clips) >= 1, "ranking": len(clips) >= 2}
         _need(wanted.get(kind, True), f"wrong number of clips for {kind}")
     item_ids = [item["item_id"] for item in items]
@@ -258,6 +335,10 @@ def validate_spec(data: Any) -> RatingSpec:
     for name in paths:
         _need(isinstance(result.get(name), str) and result[name], f"result needs {name}")
     _need(not result.keys() - {"adapter", *paths, "key"}, "unknown result field")
+    _need(
+        result["adapter"] == "ranking_csv" or not clip_scoped,
+        "per-picture criteria are written by ranking_csv",
+    )
     if result["adapter"] == "ratings_csv":
         _need(
             all(clip.get("key") for item in items for clip in item["clips"]),
@@ -529,15 +610,11 @@ def is_rated(spec: RatingSpec) -> bool:
                 all(rows.get(row, {}).get(name, "").strip() for name in required)
                 for row, _sha in _score_rows(spec).values()
             )
-        column = {"pairwise_csv": ("pair", "{}"), "ranking_csv": ("item_id", "{}_order")}
-        id_column, name_format = column[spec.adapter]
+        id_column, columns = _sheet_names(spec)
         _raw, _header, rows_ = _read_sheet(spec.result_path("sheet"))
         by_item = {row.get(id_column, ""): row for row in rows_}
         return all(
-            all(
-                by_item.get(item["item_id"], {}).get(name_format.format(c), "").strip()
-                for c in required
-            )
+            all(by_item.get(item["item_id"], {}).get(columns[c], "").strip() for c in required)
             for item in spec.items
         )
     except (OSError, KeyError, TypeError, ValueError, csv.Error):
@@ -547,7 +624,25 @@ def is_rated(spec: RatingSpec) -> bool:
 # --- applying -------------------------------------------------------------------------------------------------------
 
 
-def _valid_value(criterion: Mapping[str, Any], value: Any, clips: list[str]) -> bool:
+def _kept_order(value: str, kept: list[str]) -> bool:
+    """RG-RANK: the item's order is exactly the pictures that were not rejected, best first, with no ties.
+
+    Nothing kept is ``none``; one picture kept is its own id; otherwise every kept id once, joined by ``>``.
+    """
+
+    if not kept:
+        return value == "none"
+    return sorted(value.split(">")) == sorted(kept) and "=" not in value
+
+
+def _valid_value(
+    criterion: Mapping[str, Any],
+    value: Any,
+    clips: list[str],
+    rejected: frozenset[str] | None = None,
+) -> bool:
+    """``rejected`` is given for the order of a clip-scoped ranking, whose pictures it leaves out."""
+
     if not isinstance(value, str):
         return False
     kind = criterion["type"]
@@ -557,7 +652,51 @@ def _valid_value(criterion: Mapping[str, Any], value: Any, clips: list[str]) -> 
         return value in {option["value"] for option in criterion["options"]}
     if kind == "choice":
         return value == "tie" or value in clips
+    if rejected is not None:
+        return _kept_order(value, [c for c in clips if c not in rejected])
     return value == "tie" or sorted(re.split(r"[>=]", value)) == sorted(clips)
+
+
+def _rejected(spec: RatingSpec, answers: list[Any]) -> dict[str, frozenset[str]]:
+    """``item_id -> the pictures the answers reject``, read before any answer is judged (the order depends on them)."""
+
+    options = {
+        o["value"]
+        for c in spec.criteria
+        if c["criterion_id"] == "reject"
+        for o in c.get("options", [])
+    }
+    found: dict[str, set[str]] = {item["item_id"]: set() for item in spec.items}
+    for answer in answers:
+        values = answer.get("values") if isinstance(answer, dict) else None
+        item_id, clip_id = (
+            (answer.get("item_id"), answer.get("clip_id")) if values else (None, None)
+        )
+        if item_id in found and clip_id and isinstance(values, dict):
+            reason = values.get("reject")
+            if isinstance(reason, str) and reason in options:
+                found[item_id].add(clip_id)
+    return {item_id: frozenset(clips) for item_id, clips in found.items()}
+
+
+def _clip_scoped_gaps(spec: RatingSpec, found: Mapping[tuple[str, str], Mapping[str, Any]]) -> bool:
+    """True when a clip-scoped ranking's answers are not whole: an item without its order, a kept picture of a checklist
+    item without its adherence mark, or a rejected picture that still carries one."""
+
+    adherence = any(c["criterion_id"] == "adherence" for c in spec.criteria)
+    for item in spec.items:
+        item_id = item["item_id"]
+        if "rank" not in found.get((item_id, ""), {}).get("values", {}):
+            return True
+        for clip in item["clips"]:
+            values = found.get((item_id, clip["clip_id"]), {}).get("values", {})
+            marked = "adherence" in values
+            if "reject" in values:
+                if marked:
+                    return True
+            elif adherence and item.get("checklist") and not marked:
+                return True
+    return False
 
 
 def _checked(spec: RatingSpec, answers: Any) -> dict[tuple[str, str], dict[str, Any]]:
@@ -570,6 +709,8 @@ def _checked(spec: RatingSpec, answers: Any) -> dict[tuple[str, str], dict[str, 
     invalid = RatingConflict("invalid_record")
     if not isinstance(answers, list):
         raise invalid
+    scoped = spec.clip_scoped
+    rejected = _rejected(spec, answers) if scoped else {}
     for answer in answers:
         if not isinstance(answer, dict):
             raise invalid
@@ -580,9 +721,24 @@ def _checked(spec: RatingSpec, answers: Any) -> dict[tuple[str, str], dict[str, 
         if not isinstance(notes, str) or len(notes) > 1000:
             raise invalid
         for name, value in values.items():
-            if name not in criteria or not _valid_value(criteria[name], value, clips[unit[0]]):
+            criterion = criteria.get(name)
+            # A clip-scoped ranking asks its per-picture criteria of a picture and its order of the item.
+            if criterion is None or (
+                scoped and (criterion.get("scope") == "clip") != bool(unit[1])
+            ):
+                raise invalid
+            if not _valid_value(
+                criterion,
+                value,
+                clips[unit[0]],
+                rejected[unit[0]] if scoped and not unit[1] else None,
+            ):
                 raise invalid
         found[unit] = {"values": dict(values), "notes": " ".join(notes.split())}
+    if scoped:
+        if _clip_scoped_gaps(spec, found):
+            raise invalid
+        return found
     required = spec.required()
     if any(
         name not in found.get(unit, {}).get("values", {}) for unit in units for name in required
@@ -615,11 +771,39 @@ def _sheet_bytes(header: Sequence[str], rows: Sequence[Mapping[str, str]]) -> by
     return buffer.getvalue().encode("utf-8")
 
 
+def _sheet_names(spec: RatingSpec) -> tuple[str, dict[str, str]]:
+    """The sheet's id column and ``criterion_id -> column``: ``<criterion>_order`` for a ranking, the criterion's own
+    name for pairs, and ``rank_order``, ``rank_reject``, ``anatomy_flag`` and ``adherence`` for a clip-scoped ranking."""
+
+    if spec.adapter == "pairwise_csv":
+        return "pair", {c["criterion_id"]: c["criterion_id"] for c in spec.criteria}
+    if spec.clip_scoped:
+        return "item_id", {
+            c["criterion_id"]: _CLIP_COLUMNS[c["criterion_id"]] for c in spec.criteria
+        }
+    return "item_id", {c["criterion_id"]: f"{c['criterion_id']}_order" for c in spec.criteria}
+
+
+def _clip_cell(
+    item: Mapping[str, Any],
+    name: str,
+    answers: Mapping[tuple[str, str], Mapping[str, Any]],
+) -> str:
+    """``A:met|B:partly``: the picture's own answer for ``name``, in the item's picture order; empty when none has one."""
+
+    parts = []
+    for clip in item["clips"]:
+        value = answers.get((item["item_id"], clip["clip_id"]), {}).get("values", {}).get(name)
+        if value:
+            parts.append(f"{clip['clip_id']}:{value}")
+    return "|".join(parts)
+
+
 def _apply_sheet(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]) -> None:
     pairwise = spec.adapter == "pairwise_csv"
-    id_column, name_format = ("pair", "{}") if pairwise else ("item_id", "{}_order")
+    id_column, names = _sheet_names(spec)
     path = spec.result_path("sheet")
-    columns = [name_format.format(c["criterion_id"]) for c in spec.criteria]
+    columns = list(names.values())
     if not pairwise and not path.exists():
         raw: bytes | None = None
         header = [id_column, *columns, NOTES]
@@ -629,13 +813,22 @@ def _apply_sheet(spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str
     if not {id_column, NOTES, *columns} <= set(header):
         raise RatingConflict("write_failed", f"{path.name} does not have the expected columns")
     by_item = {row.get(id_column, ""): row for row in rows}
-    for (item_id, _clip), answer in answers.items():
+    for (item_id, clip), answer in answers.items():
         row = by_item.get(item_id)
         if row is None:
             raise RatingConflict("write_failed", f"{path.name} has no row {item_id}")
+        if clip:
+            continue  # a picture's answers are folded into its item's cells below
         for name, value in answer["values"].items():
-            _fill(row, name_format.format(name), value)
+            _fill(row, names[name], value)
         _add_note(row, answer["notes"])
+    if spec.clip_scoped:
+        for item in spec.items:
+            row = by_item[item["item_id"]]
+            for name in (c["criterion_id"] for c in spec.criteria if c.get("scope") == "clip"):
+                _fill(row, names[name], _clip_cell(item, name, answers))
+            for clip in item["clips"]:
+                _add_note(row, answers.get((item["item_id"], clip["clip_id"]), {}).get("notes", ""))
     data = _sheet_bytes(header, rows)
     if raw is not None and _read(path) != raw:
         raise RatingConflict("write_failed", f"{path.name} changed while it was being written")
@@ -808,6 +1001,17 @@ def _places(order: str, clips: Sequence[str]) -> dict[str, float]:
     return places
 
 
+def _kept_places(order: str, clips: Sequence[str], rejected: set[str]) -> dict[str, float]:
+    """RG-RANK: places of a clip-scoped order. The kept pictures take 1, 2, ...; the rejected ones are tied below them,
+    each at the mean of the places they cover."""
+
+    kept = [] if order == "none" else order.split(">")
+    places = {clip: float(place) for place, clip in enumerate(kept, start=1)}
+    below = (len(kept) + 1 + len(clips)) / 2
+    places.update({clip: below for clip in clips if clip in rejected})
+    return places
+
+
 def _reveal(
     spec: RatingSpec, answers: Mapping[tuple[str, str], Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
@@ -852,7 +1056,17 @@ def _reveal(
             if spec.kind == "scores":
                 collected[arms_of[item_id][clip_id]][name].append(value)
             else:
-                for clip, place in _places(value, list(arms_of[item_id])).items():
+                clips = list(arms_of[item_id])
+                if spec.clip_scoped:
+                    out = {
+                        c
+                        for c in clips
+                        if answers.get((item_id, c), {}).get("values", {}).get("reject")
+                    }
+                    places = _kept_places(value, clips, out)
+                else:
+                    places = _places(value, clips)
+                for clip, place in places.items():
                     collected[arms_of[item_id][clip]][name].append(place)
 
     def summary(criterion: Mapping[str, Any], values: list[Any]) -> str:
@@ -1102,6 +1316,10 @@ def sitting_outcome(spec: RatingSpec) -> dict[str, Any]:
     guessed.
     """
 
+    if spec.clip_scoped:
+        raise OutcomeRefused(
+            "a per-picture ranking is scored by its own harness; it has no outcome row"
+        )
     raw, source = _answered(spec)
     answers = _checked_answers(spec, raw)
     has_key = spec.adapter != "answer_file" and bool(spec.data["result"].get("key"))

@@ -2,6 +2,7 @@
 
     python -m tools.review_gateway_rating pairs BLIND_FOLDER --task-id ID --title TEXT
     python -m tools.review_gateway_rating scores BLIND_FOLDER --task-id ID --title TEXT [--pick VALUE=LABEL ...]
+    python -m tools.review_gateway_rating ranking BLIND_FOLDER --task-id ID --title TEXT
     python -m tools.review_gateway_rating choice --task-id ID --title TEXT --question TEXT --option VALUE=LABEL ...
     python -m tools.review_gateway_rating register RATING_SET.json
     python -m tools.review_gateway_rating list
@@ -9,7 +10,9 @@
     python -m tools.review_gateway_rating record-outcome TASK_ID [TASK_ID ...] [--dry-run] [--supports REF] [--records FILE]
 
 ``pairs`` reads a folder with ``pairwise.csv``, ``pairwise_key.json`` and ``HOW_TO_RATE.txt``; ``scores`` reads one
-with ``rating_key.json``, ``clips/`` and ``sources/``. A registration is a file in this PC's rating folder; the running
+with ``rating_key.json``, ``clips/`` and ``sources/``; ``ranking`` (RG-RANK) reads one with ``ranking_items.json``
+(up to 12 pictures an item, each ranked, rejected, flagged and marked against a checklist) and requires the
+``ranking_key.json`` beside it, which stays on this PC and is never read into the sitting. A registration is a file in this PC's rating folder; the running
 app's sync worker sends it to the gateway. Nothing is queued or generated, no eval file is written here, and prompts
 and arm ids are never printed.
 
@@ -209,6 +212,107 @@ def scores_set(root: Path, task_id: str, title: str) -> dict[str, Any]:
     }
 
 
+RANKING_ITEMS_SCHEMA = "stablenew.img-bakeoff.ranking-items/1"
+_RANK_HELP = (
+    "Tap the pictures best first: a tap gives the next place, a second tap takes it back. The three dots on a picture"
+    " reject it (it leaves the order), flag its anatomy, or mark it against the checklist. Hold a picture to see it"
+    " full size. Every item must be finished before Submit."
+)
+_CLIP_ID = re.compile(r"[A-L]")
+
+
+def _rank_criteria(checklists: bool) -> list[dict[str, Any]]:
+    def option(value: str, label: str) -> dict[str, str]:
+        return {"value": value, "label": label}
+
+    def clip(name: str, label: str, options: list[dict[str, str]]) -> dict[str, Any]:
+        return {
+            "criterion_id": name,
+            "label": label,
+            "type": "enum",
+            "required": False,
+            "scope": "clip",
+            "options": options,
+        }
+
+    criteria = [
+        {"criterion_id": "rank", "label": "Best first", "type": "rank", "required": True},
+        clip(
+            "reject",
+            "Reject",
+            [
+                option("bad", "Bad: leave it out of the order"),
+                option("blocked", "Blocked or refused"),
+            ],
+        ),
+        clip("anatomy", "Anatomy", [option("yes", "Anatomy problem")]),
+    ]
+    if checklists:
+        marks = [option("met", "Met"), option("partly", "Partly"), option("missed", "Missed")]
+        criteria.append(clip("adherence", "Against the checklist", marks))
+    return criteria
+
+
+def _rank_item(raw: Any, root: Path) -> dict[str, Any]:
+    if not isinstance(raw, dict) or not isinstance(raw.get("item_id"), str):
+        raise RatingSpecError("every item in ranking_items.json has an item_id")
+    item_id = raw["item_id"]
+    clips = []
+    for clip in raw.get("clips") or ():
+        clip_id, path = (
+            (clip.get("clip_id"), clip.get("path")) if isinstance(clip, dict) else (None, None)
+        )
+        if not (isinstance(clip_id, str) and _CLIP_ID.fullmatch(clip_id)):
+            raise RatingSpecError(f"item {item_id}: a clip_id is one capital letter from A to L")
+        if (
+            not isinstance(path, str)
+            or not path
+            or path.startswith(("/", "\\"))
+            or Path(path).is_absolute()
+        ):
+            raise RatingSpecError(
+                f"item {item_id}: picture {clip_id} needs a path inside the folder"
+            )
+        if not (root / path).resolve().is_relative_to(root):
+            raise RatingSpecError(f"item {item_id}: picture {clip_id} is outside the folder")
+        clips.append({"clip_id": clip_id, "label": clip_id, "path": path})
+    item: dict[str, Any] = {"item_id": item_id, "clips": clips}
+    for name in ("title", "context"):
+        if raw.get(name):
+            item[name] = str(raw[name])
+    if raw.get("checklist"):
+        item["checklist"] = list(raw["checklist"])
+    return item
+
+
+def ranking_set(root: Path, task_id: str, title: str) -> dict[str, Any]:
+    """The sitting for ``ranking_items.json``. ``ranking_key.json`` must be beside it; it is never opened here."""
+
+    root = root.resolve()
+    if not (root / "ranking_key.json").is_file():
+        raise RatingSpecError(
+            "ranking_key.json is not beside ranking_items.json; it stays on this PC"
+        )
+    document = json.loads((root / "ranking_items.json").read_text(encoding="utf-8-sig"))
+    if not isinstance(document, dict) or document.get("schema") != RANKING_ITEMS_SCHEMA:
+        raise RatingSpecError(f"ranking_items.json is not {RANKING_ITEMS_SCHEMA}")
+    if not isinstance(document.get("items"), list):
+        raise RatingSpecError("ranking_items.json has no items list")
+    items = [_rank_item(raw, root) for raw in document["items"]]
+    return {
+        "schema": SCHEMA,
+        "task_id": task_id,
+        "title": title,
+        "kind": "ranking",
+        "instructions": _RANK_HELP,
+        "created_at": _now(),
+        "root": str(root),
+        "criteria": _rank_criteria(any(item.get("checklist") for item in items)),
+        "items": items,
+        "result": {"adapter": "ranking_csv", "sheet": "ranking.csv"},
+    }
+
+
 def _options(values: list[str], recommended: str | None) -> list[dict[str, Any]]:
     options = []
     for text in values:
@@ -253,7 +357,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--folder", type=Path, help="the rating folder (default: this PC's)")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("pairs", "scores", "choice"):
+    for name in ("pairs", "scores", "ranking", "choice"):
         sub = commands.add_parser(name)
         sub.add_argument("--task-id", required=True)
         sub.add_argument("--title", required=True)
@@ -364,6 +468,8 @@ def main(argv: list[str] | None = None) -> int:
             data = json.loads(args.file.read_text(encoding="utf-8"))
         elif args.command == "pairs":
             data = pairs_set(args.blind_folder, args.task_id, args.title)
+        elif args.command == "ranking":
+            data = ranking_set(args.blind_folder, args.task_id, args.title)
         elif args.command == "scores":
             data = scores_set(args.blind_folder, args.task_id, args.title)
             if args.pick:

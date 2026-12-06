@@ -2734,3 +2734,84 @@ refusals, staging), and the browser journeys in `tests/phone_e2e/test_learning_o
 them. Nothing was tried on the owner's phone or against the live gateway, and the owner's real experiments were not
 touched: the tests use temporary copies. A sitting's pictures are prepared by the sync worker in a few minutes, which
 the row says while it waits.
+
+## 50. Rank up to 12 pictures with per-picture answers (RG-RANK)
+
+The `ranking` sitting (RG-170) held 2 to 6 clips and one required order. The image model comparison
+(`docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md` sections 6 and 7) shows 9 to 10 pictures per screen
+and wants, for each, a place, a reject, an anatomy flag and a mark against a checklist. This extends `ranking` and
+`ranking_csv`. There is no new kind, adapter or store, and no change to the queue, runner or compiler. A ranking without
+per-picture criteria behaves and stores exactly as before: the row of buttons, `B>A=C`, "All the same", `<criterion>_order`.
+
+**What a sitting may now hold** (the PC's `validate_spec`, the gateway's `_check_manifest`, and the sync schema agree).
+
+| Part | Rule |
+|---|---|
+| Pictures per item | A `ranking` item holds up to 12 (schema `clips` 12, the gateway refuses more than 6 for any other kind). A ranking of 7 to 12 pictures with no per-picture criteria is allowed and keeps the old row of buttons. |
+| `checklist` | An optional item field of up to 6 lines of at most 120 characters, no PC path. It needs an `adherence` criterion and a `ranking` kind. Shown once above the grid. |
+| `scope: "clip"` | An optional criterion field (`item` when absent). Only a `ranking` may use it; the criterion is an `enum`, **not required**, and its id is one of `reject` (`bad`, `blocked`), `anatomy` (`yes`) or `adherence` (`met`, `partly`, `missed`), offering a subset of those values. A per-picture criterion may offer one option (the schema's options minimum is now 1; the PC and the gateway still require two for every other enum). |
+| The item criterion | With any per-picture criterion the sitting has exactly one item-level criterion: `rank`, required. The result adapter must be `ranking_csv`. A picture may not be named `none`. |
+
+**Answers** (the envelope is unchanged: `item_id`, `clip_id`, `values`, `notes`).
+
+- The item answer `values.rank` is a strict order of the pictures that are **not rejected**, best first, joined by `>`, with
+  no ties and no `=`. When none is left it is `none`; when one is left it is that picture's id. `tie` is not an answer.
+  (The design text says "`none` when fewer than two remain" and "a lone remaining clip is that id"; the second is the more
+  specific rule, so one left is its id and `none` means none left.)
+- Each picture has its own answer `values: {reject, anatomy, adherence}`; the keys the owner did not set are absent, and an
+  empty answer clears itself. `reject` takes the picture out of the order (`blocked` is the refusal card), `anatomy` flags it
+  whatever its place, `adherence` marks it against the checklist.
+- `adherence` is required for every non-rejected picture of an item that has a checklist, and a rejected picture has none.
+  An item without a checklist asks for no mark.
+- A picture criterion on the item, or the order on a picture, is refused. Nothing else changed in `_checked`: only this
+  task's units, criteria and values, all or nothing (`invalid_record`).
+- **Where each check runs.** The PC's `_valid_value` checks that the order is exactly the pictures not rejected, from the
+  rejects in the same submission, and `_checked` that every item is whole. The gateway checks an order's shape when it is saved
+  (each picture at most once, in the item; the rejects may arrive later from the offline queue) and the same rules as the PC
+  at Submit, which answers `incomplete` until every item is whole. A clip-scoped sitting's progress ("3 of 20") counts whole
+  items, not answers.
+
+**`ranking_csv`.** The sheet of a sitting with per-picture criteria has the columns `item_id`, `rank_order`, `rank_reject`,
+`anatomy_flag`, `adherence`, `notes` (only the criteria the sitting has). The three picture cells are `clip:value` joined by
+`|`, in the item's picture order: `D:blocked|F:bad`, `B:yes`, `A:met|B:partly`; a cell with nothing to say is empty. As before,
+a filled cell that disagrees refuses the whole submission (`already_rated`, nothing written) and the same answers again change
+nothing; a desk-filled `rank_reject` that the phone leaves empty also refuses. `is_rated` needs every item's `rank_order`.
+**Reveal:** with a `key`, "Mean place per arm" puts the rejected pictures last and tied, each at the mean of the places they
+cover (one rejected of four is place 4; two are 3.5; all rejected, the mean of all). A sitting registered by `ranking` below
+has no key, so it has no reveal (the key stays with the harness). **Outcome:** `record-outcome` refuses a per-picture
+ranking (no outcome row; the harness scores it from `ranking.csv`).
+
+**The phone** (`features/rating/grid.js`; the rest of `features/rating` is unchanged).
+
+| Case | Now |
+|---|---|
+| The screen | A task whose criteria have a `scope: "clip"` one shows each item as: title, "What was asked", the checklist once above the grid, a 3-column grid of square tiles (the picture fits whole), a one-line status ("Ranked 5 of 8 - 1 rejected - 3 to mark against the checklist"), the item's notes, Previous/Next and Submit. There is no "Play all" or layout button for pictures. |
+| A tap | Gives the picture the next place (a badge); a second tap takes it back and the later places move up. When one picture is left it takes the last place itself. The order is saved only when whole (the existing per-answer queue); a half-made order is kept in this phone's storage (`rg.rating.order`) so a reload does not lose the taps. |
+| The tile menu | The `...` on each tile opens the sheet: Reject (bad, blocked), Anatomy problem, and, when the item has a checklist and the picture is not rejected, Met / Partly / Missed. Each button is tapped again to clear. Rejecting removes the picture from the order and drops its mark; a rejected picture's own tap opens its menu (to undo). |
+| Hold | A hold of half a second on a tile shows the picture full size; a tap closes it. The hold is not also a tap. |
+| Submit | Disabled ("N of M answered") until every item is whole: its order is exactly the pictures not rejected, and each of those has its checklist mark. |
+| Pictures | Display copies are the existing ones: re-encoded without metadata at one size (a WebP of at most 1280 px, `encode_rating_image`), served by SHA-256 as before. |
+
+**The wire** (additive, no new feature flag): `rating_criterion.scope`, `rating_item.checklist`, `rating_item.clips`
+maximum 12, `rating_criterion.options` minimum 1, and `rating_submission.answers` maximum 780 (60 items x 12 pictures + the item
+answers). A task's stored "shape" (the guard that a published task with answers cannot change) gains a marker only for a
+per-picture criterion or a checklist, so every stored task keeps its shape.
+
+**The builder.** `python -m tools.review_gateway_rating ranking BLIND_FOLDER --task-id ID --title TEXT` reads
+`BLIND_FOLDER/ranking_items.json` (`stablenew.img-bakeoff.ranking-items/1`: items with `item_id`, optional `title`, `context`
+and `checklist`, and `clips` of `clip_id` A to L and `path` relative to the folder), requires `ranking_key.json` beside it
+(`stablenew.img-bakeoff.ranking-key/1`, clip to checkpoint, prompt and seed) but never opens or copies it, and registers the
+sitting like `pairs`, `scores` and `choice`: criteria `rank`, `reject`, `anatomy` and, only if some item has a checklist,
+`adherence`; result `ranking.csv` in the blind folder, no key. Registering the same folder again is a no-op.
+
+**Tests.** `tests/video/test_rating_ranking_grid.py` (validator limits, per-picture criteria, rank strings with rejects,
+`none`, a lone picture, duplicates and ties, the cells, idempotent re-apply, `already_rated`, the reveal),
+`tests/review_gateway_service/test_rating_grid.py` (schema, store rules, answers by unit, progress, Submit),
+`tests/tools/test_review_gateway_rating_ranking.py` (the builder and the key) and `tests/phone_e2e/test_rating_grid.py`
+(tap order, undo, reject, marks, reload resume, answers made offline, long press, Submit disabled until whole). All are
+hermetic: temporary stores and folders, no GPU, no network.
+
+**Not verified.** Nothing was tried on the owner's phone or against the live gateway, and no real sitting was registered.
+The tile size and the half-second hold are first guesses to be set after the first sitting. The gateway deploys first (the
+schema and the store), then the app on the PC, then the phone page reloads; a PC that registers a per-picture sitting for an
+older gateway is refused by that gateway's schema.
