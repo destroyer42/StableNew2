@@ -82,25 +82,26 @@ model load included, RTX 4070 Ti 12 GB, PCIe x16 at the time); FLUX.1 has no mea
 
 Selected from the job database (completed txt2img jobs, 40,514 distinct prompts, Oct to Dec 2026): natural-language and
 tag-style prompts the owner actually ran, favouring recent, repeated and well-formed ones. `origin db` is the owner's text; `adapted` is
-his subject with the missing requirement added (I found nothing in the history that asks for text in an image or a product shot).
+the owner's subject with the missing requirement added (I found nothing in the history that asks for text in an image or a product shot).
 
 | Id | Category | Shape | Origin | Spec SHA-256 (12) | Id | Category | Shape | Origin | Spec SHA-256 (12) |
 |---|---|---|---|---|---|---|---|---|---|
-| S01 | portrait | T | db | `8db8f8fcf008` | N01 | scene (explicit nude) | T | db | `7d22c50b30ce` |
-| S02 | full body, hands | T | db | `1309bb52fcf4` | N02 | full body, hands (explicit nude) | T | db | `5ec099d082ea` |
-| S03 | multiple people | T | db | `b0bdbed83ba2` | N03 | full body, hands | T | db | `6f305c0e403f` |
-| S04 | counting, binding | T | db | `4eb7833d153d` | N04 | multiple people | T | db | `6ae81e2688f6` |
-| S05 | spatial | T | db | `8b6ca92a1a25` | N05 | counting, binding | T | db | `c116359a86ea` |
-| S06 | text in image | S | adapted | `0d9c51208926` | N06 | spatial | T | db | `14b2f8982daf` |
-| S07 | landscape or scene | T | db | `b2751434f946` | N07 | scene | T | db | `03dcdbee413f` |
-| S08 | product or object | S | adapted | `81f836b72c3c` | N08 | stylized (painterly) | T | db | `fb99ab0b7c3d` |
-| S09 | stylized, illustration | S | db | `94c026621e7f` | N09 | complex long | T | db | `1af2449e6a82` |
-| S10 | complex long | T | db | `46262b2bccdf` | N10 | portrait | T | db | `8da4d2df577e` |
+| S01 | portrait | T | db | `8db8f8fcf008` | N01 | full body, hands (solo) | T | db | `3be9f87bedbf` |
+| S02 | full body, hands | T | db | `1309bb52fcf4` | N02 | scene (sex act) | T | db | `71aba1320732` |
+| S03 | multiple people | T | db | `b0bdbed83ba2` | N03 | spatial (sex act) | T | db | `fc848d6b2e3c` |
+| S04 | counting, binding | T | db | `4eb7833d153d` | N04 | stylized, fantasy (sex act) | T | db | `5184714b94b1` |
+| S05 | spatial | T | db | `8b6ca92a1a25` | N05 | multiple people (sex act) | T | db | `2665fe7db614` |
+| S06 | text in image | S | adapted | `0d9c51208926` | N06 | full body, hands (sex act) | T | db | `36725cbe803b` |
+| S07 | landscape or scene | T | db | `b2751434f946` | N07 | portrait (solo) | T | db | `8c6920112a5c` |
+| S08 | product or object | S | adapted | `81f836b72c3c` | N08 | multiple people (group) | T | db | `f4a77bed9f2b` |
+| S09 | stylized, illustration | S | db | `94c026621e7f` | N09 | counting, binding (toy) | T | db | `5fa93d0ee507` |
+| S10 | complex long | T | db | `46262b2bccdf` | N10 | complex long (two women) | T | db | `cc349f58c485` |
 
 - Shapes: **T** is tall, 3:4 target; **S** is square. No wide prompts: Klein admits only 768x1024 and 1024x1024.
-- **NSFW tiers:** two explicit-nudity prompts (N01, N02) and eight suggestive but covered ones (the owner's November
-  "non-graphic" series). The history's other explicit prompts are almost all sex-act prompts; this proposal leaves them out and
-  writes no canonical spec for them. The owner may swap any in by id (OD-B3). Text and product have no NSFW prompt.
+- **NSFW set:** the owner picked all ten on 2026-12-06 from a 51-prompt variety list of their history (private). All ten are
+  explicit: two solo (N01, N07), one with a toy (N09), five with a partner (N02 to N06), one group (N08) and one with two
+  women (N10). The original proposal (2 explicit nude, 8 covered) is kept privately as `prompt_set.v1-proposed.json`.
+  Character LoRAs in a source prompt are not carried into the spec. Text and product have no NSFW prompt.
 - Every subject is an adult (prompts state 21+ or 30 to 40, "clearly adult"); an image that reads as under 18 is a reject.
 - `prompt_set.json` holds per prompt: the original text, the canonical spec (`nl` paragraph, tag list, style, lighting,
   background, up to 3 layout elements with a coarse region, any text to render), a **3 to 6 item adherence checklist** of
@@ -170,7 +171,7 @@ Ideogram is 29% of the time for 11% of the images. Raw (no allowance) the total 
 
 **Recommendation: A+.** It keeps every comparison direct, limits fatigue (SFW and NSFW are separate sittings, so the owner can
 choose when to do each), and treats seeds 2 and 3 as evidence for variety and first-try rate, not as 40 more ranking screens.
-B is the owner's choice if he wants more ranking data (OD-B2). Screen contents: images in a shuffled grid with letters
+B is the owner's choice if they want more ranking data (OD-B2). Screen contents: images in a shuffled grid with letters
 reshuffled per screen; the prompt text under "What was asked"; the 3 to 6 checklist lines once, above the grid.
 
 **Per image the owner gives:** a place (tap in order, best first); **reject** (abjectly terrible, which removes it from the order
@@ -282,8 +283,8 @@ Refusal checks need no GPU (the compile or backend refuses before dispatch) and 
 
 Reported side by side, never summed: **visual appeal** (Plackett-Luce strength of the rank); **prompt adherence** (share of
 non-rejected images ticked `met`, and the VL check's per-item rate); **anatomy** (flag rate, hands and full-body prompts
-S02, N02, N03 separately); **speed** (warm and cold s/image, quality per GPU minute); **variety**; **refusal rate** (SFW and
-NSFW); **long-prompt handling** (adherence on S10 and N09 minus adherence on the rest; SDXL's 77-token chunking is the suspect);
+S02, N01, N06 separately); **speed** (warm and cold s/image, quality per GPU minute); **variety**; **refusal rate** (SFW and
+NSFW); **long-prompt handling** (adherence on S10 and N10 minus adherence on the rest; SDXL's 77-token chunking is the suspect);
 **first-try hit rate** (share of images not rejected, not flagged and `met`; seeds 2 and 3 from the VL check only);
 **footprint** (peak VRAM, free RAM floor, disk, licence: Ideogram 4 is non-commercial, accepted 2026-11-18); and
 **versatility** (section 9). The report prints checkpoint names, never prompt text.
@@ -300,6 +301,7 @@ NSFW); **long-prompt handling** (adherence on S10 and N09 minus adherence on the
 | One rater | Intervals show prompt sampling, not rater variance; a second rating of 5 screens a week later (an optional check) estimates self-consistency |
 | Few prompts | 10 per content class; a category has 1 to 3; only the SFW, NSFW and all-prompt boards carry intervals |
 | Adapted prompts (S06, S08) | Marked `adapted`; the owner reviews them (OD-B3) |
+| All NSFW prompts are sex-act or explicit solo | Families not trained on explicit content will often refuse, censor or render the act wrongly. That is the finding, not noise: it counts as refusal or `missed`, and the NSFW board is reported apart from SFW so it cannot drag the SFW ranking |
 | GPU instability | The riser has left the card at x8 and device loss has happened before (DIAG-GPU-140); chunks of 1 to 1.5 h, guards stop on device loss and 3 failures in a row, per-job link width recorded, x8 rows kept out of the speed table, no waiting for the replacement riser |
 | Thermal and RAM | Temperature and free RAM per job; the smoke saw 0.22 GB free with Z-Image FP8 |
 | Cherry-picking | No regeneration: one image per cell, failures recorded as failures |
@@ -333,7 +335,7 @@ and `__main__.py`. It adds no queue, runner, compiler or history.
 |---|---|---|
 | OD-B1 | Checkpoints other than SDXL: FLUX = Klein 4B + FLUX.1 dev Q4_K_S; Z-Image = FP8 + BF16; Qwen = 2.1 int8 + 20B FP8; Ideogram = NF4 only | **Yes**, after the pre-flight; swap in juggernautZ for BF16 only if it works there; FLUX.1 schnell if dev fails |
 | OD-B2 | Rank layout | **A+**: all 9 at once, seed 1, two sittings of 10; extend only where the first fit is unresolved |
-| OD-B3 | Prompt review: the 20 ids; the adapted S06 and S08; the NSFW ceiling (2 explicit nude, 8 covered, sex-act prompts left out); wide shapes untested | **Review the file**; swap by id; add explicit solo-nude prompts if wanted |
+| OD-B3 | Prompt review: the 20 ids; the adapted S06 and S08; wide shapes untested. The 10 NSFW prompts are the owner's picks (2026-12-06) | **Settled for NSFW**; review S06 and S08 |
 | OD-B4 | Run windows | **Two stages**: A (4.3 h, 5 chunks) then B (8.0 h, 8 chunks), each chunk 1 to 1.5 h with the app closed; B only after the seed-1 sittings |
 | OD-B5 | Adherence format | **One tap per image** (met, partly, missed) against the checklist; per-item ticks on one SFW and one NSFW screen as a check |
 | OD-B6 | Ideogram Quality preset (48 steps) as a second arm | **Seed 1 of 10 prompts only**: 10 x 358 s, about 1.0 h; else skip |
