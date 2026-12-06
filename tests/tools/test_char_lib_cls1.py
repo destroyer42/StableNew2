@@ -23,6 +23,7 @@ from tools.qualification.char_lib_cls1 import __main__ as cli
 from tools.qualification.char_lib_cls1 import compile as compile_mod
 from tools.qualification.char_lib_cls1 import plan as plan_mod
 from tools.qualification.char_lib_cls1 import poses, sittings, verdict
+from tools.qualification.char_lib_cls1 import retry as retry_mod
 from tools.qualification.char_lib_cls1 import run as run_mod
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -383,6 +384,8 @@ def _args(**overrides: Any) -> Any:
         "run": False,
         "build_sittings": False,
         "verdict": False,
+        "retry_missing": False,
+        "supplement": False,
         "plan_digest": "",
         "intent_digest": "",
         "arms": "",
@@ -485,7 +488,15 @@ class Quiet(run_mod.Guards):
         self.forge_listening = lambda: forge
 
 
-def _fake_executor(calls: list[str], *, fail: dict[str, str] | None = None, lose: str = ""):
+def _fake_executor(
+    calls: list[str],
+    *,
+    fail: dict[str, str] | None = None,
+    lose: str = "",
+    bad: set[str] | None = None,
+):
+    """What a finished arm leaves. ``bad`` names the job ids that fail with no picture (default: the first A2 picture fails)."""
+
     def execute(plan, workspace, arm, pairs, descriptions, *, plan_sha, intent_sha):
         calls.append(arm)
         if fail and arm in fail:
@@ -496,16 +507,20 @@ def _fake_executor(calls: list[str], *, fail: dict[str, str] | None = None, lose
         result = run_mod.ArmRun(arm)
         for number, (job, _record) in enumerate(pairs):
             picture = _picture(folder / "output" / f"{job.job_id}.png", 100 + number)
-            result.rows.append(
-                {
-                    **descriptions[job.job_id],
-                    "status": "failed" if (arm == "A2" and number == 0) else "completed",
-                    "error": "CUDA error: device lost" if arm == lose and number == 0 else "",
-                    "wall_seconds": 12.5,
-                    "path": str(picture),
-                    "flags": [],
-                }
-            )
+            failed = job.job_id in bad if bad is not None else (arm == "A2" and number == 0)
+            row = {
+                **descriptions[job.job_id],
+                "status": "failed" if failed else "completed",
+                "error": "CUDA error: device lost"
+                if arm == lose and number == 0
+                else ("ControlNet routes returned 404" if failed and bad is not None else ""),
+                "wall_seconds": 12.5,
+                "path": str(picture),
+                "flags": [],
+            }
+            if failed and bad is not None:
+                row.pop("path"), row.pop("flags")
+            result.rows.append(row)
         result.complete = True
         (folder / "results.json").write_text(
             json.dumps({"complete": True, "jobs": result.rows}), encoding="utf-8"
@@ -1134,3 +1149,501 @@ def test_the_verdict_command_reads_the_answered_sittings(
     text = capsys.readouterr().out
     assert "verdict: pick, pick A1" in text and "candidates: A1" in text
     assert "A0: answered 12; same person Yes 3" in text
+
+
+# ------------------------------------------------------------------ retrying the pictures that did not complete
+
+#: The three pictures the live screen lost to the early ControlNet 404 (one each in A1, A2 and A3).
+LOST = {"cls1-a1-jasnah-c1", "cls1-a2-dalinar-c3", "cls1-a3-adolin-c2"}
+
+
+def _retry_executor(calls: list[Any], *, still_bad: set[str] | None = None):
+    """What a retry leaves in its own folder; ``still_bad`` names pictures that fail again."""
+
+    def execute(plan, workspace, arm, pairs, descriptions, *, plan_sha, intent_sha, folder):
+        calls.append(
+            {
+                "arm": arm,
+                "ids": [job.job_id for job, _record in pairs],
+                "folder": folder,
+                "output_dirs": {str(Path(record.path_output_dir)) for _job, record in pairs},
+                "intent": intent_sha,
+            }
+        )
+        (folder / "output").mkdir(parents=True)
+        (folder / "submitted.json").write_text("{}", encoding="utf-8")
+        result = run_mod.ArmRun(arm)
+        for number, (job, _record) in enumerate(pairs):
+            bad = job.job_id in (still_bad or set())
+            row = {
+                **descriptions[job.job_id],
+                "status": "failed" if bad else "completed",
+                "error": "still down" if bad else "",
+                "wall_seconds": 9.0,
+            }
+            if not bad:
+                row["path"] = str(_picture(folder / "output" / f"{job.job_id}.png", 150 + number))
+                row["flags"] = []
+            result.rows.append(row)
+        result.complete = True
+        (folder / "results.json").write_text(
+            json.dumps({"complete": True, "jobs": result.rows}), encoding="utf-8"
+        )
+        return result
+
+    return execute
+
+
+def _snapshot(folder: Path, *, skip: str = "") -> dict[str, bytes]:
+    """Every file under ``folder`` (path relative to it) with its bytes, leaving out paths that contain ``skip``."""
+
+    return {
+        path.relative_to(folder).as_posix(): path.read_bytes()
+        for path in sorted(folder.rglob("*"))
+        if path.is_file() and not (skip and skip in path.relative_to(folder).as_posix())
+    }
+
+
+@pytest.fixture
+def first_run(world: World, driven, tmp_path: Path):
+    """The screen as the owner has it: 60 pictures run, three of them (one each in A1, A2, A3) failed. Returns ``(work, digest)``."""
+
+    digest = plan_mod.plan_digest(world.plan)
+    code = cli.run_screen(
+        driven(run=True, plan_digest=digest),
+        executor=_fake_executor([], bad=LOST),
+        guards=Quiet(),
+        **FAMILY,
+    )
+    assert code == cli.EXIT_INCOMPLETE
+    return tmp_path / "cli", digest
+
+
+def _retry(driven, digest: str, calls: list[Any], **overrides: Any) -> int:
+    still_bad = overrides.pop("still_bad", None)
+    guards = overrides.pop("guards", Quiet())
+    return cli.retry_missing_command(
+        driven(retry_missing=True, plan_digest=digest, **overrides),
+        executor=_retry_executor(calls, still_bad=still_bad),
+        guards=guards,
+        **FAMILY,
+    )
+
+
+def test_a_retry_runs_exactly_the_missing_pictures_each_in_a_new_folder_and_merges_them(
+    world: World, driven, first_run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    before = _snapshot(work / "arms")
+    calls: list[Any] = []
+
+    code = _retry(driven, digest, calls)
+    text = capsys.readouterr().out
+
+    assert code == cli.EXIT_OK
+    assert [(c["arm"], c["ids"]) for c in calls] == [
+        ("A1", ["cls1-a1-jasnah-c1"]),
+        ("A2", ["cls1-a2-dalinar-c3"]),
+        ("A3", ["cls1-a3-adolin-c2"]),
+    ]  # A0 and A4 had nothing missing and were not run
+    for call in calls:
+        assert call["folder"] == work / "arms" / call["arm"] / "retry-1"
+        assert call["output_dirs"] == {
+            str(call["folder"] / "output")
+        }  # the pictures go to the retry folder
+    assert "compiled intent digest (these retries):" in text and "nothing to retry" not in text
+    # the first run's evidence is byte for byte what it was; only the retry folders are new
+    assert _snapshot(work / "arms", skip="/retry-") == before
+    assert sorted(p.name for p in (work / "arms").glob("*/retry-*")) == ["retry-1"] * 3
+    # the reader sees 12 completed pictures in each arm, the retried ones remembering their failure
+    merged = retry_mod.merged_rows(work, "A1")
+    assert [row["status"] for row in merged].count("completed") == 12 and len(merged) == 12
+    retried = next(row for row in merged if row["job_id"] == "cls1-a1-jasnah-c1")
+    assert retried["retry"] == 1 and Path(retried["path"]).is_file()
+    assert retried["retried_from"] == [
+        {
+            "from": "arms/A1",
+            "status": "failed",
+            "error": "ControlNet routes returned 404",
+            "wall_seconds": 12.5,
+        }
+    ]
+    assert len(sittings.completed_rows(work, plan_mod.arms_of(world.plan))) == 60
+    # the screen record
+    record = json.loads((work / "screen.json").read_text(encoding="utf-8"))
+    assert record["plan_digest"] == digest
+    assert record["arms"]["A1"]["not_completed"] == 0
+    assert record["arms"]["A1"]["original_not_completed"] == 1
+    assert record["arms"]["A0"] == {
+        "jobs": 12,
+        "not_completed": 0,
+        "results": "arms/A0/results.json",
+    }
+    note = record["arms"]["A1"]["retries"][0]
+    assert note["folder"] == "arms/A1/retry-1" and note["jobs"] == ["cls1-a1-jasnah-c1"]
+    assert note["completed"] == 1 and note["intent_digest"] == calls[0]["intent"]
+    assert note["results"] == "arms/A1/retry-1/results.json"
+    # a second retry finds nothing missing and runs nothing
+    again: list[Any] = []
+    assert _retry(driven, digest, again) == cli.EXIT_OK
+    assert again == [] and "nothing to retry" in capsys.readouterr().out
+    assert not list((work / "arms").glob("*/retry-2"))
+
+
+def test_a_retry_that_fails_again_leaves_the_picture_missing_and_the_next_retry_takes_a_new_folder(
+    world: World, driven, first_run
+) -> None:
+    work, digest = first_run
+    first: list[Any] = []
+    assert (
+        _retry(driven, digest, first, arms="A1,A2", still_bad={"cls1-a2-dalinar-c3"})
+        == cli.EXIT_INCOMPLETE
+    )
+    retry_one = _snapshot(work / "arms" / "A2" / "retry-1")
+    record = json.loads((work / "screen.json").read_text(encoding="utf-8"))
+    assert record["arms"]["A1"]["not_completed"] == 0 and record["arms"]["A2"]["not_completed"] == 1
+    assert retry_mod.missing_job_ids(world.plan, work, "A2") == ["cls1-a2-dalinar-c3"]
+
+    second: list[Any] = []
+    assert _retry(driven, digest, second) == cli.EXIT_OK
+    assert [(c["arm"], c["ids"], c["folder"].name) for c in second] == [
+        ("A2", ["cls1-a2-dalinar-c3"], "retry-2"),
+        ("A3", ["cls1-a3-adolin-c2"], "retry-1"),
+    ]
+    assert (
+        _snapshot(work / "arms" / "A2" / "retry-1") == retry_one
+    )  # a retry folder is never reused
+    again = next(
+        row for row in retry_mod.merged_rows(work, "A2") if row["job_id"] == "cls1-a2-dalinar-c3"
+    )
+    assert again["status"] == "completed" and again["retry"] == 2
+    assert [note["from"] for note in again["retried_from"]] == ["arms/A2", "arms/A2/retry-1"]
+    record = json.loads((work / "screen.json").read_text(encoding="utf-8"))
+    assert record["arms"]["A2"]["original_not_completed"] == 1
+    assert [r["folder"] for r in record["arms"]["A2"]["retries"]] == [
+        "arms/A2/retry-1",
+        "arms/A2/retry-2",
+    ]
+
+
+def test_a_retry_with_a_wrong_digest_or_in_the_wrong_folder_runs_nothing(
+    world: World, driven, first_run, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    before = _snapshot(work)
+    calls: list[Any] = []
+
+    wrong = _retry(driven, "0" * 64, calls)
+    assert wrong == cli.EXIT_REFUSED and "is not the digest of this plan" in capsys.readouterr().out
+
+    nothing = _retry(driven, digest, calls, workdir=str(tmp_path / "never_run"))
+    assert nothing == cli.EXIT_REFUSED and "holds no screen.json" in capsys.readouterr().out
+    assert not (tmp_path / "never_run").exists()
+
+    original = (work / "screen.json").read_bytes()
+    record = json.loads(original)
+    (work / "screen.json").write_text(
+        json.dumps({**record, "plan_digest": "1" * 64}), encoding="utf-8"
+    )
+    other = _retry(driven, digest, calls)
+    assert other == cli.EXIT_REFUSED and "another plan" in capsys.readouterr().out
+    (work / "screen.json").write_bytes(original)
+
+    unknown = _retry(driven, digest, calls, arms="A9")
+    assert unknown == cli.EXIT_REFUSED and "unknown arm(s) A9" in capsys.readouterr().out
+    assert calls == [] and _snapshot(work) == before
+
+
+@pytest.mark.parametrize(
+    "guards, fragment",
+    [
+        (Quiet(app=True), "StableNew is running (port 47631)"),
+        (Quiet(forge="http://127.0.0.1:7860"), "listens at the managed Forge endpoint"),
+    ],
+)
+def test_a_retry_keeps_the_guards_and_the_backend_check_of_a_run(
+    driven,
+    first_run,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    guards: Quiet,
+    fragment: str,
+) -> None:
+    work, digest = first_run
+    before = _snapshot(work)
+    calls: list[Any] = []
+
+    assert _retry(driven, digest, calls, guards=guards) == cli.EXIT_GUARD
+    assert fragment in capsys.readouterr().out
+
+    monkeypatch.setattr(
+        "src.image_backends.image_backend_types.configured_image_backend_id", lambda: "comfyui"
+    )
+    assert _retry(driven, digest, calls) == cli.EXIT_REFUSED
+    assert "not forge_webui" in capsys.readouterr().out
+    assert calls == [] and _snapshot(work) == before
+
+
+def test_a_retry_prints_the_intent_digest_of_its_subset_and_honours_the_one_approved(
+    world: World, driven, first_run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    dry = cli.dry_run(driven(dry_run=True, retry_missing=True, plan_digest=digest), **FAMILY)
+    text = capsys.readouterr().out
+    shown = re.search(r"compiled intent digest \(these retries\): ([0-9a-f]{64})", text)
+
+    assert dry == cli.EXIT_OK and shown
+    for ident in sorted(LOST):
+        assert ident in text
+    assert "retry 1 of 12 pictures" in text and "== arm A0" not in text and "== arm A4" not in text
+    # it is the digest of exactly those three compiled records, not of the arms they belong to
+    subset = {
+        job.arm: [(job, record)]
+        for arm in ("A1", "A2", "A3")
+        for job, record in world.compile(arm)
+        if job.job_id in LOST
+    }
+    assert shown.group(1) == cli.intent_digest_of(world.plan, world.workspace, subset)[0]
+    whole = cli.intent_digest_of(
+        world.plan, world.workspace, {a: world.compile(a) for a in ("A1", "A2", "A3")}
+    )[0]
+    assert shown.group(1) != whole
+
+    calls: list[Any] = []
+    assert _retry(driven, digest, calls, intent_digest="f" * 64) == cli.EXIT_REFUSED
+    assert "is not the compiled intent above" in capsys.readouterr().out and calls == []
+    assert _retry(driven, digest, calls, intent_digest=shown.group(1)) == cli.EXIT_OK
+    assert len(calls) == 3
+
+
+def test_a_dry_run_retry_writes_no_retry_folder_and_can_be_limited_to_arms(
+    driven, first_run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    before = _snapshot(work / "arms")
+
+    assert (
+        cli.dry_run(driven(dry_run=True, retry_missing=True, arms="A2,A4"), **FAMILY) == cli.EXIT_OK
+    )
+    text = capsys.readouterr().out
+
+    assert "arm A4: every picture completed" in text and "cls1-a2-dalinar-c3" in text
+    assert "cls1-a1-jasnah-c1" not in text
+    assert _snapshot(work / "arms") == before and not list(work.glob("arms/*/retry-*"))
+    assert cli.dry_run(driven(dry_run=True, retry_missing=True, arms="A0"), **FAMILY) == cli.EXIT_OK
+    assert "nothing to retry" in capsys.readouterr().out
+
+
+def test_an_arm_that_stopped_before_its_last_pictures_is_retried_for_those_too(
+    world: World, driven, first_run
+) -> None:
+    work, digest = first_run
+    results = work / "arms" / "A0" / "results.json"
+    document = json.loads(results.read_text(encoding="utf-8"))
+    document["jobs"] = document["jobs"][:10]  # two pictures never got a row
+    results.write_text(json.dumps(document), encoding="utf-8")
+    calls: list[Any] = []
+
+    assert _retry(driven, digest, calls, arms="A0") == cli.EXIT_OK
+    assert [c["ids"] for c in calls] == [["cls1-a0-adolin-c3", "cls1-a0-adolin-c4"]]
+
+
+def test_the_never_run_twice_guard_still_holds_for_a_normal_run_and_a_used_retry_folder(
+    world: World, driven, first_run, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    assert _retry(driven, digest, []) == cli.EXIT_OK
+    capsys.readouterr()
+
+    again = cli.run_screen(
+        driven(run=True, plan_digest=digest, arms="A1"),
+        executor=_fake_executor([]),
+        guards=Quiet(),
+        **FAMILY,
+    )
+    assert again == cli.EXIT_REFUSED and "an arm is never run twice" in capsys.readouterr().out
+
+    pairs = world.compile("A0")[:1]
+    folder = work / "arms" / "A1" / "retry-1"
+    with pytest.raises(FileExistsError, match="never submitted twice"):
+        run_mod.run_arm(
+            world.workspace,
+            "A1",
+            pairs,
+            {},
+            plan_sha="p",
+            intent_sha="i",
+            size=[768, 1024],
+            stack_factory=lambda *_a: None,
+            folder=folder,
+        )
+
+
+def test_retry_missing_goes_alone_or_with_dry_run_and_supplement_with_build_sittings() -> None:
+    parser = cli.build_parser()
+
+    assert parser.parse_args(["--retry-missing"]).retry_missing is True
+    assert parser.parse_args(["--dry-run", "--retry-missing"]).dry_run is True
+    for argv in (
+        ["--retry-missing", "--run"],
+        ["--supplement"],
+        ["--supplement", "--verdict"],
+        [],
+    ):
+        with pytest.raises(SystemExit):
+            cli.main(argv)
+
+
+# ------------------------------------------------------------------ the extra sitting and the combined verdict
+
+
+def _answer_all(root: Path, task_id: str, key: dict[str, Any], values) -> None:
+    answers = [{"item_id": ident, "values": values(item)} for ident, item in key.items()]
+    (root / task_id / "answers" / f"{task_id}.json").write_text(
+        json.dumps({"answers": answers}), encoding="utf-8"
+    )
+
+
+@pytest.fixture
+def main_sitting(world: World, driven, first_run):
+    """The live situation: the main sitting built from the 57 completed pictures (and answered or not), then the retry done."""
+
+    work, digest = first_run
+    assert cli.build_sittings_command(driven(build_sittings=True)) == 0
+    assert len(json.loads((work / "sittings" / "cls1-screen.key.json").read_text())["key"]) == 57
+    assert _retry(driven, digest, []) == cli.EXIT_OK
+    return work
+
+
+def test_the_extra_sitting_holds_only_pictures_that_are_not_in_the_main_key_and_leaves_that_sitting_alone(
+    world: World, driven, main_sitting: Path, tmp_path: Path
+) -> None:
+    work = main_sitting
+    sittings_dir = work / "sittings"
+    before = _snapshot(sittings_dir)
+    rating = tmp_path / "ratings"
+
+    code = cli.build_sittings_command(
+        driven(build_sittings=True, supplement=True, register=True, rating_folder=str(rating))
+    )
+
+    assert code == 0
+    assert (
+        _snapshot(sittings_dir, skip="cls1-screen-extra") == before
+    )  # the main sitting, key and answers folder untouched
+    main_key = json.loads((sittings_dir / "cls1-screen.key.json").read_text(encoding="utf-8"))[
+        "key"
+    ]
+    extra_key = json.loads(
+        (sittings_dir / "cls1-screen-extra.key.json").read_text(encoding="utf-8")
+    )["key"]
+    assert sorted(v["job_id"] for v in extra_key.values()) == sorted(LOST)
+    assert not set(extra_key) & set(main_key)
+    assert not {v["job_id"] for v in extra_key.values()} & {v["job_id"] for v in main_key.values()}
+    # the same item format, questions and blinding as the main sitting
+    root = sittings_dir / "cls1-screen-extra"
+    spec = json.loads((root / "rating_set.json").read_text(encoding="utf-8"))
+    main_spec = json.loads((sittings_dir / "cls1-screen" / "rating_set.json").read_text("utf-8"))
+    validate_spec(spec)
+    assert spec["task_id"] == "cls1-screen-extra" and len(spec["items"]) == 3
+    assert (
+        spec["criteria"] == main_spec["criteria"]
+        and spec["instructions"] == main_spec["instructions"]
+    )
+    assert spec["result"] == {"adapter": "answer_file", "path": "answers/cls1-screen-extra.json"}
+    assert spec["kind"] == main_spec["kind"] and (root / "answers").is_dir()
+    for item in spec["items"]:
+        case = extra_key[item["item_id"]]["case"]
+        assert (item["title"], item["context"]) == sittings.item_text(world.plan, case)
+        assert item["item_id"] == sittings.item_id(extra_key[item["item_id"]]["job_id"])
+        assert (root / item["reference"]).is_file() and (root / item["clips"][0]["path"]).is_file()
+        with Image.open(root / item["clips"][0]["path"]) as image:
+            assert "parameters" not in image.info
+    assert not re.search(
+        r"A[0-4]|jasnah|dalinar|adolin|seed", json.dumps(spec).replace("cls1-screen", "")
+    )
+    assert [i["item_id"] for i in spec["items"]] == sorted(i["item_id"] for i in spec["items"])
+    # registered the way the main sitting is
+    found = load_rating_specs(rating)
+    assert [(s.task_id, error) for _path, s, error in found] == [("cls1-screen-extra", "")]
+
+
+def test_the_extra_sitting_is_refused_with_no_main_sitting_nothing_new_or_too_many(
+    world: World, driven, first_run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, digest = first_run
+    assert (
+        cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == cli.EXIT_REFUSED
+    )
+    assert "build it without --supplement first" in capsys.readouterr().out
+
+    assert cli.build_sittings_command(driven(build_sittings=True)) == 0  # the 57
+    assert (
+        cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == cli.EXIT_REFUSED
+    )
+    assert "nothing new to rate" in capsys.readouterr().out  # the retry has not run yet
+
+    assert _retry(driven, digest, []) == cli.EXIT_OK
+    assert cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == 0
+    assert (
+        cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == cli.EXIT_REFUSED
+    )
+    assert "nothing new to rate" in capsys.readouterr().out
+    assert not list((work / "sittings").glob("cls1-screen-extra-2*"))
+    # the plain build is still refused over the existing sitting
+    assert cli.build_sittings_command(driven(build_sittings=True)) == cli.EXIT_REFUSED
+    assert "never rebuilt" in capsys.readouterr().out
+
+
+def test_a_later_retry_gets_its_own_numbered_extra_sitting(world: World, driven, first_run) -> None:
+    work, digest = first_run
+    assert cli.build_sittings_command(driven(build_sittings=True)) == 0
+    assert _retry(driven, digest, [], still_bad={"cls1-a2-dalinar-c3"}) == cli.EXIT_INCOMPLETE
+    assert cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == 0
+    assert _retry(driven, digest, []) == cli.EXIT_OK
+    assert cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == 0
+
+    keys = {
+        path.name: sorted(v["job_id"] for v in json.loads(path.read_text("utf-8"))["key"].values())
+        for path in (work / "sittings").glob("*.key.json")
+    }
+    assert keys["cls1-screen-extra.key.json"] == ["cls1-a1-jasnah-c1", "cls1-a3-adolin-c2"]
+    assert keys["cls1-screen-extra-2.key.json"] == ["cls1-a2-dalinar-c3"]
+
+
+def test_the_verdict_combines_the_main_and_the_extra_sitting(
+    world: World, driven, main_sitting: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work = main_sitting
+    sittings_dir = work / "sittings"
+    assert cli.build_sittings_command(driven(build_sittings=True, supplement=True)) == 0
+    main_key = json.loads((sittings_dir / "cls1-screen.key.json").read_text("utf-8"))["key"]
+    extra_key = json.loads((sittings_dir / "cls1-screen-extra.key.json").read_text("utf-8"))["key"]
+
+    def values(item: dict[str, Any]) -> dict[str, str]:
+        good = item["arm"] == "A1"
+        return {
+            "same_person": "yes" if good else "no",
+            "pose_setting": "yes",
+            "keep": "yes" if good else "no",
+        }
+
+    # only the main sitting answered: the arms that lost a picture are short of 12, so the screen cannot be decided
+    _answer_all(sittings_dir, "cls1-screen", main_key, values)
+    assert cli.print_verdict(driven(verdict=True)) == 0
+    text = capsys.readouterr().out
+    assert "waiting for answers: cls1-screen-extra" in text
+    assert "A1: answered 11;" in text and "A0: answered 12;" in text
+    assert "verdict: inconclusive" in text
+
+    # both answered: every arm has its 12 and A1 is the pick
+    _answer_all(sittings_dir, "cls1-screen-extra", extra_key, values)
+    rows, waiting = sittings.answered(sittings_dir)
+    assert len(rows) == 60 and waiting == []
+    assert cli.print_verdict(driven(verdict=True)) == 0
+    text = capsys.readouterr().out
+    assert "waiting for answers" not in text
+    for arm in ("A0", "A1", "A2", "A3", "A4"):
+        assert f"{arm}: answered 12;" in text
+    assert "A1: answered 12; same person Yes 12" in text
+    assert "verdict: pick, pick A1" in text

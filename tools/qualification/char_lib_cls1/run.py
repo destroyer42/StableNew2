@@ -109,13 +109,18 @@ def run_arm(
     stack_factory: Callable[[Path, Path], Any],
     sampler: Any = None,
     timeout_seconds: float = JOB_TIMEOUT_SECONDS,
+    folder: Path | None = None,
 ) -> ArmRun:
-    """Submit the arm's records once and wait for each. ``descriptions`` maps job id to its plan row."""
+    """Submit the arm's records once and wait for each. ``descriptions`` maps job id to its plan row.
+
+    ``folder`` is where the run is kept (default: the arm's own folder). A retry of the pictures that did not complete names its
+    own ``retry-<n>`` folder, so the first run's folder is never written again.
+    """
 
     from src.controller.submission_policy_v26 import SubmissionPolicy
     from tools.acceptance.img_forge_100_acceptance import _await_terminal
 
-    folder = workspace.arm_dir(arm)
+    folder = folder if folder is not None else workspace.arm_dir(arm)
     marker = folder / "submitted.json"
     if marker.exists():
         raise FileExistsError(f"{folder} already holds a run; an arm is never submitted twice")
@@ -178,6 +183,7 @@ def execute_arm(
     *,
     plan_sha: str,
     intent_sha: str,
+    folder: Path | None = None,
 ) -> ArmRun:
     """Start the managed Forge, run the arm, stop Forge (the owned process only). Peaks are recorded, never a stop."""
 
@@ -189,6 +195,7 @@ def execute_arm(
 
     model = model_for(plan, arm)
     runtime = DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
+    folder = folder if folder is not None else workspace.arm_dir(arm)
 
     def stack_factory(state_dir: Path, output_dir: Path) -> Any:
         from src.utils.checkpoint_identity import checkpoint_key
@@ -212,7 +219,8 @@ def execute_arm(
             intent_sha=intent_sha,
             size=[plan["recipe"]["width"], plan["recipe"]["height"]],
             stack_factory=stack_factory,
-            sampler=ResourceSampler(log_path=workspace.arm_dir(arm) / "telemetry.csv"),
+            sampler=ResourceSampler(log_path=folder / "telemetry.csv"),
+            folder=folder,
         )
     finally:
         runtime.stop()
