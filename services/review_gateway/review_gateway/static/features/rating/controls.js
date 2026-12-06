@@ -108,7 +108,7 @@ function control(answer, criterion, item, save) {
   return el("div", { class: "rt-criterion" }, [el("p", { text: criterion.label }), row]);
 }
 
-function notesBox(answer, taskId, save) {
+export function notesBox(answer, taskId, save) {
   const box = el("textarea", { class: "rt-notes", rows: "2", maxlength: "1000", placeholder: "Notes (optional)" });
   box.value = answer.notes || "";
   const name = unitKey(taskId, answer.item_id, answer.clip_id);

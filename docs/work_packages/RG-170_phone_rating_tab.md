@@ -80,7 +80,7 @@ criteria, items with media paths under `root`, `result`, optional `follow_up`) a
 |---|---|---|
 | `pairwise_csv` | the `<criterion>_better` and `notes` cells of `pairwise.csv`, as the desktop page does | wins per arm from `pairwise_key.json` |
 | `ratings_csv` | the run's `ratings.csv` through `video_eval_ratings_store` | per-arm means and counts from `rating_key.json` |
-| `ranking_csv` | `ranking.csv` (`<criterion>_order`, for example `B>A>C`) | mean place per arm |
+| `ranking_csv` | `ranking.csv` (`<criterion>_order`, for example `B>A>C`); with per-picture criteria (RG-RANK, up to 12 pictures an item: `rank_order`, `rank_reject`, `anatomy_flag`, `adherence`, REVIEW_GATEWAY section 50) | mean place per arm; rejected pictures last and tied |
 | `answer_file` | the chosen value (`.txt`) or all answers (`.json`) | none |
 
 The key must give an arm for every clip of every item; that is checked at registration, before publishing and before

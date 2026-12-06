@@ -3,7 +3,8 @@
 import { api, idempotencyKey } from "../../core/api.js";
 import { el, show, toast } from "../../core/dom.js";
 import { flush, keep, unitKey, unsent, waitingFor } from "./answers.js";
-import { answerControls } from "./controls.js";
+import { answerControls, notesBox } from "./controls.js";
+import { gridComplete, gridNodes, isGrid } from "./grid.js";
 
 const LAYOUT_KEY = "rg.rating.layout"; // "side" or "stacked", once the owner has chosen
 
@@ -40,6 +41,7 @@ const clipsOf = (item) => (isScores() ? item.clips.map((clip) => clip.clip_id) :
 const required = () => current.criteria.filter((c) => c.required).map((c) => c.criterion_id);
 
 function complete(item) {
+  if (isGrid(current)) return gridComplete(item, answerFor); // RG-RANK: reject, anatomy and adherence as well as the order
   return clipsOf(item).every((clipId) => {
     const { values } = answerFor(item.item_id, clipId);
     return required().every((criterion) => criterion in values);
@@ -126,6 +128,11 @@ function itemNodes(item) {
         el("img", { class: "rt-reference", src: ratingMedia(item.reference), alt: "Source picture" }),
       ]),
     );
+  }
+  if (isGrid(current)) {
+    const notes = notesBox(answerFor(item.item_id, ""), current.task_id, save);
+    nodes.push(...gridNodes(current, item, { answerFor, save, source: (clip) => ratingMedia(clip.media), notes }));
+    return nodes.filter(Boolean);
   }
   const stage = el("div", { class: "rt-clips" });
   const layout = !isScores() && clips.length > 1 ? el("button", { type: "button" }) : null;

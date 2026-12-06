@@ -408,6 +408,8 @@ class RatingTaskSync:
             entry: dict[str, Any] = {
                 k: item[k] for k in ("item_id", "title", "context") if item.get(k)
             }
+            if item.get("checklist"):  # RG-RANK: text shown once above the grid
+                entry["checklist"] = list(item["checklist"])
             if item.get("reference"):
                 entry["reference"] = media(item["reference"])
             entry["clips"] = [
