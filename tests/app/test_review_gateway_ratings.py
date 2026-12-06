@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
@@ -24,6 +25,7 @@ from src.app.review_gateway_ratings import (
     RatingTaskSync,
     encode_rating_image,
     encode_rating_video,
+    verify_rating_video,
 )
 from src.app.review_gateway_store import SyncLedger
 from src.video.video_eval_rating_task import register_rating_task
@@ -71,10 +73,21 @@ class Env:
         self.time = 0.0
         self.transport = AppTransport(self.rig)
         self.client = GatewayClient(self.transport, SECRET)
+        #: Linux CI has no FFmpeg either: what the decode check says about a copy, and which copies it was asked about.
+        self.verdicts: dict[str, bool | None] = {}
+        self.verified: list[Path] = []
         self.ratings = RatingTaskSync(
-            self.folder, self.ledger, video_encoder=self._encode, monotonic=lambda: self.time
+            self.folder,
+            self.ledger,
+            video_encoder=self._encode,
+            video_verifier=self._verify,
+            monotonic=lambda: self.time,
         )
         self.client.health()
+
+    def _verify(self, path: Path, cancelled: Any) -> bool | None:
+        self.verified.append(path)
+        return self.verdicts.get(path.name, True)
 
     def _encode(self, source: Path, target: Path, cancelled: Any) -> bool:
         self.encoded.append(source)
@@ -432,6 +445,203 @@ def test_without_ffmpeg_a_clip_set_is_not_published(tmp_path, monkeypatch) -> No
     source = tmp_path / "clip.mp4"
     source.write_bytes(b"x")
     assert not encode_rating_video(source, tmp_path / "out.mp4", lambda: False)
+
+
+# --- APP-SINGLE: renditions are safe against a second writer and against damaged copies -------------------------------
+
+
+def _clip(tmp_path: Path, name: str = "clip.mp4") -> Path:
+    source = tmp_path / name
+    source.write_bytes(b"original:" + name.encode())
+    return source
+
+
+def _partials(sync: RatingTaskSync) -> list[Path]:
+    return sorted((sync.folder / "cache").glob("part-*"))
+
+
+def test_concurrent_writers_use_distinct_partial_names_and_the_first_finished_copy_is_kept(
+    env: Env, tmp_path: Path
+) -> None:
+    source = _clip(tmp_path)
+    names: list[str] = []
+    other = RatingTaskSync(
+        env.folder,
+        env.ledger,
+        video_encoder=lambda s, t, c: _write(t, b"second"),
+        video_verifier=lambda p, c: True,
+    )
+
+    def _write(target: Path, data: bytes) -> bool:
+        names.append(target.name)
+        target.write_bytes(data)
+        return True
+
+    def first(src: Path, target: Path, cancelled: Any) -> bool:
+        _write(target, b"first")
+        # While this writer is still encoding, the other one finishes the same rendition.
+        other._encodes_left = 4
+        other._rendition(src, False, Event())
+        return True
+
+    env.ratings._video_encoder = first
+    env.ratings._encodes_left = 4
+    target, _variant = env.ratings._rendition(source, False, Event())
+
+    assert len(names) == 2 and len(set(names)) == 2  # two writers, two partial files
+    assert all(name.startswith("part-") and str(os.getpid()) in name for name in names)
+    assert target.read_bytes() == b"second"  # the copy already in place was kept, ours was dropped
+    assert _partials(env.ratings) == []
+
+
+def test_a_damaged_encode_is_rejected_and_nothing_replaces_the_target(
+    env: Env, tmp_path: Path
+) -> None:
+    source = _clip(tmp_path)
+    env.ratings._video_verifier = lambda path, cancelled: False  # every encode comes out damaged
+    env.ratings._encodes_left = 4
+
+    with pytest.raises(OSError, match="does not decode"):
+        env.ratings._rendition(source, False, Event())
+
+    assert list((env.folder / "cache").glob("*")) == []  # no target, and the partial is gone
+
+    # A finished copy that appears while a damaged one is being checked is never touched either.
+    def encode_while_another_writer_finishes(src: Path, target: Path, cancelled: Any) -> bool:
+        target.write_bytes(b"damaged")
+        final = target.with_name(target.name.split("-", 2)[2])  # part-<pid>-<token>-<name>
+        final.write_bytes(b"finished by the other writer")
+        return True
+
+    env.ratings._video_encoder = encode_while_another_writer_finishes
+    env.ratings._encodes_left = 4
+    with pytest.raises(OSError, match="does not decode"):
+        env.ratings._rendition(source, False, Event())
+    [kept] = list((env.folder / "cache").glob("*"))
+    assert kept.read_bytes() == b"finished by the other writer"
+
+
+def test_a_set_with_a_damaged_encode_waits_and_is_published_on_a_later_cycle(env: Env) -> None:
+    env.register_pairs()
+    env.ratings._video_verifier = lambda path, cancelled: False
+    env.step()
+    env.phone()
+    assert env.tasks() == []  # nothing damaged reached the phone
+
+    env.ratings._video_verifier = lambda path, cancelled: True
+    env.step()
+    assert len(env.tasks()) == 1
+    assert _partials(env.ratings) == []
+
+
+def test_a_picture_that_does_not_open_is_rejected(env: Env, tmp_path: Path, monkeypatch) -> None:
+    source = tmp_path / "pic.png"
+    Image.new("RGB", (20, 20), "#123456").save(source)
+    monkeypatch.setattr(
+        review_gateway_ratings,
+        "encode_rating_image",
+        lambda s, t: t.write_bytes(b"not a webp") or True,
+    )
+
+    with pytest.raises(OSError, match="does not decode"):
+        env.ratings._rendition(source, False, Event())
+
+    assert list((env.folder / "cache").glob("*")) == []
+
+
+def test_a_damaged_cached_copy_is_dropped_and_made_again_once_per_process(
+    env: Env, tmp_path: Path
+) -> None:
+    source = _clip(tmp_path)
+    env.ratings._encodes_left = 4
+    target, _variant = env.ratings._rendition(source, False, Event())
+    assert len(env.encoded) == 1
+
+    # A new process (nothing remembered) finds the copy damaged: it is deleted and encoded again.
+    restarted = RatingTaskSync(
+        env.folder, env.ledger, video_encoder=env._encode, video_verifier=env._verify
+    )
+    env.verdicts = {target.name: False}
+    restarted._checks_left = 4
+    restarted._encodes_left = 4
+    again, _variant = restarted._rendition(source, False, Event())
+    assert again == target and len(env.encoded) == 2
+    assert target.name in [path.name for path in env.verified]  # the cached copy itself was decoded
+
+    # The fresh copy was written by this process, so it is not decoded again; neither is a copy that passed.
+    env.verdicts = {target.name: False}  # would fail if asked
+    seen = len(env.verified)
+    restarted._rendition(source, False, Event())
+    assert len(env.encoded) == 2 and len(env.verified) == seen
+
+
+def test_a_cached_copy_that_could_not_be_checked_is_kept_and_checked_again_later(
+    env: Env, tmp_path: Path
+) -> None:
+    source = _clip(tmp_path)
+    env.ratings._encodes_left = 4
+    target, _variant = env.ratings._rendition(source, False, Event())
+    restarted = RatingTaskSync(
+        env.folder, env.ledger, video_encoder=env._encode, video_verifier=env._verify
+    )
+    env.verdicts = {target.name: None}
+    restarted._checks_left = 4
+    restarted._rendition(source, False, Event())
+    restarted._rendition(source, False, Event())
+
+    assert target.is_file() and len(env.encoded) == 1
+    assert (
+        len([p for p in env.verified if p.name == target.name]) == 2
+    )  # asked again, not marked as verified
+
+
+def test_cached_copies_are_checked_a_few_per_cycle_and_the_rest_wait(
+    env: Env, tmp_path: Path
+) -> None:
+    sources = [_clip(tmp_path, f"c{number}.mp4") for number in range(3)]
+    env.ratings._encodes_left = 10
+    for source in sources:
+        env.ratings._rendition(source, False, Event())
+    restarted = RatingTaskSync(
+        env.folder, env.ledger, video_encoder=env._encode, video_verifier=env._verify
+    )
+    restarted._checks_left = 2
+
+    restarted._rendition(sources[0], False, Event())
+    restarted._rendition(sources[1], False, Event())
+    with pytest.raises(Exception) as waiting:  # _Waiting: this cycle's checks are used up
+        restarted._rendition(sources[2], False, Event())
+    assert type(waiting.value).__name__ == "_Waiting"
+    assert len(env.encoded) == 3  # nothing was encoded again
+
+
+def test_the_decode_check_treats_any_ffmpeg_error_output_as_damage(tmp_path, monkeypatch) -> None:
+    from src.pipeline import video as pipeline_video
+    from src.utils import managed_process
+
+    commands: list[list[str]] = []
+    outcome = {"value": managed_process.ProcessOutcome(returncode=0)}
+
+    def run(command, **options):
+        commands.append([str(part) for part in command])
+        return outcome["value"]
+
+    monkeypatch.setattr(pipeline_video, "resolve_ffmpeg_executable", lambda: Path("ffmpeg"))
+    monkeypatch.setattr(managed_process, "run_bounded", run)
+    clip = tmp_path / "copy.mp4"
+    clip.write_bytes(b"x")
+
+    assert verify_rating_video(clip, lambda: False) is True
+    assert commands[0][-3:] == ["-f", "null", "-"] and "error" in commands[0]
+
+    outcome["value"] = managed_process.ProcessOutcome(returncode=0, stderr=b"Invalid NAL unit size")
+    assert verify_rating_video(clip, lambda: False) is False
+    outcome["value"] = managed_process.ProcessOutcome(returncode=1)
+    assert verify_rating_video(clip, lambda: False) is False
+    outcome["value"] = managed_process.ProcessOutcome(returncode=None, timed_out=True)
+    assert verify_rating_video(clip, lambda: False) is None  # not evidence of damage
+    monkeypatch.setattr(pipeline_video, "resolve_ffmpeg_executable", lambda: None)
+    assert verify_rating_video(clip, lambda: False) is None
 
 
 # --- the sync worker and composition --------------------------------------------------------------------------------

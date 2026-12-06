@@ -1129,6 +1129,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `graceful_exit.py`: Centralized graceful exit helper for the StableNew V2 GUI
 - `image_metadata.py`: StableNew image metadata contract (v2.6)
 - `image_utils.py`: Image utility functions for thumbnail generation
+- `instance_guard.py`: OS-level single-instance guard (APP-SINGLE)
 - `logger.py`: Logging utilities with structured JSON output
 - `logging_helpers_v2.py`: Helpers for consistent process logging messages
 - `lora_keyword_detector.py`: LoRA keyword detection from metadata files

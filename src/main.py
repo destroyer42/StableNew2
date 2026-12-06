@@ -29,6 +29,7 @@ except Exception:  # pragma: no cover - Tk not ready
 from src.gui import main_window
 from src.utils.gpu_survivor_telemetry import start_gpu_session_telemetry_in_background
 from src.utils.graceful_exit import graceful_exit
+from src.utils.instance_guard import focus_running_instance
 from src.utils.single_instance import SingleInstanceLock
 
 from .api.webui_process_manager import (
@@ -162,6 +163,28 @@ def _acquire_single_instance_lock() -> socket.socket | None:
     except OSError:
         return None
     return sock
+
+
+def _refuse_second_instance() -> None:
+    """Another StableNew holds the single-instance lock: say so, bring it forward, and let this process end."""
+
+    msg = "StableNew is already running.\n\nUse the existing window; this second copy was not started."
+    logging.getLogger(__name__).warning(
+        "StableNew is already running; this instance (pid %s) exits without starting.", os.getpid()
+    )
+    focus_running_instance()
+    if tk is not None and messagebox is not None:
+        try:
+            owner = tk.Tk()
+            owner.withdraw()
+            try:
+                messagebox.showinfo("StableNew", msg, parent=owner)
+            finally:
+                owner.destroy()
+            return
+        except Exception:
+            logging.getLogger(__name__).debug("Could not show the already-running message", exc_info=True)
+    print(msg, file=sys.stderr)
 
 
 def bootstrap_webui(
@@ -661,25 +684,17 @@ def main() -> None:
         _install_file_access_hooks(file_access_logger)
 
     logging.info("Starting StableNew V2 GUI (MainWindowV2)")
-    _install_image_family_lookups()
-    # Don't bootstrap WebUI synchronously - do it asynchronously after GUI loads
-    webui_manager = None
-
+    # APP-SINGLE: the first thing that can refuse is the single-instance lock, before any lookup, queue, runner,
+    # persistence worker or gateway publisher exists.
     single_instance_lock = SingleInstanceLock()
 
     if not single_instance_lock.acquire():
-        msg = (
-            "StableNew is already running.\n\n"
-            "Please close the existing window before starting a new one."
-        )
-        if messagebox is not None:
-            try:
-                messagebox.showerror("StableNew", msg)
-            except Exception:
-                print(msg, file=sys.stderr)
-        else:
-            print(msg, file=sys.stderr)
+        _refuse_second_instance()
         return
+
+    _install_image_family_lookups()
+    # Don't bootstrap WebUI synchronously - do it asynchronously after GUI loads
+    webui_manager = None
 
     if tk is None:
         print("Tkinter is not available; cannot start StableNew GUI.", file=sys.stderr)

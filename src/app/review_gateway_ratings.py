@@ -7,7 +7,9 @@ kept beside them (``state/``, ``cache/``) can be deleted and is rebuilt.
 **Out.** Each registered set (``src/video/video_eval_rating_task.py``) becomes a ``rating_task``: ids, text and media
 addressed by SHA-256. Paths, case ids, key files and file names stay here. Every clip is re-encoded the same way with
 its container metadata dropped (StableNew clips carry their workflow, backend and a PC path there, which would also
-break the blinding) and every picture is re-saved without metadata. Nothing is transcoded while a job runs.
+break the blinding) and every picture is re-saved without metadata. Nothing is transcoded while a job runs. A copy is
+written under a name only its writer uses, decoded before it is installed, and never replaces one that already exists; a
+cached copy is decoded once per process before it is first reused, and deleted to be made again if it is damaged.
 
 **Back.** A submission is untrusted input: it must come from a phone this PC paired, not revoked, with the ``review``
 scope, and its answers are checked again before ``apply_answers`` writes the eval's own contract. The outcome is saved
@@ -21,6 +23,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import time
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
@@ -69,6 +72,13 @@ _TASK_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,63}")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 VideoEncoder = Callable[[Path, Path, Callable[[], bool]], bool]
+#: ``True`` decodes cleanly, ``False`` is damaged, ``None`` could not be checked (no FFmpeg, cancelled, not run).
+VideoVerifier = Callable[[Path, Callable[[], bool]], bool | None]
+
+#: A decode of one phone copy (at most 1280 px) is seconds; this only stops a stuck child.
+VERIFY_TIMEOUT_SECONDS = 300
+#: A cycle checks at most this many cached copies it has not yet checked in this process (self-heal).
+CACHE_CHECKS_PER_CYCLE = 8
 
 
 def default_rating_folder() -> Path:
@@ -163,6 +173,49 @@ def encode_rating_image(source: Path, target: Path) -> bool:
     return True
 
 
+def verify_rating_video(path: Path, cancelled: Callable[[], bool]) -> bool | None:
+    """Decode the whole clip to nowhere. Any FFmpeg error output means the copy is damaged.
+
+    ``None`` when this could not be checked (no FFmpeg, cancelled, the check did not run or timed out), which is not
+    evidence that the file is bad.
+    """
+
+    from src.pipeline.video import resolve_ffmpeg_executable
+    from src.utils import managed_process
+
+    tool = resolve_ffmpeg_executable()
+    if tool is None:
+        return None
+    outcome = managed_process.run_bounded(
+        [str(tool), "-hide_banner", "-v", "error", "-nostdin", "-i", str(path), "-f", "null", "-"],
+        timeout_seconds=VERIFY_TIMEOUT_SECONDS,
+        max_stdout_bytes=64 * 1024,
+        max_stderr_bytes=4096,
+        below_normal=True,
+        cancel=cancelled,
+        memory_limit_mb=1024,
+        allow_unenforced_memory_limit=True,
+    )
+    if outcome.cancelled or outcome.timed_out or outcome.launch_error:
+        return None
+    return outcome.returncode == 0 and not outcome.stderr.strip() and not outcome.output_truncated
+
+
+def verify_rating_image(path: Path) -> bool:
+    """The WebP opens and decodes with PIL."""
+
+    try:
+        with Image.open(path) as image:
+            image.load()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError):
+        return False
+    return True
+
+
+class RenditionRejected(OSError):
+    """A phone copy was made but does not decode, so it was dropped and the set is tried again later."""
+
+
 class _Waiting(Exception):
     """A rendition is not ready yet (a job is running, or this cycle's encodes are used up)."""
 
@@ -174,15 +227,20 @@ class RatingTaskSync:
         ledger: SyncLedger,
         *,
         video_encoder: VideoEncoder = encode_rating_video,
+        video_verifier: VideoVerifier = verify_rating_video,
         monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.folder = Path(folder)
         self._ledger = ledger
         self._video_encoder = video_encoder
+        self._video_verifier = video_verifier
         self._monotonic = monotonic
         #: ``task id -> (registration bytes digest, when it was last sent)``; empty after a restart, so all are sent.
         self._sent: dict[str, tuple[str, float]] = {}
         self._encodes_left = 0
+        #: Cached copies this process has already decoded once (or written itself); never checked again.
+        self._verified: set[Path] = set()
+        self._checks_left = 0
 
     def step(self, client: GatewayClient, *, busy: bool, cancel: Event) -> None:
         """Apply submitted ratings, then send what changed. Gateway outages propagate to the sync worker."""
@@ -196,6 +254,7 @@ class RatingTaskSync:
         # Applying may have registered a follow-up.
         entries = self._load()
         self._encodes_left = ENCODES_PER_CYCLE
+        self._checks_left = CACHE_CHECKS_PER_CYCLE
         for path, spec, _error in entries:
             if cancel.is_set():
                 return
@@ -249,9 +308,12 @@ class RatingTaskSync:
             f"{_RENDITION}|{source}|{info.st_size}|{info.st_mtime_ns}".encode()
         ).hexdigest()
         target = self.folder / "cache" / f"{name}{'.webp' if image else '.mp4'}"
+        if target.is_file():
+            self._check_cached_once(target, image, cancel)
         if not target.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
-            partial = target.with_name(f"part-{target.name}")
+            # Unique per writer: a second process (or thread) must never share this file.
+            partial = target.with_name(f"part-{os.getpid()}-{secrets.token_hex(6)}-{target.name}")
             try:
                 if image:
                     made = encode_rating_image(source, partial)
@@ -264,7 +326,12 @@ class RatingTaskSync:
                     raise _Waiting
                 if not made:
                     raise OSError("the phone copy could not be made")
-                os.replace(partial, target)
+                if not self._decodes(partial, image, cancel):
+                    raise RenditionRejected("the phone copy does not decode")
+                if cancel.is_set():
+                    raise _Waiting
+                self._install(partial, target)
+                self._verified.add(target)
             finally:
                 partial.unlink(missing_ok=True)
         variant = {
@@ -273,6 +340,50 @@ class RatingTaskSync:
             "content_type": "image/webp" if image else "video/mp4",
         }
         return target, variant
+
+    def _decodes(self, path: Path, image: bool, cancel: Event) -> bool:
+        """``False`` only for a copy that is damaged; one that could not be checked is accepted."""
+
+        if image:
+            return verify_rating_image(path)
+        return self._video_verifier(path, cancel.is_set) is not False
+
+    @staticmethod
+    def _install(partial: Path, target: Path) -> None:
+        """Put a verified copy in place unless another writer got there first, whose copy is kept."""
+
+        try:
+            os.link(
+                partial, target
+            )  # fails if the target exists, so a finished copy is never replaced
+        except FileExistsError:
+            return
+        except OSError:
+            # No hard links on this volume: the narrow window left is a check and a replace.
+            if not target.exists():
+                os.replace(partial, target)
+
+    def _check_cached_once(self, target: Path, image: bool, cancel: Event) -> None:
+        """Decode a cached copy the first time this process uses it; a damaged one is deleted to be encoded again.
+
+        Bounded per cycle: past the budget the set waits for the next cycle rather than send an unchecked copy.
+        """
+
+        if target in self._verified:
+            return
+        if self._checks_left <= 0:
+            raise _Waiting
+        self._checks_left -= 1
+        verdict = (
+            verify_rating_image(target) if image else self._video_verifier(target, cancel.is_set)
+        )
+        if verdict is None:
+            return  # could not be checked now; asked again next cycle
+        if verdict:
+            self._verified.add(target)
+            return
+        log.warning("A cached phone copy does not decode and was removed to be made again")
+        target.unlink(missing_ok=True)
 
     def _manifest(
         self, spec: RatingSpec, busy: bool, cancel: Event
@@ -481,7 +592,10 @@ __all__ = [
     "HEARTBEAT_SECONDS",
     "GatewayError",
     "RatingTaskSync",
+    "RenditionRejected",
     "default_rating_folder",
     "encode_rating_image",
     "encode_rating_video",
+    "verify_rating_image",
+    "verify_rating_video",
 ]
