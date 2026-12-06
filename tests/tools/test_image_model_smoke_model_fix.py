@@ -176,3 +176,26 @@ def test_the_picker_rows_carry_the_layout_class_and_declared_architecture_keys(
     (row,) = checkpoint_pickers(tmp_path)
 
     assert row["name"] == "plain" and row["variant"] is None and row["declared"] == ""
+
+
+def test_the_picker_variants_match_a_job_that_names_the_file_with_its_extension() -> None:
+    """IMG-BAKEOFF names FLUX.1 files ``x.gguf``; the picker lists the stem. Both must select the family profile."""
+
+    previous = forge_flux1_profile.install_variant_lookup(None)
+    try:
+        smoke.install_picker_variants([DEV_ROW, SCHNELL_ROW])
+        assert forge_flux1_profile.variant_for_model("flux1-dev-Q4_K_S.gguf") == (
+            "flux1_dev",
+            False,
+        )
+        assert forge_flux1_profile.variant_for_model("flux1-schnell-Q5_K_S.gguf [abc123]") == (
+            "flux1_schnell",
+            False,
+        )
+        assert forge_flux1_profile.variant_for_model("flux1-dev-Q4_K_S.safetensors") == (
+            "flux1_dev",
+            False,
+        )
+        assert forge_flux1_profile.variant_for_model("other.gguf") is None
+    finally:
+        forge_flux1_profile.install_variant_lookup(previous)
