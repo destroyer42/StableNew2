@@ -255,6 +255,8 @@ def _make_checkout(
         STUB_RECORD=str(record),
         STUB_BOOTSTRAP_LOG=str(bootstrap_log),
         STUB_TEMPLATE_VENV=str(template_venv),
+        # A running StableNew (the owner's) must not turn these launcher scenarios into "already running".
+        STABLENEW_SKIP_INSTANCE_GUARD="1",
     )
     return Checkout(root, work, record, bootstrap_log, decoy_marker, env)
 
@@ -302,6 +304,28 @@ def test_healthy_venv_launches_src_main_with_the_venv_python_and_never_bootstrap
     assert record["argv"] == ["--flag", "value with space"]
     assert _bootstrap_calls(checkout) == []
     assert not checkout.decoy_marker.exists()
+
+
+@windows_only
+def test_launcher_does_not_start_a_second_instance_while_the_instance_lock_is_held(
+    tmp_path, template_venv
+) -> None:
+    from src.utils.instance_guard import OsInstanceLock, os_lock_name
+
+    checkout = _make_checkout(tmp_path, template_venv)
+    checkout.env.pop("STABLENEW_SKIP_INSTANCE_GUARD")
+    # Held by this test, or already held by a running StableNew: either way the mutex exists.
+    held = OsInstanceLock(os_lock_name())
+    held.acquire()
+    try:
+        result = _run(checkout)
+    finally:
+        held.release()
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "already running" in result.stdout
+    assert not checkout.record.exists()  # src.main was never started
+    assert _bootstrap_calls(checkout) == []
 
 
 @windows_only

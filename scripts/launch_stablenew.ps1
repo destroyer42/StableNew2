@@ -14,6 +14,8 @@ starts the application with exactly that venv's interpreter:
   tools/runtime/check_launch_environment.py), no pip, no install, no venv creation.
 * An incomplete, unsupported or drifted .venv stops with an actionable message. It is never deleted,
   recreated or repaired here, and the application is never started with another Python.
+* When StableNew is already running (its single-instance mutex exists) nothing is started: the launcher says so and
+  exits 0. The application's own lock is the authority; this only saves a second start.
 * The launcher does not start, stop or select A1111, Forge, Comfy or SVD; the application owns those.
 
 Every argument is forwarded to src.main and the application's exit code is returned. Launcher failures exit with
@@ -71,6 +73,16 @@ if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot "src\main.py") -PathType L
         "'$RepoRoot' is not a StableNew checkout (src\main.py is missing).",
         "Run this launcher from the StableNew repository's scripts folder."
     )
+}
+
+# Cheap pre-check (APP-SINGLE): the running application holds this named mutex (src/utils/instance_guard.py,
+# os_lock_name(47631)). The application's own lock is the authority; this only avoids a pointless second start.
+$InstanceMutexName = "Local\StableNew.SingleInstance.47631"
+$running = $null
+if ($env:STABLENEW_SKIP_INSTANCE_GUARD -ne "1" -and [System.Threading.Mutex]::TryOpenExisting($InstanceMutexName, [ref]$running)) {
+    $running.Dispose()
+    Write-Host "StableNew is already running; not starting another."
+    exit 0
 }
 
 if (-not (Test-Path -LiteralPath $VenvPython -PathType Leaf)) {
