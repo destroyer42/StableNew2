@@ -749,8 +749,31 @@ class MainWindowV2:
             locked = SamplingLockStageProjection(self.pipeline_tab)
             projection.add_listener(locked.apply)
             locked.apply(projection.last_projection)
+            self._wire_prompt_target_size(base_panel, prompt_tab)
         except Exception:
             logger.debug("Prompt model-target wiring skipped", exc_info=True)
+
+    @staticmethod
+    def _wire_prompt_target_size(base_panel: Any, prompt_tab: Any) -> None:
+        """CN-UX: tell the ControlNet editor the Base Generation image size (read-only; Preview checks the real job)."""
+
+        width_var = getattr(base_panel, "width_var", None)
+        height_var = getattr(base_panel, "height_var", None)
+        if width_var is None or height_var is None:
+            return
+
+        def push(*_args: object) -> None:
+            picker = getattr(prompt_tab, "controlnet_picker", None)
+            if picker is None:
+                return
+            try:
+                picker.set_target_size((int(width_var.get()), int(height_var.get())))
+            except (TypeError, ValueError):
+                picker.set_target_size(None)
+
+        for variable in (width_var, height_var):
+            variable.trace_add("write", push)
+        push()
 
     def _wire_learning_model_target(self) -> None:
         base = getattr(self.sidebar_panel_v2, "base_generation_panel", None)

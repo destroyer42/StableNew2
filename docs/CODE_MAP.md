@@ -186,6 +186,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `openpose_diagnostics.py`: OpenPose input/modality feedback; no inference, mutation or model loading (PR-IMG-CNET-211)
 - `openpose_library.py`: The OpenPose reference-image library: safe resolution, bounded validation, thumbnails (PR-IMG-CNET-210)
 - `openpose_snapshot.py`: Frozen OpenPose conditioning: verified identity plus a job-owned, content-addressed input snapshot (PR-IMG-CN…
+- `pose_advisories.py`: Warning-only checks of reference-map files and their fit to a job's target size (CN-UX)
 
 ## src/conditioning/reference_map/
 

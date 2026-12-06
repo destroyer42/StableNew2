@@ -183,7 +183,8 @@ def test_provenance_records_why_the_target_was_admitted_without_content(tmp_path
     conditioning = thaw_json(record.provenance.metadata["conditioning"]["controlnet_openpose"])
 
     assert conditioning["asset"] == "Standing/relaxed.png" and conditioning["model"] == CN_MODEL
-    assert conditioning["target"] == {
+    # The 128x192 map in a 512x512 job also carries the CN-UX geometry warning (asserted in its own test).
+    assert {key: value for key, value in conditioning["target"].items() if key != "policy_warnings"} == {
         "family": "sdxl", "family_source": "registry_snapshot", "backend_id": "forge_webui", "stage": "txt2img",
     }
     assert "snapshot" not in conditioning and str(tmp_path) not in json.dumps(conditioning)
@@ -298,7 +299,7 @@ def test_an_unidentified_checkpoint_warns_unless_the_header_proves_sdxl(tmp_path
     warned = Harness(tmp_path / "a").build([_slot(0, "a person", controlnet_openpose=POSE_A)], model=MYSTERY)[0]
     metadata = thaw_json(warned.provenance.metadata)
     assert metadata["conditioning"]["controlnet_openpose"]["target"]["family_source"] == "accepted_unverified"
-    (warning,) = metadata["policy_warnings"]
+    (warning,) = [item for item in metadata["policy_warnings"] if item["code"] == "image_model_family_unverified"]
     assert warning["code"] == "image_model_family_unverified" and warning["subject"] == MYSTERY
 
     probed: list[str] = []

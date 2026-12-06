@@ -32,6 +32,13 @@ from src.conditioning.openpose import (
     RESIZE_MODES,
 )
 from src.conditioning.openpose_catalog import LibraryListing, controlnet_folder, refresh_listing
+from src.conditioning.openpose_library import library_root
+from src.conditioning.pose_advisories import (
+    RESIZE_FILL,
+    PoseFileFacts,
+    library_advisories,
+    survey_library,
+)
 from src.controller.content_visibility_resolver import REDACTED_TEXT, ContentVisibilityResolver
 from src.gui.widgets.reference_map_browser import ReferenceMapBrowser, Runner
 from src.gui.widgets.reference_map_dialog import ReferenceMapDialog
@@ -56,6 +63,7 @@ from src.gui_v2.controlnet_guidance import (
     new_unit,
     ordered_summary,
     recommended_model,
+    target_notice,
     unit_choice_label,
 )
 
@@ -116,6 +124,8 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self._target: Any = None
         self._hidden = False
         self._listing = LibraryListing()
+        self._facts: dict[str, PoseFileFacts] = {}
+        self._target_size: tuple[int, int] | None = None
         self._models: list[Any] = []
         self._loaded = False
         self._scanning = False
@@ -164,19 +174,26 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
         self.chooser = ttk.LabelFrame(self, text="Add a unit that controls…", padding=4)
         self.chooser.grid(row=1, column=0, sticky="ew")
         self.add_buttons: dict[str, ttk.Button] = {}
+        # CN-UX: said up front, before any unit is added, when the selected checkpoint cannot run ControlNet at all.
+        self.target_notice_var = tk.StringVar(value="")
+        self.target_notice_label = self._label(self.chooser, textvariable=self.target_notice_var)
+        self.target_notice_label.grid(
+            row=0, column=0, columnspan=len(MODALITY_GUIDES), sticky="ew", pady=(0, 4)
+        )
+        self.target_notice_label.grid_remove()
         for column, guide in enumerate(MODALITY_GUIDES):
             button = ttk.Button(
                 self.chooser,
                 text=guide.label,
                 command=partial(self.add_unit, guide.modality),
             )
-            button.grid(row=0, column=column, sticky="ew", padx=2)
+            button.grid(row=1, column=column, sticky="ew", padx=2)
             self.chooser.columnconfigure(column, weight=1)
             self.add_buttons[guide.modality] = button
         self._label(
             self.chooser,
             text="Each unit uses one pre-rendered reference map. Up to two units, applied in the order shown.",
-        ).grid(row=1, column=0, columnspan=len(MODALITY_GUIDES), sticky="ew", pady=(4, 0))
+        ).grid(row=2, column=0, columnspan=len(MODALITY_GUIDES), sticky="ew", pady=(4, 0))
 
     def _build_unit_bar(self) -> None:
         bar = ttk.Frame(self)
@@ -398,7 +415,37 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def set_target(self, target: Any) -> None:
         self._target = target
+        self._render_target_notice()
         self._status()
+
+    def set_target_size(self, size: tuple[int, int] | None) -> None:
+        """The job's image size (read-only context) used to flag maps whose shape will not fit it."""
+
+        if size is not None and min(size) <= 0:
+            size = None
+        if size == self._target_size:
+            return
+        self._target_size = size
+        self._render_advisories(self._selected_unit() or {})
+
+    def _render_advisories(self, selected: dict[str, Any]) -> None:
+        self.browser.set_advisories(
+            library_advisories(
+                self._listing.entries,
+                self._facts,
+                target=self._target_size,
+                resize_mode=str(selected.get("resize_mode") or RESIZE_FILL),
+                pose_expected=selected.get("modality") == "openpose",
+            )
+        )
+
+    def _render_target_notice(self) -> None:
+        text = target_notice(self._target)
+        self.target_notice_var.set(text)
+        if text:
+            self.target_notice_label.grid()
+        else:
+            self.target_notice_label.grid_remove()
 
     def set_content_visibility_mode(self, mode: str) -> None:
         self._hidden = mode == "sfw"
@@ -719,6 +766,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
             empty_text=self._library_help(),
         )
         self.browser.set_selection(str(selected.get("asset", "")))
+        self._render_advisories(selected)
         ranked = sorted(
             (
                 choice
@@ -809,11 +857,16 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
                     if self._registry_factory is not None
                     else AssetRegistry()
                 )
+                listing = refresh_listing(registry)
+                facts = survey_library(
+                    library_root(getattr(registry, "webui_root", None)),
+                    (entry.identity for entry in listing.entries),
+                )
                 self._results.put(
-                    (refresh_listing(registry), list_controlnet_models(controlnet_folder(registry)))
+                    (listing, list_controlnet_models(controlnet_folder(registry)), facts)
                 )
             except Exception as exc:  # noqa: BLE001 - display failure on Tk; preserve authored intent
-                self._results.put((LibraryListing(error=str(exc)), []))
+                self._results.put((LibraryListing(error=str(exc)), [], {}))
 
         from src.utils.thread_registry import get_thread_registry
 
@@ -827,7 +880,7 @@ class ControlNetUnitsPanel(ttk.LabelFrame):
 
     def _drain(self) -> None:
         try:
-            self._listing, self._models = self._results.get_nowait()
+            self._listing, self._models, self._facts = self._results.get_nowait()
         except queue.Empty:
             self._poll = self.after(40, self._drain)
             return
