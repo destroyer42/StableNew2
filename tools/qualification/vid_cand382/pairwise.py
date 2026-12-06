@@ -12,7 +12,7 @@ import csv
 import hashlib
 import json
 import shutil
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -36,10 +36,12 @@ def build_pairing(
     candidate_arm: str,
     seed: int,
     out_dir: Path,
+    dimensions: Sequence[str] = DIMENSIONS,
 ) -> dict[str, Any]:
     """Write the blind folder, the owner's sheet and the key; refuse to overwrite any of them.
 
     ``clips`` maps ``case_id -> {arm_id: clip path}``; a case missing either arm is listed as skipped, never guessed.
+    ``dimensions`` names the sheet's ``<name>_better`` questions (CONT-3 asks five).
     """
 
     sheet, key_path, blind = out_dir / SHEET_NAME, out_dir / KEY_NAME, out_dir / BLIND_FOLDER
@@ -73,7 +75,7 @@ def build_pairing(
                 "case_id": case_id,
                 "clip_a": f"{BLIND_FOLDER}/{names['A']}",
                 "clip_b": f"{BLIND_FOLDER}/{names['B']}",
-                **{f"{dimension}_better": "" for dimension in DIMENSIONS},
+                **{f"{dimension}_better": "" for dimension in dimensions},
                 "notes": "",
             }
         )
@@ -85,7 +87,7 @@ def build_pairing(
                 "case_id",
                 "clip_a",
                 "clip_b",
-                *(f"{d}_better" for d in DIMENSIONS),
+                *(f"{d}_better" for d in dimensions),
                 "notes",
             ],
         )

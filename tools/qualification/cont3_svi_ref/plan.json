@@ -1,0 +1,208 @@
+{
+ "schema": "stablenew.cont3-screen-plan.v1",
+ "size": [
+  480,
+  832
+ ],
+ "fps": 16,
+ "smoothing": false,
+ "crop": "scale to cover 480x832 (Lanczos), center crop, PNG",
+ "negative_prompt": "the workflow default (the A14B default negative)",
+ "prompt_rule": "scene + space + motion",
+ "motions": {
+  "parent": "The person slowly turns their head to one side and then looks back at the camera.",
+  "throwaway": "The person stands still.",
+  "hop1": "The person turns away, takes two slow steps and shows their back.",
+  "hop2": "The person turns around to face the camera again and steps closer."
+ },
+ "handoff": "sharpest of the parent's last 8 frames (src.video.handoff_frame), shared by every arm",
+ "arms": {
+  "parent": {
+   "workflow": "wan22_i2v_a14b_4step_full_picture_v1@1.1.0",
+   "segments": [
+    [
+     "parent",
+     81,
+     "source=crop"
+    ]
+   ]
+  },
+  "A": {
+   "workflow": "wan22_i2v_a14b_4step_full_picture_v1@1.1.0",
+   "segments": [
+    [
+     "hop1",
+     81,
+     "source=handoff"
+    ],
+    [
+     "hop2",
+     81,
+     "carry_last_frame"
+    ]
+   ]
+  },
+  "B": {
+   "workflow": "wan22_i2v_a14b_svi@1.0.0",
+   "segments": [
+    [
+     "throwaway",
+     17,
+     "source=crop"
+    ],
+    [
+     "hop1",
+     81,
+     "provided=handoff"
+    ],
+    [
+     "hop2",
+     81,
+     "carry_last_frame"
+    ]
+   ]
+  },
+  "C": {
+   "workflow": "wan22_i2v_a14b_svi@1.0.0",
+   "segments": [
+    [
+     "hop1",
+     81,
+     "source=handoff"
+    ],
+    [
+     "hop2",
+     81,
+     "carry_last_frame"
+    ]
+   ]
+  }
+ },
+ "rating_clip": "the parent's 16 frames ending at the hand-off frame, hop1 frames 2-81, hop2 frames 2-81; 176 frames at 16 fps",
+ "pass_rule": {
+  "primary": "same_person: w(B) >= 5 and w(B) - w(A) >= 4",
+  "guards": [
+   "artifacts: w(A) - w(B) <= 1",
+   "anatomy: w(A) - w(B) <= 2",
+   "motion: w(A) - w(B) <= 2",
+   "keep: w(B) >= w(A)",
+   "absolute: no(B) <= no(A) and yes(B) >= 4"
+  ],
+  "inconclusive": "fewer than 7 complete pairs; or same_person net 3 with all guards; or net >= 4 with w(B) < 5 and all guards; or the primary holds and exactly one guard misses by exactly one answer",
+  "b_against_c": "same_person: w(B) - w(C) >= 3 and artifacts: w(C) - w(B) <= 1"
+ },
+ "cases": [
+  {
+   "case": "subject_a",
+   "basis": "stock test subject",
+   "sitting": "",
+   "original_sha256": "924e8e5d1d2d418f53607bc7ab2acf91825d2eef3e23feea3b4329fb3e14b8de",
+   "crop_480x832_sha256": "b6143a61fdf96d6699f10d536867a9c8b4bb9c75c29cb6b5adf661b21328f98e",
+   "scene": "A person with long brown hair in polished silver plate armor over a dark dress stands in a sunlit stone archway.",
+   "seeds": {
+    "throwaway": 3001,
+    "parent": 3101,
+    "hop1": 3201,
+    "hop2": 3301
+   }
+  },
+  {
+   "case": "subject_b",
+   "basis": "stock test subject",
+   "sitting": "",
+   "original_sha256": "becece1e73982e94421d5b386bb9a2bd4843e6894a2e0bc725d518527d8193b6",
+   "crop_480x832_sha256": "40fee2c9ea5bb58279f8ea024ce60d4a833bf01cfaf524527ce2a50ca1dbfc59",
+   "scene": "A person with long wavy light brown hair in a silver breastplate over a blue tunic stands before tall bright windows.",
+   "seeds": {
+    "throwaway": 3002,
+    "parent": 3102,
+    "hop1": 3202,
+    "hop2": 3302
+   }
+  },
+  {
+   "case": "kaladin_full",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "7254405beeac6ce011198a3db4359aa6f17e571b27f05f60503e5611f8e8f72f",
+   "crop_480x832_sha256": "c8c8da118034ec57f65fef9b56bf4413babc834016fa8d567758d1cb1a1877ba",
+   "scene": "A person with long dark hair in silver armor and a blue cape holds a sword on rocks beside a cold mountain stream.",
+   "seeds": {
+    "throwaway": 3003,
+    "parent": 3103,
+    "hop1": 3203,
+    "hop2": 3303
+   }
+  },
+  {
+   "case": "kaladin_half",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "bd13e91f1efc34d4b85fe1350de5d1cf0494282e86138f7f31947fd00a2b9be6",
+   "crop_480x832_sha256": "bc2be365001a908df39b1d8e77cea7a5cb173b4d2c76ccd8a56d053d272907a6",
+   "scene": "A person with wavy dark hair in a navy uniform coat with brass buttons holds a small glowing blue sphere against a dark blue backdrop.",
+   "seeds": {
+    "throwaway": 3004,
+    "parent": 3104,
+    "hop1": 3204,
+    "hop2": 3304
+   }
+  },
+  {
+   "case": "jasnah_portrait",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "324dac29be4e5c3aa84297c07e2b26e93ade0eebdcb4d853a91579e0cf187a9e",
+   "crop_480x832_sha256": "078896aa2b935775784666e7473b18aef9929737a6ab605ca7b8eac204a0757c",
+   "scene": "A person with a long black braid in a purple ribbed top stands by a curtain and a rain streaked window.",
+   "seeds": {
+    "throwaway": 3005,
+    "parent": 3105,
+    "hop1": 3205,
+    "hop2": 3305
+   }
+  },
+  {
+   "case": "adolin_half",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "0b6b89fa21426b17d76116d71b5d9dc8818fe739de34e4658196a7a87011c57d",
+   "crop_480x832_sha256": "0251252b4ba1e30c168ef3f3d95e24def4e9a41b191270f79d43208a4e9d3546",
+   "scene": "A person with swept blond hair in a blue uniform with gold trim stands in a warm doorway.",
+   "seeds": {
+    "throwaway": 3006,
+    "parent": 3106,
+    "hop1": 3206,
+    "hop2": 3306
+   }
+  },
+  {
+   "case": "dalinar_portrait",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "cc1fb3ec44d259f49116fb0fd677a7a07eb39b4ca6b8ea4cea7224c6db5343b6",
+   "crop_480x832_sha256": "cd8f433c3827e62abb4e9b77384bf80bf932aa7731eb183e0714ed99e304b69f",
+   "scene": "A person with short grey hair and a grey beard in dark armor stands in sunlight against a stone wall.",
+   "seeds": {
+    "throwaway": 3007,
+    "parent": 3107,
+    "hop1": 3207,
+    "hop2": 3307
+   }
+  },
+  {
+   "case": "staff_bearer",
+   "basis": "owner-labelled sfw",
+   "sitting": "eval-sources-stormlight-2",
+   "original_sha256": "ff535efb01ff31c8115ac98f424b0173b04fe5ddd6006b91ae9860829fae7e05",
+   "crop_480x832_sha256": "d6dc0759c62bd4c4c3de4dc5f06683c01cc961b1c5c12ee21a3f85604b51862a",
+   "scene": "A person with long black hair in blue and silver armor holds a tall glowing staff under a stormy sky.",
+   "seeds": {
+    "throwaway": 3008,
+    "parent": 3108,
+    "hop1": 3208,
+    "hop2": 3308
+   }
+  }
+ ]
+}

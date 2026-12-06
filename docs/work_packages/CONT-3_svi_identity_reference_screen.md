@@ -1,7 +1,8 @@
 # CONT-3 screen: does the original picture as SVI's reference keep the person across a continuation?
 
-Status: **run plan, written 2026-12-03. Nothing run; no harness written.** The owner approved planning ("Yes, plan it" /
-"Go ahead and plan", relayed). Running it needs the owner's own approval in the running session (section 7).
+Status: **run plan, written 2026-12-03; harness built 2026-12-05 (section 3.1), tested offline. Nothing run.** The owner
+approved planning ("Yes, plan it" / "Go ahead and plan", relayed). Running it needs the owner's own approval in the running
+session (section 7).
 Execution class: Standard (a qualification-only harness). Model recommendation: Claude Code Sonnet 5.5 High; Codex GPT-6.1
 Sol High.
 
@@ -43,22 +44,40 @@ and `_sequence_ref_pad_hash` returns the original picture. `source_preparation` 
 
 ## 3. Code
 
-### 3.1 For the screen: harness only, no `src/` change
+### 3.1 For the screen: a harness on the existing headless runner, plus an additive suite field (built 2026-12-05)
 
-`tools/qualification/cont3_svi_ref/`, committed on its own branch so the approval can name a SHA. It reuses the shapes of
-the CONT-CHECK and VID-190 harnesses: production builders, `build_sequence_njr`, `JobService.submit_njrs`, a private
-SQLite queue and output root under `%USERPROFILE%\qual\cont3\`, `PipelineRunner.run_njr`, the operator's Comfy settings
-read only.
+The harness does not queue, run or compile anything itself. Each stage is one eval suite, written by the harness and run
+by the existing headless runner `tools/acceptance/eval_suite_acceptance.py` (the code behind Video Workflow > Evaluate >
+Queue...): production builders (`build_sequence_job` -> `build_sequence_njr`), one `JobService.submit_njrs` per stage, a
+private SQLite queue and output root, `PipelineRunner.run_njr`, the runner's preflight (it refuses to start while the app or
+any ComfyUI/Forge is up), telemetry table, device-loss and resource stops. There is no second queue, runner or compiler.
 
-| Piece | Does | About |
-|---|---|---|
-| `plan.py` | the frozen plan block (section 7), its digest, source crops, refusal on any digest mismatch | 120 lines |
-| `run.py` | parents, hand-off choice with `src.video.handoff_frame.choose(..., "sharpest")`, the three arms, resource peaks | 220 lines |
-| `sittings.py` | rating clips from segment frames, randomised keys, registration | 150 lines |
-| `run_with_app_closed.ps1` | graceful close with an empty queue, run, restart; never kills | 70 lines |
-| offline test | with a fake ComfyUI: B's dispatched segments 1 and 2 load the original picture as `ref_pad_image` and the hand-off frame as the start image | 80 lines |
+| Piece | Does |
+|---|---|
+| `tools/qualification/cont3_svi_ref/plan.json`, `plan.py` | the plan block of section 7 (a test keeps it equal to the block below), its digest, the digest without arm C, the estimate, sources resolved by SHA-256 and cropped, refusal of any crop that is not the byte-identical file the plan names |
+| `stages.py` | the four stage suites built from the plan's segment table, the hand-off choice (`src.video.handoff_frame.choose(..., "sharpest")`), stage records, the stage runner call |
+| `__main__.py` | `--dry-run`, `--run`, `--build-sittings`, `--verdict` (section 7a) |
+| `sittings.py` | rating clips from each arm job's sequence ledger (hash-checked frames, 176 per clip, `asm-332` encode), the blind pairs sitting and the single-clip sitting in the review gateway's formats, registration |
+| `verdict.py` | P1 and G1 to G5, the inconclusive rule and the B-against-C rule of section 5, applied to the owner's answer files |
+| `run_screen.ps1` | the one command of section 7: refuses while the app is open, runs `--run`, optionally relaunches the app afterwards; never closes or kills anything |
 
-About **550 to 650 lines**, none in `src/`. The offline test must pass before the approval question is asked.
+Two small changes outside the harness folder, both additive:
+
+- **Eval suite schema v3** (`stablenew.video-eval-suite.v3`, `src/video/video_eval_suite.py`, `video_eval_run.py`,
+  `video_eval_authoring.py`, `src/controller/video_eval_controller.py`; about 130 lines). A case may set its own `seed`; a
+  sequence segment its own `seed` and a pinned `anchor_image` + `anchor_sha256` (a `provided` anchor). The suite format had
+  neither, and the plan needs hop seeds that are not "suite seed + index" and arm B's hand-off anchor. v1 and v2 files load
+  unchanged and refuse these fields; the editor validates v3 but never writes it. The product (queue, NJR, executor) is not
+  changed: `provided` anchors and per-segment seeds were already in the sequence plan.
+- The headless runner gained `--consecutive-failure-limit` (default 2, unchanged; the screen passes 0 so "a failed job is
+  recorded and the next one runs"), and `vid_cand382.pairwise.build_pairing` takes the sheet's question names.
+
+The offline tests (`tests/tools/test_cont3_svi_ref.py`, `tests/video/test_eval_suite_v3_seeds_anchors.py`) cover the plan and
+digest, the sources, every stage's suite, the dry run, the run driver, the pass rule and the sittings from a fake run folder,
+and, with the fake Comfy backend the sequence tests use, **arm B's dispatched segments**: segment 0 loads the original
+picture, segment 1 the hand-off frame as its start image, segment 2 the carried frame, and every segment pads
+(`ref_pad_image`) with the original picture. They pass before the approval question is asked. Not shown offline: the physical
+result, and the SVI graph on a real ComfyUI.
 
 ### 3.2 Product change, only if B passes (and C shows the reference matters)
 
@@ -152,6 +171,12 @@ host RAM 5.7 GiB or more. **Peaks are recorded, never a stop.** A job fails only
 hang past 75 minutes, or output that is not the requested clip. A failed job is recorded and the next one runs; device
 loss halts the run. Nothing else probes the ComfyUI while a job runs. StableNew is closed for the whole run (phone requests wait for it).
 
+As built: the four stages are four runs of the headless runner, so ComfyUI is started and stopped four times (an
+estimated 3 to 8 minutes more than the table, not measured). The runner records every failed job and dispatches the next
+(`--consecutive-failure-limit 0`). The screen stops, and later stages do not run, on device loss (exit 2), a resource
+refusal or a job that ran past 75 minutes (exit 5), a preflight refusal (3) or a suite that does not compile (4). A case
+whose parent failed has no hand-off frame and is left out of A, B and C, which only lowers the number of pairs.
+
 **Known risk:** in SVI-TEST all three SVI clips showed a see-through copy of the subject near the source pose, and SVI
 ranked last overall, although first on "same person" twice (once, the owner noted, because it did not do the motion).
 SVI-TEST's untested hypothesis is that the reference pad bleeds through when the subject moves far from its pose. B's
@@ -160,17 +185,21 @@ G3 and G5 are there so a clip that keeps the person by ghosting or by not moving
 
 ## 7. Approval
 
-Before asking, the running session: writes the harness, passes its offline test, checks the SVI adapter files and hashes
-through readiness (no probe of a running ComfyUI), crops and opens the eight sources, and compiles the eight parent jobs
-without queueing them. Then it asks the owner **in that session**, in one question that states: the harness commit SHA,
-the plan digest below, the source list, "StableNew will be closed for about 3 to 3.5 hours", and this command:
+Before asking, the running session: has the harness at a pushed commit with its offline tests passing, checks the SVI adapter
+files and hashes through readiness (no probe of a running ComfyUI), runs `--dry-run` (it resolves and crops the eight
+sources and compiles all stages offline), opens the eight crops under `<workdir>\sources`, and checks that the printed
+digest is the one below. Then it asks the owner **in that session**, in one question that states: the harness commit SHA,
+the plan digest below, the source list, "StableNew will be closed for about 3 to 3.5 hours", and this command (run from a
+checkout of that commit):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File $env:USERPROFILE\qual\cont3\run_with_app_closed.ps1 -PlanDigest 161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\qualification\cont3_svi_ref\run_screen.ps1 -PlanDigest 161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719
 ```
 
-The script is copied there unchanged from the harness commit. An approval relayed from another session does not count. A changed source, prompt, seed, workflow, rule or digest needs a
-new approval.
+An approval relayed from another session does not count. A changed source, prompt, seed, workflow, rule or digest needs a
+new approval. **Dropping arm C** is the owner's choice at approval: add `-WithoutC` and use the digest
+`91119e21197e3189b96439c9acb2986994d57b29d9f7bfcfde99952b938035d6` (the plan below with arm C and the B-against-C rule
+removed; about 2.0 to 2.4 h, 24 jobs).
 
 **Plan digest:** `161f873a798cb4d919f9ee32bc387f0f773dfc57e41788a40a027518539de719`
 (SHA-256 of the block below as canonical JSON: sorted keys, `,` and `:` separators, ASCII).
@@ -387,3 +416,38 @@ new approval.
 }
 ```
 <!-- cont3-plan:end -->
+
+## 7a. Running it, and what is not built
+
+All commands are `python -m tools.qualification.cont3_svi_ref <flag>` from the checkout, with the StableNew venv's Python.
+
+| Step | Command | Touches |
+|---|---|---|
+| Print the plan and compile it | `--dry-run [--plan-digest D] [--without-c]` | reads the sources (`%USERPROFILE%\qual\source_labels\source_labels.json` and `qual\overnight-20261129\inputs`, or `--label-file` / `--source-dir`; each found by SHA-256), writes crops, suites and the offline preview under `qual\cont3\dry`. No GPU, no ComfyUI, no queue. Prints the digests, the estimated GPU time and every stage's compiled jobs |
+| Run | `--run --plan-digest D [--without-c] [--workdir DIR]` (or `run_screen.ps1`) | refuses any digest but the plan's own, a work folder that is not empty, and (the runner's preflight) a running app or ComfyUI. Runs stages `parent`, `A`, `B`, `C` as separate headless runs under `<workdir>\stages\<stage>`, choosing hand-off frames after the parents (`<workdir>\handoff`) |
+| Build the first sittings | `--build-sittings --workdir DIR` | reads the finished run; writes rating clips (`clips`) and `sittings\first\pairs` (`cont3-svi-ref-pairs`, A against B) and `sittings\first\same_person` (`cont3-same-person`, A and B shuffled). Prints the register command; `--register` registers them (a file in the phone rating folder, `--rating-folder` to name another). Register the same-person sitting after the pairs are rated |
+| Rate | the owner, on the phone | the answers go into `pairwise.csv` and `answers\cont3-same-person.json` in the sitting folders |
+| Verdict | `--verdict --workdir DIR` | reads the two answered sittings and prints P1, G1 to G5 and PASS / INCONCLUSIVE / NOT SHOWN under section 5 |
+| Only if B passes | `--build-sittings --workdir DIR --which bc` (else `--which ac`) | B against C, same questions (`cont3-svi-ref-b-vs-c`), or A against C (`cont3-svi-ref-a-vs-c`) |
+
+The rating clips are encoded from the jobs' own frames, not from the assembled movie, so every arm gets the same 16-frame
+lead-in and the same trims. The picture shown beside each clip is the 480x832 crop (the file the models received).
+Arm ids and case ids appear only in `pairwise_key.json` and `same_person_key.json`, which stay on this PC; clip files have
+neutral names. The sides of each pair are randomised from a recorded seed.
+
+**Not built, and why:**
+
+- **Closing and restarting the live app.** `run_screen.ps1` refuses while the app is open and can relaunch it afterwards
+  (`-RestartAppFrom <checkout>`), but it does not close it: no close hook was found that this harness could call safely, and
+  closing it is the owner's call (a close while a job runs re-queues the job). The runner's own preflight is the backstop.
+- **A GPU run of anything.** Needs the owner's approval of section 7 in the running session. Untested on a GPU: the real
+  stage runs, `collect_stage` against a real job repository (`recorded_clip_frames`, and the decode fallback when an engine
+  keeps only its video), the ledger lookup in a real eval output tree, and `asm-332` encoding of 176 frames. Each is built
+  on the product's own functions and tested with fakes.
+- **The reference-pad claim is offline only.** The test shows what each segment's request carries, not that the SVI graph
+  behaves on a real ComfyUI (the doc's "Not shown" stands).
+- **Owner decisions at approval:** whether to run C (digests above), and the window (about 3 to 3.5 h, app closed).
+- **The estimate** is the table of section 6 (3.0 to 3.5 h with C); ComfyUI starts four times; the 17-frame throwaway is not
+  measured.
+- **Crop bytes.** Each crop must equal the plan's SHA-256 byte for byte; these eight reproduce on this PC's Pillow. A Pillow
+  with a different PNG encoder would refuse the run with the crop's hash, not change a source.
