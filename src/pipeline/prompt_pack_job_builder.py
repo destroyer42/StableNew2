@@ -12,6 +12,7 @@ from typing import Any, cast
 
 from src.conditioning.controlnet import SLOT_FIELD as CONTROLNET_SLOT_FIELD
 from src.conditioning.controlnet import FrozenControlNet
+from src.conditioning.controlnet import enabled as controlnet_units_enabled
 from src.conditioning.openpose import SLOT_FIELD as OPENPOSE_SLOT_FIELD
 from src.contracts import PackJobEntry
 from src.image_backends.forge_klein_lora import LoraResolver
@@ -35,7 +36,7 @@ from src.pipeline.config_contract_v26 import (
     extract_adaptive_refinement_intent,
     extract_secondary_motion_intent,
 )
-from src.pipeline.controlnet_compile import CompiledUnits, compile_units
+from src.pipeline.controlnet_compile import CompiledUnits, compile_units, conditioning_advisories
 from src.pipeline.exact_profile_effective_config import prepare_effective_config
 from src.pipeline.global_prompt_policy import has_frozen_global_prompt_policy
 from src.pipeline.job_builder_v2 import JobBuilderV2, config_mapping, stage_prompt_info
@@ -137,6 +138,15 @@ class _PreparedPrompt:
     conditioning: CompiledConditioning | CompiledUnits | None = None
     #: Content-free expansion evidence for this variant (``MatrixExpansionPlan.provenance``); ``None`` without a Matrix.
     matrix_expansion: dict[str, Any] | None = None
+
+
+def _row_declares_conditioning(row: PackRow) -> bool:
+    """Whether a pack row carries enabled ControlNet conditioning (legacy OpenPose or ordered units)."""
+
+    legacy = row.conditioning
+    if legacy is not None and not (isinstance(legacy, Mapping) and legacy.get("enabled") is False):
+        return True
+    return row.controlnet_units is not None and controlnet_units_enabled(row.controlnet_units)
 
 
 def _mapping_dict(value: Any) -> dict[str, Any]:
@@ -788,14 +798,42 @@ class PromptPackNormalizedJobBuilder:
                     stage_names=tuple(stage.stage_type for stage in prompt.stages if stage.enabled),
                     label=label, model_name=model_name, backend_id=str(backend_id), policy_for=evidence.policy_for,
                 )
-                continue
-            prompt.conditioning = build.compile_slot(
-                raw,
-                label=label,
-                model_name=model_name,
-                backend_id=str(backend_id),
-                policy_for=evidence.policy_for,
+            else:
+                prompt.conditioning = build.compile_slot(
+                    raw,
+                    label=label,
+                    model_name=model_name,
+                    backend_id=str(backend_id),
+                    policy_for=evidence.policy_for,
+                )
+            if prompt.conditioning is not None:
+                self._attach_conditioning_advisories(prompt)
+
+    def _attach_conditioning_advisories(self, prompt: _PreparedPrompt) -> None:
+        """CN-UX: add the map-geometry and partial-slot warnings to the slot's pending Preview warnings (never a block)."""
+
+        conditioning = prompt.conditioning
+        txt2img = _mapping_dict(prompt.config.get("txt2img"))
+        size: tuple[int, int] | None = None
+        try:
+            size = (int(txt2img.get("width")), int(txt2img.get("height")))  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            size = None
+        pose_slots: tuple[tuple[int, ...], int] | None = None
+        if not isinstance(prompt.entry.row_override, PackRow):
+            rows = self._load_pack_rows(prompt.entry.pack_id)
+            pose_slots = (
+                tuple(
+                    index + 1
+                    for index, row in enumerate(rows)
+                    if _row_declares_conditioning(row)
+                ),
+                len(rows),
             )
+        warnings = conditioning_advisories(conditioning, target_size=size, pose_slots=pose_slots)
+        if warnings and conditioning is not None:
+            existing = list(conditioning.target.get(PENDING_WARNINGS_KEY) or ())
+            conditioning.target[PENDING_WARNINGS_KEY] = existing + [item.as_dict() for item in warnings]
 
     @staticmethod
     def _selected_model_name(source_config: dict[str, Any]) -> str | None:

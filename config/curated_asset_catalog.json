@@ -249,9 +249,9 @@
         "policy": "needs_integration",
         "modality": "depth",
         "reason_codes": [
-          "no_preprocessor_runtime"
+          "inference_not_qualified"
         ],
-        "basis": "No preprocessing runtime exists in StableNew; a future package must add one before this model can be used."
+        "basis": "Used by the operator-requested depth reference-map creator (a contained CPU child process through Transformers, no GPU, no network). The runtime is integrated; the output is not qualified against an upstream reference and map quality is not physically qualified, so the catalog does not mark it ready."
       },
       "source": {
         "publisher_repo": "depth-anything/Depth-Anything-V2-Small-hf",
@@ -326,8 +326,8 @@
         {
           "id": "transformers_runtime",
           "kind": "python_package",
-          "state": "not_integrated",
-          "description": "A Transformers runtime able to load the export; no such dependency or loader is part of the pinned application environment."
+          "state": "integrated",
+          "description": "Transformers is part of the pinned application environment (constraints/windows-py314-cu130.txt); the depth reference-map worker loads the export with it. A missing module reports runtime_missing:transformers."
         }
       ],
       "notes": []
@@ -341,10 +341,10 @@
         "policy": "needs_integration",
         "modality": "openpose",
         "reason_codes": [
-          "no_preprocessor_runtime",
-          "onnx_runtime_not_integrated"
+          "inference_not_qualified",
+          "dwpose_code_revision_not_pinned"
         ],
-        "basis": "No ONNX or preprocessing runtime exists in StableNew; a future package must add one before these files can be used."
+        "basis": "Used by the operator-requested OpenPose reference-map creator (a contained CPU child process through onnxruntime, drawn by one pure skeleton renderer). The runtime is integrated; the DWPose decoding code revision is not pinned and the output is not qualified against an upstream reference, so the catalog does not mark it ready."
       },
       "source": {
         "publisher_repo": "yzd-v/DWPose",
@@ -403,8 +403,8 @@
         {
           "id": "onnx_runtime",
           "kind": "python_package",
-          "state": "not_integrated",
-          "description": "An ONNX runtime package; none is part of the pinned application environment and none is installed for inventory."
+          "state": "integrated",
+          "description": "onnxruntime is pinned in requirements.txt and the Windows constraints; an environment that has not been re-bootstrapped reports runtime_missing:onnxruntime."
         },
         {
           "id": "dwpose_code_revision",

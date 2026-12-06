@@ -20,7 +20,7 @@ from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.replay_input_verification import frozen_input_checks, verify_inputs
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
 from src.queue.job_model import JobStatus
-from tests.conditioning.openpose_fixtures_210 import write_controlnet_weights
+from tests.conditioning.openpose_fixtures_210 import png_bytes, write_controlnet_weights
 from tests.helpers.fake_webui_transport import FakeWebUITransport
 from tests.integration.test_pr_img_cnet_210_canonical_path import _run
 from tests.pipeline.test_openpose_compile_210 import (
@@ -300,6 +300,10 @@ def test_disabled_units_and_legacy_conflicts(harness):
 def test_preview_to_queue_submits_the_same_frozen_multi_unit_njr(harness):
     from tests.controller.test_pipeline_preview_to_queue_v2 import _controller
 
+    # Maps shaped like the 512x512 job: a CN-UX geometry warning would make Queue re-freeze the record with its
+    # acceptance, which is a different (tested) path from this identity check.
+    (harness.library / "Standing/relaxed.png").write_bytes(png_bytes(512, 512, (10, 20, 30)))
+    (harness.library / "Walking/forward.png").write_bytes(png_bytes(512, 512, (40, 50, 60)))
     preview = build(harness)
     original = thaw_json(preview.config)
     controller = _controller()
@@ -324,7 +328,11 @@ def test_compile_warns_for_an_unclassified_checkpoint(harness):
         [_slot(0, "a portrait", controlnet_units=declaration("canny"))], model="mystery.safetensors"
     )
     metadata = thaw_json(record.provenance.metadata)
-    assert [item["subject"] for item in metadata["policy_warnings"]] == ["mystery.safetensors"]
+    assert [
+        item["subject"]
+        for item in metadata["policy_warnings"]
+        if item["code"] == "image_model_family_unverified"
+    ] == ["mystery.safetensors"]
     assert (
         metadata["conditioning"]["controlnet_units"]["target"]["family_source"]
         == "accepted_unverified"

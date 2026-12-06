@@ -15,7 +15,7 @@ from __future__ import annotations
 import base64
 import queue
 import tkinter as tk
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from tkinter import ttk
 from typing import Any
 
@@ -26,12 +26,15 @@ from src.conditioning.openpose_library import (
     read_library_image,
     thumbnail_png,
 )
+from src.conditioning.pose_advisories import Advisory
 from src.controller.content_visibility_resolver import REDACTED_TEXT
 
 #: ``work`` runs off the Tk thread; ``done(result, error)`` runs on it.
 Runner = Callable[[Callable[[], Any], Callable[[Any, Exception | None], None]], None]
 
 THUMB_EDGE = 160
+#: Appended to a list row whose map has a warning-only finding (the text is under the thumbnail when picked).
+ADVISORY_MARK = "  (check)"
 _POLL_MS = 40
 
 
@@ -63,6 +66,7 @@ class ReferenceMapBrowser(ttk.Frame):
         self._destroyed = False
         self._after_ids: set[str] = set()
         self._suppress = False
+        self._advisories: dict[str, tuple[Advisory, ...]] = {}
         self.columnconfigure(0, weight=1)
         self.search_var = tk.StringVar(value="")
         self.search_entry = ttk.Entry(self, textvariable=self.search_var)
@@ -96,6 +100,11 @@ class ReferenceMapBrowser(ttk.Frame):
         ttk.Label(
             preview, textvariable=self.facts_var, wraplength=THUMB_EDGE + 40, justify="center"
         ).grid(row=2, column=0)
+        # CN-UX: warning-only findings about the picked map (name vs real size, duplicates, shape vs target, not a skeleton).
+        self.advisory_var = tk.StringVar(value="")
+        ttk.Label(
+            preview, textvariable=self.advisory_var, wraplength=THUMB_EDGE + 120, justify="left"
+        ).grid(row=3, column=0, pady=(4, 0))
         self.bind("<Map>", lambda _event: self._maybe_load(), add="+")
 
     # ------------------------------------------------------------------ public API
@@ -113,6 +122,20 @@ class ReferenceMapBrowser(ttk.Frame):
         self.empty_var.set("" if self._entries else empty_text)
         self._apply_filter()
 
+    def set_advisories(self, advisories: Mapping[str, Sequence[Advisory]]) -> None:
+        """Show warning-only findings per identity: a mark in the list and the full text under the picked map."""
+
+        self._advisories = {key: tuple(value) for key, value in advisories.items() if value}
+        self._apply_filter()
+        self._show_advisories()
+
+    def advisory_texts(self, identity: str) -> tuple[str, ...]:
+        return tuple(item.text for item in self._advisories.get(identity, ()))
+
+    def _show_advisories(self) -> None:
+        texts = [] if self._hidden(self._selected) else self.advisory_texts(self._selected)
+        self.advisory_var.set("\n".join(f"Check: {text}" for text in texts))
+
     def set_enabled(self, enabled: bool) -> None:
         self.search_entry.configure(state="normal" if enabled else "disabled")
         self.listbox.configure(state="normal" if enabled else "disabled")
@@ -122,6 +145,7 @@ class ReferenceMapBrowser(ttk.Frame):
 
         self._selected = identity
         self._select_in_list(identity)
+        self._show_advisories()
         if not identity:
             self._reset("No map selected", "")
             return
@@ -150,7 +174,8 @@ class ReferenceMapBrowser(ttk.Frame):
         try:
             self.listbox.delete(0, "end")
             for entry in self._visible:
-                self.listbox.insert("end", entry.identity)
+                mark = ADVISORY_MARK if entry.identity in self._advisories else ""
+                self.listbox.insert("end", entry.identity + mark)
             self._select_in_list(self._selected)
         finally:
             self._suppress = False
@@ -295,4 +320,4 @@ class ReferenceMapBrowser(ttk.Frame):
         super().destroy()
 
 
-__all__ = ["ReferenceMapBrowser", "Runner"]
+__all__ = ["ADVISORY_MARK", "ReferenceMapBrowser", "Runner"]

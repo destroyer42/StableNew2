@@ -43,7 +43,11 @@ from src.conditioning.openpose import (
     OpenPoseSelection,
 )
 from src.image_backends.forge_controlnet_units import MODEL_MODALITIES, model_problem
-from src.image_backends.openpose_capability import REASON_CONFLICT, STATUS_UNVERIFIED
+from src.image_backends.openpose_capability import (
+    REASON_CONFLICT,
+    STATUS_UNSUPPORTED,
+    STATUS_UNVERIFIED,
+)
 
 SEVERITY_OK = "ok"
 SEVERITY_INFO = "info"
@@ -244,6 +248,24 @@ class ConditioningReadiness:
     @property
     def text(self) -> str:
         return self.message or "\n".join(unit.summary for unit in self.units) or "No enabled units."
+
+
+def target_notice(target: Any) -> str:
+    """CN-UX: the up-front sentence for a selected checkpoint or backend that cannot run ControlNet at all.
+
+    Empty when the target can run it, or is only unverified (N1b: that is a warning Preview shows with the fix). It never
+    edits or removes a saved unit; Preview and dispatch still refuse them while the target cannot run them.
+    """
+
+    if target is None or getattr(target, "executable", False):
+        return ""
+    if getattr(target, "status", "") != STATUS_UNSUPPORTED:
+        return ""
+    return (
+        "ControlNet only runs on SDXL checkpoints on the Forge backend here, and the selected target cannot use it: "
+        f"{target.message} Units saved in this slot are kept, but Preview will refuse them until you select an "
+        "SDXL checkpoint."
+    )
 
 
 def describe_readiness(
@@ -460,5 +482,6 @@ __all__ = [
     "new_unit",
     "ordered_summary",
     "recommended_model",
+    "target_notice",
     "unit_choice_label",
 ]

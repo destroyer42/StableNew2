@@ -133,6 +133,19 @@ The Prompt tab's ordered-unit editor selects, edits and reorders units independe
 availability, and refreshes references/weight evidence off Tk without changing saved selections. Preview remains the
 compile authority; Add to Queue uses those frozen NJRs. Dispatch and replay re-verify every snapshot by hash.
 
+**Map and target problems are shown before a run, never blocked (CN-UX).** `src/conditioning/pose_advisories.py` holds the
+warning-only checks. The reference-map list marks a file `(check)` and the picked map says why when (a) the `WxH` in its name
+is not its real pixel size, (b) another library file is byte-identical, (c) its canvas shape differs from the job's image size
+by more than 10% (Resize and Fill shrinks the figure to the share of the image shown in the text, Crop and Resize cuts the
+edges, Just Resize stretches it) or (d) a colour heuristic says it is not coloured lines on a mostly black background (only for
+a pose unit; Canny and Depth maps legitimately differ). The list survey reads image headers off Tk on Refresh; the image size
+used for (c) is the Base Generation size, so the compile is the authority: `conditioning_advisories`
+(`src/pipeline/controlnet_compile.py`), called by the PromptPack builder, adds the same geometry finding for the job's real size
+and, when only some slots of a pack declare enabled conditioning, "ControlNet applies to slot(s) N of M" as pending policy
+warnings (`controlnet_map_geometry`, `controlnet_partial_slots`) that Preview and the Queue summary show like any N1 warning and
+Queue records as accepted. The Conditioning section also says up front, before any unit exists, that ControlNet runs only on SDXL
+checkpoints on Forge when the selected target cannot (`target_notice`); saved units are kept and Preview still refuses them.
+
 The executor delegates generic conditioning projection to the adapter: exactly the admitted ordered units join the
 existing ControlNet always-on script. Independently populated ControlNet scripts cause a refusal; unrelated scripts
 remain intact. Output classification uses metadata plus every input map's decoded identity to reject maps in generation
