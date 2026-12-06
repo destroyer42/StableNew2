@@ -860,6 +860,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 "runtime_unavailable",
                 "This Forge client cannot read the ControlNet capability; the conditioned job was not dispatched.",
             )
+        waiter = getattr(client, "await_controlnet_routes", None)
+        if callable(waiter):
+            # Only jobs that carry ControlNet units reach here. Forge registers the extension's routes shortly after
+            # the main API is ready; wait (bounded) for them instead of refusing the first job after a managed start.
+            waiter()
         raw = reader()
         raw = raw if isinstance(raw, Mapping) else {}
 

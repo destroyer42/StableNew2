@@ -256,3 +256,65 @@ def test_get_loras_reads_the_forge_listing_without_writing_anything() -> None:
 
     assert client.get_loras() == [{"name": "style", "alias": "style", "path": "/x/Lora/style.safetensors"}]
     assert [verb for verb, _path, _body in transport.calls if verb != "GET"] == []
+
+
+class _FakeClock:
+    """Deterministic clock whose sleep advances time (and can fire a hook), so no real waiting happens."""
+
+    def __init__(self, on_sleep=None) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+        self._on_sleep = on_sleep
+
+    def monotonic(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+        if self._on_sleep is not None:
+            self._on_sleep(len(self.sleeps))
+
+
+def _cn_client(transport: FakeWebUITransport, clock: _FakeClock) -> ForgeWebUIClient:
+    client = _client(transport)
+    client._controlnet_clock = clock.monotonic  # type: ignore[method-assign]
+    client._controlnet_sleep = clock.sleep  # type: ignore[method-assign]
+    return client
+
+
+def test_controlnet_routes_that_appear_late_are_waited_for_then_read() -> None:
+    transport = FakeWebUITransport(controlnet_models=None, controlnet_modules=None)
+
+    def register_routes(sleeps: int) -> None:
+        if sleeps == 2:  # the extension registers its API a moment after the main API answers
+            transport.controlnet_models = ["m [abc]"]
+            transport.controlnet_modules = ["none"]
+
+    clock = _FakeClock(register_routes)
+    client = _cn_client(transport, clock)
+
+    assert client.await_controlnet_routes() is True
+    assert len(clock.sleeps) == 2
+    assert client.get_controlnet_catalog()["models"] == ["m [abc]"]
+    assert [verb for verb, _path, _body in transport.calls if verb != "GET"] == []
+
+
+def test_controlnet_routes_that_never_appear_return_false_within_the_bound() -> None:
+    transport = FakeWebUITransport(controlnet_models=None, controlnet_modules=None)
+    clock = _FakeClock()
+    client = _cn_client(transport, clock)
+
+    assert client.await_controlnet_routes(timeout_s=10.0, poll_interval_s=2.0) is False
+    assert sum(clock.sleeps) == pytest.approx(10.0)
+    assert client.get_controlnet_catalog()["models"] is None  # the caller still refuses on the real absence
+
+
+def test_controlnet_routes_already_up_cost_one_request_and_no_sleep() -> None:
+    transport = FakeWebUITransport(controlnet_models=["m"], controlnet_modules=["none"])
+    clock = _FakeClock()
+    client = _cn_client(transport, clock)
+
+    assert client.await_controlnet_routes() is True
+    assert clock.sleeps == []
+    assert transport.paths("GET") == ["/controlnet/model_list"]

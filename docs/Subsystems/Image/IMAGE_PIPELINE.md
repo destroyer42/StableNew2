@@ -99,6 +99,8 @@ Common to every stage method [V/A]: model/VAE sync and the drift check are re-im
 
 Conditioning is refused, never silently dropped, on any other stage, model family or backend.
 
+Forge registers the ControlNet extension's routes shortly after its main API answers, so a job that carries ControlNet units first waits (bounded, 75 s, polling `/controlnet/model_list`; `ForgeWebUIClient.await_controlnet_routes`) for them; if they never appear, or the extension is disabled, it is refused with the same runtime-unavailable error.
+
 #### Ordered OpenPose, Canny and Depth units
 
 `controlnet_units` is a separate optional slot declaration (`controlnet.v1`) containing an ordered list of at most two

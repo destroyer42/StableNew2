@@ -3,7 +3,6 @@
   "format": {
     "metric": "files `ruff format --check` would reformat",
     "files": [
-      "src/api/forge_client.py",
       "src/api/webui_failure_evidence.py",
       "src/api/webui_identity_attestation.py",
       "src/api/webui_process_manager.py",

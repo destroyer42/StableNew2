@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections.abc import Sequence
 from typing import Any
 
@@ -77,7 +78,9 @@ def _strip_extension(value: str) -> str:
 def module_set_key(names: Sequence[str] | None) -> list[str]:
     """Order- and extension-insensitive identity of a module selection (``[]`` is "Automatic")."""
 
-    return sorted(_strip_extension(_module_key(item)) for item in names or [] if str(item or "").strip())
+    return sorted(
+        _strip_extension(_module_key(item)) for item in names or [] if str(item or "").strip()
+    )
 
 
 class ForgeWebUIClient(SDWebUIClient):
@@ -170,6 +173,41 @@ class ForgeWebUIClient(SDWebUIClient):
             logger.debug("ControlNet endpoint %s could not be read", endpoint, exc_info=True)
             return None
 
+    #: Forge registers the ControlNet extension's routes after the main API answers, so the first ControlNet job after
+    #: a managed start can see 404s for a short while. Bounded: a real absence still refuses once this elapses.
+    controlnet_ready_timeout_s: float = 75.0
+    controlnet_ready_poll_s: float = 2.0
+    _controlnet_clock = staticmethod(time.monotonic)
+    _controlnet_sleep = staticmethod(time.sleep)
+
+    def await_controlnet_routes(
+        self, timeout_s: float | None = None, poll_interval_s: float | None = None
+    ) -> bool:
+        """Wait (bounded) until ``/controlnet/model_list`` answers; ``False`` when it never did within the bound.
+
+        Read-only. Returns at once when the routes already answer, so a warm Forge pays one request. The caller
+        still reads the full catalog afterwards and refuses with its usual error when this returns ``False``.
+        """
+
+        budget = self.controlnet_ready_timeout_s if timeout_s is None else timeout_s
+        interval = self.controlnet_ready_poll_s if poll_interval_s is None else poll_interval_s
+        deadline = self._controlnet_clock() + max(float(budget), 0.0)
+        waited = False
+        while True:
+            payload = self._read_controlnet_json(CONTROLNET_MODELS_ENDPOINT)
+            raw = payload.get("model_list") if isinstance(payload, dict) else payload
+            if isinstance(raw, list):
+                if waited:
+                    logger.info("Forge ControlNet routes became available after a startup wait")
+                return True
+            if self._controlnet_clock() >= deadline:
+                logger.warning(
+                    "Forge ControlNet routes did not appear within %.0f s", max(float(budget), 0.0)
+                )
+                return False
+            waited = True
+            self._controlnet_sleep(max(float(interval), 0.0))
+
     def get_controlnet_catalog(self) -> dict[str, Any]:
         """What the running Forge advertises for ControlNet (read-only; never installs, enables or edits anything).
 
@@ -191,7 +229,9 @@ class ForgeWebUIClient(SDWebUIClient):
         return {
             "models": models,
             "modules": modules,
-            "version": version if isinstance(version, int) and not isinstance(version, bool) else None,
+            "version": version
+            if isinstance(version, int) and not isinstance(version, bool)
+            else None,
         }
 
     def _resolve_module_name(self, requested: str, *, noun: str = "VAE") -> str:

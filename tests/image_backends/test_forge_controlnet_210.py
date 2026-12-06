@@ -418,3 +418,47 @@ def test_capabilities_state_the_contract() -> None:
     assert ForgeWebUIImageBackend.capabilities.supports_openpose_conditioning is True
     assert A1111WebUIImageBackend.capabilities.supports_openpose_conditioning is False
     assert "controlnet" not in ForgeWebUIImageBackend.capabilities.stage_types  # still not an image stage
+
+
+def _order_recording_client(catalog: dict, events: list[str]) -> SimpleNamespace:
+    client = _forge_client(catalog)
+    client.await_controlnet_routes = lambda: events.append("wait") or True
+    client.get_controlnet_catalog = lambda: events.append("read") or catalog
+    return client
+
+
+def test_a_job_with_controlnet_units_waits_for_the_routes_before_reading_the_catalog(tmp_path: Path) -> None:
+    frozen, _data = _frozen(tmp_path)
+    root = tmp_path / "CN"
+    write_controlnet_weights(root / f"{MODEL}.safetensors", "sdxl")
+    events: list[str] = []
+    pipeline = _pipeline(_order_recording_client(_good_catalog(), events))
+
+    ForgeWebUIImageBackend(transition=_ready(), controlnet_root=root).execute(pipeline, _request(tmp_path, frozen))
+
+    assert events == ["wait", "read"]
+
+
+def test_a_job_without_controlnet_units_never_waits_for_the_routes(tmp_path: Path) -> None:
+    frozen, _data = _frozen(tmp_path)
+    events: list[str] = []
+    pipeline = _pipeline(_order_recording_client(_good_catalog(), events))
+    request = _request(tmp_path, frozen, execution_config={"steps": 20})
+
+    ForgeWebUIImageBackend(transition=_ready()).execute(pipeline, request)
+
+    assert events == []
+
+
+def test_routes_that_never_appear_still_refuse_with_the_same_error(tmp_path: Path) -> None:
+    frozen, _data = _frozen(tmp_path)
+    events: list[str] = []
+    client = _order_recording_client({"models": None, "modules": None, "version": None}, events)
+    client.await_controlnet_routes = lambda: events.append("wait") or False
+    pipeline = _pipeline(client)
+
+    with pytest.raises(fc.OpenPoseDispatchError, match="ControlNet extension did not answer"):
+        ForgeWebUIImageBackend(transition=_ready()).execute(pipeline, _request(tmp_path, frozen))
+
+    assert events == ["wait", "read"]
+    pipeline.run_txt2img_stage.assert_not_called()
