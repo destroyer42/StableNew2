@@ -41,6 +41,7 @@ from src.video.video_eval_suite import (
     MAX_EVAL_JOBS,
     SUITE_SCHEMA,
     SUITE_SCHEMA_V2,
+    SUITE_SCHEMA_V3,
     SUITE_SCHEMAS,
     EvalArm,
     EvalSegment,
@@ -354,7 +355,12 @@ def _problem(errors: list[str], label: str, exc: BaseException) -> None:
 
 
 def _validate_case(
-    case: dict[str, Any], source_dir: Path, errors: list[str], *, inspect_source: bool
+    case: dict[str, Any],
+    source_dir: Path,
+    errors: list[str],
+    *,
+    inspect_source: bool,
+    extended: bool = False,
 ) -> tuple[EvalSegment, ...]:
     label = f"Case {case.get('case_id') or '(unnamed)'}"
     try:
@@ -371,7 +377,11 @@ def _validate_case(
         _problem(errors, label, exc)
     segments: tuple[EvalSegment, ...] = ()
     try:
-        segments = _load_segments(case.get("segments"), str(case.get("case_id") or "(unnamed)"))
+        segments = _load_segments(
+            case.get("segments"),
+            str(case.get("case_id") or "(unnamed)"),
+            source_dir if extended else None,
+        )
         prompt = str(case.get("prompt") or "").strip()
         if segments and prompt:
             raise EvalSuiteError(
@@ -415,6 +425,8 @@ def _validate_workflow(
     seed: int,
     builder: VideoWorkflowNjrBuilder,
 ) -> list[str]:
+    if isinstance(case.get("seed"), int) and not isinstance(case["seed"], bool):
+        seed = case["seed"]  # a v3 case's own seed
     form = dict(arm.overrides)
     form.update(
         prompt=segments[0].prompt if segments else str(case.get("prompt") or "").strip(),
@@ -465,7 +477,7 @@ def _validate_workflow(
         errors.extend(unsupported_controls(form))
         policy = frame_count_policy(spec)
         for index, segment in enumerate(segments, start=1):
-            if seed + index - 1 > MAX_SEED_WORKFLOW:
+            if (seed + index - 1 if segment.seed is None else segment.seed) > MAX_SEED_WORKFLOW:
                 errors.append(
                     f"Segment {index}: the shared seed plus the segment offset exceeds {MAX_SEED_WORKFLOW}."
                 )
@@ -599,8 +611,12 @@ def validate_draft(draft: EvalSuiteDraft, catalog: EvalWorkflowCatalog) -> EvalD
 
     base = draft.source.parent if draft.source is not None else Path.cwd()
     cases = record["cases"]
-    segments = [_validate_case(case, base, errors, inspect_source=not over_limit) for case in cases]
-    if any(MOTION_BLOCK in case for case in cases):
+    extended = record.get("schema") == SUITE_SCHEMA_V3
+    segments = [
+        _validate_case(case, base, errors, inspect_source=not over_limit, extended=extended)
+        for case in cases
+    ]
+    if any(MOTION_BLOCK in case for case in cases) and not extended:
         # A motion case needs the v2 schema; v1 readers then refuse the file instead of ignoring the driver. The saved
         # draft is a new version file: no existing plan is rewritten.
         record["schema"] = SUITE_SCHEMA_V2

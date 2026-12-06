@@ -351,6 +351,9 @@ class StopRules:
     job_timeout_seconds: float | None = None
     vram_ceiling_mib: float | None = None
     consecutive_failures: int = 0
+    #: Stop after this many failed jobs in a row; ``0`` never stops on failures alone (device loss and resource refusals
+    #: still do), for a screen whose rule is "a failed job is recorded and the next one runs" (CONT-3).
+    consecutive_limit: int = CONSECUTIVE_FAILURE_LIMIT
 
     def check(self, record: dict[str, Any]) -> tuple[str, int] | None:
         label = record.get("label")
@@ -362,7 +365,7 @@ class StopRules:
             self.consecutive_failures = 0
         else:
             self.consecutive_failures += 1
-            if self.consecutive_failures >= CONSECUTIVE_FAILURE_LIMIT:
+            if self.consecutive_limit and self.consecutive_failures >= self.consecutive_limit:
                 return (
                     f"{self.consecutive_failures} consecutive failed jobs (last {label}); no further dispatch",
                     EXIT_STOPPED,
@@ -453,6 +456,7 @@ def _dispatch(
     rules = StopRules(
         job_timeout_seconds=(args.job_timeout_minutes * 60) if args.job_timeout_minutes else None,
         vram_ceiling_mib=args.vram_ceiling_mib,
+        consecutive_limit=getattr(args, "consecutive_failure_limit", CONSECUTIVE_FAILURE_LIMIT),
     )
     comfy_url = evidence["preflight"].get("comfy_base_url")
     deadline = clock() + args.max_minutes * 60 if args.max_minutes else None
@@ -513,6 +517,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=0.0,
         help="stop when a job ran longer than this",
+    )
+    parser.add_argument(
+        "--consecutive-failure-limit",
+        type=int,
+        default=CONSECUTIVE_FAILURE_LIMIT,
+        help="stop after this many failed jobs in a row (default %(default)s; 0 never stops on failures alone)",
     )
     parser.add_argument(
         "--vram-ceiling-mib",

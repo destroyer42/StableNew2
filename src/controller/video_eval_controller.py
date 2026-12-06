@@ -184,6 +184,12 @@ class VideoEvalControllerMixin:
                     "frame_count": segment.frame_count
                     if segment.frame_count is not None
                     else form.get("frame_count"),
+                    # v3: the pinned image this segment starts from (CONT-3-HARNESS)
+                    **(
+                        {"anchor": {"policy": "provided", "path": str(segment.anchor_image)}}
+                        if segment.anchor_image is not None
+                        else {}
+                    ),
                 }
                 for segment, segment_seed in zip(case.segments, seeds, strict=True)
             ],

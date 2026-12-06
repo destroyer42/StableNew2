@@ -39,7 +39,12 @@ SUITE_SCHEMA = "stablenew.video-eval-suite.v1"
 #: a v1-only reader refuses a v2 file instead of silently ignoring its driver. Saving never rewrites a file: the editor
 #: publishes a new version and writes v2 only when a case needs it.
 SUITE_SCHEMA_V2 = "stablenew.video-eval-suite.v2"
-SUITE_SCHEMAS = (SUITE_SCHEMA, SUITE_SCHEMA_V2)
+#: CONT-3-HARNESS. A strict superset of v2 that additionally lets a case set its own ``seed`` and a sequence segment set
+#: its own ``seed`` and a ``provided`` anchor image (``anchor_image`` + ``anchor_sha256``), so a screen whose arms must
+#: start later segments from a chosen frame (a hand-off frame) and keep named seeds is a suite and not a second runner.
+#: Older readers refuse a v3 file instead of ignoring those fields.
+SUITE_SCHEMA_V3 = "stablenew.video-eval-suite.v3"
+SUITE_SCHEMAS = (SUITE_SCHEMA, SUITE_SCHEMA_V2, SUITE_SCHEMA_V3)
 ARM_BACKEND_SVD = "svd_native"
 ARM_BACKEND_WORKFLOW = "video_workflow"
 ARM_BACKENDS = (ARM_BACKEND_SVD, ARM_BACKEND_WORKFLOW)
@@ -62,6 +67,11 @@ class EvalSegment:
 
     prompt: str
     frame_count: int | None = None
+    #: v3: this segment's own seed; ``None`` keeps ``case seed + index``.
+    seed: int | None = None
+    #: v3: a ``provided`` anchor (not segment 0): the exact image this segment starts from, and its pinned SHA-256.
+    anchor_image: Path | None = None
+    anchor_sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -77,6 +87,8 @@ class EvalCase:
     segments: tuple[EvalSegment, ...] = ()
     #: PR-VID-MOTION-410: the driving-motion reference this case is evaluated against, or ``None`` (an ordinary case).
     motion: MotionBinding | None = None
+    #: v3: this case's own seed in place of the suite seed.
+    seed: int | None = None
 
     @property
     def is_sequence(self) -> bool:
@@ -86,10 +98,19 @@ class EvalCase:
     def is_motion(self) -> bool:
         return self.motion is not None
 
-    def segment_seeds(self, suite_seed: int) -> tuple[int, ...]:
-        """Segment ``i`` uses ``suite_seed + i``: fixed, and identical under every arm."""
+    def effective_seed(self, suite_seed: int) -> int:
+        """The seed this case runs on: its own (v3) or the suite's."""
 
-        return tuple(suite_seed + index for index in range(len(self.segments)))
+        return suite_seed if self.seed is None else self.seed
+
+    def segment_seeds(self, suite_seed: int) -> tuple[int, ...]:
+        """Segment ``i`` uses its own v3 seed, else ``seed + i`` (the case's, else the suite's): identical under every arm."""
+
+        base = self.effective_seed(suite_seed)
+        return tuple(
+            base + index if segment.seed is None else segment.seed
+            for index, segment in enumerate(self.segments)
+        )
 
 
 @dataclass(frozen=True)
@@ -172,7 +193,7 @@ def _load_motion(
     if MOTION_BLOCK not in raw:
         return None
     _require(
-        schema == SUITE_SCHEMA_V2,
+        schema in (SUITE_SCHEMA_V2, SUITE_SCHEMA_V3),
         f"case {case_id}: a driving-motion reference needs schema {SUITE_SCHEMA_V2}; a "
         f"{SUITE_SCHEMA} suite cannot carry it",
     )
@@ -206,7 +227,9 @@ def _load_case(raw: Any, suite_dir: Path, schema: str = SUITE_SCHEMA) -> EvalCas
             f"case {case_id}: {image_path.name} changed since the suite pinned it "
             f"(expected {pinned[:12]}..., found {actual[:12]}...)",
         )
-    segments = _load_segments(raw.get("segments"), case_id)
+    extended = schema == SUITE_SCHEMA_V3
+    segments = _load_segments(raw.get("segments"), case_id, suite_dir if extended else None)
+    case_seed = _load_seed(raw, f"case {case_id}", extended)
     prompt = str(raw.get("prompt") or "").strip()
     if segments:
         _require(
@@ -226,10 +249,49 @@ def _load_case(raw: Any, suite_dir: Path, schema: str = SUITE_SCHEMA) -> EvalCas
         tags=tuple(str(tag) for tag in tags),
         segments=segments,
         motion=_load_motion(raw, case_id, suite_dir, schema),
+        seed=case_seed,
     )
 
 
-def _load_segments(raw: Any, case_id: str) -> tuple[EvalSegment, ...]:
+def _load_seed(raw: Mapping[str, Any], label: str, extended: bool) -> int | None:
+    """A v3 ``seed`` (a whole number in 0..2^32-1); any other schema refuses the field instead of ignoring it."""
+
+    if "seed" not in raw:
+        return None
+    _require(extended, f"{label}: 'seed' needs schema {SUITE_SCHEMA_V3}")
+    value = raw["seed"]
+    if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value < 2**32:
+        raise EvalSuiteError(f"{label}: seed must be a whole number in 0..2^32-1")
+    return value
+
+
+def _load_anchor(item: Mapping[str, Any], label: str, base: Path) -> tuple[Path | None, str]:
+    """A v3 segment's pinned ``provided`` anchor image: it must exist and match its SHA-256."""
+
+    text = str(item.get("anchor_image") or "").strip()
+    pinned = str(item.get("anchor_sha256") or "").strip().lower()
+    if not text:
+        _require(not pinned, f"{label}: anchor_sha256 without anchor_image")
+        return None, ""
+    path = Path(text).expanduser()
+    path = path if path.is_absolute() else base / path
+    _require(path.is_file(), f"{label}: anchor image not found: {path}")
+    _require(bool(_SHA256_PATTERN.match(pinned)), f"{label}: anchor_sha256 must be a SHA-256")
+    actual = file_sha256(path)
+    _require(
+        actual == pinned,
+        f"{label}: anchor {path.name} changed since the suite pinned it "
+        f"(expected {pinned[:12]}..., found {actual[:12]}...)",
+    )
+    return path.resolve(), actual
+
+
+def _load_segments(
+    raw: Any, case_id: str, anchor_base: Path | None = None
+) -> tuple[EvalSegment, ...]:
+    """``anchor_base`` is the suite folder of a v3 suite; ``None`` is a v1/v2 suite, where the v3 fields are refused."""
+
+    extended = anchor_base is not None
     if raw is None:
         return ()
     _require(isinstance(raw, list), f"case {case_id}: 'segments' must be a list")
@@ -242,7 +304,10 @@ def _load_segments(raw: Any, case_id: str) -> tuple[EvalSegment, ...]:
     for position, item in enumerate(raw, start=1):
         label = f"case {case_id} segment {position}"
         _require(isinstance(item, Mapping), f"{label} must be an object")
-        unknown = sorted(set(item) - {"prompt", "frame_count"})
+        allowed = {"prompt", "frame_count"}
+        if extended:
+            allowed |= {"seed", "anchor_image", "anchor_sha256"}
+        unknown = sorted(set(item) - allowed)
         _require(not unknown, f"{label}: unknown field(s) {', '.join(unknown)}")
         prompt = str(item.get("prompt") or "").strip()
         _require(bool(prompt), f"{label}: 'prompt' is required")
@@ -251,7 +316,23 @@ def _load_segments(raw: Any, case_id: str) -> tuple[EvalSegment, ...]:
             count is None or (isinstance(count, int) and not isinstance(count, bool) and count > 0),
             f"{label}: frame_count must be a positive whole number",
         )
-        segments.append(EvalSegment(prompt=prompt, frame_count=count))
+        seed = _load_seed(item, label, extended)
+        anchor, anchor_sha = (
+            _load_anchor(item, label, anchor_base) if anchor_base is not None else (None, "")
+        )
+        _require(
+            anchor is None or position > 1,
+            f"{label}: segment 1 starts from the case image; it takes no anchor",
+        )
+        segments.append(
+            EvalSegment(
+                prompt=prompt,
+                frame_count=count,
+                seed=seed,
+                anchor_image=anchor,
+                anchor_sha256=anchor_sha,
+            )
+        )
     return tuple(segments)
 
 
@@ -375,6 +456,7 @@ __all__ = [
     "SUITE_SCHEMA",
     "SUITE_SCHEMAS",
     "SUITE_SCHEMA_V2",
+    "SUITE_SCHEMA_V3",
     "EvalArm",
     "EvalCase",
     "EvalSegment",

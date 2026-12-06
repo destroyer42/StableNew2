@@ -55,7 +55,7 @@ configured Output folder even with a plan-root override.
 
 | Folder | Files | Schema or purpose |
 |---|---|---|
-| `video/` | `YYYYmmdd_slug_vNNN.suite.json` | `schema: "stablenew.video-eval-suite.v1"`, or `.v2` when a case binds a driving-motion reference (v2 is a superset). The schema identifies the suite. |
+| `video/` | `YYYYmmdd_slug_vNNN.suite.json` | `schema: "stablenew.video-eval-suite.v1"`, `.v2` when a case binds a driving-motion reference (v2 is a superset), or `.v3` when a case or sequence segment sets its own `seed` or a segment its own `anchor_image` (+ `anchor_sha256`; v3 is a superset of v2, and the editor does not write it; CONT-3 builds v3 suites for the headless runner). The schema identifies the suite. |
 | `image/` | `YYYYmmdd_slug.plan.json` | Image comparison plans use the schema of the consuming tool. |
 | `qualification/<tool>/` | One dated directory per default CLI invocation | Frozen qualification plans with each tool's existing schema. |
 | `templates/` | Copies of runbook example suites | Open in the suite editor and bind local source images (and, for the controlled-motion campaign templates, driving videos) before saving. |

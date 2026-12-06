@@ -97,7 +97,8 @@ class EvalRunPlan:
             segments = sum(len(case.segments) for case in sequences)
             lines.append(
                 f"  {len(sequences)} case(s) are multi-segment sequences ({segments} segments per arm, "
-                "segment i seeded with the suite seed + i); each runs as one job rated as a whole."
+                "segment i seeded with the case's seed (else the suite seed) + i unless a v3 segment names its own); "
+                "each runs as one job rated as a whole."
             )
         motion_cases = [case for case in suite.cases if case.motion is not None]
         if motion_cases:
@@ -271,7 +272,7 @@ class VideoEvalRunService:
                 continue
             for case in suite.cases:
                 try:
-                    built = builder(case, arm, suite.seed)
+                    built = builder(case, arm, case.effective_seed(suite.seed))
                     facts, inputs = _frozen_inputs(case, arm, built.njr)
                 except (ValueError, RuntimeError, OSError, KeyError) as exc:
                     errors.append(f"{case.case_id} x {arm.arm_id}: {exc}")
@@ -319,6 +320,20 @@ class VideoEvalRunService:
                     f"case {case.case_id}: {case.image_path.name} changed after the preview; "
                     "preview the suite again. Nothing was queued."
                 )
+            for segment in case.segments:
+                if segment.anchor_image is None:
+                    continue
+                try:
+                    anchor_now = file_sha256(segment.anchor_image)
+                except OSError as exc:
+                    raise EvalRunRefused(
+                        f"case {case.case_id}: cannot read {segment.anchor_image}: {exc}"
+                    ) from exc
+                if anchor_now != segment.anchor_sha256:
+                    raise EvalRunRefused(
+                        f"case {case.case_id}: {segment.anchor_image.name} changed after the preview; "
+                        "preview the suite again. Nothing was queued."
+                    )
         for job in plan.jobs:
             for label, path, frozen_sha in job.inputs:
                 try:
@@ -416,10 +431,23 @@ def build_run_manifest(plan: EvalRunPlan) -> dict[str, Any]:
                 "prompt": case.prompt,
                 "negative_prompt": case.negative_prompt,
                 "tags": list(case.tags),
+                **({"seed": case.seed} if case.seed is not None else {}),
                 **(
                     {
                         "segments": [
-                            {"prompt": segment.prompt, "frame_count": segment.frame_count}
+                            {
+                                "prompt": segment.prompt,
+                                "frame_count": segment.frame_count,
+                                **({"seed": segment.seed} if segment.seed is not None else {}),
+                                **(
+                                    {
+                                        "anchor_image": str(segment.anchor_image),
+                                        "anchor_sha256": segment.anchor_sha256,
+                                    }
+                                    if segment.anchor_image is not None
+                                    else {}
+                                ),
+                            }
                             for segment in case.segments
                         ]
                     }
