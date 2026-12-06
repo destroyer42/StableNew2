@@ -1,8 +1,11 @@
 # CHAR-LIB: a Character library of consistent stills and short clips for longer scenes (design)
 
-Status: **design for owner approval, 2026-12-05. Nothing is built, downloaded or run.** The owner's decision on 2026-12-05
-(relayed): add Z-Image pose control through ComfyUI as a phase (section 6, phase CL-Z). Every other phase and every
-GPU run needs its own start; no GPU run is authorized by this document.
+Status: **APPROVED 2026-12-06 (owner decisions recorded in section 10). Nothing in this document is built or run; no
+GPU run is authorized by it.** The owner's decision on 2026-12-05 (relayed): add Z-Image pose control through ComfyUI as a
+phase (section 6, phase CL-Z). On 2026-12-06 the owner decided L3 to L7, L10 and L13 (verbatim in section 10) and the
+orchestrator told the owner that the remaining decisions (L1, L2, L9, L11, L12, L14) follow this document's
+recommendations unless the owner objects (L8 was already "Yes, add"). Every phase after CL-0 and every GPU run still needs
+its own start.
 Written by Claude Code (Sonnet 5.5 High, design) on 2026-12-05 from the repository at `origin/main` `6176cd8b`. Read
 (not run): the code and documents named below, the managed Forge Neo source and the managed ComfyUI source on this PC,
 the model folders (file names and sizes only), and public Hugging Face model cards and file listings (read through a
@@ -173,10 +176,13 @@ Sizes are the Hugging Face listing's rounded figures, read 2026-12-05. Licence i
 | Z-Image Fun ControlNet Union (original) | `Z-Image-Turbo-Fun-Controlnet-Union.safetensors` | `alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union` | 3.1 GB | Apache-2.0 (card tag), not gated |
 | Z-Image Fun ControlNet Union 2.1 and lite | `...-2.1-lite-2601-8steps.safetensors` (2.02 GB); the full 2.1 files (6.71 GB) | `alibaba-pai/Z-Image-Turbo-Fun-Controlnet-Union-2.1` | 2.02 or 6.71 GB | Apache-2.0 |
 
-Two points that are decisions, not footnotes: the FaceID and InstantID adapters are **`.bin` pickles** (StableNew's own
-auxiliary rule is safetensors only; the Neo loader code passes `safe_load=True` for its adapter loader, whether every
-unit load path does is unchecked), and the **research-only wording** on FaceID and the insightface models. Plus Face has
-neither problem. Totals for the screen (OD-L5): Plus Face about 3.4 GB; FaceID Plus v2 about 1.5 GB plus `buffalo_l`;
+Two points that were decisions, now made (2026-12-06): the FaceID and InstantID adapters are **`.bin` pickles**
+(StableNew's own auxiliary rule is safetensors only; the Neo loader code passes `safe_load=True` for its adapter loader,
+whether every unit load path does is unchecked), and the **research-only wording** on FaceID and the insightface models.
+Plus Face has neither problem. **Decided (OD-L7): no pickle is ever loaded at runtime.** Each `.bin` is converted offline to
+safetensors and only the converted file is admitted; the catalog records both the upstream `.bin` SHA-256 and the converted
+`.safetensors` SHA-256 (and size), and readiness refuses a converted file whose hash differs from the pin. **Decided
+(OD-L6):** the research-only wording is accepted for personal, local, non-commercial use. Totals for the screen (OD-L5): Plus Face about 3.4 GB; FaceID Plus v2 about 1.5 GB plus `buffalo_l`;
 InstantID about 4.6 GB. The Z-Image weight for CL-Z is 3.1 GB (original) or 2.0 GB (2.1 lite).
 
 Names: Neo picks an IP-Adapter control model by file-name filter (`IP-Adapter`, `IP_Adapter`; `Instant-ID`, `Instant_ID`), and
@@ -212,7 +218,8 @@ in a state to be screened without a new graph and admission.
 
 ### 3.6 Recommendation
 
-1. **SDXL on Forge Neo** (one checkpoint chosen at the screen; OD-L3).
+1. **SDXL on Forge Neo** with `photoMomentumSDXLNSFW_v20` as the screen and default checkpoint and the ADetailer
+   (face-fix) stage on after generation (owner, OD-L3, 2026-12-06).
 2. **Identity: `reference_image` with IP-Adapter Plus Face first** (Apache-2.0, safetensors, 848 MB + 2.53 GB encoder, no
    insightface), **OpenPose for pose**, **`curate`** on the phone. FaceID Plus v2 and InstantID enter the screen as
    challengers so the pick is evidence; if the owner declines their licence wording or pickle weights (OD-L6, OD-L7) they
@@ -230,6 +237,13 @@ n=16,241); txt2img plus ADetailer a median 25.6 s (n=6,933). Wall time from `sta
 
 **Question.** Which identity method keeps the person across different poses and settings on SDXL, at what cost in pose
 obedience, compared with description-and-seed alone and with Klein's reference edit?
+
+**Decided 2026-12-06 (OD-L3, OD-L9):** every SDXL arm runs on `photoMomentumSDXLNSFW_v20` and **with the ADetailer
+(face-fix) stage on after generation**, the same stage settings in every arm (A4, Klein, has ADetailer off by its profile,
+so the A4 comparison states that difference). Because this checkpoint is NSFW-capable, the screen keeps **SFW-only sources,
+descriptions and prompts** and the screen's pictures never leave the PC except as the re-saved blind items. ADetailer
+re-draws the face, so it can pull a face toward or away from the reference; the final (post-ADetailer) picture is the one
+judged, and the finding says so.
 
 **Arms (5; the same checkpoint, sampler, size, strength settings fixed in the plan):**
 
@@ -431,7 +445,7 @@ The relationship to LIM-ZUP and ZIMAGE-LORA is none; the LoRA cap (two pinned Lo
 | The recommendation is a paper pick: no identity unit has run in StableNew | The screen decides; the pick is labelled preliminary; the control arm shows what the seed holds |
 | CL-0 is real product code (new modality, readiness, wire step, unit cap) before any evidence | Experimental flag, one method first (Plus Face), the screen runs on the same path; stop after CL-S1 if no method beats A0 |
 | Forge's extension downloads missing files at first use | Pre-dispatch refusal of any missing file; the owner pre-stages the exact names (OD-L5); verify by a dry run with the network blocked |
-| Pickle `.bin` weights (FaceID, InstantID) and research-only wording | Plus Face has neither; the others are screen arms only if the owner accepts (OD-L6, OD-L7); a safetensors conversion is the owner's offline step, with a hash recorded |
+| Pickle `.bin` weights (FaceID, InstantID) and research-only wording | **Decided 2026-12-06:** the owner accepted the wording for personal local use (OD-L6) and chose conversion (OD-L7): only hash-pinned safetensors conversions are admitted, the upstream `.bin` hash and the converted hash both recorded; no pickle is loaded at runtime. Residual: a conversion is only as faithful as the converter, which the GPU screen exercises |
 | InstantID fights the pose map and needs a third unit | Run as designed in the screen; if it wins on likeness and loses on pose it is a close-up tool, not the library's method |
 | 12 GB VRAM with a 2.5 GB ControlNet plus an adapter and encoders | Peaks recorded in the screen; a failed job is recorded and the run continues; device loss halts |
 | A library of near-duplicates with weak variety | Generate-many (two variants per cell), grouped by pose on the phone; the Matrix limit caps the count |
@@ -443,6 +457,31 @@ The relationship to LIM-ZUP and ZIMAGE-LORA is none; the LoRA cap (two pinned Lo
 | One model wrote this | Section 10 is the review point; thresholds in the pass rule are proposals, not measurements |
 
 ## 10. Owner decisions
+
+**Decided 2026-12-06 (the Decision table below; the original questions and recommendations follow it unchanged).** The
+owner's words, verbatim: "L3: PhotoMomentum after adetailer stage. L4. Approved. L5. Approved. L6, L7 convert to safer
+format. L10. Agreed. L13. Agreed." The orchestrator told the owner earlier that L1, L2, L8, L9, L11, L12 and L14 follow
+the recommendations unless the owner objects; no objection was received, so they stand as recommended (L8 was already
+"Yes, add" on 2026-12-05). Interpretation recorded here so the build does not guess:
+
+| ID | Decision | How it is read |
+|---|---|---|
+| OD-L1 | Recommendation stands (no objection) | `character` record kind, immutable revisions |
+| OD-L2 | Recommendation stands (no objection) | ordered identity-method list; the seed is never a method |
+| OD-L3 | "PhotoMomentum after adetailer stage" | `photoMomentumSDXLNSFW_v20` is the screen checkpoint and the default checkpoint, **with the ADetailer (face-fix) stage on after generation**. The checkpoint is NSFW-capable, so the screen's sources and prompts stay SFW (OD-L9; section 3.7) |
+| OD-L4 | "Approved" | the plan of section 3.7 is approved in principle; each GPU run still needs its own go naming the plan |
+| OD-L5 | "Approved" | all screen downloads approved: Plus Face + CLIP-H; FaceID Plus v2 + `buffalo_l`; InstantID + its ControlNet + `antelopev2`. Exact names, revisions and hashes go in the catalog at CL-0 |
+| OD-L6 | accepted (the owner chose to convert, not decline) | FaceID and the insightface models are accepted under their research-only wording for **personal, local, non-commercial use only**; recorded as such in the catalog |
+| OD-L7 | "convert to safer format" | `.bin` pickles are **never loaded at runtime**. A pickle is admitted only as a hash-pinned safetensors conversion, with the upstream `.bin` hash and the converted file's hash both recorded (section 3.3) |
+| OD-L8 | Yes, add (2026-12-05) | CL-Z stands |
+| OD-L9 | Recommendation stands (no objection) | `content: sfw or adult`; SFW-only screen sources; redacted views in SFW mode |
+| OD-L10 | "Agreed" | 1 required reference picture, up to 3; the screen uses 1 |
+| OD-L11 | Recommendation stands (no objection) | the CL-0 product slice carries the screen harness (no raw Forge API harness) |
+| OD-L12 | Recommendation stands (no objection) | clip recipe at standard length from on-model pictures; pose-driven clips experimental |
+| OD-L13 | "Agreed" | only pictures marked On-model reach scenes |
+| OD-L14 | Recommendation stands (no objection) | first variant of each cell on the Character's seed, plus two random |
+
+Original questions and recommendations:
 
 | ID | Question | Recommendation |
 |---|---|---|
