@@ -39,6 +39,20 @@ INSTRUCTIONS = (
 )
 
 
+def item_text(plan: Mapping[str, Any], case_id: str) -> tuple[str, str]:
+    """The phone's ``(title, context)`` for a case: the pose and setting that were asked for, and nothing about how it was made.
+
+    The title is shown above the picture; the context sits under "What was asked". Both come from the plan's case only (its
+    pose label and setting sentence), so they cannot name an arm, a method, a seed or a model.
+    """
+
+    case = plan_mod.case_of(plan, case_id)
+    pose, setting = str(case["pose"]), str(case["setting"])
+    title = f"Pose: {pose} · Setting: {setting.split(',')[0].strip()}"
+    context = f"Pose asked for: {pose}. Setting asked for: {setting}."
+    return title[:120], context
+
+
 class SittingRefused(Exception):
     """The run does not hold what a sitting needs; nothing was written."""
 
@@ -114,9 +128,12 @@ def build_sittings(
         for ident, row in chunk:
             _strip(references[row["character"]], root / "reference" / f"{ident}.png")
             _strip(Path(row["path"]), root / "results" / f"{ident}.png")
+            title, context = item_text(plan, row["case"])
             spec_items.append(
                 {
                     "item_id": ident,
+                    "title": title,
+                    "context": context,
                     "reference": f"reference/{ident}.png",
                     "clips": [{"clip_id": "A", "label": "Result", "path": f"results/{ident}.png"}],
                 }
@@ -144,6 +161,27 @@ def build_sittings(
             {"task_id": task_id, "spec": str(root / "rating_set.json"), "items": len(spec_items)}
         )
     return built
+
+
+def relabel(plan: Mapping[str, Any], spec_path: Path, key_path: Path) -> int:
+    """Add the asked-for pose and setting to a built, still unanswered sitting; item ids and pictures are not touched.
+
+    Returns the number of items changed. Refuses a sitting that has answers.
+    """
+
+    if any((spec_path.parent / "answers").glob("*.json")):
+        raise SittingRefused("the sitting already has answers; it is not relabelled")
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    key = json.loads(key_path.read_text(encoding="utf-8"))["key"]
+    changed = 0
+    for item in spec["items"]:
+        title, context = item_text(plan, key[item["item_id"]]["case"])
+        if (item.get("title"), item.get("context")) != (title, context):
+            item["title"], item["context"] = title, context
+            changed += 1
+    validate_spec(spec)
+    spec_path.write_text(json.dumps(spec, indent=1), encoding="utf-8")
+    return changed
 
 
 def register(spec_path: Path, rating_folder: Path) -> Path:
