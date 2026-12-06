@@ -54,6 +54,7 @@ def _client(transport: FakeWebUITransport) -> ForgeWebUIClient:
     client = ForgeWebUIClient(base_url="http://127.0.0.1:7861", options_write_enabled=True)
     client._session.request = transport  # type: ignore[method-assign]
     client._options_min_interval_seconds = 0.0
+    client.controlnet_ready_timeout_s = 0.0  # a real absence refuses at once here; the bounded wait has its own tests
     return client
 
 
