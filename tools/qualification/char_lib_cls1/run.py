@@ -1,0 +1,218 @@
+"""Run one arm on the canonical path, behind the guards that keep the screen off a busy PC.
+
+``JobService.submit_njrs`` (one atomic batch) -> the arm's own SQLite queue -> the single-node runner -> ``PipelineRunner.
+run_njr``. An arm is submitted once (``submitted.json`` is written first). Time, peak VRAM and the host-RAM low are recorded,
+never a stop; the run stops only on an error, a crash, device loss or the job timeout. Nothing here closes, kills or restarts
+anything: the guards only refuse, and the managed Forge is started and stopped only through ``WebUIProcessManager``.
+"""
+
+from __future__ import annotations
+
+import socket
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from src.utils.atomic_io import atomic_write_json
+from tools.qualification.char_lib_cls1 import plan as plan_mod
+from tools.qualification.zimage_img2img.run import outcome
+
+#: The single-instance port the app holds while it runs (``src/utils/single_instance.py``).
+APP_PORT = 47631
+JOB_TIMEOUT_SECONDS = 900.0
+DEVICE_LOSS = (
+    "device lost",
+    "cuda error",
+    "illegal memory access",
+    "unspecified launch failure",
+    "gpu is lost",
+)
+
+
+class RunRefused(Exception):
+    """The run is refused before anything starts (the app or a Forge is up, the arm already ran, a digest differs)."""
+
+
+def port_open(host: str, port: int, timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def _default_app_running() -> bool:
+    return port_open("127.0.0.1", APP_PORT)
+
+
+def _default_forge_listening() -> str | None:
+    """The managed Forge's endpoint when something already listens there (an app-owned or an unowned Forge), else ``None``."""
+
+    from urllib.parse import urlparse
+
+    from src.api.webui_process_manager import build_default_webui_process_config
+
+    config = build_default_webui_process_config()
+    if config is None:
+        raise RunRefused("the managed Forge is not configured; nothing was started")
+    endpoint = str(config.base_url).rstrip("/")
+    parsed = urlparse(endpoint)
+    return endpoint if port_open(parsed.hostname or "127.0.0.1", parsed.port or 80) else None
+
+
+@dataclass
+class Guards:
+    """What must be quiet before the first runtime starts. Both probes are injectable (tests; no socket)."""
+
+    app_running: Callable[[], bool] = _default_app_running
+    forge_listening: Callable[[], str | None] = _default_forge_listening
+
+    def check(self) -> None:
+        if self.app_running():
+            raise RunRefused(
+                f"StableNew is running (port {APP_PORT}). Close it (normal close, empty queue), then run this again; "
+                "nothing was started."
+            )
+        endpoint = self.forge_listening()
+        if endpoint:
+            raise RunRefused(
+                f"something already listens at the managed Forge endpoint {endpoint} (an unowned Forge, or the app's). "
+                "This harness never adopts or kills a runtime; stop it yourself first. Nothing was started."
+            )
+
+
+@dataclass
+class ArmRun:
+    arm: str
+    rows: list[dict[str, Any]] = field(default_factory=list)
+    complete: bool = False
+
+    @property
+    def device_lost(self) -> bool:
+        return any(
+            marker in str(row.get("error") or "").lower()
+            for row in self.rows
+            for marker in DEVICE_LOSS
+        )
+
+
+def run_arm(
+    workspace: Any,
+    arm: str,
+    pairs: Sequence[tuple[plan_mod.Job, Any]],
+    descriptions: Mapping[str, Mapping[str, Any]],
+    *,
+    plan_sha: str,
+    intent_sha: str,
+    size: Sequence[int],
+    stack_factory: Callable[[Path, Path], Any],
+    sampler: Any = None,
+    timeout_seconds: float = JOB_TIMEOUT_SECONDS,
+) -> ArmRun:
+    """Submit the arm's records once and wait for each. ``descriptions`` maps job id to its plan row."""
+
+    from src.controller.submission_policy_v26 import SubmissionPolicy
+    from tools.acceptance.img_forge_100_acceptance import _await_terminal
+
+    folder = workspace.arm_dir(arm)
+    marker = folder / "submitted.json"
+    if marker.exists():
+        raise FileExistsError(f"{folder} already holds a run; an arm is never submitted twice")
+    folder.mkdir(parents=True, exist_ok=True)
+    records = [record for _job, record in pairs]
+    atomic_write_json(
+        folder / "plan.json",
+        {
+            "plan_sha256": plan_sha,
+            "intent_sha256": intent_sha,
+            "jobs": [descriptions[job.job_id] for job, _record in pairs],
+        },
+        indent=1,
+    )
+    result = ArmRun(arm)
+    document: dict[str, Any] = {"complete": False, "jobs": result.rows, "peaks": None}
+
+    def save() -> None:
+        atomic_write_json(folder / "results.json", document, indent=1)
+
+    stack = stack_factory(folder / "state", folder / "output")
+    try:
+        if sampler is not None:
+            sampler.__enter__()
+        atomic_write_json(marker, {"job_ids": [r.job_id for r in records]}, indent=1)
+        stack.service.submit_njrs(records, SubmissionPolicy(start_when_idle=True))
+        for job, record in pairs:
+            entry = _await_terminal(stack.repository, record.job_id, timeout_seconds)
+            description = descriptions[job.job_id]
+            result.rows.append({**description, **outcome(entry, size)})
+            save()
+        result.complete = document["complete"] = True
+    finally:
+        if sampler is not None:
+            sampler.__exit__(None, None, None)
+            peaks = getattr(sampler, "peaks", None)
+            document["peaks"] = peaks.as_dict() if peaks is not None else None
+        save()
+        stack.service.stop()
+        stack.repository.close()
+    return result
+
+
+def model_for(plan: Mapping[str, Any], arm: str) -> str:
+    """The checkpoint Forge must list for ``arm``."""
+
+    if plan["arms"][arm]["backend"] == "klein":
+        from src.image_backends.forge_klein_profile import latest_klein_profile
+
+        return latest_klein_profile().transformer.filename
+    return str(plan["checkpoint"])
+
+
+def execute_arm(
+    plan: Mapping[str, Any],
+    workspace: Any,
+    arm: str,
+    pairs: Sequence[tuple[plan_mod.Job, Any]],
+    descriptions: Mapping[str, Mapping[str, Any]],
+    *,
+    plan_sha: str,
+    intent_sha: str,
+) -> ArmRun:
+    """Start the managed Forge, run the arm, stop Forge (the owned process only). Peaks are recorded, never a stop."""
+
+    from tools.acceptance.img_forge_120_default_acceptance import (
+        DefaultManagedRuntime,
+        build_default_stack,
+    )
+    from tools.qualification.vid110.monitor import ResourceSampler
+
+    model = model_for(plan, arm)
+    runtime = DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
+
+    def stack_factory(state_dir: Path, output_dir: Path) -> Any:
+        from src.utils.checkpoint_identity import checkpoint_key
+
+        stack = build_default_stack(state_dir, output_dir)
+        titles = [
+            str(m.get("model_name") or m.get("title") or "") for m in stack.client.get_models()
+        ]
+        if checkpoint_key(model) not in {checkpoint_key(title) for title in titles}:
+            raise RuntimeError(f"the checkpoint {model!r} is not listed by Forge")
+        return stack
+
+    try:
+        runtime.start()  # holds the application lock, so the app must be closed
+        return run_arm(
+            workspace,
+            arm,
+            pairs,
+            descriptions,
+            plan_sha=plan_sha,
+            intent_sha=intent_sha,
+            size=[plan["recipe"]["width"], plan["recipe"]["height"]],
+            stack_factory=stack_factory,
+            sampler=ResourceSampler(log_path=workspace.arm_dir(arm) / "telemetry.csv"),
+        )
+    finally:
+        runtime.stop()

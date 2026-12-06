@@ -1,0 +1,413 @@
+"""CL-S1 identity-screen commands (design ``docs/work_packages/CHAR-LIB_character_library_design.md`` section 3.7).
+
+    python -m tools.qualification.char_lib_cls1 --dry-run [--plan-digest D] [--arms A0,A1] [--workdir DIR] [--check-files]
+    python -m tools.qualification.char_lib_cls1 --run --plan-digest D [--intent-digest I] [--arms A0,A1] [--workdir DIR]
+    python -m tools.qualification.char_lib_cls1 --build-sittings --workdir DIR [--per-sitting N] [--register]
+    python -m tools.qualification.char_lib_cls1 --verdict --workdir DIR
+
+``--dry-run`` prints the plan, its digest, the estimated GPU time, the three reference pictures (resolved by SHA-256) and the
+four pose maps (with their CN-UX advisories), then compiles every job offline through the product path and prints what each arm
+would queue and the digest of that compiled intent. No GPU, no Forge, no queue, no app. ``--check-files`` also verifies the
+pinned identity files in place (reads and hashes them; contacts nothing). ``--run`` refuses unless ``--plan-digest`` is the digest
+of this plan, refuses while StableNew (port 47631) or any listener on the managed Forge's endpoint is up, compiles all selected
+arms before the first runtime starts, then runs each arm on its own managed-Forge start. It never closes, kills or restarts
+anything. ``--build-sittings`` and ``--verdict`` read the finished run.
+
+Exit codes: 0 ok, 1 refused (digest, sources, an arm already submitted, a work folder from another plan), 2 stopped (device
+loss, an ambiguous dispatch, a runtime that did not start), 3 refused at the guards (the app or a Forge is up), 4 a job does not
+compile to the plan, 5 the run finished with pictures not completed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from src.utils.atomic_io import atomic_write_json
+from tools.qualification.char_lib_cls1 import compile as compile_mod
+from tools.qualification.char_lib_cls1 import plan as plan_mod
+from tools.qualification.char_lib_cls1 import poses as poses_mod
+from tools.qualification.char_lib_cls1 import run as run_mod
+from tools.qualification.char_lib_cls1 import sittings, verdict
+
+HOME = Path.home()
+DEFAULT_LABELS = HOME / "qual" / "source_labels" / "source_labels.json"
+DEFAULT_WORKDIR = HOME / "qual" / "char_lib_cls1" / "run"
+EXIT_OK, EXIT_REFUSED, EXIT_STOPPED, EXIT_GUARD, EXIT_COMPILE, EXIT_INCOMPLETE = 0, 1, 2, 3, 4, 5
+
+
+def describe(plan: dict[str, Any]) -> list[str]:
+    low, high = plan_mod.estimate_minutes(plan)
+    return [
+        f"CL-S1 screen plan: {len(plan['characters'])} characters x {len(plan['cases'])} cases x "
+        f"{len(plan_mod.arms_of(plan))} arms = {plan_mod.job_count(plan)} pictures, arms {', '.join(plan_mod.arms_of(plan))}",
+        f"plan digest:          {plan_mod.plan_digest(plan)}",
+        f"estimated GPU time:   {low} to {high} min (about {low / 60:.1f} to {high / 60:.1f} h; app closed; "
+        f"one managed-Forge start per arm)",
+    ]
+
+
+def _arms(args: argparse.Namespace, plan: dict[str, Any]) -> list[str]:
+    wanted = [a.strip().upper() for a in args.arms.split(",") if a.strip()] if args.arms else []
+    unknown = [a for a in wanted if a not in plan["arms"]]
+    if unknown:
+        raise ValueError(
+            f"unknown arm(s) {', '.join(unknown)}; the plan has {', '.join(plan_mod.arms_of(plan))}"
+        )
+    return [a for a in plan_mod.arms_of(plan) if not wanted or a in wanted]
+
+
+def _workspace(
+    args: argparse.Namespace, plan: dict[str, Any], folder: Path
+) -> compile_mod.Workspace | None:
+    try:
+        return compile_mod.prepare_workspace(
+            plan,
+            folder,
+            label_file=Path(args.label_file) if args.label_file else DEFAULT_LABELS,
+            search_dirs=[Path(d) for d in args.source_dir],
+        )
+    except plan_mod.SourceRefused as exc:
+        print("STOP: the reference pictures are not as the plan names them:")
+        print("\n".join(f"  - {problem}" for problem in exc.problems))
+    except (compile_mod.CompileRefused, poses_mod.PoseSpecError) as exc:
+        print("STOP: the pose maps do not pass:")
+        print("\n".join(f"  - {problem}" for problem in getattr(exc, "problems", [str(exc)])))
+    return None
+
+
+def _check_backend() -> str | None:
+    """Why the configured image backend is not Forge (the compile stamps the configured one), or ``None``."""
+
+    from src.image_backends.image_backend_types import configured_image_backend_id
+
+    configured = configured_image_backend_id()
+    if configured != "forge_webui":
+        return f"the configured image backend is {configured!r}, not forge_webui; set it in Settings first"
+    return None
+
+
+def compile_selected(
+    plan: dict[str, Any], workspace: compile_mod.Workspace, arms: list[str], **injected: Any
+) -> dict[str, list[tuple[plan_mod.Job, Any]]]:
+    return {arm: compile_mod.compile_arm(plan, workspace, arm, **injected) for arm in arms}
+
+
+def intent_digest_of(
+    plan: dict[str, Any],
+    workspace: compile_mod.Workspace,
+    compiled: dict[str, list[tuple[plan_mod.Job, Any]]],
+) -> tuple[str, dict[str, str]]:
+    per_arm, every = {}, []
+    for arm, pairs in compiled.items():
+        rows = [compile_mod.intent_row(plan, workspace, job, record) for job, record in pairs]
+        per_arm[arm] = compile_mod.intent_digest(rows)
+        every += rows
+    return compile_mod.intent_digest(every), per_arm
+
+
+def check_identity_files(
+    compiled: dict[str, list[tuple[plan_mod.Job, Any]]],
+    *,
+    controlnet_root: Path | None = None,
+    forge_data_dir: Path | None = None,
+) -> list[str]:
+    """Verify the pinned identity files each identity arm needs, in place (read-only). Returns one line per arm."""
+
+    from src.conditioning.controlnet import FrozenControlNet
+    from src.image_backends import forge_identity_files
+    from src.image_backends.forge_controlnet import OpenPoseDispatchError
+
+    if controlnet_root is None:
+        from src.assets import AssetRegistry
+
+        root = AssetRegistry().webui_root
+        controlnet_root = None if root is None else Path(root) / "models" / "ControlNet"
+    if forge_data_dir is None:
+        from src.api.webui_process_manager import build_default_webui_process_config
+        from src.image_backends.forge_klein_assets import data_dir_from_launch_command
+
+        # The managed launch profile's ``--data-dir`` (read from the configuration; no runtime is started or asked).
+        config = build_default_webui_process_config()
+        forge_data_dir = data_dir_from_launch_command(list(config.command)) if config else None
+    lines = []
+    for arm, pairs in compiled.items():
+        record = pairs[0][1]
+        raw = record.config.get("controlnet_units")
+        if not raw:
+            continue
+        frozen = FrozenControlNet.from_config(raw)
+        if not forge_identity_files.required_files(frozen):
+            continue
+        try:
+            found = forge_identity_files.verify_identity_files(
+                frozen, controlnet_root=controlnet_root, forge_data_dir=forge_data_dir
+            )
+            lines.append(f"{arm}: {len(found.get('files_verified', []))} pinned file(s) verified")
+        except OpenPoseDispatchError as exc:
+            lines.append(f"{arm}: NOT READY: {exc}")
+    return lines
+
+
+def dry_run(args: argparse.Namespace, **injected: Any) -> int:
+    plan = plan_mod.load_plan()
+    digest = plan_mod.plan_digest(plan)
+    print("\n".join(describe(plan)))
+    if args.plan_digest:
+        print(
+            f"--plan-digest {'matches' if args.plan_digest == digest else 'DOES NOT MATCH'} this plan"
+        )
+    try:
+        arms = _arms(args, plan)
+    except ValueError as exc:
+        print(f"STOP: {exc}")
+        return EXIT_REFUSED
+    why = _check_backend()
+    if why:
+        print(f"STOP: {why}")
+        return EXIT_REFUSED
+    work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR.with_name("dry")
+    workspace = _workspace(args, plan, work)
+    if workspace is None:
+        return EXIT_REFUSED
+    print(f"references: {len(plan['characters'])} resolved by SHA-256 ({workspace.identity_root})")
+    print(
+        f"pose maps:  {len(plan['poses'])} drawn, no CN-UX advisory at {plan['recipe']['width']}x{plan['recipe']['height']}"
+    )
+    try:
+        compiled = compile_selected(plan, workspace, arms, **injected)
+    except compile_mod.CompileRefused as exc:
+        print("STOP: a job does not compile to the plan:")
+        print("\n".join(f"  - {problem}" for problem in exc.problems))
+        return EXIT_COMPILE
+    whole, per_arm = intent_digest_of(plan, workspace, compiled)
+    for arm in arms:
+        rows = compile_mod.describe(plan, workspace, arm, compiled[arm])
+        spec = plan["arms"][arm]
+        print(
+            f"\n== arm {arm}: {spec['label']} ({len(rows)} jobs, compiled intent {per_arm[arm][:12]})"
+        )
+        seeds = [row["seed"] for row in rows]
+        print(
+            f"  seeds: {', '.join(map(str, seeds)) if seeds[0] is not None else 'not carried (Klein edit config has none)'}"
+        )
+        print(f"  stages: {', '.join(sorted({'+'.join(row['stages']) for row in rows}))}")
+        for units in sorted({tuple(row.get("units_summary", [])) for row in rows}):
+            print(f"  units: {', '.join(units) or 'none'}")
+        print(
+            f"  expected warnings: {sorted({code for row in rows for code in row['expected_warnings']}) or 'none'}"
+        )
+        print(f"  first prompt: {rows[0]['positive_prompt']}")
+    print(f"\ncompiled intent digest (these arms): {whole}")
+    if args.check_files:
+        print("\nidentity files in place:")
+        print(
+            "\n".join(f"  {line}" for line in check_identity_files(compiled)) or "  (none needed)"
+        )
+    return EXIT_OK
+
+
+def run_screen(
+    args: argparse.Namespace,
+    *,
+    executor: Callable[..., Any] | None = None,
+    guards: run_mod.Guards | None = None,
+    **injected: Any,
+) -> int:
+    executor = executor or run_mod.execute_arm
+    plan = plan_mod.load_plan()
+    digest = plan_mod.plan_digest(plan)
+    print("\n".join(describe(plan)))
+    if args.plan_digest != digest:
+        print(
+            f"STOP: --plan-digest {args.plan_digest!r} is not the digest of this plan; nothing was run."
+        )
+        return EXIT_REFUSED
+    try:
+        arms = _arms(args, plan)
+        (guards or run_mod.Guards()).check()
+    except ValueError as exc:
+        print(f"STOP: {exc}")
+        return EXIT_REFUSED
+    except run_mod.RunRefused as exc:
+        print(f"STOP: {exc}")
+        return EXIT_GUARD
+    why = _check_backend()
+    if why:
+        print(f"STOP: {why}")
+        return EXIT_REFUSED
+    work = Path(args.workdir) if args.workdir else DEFAULT_WORKDIR
+    record_path = work / "screen.json"
+    record: dict[str, Any] = {"plan_digest": digest, "arms": {}}
+    if record_path.is_file():
+        record = json.loads(record_path.read_text(encoding="utf-8"))
+        if record.get("plan_digest") != digest:
+            print(
+                f"STOP: {work} holds a run of another plan; a run is never started over another's evidence."
+            )
+            return EXIT_REFUSED
+    done = [arm for arm in arms if (work / "arms" / arm / "submitted.json").exists()]
+    if done:
+        print(
+            f"STOP: arm(s) {', '.join(done)} were already submitted in {work}; an arm is never run twice. Use --arms."
+        )
+        return EXIT_REFUSED
+    workspace = _workspace(args, plan, work)
+    if workspace is None:
+        return EXIT_REFUSED
+    try:
+        compiled = compile_selected(plan, workspace, arms, **injected)
+    except compile_mod.CompileRefused as exc:
+        print("STOP: a job does not compile to the plan; nothing was run:")
+        print("\n".join(f"  - {problem}" for problem in exc.problems))
+        return EXIT_COMPILE
+    whole, per_arm = intent_digest_of(plan, workspace, compiled)
+    print(f"compiled intent digest (these arms): {whole}")
+    if args.intent_digest and args.intent_digest != whole:
+        print(
+            f"STOP: --intent-digest {args.intent_digest!r} is not the compiled intent above; nothing was run."
+        )
+        return EXIT_REFUSED
+    record["intent_digest"] = {**record.get("intent_digest", {}), **per_arm}
+    code = EXIT_OK
+    for arm in arms:
+        pairs = compiled[arm]
+        rows = compile_mod.describe(plan, workspace, arm, pairs)
+        descriptions = {row["job_id"]: row for row in rows}
+        print(f"\n== arm {arm}: {plan['arms'][arm]['label']} ({len(pairs)} jobs)")
+        try:
+            result = executor(
+                plan, workspace, arm, pairs, descriptions, plan_sha=digest, intent_sha=per_arm[arm]
+            )
+        except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the screen
+            print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
+            record["arms"][arm] = {"error": f"{type(exc).__name__}: {exc}"}
+            code = EXIT_STOPPED
+            break
+        missing = len(pairs) - sum(row["status"] == "completed" for row in result.rows)
+        record["arms"][arm] = {
+            "jobs": len(pairs),
+            "not_completed": missing,
+            "results": f"arms/{arm}/results.json",
+        }
+        print(f"arm {arm}: {len(pairs) - missing} of {len(pairs)} pictures completed")
+        if result.device_lost:
+            print(f"STOP: arm {arm} lost the device; later arms were not run.")
+            code = EXIT_STOPPED
+            break
+        if missing:
+            code = max(code, EXIT_INCOMPLETE)
+        work.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(record_path, record, indent=1)
+    work.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(record_path, record, indent=1)
+    print(f"\nscreen record: {record_path}\nnext: --build-sittings --workdir {work}")
+    return code
+
+
+def build_sittings_command(args: argparse.Namespace) -> int:
+    plan = plan_mod.load_plan()
+    work = Path(args.workdir)
+    workspace = compile_mod.Workspace(work)
+    references = {c["id"]: workspace.reference_path(c["id"]) for c in plan["characters"]}
+    missing = [str(path) for path in references.values() if not path.is_file()]
+    if missing:
+        print(f"STOP: the run's reference pictures are missing: {', '.join(missing)}")
+        return EXIT_REFUSED
+    try:
+        built = sittings.build_sittings(
+            plan, work, work / "sittings", references=references, per_sitting=args.per_sitting
+        )
+    except (sittings.SittingRefused, ValueError, OSError) as exc:
+        print(f"STOP: {type(exc).__name__}: {exc}")
+        return EXIT_REFUSED
+    for item in built:
+        print(f"built {item['task_id']}: {item['items']} items, {item['spec']}")
+        if args.register:
+            print("  registered:", sittings.register(Path(item["spec"]), _rating_folder(args)))
+        else:
+            print(f"  register with: python -m tools.review_gateway_rating register {item['spec']}")
+    return EXIT_OK
+
+
+def _rating_folder(args: argparse.Namespace) -> Path:
+    if args.rating_folder:
+        return Path(args.rating_folder)
+    from src.app.review_gateway_ratings import default_rating_folder
+
+    return Path(default_rating_folder())
+
+
+def print_verdict(args: argparse.Namespace) -> int:
+    plan = plan_mod.load_plan()
+    work = Path(args.workdir)
+    rows, waiting = sittings.answered(work / "sittings")
+    if waiting:
+        print(f"waiting for answers: {', '.join(waiting)}")
+    try:
+        tallies = verdict.tally(rows)
+    except ValueError as exc:
+        print(f"STOP: an answer is unreadable: {exc}")
+        return EXIT_REFUSED
+    arms = plan_mod.arms_of(plan)
+    result = verdict.screen_verdict(
+        tallies, plan["pass_rule"], arms=arms, per_arm=len(plan["characters"]) * len(plan["cases"])
+    )
+    for arm in arms:
+        t = tallies.get(arm, verdict.ArmTally())
+        print(
+            f"  {arm}: answered {t.answered}; same person Yes {t.y} (Partly {t.same_person['partly']}, No "
+            f"{t.same_person['no']}); pose and setting Yes/Partly {t.pose_ok}; keep Yes {t.keep['yes']}"
+        )
+        for name, (holds, miss) in result.lines.get(arm, {}).items():
+            print(f"      {name}: {'holds' if holds else f'misses by {miss}'}")
+    print(f"candidates: {', '.join(result.candidates) or 'none'}")
+    line = f"verdict: {result.outcome}" + (f", pick {result.pick}" if result.pick else "")
+    print(line + "".join(f"; {reason}" for reason in result.reasons))
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    for flag in ("dry-run", "run", "build-sittings", "verdict"):
+        mode.add_argument(f"--{flag}", action="store_true")
+    parser.add_argument("--plan-digest", default="")
+    parser.add_argument("--intent-digest", default="")
+    parser.add_argument("--arms", default="", help="comma list of arms (default: all)")
+    parser.add_argument("--workdir", default="")
+    parser.add_argument("--label-file", default="")
+    parser.add_argument("--source-dir", action="append", default=[])
+    parser.add_argument("--check-files", action="store_true")
+    parser.add_argument("--per-sitting", type=int, default=60)
+    parser.add_argument("--register", action="store_true")
+    parser.add_argument("--rating-folder", default="")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+    args = build_parser().parse_args(argv)
+    if args.dry_run:
+        return dry_run(args)
+    if args.run:
+        return run_screen(args)
+    if not args.workdir:
+        print("STOP: this command needs --workdir")
+        return EXIT_REFUSED
+    if args.build_sittings:
+        return build_sittings_command(args)
+    return print_verdict(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
