@@ -102,7 +102,7 @@ class OsInstanceLock:
 
     def release(self) -> None:
         handle, self._handle = self._handle, None
-        if handle is not None:
+        if handle is not None and sys.platform == "win32":
             try:
                 from ctypes import wintypes
 
@@ -131,8 +131,7 @@ def focus_running_instance() -> bool:
         own_pid = os.getpid()
         found: list[int] = []
 
-        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
-        def visit(hwnd, _lparam):  # type: ignore[no-untyped-def]
+        def visit(hwnd: int, _lparam: int) -> bool:
             title = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(hwnd, title, 256)
             if title.value != MAIN_WINDOW_TITLE:
@@ -146,7 +145,8 @@ def focus_running_instance() -> bool:
                 return False
             return True
 
-        user32.EnumWindows(visit, 0)
+        callback = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(visit)
+        user32.EnumWindows(callback, 0)
         if not found:
             return False
         hwnd = found[0]
