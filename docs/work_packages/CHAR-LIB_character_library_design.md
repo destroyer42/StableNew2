@@ -77,9 +77,11 @@ method, and nothing after CL-1 should be built on a method the screen did not su
   identity, the exact module names against a live Forge, ADetailer after an identity unit, InstantID's keypoints beside an OpenPose
   map, VRAM fit on 12 GB, and likeness itself. Not in CL-0: the Prompt tab editor for identity units, up to three references per
   Character (CL-1), the Character folder (CL-1).
-- **CL-S1 (screen harness): not started.** The owner's decision OD-L11 ("CL-0 slice") means the screen's units run on the CL-0
-  path; the harness itself (plan digest, private queue and output root, the blind sitting, the pass rule) is the CL-S1 phase and
-  its GPU run needs its own go naming the plan (OD-L4). SFW-only sources, `photoMomentumSDXLNSFW_v20` with ADetailer on.
+- **CL-S1 (screen harness): BUILT (code and tests in its PR; no GPU run).** `tools/qualification/char_lib_cls1/` holds the plan
+  (the block in section 3.8, pinned by a digest), an offline `--dry-run` that compiles all 60 jobs through the product path, a
+  guarded `--run --plan-digest`, the blind sitting in review-gateway format and the verdict. The GPU run still needs its own go
+  naming the plan digest (OD-L4). SFW-only sources, `photoMomentumSDXLNSFW_v20` with ADetailer on. How to run and what it
+  found while being built: section 3.8.
 - CL-1 onward: not started.
 
 ## 1. The request, and what a "library" can honestly mean
@@ -253,7 +255,7 @@ declaration took a median **14.3 s** (p90 16.1 s, n=21, all 768x1024); without O
 n=16,241); txt2img plus ADetailer a median 25.6 s (n=6,933). Wall time from `started_at` to `completed_at` in
 `state/jobs.sqlite3` (read-only, `mode=ro`); includes any model swap. The overhead of an identity unit is **not measured**.
 
-### 3.7 The identity screen (plan only; CL-S1)
+### 3.7 The identity screen (the plan; CL-S1)
 
 **Question.** Which identity method keeps the person across different poses and settings on SDXL, at what cost in pose
 obedience, compared with description-and-seed alone and with Klein's reference edit?
@@ -304,6 +306,294 @@ least 6. The pick is the candidate with the most `y`; ties go to the Apache-2.0,
 means the library runs on `curate` alone and the question reopens with a LoRA. A result one answer from a threshold is
 **inconclusive** and nothing is re-run without a new approval. This is a screen on three people with one seed each, not a
 significance test.
+
+### 3.8 The CL-S1 harness (built; how to run it)
+
+`tools/qualification/char_lib_cls1/` mirrors the CONT-3 pattern (`tools/qualification/cont3_svi_ref/`): a plan whose digest is
+the approval, an offline compile of every job, a run that refuses anything but that digest, a blind sitting and a verdict rule.
+It builds on CL-0 (identity units), the OpenPose compiler and Review's Klein edit builder; it adds no product behaviour.
+
+**Plan digest:** `c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc`
+
+The digest is the SHA-256 of the plan block below as canonical JSON (sorted keys, `,` and `:` separators, ASCII). The block is the
+same document as `tools/qualification/char_lib_cls1/plan.json`; a test fails if the two differ or the digest string here is not the
+plan's. Editing a seed, a weight, a word, a character or a threshold changes the digest, so it needs a new approval.
+
+<!-- cls1-plan:begin -->
+```json
+{
+ "schema": "stablenew.char-lib-screen-plan.v1",
+ "question": "Which identity method keeps the person across different poses and settings on SDXL, at what cost in pose obedience, compared with description-and-seed alone and with Klein's reference edit?",
+ "content": "sfw only: the sources, descriptions and prompts are clothed, one person, and carry no adult words; the negative prompt excludes adult content",
+ "checkpoint": "photoMomentumSDXLNSFW_v20.safetensors",
+ "recipe": {
+  "width": 768,
+  "height": 1024,
+  "steps": 40,
+  "cfg_scale": 7.5,
+  "sampler_name": "Euler a",
+  "scheduler": "Exponential",
+  "clip_skip": 2,
+  "vae": "",
+  "batch_size": 1,
+  "enable_hr": false
+ },
+ "negative_prompt": "blurry, low quality, distorted, deformed, bad anatomy, extra fingers, extra limbs, text, watermark, nsfw, nude, naked, explicit",
+ "adetailer": {
+  "enabled": true,
+  "enable_face_pass": true,
+  "enable_hands_pass": false,
+  "ad_hands_enabled": false,
+  "adetailer_model": "face_yolov8n.pt",
+  "adetailer_confidence": 0.3,
+  "adetailer_denoise": 0.4,
+  "adetailer_steps": 28,
+  "adetailer_cfg": 7.0,
+  "adetailer_sampler": "DPM++ 2M",
+  "adetailer_scheduler": "inherit",
+  "adetailer_padding": 32,
+  "ad_dilate_erode": 4,
+  "ad_mask_blur": 4,
+  "ad_mask_merge_invert": "None",
+  "ad_mask_filter_method": "Area",
+  "ad_mask_k_largest": 3,
+  "ad_mask_min_ratio": 0.0,
+  "ad_mask_max_ratio": 1.0,
+  "ad_inpaint_only_masked": true,
+  "ad_use_inpaint_width_height": false
+ },
+ "prompt_rule": {
+  "sdxl": "photograph of {description}, {setting}, full body, natural light, sharp focus",
+  "klein": "Keep the same person's face and hair. {klein}"
+ },
+ "pose_unit": {
+  "model": "thibaud_xl_openpose",
+  "weight": 1.0,
+  "guidance_start": 0.0,
+  "guidance_end": 1.0
+ },
+ "arms": {
+  "A0": {
+   "label": "control: description + fixed seed",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": []
+  },
+  "A1": {
+   "label": "IP-Adapter Plus Face (ViT-H) + OpenPose",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "ip-adapter-plus-face_sdxl_vit-h",
+     "preprocessor": "CLIP-ViT-H (IPAdapter)",
+     "weight": 0.7,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A2": {
+   "label": "IP-Adapter FaceID Plus v2 + OpenPose",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "ip-adapter-faceid-plusv2_sdxl",
+     "preprocessor": "InsightFace+CLIP-H (IPAdapter)",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A3": {
+   "label": "InstantID (adapter + keypoints ControlNet), no OpenPose",
+   "backend": "sdxl",
+   "pose": false,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "instant-id_face-adapter_sdxl",
+     "preprocessor": "InsightFace (InstantID)",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    },
+    {
+     "modality": "identity_keypoints",
+     "model": "instant-id_controlnet_sdxl",
+     "preprocessor": "instant_id_face_keypoints",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A4": {
+   "label": "Klein 4B single-reference edit (no ADetailer, no ControlNet, no seed)",
+   "backend": "klein",
+   "pose": false,
+   "identity_units": []
+  }
+ },
+ "characters": [
+  {
+   "id": "jasnah",
+   "original_sha256": "324dac29be4e5c3aa84297c07e2b26e93ade0eebdcb4d853a91579e0cf187a9e",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a woman in her thirties with warm brown skin, dark brown eyes, high cheekbones and a long black braid over one shoulder"
+  },
+  {
+   "id": "dalinar",
+   "original_sha256": "cc1fb3ec44d259f49116fb0fd677a7a07eb39b4ca6b8ea4cea7224c6db5343b6",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a man in his fifties with short grey hair, a short grey beard, blue eyes and a weathered tanned face"
+  },
+  {
+   "id": "adolin",
+   "original_sha256": "0b6b89fa21426b17d76116d71b5d9dc8818fe739de34e4658196a7a87011c57d",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a man in his twenties with swept blond hair, blue eyes and a clean-shaven face"
+  }
+ ],
+ "cases": [
+  {
+   "case": "c1",
+   "pose": "standing",
+   "setting": "standing in a sunlit park with tall green trees behind, arms relaxed at the sides, wearing a plain grey jacket, a white shirt and dark jeans",
+   "klein": "Show them standing in a sunlit park with tall green trees behind, arms relaxed at the sides, wearing a plain grey jacket, a white shirt and dark jeans."
+  },
+  {
+   "case": "c2",
+   "pose": "walking",
+   "setting": "walking along a wet city street in light rain, mid stride, wearing a long dark coat and a red scarf",
+   "klein": "Show them walking along a wet city street in light rain, mid stride, wearing a long dark coat and a red scarf."
+  },
+  {
+   "case": "c3",
+   "pose": "seated",
+   "setting": "sitting on a wooden chair at a table in a bright cafe, hands resting on the table, wearing a cream knit sweater and dark trousers",
+   "klein": "Show them sitting on a wooden chair at a table in a bright cafe, hands resting on the table, wearing a cream knit sweater and dark trousers."
+  },
+  {
+   "case": "c4",
+   "pose": "waving",
+   "setting": "standing on a sandy beach at sunset with one arm raised and waving, wearing a light blue shirt and tan shorts",
+   "klein": "Show them standing on a sandy beach at sunset with one arm raised and waving, wearing a light blue shirt and tan shorts."
+  }
+ ],
+ "seeds": {
+  "jasnah": {
+   "c1": 7101,
+   "c2": 7102,
+   "c3": 7103,
+   "c4": 7104
+  },
+  "dalinar": {
+   "c1": 7201,
+   "c2": 7202,
+   "c3": 7203,
+   "c4": 7204
+  },
+  "adolin": {
+   "c1": 7301,
+   "c2": 7302,
+   "c3": 7303,
+   "c4": 7304
+  }
+ },
+ "poses": {
+  "standing": {
+   "file": "cls1_standing_768x1024.png",
+   "keypoints": [[384, 172], [384, 262], [312, 268], [292, 400], [284, 528], [456, 268], [476, 400], [484, 528], [338, 540], [332, 742], [328, 938], [430, 540], [436, 742], [440, 938], [366, 156], [402, 156], [346, 170], [422, 170]],
+   "pixels_sha256": "ea2a6577dba0da68189bc5c3a0870072cf42442441841df0d2dab92944dfc4f4"
+  },
+  "walking": {
+   "file": "cls1_walking_768x1024.png",
+   "keypoints": [[406, 172], [390, 262], [352, 268], [338, 396], [326, 520], [428, 264], [436, 392], [452, 516], [362, 540], [344, 724], [300, 896], [414, 540], [446, 722], [488, 916], [396, 158], [420, 158], [374, 170], [436, 170]],
+   "pixels_sha256": "76aa7787e4b6f488eb3602428a93034284b39c3b634f8f4fc97122dddacbe32f"
+  },
+  "seated": {
+   "file": "cls1_seated_768x1024.png",
+   "keypoints": [[384, 236], [384, 326], [314, 334], [296, 470], [350, 560], [454, 334], [472, 470], [418, 560], [340, 620], [296, 704], [336, 904], [428, 620], [472, 704], [432, 904], [366, 220], [402, 220], [346, 234], [422, 234]],
+   "pixels_sha256": "b4b2571a9ac1f03ad72181886816286041ea64b49a08815573753df2c91da794"
+  },
+  "waving": {
+   "file": "cls1_waving_768x1024.png",
+   "keypoints": [[384, 176], [384, 266], [312, 272], [262, 176], [288, 72], [456, 272], [478, 404], [486, 532], [338, 544], [330, 744], [322, 940], [430, 544], [438, 744], [446, 940], [366, 160], [402, 160], [346, 174], [422, 174]],
+   "pixels_sha256": "93624b0742091693508f5135f01541f72df2e3f99cd5848b6cc4abb27382937b"
+  }
+ },
+ "sitting": {
+  "items_per_sitting": 60,
+  "questions": ["same_person", "pose_setting", "keep"]
+ },
+ "pass_rule": {
+  "same_person_yes_min": 8,
+  "net_over_control_min": 4,
+  "pose_setting_ok_min": 10,
+  "keep_yes_min": 6,
+  "control": "A0",
+  "pick": "the candidate with the most same-person Yes; ties go to tie_break_order",
+  "tie_break_order": ["A4", "A1", "A3", "A2"],
+  "inconclusive": "a method that is not a candidate but misses exactly one line, by exactly one answer, is inconclusive; so is an incomplete sitting",
+  "none": "no candidate: the library runs on curate alone and the question reopens with a LoRA"
+ }
+}
+```
+<!-- cls1-plan:end -->
+
+**What the plan fixes.** Three characters (the owner's own clothed, single-person SFW pictures, found by SHA-256, copied byte for
+byte into a private workspace as `identity_references/<character>/reference.png`) x four pose-and-setting cases x five arms = **60
+jobs**, one seed per case shared by A0 to A3. The recipe is the owner's usual one (768x1024, 40 steps, cfg 7.5, Euler a /
+Exponential, clip skip 2) with ADetailer's face pass on in every SDXL arm. The pass rule's thresholds are in the block, so the
+owner may edit them at approval (which changes the digest).
+
+**GPU time (estimate from the per-arm constants in `plan.py`, not measured):** 44 to 69 minutes (about 1 h; 1.5 h for the plan
+as a whole, as section 0 says), including five runtime starts of 3 to 5 minutes. Peaks are recorded, never a stop.
+
+| Step | Command | What it does |
+|---|---|---|
+| Print the plan and compile it | `python -m tools.qualification.char_lib_cls1 --dry-run [--plan-digest D] [--arms A1,A3] [--check-files]` | finds the three pictures by SHA-256 (the owner's label file `%USERPROFILE%\qual\source_labels\source_labels.json`, or `--label-file` / `--source-dir`), draws the four pose maps, compiles every job offline through `PromptPackNormalizedJobBuilder` (or `ReprocessJobBuilder` for Klein) and checks each against the plan, then prints the digests, the estimate and per-arm summaries. `--check-files` also verifies the pinned identity files in place on disk. No GPU, no Forge, no queue |
+| Run | `--run --plan-digest D [--intent-digest I] [--arms ...] [--workdir DIR]`, or `run_screen.ps1 -PlanDigest D` | refuses any digest but the plan's, refuses while StableNew is running (port 47631) or anything listens on the managed Forge's endpoint, compiles all arms first, then runs the arms one after another, each on its own managed-Forge start and stop, through `JobService.submit_njrs`, a private SQLite queue and `PipelineRunner.run_njr`. An arm is submitted once (`submitted.json` is written first); a runtime that will not start or a lost device stops the later arms |
+| Build the sitting | `--build-sittings [--per-sitting N] [--register [--rating-folder F]]` | one blind sitting of 60 items (a task holds at most 60) in review-gateway format; pictures are re-saved from pixels, items are in digest order, and the key (arm, case) stays on the PC outside the served folder |
+| Verdict | `--verdict` | reads the answered sittings and applies the pass rule of section 3.7 |
+
+The run command, from the StableNew checkout, with StableNew closed (the script never closes, kills or restarts anything;
+`-RestartAppFrom <checkout>` starts that checkout's launcher again afterwards):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\qualification\char_lib_cls1\run_screen.ps1 -PlanDigest c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc
+```
+
+`--dry-run` also prints a path-free **compiled intent digest** (the compiled jobs, without any file paths); `--run` records it and
+`--intent-digest` gates on it when the owner wants the approval to cover the compiled result as well as the plan.
+
+**Exit codes:** 0 ok, 1 refused, 2 stopped (device loss or a runtime that did not start), 3 guard (app or Forge up), 4 a job does
+not compile to the plan, 5 finished with pictures not completed.
+
+**Verdict rule as implemented.** A candidate has `y >= 8`, `y - y(A0) >= 4`, pose and setting Yes or Partly in `>= 10` and keep Yes
+in `>= 6`. The pick is the candidate with the most `y`; ties go in the order A4, A1, A3, A2 (Apache-2.0 and safetensors first, then
+fewest units). A method that misses exactly one line by exactly one answer is **inconclusive**, as is a sitting with unanswered
+items. No candidate and nothing near means the library runs on `curate` alone.
+
+**Findings from building it (for the owner at approval).**
+
+- **A4 (Klein) is not seed-paired.** Review's Klein edit does not carry a seed, so A4 differs from A0 to A3 in the seed as well as
+  the method. The arm is kept; the finding must say so.
+- **The four pose maps are drawn, not the owner's.** The owner's pose library has one usable map, so the plan draws four
+  skeletons (standing, walking, seated, waving) in OpenPose colours with PIL and pins each by its decoded-pixel hash. Their
+  geometry passes the existing library advisories at 768x1024. They live in the private workspace, not the owner's library.
+- **Nothing touches the owner's library or settings.** The screen uses a private `ConfigManager` with global prompt policy frozen
+  off, a private identity and pose root and a private queue, so it does not depend on the owner's Settings or Global prompts.
+- **Pictures:** each reference must be 768x1024 (the Klein profile admits only its own sizes), so the plan names the owner's
+  768x1024 originals; swapping one changes the digest.
+- **The recipe is high for InstantID.** 40 steps and cfg 7.5 is the owner's usual recipe, applied to every arm for a fair
+  comparison; InstantID usually wants a lower cfg, which may cost A3 and is part of what the screen measures.
+- **Klein's licence is not stated here;** the tie-break order is in the plan's rule only, and the owner decides it at approval.
 
 ## 4. The workflow
 

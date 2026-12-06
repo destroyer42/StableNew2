@@ -1,0 +1,222 @@
+{
+ "schema": "stablenew.char-lib-screen-plan.v1",
+ "question": "Which identity method keeps the person across different poses and settings on SDXL, at what cost in pose obedience, compared with description-and-seed alone and with Klein's reference edit?",
+ "content": "sfw only: the sources, descriptions and prompts are clothed, one person, and carry no adult words; the negative prompt excludes adult content",
+ "checkpoint": "photoMomentumSDXLNSFW_v20.safetensors",
+ "recipe": {
+  "width": 768,
+  "height": 1024,
+  "steps": 40,
+  "cfg_scale": 7.5,
+  "sampler_name": "Euler a",
+  "scheduler": "Exponential",
+  "clip_skip": 2,
+  "vae": "",
+  "batch_size": 1,
+  "enable_hr": false
+ },
+ "negative_prompt": "blurry, low quality, distorted, deformed, bad anatomy, extra fingers, extra limbs, text, watermark, nsfw, nude, naked, explicit",
+ "adetailer": {
+  "enabled": true,
+  "enable_face_pass": true,
+  "enable_hands_pass": false,
+  "ad_hands_enabled": false,
+  "adetailer_model": "face_yolov8n.pt",
+  "adetailer_confidence": 0.3,
+  "adetailer_denoise": 0.4,
+  "adetailer_steps": 28,
+  "adetailer_cfg": 7.0,
+  "adetailer_sampler": "DPM++ 2M",
+  "adetailer_scheduler": "inherit",
+  "adetailer_padding": 32,
+  "ad_dilate_erode": 4,
+  "ad_mask_blur": 4,
+  "ad_mask_merge_invert": "None",
+  "ad_mask_filter_method": "Area",
+  "ad_mask_k_largest": 3,
+  "ad_mask_min_ratio": 0.0,
+  "ad_mask_max_ratio": 1.0,
+  "ad_inpaint_only_masked": true,
+  "ad_use_inpaint_width_height": false
+ },
+ "prompt_rule": {
+  "sdxl": "photograph of {description}, {setting}, full body, natural light, sharp focus",
+  "klein": "Keep the same person's face and hair. {klein}"
+ },
+ "pose_unit": {
+  "model": "thibaud_xl_openpose",
+  "weight": 1.0,
+  "guidance_start": 0.0,
+  "guidance_end": 1.0
+ },
+ "arms": {
+  "A0": {
+   "label": "control: description + fixed seed",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": []
+  },
+  "A1": {
+   "label": "IP-Adapter Plus Face (ViT-H) + OpenPose",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "ip-adapter-plus-face_sdxl_vit-h",
+     "preprocessor": "CLIP-ViT-H (IPAdapter)",
+     "weight": 0.7,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A2": {
+   "label": "IP-Adapter FaceID Plus v2 + OpenPose",
+   "backend": "sdxl",
+   "pose": true,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "ip-adapter-faceid-plusv2_sdxl",
+     "preprocessor": "InsightFace+CLIP-H (IPAdapter)",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A3": {
+   "label": "InstantID (adapter + keypoints ControlNet), no OpenPose",
+   "backend": "sdxl",
+   "pose": false,
+   "identity_units": [
+    {
+     "modality": "identity",
+     "model": "instant-id_face-adapter_sdxl",
+     "preprocessor": "InsightFace (InstantID)",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    },
+    {
+     "modality": "identity_keypoints",
+     "model": "instant-id_controlnet_sdxl",
+     "preprocessor": "instant_id_face_keypoints",
+     "weight": 0.8,
+     "guidance_start": 0.0,
+     "guidance_end": 1.0
+    }
+   ]
+  },
+  "A4": {
+   "label": "Klein 4B single-reference edit (no ADetailer, no ControlNet, no seed)",
+   "backend": "klein",
+   "pose": false,
+   "identity_units": []
+  }
+ },
+ "characters": [
+  {
+   "id": "jasnah",
+   "original_sha256": "324dac29be4e5c3aa84297c07e2b26e93ade0eebdcb4d853a91579e0cf187a9e",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a woman in her thirties with warm brown skin, dark brown eyes, high cheekbones and a long black braid over one shoulder"
+  },
+  {
+   "id": "dalinar",
+   "original_sha256": "cc1fb3ec44d259f49116fb0fd677a7a07eb39b4ca6b8ea4cea7224c6db5343b6",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a man in his fifties with short grey hair, a short grey beard, blue eyes and a weathered tanned face"
+  },
+  {
+   "id": "adolin",
+   "original_sha256": "0b6b89fa21426b17d76116d71b5d9dc8818fe739de34e4658196a7a87011c57d",
+   "basis": "owner-labelled sfw (label sitting eval-sources-stormlight-2), 768x1024",
+   "description": "a man in his twenties with swept blond hair, blue eyes and a clean-shaven face"
+  }
+ ],
+ "cases": [
+  {
+   "case": "c1",
+   "pose": "standing",
+   "setting": "standing in a sunlit park with tall green trees behind, arms relaxed at the sides, wearing a plain grey jacket, a white shirt and dark jeans",
+   "klein": "Show them standing in a sunlit park with tall green trees behind, arms relaxed at the sides, wearing a plain grey jacket, a white shirt and dark jeans."
+  },
+  {
+   "case": "c2",
+   "pose": "walking",
+   "setting": "walking along a wet city street in light rain, mid stride, wearing a long dark coat and a red scarf",
+   "klein": "Show them walking along a wet city street in light rain, mid stride, wearing a long dark coat and a red scarf."
+  },
+  {
+   "case": "c3",
+   "pose": "seated",
+   "setting": "sitting on a wooden chair at a table in a bright cafe, hands resting on the table, wearing a cream knit sweater and dark trousers",
+   "klein": "Show them sitting on a wooden chair at a table in a bright cafe, hands resting on the table, wearing a cream knit sweater and dark trousers."
+  },
+  {
+   "case": "c4",
+   "pose": "waving",
+   "setting": "standing on a sandy beach at sunset with one arm raised and waving, wearing a light blue shirt and tan shorts",
+   "klein": "Show them standing on a sandy beach at sunset with one arm raised and waving, wearing a light blue shirt and tan shorts."
+  }
+ ],
+ "seeds": {
+  "jasnah": {
+   "c1": 7101,
+   "c2": 7102,
+   "c3": 7103,
+   "c4": 7104
+  },
+  "dalinar": {
+   "c1": 7201,
+   "c2": 7202,
+   "c3": 7203,
+   "c4": 7204
+  },
+  "adolin": {
+   "c1": 7301,
+   "c2": 7302,
+   "c3": 7303,
+   "c4": 7304
+  }
+ },
+ "poses": {
+  "standing": {
+   "file": "cls1_standing_768x1024.png",
+   "keypoints": [[384, 172], [384, 262], [312, 268], [292, 400], [284, 528], [456, 268], [476, 400], [484, 528], [338, 540], [332, 742], [328, 938], [430, 540], [436, 742], [440, 938], [366, 156], [402, 156], [346, 170], [422, 170]],
+   "pixels_sha256": "ea2a6577dba0da68189bc5c3a0870072cf42442441841df0d2dab92944dfc4f4"
+  },
+  "walking": {
+   "file": "cls1_walking_768x1024.png",
+   "keypoints": [[406, 172], [390, 262], [352, 268], [338, 396], [326, 520], [428, 264], [436, 392], [452, 516], [362, 540], [344, 724], [300, 896], [414, 540], [446, 722], [488, 916], [396, 158], [420, 158], [374, 170], [436, 170]],
+   "pixels_sha256": "76aa7787e4b6f488eb3602428a93034284b39c3b634f8f4fc97122dddacbe32f"
+  },
+  "seated": {
+   "file": "cls1_seated_768x1024.png",
+   "keypoints": [[384, 236], [384, 326], [314, 334], [296, 470], [350, 560], [454, 334], [472, 470], [418, 560], [340, 620], [296, 704], [336, 904], [428, 620], [472, 704], [432, 904], [366, 220], [402, 220], [346, 234], [422, 234]],
+   "pixels_sha256": "b4b2571a9ac1f03ad72181886816286041ea64b49a08815573753df2c91da794"
+  },
+  "waving": {
+   "file": "cls1_waving_768x1024.png",
+   "keypoints": [[384, 176], [384, 266], [312, 272], [262, 176], [288, 72], [456, 272], [478, 404], [486, 532], [338, 544], [330, 744], [322, 940], [430, 544], [438, 744], [446, 940], [366, 160], [402, 160], [346, 174], [422, 174]],
+   "pixels_sha256": "93624b0742091693508f5135f01541f72df2e3f99cd5848b6cc4abb27382937b"
+  }
+ },
+ "sitting": {
+  "items_per_sitting": 60,
+  "questions": ["same_person", "pose_setting", "keep"]
+ },
+ "pass_rule": {
+  "same_person_yes_min": 8,
+  "net_over_control_min": 4,
+  "pose_setting_ok_min": 10,
+  "keep_yes_min": 6,
+  "control": "A0",
+  "pick": "the candidate with the most same-person Yes; ties go to tie_break_order",
+  "tie_break_order": ["A4", "A1", "A3", "A2"],
+  "inconclusive": "a method that is not a candidate but misses exactly one line, by exactly one answer, is inconclusive; so is an incomplete sitting",
+  "none": "no candidate: the library runs on curate alone and the question reopens with a LoRA"
+ }
+}
