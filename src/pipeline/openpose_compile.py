@@ -23,12 +23,18 @@ from typing import Any
 
 from src.conditioning.openpose import OpenPoseDeclarationError, parse_declaration
 from src.conditioning.openpose_library import (
+    CODE_NO_LIBRARY,
     OpenPoseInputError,
     ValidatedImage,
+    identity_reference_root,
     library_root,
     read_library_image,
 )
-from src.conditioning.openpose_snapshot import FrozenOpenPose, freeze_selection
+from src.conditioning.openpose_snapshot import (
+    FrozenOpenPose,
+    default_snapshot_root,
+    freeze_selection,
+)
 from src.image_backends.model_policy import EVIDENCE_REGISTRY, ModelPolicy, resolve_model_policy
 from src.image_backends.openpose_capability import (
     REASON_CONFLICT,
@@ -87,10 +93,12 @@ class OpenPoseCompiler:
         webui_root: Path | str | None = None,
         snapshot_root: Path | None = None,
         header_probe: HeaderProbe | None = None,
+        identity_root: Path | None = None,
     ) -> None:
         self._webui_root = webui_root
         self._snapshot_root = snapshot_root
         self._header_probe = header_probe
+        self._identity_root = identity_root
 
     def begin(self) -> OpenPoseBuild:
         """A fresh per-build session (one library read per distinct image, never carried to the next build)."""
@@ -111,6 +119,14 @@ class OpenPoseCompiler:
 
         return AssetRegistry().webui_root
 
+    def _resolved_identity_root(self) -> Path:
+        """The identity reference folder (CL-0): an explicit root (tests, the screen harness) or StableNew's state folder."""
+
+        return self._identity_root if self._identity_root is not None else identity_reference_root()
+
+    def _identity_snapshot_root(self) -> Path:
+        return self._snapshot_root if self._snapshot_root is not None else default_snapshot_root().parent / "identity"
+
     def _probe(self) -> HeaderProbe:
         if self._header_probe is None:
             self._header_probe = _default_header_probe(self._resolved_webui_root())
@@ -123,6 +139,7 @@ class OpenPoseBuild:
     def __init__(self, compiler: OpenPoseCompiler) -> None:
         self._compiler = compiler
         self._images: dict[str, ValidatedImage] = {}
+        self._references: dict[str, ValidatedImage] = {}
 
     # -- compilation -----------------------------------------------------------------------------------------
 
@@ -201,6 +218,30 @@ class OpenPoseBuild:
             },
         )
 
+    def freeze_identity_reference(self, selection: Any, *, label: str) -> FrozenOpenPose:
+        """Verify and freeze one identity unit's reference picture (read once per build, snapshot by digest).
+
+        ``selection`` is the validated ``OpenPoseSelection`` of the unit. The picture comes from the identity reference
+        folder, never from the OpenPose library, and must exist, stay inside the folder and be a bounded PNG/JPEG/WEBP.
+        """
+
+        root = self._compiler._resolved_identity_root()
+        try:
+            image = self._references.get(selection.asset)
+            if image is None:
+                _path, image = read_library_image(root, selection.asset)
+                self._references[selection.asset] = image
+            return freeze_selection(
+                selection,
+                library=root,
+                snapshot_root=self._compiler._identity_snapshot_root(),
+                image=image,
+            )
+        except OpenPoseInputError as exc:
+            raise OpenPoseCompileError(f"{label}: {_reference_message(exc)}") from exc
+        except ValueError as exc:
+            raise OpenPoseCompileError(f"{label}: {exc}") from exc
+
     def _substantiate(
         self,
         model_name: str,
@@ -232,6 +273,14 @@ class OpenPoseBuild:
             _path, cached = read_library_image(library_root(self._compiler._resolved_webui_root()), asset)
             self._images[asset] = cached
         return cached
+
+
+def _reference_message(exc: OpenPoseInputError) -> str:
+    """An OpenPose-library message restated for an identity reference picture (same codes, same checks)."""
+
+    if exc.code == CODE_NO_LIBRARY:
+        return "The identity reference folder (state/identity_references) does not exist; add the reference picture first."
+    return str(exc).replace("OpenPose library", "identity reference folder").replace("OpenPose image", "Identity reference picture")
 
 
 def controlnet_sdxl_target(

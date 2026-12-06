@@ -62,6 +62,26 @@ of the other's has clearly superior tooling for this. 2. Short clips of each pos
 Owner decisions are in section 10 (OD-L1 to OD-L14). The first stop is after CL-S1: the screen decides the identity
 method, and nothing after CL-1 should be built on a method the screen did not support.
 
+**Build status.**
+
+- **CL-0: BUILT (code and tests merged with its PR; no GPU run), experimental.** Reference-image units are admitted in the
+  `controlnet.v1` envelope as modalities `identity` (Plus Face, FaceID Plus v2, InstantID's adapter) and `identity_keypoints`
+  (InstantID's ControlNet), compiled and dispatched on the one canonical path for Forge Neo's bundled `sd_forge_controlnet` and
+  `sd_forge_ipadapter`. The input is a reference picture read from `<state>/identity_references/` (not the OpenPose library),
+  frozen by SHA-256; the `preprocessor` is the exact Forge module name. Up to three units (InstantID's two halves plus OpenPose).
+  Every file is pinned by SHA-256 and size (`src/assets/controlnet_identity.py`, seven `identity-*` entries in
+  `config/curated_asset_catalog.json` with source, revision and, for the two conversions, both the upstream `.bin` hash and the
+  converted hash); dispatch refuses a missing, altered or ambiguous file before any request, so Forge never downloads the encoder or
+  the face models; no pickle is loaded. Contract and refusals: `IMAGE_PIPELINE.md` section 3.1 ("Identity units").
+  **Needs a GPU check (not established by the hermetic tests):** that Forge loads each converted safetensors and applies the
+  identity, the exact module names against a live Forge, ADetailer after an identity unit, InstantID's keypoints beside an OpenPose
+  map, VRAM fit on 12 GB, and likeness itself. Not in CL-0: the Prompt tab editor for identity units, up to three references per
+  Character (CL-1), the Character folder (CL-1).
+- **CL-S1 (screen harness): not started.** The owner's decision OD-L11 ("CL-0 slice") means the screen's units run on the CL-0
+  path; the harness itself (plan digest, private queue and output root, the blind sitting, the pass rule) is the CL-S1 phase and
+  its GPU run needs its own go naming the plan (OD-L4). SFW-only sources, `photoMomentumSDXLNSFW_v20` with ADetailer on.
+- CL-1 onward: not started.
+
 ## 1. The request, and what a "library" can honestly mean
 
 The owner wants a Character he can make many pictures of, in different poses, settings and situations, curated into a

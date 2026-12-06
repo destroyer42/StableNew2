@@ -15,11 +15,14 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from src.assets.resource_catalog import (
+    DIRECTORY_ROOTS,
     ROOT_AUXILIARY,
     ROOT_CONTROLNET,
+    ROOT_FORGE_DATA,
     ROOT_LABELS,
     ROOT_LORA,
     Catalog,
@@ -84,6 +87,9 @@ class InstalledEvidence:
     complete: bool
     incomplete_reason: str | None = None
     refused_paths: int = 0
+    #: Catalog roots this evidence did not look at at all (the registry never scans the Forge data folder): a file there is
+    #: ``incomplete``, never ``missing`` and never ``verified``.
+    uninspected_roots: frozenset[str] = frozenset()
 
 
 # --------------------------------------------------------------------------------------------------- projection
@@ -103,7 +109,7 @@ def _inside_resource_directory(resource: CatalogResource, item: InstalledFile) -
     ControlNet weights live in one flat folder and keep their alias behavior.
     """
 
-    if resource.placement_root != ROOT_AUXILIARY:
+    if resource.placement_root not in DIRECTORY_ROOTS:
         return True
     directory = resource.placement_directory.split("/")
     parts = item.relative.split("/")
@@ -118,8 +124,10 @@ def _name_match(resource: CatalogResource, spec: ResourceFile, item: InstalledFi
     if item.root != resource.placement_root:
         return False
     names = {variant.suggested_filename.casefold() for variant in spec.variants}
-    if resource.placement_root == ROOT_AUXILIARY:
-        return item.relative.casefold() in {_expected_relative(resource, name) for name in names}
+    if resource.placement_root in DIRECTORY_ROOTS:
+        return item.relative.casefold() in {
+            _expected_relative(resource, name).casefold() for name in names
+        }
     return item.relative.rsplit("/", 1)[-1].casefold() in names
 
 
@@ -154,7 +162,10 @@ def _file_result(
     ]
     reasons: list[str] = []
     digests = {item.sha256 for item in candidates}
-    if not candidates:
+    if not candidates and resource.placement_root in evidence.uninspected_roots:
+        status = INCOMPLETE
+        reasons.append("root_not_inspected")
+    elif not candidates:
         status = MISSING if evidence.complete else INCOMPLETE
         reasons.append("not_installed" if evidence.complete else "evidence_incomplete")
     elif len(digests) > 1:
@@ -197,6 +208,11 @@ def _file_result(
                 "sha256": variant.sha256,
                 "size_bytes": variant.size_bytes,
                 "hash_status": variant.hash_status,
+                **(
+                    {"converted_from": dict(variant.converted_from)}
+                    if variant.converted_from
+                    else {}
+                ),
             }
             for variant in spec.variants
         ],
@@ -217,6 +233,20 @@ def _capability(resource: CatalogResource) -> dict[str, Any]:
         if declared.modality not in MODALITIES:
             policy = UNSUPPORTED
             reasons = ["modality_not_in_product_policy"]
+    elif declared.id.startswith(("identity_unit.", "identity_companion.")):
+        from src.assets.controlnet_identity import IDENTITY_ADMITTED_SHA256, IDENTITY_MODALITIES
+
+        # CL-0: product code admits an identity file only by the exact digest it pins (``assets.controlnet_identity``).
+        modality_ok = (
+            declared.id.startswith("identity_companion.")
+            or declared.modality in IDENTITY_MODALITIES
+        )
+        if not modality_ok or not all(
+            spec.pinned_digests and spec.pinned_digests <= IDENTITY_ADMITTED_SHA256
+            for spec in resource.files
+        ):
+            policy = UNSUPPORTED
+            reasons = ["digest_not_pinned_by_identity_policy"]
     elif declared.id == "image.zimage_lora":
         from src.assets.zimage_lora_pins import ZIMAGE_V3_LORA_FILES
 
@@ -426,12 +456,17 @@ def collect_installed_evidence(
     cancelled: Callable[[], bool] | None = None,
     progress: Callable[[Any, int, int], None] | None = None,
     roots: frozenset[str] | None = None,
+    forge_data_dir: Path | str | None = None,
 ) -> InstalledEvidence:
     """Gather evidence from the one registry. Worker-only: ``refresh=True`` streams SHA-256 of every file in the catalogued roots.
 
     ``refresh=False`` reads the persisted cache and keeps only entries whose size/mtime fingerprint still matches; it
     can say what is present but never that something is absent, so it is reported as incomplete. ``roots`` limits the
     evidence (and the refresh) to the named catalog roots; a caller that needs one root never pays to hash the other.
+
+    ``forge_data_dir`` is the managed Forge's ``--data-dir`` (CL-0). Only with it, and only on a refresh, are the catalog's exact
+    pinned ``forge_data`` files (the IP-Adapter encoder, the insightface packs) looked at and hashed; otherwise that root is
+    reported as not inspected (``incomplete``), never as missing. Nothing else in that folder is read.
     """
 
     from src.assets.controlnet_structure import inspect_controlnet_file
@@ -491,10 +526,57 @@ def collect_installed_evidence(
             files[(root, relative)] = InstalledFile(
                 root, relative, location.byte_size, record.sha256, header_error, evidence_kind
             )
+    uninspected = frozenset({ROOT_FORGE_DATA})
+    if refresh and forge_data_dir is not None and (roots is None or ROOT_FORGE_DATA in roots):
+        try:
+            for item in _forge_data_files(catalog, Path(forge_data_dir), cancelled):
+                files[(item.root, item.relative)] = item
+        except InterruptedError:
+            return InstalledEvidence((), basis, False, "cancelled")
+        uninspected = frozenset()
     ordered = tuple(sorted(files.values(), key=lambda item: (item.root, item.relative.casefold())))
     if len(ordered) > MAX_INSTALLED_FILES:
-        return InstalledEvidence(ordered[:MAX_INSTALLED_FILES], basis, False, "file_limit", refused)
+        return InstalledEvidence(
+            ordered[:MAX_INSTALLED_FILES], basis, False, "file_limit", refused, uninspected
+        )
     complete = refresh
     return InstalledEvidence(
-        ordered, basis, complete, None if complete else "not_refreshed", refused
+        ordered, basis, complete, None if complete else "not_refreshed", refused, uninspected
     )
+
+
+def _forge_data_files(
+    catalog: Catalog, data_dir: Path, cancelled: Callable[[], bool] | None
+) -> list[InstalledFile]:
+    """The catalog's pinned ``forge_data`` files that exist under ``<data dir>/models`` (streamed SHA-256, bounded names).
+
+    Only the exact ``<directory>/<suggested filename>`` of each catalogued variant is opened; a link that leaves the folder
+    is refused like the registry's. Absent files are simply not returned (the projection then says ``missing``).
+    """
+
+    import hashlib
+
+    models = data_dir / "models"
+    found: list[InstalledFile] = []
+    for resource in catalog.resources:
+        if resource.placement_root != ROOT_FORGE_DATA:
+            continue
+        for spec in resource.files:
+            for variant in spec.variants:
+                if cancelled is not None and cancelled():
+                    raise InterruptedError
+                relative = f"{resource.placement_directory}/{variant.suggested_filename}"
+                path = models.joinpath(*relative.split("/"))
+                try:
+                    real = path.resolve(strict=True)
+                    if not real.is_file() or not real.is_relative_to(models.resolve(strict=True)):
+                        continue
+                    digest = hashlib.sha256()
+                    with real.open("rb") as stream:
+                        for block in iter(lambda: stream.read(8 << 20), b""):
+                            digest.update(block)
+                    size = real.stat().st_size
+                except OSError:
+                    continue
+                found.append(InstalledFile(ROOT_FORGE_DATA, relative, size, digest.hexdigest()))
+    return found

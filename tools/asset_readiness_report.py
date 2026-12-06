@@ -53,6 +53,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="stream SHA-256 of the ControlNet and auxiliary folders",
     )
     parser.add_argument(
+        "--forge-data-dir",
+        type=Path,
+        help="the managed Forge --data-dir: with --refresh, also hash the pinned identity encoder and face-model files there",
+    )
+    parser.add_argument(
         "--json", dest="json_path", help="write the sanitized JSON report here ('-' for stdout)"
     )
     args = parser.parse_args(argv)
@@ -81,7 +86,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         pass
     try:
         evidence = collect_installed_evidence(
-            registry, catalog, refresh=args.refresh, cancelled=lambda: cancelled["flag"]
+            registry,
+            catalog,
+            refresh=args.refresh,
+            cancelled=lambda: cancelled["flag"],
+            forge_data_dir=args.forge_data_dir,
         )
     finally:
         if previous is not None:

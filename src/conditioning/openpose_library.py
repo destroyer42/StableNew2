@@ -66,6 +66,22 @@ def library_root(webui_root: Path | str | None) -> Path | None:
     return Path(str(webui_root)).expanduser().joinpath(*LIBRARY_SUBDIRS)
 
 
+IDENTITY_REFERENCE_SUBDIRS = ("identity_references",)
+
+
+def identity_reference_root() -> Path:
+    """The StableNew-owned folder holding identity reference pictures (CL-0): ``<state dir>/identity_references``.
+
+    Not under the WebUI tree on purpose: a reference is the owner's own approved picture, never a Forge model file. The same
+    bounded reading, containment and format rules as the OpenPose library apply (``read_library_image``); CL-1's Character
+    record will place its copied references here. The folder is not created by reading.
+    """
+
+    from src.state.workspace_paths import workspace_paths
+
+    return workspace_paths.state_dir(create=False).joinpath(*IDENTITY_REFERENCE_SUBDIRS)
+
+
 def resolve_library_file(root: Path | str | None, identity: str) -> Path:
     """The real file a library identity names; refuses anything outside the library or not a supported file.
 
@@ -216,6 +232,7 @@ __all__ = [
     "CODE_OVERSIZED",
     "CODE_UNREADABLE",
     "CODE_UNSUPPORTED",
+    "IDENTITY_REFERENCE_SUBDIRS",
     "LIBRARY_SUBDIRS",
     "MAX_FILE_BYTES",
     "MAX_PIXELS",
@@ -223,6 +240,7 @@ __all__ = [
     "MIN_SIDE",
     "OpenPoseInputError",
     "ValidatedImage",
+    "identity_reference_root",
     "library_root",
     "read_bounded_file",
     "read_library_image",

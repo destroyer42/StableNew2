@@ -8,6 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from src.assets.controlnet_identity import (
+    IDENTITY_KEYPOINTS_MODALITY,
+    IDENTITY_MODALITIES,
+    identity_model_problem,
+)
 from src.assets.controlnet_identity import MODEL_MODALITIES as MODEL_MODALITIES
 from src.assets.controlnet_identity import model_problem as model_problem
 from src.assets.controlnet_structure import controlnet_evidence_for_name
@@ -35,6 +40,8 @@ from src.image_backends.openpose_capability import assess_openpose_target
 from src.image_backends.sdxl_target import assess_sdxl_target, combine, controlnet_operation
 
 RUNTIME_KEY = "controlnet_units_runtime"
+#: InstantID's keypoints preprocessor draws the five facial points at this side (SDXL native); Forge then fits it to the image.
+KEYPOINTS_PROCESSOR_RES = 1024
 # The model-identity policy (``MODEL_MODALITIES``, ``model_problem``) is defined once in ``assets.controlnet_identity`` so the
 # offline readiness projection cannot drift from this admission; both names stay importable from here.
 
@@ -113,7 +120,10 @@ def admit_units(
             CODE_RUNTIME,
             "Forge's ControlNet model/module catalog is unavailable; no units were admitted.",
         )
-    if "none" not in {name.strip().lower() for name in catalog.modules}:
+    advertised_modules = {name.strip().lower() for name in catalog.modules}
+    if any(unit.modality not in IDENTITY_MODALITIES for unit in frozen.units) and (
+        "none" not in advertised_modules
+    ):
         raise OpenPoseDispatchError(
             CODE_MODULE, "Forge must advertise preprocessor None for pre-rendered ControlNet maps."
         )
@@ -122,6 +132,30 @@ def admit_units(
     for index, unit in enumerate(frozen.units):
         verify_frozen(unit.image)
         model = resolve_advertised_model(unit.image.model, catalog.models)
+        if unit.modality in IDENTITY_MODALITIES:
+            # CL-0: the preprocessor must be the one Forge advertises under that exact name (it runs on the reference);
+            # the model must be a documented identity weight. Its bytes are pinned separately (``forge_identity_files``).
+            if unit.module not in catalog.modules:
+                raise OpenPoseDispatchError(
+                    CODE_MODULE,
+                    f"ControlNet unit {index + 1}: Forge does not advertise the identity preprocessor "
+                    f"'{unit.module}'. No generation was dispatched.",
+                )
+            problem = identity_model_problem(unit.modality, model)
+            if problem:
+                raise OpenPoseDispatchError(
+                    CODE_SDXL_MISMATCH,
+                    f"ControlNet unit {index + 1}: {problem} No generation was dispatched.",
+                )
+            models.append(model)
+            evidence.append(
+                {
+                    **unit.evidence(),
+                    "advertised_model": model,
+                    "modality_source": "documented_identity_model",
+                }
+            )
+            continue
         architecture = controlnet_evidence_for_name(controlnet_root, model)
         problem = model_problem(unit.modality, model, architecture.status)
         if problem:
@@ -175,7 +209,12 @@ def apply_wire_units(
     units, evidence = [], []
     for unit, model in zip(frozen.units, models, strict=True):
         data = verify_frozen(unit.image)
-        units.append(build_unit(unit.image, model=model, image_bytes=data))
+        wire_unit = build_unit(unit.image, model=model, image_bytes=data, module=unit.module)
+        if unit.modality == IDENTITY_KEYPOINTS_MODALITY:
+            wire_unit["processor_res"] = (
+                KEYPOINTS_PROCESSOR_RES  # the keypoints preprocessor draws at this resolution
+            )
+        units.append(wire_unit)
         evidence.append(
             {
                 **unit.evidence(),

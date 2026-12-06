@@ -164,5 +164,8 @@ def test_the_checked_in_catalog_on_an_empty_library_is_all_missing(tmp_path: Pat
     assert cli.main([*argv, "--json", str(out)]) == 0
 
     report = json.loads(out.read_text(encoding="utf-8"))
-    assert report["summary"]["missing"] == 16
+    # 16 earlier resources plus the 4 CL-0 identity weights in models/ControlNet are missing; the 3 identity companions live in
+    # the managed Forge's own data folder, which this run was not told about, so they are incomplete, never "missing".
+    assert report["summary"]["missing"] == 20
+    assert report["summary"]["incomplete"] == 3
     assert all(item["acquisition"]["steps"] for item in report["resources"])

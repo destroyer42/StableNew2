@@ -1,6 +1,6 @@
 {
   "contract": "curated_asset_catalog/1",
-  "catalog_version": "2026-11-30.1",
+  "catalog_version": "2026-12-06.1",
   "description": "Curated acquisition guidance. It is not model policy and not runtime authority: the readiness projection re-derives what the product can use from product code.",
   "hash_semantics": "sha256 values are the SHA-256 of the file bytes at the pinned revision. hash_basis says how the value was established: hub_lfs_oid is the Hugging Face LFS object id recorded from Hub metadata; pinned_revision_byte_hash is a digest computed from the exact bytes of that revision during offline qualification (small non-LFS files have no LFS object id); civitai_api is the SHA-256 the Civitai public API reports for that model version. A null sha256 means pending_verification: no digest was independently verified, so an installed copy can never be reported as verified.",
   "resources": [
@@ -1215,6 +1215,533 @@
       "external_prerequisites": [],
       "notes": [
         "Adult content. I2V. No author strength found; 0.6 is StableNew's starting value."
+      ]
+    },
+    {
+      "id": "identity-ip-adapter-plus-face-sdxl",
+      "title": "IP-Adapter Plus Face (SDXL, ViT-H)",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_unit.plus_face",
+        "policy": "supported_now",
+        "modality": "identity",
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The product accepts an identity unit (a reference picture shown to this IP-Adapter family weight) when its preprocessor is the exact name Forge advertises and every file below is present with the pinned bytes; experimental (CL-0), unexercised on a GPU."
+      },
+      "source": {
+        "publisher_repo": "h94/IP-Adapter",
+        "url": "https://huggingface.co/h94/IP-Adapter",
+        "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": "apache-2.0",
+          "spdx": "Apache-2.0",
+          "status": "model_card_declared",
+          "note": "The model-card license tag is a repository-level declaration; it is not proof that every file carries the same license."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "controlnet",
+        "directory": "",
+        "instructions": "Place the file directly in <WebUI root>/models/ControlNet under the suggested filename. StableNew does not download it; the name matters (Forge offers 'ip-adapter' names under the IP-Adapter filter and 'instant-id' names under the Instant-ID filter)."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "The adapter (safetensors). It also needs the CLIP ViT-H encoder (resource identity-clip-vit-h-image-encoder).",
+          "variants": [
+            {
+              "variant_id": "ip-adapter-plus-face_sdxl_vit-h.safetensors",
+              "upstream_path": "sdxl_models/ip-adapter-plus-face_sdxl_vit-h.safetensors",
+              "suggested_filename": "ip-adapter-plus-face_sdxl_vit-h.safetensors",
+              "sha256": "677ad8860204f7d0bfba12d29e6c31ded9beefdf3e4bbd102518357d31a292c1",
+              "size_bytes": 847517512,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Forge preprocessor 'CLIP-ViT-H (IPAdapter)'. Follows the reference's face; pose comes from the OpenPose unit."
+      ]
+    },
+    {
+      "id": "identity-clip-vit-h-image-encoder",
+      "title": "CLIP ViT-H-14 image encoder (IP-Adapter companion)",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_companion.clip_vit_h",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The encoder Forge's IP-Adapter preprocessors load by this exact name; verified before dispatch, never downloaded by Forge."
+      },
+      "source": {
+        "publisher_repo": "h94/IP-Adapter",
+        "url": "https://huggingface.co/h94/IP-Adapter",
+        "revision": "018e402774aeeddd60609b4ecdb7e298259dc729",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": "apache-2.0",
+          "spdx": "Apache-2.0",
+          "status": "model_card_declared",
+          "note": "The model-card license tag is a repository-level declaration; it is not proof that every file carries the same license."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "forge_data",
+        "directory": "ControlNetPreprocessor",
+        "instructions": "Place the file in the managed Forge's own data folder: <Forge --data-dir>/models/ControlNetPreprocessor under the exact name. StableNew refuses a job whose file is missing instead of letting Forge download it; a reinstall to a new Forge revision folder starts with an empty data folder, and if the A1111 home ever gains a ControlNetPreprocessor folder Forge would look there instead."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "OpenCLIP ViT-H-14 image encoder, saved under the name Forge expects.",
+          "variants": [
+            {
+              "variant_id": "CLIP-ViT-H-14.safetensors",
+              "upstream_path": "models/image_encoder/model.safetensors",
+              "suggested_filename": "CLIP-ViT-H-14.safetensors",
+              "sha256": "6ca9667da1ca9e0b0f75e46bb030f7e011f44f86cbfb8d5a36590fcd7507b030",
+              "size_bytes": 2528373448,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Needed by Plus Face and FaceID Plus v2. Without it Forge would fetch it from the internet at first use."
+      ]
+    },
+    {
+      "id": "identity-ip-adapter-faceid-plusv2-sdxl",
+      "title": "IP-Adapter FaceID Plus v2 (SDXL), safetensors conversion",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_unit.faceid_plus_v2",
+        "policy": "supported_now",
+        "modality": "identity",
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The product accepts an identity unit (a reference picture shown to this IP-Adapter family weight) when its preprocessor is the exact name Forge advertises and every file below is present with the pinned bytes; experimental (CL-0), unexercised on a GPU."
+      },
+      "source": {
+        "publisher_repo": "h94/IP-Adapter-FaceID",
+        "url": "https://huggingface.co/h94/IP-Adapter-FaceID",
+        "revision": "43907e6f44d079bf1a9102d9a6e56aef7a219bae",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "No license tag. The model card says the insightface models are non-commercial research and the FaceID models are released for research only. The owner accepted that wording for personal, local, non-commercial use (decision OD-L6, 2026-12-06)."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "controlnet",
+        "directory": "",
+        "instructions": "Place the file directly in <WebUI root>/models/ControlNet under the suggested filename. StableNew does not download it; the name matters (Forge offers 'ip-adapter' names under the IP-Adapter filter and 'instant-id' names under the Instant-ID filter). The upstream file is a pickle .bin: convert it offline (see the file's converted_from) and place only the safetensors."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "The converted adapter (safetensors). Also needs the CLIP ViT-H encoder and the insightface buffalo_l pack.",
+          "variants": [
+            {
+              "variant_id": "ip-adapter-faceid-plusv2_sdxl.safetensors",
+              "upstream_path": "ip-adapter-faceid-plusv2_sdxl.bin",
+              "suggested_filename": "ip-adapter-faceid-plusv2_sdxl.safetensors",
+              "sha256": "ecf912440e0e89c7e256499c5a10c224a723ccb04630cc46ddda5a72b3505161",
+              "size_bytes": 1487560464,
+              "hash_status": "verified_conversion",
+              "hash_basis": "offline_conversion_byte_hash",
+              "converted_from": {
+                "upstream_path": "ip-adapter-faceid-plusv2_sdxl.bin",
+                "upstream_sha256": "c6945d82b543700cc3ccbb98d363b837e9c596281607857c74b713a876daf5fb",
+                "upstream_size": 1487555181,
+                "method": "torch.load(weights_only=True) of the upstream .bin, tensors flattened to 'image_proj.*' and 'ip_adapter.*' keys and saved as safetensors; every tensor compared equal after reload. The pickle is never loaded by StableNew or Forge at runtime (decision OD-L7, 2026-12-06)."
+              }
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Forge preprocessor 'InsightFace+CLIP-H (IPAdapter)'; a file name containing 'v2' sets the v2 flags in Forge.",
+        "Research-only wording accepted by the owner for personal local use (OD-L6)."
+      ]
+    },
+    {
+      "id": "identity-insightface-buffalo-l",
+      "title": "insightface buffalo_l face-analysis pack (FaceID companion)",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_companion.insightface_buffalo_l",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The pack Forge's FaceID preprocessor loads through insightface; verified before dispatch so insightface never downloads it."
+      },
+      "source": {
+        "publisher_repo": "deepinsight/insightface",
+        "url": "https://github.com/deepinsight/insightface/releases/tag/model-zoo",
+        "revision": "model-zoo release asset buffalo_l.zip (sha256 80ffe37d8a5940d59a7384c201a2a38d4741f2f3c51eef46ebb28218a7b0ca2f, 288621354 bytes)",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "No license is tagged. insightface's own wording (non-commercial research) applies; the owner accepted it for personal, local, non-commercial use (decision OD-L6, 2026-12-06)."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "GitHub release asset digest of buffalo_l.zip matched the downloaded bytes; member hashes recomputed from the unpacked files (identity_files_2026-12-06 manifest)"
+      },
+      "placement": {
+        "root": "forge_data",
+        "directory": "insightface/models/buffalo_l",
+        "instructions": "Place the file in the managed Forge's own data folder: <Forge --data-dir>/models/insightface/models/buffalo_l under the exact name. StableNew refuses a job whose file is missing instead of letting Forge download it; a reinstall to a new Forge revision folder starts with an empty data folder, and if the A1111 home ever gains a ControlNetPreprocessor folder Forge would look there instead."
+      },
+      "files": [
+        {
+          "role": "1k3d68",
+          "required": true,
+          "description": "insightface model 1k3d68.onnx.",
+          "variants": [
+            {
+              "variant_id": "1k3d68.onnx",
+              "upstream_path": "buffalo_l.zip:1k3d68.onnx",
+              "suggested_filename": "1k3d68.onnx",
+              "sha256": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc",
+              "size_bytes": 143607619,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "2d106det",
+          "required": true,
+          "description": "insightface model 2d106det.onnx.",
+          "variants": [
+            {
+              "variant_id": "2d106det.onnx",
+              "upstream_path": "buffalo_l.zip:2d106det.onnx",
+              "suggested_filename": "2d106det.onnx",
+              "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
+              "size_bytes": 5030888,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "det_10g",
+          "required": true,
+          "description": "insightface model det_10g.onnx.",
+          "variants": [
+            {
+              "variant_id": "det_10g.onnx",
+              "upstream_path": "buffalo_l.zip:det_10g.onnx",
+              "suggested_filename": "det_10g.onnx",
+              "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+              "size_bytes": 16923827,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "genderage",
+          "required": true,
+          "description": "insightface model genderage.onnx.",
+          "variants": [
+            {
+              "variant_id": "genderage.onnx",
+              "upstream_path": "buffalo_l.zip:genderage.onnx",
+              "suggested_filename": "genderage.onnx",
+              "sha256": "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb",
+              "size_bytes": 1322532,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "w600k_r50",
+          "required": true,
+          "description": "insightface model w600k_r50.onnx.",
+          "variants": [
+            {
+              "variant_id": "w600k_r50.onnx",
+              "upstream_path": "buffalo_l.zip:w600k_r50.onnx",
+              "suggested_filename": "w600k_r50.onnx",
+              "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+              "size_bytes": 174383860,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Unpack the release zip into this folder; each member's hash below is the unpacked file's."
+      ]
+    },
+    {
+      "id": "identity-instantid-face-adapter-sdxl",
+      "title": "InstantID face adapter (SDXL), safetensors conversion",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_unit.instantid",
+        "policy": "supported_now",
+        "modality": "identity",
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The product accepts an identity unit (a reference picture shown to this IP-Adapter family weight) when its preprocessor is the exact name Forge advertises and every file below is present with the pinned bytes; experimental (CL-0), unexercised on a GPU."
+      },
+      "source": {
+        "publisher_repo": "InstantX/InstantID",
+        "url": "https://huggingface.co/InstantX/InstantID",
+        "revision": "57b32dfee076092ad2930c71fd6d439c2c3b1820",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": "apache-2.0",
+          "spdx": "Apache-2.0",
+          "status": "model_card_declared",
+          "note": "The model-card license tag is a repository-level declaration; it is not proof that every file carries the same license."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "controlnet",
+        "directory": "",
+        "instructions": "Place the file directly in <WebUI root>/models/ControlNet under the suggested filename. StableNew does not download it; the name matters (Forge offers 'ip-adapter' names under the IP-Adapter filter and 'instant-id' names under the Instant-ID filter). The upstream ip-adapter.bin is a pickle: convert it offline and place only the safetensors under this name."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "The converted InstantID IP-Adapter half (safetensors). Also needs the InstantID ControlNet and the antelopev2 pack.",
+          "variants": [
+            {
+              "variant_id": "instant-id_face-adapter_sdxl.safetensors",
+              "upstream_path": "ip-adapter.bin",
+              "suggested_filename": "instant-id_face-adapter_sdxl.safetensors",
+              "sha256": "6d30337b70349e2f439a918fa6a8d86e36f0e6936b5932f4c7c98ff7544d9d26",
+              "size_bytes": 1691083280,
+              "hash_status": "verified_conversion",
+              "hash_basis": "offline_conversion_byte_hash",
+              "converted_from": {
+                "upstream_path": "ip-adapter.bin",
+                "upstream_sha256": "02b3618e36d803784166660520098089a81388e61a93ef8002aa79a5b1c546e1",
+                "upstream_size": 1691134141,
+                "method": "torch.load(weights_only=True) of the upstream .bin, tensors flattened to 'image_proj.*' and 'ip_adapter.*' keys and saved as safetensors; every tensor compared equal after reload. The pickle is never loaded by StableNew or Forge at runtime (decision OD-L7, 2026-12-06)."
+              }
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Forge preprocessor 'InsightFace (InstantID)'. The name contains 'instant-id' and not 'ip-adapter' so Forge lists it only under the Instant-ID filter.",
+        "InstantID is two units: this adapter plus the keypoints ControlNet; with an OpenPose unit that is three."
+      ]
+    },
+    {
+      "id": "identity-instantid-controlnet-sdxl",
+      "title": "InstantID ControlNet (SDXL, face keypoints)",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_unit.instantid_keypoints",
+        "policy": "supported_now",
+        "modality": "identity_keypoints",
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The product accepts an identity unit (a reference picture shown to this IP-Adapter family weight) when its preprocessor is the exact name Forge advertises and every file below is present with the pinned bytes; experimental (CL-0), unexercised on a GPU."
+      },
+      "source": {
+        "publisher_repo": "InstantX/InstantID",
+        "url": "https://huggingface.co/InstantX/InstantID",
+        "revision": "57b32dfee076092ad2930c71fd6d439c2c3b1820",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": "apache-2.0",
+          "spdx": "Apache-2.0",
+          "status": "model_card_declared",
+          "note": "The model-card license tag is a repository-level declaration; it is not proof that every file carries the same license."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "controlnet",
+        "directory": "",
+        "instructions": "Place the file directly in <WebUI root>/models/ControlNet under the suggested filename. StableNew does not download it; the name matters (Forge offers 'ip-adapter' names under the IP-Adapter filter and 'instant-id' names under the Instant-ID filter)."
+      },
+      "files": [
+        {
+          "role": "weights",
+          "required": true,
+          "description": "The InstantID ControlNet (safetensors), renamed from diffusion_pytorch_model.safetensors.",
+          "variants": [
+            {
+              "variant_id": "instant-id_controlnet_sdxl.safetensors",
+              "upstream_path": "ControlNetModel/diffusion_pytorch_model.safetensors",
+              "suggested_filename": "instant-id_controlnet_sdxl.safetensors",
+              "sha256": "c8127be9f174101ebdafee9964d856b49b634435cf6daa396d3f593cf0bbbb05",
+              "size_bytes": 2502139136,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "Forge preprocessor 'instant_id_face_keypoints' (draws five facial points from the reference; it fixes head pose)."
+      ]
+    },
+    {
+      "id": "identity-insightface-antelopev2",
+      "title": "insightface antelopev2 face-analysis pack (InstantID companion)",
+      "category": "identity_weights",
+      "capability": {
+        "id": "identity_companion.insightface_antelopev2",
+        "policy": "supported_now",
+        "modality": null,
+        "reason_codes": [
+          "pinned_by_identity_policy"
+        ],
+        "basis": "The pack Forge's InstantID preprocessors load; verified before dispatch so Forge never downloads it."
+      },
+      "source": {
+        "publisher_repo": "DIAMONIK7777/antelopev2",
+        "url": "https://huggingface.co/DIAMONIK7777/antelopev2",
+        "revision": "ba0c3e10f4548361eb9a63265d87ce1140ab5a05",
+        "revision_status": "pinned",
+        "license": {
+          "model_card_tag": null,
+          "spdx": null,
+          "status": "model_card_declared",
+          "note": "No license is tagged. insightface's own wording (non-commercial research) applies; the owner accepted it for personal, local, non-commercial use (decision OD-L6, 2026-12-06)."
+        },
+        "verified_on": "2026-12-06",
+        "verified_via": "Hugging Face file listing and the upstream LFS sha256 plus the bytes' own SHA-256 recomputed after the owner-approved install (identity_files_2026-12-06 manifest): the installed copy was byte-identical to upstream"
+      },
+      "placement": {
+        "root": "forge_data",
+        "directory": "insightface/models/antelopev2",
+        "instructions": "Place the file in the managed Forge's own data folder: <Forge --data-dir>/models/insightface/models/antelopev2 under the exact name. StableNew refuses a job whose file is missing instead of letting Forge download it; a reinstall to a new Forge revision folder starts with an empty data folder, and if the A1111 home ever gains a ControlNetPreprocessor folder Forge would look there instead."
+      },
+      "files": [
+        {
+          "role": "1k3d68",
+          "required": true,
+          "description": "insightface model 1k3d68.onnx.",
+          "variants": [
+            {
+              "variant_id": "1k3d68.onnx",
+              "upstream_path": "1k3d68.onnx",
+              "suggested_filename": "1k3d68.onnx",
+              "sha256": "df5c06b8a0c12e422b2ed8947b8869faa4105387f199c477af038aa01f9a45cc",
+              "size_bytes": 143607619,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "2d106det",
+          "required": true,
+          "description": "insightface model 2d106det.onnx.",
+          "variants": [
+            {
+              "variant_id": "2d106det.onnx",
+              "upstream_path": "2d106det.onnx",
+              "suggested_filename": "2d106det.onnx",
+              "sha256": "f001b856447c413801ef5c42091ed0cd516fcd21f2d6b79635b1e733a7109dbf",
+              "size_bytes": 5030888,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "genderage",
+          "required": true,
+          "description": "insightface model genderage.onnx.",
+          "variants": [
+            {
+              "variant_id": "genderage.onnx",
+              "upstream_path": "genderage.onnx",
+              "suggested_filename": "genderage.onnx",
+              "sha256": "4fde69b1c810857b88c64a335084f1c3fe8f01246c9a191b48c7bb756d6652fb",
+              "size_bytes": 1322532,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "glintr100",
+          "required": true,
+          "description": "insightface model glintr100.onnx.",
+          "variants": [
+            {
+              "variant_id": "glintr100.onnx",
+              "upstream_path": "glintr100.onnx",
+              "suggested_filename": "glintr100.onnx",
+              "sha256": "4ab1d6435d639628a6f3e5008dd4f929edf4c4124b1a7169e1048f9fef534cdf",
+              "size_bytes": 260665334,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        },
+        {
+          "role": "scrfd_10g_bnkps",
+          "required": true,
+          "description": "insightface model scrfd_10g_bnkps.onnx.",
+          "variants": [
+            {
+              "variant_id": "scrfd_10g_bnkps.onnx",
+              "upstream_path": "scrfd_10g_bnkps.onnx",
+              "suggested_filename": "scrfd_10g_bnkps.onnx",
+              "sha256": "5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91",
+              "size_bytes": 16923827,
+              "hash_status": "verified_upstream",
+              "hash_basis": "pinned_revision_byte_hash"
+            }
+          ]
+        }
+      ],
+      "external_prerequisites": [],
+      "notes": [
+        "A mirror repository without a model card; the hashes below are what the owner-approved install verified."
       ]
     }
   ]

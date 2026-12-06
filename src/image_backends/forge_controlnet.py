@@ -220,12 +220,18 @@ def admit_openpose(
 # -- wire ----------------------------------------------------------------------------------------------------------
 
 
-def build_unit(frozen: FrozenOpenPose, *, model: str, image_bytes: bytes) -> dict[str, Any]:
-    """The single ControlNet unit (the exact fragment of the txt2img request; see the module docstring)."""
+def build_unit(
+    frozen: FrozenOpenPose, *, model: str, image_bytes: bytes, module: str = PREPROCESSOR_NONE
+) -> dict[str, Any]:
+    """One ControlNet unit (the exact fragment of the txt2img request; see the module docstring).
+
+    ``module`` is ``None`` for a pre-rendered pose map; an identity unit (CL-0) names the exact preprocessor that runs on
+    its reference picture, so ``image`` is that picture and not a map.
+    """
 
     return {
         "enabled": True,
-        "module": PREPROCESSOR_NONE,
+        "module": module,
         "model": model,
         "image": base64.b64encode(image_bytes).decode("ascii"),
         "weight": frozen.weight,

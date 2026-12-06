@@ -663,7 +663,7 @@
         "ram": "ram_32gb"
       },
       "limits": [
-        {"id": "S4", "limit": "ControlNet: SDXL on Forge, base txt2img only; at most two units; pre-rendered maps only (no automatic preprocessor).", "origin": "qualification", "behaviour": "refusal"}
+        {"id": "S4", "limit": "ControlNet: SDXL on Forge, base txt2img only; at most two pose/structure units (three with CL-0 identity units); pre-rendered maps only for pose, Canny and Depth (no automatic preprocessor); an identity unit names its exact preprocessor and needs its hash-pinned files.", "origin": "qualification", "behaviour": "refusal"}
       ]
     },
     {
