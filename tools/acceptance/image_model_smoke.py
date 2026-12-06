@@ -824,7 +824,11 @@ def install_picker_variants(pickers: Sequence[dict[str, Any]]) -> None:
     previous: list[Any] = [None]
 
     def lookup(name: str) -> tuple[str, bool] | None:
-        return table.get(name) or (previous[0](name) if previous[0] is not None else None)
+        # The picker lists a file by its stem; a job may name it with the extension (``x.gguf``) or a hash suffix.
+        bare = name.split(" [", 1)[0]
+        stem = bare.rsplit(".", 1)[0] if bare.lower().endswith((".gguf", ".safetensors")) else bare
+        found = table.get(name) or table.get(bare) or table.get(stem)
+        return found or (previous[0](name) if previous[0] is not None else None)
 
     previous[0] = install_variant_lookup(lookup)
 
