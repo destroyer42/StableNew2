@@ -475,8 +475,20 @@ def dry_run_text(jobs: Sequence[ModelJob], *, include_blocked: bool = False) -> 
 # ------------------------------------------------------------------------------------------------------ the job
 
 
-def freeze_njr(job: ModelJob, output_dir: Path) -> Any:
-    """The immutable NJR for one smoke job, built by the same ``build_cli_njr`` the Forge acceptances use."""
+def freeze_njr(
+    job: ModelJob,
+    output_dir: Path,
+    *,
+    prompt: str = PROMPT,
+    seed: int = SEED,
+    negative_prompt: str = "",
+    run_name: str = "",
+) -> Any:
+    """The immutable NJR for one smoke job, built by the same ``build_cli_njr`` the Forge acceptances use.
+
+    The smoke's own teapot prompt, seed and empty negative are the defaults; a caller with its own prompt (IMG-BAKEOFF)
+    passes them here instead of building a second freezer.
+    """
 
     from dataclasses import replace
 
@@ -487,10 +499,10 @@ def freeze_njr(job: ModelJob, output_dir: Path) -> Any:
     section: dict[str, Any] = {
         "model": job.model,
         "steps": job.steps,
-        "seed": SEED,
+        "seed": seed,
         "width": job.width,
         "height": job.height,
-        "negative_prompt": "",
+        "negative_prompt": negative_prompt,
         "batch_size": 1,
         "n_iter": 1,
         "enable_hr": False,
@@ -513,10 +525,10 @@ def freeze_njr(job: ModelJob, output_dir: Path) -> Any:
             vae="Automatic",
         )
     njr = build_cli_njr(
-        prompt=PROMPT,
+        prompt=prompt,
         config={"txt2img": section, "pipeline": policy["pipeline"]},
         batch_size=1,
-        run_name=f"smoke-{job.label}-{int(time.time())}"[:96],
+        run_name=(run_name or f"smoke-{job.label}-{int(time.time())}")[:96],
     )
     return replace(njr, output_plan=replace(njr.output_plan, base_output_dir=str(output_dir)))
 
@@ -674,6 +686,11 @@ class _Real:
             self.runtime = self.runtime_cls()
             self.runtime.start()
 
+    def freeze(self, job: ModelJob) -> Any:
+        """The NJR for ``job``; a subclass with its own prompts (IMG-BAKEOFF) overrides only this."""
+
+        return freeze_njr(job, self.reports / "output")
+
     def __call__(self, job: ModelJob) -> SmokeRow:
         from src.controller.submission_policy_v26 import SubmissionPolicy
         from tools.acceptance.eval_suite_acceptance import PcieWatch
@@ -687,7 +704,7 @@ class _Real:
         row = SmokeRow(job, status="failed")
         started = time.monotonic()
         try:
-            njr = freeze_njr(job, self.reports / "output")
+            njr = self.freeze(job)
             with (
                 PcieWatch() as pcie,
                 ResourceSampler(log_path=self.reports / f"telemetry_{job.label}.csv") as sampler,
@@ -698,6 +715,7 @@ class _Real:
             peaks = sampler.peaks.as_dict()
             row.vram_peak_mib = peaks.get("vram_peak_mib", "")
             row.ram_available_min_gb = peaks.get("ram_available_min_gb", "")
+            row.extra["temp_peak_c"] = peaks.get("temp_peak_c", "")
             row.pcie_width_min = pcie.as_dict().get("width_min", "")
             row.status = entry.status.value
             row.error = str(entry.error_message or "")[:600]
