@@ -888,6 +888,44 @@ def test_the_sitting_is_one_blind_valid_task_of_sixty_with_the_key_off_the_phone
     assert len({key[i["item_id"]]["arm"] for i in spec["items"][:12]}) > 1
 
 
+def test_every_item_shows_the_pose_and_setting_that_was_asked_and_nothing_about_the_method(
+    world: World, tmp_path: Path
+) -> None:
+    work = _finished_run(world, tmp_path)
+    sittings.build_sittings(
+        world.plan, work, work / "sittings", references=_references(world, work)
+    )
+    root = work / "sittings" / "cls1-screen"
+    spec = json.loads((root / "rating_set.json").read_text(encoding="utf-8"))
+    key = json.loads((work / "sittings" / "cls1-screen.key.json").read_text(encoding="utf-8"))[
+        "key"
+    ]
+    for item in spec["items"]:
+        case = next(c for c in world.plan["cases"] if c["case"] == key[item["item_id"]]["case"])
+        assert item["title"].startswith(f"Pose: {case['pose']} · Setting: ")
+        assert len(item["title"]) <= 120
+        assert case["setting"].split(",")[0] in item["title"]
+        assert case["pose"] in item["context"] and case["setting"] in item["context"]
+        shown = f"{item['title']} {item['context']}"
+        assert not re.search(r"\bA[0-4]\b|seed|ip-?adapter|klein|faceid|openpose|sdxl", shown, re.I)
+        for arm_label in (a["label"] for a in world.plan["arms"].values()):
+            assert arm_label not in shown
+    # a sitting built before the text existed is relabelled in place: same ids, same order, no answers touched
+    stripped = [
+        {k: v for k, v in i.items() if k not in ("title", "context")} for i in spec["items"]
+    ]
+    old = {**spec, "items": stripped}
+    (root / "rating_set.json").write_text(json.dumps(old), encoding="utf-8")
+    key_file = work / "sittings" / "cls1-screen.key.json"
+    assert sittings.relabel(world.plan, root / "rating_set.json", key_file) == 60
+    again = json.loads((root / "rating_set.json").read_text(encoding="utf-8"))
+    assert again["items"] == spec["items"]
+    assert sittings.relabel(world.plan, root / "rating_set.json", key_file) == 0
+    (root / "answers" / "cls1-screen.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(sittings.SittingRefused, match="answers"):
+        sittings.relabel(world.plan, root / "rating_set.json", key_file)
+
+
 def test_the_sitting_can_be_split_and_is_never_rebuilt_over_its_answers(
     world: World, tmp_path: Path
 ) -> None:
