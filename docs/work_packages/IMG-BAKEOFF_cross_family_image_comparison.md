@@ -1,7 +1,8 @@
 # IMG-BAKEOFF: a fair cross-family image model comparison (design)
 
-Status: **PROPOSED 2026-12-06, for owner approval. Nothing in this document is built or run; it authorizes no GPU run,
-download or install.** The owner's decisions will be recorded in section 13.
+Status: **APPROVED 2026-12-06** (owner: "Approve as recommended"; all of OD-B1 to OD-B9 as recommended, section 13).
+Approval covers building IMG-BAKEOFF-H and RG-RANK. It authorizes no GPU run, download or install: each GPU chunk still needs
+the owner's explicit go naming the plan digest.
 Written on 2026-12-06 from the repository at `origin/main` `dcc731b2`. Read (not run): the code and documents named below,
 `tools/acceptance/image_model_smoke.py` and its 2026-12-05/06 results, the model folders (file names and sizes only), the
 job database `state/jobs.sqlite3` (opened read-only: prompt text and recipe settings only) and the phone rating code. The
@@ -329,7 +330,9 @@ and `__main__.py`. It adds no queue, runner, compiler or history.
 - **Packages:** IMG-BAKEOFF-H (harness, offline); RG-RANK (section 7); IMG-BAKEOFF-R (the GPU chunks, each needing its own go);
   IMG-BAKEOFF-A (analysis and report, offline); IMG-BAKEOFF-V (the functional tests, section 9).
 
-## 13. Owner decisions (recommendations)
+## 13. Owner decisions
+
+All nine were approved as recommended on 2026-12-06. OD-B7's vision check still waits on the AI-VL-242 owner decisions.
 
 | ID | Question | Recommendation |
 |---|---|---|
