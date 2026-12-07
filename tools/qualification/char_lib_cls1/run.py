@@ -9,6 +9,7 @@ anything: the guards only refuse, and the managed Forge is started and stopped o
 from __future__ import annotations
 
 import socket
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -174,6 +175,43 @@ def model_for(plan: Mapping[str, Any], arm: str) -> str:
     return str(plan["checkpoint"])
 
 
+CHECKPOINT_WAIT_SECONDS = 120.0
+CHECKPOINT_POLL_SECONDS = 3.0
+
+
+def wait_for_checkpoint(
+    list_models: Callable[[], Sequence[Mapping[str, Any]]],
+    model: str,
+    *,
+    key: Callable[[str], Any],
+    timeout: float = CHECKPOINT_WAIT_SECONDS,
+    interval: float = CHECKPOINT_POLL_SECONDS,
+    sleep: Callable[[float], None] = time.sleep,
+    clock: Callable[[], float] = time.monotonic,
+) -> None:
+    """Wait until Forge lists ``model``; raise once ``timeout`` passes without it.
+
+    Forge answers its readiness probe (an empty model list counts) before it has listed the
+    checkpoints, so a freshly restarted Forge is asked again rather than refused at once.
+    """
+
+    wanted = key(model)
+    deadline = clock() + timeout
+    last_error = ""
+    while True:
+        try:
+            titles = [str(m.get("model_name") or m.get("title") or "") for m in list_models()]
+        except Exception as exc:  # noqa: BLE001 - a still-booting Forge may refuse; ask again
+            titles, last_error = [], f"; last error {type(exc).__name__}: {exc}"
+        if wanted in {key(title) for title in titles}:
+            return
+        if clock() >= deadline:
+            raise RuntimeError(
+                f"the checkpoint {model!r} is not listed by Forge (waited {timeout:.0f} s{last_error})"
+            )
+        sleep(interval)
+
+
 def execute_arm(
     plan: Mapping[str, Any],
     workspace: Any,
@@ -201,11 +239,7 @@ def execute_arm(
         from src.utils.checkpoint_identity import checkpoint_key
 
         stack = build_default_stack(state_dir, output_dir)
-        titles = [
-            str(m.get("model_name") or m.get("title") or "") for m in stack.client.get_models()
-        ]
-        if checkpoint_key(model) not in {checkpoint_key(title) for title in titles}:
-            raise RuntimeError(f"the checkpoint {model!r} is not listed by Forge")
+        wait_for_checkpoint(stack.client.get_models, model, key=checkpoint_key)
         return stack
 
     try:
