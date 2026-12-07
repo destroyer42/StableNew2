@@ -97,6 +97,15 @@ def apply_profile(
     return result
 
 
+def _evidence_reason(decision: Any) -> str:
+    reason = str(decision.reason)
+    if decision.classification == "single":
+        return reason
+    if decision.classification == "multiple":
+        return reason
+    return f"{reason}; subject count not confident, so all faces are processed"
+
+
 def compile_adetailer(
     config: dict[str, Any], positive: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -107,7 +116,7 @@ def compile_adetailer(
     requested = section["face_mode"]
     decision = classify_subject_count(positive) if requested == "auto" else None
     effective = (
-        ("multiple" if decision.classification == "multiple" else "single")
+        ("single" if decision.classification == "single" else "multiple")
         if decision is not None
         else requested
     )
@@ -124,7 +133,7 @@ def compile_adetailer(
         "effective_mode": effective,
         "inference_version": decision.version if decision else None,
         "classification": decision.classification if decision else "manual",
-        "reason": decision.reason if decision else "operator selection",
+        "reason": _evidence_reason(decision) if decision else "operator selection",
         "uncertain": decision is not None and decision.classification == "unknown",
         "face_mask_limit": FACE_MASK_LIMITS[effective],
         "hand_mask_limit": frozen.get("ad_hands_mask_k", 6),
