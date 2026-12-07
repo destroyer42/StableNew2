@@ -178,6 +178,32 @@ def test_every_mapping_two_caption_passes_the_verifier(prompt: str) -> None:
     assert ("photo" in style) != ("art_style" in style)
 
 
+def _parts(prompt: str) -> tuple[dict[str, Any], str, str]:
+    caption = resolve_caption(prompt, mapping_version=2).caption
+    deconstruction = caption["compositional_deconstruction"]
+    return (
+        caption["style_description"],
+        deconstruction["background"],
+        deconstruction["elements"][0]["desc"],
+    )
+
+
+def test_quality_tags_never_become_the_subject_element() -> None:
+    _, _, subject = _parts("masterpiece, best quality, ultra detailed, a red fox in the snow")
+    assert subject == "a red fox in the snow"
+    # A prompt of nothing but tags still gets an element from its own text.
+    assert _parts("masterpiece, best quality")[2] == "masterpiece, best quality"
+
+
+def test_common_photo_phrases_do_not_pick_the_wrong_style_or_setting() -> None:
+    style, background, _ = _parts("a red fox, shallow depth of field")
+    assert "photo" in style and background.startswith("A softly detailed setting")
+    style, background, _ = _parts("a potter at work in a small studio")
+    assert style["lighting"] == "soft, even natural light" and "backdrop" not in background
+    assert "photo" in _parts("Product shot of a mug with a logo design")[0]
+    assert "photo" in _parts("a delivery van with a logo on the door")[0]
+
+
 def test_authored_captions_are_untouched_and_an_unknown_mapping_is_refused() -> None:
     first = resolve_caption(AUTHORED, mapping_version=1)
     second = resolve_caption(AUTHORED, mapping_version=2)

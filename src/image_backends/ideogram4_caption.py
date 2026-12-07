@@ -305,7 +305,9 @@ def _words(pattern: str) -> re.Pattern[str]:
 
 
 #: An explicit photographic request wins over any art word ("a photograph of an oil painting").
-_PHOTO_WORDS = _words(r"photo|photograph|photography|photographic|photorealistic|dslr|\d{2,3} ?mm")
+_PHOTO_WORDS = _words(
+    r"photo|photograph|photography|photographic|photorealistic|dslr|\d{2,3} ?mm|product shot|packshot|headshot"
+)
 #: (words, medium, art_style, aesthetics, lighting) of each non-photographic style.
 _ART_STYLES: tuple[tuple[re.Pattern[str], str, str, str, str], ...] = (
     (
@@ -360,7 +362,7 @@ _ART_STYLES: tuple[tuple[re.Pattern[str], str, str, str, str], ...] = (
         "soft global illumination",
     ),
     (
-        _words(r"vector|flat design|logo|icon design|infographic"),
+        _words(r"vector|flat design|logo design|icon design|infographic"),
         "vector graphic",
         "flat vector design with clean shapes",
         "minimal, crisp, balanced",
@@ -381,6 +383,11 @@ _ART_STYLES: tuple[tuple[re.Pattern[str], str, str, str, str], ...] = (
         "soft cinematic light",
     ),
 )
+#: A photo studio set-up, not any use of the word ("a potter in a studio", an art studio's name).
+_STUDIO = (
+    r"studio (?:portrait|photo|photograph|photography|shot|light|lighting|backdrop|background)|"
+    r"product shot|product photo|product photography|packshot"
+)
 #: (words, lens field) of each photographic subject kind.
 _PHOTO_LENSES: tuple[tuple[re.Pattern[str], str], ...] = (
     (
@@ -388,9 +395,10 @@ _PHOTO_LENSES: tuple[tuple[re.Pattern[str], str], ...] = (
         "studio product photography, sharp focus, true-to-life detail",
     ),
     (
-        _words(r"portrait|headshot|close-up|closeup"),
+        _words(r"portrait|headshot"),
         "85mm portrait lens, shallow depth of field, eye-level",
     ),
+    (_words(r"close-up|closeup|macro"), "close-up lens, shallow depth of field"),
     (
         _words(r"landscape|mountains?|valley|seascape|skyline|panorama"),
         "wide-angle lens, deep depth of field",
@@ -400,7 +408,7 @@ _DEFAULT_LENS = "natural lens perspective, sharp focus, true-to-life detail"
 _LIGHTING: tuple[tuple[re.Pattern[str], str], ...] = (
     (_words(r"golden hour|sunset|sunrise|dawn|dusk"), "warm low sunlight with long soft shadows"),
     (_words(r"night|moonlight|moonlit|neon"), "low night-time light with gentle highlights"),
-    (_words(r"studio|product shot|product photo|packshot"), "soft studio lighting"),
+    (_words(_STUDIO), "soft studio lighting"),
     (_words(r"window light"), "soft window light with gentle shadows"),
     (_words(r"overcast|fog|foggy|mist|misty"), "soft diffused overcast light"),
 )
@@ -412,7 +420,7 @@ _NAMED_BACKDROP = _words(
 )
 _BACKGROUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        _words(r"studio|product shot|product photo|packshot"),
+        _words(_STUDIO),
         "A seamless plain studio backdrop with a soft gradient and a gentle shadow under the subject.",
     ),
     (
@@ -420,7 +428,9 @@ _BACKGROUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
         "An open coastal setting with water, sky and a distant horizon.",
     ),
     (
-        _words(r"mountains?|valley|forest|woods|lake|river|meadow|field|desert|landscape"),
+        _words(
+            r"mountains?|valley|forest|woods|lake|river|meadow|fields|countryside|desert|landscape"
+        ),
         "A wide natural landscape with sky and distant scenery fading into the haze.",
     ),
     (
@@ -435,6 +445,12 @@ _BACKGROUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
 _DEFAULT_BACKGROUND = "A softly detailed setting that suits the subject, with natural depth."
 #: Where one clause of a prompt ends: a comma, semicolon or line break, or sentence punctuation before a space.
 _CLAUSE_END = re.compile(r"[,;\n]|[.!?](?=\s|$)")
+#: Tag-style boilerplate that names no subject; such a clause is skipped when the subject element is picked.
+_QUALITY_CLAUSE = re.compile(
+    r"(?:(?:masterpiece|best|high|highest|top|ultra|extremely|very|quality|detail|details|detailed|highly|"
+    r"sharp|focus|photorealistic|realistic|hyperrealistic|raw|photo|8k|4k|uhd|hdr|highres|absurdres)\b[\s-]*)+",
+    re.IGNORECASE,
+)
 _SUBJECT_MIN_WORDS = 3
 _SUBJECT_MAX_CHARS = 240
 
@@ -470,12 +486,12 @@ def _background(text: str) -> str:
 
 
 def _subject(text: str) -> str:
-    """The prompt's leading clauses, joined until they name something (at least three words), bounded in length."""
+    """The leading clauses, quality tags skipped, joined to at least three words and bounded in length."""
 
     clauses: list[str] = []
     for clause in _CLAUSE_END.split(text):
         words = clause.split()
-        if words:
+        if words and not _QUALITY_CLAUSE.fullmatch(" ".join(words)):
             clauses.append(" ".join(words))
         if sum(len(item.split()) for item in clauses) >= _SUBJECT_MIN_WORDS:
             break

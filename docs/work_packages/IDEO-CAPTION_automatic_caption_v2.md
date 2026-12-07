@@ -16,7 +16,8 @@ JSON captions rendered pictures. IMG-BAKEOFF section 5 records card text bleedin
 - **Caption mapping 2** (`src/image_backends/ideogram4_caption.py`): the whole prompt as `high_level_description`; a
   `style_description` (an art style the text names, else a photograph, with lens and lighting from keywords); a
   background (a named colour backdrop, else a setting from keywords, else a neutral sentence); one `obj` element made of
-  the prompt's leading clauses (at least three words, at most 240 characters). Fixed word tables, pure and deterministic.
+  the prompt's leading clauses (tag boilerplate such as "best quality" skipped; at least three words, at most 240
+  characters). Fixed word tables, pure and deterministic.
 - **Version without a new NJR field:** profile `ideogram4_nf4_diffusers` v3 is v2 with `caption_mapping_version = 2`.
   Fresh work freezes v3. A job that names v1 or v2 keeps mapping 1, byte for byte. This includes anything that carries
   its parent's frozen profile (replay, reseed).
