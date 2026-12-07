@@ -89,8 +89,9 @@ the string above.
 
 **Cases (16 new pictures):** dalinar c1 and c4 (the flagged pair), dalinar c2 (not flagged) and jasnah c2 (the largest chroma jump of
 the other characters), each with the screen's own seed for that case, so every variant is paired with V0 and with the A0 control.
-V1 to V4 run as four arms of four pictures, each on its own managed-Forge start (the estimate is 24 to 36 minutes including the four
-starts; the pictures themselves are about 12 to 16 minutes).
+V1 to V4 run as four arms of four pictures. They share the backend kind and model, so they run on one managed-Forge start unless
+a picture fails (CHAR-LIB section 3.8). The estimate of 24 to 36 minutes was made for four starts; the pictures themselves are
+about 12 to 16 minutes.
 
 ## Harness changes (no product behaviour)
 

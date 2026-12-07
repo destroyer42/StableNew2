@@ -4,6 +4,7 @@
 run_njr``. An arm is submitted once (``submitted.json`` is written first). Time, peak VRAM and the host-RAM low are recorded,
 never a stop; the run stops only on an error, a crash, device loss or the job timeout. Nothing here closes, kills or restarts
 anything: the guards only refuse, and the managed Forge is started and stopped only through ``WebUIProcessManager``.
+Consecutive arms with the same requirements share one Forge (``ForgeSession``).
 """
 
 from __future__ import annotations
@@ -111,11 +112,13 @@ def run_arm(
     sampler: Any = None,
     timeout_seconds: float = JOB_TIMEOUT_SECONDS,
     folder: Path | None = None,
+    forge: str | None = None,
 ) -> ArmRun:
     """Submit the arm's records once and wait for each. ``descriptions`` maps job id to its plan row.
 
     ``folder`` is where the run is kept (default: the arm's own folder). A retry of the pictures that did not complete names its
-    own ``retry-<n>`` folder, so the first run's folder is never written again.
+    own ``retry-<n>`` folder, so the first run's folder is never written again. ``forge`` (``"started"`` or ``"reused"``) is
+    kept in ``results.json``: on a reused Forge the VRAM baseline may carry over from the arm before.
     """
 
     from src.controller.submission_policy_v26 import SubmissionPolicy
@@ -138,6 +141,8 @@ def run_arm(
     )
     result = ArmRun(arm)
     document: dict[str, Any] = {"complete": False, "jobs": result.rows, "peaks": None}
+    if forge is not None:
+        document["forge"] = forge
 
     def save() -> None:
         atomic_write_json(folder / "results.json", document, indent=1)
@@ -212,6 +217,51 @@ def wait_for_checkpoint(
         sleep(interval)
 
 
+def _managed_runtime() -> Any:
+    from tools.acceptance.img_forge_120_default_acceptance import DefaultManagedRuntime
+
+    return DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
+
+
+class ForgeSession:
+    """The one managed Forge this harness owns, kept while consecutive arms have the same requirements."""
+
+    def __init__(self, runtime_factory: Callable[[], Any] = _managed_runtime) -> None:
+        self._factory = runtime_factory
+        self._runtime: Any = None
+        self._requirements: Any = None
+
+    def acquire(self, requirements: Any) -> str:
+        """A running Forge for ``requirements``: ``"reused"``, or ``"started"`` after stopping any other."""
+
+        if self._runtime is not None and self._requirements == requirements:
+            return "reused"
+        self.close()
+        self._runtime, self._requirements = self._factory(), requirements
+        try:
+            self._runtime.start()  # holds the application lock, so the app must be closed
+        except BaseException:
+            self.close()
+            raise
+        return "started"
+
+    def close(self) -> None:
+        """Stop the owned Forge, if one was started."""
+
+        runtime, self._runtime = self._runtime, None
+        if runtime is not None:
+            runtime.stop()
+
+    def shutdown(self) -> str | None:
+        """``close`` for the end of a run: why the stop failed, instead of raising over the run's record."""
+
+        try:
+            self.close()
+        except Exception as exc:  # noqa: BLE001 - reported as a stopped run
+            return f"{type(exc).__name__}: {exc}"
+        return None
+
+
 def execute_arm(
     plan: Mapping[str, Any],
     workspace: Any,
@@ -222,17 +272,21 @@ def execute_arm(
     plan_sha: str,
     intent_sha: str,
     folder: Path | None = None,
+    forge: ForgeSession | None = None,
 ) -> ArmRun:
-    """Start the managed Forge, run the arm, stop Forge (the owned process only). Peaks are recorded, never a stop."""
+    """Run the arm on the managed Forge (the owned process only). Peaks are recorded, never a stop.
 
-    from tools.acceptance.img_forge_120_default_acceptance import (
-        DefaultManagedRuntime,
-        build_default_stack,
-    )
+    Without ``forge`` the arm starts and stops its own Forge. With it, a Forge already running for the same backend kind and
+    model is used and left running for the next arm; an error, a lost device or a picture that did not complete stops it.
+    """
+
+    from tools.acceptance.img_forge_120_default_acceptance import build_default_stack
     from tools.qualification.vid110.monitor import ResourceSampler
 
     model = model_for(plan, arm)
-    runtime = DefaultManagedRuntime()  # refuses a configuration that is not managed Forge
+    # The launch command is the one managed configuration for every arm; backend kind and model are what differ.
+    requirements = (str(plan["arms"][arm]["backend"]), model)
+    session = forge if forge is not None else ForgeSession()
     folder = folder if folder is not None else workspace.arm_dir(arm)
 
     def stack_factory(state_dir: Path, output_dir: Path) -> Any:
@@ -242,9 +296,10 @@ def execute_arm(
         wait_for_checkpoint(stack.client.get_models, model, key=checkpoint_key)
         return stack
 
+    keep = False
     try:
-        runtime.start()  # holds the application lock, so the app must be closed
-        return run_arm(
+        state = session.acquire(requirements)
+        result = run_arm(
             workspace,
             arm,
             pairs,
@@ -255,6 +310,14 @@ def execute_arm(
             stack_factory=stack_factory,
             sampler=ResourceSampler(log_path=folder / "telemetry.csv"),
             folder=folder,
+            forge=state,
         )
+        keep = (
+            forge is not None
+            and not result.device_lost
+            and all(row.get("status") == "completed" for row in result.rows)
+        )
+        return result
     finally:
-        runtime.stop()
+        if not keep:
+            session.close()
