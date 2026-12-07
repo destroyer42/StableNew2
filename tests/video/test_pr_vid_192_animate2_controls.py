@@ -111,6 +111,8 @@ def test_baseline_versions_are_byte_identical_to_pr_vid_191() -> None:
     for spec in build_wan_animate2_specs():
         if spec.workflow_version != WAN_ANIMATE2_BASELINE_VERSION:
             continue
+        if spec.workflow_id not in BASELINE_SPEC_SHA256:
+            continue  # ANIM-LONG's continuation workflow has no PR-VID-191 baseline
         digest = hashlib.sha256(
             json.dumps(spec.to_dict(), sort_keys=True, ensure_ascii=False, default=str).encode(
                 "utf-8"
@@ -124,7 +126,15 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
     assert registry.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0"]
     # PR-VID-ANIMATE-CK-WARM: only the driving-video workflow gained 1.3.0 (CK attention launch profile, kept warm).
     # LIM-LONG added 1.4.0 (the 1.3.0 launch with a 121-frame length envelope), again for the driving-video workflow only.
-    assert registry.list_versions(WAN_ANIMATE2_DRIVE_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
+    # ANIM-LONG added 1.5.0 (the 1.4.0 graph with WanAnimate2Cache), opt-in and never the picker's version.
+    assert registry.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
+        "1.0.0",
+        "1.1.0",
+        "1.2.0",
+        "1.3.0",
+        "1.4.0",
+        "1.5.0",
+    ]
     listed = {
         record["workflow_id"]: record["workflow_version"]
         for record in VideoWorkflowController(app_controller=SimpleNamespace()).list_workflow_specs()

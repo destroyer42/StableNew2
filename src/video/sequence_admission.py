@@ -92,8 +92,11 @@ SUPPORTED_REQUIRED_INPUTS: Final = frozenset(
         "target_height",
         "frame_count",
         "ref_pad_image",
+        # ANIM-LONG: the original picture a continuation segment re-anchors on, segment 0's prepared source.
+        "identity_image",
     }
 )
+IDENTITY_IMAGE_INPUT: Final = "identity_image"
 #: VUX-9b: what a segment with a driver block may also require (its operator controls are added per workflow).
 DRIVEN_REQUIRED_INPUTS: Final = frozenset({"pose_video"})
 #: A storyboard take with a lead-in: segment 0's first generated frame re-renders the handoff frame, so it is dropped.
@@ -175,6 +178,32 @@ def _driven_errors(spec: Any, name: str) -> list[str]:
             f"{name} takes its driving video exactly as prepared, so a sequence cannot cut it into segments"
         ]
     return []
+
+
+def takes_identity_image(spec: Any) -> bool:
+    """ANIM-LONG: ``spec`` re-anchors on the sequence's original picture (a whole-driver continuation segment)."""
+
+    return any(
+        getattr(binding, "binding_name", None) == IDENTITY_IMAGE_INPUT
+        for binding in getattr(spec, "input_bindings", ())
+    )
+
+
+def _continuation_errors(spec: Any, name: str, position: int, anchor_policy: str) -> list[str]:
+    """A workflow that takes the carried frame as ``continue_motion`` starts no sequence and needs a carried anchor."""
+
+    if not takes_identity_image(spec):
+        return []
+    errors: list[str] = []
+    if position == 0:
+        errors.append(
+            f"{name} continues from the frame before it, so it cannot be the first segment of a sequence"
+        )
+    elif anchor_policy != ANCHOR_CARRY:
+        errors.append(
+            f"{name} pins the exact last frame of the segment before it, so its anchor must be the carried frame"
+        )
+    return errors
 
 
 def workflow_segment_errors(
@@ -510,6 +539,12 @@ def freeze_sequence_plan(
                     fps_conversion=assembly.fps_conversion,
                 )
             )
+            errors.extend(
+                f"{label}: {text}"
+                for text in _continuation_errors(
+                    spec, f"{spec.workflow_id} {spec.workflow_version}", position, policy
+                )
+            )
             segment_fps = _workflow_fps(spec, fps)
             if helper_slots:
                 if accepts_helper_loras(spec):
@@ -668,7 +703,13 @@ def _segment_driver(
         raise SequencePlanError(
             f"{label}: this surface cannot supply a driving video per segment; nothing was queued"
         )
-    if position and is_aligned_record(raw.get("prepared_motion_source")):
+    if (
+        position
+        and is_aligned_record(raw.get("prepared_motion_source"))
+        and not takes_identity_image(spec)
+    ):
+        # ANIM-LONG: a segment that re-anchors on the job's own picture (``identity_image``) may follow an aligned
+        # window of the driver, because the alignment was made for that very picture.
         raise SequencePlanError(
             f"{label}: an aligned driver is made for the job's own source image, so only the first segment can "
             "follow one"
@@ -752,12 +793,14 @@ def verify_provided_anchors(
 __all__ = [
     "DRIVEN_REQUIRED_INPUTS",
     "DRIVER_INTENT_KEYS",
+    "IDENTITY_IMAGE_INPUT",
     "LEAD_IN_OVERLAP",
     "SUPPORTED_REQUIRED_INPUTS",
     "freeze_sequence_plan",
     "read_still_size",
     "sanitize_clip_name",
     "sha256_file",
+    "takes_identity_image",
     "verify_plan_source",
     "verify_provided_anchors",
     "verify_segment_drivers",

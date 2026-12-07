@@ -109,6 +109,12 @@ def capability_errors(
         errors.append(
             f"'{name}' is an experimental workflow. Choose it explicitly in the workflow picker to queue it."
         )
+    if (getattr(spec, "backend_defaults", None) or {}).get("sequence_only") is True and not (
+        prompt_per_segment
+    ):
+        errors.append(
+            f"'{name}' runs only as a later segment of a whole-driver clip, never as a clip of its own."
+        )
     required = set(spec.required_input_names)
     if "end_anchor" in required and not _text(form_data.get("end_anchor_path")):
         errors.append("Please choose an end anchor image for the video workflow.")

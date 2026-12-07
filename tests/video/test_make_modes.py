@@ -365,7 +365,15 @@ def test_every_catalog_engine_is_in_a_mode_or_excluded_with_a_reason(records: li
     assert all(excluded.values())
     assert not mapped & set(excluded)
     # The whole catalog, so an engine that never reaches the form (disabled, say) cannot slip past.
-    assert {spec.workflow_id for spec in build_builtin_workflow_specs()} == mapped | set(excluded)
+    # ANIM-LONG: a sequence-only continuation segment is in no mode (it is never offered on its own).
+    sequence_only = {
+        spec.workflow_id
+        for spec in build_builtin_workflow_specs()
+        if spec.backend_defaults.get("sequence_only")
+    }
+    assert {spec.workflow_id for spec in build_builtin_workflow_specs()} == (
+        mapped | set(excluded) | sequence_only
+    )
 
 
 def test_retired_engines_are_excluded_with_the_pickers_reasons(records: list[dict]) -> None:

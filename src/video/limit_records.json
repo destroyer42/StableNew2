@@ -188,6 +188,49 @@
     {
       "kind": "video_workflow",
       "id": "wan_animate2_drive_i2v_v1",
+      "version": "1.5.0",
+      "runtime": "comfyui",
+      "pins_basis": "inferred: the graph is the 1.4.0 graph on the managed pins",
+      "evidence": {"ref": "docs/work_packages/ANIM-LONG_follow_whole_driver.md", "date": "2026-12-07", "kind": "offline_only", "note": "1.4.0 graph with WanAnimate2Cache on the model path; code only, no GPU run."},
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {"id": "V3", "limit": "Length 17 to 121 frames at 24 fps (the 1.4.0 envelope; nothing above 121 is offered).", "origin": "qualification", "behaviour": "refusal", "refusal_reason": {"reason": "121 frames is the longest length LIM-LONG ran (2026-12-05); a longer request is not sized or timed.", "ref": "docs/work_packages/LIM-LONG_121_frame_clips.md"}},
+        {"id": "V3a", "limit": "Above 81 frames the long-clip advisory is shown (a warning, not a refusal).", "origin": "qualification", "behaviour": "warning"},
+        {"id": "AL1", "limit": "With WanAnimate2Cache the host should have about 32 GB of RAM free (the node's own figure is about 12.5 GB at 480x832 and 81 frames, more at 121).", "origin": "resource", "behaviour": "warning", "evidence": {"ref": "docs/work_packages/ANIM-LONG_follow_whole_driver.md", "date": "2026-12-07", "kind": "code_reading", "note": "Node description and PoseBranchCache read in the managed ComfyUI v0.38.0 source; nothing was run."}},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_drive_continue_i2v_v1",
+      "version": "1.1.0",
+      "runtime": "comfyui",
+      "pins_basis": "inferred: the graph is the 1.4.0 graph on the managed pins",
+      "evidence": {"ref": "docs/work_packages/ANIM-LONG_follow_whole_driver.md", "date": "2026-12-07", "kind": "offline_only", "note": "Continuation segment with the pose cache (original picture as identity, carried frame as continue_motion); code only, no GPU run."},
+      "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
+      "limits": [
+        {"id": "V3", "limit": "Length 17 to 121 frames at 24 fps (the 1.4.0 envelope; nothing above 121 is offered).", "origin": "qualification", "behaviour": "refusal", "refusal_reason": {"reason": "121 frames is the longest length LIM-LONG ran (2026-12-05); a longer request is not sized or timed.", "ref": "docs/work_packages/LIM-LONG_121_frame_clips.md"}},
+        {"id": "V3a", "limit": "Above 81 frames the long-clip advisory is shown (a warning, not a refusal).", "origin": "qualification", "behaviour": "warning"},
+        {"id": "AL2", "limit": "Sequence-only: a continuation segment of a whole-driver clip, never a single clip and never the picker's version; a whole-driver clip is at most 481 driver frames (four segments of 121).", "origin": "qualification", "behaviour": "refusal", "refusal_reason": {"reason": "The continuation graph has not run on the GPU; the 481-frame cap is four segments of the 121-frame length LIM-LONG ran.", "ref": "docs/work_packages/ANIM-LONG_follow_whole_driver.md"}},
+        {"id": "AL1", "limit": "With WanAnimate2Cache the host should have about 32 GB of RAM free (the node's own figure is about 12.5 GB at 480x832 and 81 frames, more at 121).", "origin": "resource", "behaviour": "warning", "evidence": {"ref": "docs/work_packages/ANIM-LONG_follow_whole_driver.md", "date": "2026-12-07", "kind": "code_reading", "note": "Node description and PoseBranchCache read in the managed ComfyUI v0.38.0 source; nothing was run."}},
+        {
+          "id": "V1g",
+          "limit": "Frame count must be 4n+1.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
+        }
+      ]
+    },
+    {
+      "kind": "video_workflow",
+      "id": "wan_animate2_drive_i2v_v1",
       "version": "1.3.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",

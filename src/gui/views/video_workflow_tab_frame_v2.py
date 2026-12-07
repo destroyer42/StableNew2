@@ -10,6 +10,7 @@ and never turns the image list on; the end image is set aside while another mode
 
 from __future__ import annotations
 
+import threading
 import tkinter as tk
 from collections.abc import Callable, Mapping
 from dataclasses import replace
@@ -27,8 +28,8 @@ from src.gui.view_contracts.motion_library_contract import MotionLibraryPorts
 from src.gui.view_contracts.pipeline_layout_contract import build_form_column_specs
 from src.gui.view_contracts.video_batch_contract import VideoBatchSession
 from src.gui.view_contracts.video_control_copy import VIDEO_WORKFLOW_CONTROL_COPY
-from src.gui.view_contracts.video_driver_card_contract import TwoShotView
-from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession
+from src.gui.view_contracts.video_driver_card_contract import TwoShotView, WholeDriverView
+from src.gui.view_contracts.video_experiment_contract import VideoExperimentSession, WorkOutcome
 from src.gui.view_contracts.video_motion_alignment_contract import (
     BLOCKED_FIELD as ALIGN_BLOCKED_FIELD,
 )
@@ -162,6 +163,7 @@ from src.video.driver_intent import (
 )
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.make_modes import MakeCard, cards_for
+from src.video.motion_alignment_preparation import is_aligned_record
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -210,6 +212,7 @@ from src.video.motion_source_plan import (
 from src.video.recent_video_outputs import RecentVideoOutput
 from src.video.seedvr2_upscale import upscale_warning
 from src.video.two_shot_plan import OfferedPairing, offered_pairings
+from src.video.workflow_catalog_wan_animate2 import cache_variant, continuation_workflow
 from src.video.workflow_frame_count import frame_count_advisory
 from src.video.workflow_picker import offered_workflow_ids, short_engine_name, workflow_choices
 from src.video.workflow_source_preparation import resolve_declared_target
@@ -385,6 +388,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         self.app_controller = app_controller
         self.app_state = app_state
         self._workflow_map: dict[str, dict[str, Any]] = {}
+        #: ANIM-LONG: the picker's own record of an engine whose pose-cache version is in ``_workflow_map`` right now.
+        self._cache_base: dict[str, dict[str, Any]] = {}
+        self._whole_driver_busy = False
         # Identity of the Motion Library clip last handed to the driving-video field
         # (PR-VID-MOTION-LIB-353); frozen with a job only while the field still names that file.
         self._library_binding: dict[str, Any] | None = None
@@ -949,6 +955,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             for item in specs
             if item.get("workflow_id")
         }
+        self._cache_base = {}  # the map was rebuilt from the picker's own versions
         choices = workflow_choices(specs)
         self._workflow_label_to_id = {choice.label: choice.workflow_id for choice in choices}
         self._workflow_id_to_label = {choice.workflow_id: choice.label for choice in choices}
@@ -958,6 +965,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self.workflow_var.set(choices[0].workflow_id)
         self._sync_workflow_label()
         self._sync_engine_choices()
+        self._apply_cache_variant()
         self._refresh_workspace_summary()
 
     def _sync_workflow_label(self) -> None:
@@ -976,6 +984,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _on_workflow_id_changed(self) -> None:
         self._sync_workflow_label()
         self._sync_engine_choices()  # a hidden engine left behind drops out of the picker
+        self._apply_cache_variant()
         self._invalidate_experiment_preview()
         self._refresh_queue_gate()
 
@@ -1544,6 +1553,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self._driver_host.release()  # a restored form is shown as saved, never re-prepared by itself
         if hasattr(self, "driver_card"):
             self.driver_card.two_shot.reset()  # VUX-9f: a restore or re-run is one clip until asked
+            self.driver_card.whole_driver.reset()  # ANIM-LONG: and neither long nor cached until asked
+            self._apply_cache_variant()
         self.select_view(VIEW_EVALUATE if state.get("view") == VIEW_EVALUATE else VIEW_CREATE)
         if "show_media" in state:
             self.show_media_var.set(bool(state.get("show_media")))
@@ -1822,6 +1833,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         route = self._queue_route()
         driver = Path(self.pose_video_var.get().strip()).stem
         two_shot = self._two_shot()
+        whole = self._whole_driver()
         if two_shot.active:
             engines, length, driver_part = two_shot_summary(
                 two_shot,
@@ -1829,6 +1841,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 driven_experimental=bool(meta.get("experimental")),
             )
             parts = [engines, length]
+        elif whole.active and whole.plan is not None:
+            parts.append(
+                f"{seconds_text(whole.plan.total_seconds)} in {len(whole.plan.segments)} parts"
+            )
         elif route == ROUTE_SEQUENCE:
             shots = self.sequence_panel.shots()
             parts.append(f"{len(shots)} shot" + ("" if len(shots) == 1 else "s"))
@@ -1945,6 +1961,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return (
                 "Loop, trim and upscale apply to single clips. Turn them off for a two-shot clip."
             )
+        whole = self._whole_driver()
+        if self._whole_driver_busy:
+            return "Preparing the parts of the whole-driver clip..."
+        if whole.enabled and whole.refusal:
+            return whole.refusal
+        if whole.active and self._finishing_fields():
+            return "Loop, trim and upscale apply to single clips. Turn them off for a whole-driver clip."
         runtime_reason = self._runtime_readiness_session.block_reason()
         if runtime_reason:
             # The full reason, and what to do about it, opens from the ComfyUI chip beside Queue.
@@ -2008,7 +2031,138 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
 
     def _on_two_shot_changed(self) -> None:
         self.submission_notice.clear()
+        card = getattr(self, "driver_card", None)
+        if (
+            card is not None
+            and card.two_shot.enabled_var.get()
+            and card.whole_driver.enabled_var.get()
+        ):
+            card.whole_driver.enabled_var.set(
+                False
+            )  # ANIM-LONG: one long clip or two shots, not both
         self._refresh_queue_gate()
+
+    # ------------------------------------------------------------------ the whole driving video (ANIM-LONG)
+
+    def _whole_driver(self) -> WholeDriverView:
+        """The driver card's whole-driver option for the form as it is now (planned and redrawn on every read)."""
+
+        option = getattr(getattr(self, "driver_card", None), "whole_driver", None)
+        return WholeDriverView() if option is None else option.refresh()
+
+    def _whole_driver_offers(self) -> tuple[bool, bool]:
+        """``(a longer clip is offered, a pose cache is offered)`` for the engine in the form: one driven clip of an
+        engine that has a continuation segment and a cache version."""
+
+        if self._task != TASK_FOLLOW_CLIP or self._several_images():
+            return False, False
+        if self._experiment_controller() is None:
+            return False, False
+        workflow_id = self.workflow_var.get().strip()
+        meta = self._cache_base.get(workflow_id) or self._workflow_map.get(workflow_id, {})
+        key = (str(meta.get("workflow_id") or ""), str(meta.get("workflow_version") or ""))
+        return continuation_workflow(*key) is not None, cache_variant(*key) is not None
+
+    def _on_whole_driver_changed(self) -> None:
+        self.submission_notice.clear()
+        card = self.driver_card
+        if card.whole_driver.enabled_var.get() and card.two_shot.enabled_var.get():
+            card.two_shot.enabled_var.set(False)  # ANIM-LONG: one long clip or two shots, not both
+        self._apply_cache_variant()
+        self._refresh_queue_gate()
+
+    def _apply_cache_variant(self) -> None:
+        """Show the selected engine's pose-cache version in the form while the cache is wanted (and its own otherwise).
+
+        The cache runs the same graph with the WanAnimate2Cache node in a version the picker never lists; the form's
+        engine is swapped for it, so the driver is prepared for it and the single clip is queued as it.  A whole-driver
+        clip runs its own cache versions and does not need the swap, but the swap is harmless to it."""
+
+        card = getattr(self, "driver_card", None)
+        controller = self._experiment_controller()
+        if card is None or controller is None:
+            return
+        current = self.workflow_var.get().strip()
+        offered = self._whole_driver_offers()[1]
+        wanted = offered and card.whole_driver.cache_wanted
+        changed = False
+        for workflow_id in list(self._cache_base):
+            if workflow_id != current or not wanted:
+                self._workflow_map[workflow_id] = self._cache_base.pop(workflow_id)
+                changed = True
+        if wanted and current not in self._cache_base:
+            base = self._workflow_map.get(current)
+            target = (
+                None
+                if base is None
+                else cache_variant(str(base.get("workflow_id")), str(base.get("workflow_version")))
+            )
+            if base is not None and target is not None:
+                self._cache_base[current] = base
+                self._workflow_map[current] = controller.workflow_record(*target)
+                changed = True
+        if changed and self._driver_host is not None:
+            self._driver_host.replan()  # cheap unless the engine changed: then the driver is prepared for the new one
+
+    def _queue_whole_driver(self, source_image_path: str, view: WholeDriverView) -> None:
+        """One sequence job through the whole-driver facade; the driver's parts are prepared off the Tk thread."""
+
+        plan, host, policy = view.plan, self._driver_host, self._length_policy()
+        source = None if host is None or policy is None else host.whole_driver_source(policy.fps)
+        if plan is None or source is None:
+            self._fail(f"Not queued: {view.refusal or 'The driving video has not been read yet.'}")
+            return
+        form_data = self.get_video_workflow_state(for_submission=True)
+        if is_aligned_record(form_data.get(ALIGN_PREPARED_FIELD)):
+            # Each part is cut from the driver on its own; an applied alignment is for one clip, never mixed into it.
+            self._fail(
+                "Not queued: Align Motion is applied, and the whole-driver clip does not use it. "
+                "Turn Align Motion off or the whole-driver option off."
+            )
+            return
+        form_data.setdefault("interpolation", {"enabled": False})
+        attestation = ask_licence_attestation(self, [plan.segments[0].workflow_id])
+        if attestation is None:
+            self._fail(NOT_CONFIRMED)
+            return
+        if attestation:
+            form_data[ATTESTATION_KEY] = attestation
+        controller = self._experiment_controller()
+        cancel = threading.Event()
+
+        def work() -> WorkOutcome:
+            return WorkOutcome(
+                value=controller.submit_whole_driver_job(
+                    source_image_path=source_image_path,
+                    form_data=form_data,
+                    plan=plan,
+                    start=source.start,
+                    convert=source.convert,
+                    cover=source.cover,
+                    cancel=cancel,
+                )
+            )
+
+        def done(outcome: WorkOutcome) -> None:
+            self._whole_driver_busy = False
+            if outcome.error:
+                self._fail(f"Not queued: {outcome.error}")
+                self._refresh_queue_gate()
+                return
+            sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
+            if callable(sync):
+                sync()
+            message = f"Queued whole-driver clip job {outcome.value}"
+            self._end_aside = ""
+            self.status_var.set(message)
+            self._refresh_workspace_summary()
+            self._refresh_queue_gate()
+            self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+
+        self._whole_driver_busy = True
+        self.status_var.set("Preparing the parts of the whole-driver clip...")
+        self._refresh_queue_gate()
+        self.driver_card.whole_driver.work_runner().start("video-whole-driver-queue", work, done)
 
     def _queue_two_shot(self, source_image_path: str, view: TwoShotView) -> None:
         """One sequence job through the VUX-9b facade; the single clip's path is not used."""
@@ -2340,6 +2494,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             if self._driver_host is not None:
                 self._driver_host.release()
             self.driver_card.two_shot.reset()
+            self.driver_card.whole_driver.reset()
+            self._apply_cache_variant()
         if task_id == TASK_FOLLOW_CLIP:
             if previous != TASK_FOLLOW_CLIP and self._driver_host is not None:
                 self._driver_host.requested_seconds = preset_duration_seconds(
@@ -2670,6 +2826,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self._select_frame_count(
                 chosen
             )  # without a driver this is the length; with one it is re-fitted
+        card = getattr(self, "driver_card", None)
+        if card is not None:
+            card.two_shot.operator_chose_length()  # a chosen length is never clamped by the two-shot option
         host.set_duration(seconds)
         self._sync_duration()
 
@@ -2698,6 +2857,9 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self.workflow_controls_panel.set_values(defaults)
         host = self._driver_host
         if host is not None:
+            card = getattr(self, "driver_card", None)
+            if card is not None:
+                card.two_shot.operator_chose_length()
             host.requested_seconds = preset_duration_seconds(preset)
         self._apply_suggestions()
         if host is not None:
@@ -3848,6 +4010,10 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         two_shot = self._two_shot()
         if two_shot.active:
             self._queue_two_shot(source_image_path, two_shot)
+            return
+        whole = self._whole_driver()
+        if whole.active:
+            self._queue_whole_driver(source_image_path, whole)
             return
         form_data = self.get_video_workflow_state(for_submission=True)
         lineage = self._current_lineage()

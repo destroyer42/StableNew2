@@ -59,6 +59,7 @@ EXPECTED_GOVERNANCE = {
     },
     (WAN_ANIMATE2_DRIVE_ID, "1.3.0"): "experimental",  # PR-VID-ANIMATE-CK-WARM
     (WAN_ANIMATE2_DRIVE_ID, "1.4.0"): "experimental",  # LIM-LONG: 121-frame clips
+    (WAN_ANIMATE2_DRIVE_ID, "1.5.0"): "experimental",  # ANIM-LONG: the pose cache
 }
 # What the 1.2.0 requalification may change beyond version identity and provenance.
 GOVERNANCE_FIELDS = {"governance_state", "governance_notes", "display_name", "description"}
@@ -152,7 +153,7 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
 
     expected_versions = ["1.0.0", "1.1.0", "1.2.0"] + {
         WAN_ID: ["1.3.0", "1.4.0", "1.5.0"],  # 1.5.0: LIM-LONG
-        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0"],  # PR-VID-ANIMATE-CK-WARM, LIM-LONG
+        WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0"],  # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG
     }.get(workflow_id, [])
     assert registry.list_versions(workflow_id) == expected_versions
     assert WAN22_RUNTIME_VERSION == WAN_ANIMATE2_RUNTIME_VERSION == "1.2.0"

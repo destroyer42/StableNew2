@@ -44,6 +44,12 @@ and CK/keep-warm launch, with the length maximum raised from 81 to 121 frames (5
 offering ``1.3.0`` and a driver keeps its 81-frame longest clip until the owner decides otherwise; ``1.4.0`` is reached
 by an explicit version with the job's own experimental opt-in.  ``1.3.0`` keeps its 81-frame cap for replay.  Prompt mode is retired from the picker and gets no
 new revision.
+
+ANIM-LONG (``docs/work_packages/ANIM-LONG_follow_whole_driver.md``) adds three experimental, opt-in, never-picker versions
+and leaves every earlier one byte-identical: ``wan_animate2_drive_i2v_v1`` 1.5.0 is the 1.4.0 graph with
+``WanAnimate2Cache`` on the model path, and the new id ``wan_animate2_drive_continue_i2v_v1`` 1.0.0 / 1.1.0 (without / with
+the cache) is the continuation segment of a "follow the whole driving video" clip: the original picture is the identity
+reference and the carried frame is the node's ``continue_motion``.  The continuation workflow is sequence-only.
 """
 
 from __future__ import annotations
@@ -62,6 +68,24 @@ from src.video.workflow_controls import OPERATOR_CONTROLS_KEY, ORDERED_PAIRS_KEY
 
 WAN_ANIMATE2_PROMPT_ID = "wan_animate2_prompt_i2v_v1"
 WAN_ANIMATE2_DRIVE_ID = "wan_animate2_drive_i2v_v1"
+#: ANIM-LONG: the continuation segment of a "follow the whole driving video" clip (its own id: it re-anchors on the
+#: original picture and takes the carried frame as ``continue_motion``; see ``VUX-9d_continue_motion_spike.md``).
+WAN_ANIMATE2_CONTINUE_ID = "wan_animate2_drive_continue_i2v_v1"
+#: ANIM-LONG: the version of the drive workflow with ``WanAnimate2Cache`` on its model path (1.4.0's graph otherwise),
+#: and the continuation workflow's two versions (without and with the cache).  All opt-in, never the picker's version.
+WAN_ANIMATE2_CACHE_VERSION = "1.5.0"
+WAN_ANIMATE2_CONTINUE_VERSION = "1.0.0"
+WAN_ANIMATE2_CONTINUE_CACHE_VERSION = "1.1.0"
+#: The graph's node ids for the cache and the carried-frame loader (stable, so a test can pin the shape).
+WAN_ANIMATE2_CACHE_NODE_ID = "25"
+WAN_ANIMATE2_CARRIED_NODE_ID = "24"
+WAN_ANIMATE2_CACHE_NODE = "WanAnimate2Cache"
+#: Where the cache keeps what it stores and at what precision (the node's own defaults).  ``cpu`` is RAM: this PC has
+#: 48 GB, and the node's description puts the cache at about 12.5 GB at 480x832 / 81 frames.
+WAN_ANIMATE2_CACHE_DEVICE = "cpu"
+WAN_ANIMATE2_CACHE_DTYPE = "default"
+#: With the cache the host needs more free RAM than the plain 16 GB floor (a warning, never a block).
+WAN_ANIMATE2_CACHE_MIN_RAM_GB = 32.0
 WAN_ANIMATE2_QUALIFIED_GRAPH_SHA256 = (
     "9ef8dae44d330e5af05c70fccd02d86d0855b4fb983d1913f8f7f8a012c3928c"
 )
@@ -258,7 +282,13 @@ _DRIVE_CONTROLS: tuple[dict[str, Any], ...] = (
 _PROMPT_CONTROLS: tuple[dict[str, Any], ...] = (_REFERENCE_STRENGTH_CONTROL,)
 
 
-def _prompt_template(*, driving_video: bool, controlled: bool = False) -> dict[str, Any]:
+def _prompt_template(
+    *,
+    driving_video: bool,
+    controlled: bool = False,
+    continuation: bool = False,
+    cache: bool = False,
+) -> dict[str, Any]:
     animate_inputs: dict[str, Any] = {
         "positive": ["5", 0],
         "negative": ["6", 0],
@@ -383,16 +413,44 @@ def _prompt_template(*, driving_video: bool, controlled: bool = False) -> dict[s
             animate_inputs["pose_strength"] = "{{input.pose_strength}}"
             animate_inputs["pose_start_percent"] = "{{input.pose_start_percent}}"
             animate_inputs["pose_end_percent"] = "{{input.pose_end_percent}}"
+    if continuation:
+        # ANIM-LONG (VUX-9d section 3.2): the original picture is the identity reference (and its CLIP vision), the
+        # carried frame is pinned as the first generated frame.  ``video_frame_offset`` stays the literal 0: the
+        # segment's own driver window does the seeking.
+        template["7"]["inputs"]["image"] = "{{input.identity_image}}"
+        template[WAN_ANIMATE2_CARRIED_NODE_ID] = {
+            "class_type": "LoadImage",
+            "inputs": {"image": "{{input.source_image}}"},
+        }
+        animate_inputs["continue_motion"] = [WAN_ANIMATE2_CARRIED_NODE_ID, 0]
+    if cache:
+        # ANIM-LONG: the pose-branch cache sits on the model path between the shifted model and the sampler.
+        template[WAN_ANIMATE2_CACHE_NODE_ID] = {
+            "class_type": WAN_ANIMATE2_CACHE_NODE,
+            "inputs": {
+                "model": ["9", 0],
+                "device": WAN_ANIMATE2_CACHE_DEVICE,
+                "dtype": WAN_ANIMATE2_CACHE_DTYPE,
+            },
+        }
+        template["13"]["inputs"]["model"] = [WAN_ANIMATE2_CACHE_NODE_ID, 0]
     return template
 
 
-def _bindings(*, driving_video: bool, controlled: bool = False) -> tuple[WorkflowInputBinding, ...]:
+def _bindings(
+    *, driving_video: bool, controlled: bool = False, continuation: bool = False
+) -> tuple[WorkflowInputBinding, ...]:
     bindings = [
         WorkflowInputBinding(
             binding_name="source_image",
             source_field="input_image_path",
             backend_key="source_image",
-            description="Reference image: the character whose appearance is animated (required).",
+            description=(
+                "The carried frame: the last frame of the segment before, pinned as this segment's first frame "
+                "(required)."
+                if continuation
+                else "Reference image: the character whose appearance is animated (required)."
+            ),
         ),
         WorkflowInputBinding(
             binding_name="prompt",
@@ -442,6 +500,18 @@ def _bindings(*, driving_video: bool, controlled: bool = False) -> tuple[Workflo
             description="Generated frame count, frozen at admission (a legal 4n+1 length).",
         ),
     ]
+    if continuation:
+        bindings.append(
+            WorkflowInputBinding(
+                binding_name="identity_image",
+                source_field="stage_config.source_preparation.prepared_image_path",
+                backend_key="identity_image",
+                description=(
+                    "Identity reference: the sequence's original prepared picture (segment 0's source), frozen once "
+                    "per job, so every segment re-anchors on the picture the clip started from."
+                ),
+            )
+        )
     if driving_video:
         bindings.append(
             WorkflowInputBinding(
@@ -475,7 +545,10 @@ def _build(
     runtime_qualified: bool = False,
     speed_profile: bool = False,
     long_clips: bool = False,
+    cache: bool = False,
+    continuation: bool = False,
 ) -> WorkflowSpec:
+    long_clips = long_clips or cache or continuation  # ANIM-LONG: built on the 1.4.0 envelope
     speed_profile = (
         speed_profile or long_clips
     )  # 1.4.0 is the 1.3.0 launch profile with a longer length envelope
@@ -487,7 +560,11 @@ def _build(
     capability_tags = (WORKFLOW_CAP_LOCAL_PROCESS_REQUIRED,) + (
         (WORKFLOW_CAP_POSE_VIDEO,) if driving_video else ()
     )
-    if long_clips:
+    if continuation:
+        version = WAN_ANIMATE2_CONTINUE_CACHE_VERSION if cache else WAN_ANIMATE2_CONTINUE_VERSION
+    elif cache:
+        version = WAN_ANIMATE2_CACHE_VERSION
+    elif long_clips:
         version = WAN_ANIMATE2_LONG_VERSION
     elif speed_profile:
         version = WAN_ANIMATE2_SPEED_VERSION
@@ -498,7 +575,9 @@ def _build(
     if controlled:
         mode = "Driving Video Motion" if driving_video else "Reference Image + Prompt"
         display_name = (
-            f"Wan-Animate-2 {mode}, Long Clips (Experimental)"
+            _anim_long_display_name(cache=cache, continuation=continuation)
+            if cache or continuation
+            else f"Wan-Animate-2 {mode}, Long Clips (Experimental)"
             if long_clips
             else f"Wan-Animate-2 {mode} (Experimental)"
             if driving_video
@@ -535,7 +614,9 @@ def _build(
             f"image sets the character's appearance. {how}"
         ),
         capability_tags=capability_tags,
-        input_bindings=_bindings(driving_video=driving_video, controlled=controlled),
+        input_bindings=_bindings(
+            driving_video=driving_video, controlled=controlled, continuation=continuation
+        ),
         output_bindings=(
             WorkflowOutputBinding(
                 binding_name="output_dir",
@@ -566,6 +647,37 @@ def _build(
                 )
                 for node in stock_nodes
             ),
+            *(
+                (
+                    WorkflowDependencySpec(
+                        dependency_id=f"node_{WAN_ANIMATE2_CACHE_NODE.lower()}",
+                        dependency_kind="stock_node",
+                        locator=WAN_ANIMATE2_CACHE_NODE,
+                        description=(
+                            f"Stock ComfyUI node {WAN_ANIMATE2_CACHE_NODE} (experimental upstream; caches the pose "
+                            "branch's per-block inputs)"
+                        ),
+                    ),
+                )
+                if cache
+                else ()
+            ),
+            *(
+                (
+                    WorkflowDependencySpec(
+                        dependency_id="input_wananimate2tovideo_continue_motion",
+                        dependency_kind="node_input",
+                        locator="continue_motion",
+                        version_hint="WanAnimate2ToVideo",
+                        description=(
+                            "WanAnimate2ToVideo must accept the optional 'continue_motion' input (ComfyUI 0.38.0 "
+                            "has it; an older build would reject the prompt)"
+                        ),
+                    ),
+                )
+                if continuation
+                else ()
+            ),
         ),
         governance_state="experimental",
         pinned_revision=f"catalog:{workflow_id}@{version}",
@@ -587,6 +699,22 @@ def _build(
                 if long_clips
                 else ""
             )
+            + (
+                " ANIM-LONG: the model path carries WanAnimate2Cache (device cpu, dtype default), which stores the pose "
+                "branch's per-block inputs once per pose window instead of recomputing them at every sampling step; "
+                "about 12.5 GB of system RAM at 480x832 and 81 frames, more at 121. Opt-in, never the picker's version, "
+                "no physical record."
+                if cache
+                else ""
+            )
+            + (
+                " ANIM-LONG: a continuation segment of a whole-driver clip. The original picture is the identity "
+                "reference and the carried frame is pinned as the first generated frame (continue_motion); the "
+                "segment's own driver window does the seeking. It runs only as a later segment of that clip and is "
+                "never offered or listed on its own. No physical record."
+                if continuation
+                else ""
+            )
         ),
         backend_defaults={
             "workflow_family": "wan_animate2",
@@ -600,6 +728,8 @@ def _build(
             **(
                 {"picker_default": False} if long_clips else {}
             ),  # LIM-LONG: opt-in, never the picker's version
+            # ANIM-LONG: a continuation segment runs only inside a whole-driver sequence; no list or task offers it.
+            **({"sequence_only": True} if continuation else {}),
             "frame_count_policy": dict(
                 WAN_ANIMATE2_LONG_FRAME_COUNT_POLICY
                 if long_clips
@@ -636,13 +766,34 @@ def _build(
                     if long_clips
                     else {}
                 ),
+                **(
+                    {
+                        "qualification": (
+                            "1.4.0 graph with WanAnimate2Cache on the model path (ANIM-LONG); NOT QUALIFIED, no "
+                            "physical record"
+                        )
+                    }
+                    if cache and not continuation
+                    else {}
+                ),
+                **(
+                    {
+                        "qualification": (
+                            "1.4.0 graph with the original picture as identity reference and the carried frame as "
+                            "continue_motion (ANIM-LONG, VUX-9d design); NOT QUALIFIED, no physical record"
+                            + (" ; with WanAnimate2Cache on the model path" if cache else "")
+                        )
+                    }
+                    if continuation
+                    else {}
+                ),
             },
             # PR-VID-184S pinned-OFF evidence: ~11.8 GB peak whole-GPU VRAM from a ~1.1 GB
             # baseline and a ~12-14 GB host-memory rise; the same floors as the TI2V workflow.
             "resource_readiness": {
                 "policy": "wan_animate2",
                 "min_available_to_comfy_vram_mib": 10000,
-                "min_available_ram_gb": 16.0,
+                "min_available_ram_gb": WAN_ANIMATE2_CACHE_MIN_RAM_GB if cache else 16.0,
             },
             "source_preparation": {
                 "resize_policy": "cover_resize_center_crop",
@@ -676,6 +827,24 @@ def _build(
                         if controlled
                         else {}
                     ),
+                    **(
+                        {
+                            "pose_cache": (
+                                f"WanAnimate2Cache ({WAN_ANIMATE2_CACHE_DEVICE}, {WAN_ANIMATE2_CACHE_DTYPE}): "
+                                "faster, about 12.5 GB more system RAM at 81 frames"
+                            )
+                        }
+                        if cache
+                        else {}
+                    ),
+                    **(
+                        {
+                            "identity": "the original picture, re-applied to every segment",
+                            "first_frame": "pinned to the frame carried from the segment before",
+                        }
+                        if continuation
+                        else {}
+                    ),
                 },
                 **(
                     {
@@ -687,7 +856,12 @@ def _build(
                     else {}
                 ),
             },
-            "prompt_template": _prompt_template(driving_video=driving_video, controlled=controlled),
+            "prompt_template": _prompt_template(
+                driving_video=driving_video,
+                controlled=controlled,
+                continuation=continuation,
+                cache=cache,
+            ),
             **(
                 {
                     OPERATOR_CONTROLS_KEY: [
@@ -717,22 +891,99 @@ def build_wan_animate2_specs() -> tuple[WorkflowSpec, ...]:
         _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, runtime_qualified=True),
         _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, speed_profile=True),
         _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, long_clips=True),
+        # ANIM-LONG: the pose-cache version and the two continuation versions (all opt-in, none the picker's).
+        _build(workflow_id=WAN_ANIMATE2_DRIVE_ID, driving_video=True, cache=True),
+        _build(workflow_id=WAN_ANIMATE2_CONTINUE_ID, driving_video=True, continuation=True),
+        _build(
+            workflow_id=WAN_ANIMATE2_CONTINUE_ID, driving_video=True, continuation=True, cache=True
+        ),
     )
+
+
+#: Every drive-family workflow launched with Comfy Kitchen attention (ANIM-LONG: the cache and continuation versions
+#: share the 1.3.0/1.4.0 runtime, so a sequence of them never switches launch profile).
+_CK_IDENTITIES = frozenset(
+    {
+        (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION),
+        (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION),
+        (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_CACHE_VERSION),
+        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION),
+        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_CACHE_VERSION),
+    }
+)
+
+#: The cache version of a plain driven workflow (what the "pose cache" choice swaps to), and the continuation
+#: workflow of each segment-0 version of a whole-driver clip.  Only 1.4.0, the picker's version, has either.
+CACHE_VARIANTS: dict[tuple[str, str], tuple[str, str]] = {
+    (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION): (
+        WAN_ANIMATE2_DRIVE_ID,
+        WAN_ANIMATE2_CACHE_VERSION,
+    ),
+}
+CONTINUATION_OF: dict[tuple[str, str], tuple[str, str]] = {
+    (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION): (
+        WAN_ANIMATE2_CONTINUE_ID,
+        WAN_ANIMATE2_CONTINUE_VERSION,
+    ),
+    (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_CACHE_VERSION): (
+        WAN_ANIMATE2_CONTINUE_ID,
+        WAN_ANIMATE2_CONTINUE_CACHE_VERSION,
+    ),
+}
+
+
+def cache_variant(workflow_id: str, workflow_version: str) -> tuple[str, str] | None:
+    """The same driven workflow with the pose cache, or ``None`` when this version has none."""
+
+    return CACHE_VARIANTS.get((str(workflow_id), str(workflow_version)))
+
+
+def is_cache_version(workflow_id: str, workflow_version: str) -> bool:
+    """The pose-cache version of a drive or continuation workflow (an opt-in variant, never an engine of its own)."""
+
+    return (str(workflow_id), str(workflow_version)) in {
+        *CACHE_VARIANTS.values(),
+        (WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_CACHE_VERSION),
+    }
+
+
+def continuation_workflow(workflow_id: str, workflow_version: str) -> tuple[str, str] | None:
+    """The workflow that runs the later segments of a whole-driver clip whose first segment runs this one."""
+
+    return CONTINUATION_OF.get((str(workflow_id), str(workflow_version)))
+
+
+def _anim_long_display_name(*, cache: bool, continuation: bool) -> str:
+    if continuation:
+        tail = "Continuation Segment" + (", Pose Cache" if cache else "")
+        return f"Wan-Animate-2 Driving Video Motion, {tail} (Experimental)"
+    return "Wan-Animate-2 Driving Video Motion, Long Clips, Pose Cache (Experimental)"
 
 
 def animate2_launch_attention(spec: WorkflowSpec) -> str | None:
     """``"ck"`` for the 1.3.0 and 1.4.0 driving-video workflows, resolved from their immutable identity; ``None``
     otherwise, so every earlier version (including jobs frozen at 1.2.0) keeps its launch exactly as it was."""
 
-    if getattr(spec, "workflow_id", None) == WAN_ANIMATE2_DRIVE_ID and getattr(
-        spec, "workflow_version", None
-    ) in (WAN_ANIMATE2_SPEED_VERSION, WAN_ANIMATE2_LONG_VERSION):
+    identity = (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
+    if identity in _CK_IDENTITIES:
         return WAN_ANIMATE2_CK_ATTENTION_PROFILE
     return None
 
 
 __all__ = [
+    "CACHE_VARIANTS",
+    "CONTINUATION_OF",
     "WAN_ANIMATE2_BASELINE_VERSION",
+    "WAN_ANIMATE2_CACHE_DEVICE",
+    "WAN_ANIMATE2_CACHE_DTYPE",
+    "WAN_ANIMATE2_CACHE_MIN_RAM_GB",
+    "WAN_ANIMATE2_CACHE_NODE",
+    "WAN_ANIMATE2_CACHE_NODE_ID",
+    "WAN_ANIMATE2_CACHE_VERSION",
+    "WAN_ANIMATE2_CARRIED_NODE_ID",
+    "WAN_ANIMATE2_CONTINUE_CACHE_VERSION",
+    "WAN_ANIMATE2_CONTINUE_ID",
+    "WAN_ANIMATE2_CONTINUE_VERSION",
     "WAN_ANIMATE2_CK_ATTENTION_PROFILE",
     "WAN_ANIMATE2_CONTROLS_VERSION",
     "WAN_ANIMATE2_DEFAULT_NEGATIVE",
@@ -751,4 +1002,6 @@ __all__ = [
     "WAN_ANIMATE2_SPEED_VERSION",
     "animate2_launch_attention",
     "build_wan_animate2_specs",
+    "cache_variant",
+    "continuation_workflow",
 ]

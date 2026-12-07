@@ -11,7 +11,7 @@ The visible words avoid "frame": the follow-a-driver task talks in seconds (V1-3
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 from typing import Any, Final
 
@@ -37,6 +37,7 @@ from src.video.motion_source_plan import (
     source_rate,
 )
 from src.video.two_shot_plan import SHOT_PROMPT, OfferedPairing, TwoShotPlan
+from src.video.whole_driver_plan import WholeDriverPlan
 
 SEGMENT_STILL: Final = "still"
 SEGMENT_DRIVER: Final = "driver"
@@ -137,6 +138,132 @@ def two_shot_view(
         ),
         prompt_seconds=prompt_s,
     )
+
+
+#: Said under the whole-driver option while it is on.
+WHOLE_DRIVER_NOTE: Final = (
+    "Each part is made from the picture again, so the face and clothes stay yours. "
+    "Align Motion is not used for the parts."
+)
+POSE_CACHE_NOTE: Final = (
+    "Pose cache: works out the movement part of each step once and reuses it, so a clip can be faster. "
+    "Needs about 32 GB of free RAM; off by default."
+)
+
+
+@dataclass(frozen=True)
+class WholeDriverView:
+    """The "follow the whole driving video" option (ANIM-LONG) and the pose-cache choice beside it.
+
+    ``offered`` is whether the engine has a longer-clip form (the whole-driver option shows); ``cache_offered`` whether
+    it has a pose-cache version (the cache box shows, on a single clip too)."""
+
+    offered: bool = False
+    cache_offered: bool = False
+    enabled: bool = False
+    cache: bool = False
+    blend_frames: int = 0
+    plan: WholeDriverPlan | None = None
+    refusal: str = ""
+    timeline: DriverTimeline | None = None
+    line: str = ""
+    advisory: str = ""
+
+    @property
+    def active(self) -> bool:
+        """Queue submits a whole-driver sequence (the driver is longer than one clip, and the plan stands)."""
+
+        return self.offered and self.enabled and self.plan is not None and not self.plan.single_clip
+
+
+def whole_driver_view(
+    *,
+    offered: bool,
+    cache_offered: bool,
+    enabled: bool,
+    cache: bool,
+    blend_frames: int,
+    plan: WholeDriverPlan | None = None,
+    refusal: str = "",
+) -> WholeDriverView:
+    """What the option shows for the planner's ``plan`` of the driver (``None`` before it can be planned)."""
+
+    base = WholeDriverView(
+        offered=offered,
+        cache_offered=cache_offered,
+        enabled=enabled,
+        cache=cache and cache_offered,
+        blend_frames=blend_frames,
+        refusal=refusal,
+    )
+    if not (offered and enabled) or plan is None:
+        return base
+    if plan.single_clip:
+        return replace(
+            base,
+            plan=plan,
+            line=f"The driving video fits in one clip ({plan.total_seconds:.1f} s): it is made as a normal clip.",
+        )
+    segments = tuple(Segment(SEGMENT_DRIVER, s.output_frames) for s in plan.segments)
+    parts = len(plan.segments)
+    line = (
+        f"{plan.total_seconds:.1f} s in {parts} parts of about {plan.segments[0].frame_count / plan.fps:.1f} s, "
+        f"each joined to the one before"
+        + (f" with a {plan.join_blend_frames}-frame blend" if plan.join_blend_frames else "")
+        + "."
+    )
+    notes = " ".join(plan.notes)
+    return replace(
+        base,
+        plan=plan,
+        timeline=DriverTimeline(segments, plan.fps),
+        line=" ".join(p for p in (line, notes) if p),
+        advisory=plan.advisory,
+    )
+
+
+#: What :func:`two_shot_length_decision` asks the card to do about the driven shot's length.
+CLAMP_NONE: Final = "none"
+CLAMP_TO_CAP: Final = "clamp"
+CLAMP_RESTORE: Final = "restore"
+
+
+@dataclass(frozen=True)
+class TwoShotLengthDecision:
+    """``action`` is one of ``none``, ``clamp`` (ask for ``seconds``) or ``restore`` (the whole movement again)."""
+
+    action: str = CLAMP_NONE
+    seconds: float | None = None
+
+
+def two_shot_length_decision(
+    *,
+    enabled: bool,
+    cap_frames: int | None,
+    fps: int,
+    driven_frames: int | None,
+    operator_chose_length: bool,
+    clamped_by_option: bool,
+) -> TwoShotLengthDecision:
+    """ANIM-LONG: the driven shot of a two-shot clip defaults to at most ``cap_frames``, without the operator asking.
+
+    The card's default length is the whole movement, up to the engine's longest clip (121 frames on Animate-2 1.4.0),
+    but a two-shot clip's driven shot is capped (``OfferedPairing.driven_max_frames``, 81) because no longer one has GPU
+    evidence.  Refusing the default made the option look broken, so while it is on and the operator has chosen no length
+    the driven shot is asked for ``cap_frames`` (``clamp``); turning it off, or choosing an engine without the cap, gives
+    back the whole movement (``restore``) -- but only the length the option itself set.  A length the operator chose
+    (a typed duration or a preset) is never changed here: above the cap the planner still refuses it, with its reason."""
+
+    if operator_chose_length:
+        return TwoShotLengthDecision()
+    capped = enabled and cap_frames is not None and fps > 0
+    if not capped:
+        return (
+            TwoShotLengthDecision(CLAMP_RESTORE) if clamped_by_option else TwoShotLengthDecision()
+        )
+    if clamped_by_option or driven_frames is None or driven_frames <= int(cap_frames or 0):
+        return TwoShotLengthDecision()
+    return TwoShotLengthDecision(CLAMP_TO_CAP, int(cap_frames or 0) / fps)
 
 
 @dataclass(frozen=True)
@@ -437,6 +564,9 @@ __all__ = [
     "NOT_OFFERED_TEXT",
     "SEGMENT_AGAIN",
     "SEGMENT_DRIVER",
+    "CLAMP_NONE",
+    "CLAMP_RESTORE",
+    "CLAMP_TO_CAP",
     "SEGMENT_HELD",
     "SEGMENT_LABELS",
     "SEGMENT_PROMPT",
@@ -447,7 +577,11 @@ __all__ = [
     "DriverTimeline",
     "LengthChoice",
     "Segment",
+    "POSE_CACHE_NOTE",
+    "WHOLE_DRIVER_NOTE",
+    "TwoShotLengthDecision",
     "TwoShotView",
+    "WholeDriverView",
     "driver_length_view",
     "engine_offers_length_modes",
     "limit_line",
@@ -456,6 +590,8 @@ __all__ = [
     "timeline_from_plan",
     "timeline_from_record",
     "timeline_segments",
+    "two_shot_length_decision",
     "two_shot_view",
+    "whole_driver_view",
     "window_seconds",
 ]

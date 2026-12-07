@@ -118,6 +118,7 @@ _SHORT_NAMES: Mapping[str, str] = {
     "wan22_i2v_a14b_flf_v1": "A14B start/end",
     "wan22_ti2v_5b_i2v_v1": "TI2V-5B",
     "wan22_ti2v_5b_i2v_720p_v1": "TI2V-5B 720p",
+    "wan_animate2_drive_continue_i2v_v1": "Animate-2 (later parts)",
     "wan_animate2_drive_i2v_v1": "Animate-2",
     "wan_animate2_prompt_i2v_v1": "Animate-2 prompt",
     "wan22_fun_control_5b_canny_i2v_v1": "Fun Control",

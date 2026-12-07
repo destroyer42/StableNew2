@@ -9,6 +9,9 @@ Advanced part.  Nothing here builds a job, queues or talks to a backend.
 VUX-9f: ``DriverCard.two_shot_slot`` holds the "prompt-only shot after" option (:class:`TwoShotOption`), offered only
 for the engine pairings that passed Stage A.  Only "driven, then prompt" is offered; why is in
 ``src/video/two_shot_plan.py``.  The choice lasts while the task does; it is not saved with the form.
+
+ANIM-LONG: ``DriverCard.whole_driver`` (``video_workflow_whole_driver_option_v2``) sits under it: follow the whole
+driving video, the join blend and the pose cache.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ from src.gui.theme_v2 import (
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts.motion_library_contract import visibility_subject
 from src.gui.view_contracts.video_driver_card_contract import (
+    CLAMP_RESTORE,
+    CLAMP_TO_CAP,
     DEFAULT_LEAD_IN_S,
     SEGMENT_AGAIN,
     SEGMENT_DRIVER,
@@ -42,12 +47,14 @@ from src.gui.view_contracts.video_driver_card_contract import (
     DriverLengthView,
     DriverTimeline,
     TwoShotView,
+    two_shot_length_decision,
     two_shot_view,
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_driver_library_picker_v2 import DriverLibraryPicker
 from src.gui.views.video_workflow_motion_library_panel_v2 import subject_line
 from src.gui.views.video_workflow_motion_prep_panel_v2 import WorkflowMotionPreparationPanel
+from src.gui.views.video_workflow_whole_driver_option_v2 import WholeDriverOption
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
@@ -145,6 +152,8 @@ class TwoShotOption(ttk.Frame):
         self.columnconfigure(0, weight=1)
         self.view = TwoShotView()
         self._engines: dict[OfferedPairing, tuple[ShotEngine, ShotEngine]] = {}
+        #: The driven shot's length was set by this option (ANIM-LONG: the default is clamped to the pairing's cap).
+        self._clamped = False
         self.enabled_var = tk.BooleanVar(tab, value=False)
         self.engine_var = tk.StringVar(tab, value="")
         self.length_var = tk.StringVar(tab, value="")
@@ -206,7 +215,35 @@ class TwoShotOption(ttk.Frame):
         self.enabled_var.set(False)
         self.prompt_var.set("")
         self.length_var.set("")
+        self._clamped = False  # the form's own length is restored by whoever restored the form
         self.refresh()
+
+    def operator_chose_length(self) -> None:
+        """The operator typed a duration or chose a preset: that length is theirs, never clamped by the option."""
+
+        self._clamped = False
+
+    def _fit_default_length(self, pairing: OfferedPairing | None) -> None:
+        """ANIM-LONG: with no length chosen, the driven shot is the pairing's cap, not the engine's longest clip."""
+
+        host = getattr(self._tab, "_driver_host", None)
+        policy = self._tab._length_policy()
+        if host is None:
+            return
+        decision = two_shot_length_decision(
+            enabled=bool(self.enabled_var.get()) and pairing is not None,
+            cap_frames=None if pairing is None else pairing.driven_max_frames,
+            fps=0 if policy is None else policy.fps,
+            driven_frames=self._tab._current_frames(),
+            operator_chose_length=host.requested_seconds is not None and not self._clamped,
+            clamped_by_option=self._clamped,
+        )
+        if decision.action == CLAMP_TO_CAP:
+            self._clamped = True
+            host.set_duration(decision.seconds)
+        elif decision.action == CLAMP_RESTORE:
+            self._clamped = False
+            host.set_duration(None)
 
     def _on_changed(self, _event: Any = None) -> None:
         self._tab._on_two_shot_changed()
@@ -220,6 +257,7 @@ class TwoShotOption(ttk.Frame):
             pairings[0] if pairings else None,
         )
         plan, refusal = None, ""
+        self._fit_default_length(pairing)
         if pairing is not None:
             self.engine_combo["values"] = [p.prompt_label for p in pairings]
             self.engine_var.set(pairing.prompt_label)
@@ -404,6 +442,10 @@ class DriverCard:
         self.two_shot = TwoShotOption(self.two_shot_slot, tab)
         self.two_shot.grid(row=0, column=0, sticky="ew", pady=(6, 0))
         self.two_shot.grid_remove()
+        #: ANIM-LONG: "follow the whole driving video" and the pose cache, under the two-shot option.
+        self.whole_driver = WholeDriverOption(self.two_shot_slot, tab)
+        self.whole_driver.grid(row=2, column=0, sticky="ew", pady=(6, 0))
+        self.whole_driver.grid_remove()
 
         note = ttk.Label(section, textvariable=self.note_var, style="Muted.TLabel", justify="left")
         note.grid(row=2, column=0, sticky="ew")

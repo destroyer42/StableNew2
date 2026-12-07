@@ -114,9 +114,13 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             ),
             (WAN_ANIMATE2_DRIVE_ID, "1.3.0"),  # PR-VID-ANIMATE-CK-WARM
             (WAN_ANIMATE2_DRIVE_ID, "1.4.0"),  # LIM-LONG 121-frame clips
+            # ANIM-LONG: the pose-cache version and the sequence-only continuation (opt-in, experimental).
+            (WAN_ANIMATE2_DRIVE_ID, "1.5.0"),
+            ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),
+            ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
         }
     )
-    assert len(states) == 41
+    assert len(states) == 44
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -133,7 +137,7 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         APPROVED,
         APPROVED_FRAMES_OUT,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 41
+    assert len(registry.list_offerable_specs("comfy")) == 44
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

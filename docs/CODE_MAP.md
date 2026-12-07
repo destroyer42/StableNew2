@@ -264,6 +264,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `webui_runtime_handoff.py`: Give a queued WebUI image job the runtime it needs, through the existing owners only
 - `webui_runtime_handoff_gate.py`: Decide, before the worker claims the next workload, whether its WebUI runtime must be started or the work held
 - `webui_runtime_probe.py`: One fresh, bounded, read-only proof that the configured WebUI endpoint is a usable runtime of a given identity
+- `whole_driver_clip.py`: Build the one NJR of a "follow the whole driving video" clip from an ANIM-LONG plan (VUX-9b machinery)
 
 ## src/controller/app_controller_services/
 
@@ -616,6 +617,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_source_card_v2.py`: The Source card of the Video Workflow tab (VIDEO-UX, VUX-3)
 - `video_workflow_tab_frame_v2.py`: Present workflow video settings, source selection, previews, and queue admission controls
 - `video_workflow_task_panel_v2.py`: The Make bar and the pin tracker of the Video Workflow tab (PR-VID-UX-360, VUX-2)
+- `video_workflow_whole_driver_option_v2.py`: The "follow the whole driving video" option of the Driving video card (ANIM-LONG)
 
 ## src/gui/widgets/
 
@@ -1291,6 +1293,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `video_workflow_intent.py`: Producer-side, capability-driven video workflow intent (PR-VID-130)
 - `video_workflow_njr_builder.py`: The single Video Workflow NJR construction path (PR-VID-194)
 - `wan_helper_loras.py`: Up to two pinned helper LoRAs on the Wan2.2 I2V-A14B 4-step graphs (WAN-LORA)
+- `whole_driver_plan.py`: The pure planner for "follow the whole driving video" (ANIM-LONG)
 - `workflow_admission.py`: Workflow-specific admission constraints at the canonical JobService boundary
 - `workflow_asset_integrity.py`: Read-only verification of catalog-pinned assets in the configured Comfy model folders
 - `workflow_catalog.py`: Assemble the versioned Comfy catalog with governance, dependencies, and runtime policies

@@ -66,39 +66,39 @@ class VideoWorkflowController(VideoWorkflowMixins):
         specs = latest_spec_per_workflow(
             list(self._workflow_registry.list_specs_for_backend("comfy"))
         )
-        records: list[dict[str, Any]] = []
-        for spec in specs:
-            records.append(
-                {
-                    "workflow_id": spec.workflow_id,
-                    "workflow_version": spec.workflow_version,
-                    "backend_id": spec.backend_id,
-                    "display_name": spec.display_name,
-                    "description": spec.description,
-                    "governance_state": spec.governance_state,
-                    "pinned_revision": spec.pinned_revision,
-                    "capability_tags": list(spec.capability_tags),
-                    "dependency_specs": [
-                        dependency.to_dict() for dependency in spec.dependency_specs
-                    ],
-                    "experimental": bool(getattr(spec, "is_experimental", False)),
-                    "policy_warnings": workflow_warning_records(spec),  # N1: warnings as data
-                    "make_video_default": bool(
-                        (getattr(spec, "backend_defaults", None) or {}).get("make_video_default")
-                    ),
-                    "required_inputs": list(getattr(spec, "required_input_names", ())),
-                    "accepted_controls": list(getattr(spec, "accepted_controls", ())),
-                    "form_visibility": form_visibility(spec),
-                    "frame_count": frame_count_projection(spec),
-                    "operator_controls": operator_controls_projection(spec),
-                    "motion_readiness": motion_readiness_projection(spec),
-                    "operator_projection": dict(
-                        (getattr(spec, "backend_defaults", None) or {}).get("operator_projection")
-                        or {}
-                    ),
-                }
-            )
-        return records
+        return [self._workflow_record(spec) for spec in specs]
+
+    def workflow_record(self, workflow_id: str, workflow_version: str) -> dict[str, Any]:
+        """The picker's record of one registered version (ANIM-LONG: a version the picker does not list)."""
+        return self._workflow_record(self._workflow_registry.get(workflow_id, workflow_version))
+
+    @staticmethod
+    def _workflow_record(spec: Any) -> dict[str, Any]:
+        return {
+            "workflow_id": spec.workflow_id,
+            "workflow_version": spec.workflow_version,
+            "backend_id": spec.backend_id,
+            "display_name": spec.display_name,
+            "description": spec.description,
+            "governance_state": spec.governance_state,
+            "pinned_revision": spec.pinned_revision,
+            "capability_tags": list(spec.capability_tags),
+            "dependency_specs": [dependency.to_dict() for dependency in spec.dependency_specs],
+            "experimental": bool(getattr(spec, "is_experimental", False)),
+            "policy_warnings": workflow_warning_records(spec),  # N1: warnings as data
+            "make_video_default": bool(
+                (getattr(spec, "backend_defaults", None) or {}).get("make_video_default")
+            ),
+            "required_inputs": list(getattr(spec, "required_input_names", ())),
+            "accepted_controls": list(getattr(spec, "accepted_controls", ())),
+            "form_visibility": form_visibility(spec),
+            "frame_count": frame_count_projection(spec),
+            "operator_controls": operator_controls_projection(spec),
+            "motion_readiness": motion_readiness_projection(spec),
+            "operator_projection": dict(
+                (getattr(spec, "backend_defaults", None) or {}).get("operator_projection") or {}
+            ),
+        }
 
     def build_default_form_state(self) -> dict[str, Any]:
         specs = self.list_workflow_specs()

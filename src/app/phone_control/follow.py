@@ -47,6 +47,9 @@ from src.app.phone_control.sections_follow import (
     FRAME_AT,
     FRAME_LABELS,
     FRAME_LAST,
+    KEY_JOIN_BLEND,
+    KEY_POSE_CACHE,
+    KEY_WHOLE_DRIVER,
     MAX_ID,
     VARY,
     follow_engine_section,
@@ -56,7 +59,7 @@ from src.app.phone_control.validate import SEED_MAX, SettingError, validate_sett
 from src.app.review_gateway_protocol import ActionInput, scrub_text
 from src.app.site_media_files import SiteOutputError
 from src.app.site_phone_continue import published_clip_job
-from src.app.site_phone_video import build_phone_clip
+from src.app.site_phone_video import build_phone_clip, build_phone_sequence
 from src.pipeline.policy_warnings import PolicyWarning
 from src.review.clip_frames import (
     PICK_AT,
@@ -72,9 +75,11 @@ from src.video.follow_clip import (
     FollowEngine,
     FollowPrepared,
     FollowRefused,
+    cached_engine,
     follow_engine,
     follow_form,
     prepare_follow,
+    prepare_follow_whole,
 )
 from src.video.motion_library.hashing import sha256_file
 from src.video.motion_presets import (
@@ -145,6 +150,10 @@ class _Ask:
     explicit_seed: int | None
     #: The keys the phone itself sent (what the summary lists as changed).
     sent: frozenset[str] = frozenset()
+    #: ANIM-LONG: follow the whole movement (in parts), the frames of blend across the joins, and the pose cache.
+    whole: bool = False
+    blend: int = 0
+    cache: bool = False
 
 
 def _seeded(values: dict[str, Any], seed: int) -> tuple[int, int | None]:
@@ -190,8 +199,15 @@ def _checked(
     values["align"] = align
     preset = str(values.get("preset") or NO_PRESET_ID)
     chosen_seed, explicit = _seeded(values, seed)
+    whole = values.get(KEY_WHOLE_DRIVER) is True
+    blend = int(values.get(KEY_JOIN_BLEND) or 0)
+    cache = values.get(KEY_POSE_CACHE) is True
+    if blend and not whole:
+        raise ActionRefused("setting_invalid")  # a blend belongs to the whole-movement clip
     seconds = values.get("duration_seconds")
-    if seconds is None:
+    if whole and seconds is not None:
+        raise ActionRefused("setting_invalid")  # the whole movement sets its own length
+    if seconds is None and not whole:
         seconds = preset_duration_seconds(preset_by_id(preset))  # as the desktop's preset chip does
     ask = _Ask(
         values,
@@ -204,6 +220,9 @@ def _checked(
         None if seconds is None else float(seconds),
         explicit,
         sent,
+        whole,
+        blend,
+        cache,
     )
     return ask, chosen_seed, outcome.clamped
 
@@ -215,6 +234,10 @@ def _arms(options: ActionInput) -> tuple[str, list[dict[str, Any]]]:
     key, values = options.variants
     if key not in VARY:
         raise ActionRefused("setting_unknown")
+    if base.get(KEY_WHOLE_DRIVER) is True:
+        raise ActionRefused(
+            "operation_unsupported"
+        )  # a whole-movement clip is one job, not several arms
     if key == "motion_asset":
         base.pop("motion_sha256", None)  # one digest cannot vouch for several movements
     return key, [{**base, key: value} for value in values]
@@ -358,6 +381,7 @@ class FollowHandler(ControlHandler):
                 "" if ask.seconds is None else f"{ask.seconds:.3f}",
                 engine.workflow_id,
                 engine.workflow_version,
+                f"whole={ask.whole}:{ask.blend}:cache={ask.cache}",
             )
         )
         with self._lock:
@@ -386,9 +410,25 @@ class FollowHandler(ControlHandler):
                     cancel=cancel,
                 )
                 start, start_sha = still.path, still.sha256
+            if ask.whole:
+                prepared = prepare_follow_whole(
+                    video,
+                    engine,
+                    asset_id=ask.asset_id,
+                    asset_sha256=ask.asset_sha,
+                    start_picture=start,
+                    align=ask.align,
+                    join_blend_frames=ask.blend,
+                    use_cache=ask.cache,
+                    cancel=cancel,
+                )
+                return _Done(still, start, start_sha, prepared)
+            chosen = cached_engine(video, engine) if ask.cache else engine
+            if chosen is None:
+                raise FollowRefused("prepare_failed", "The pose cache is not available.")
             prepared = prepare_follow(
                 video,
-                engine,
+                chosen,
                 asset_id=ask.asset_id,
                 asset_sha256=ask.asset_sha,
                 start_picture=start,
@@ -396,6 +436,8 @@ class FollowHandler(ControlHandler):
                 align=ask.align,
                 cancel=cancel,
             )
+            if ask.cache:
+                prepared = replace(prepared, engine=chosen)
             return _Done(still, start, start_sha, prepared)
 
         done: _Done = self._worker.run(key, work)  # StillWorking until it answers
@@ -432,6 +474,9 @@ class FollowHandler(ControlHandler):
         batch: dict[str, Any] | None,
     ) -> tuple[Any, Any]:
         prepared = done.prepared
+        engine = (
+            prepared.engine or engine
+        )  # ANIM-LONG: the pose-cache version when it was asked for
         self._library_still_holds(context, ask, prepared)
         form = follow_form(
             engine,
@@ -447,6 +492,16 @@ class FollowHandler(ControlHandler):
         )
         assert context.output_root is not None
         try:
+            if prepared.whole is not None:
+                return build_phone_sequence(
+                    context.output_root,
+                    done.start,
+                    done.start_sha,
+                    prepared.whole,
+                    form,
+                    driver_path=prepared.movement_path,
+                    prepared=prepared.segment_records or {},
+                )
             return build_phone_clip(
                 context.output_root,
                 done.start,
@@ -486,6 +541,7 @@ class FollowHandler(ControlHandler):
         vary: str,
     ) -> Clip:
         prepared = done.prepared
+        engine = prepared.engine or engine
         values = {
             **ask.values,
             "motion_sha256": prepared.binding["sha256"],
@@ -495,10 +551,13 @@ class FollowHandler(ControlHandler):
         for key, text, before in (
             ("align", _align_text(ask.align), _align_text(ALIGN_FIT)),
             ("frame", self._frame_text(ask), FRAME_LABELS[FRAME_LAST]),
-            ("duration_seconds", f"{prepared.plan.choice.seconds:.1f} s", "Whole movement"),
+            ("duration_seconds", f"{prepared.used_seconds:.1f} s", "Whole movement"),
             ("preset", _preset_text(ask.preset), NO_PRESET_LABEL),
             ("seed", str(values.get("seed", "")), "new"),
             ("smooth", "on" if values.get("smooth", True) else "off", "on"),
+            (KEY_WHOLE_DRIVER, "on" if ask.whole else "off", "off"),
+            (KEY_JOIN_BLEND, f"{ask.blend} frames", "0 frames"),
+            (KEY_POSE_CACHE, "on" if ask.cache else "off", "off"),
             ("prompt", short(values.get("prompt", "")), ""),
         ):
             plain = key == "align" and ask.align == ALIGN_FIT and vary != "align"
@@ -523,6 +582,7 @@ class FollowHandler(ControlHandler):
             done.start_sha,
             derived,
             digest if clip else "",
+            f"whole={ask.whole}:{ask.blend}:cache={ask.cache}",
         )
         return Clip(
             built.njr,
@@ -531,10 +591,11 @@ class FollowHandler(ControlHandler):
             values,
             shown,
             was,
-            (*warnings, *_fit_warnings(prepared)),
+            (*warnings, *_fit_warnings(prepared), *_long_warnings(prepared, ask)),
             "",
-            f"{engine.label} {engine.workflow_version}: a {prepared.plan.choice.seconds:.1f} s "
-            f"clip following “{name}”.",
+            f"{engine.label} {engine.workflow_version}: a {prepared.used_seconds:.1f} s "
+            f"clip following “{name}”"
+            + (f", in {len(prepared.whole.segments)} parts." if prepared.whole else "."),
         )
 
     def _frame_text(self, ask: _Ask) -> str:
@@ -563,7 +624,11 @@ class FollowHandler(ControlHandler):
             if words
             else "Appearance words: the default (the same subject and background as the picture)."
         )
-        lines.append(_ESTIMATE)
+        lines.append(_estimate(prepared))
+        if prepared.whole is not None:
+            lines.append(_whole_line(prepared, ask))
+        if ask.cache:
+            lines.append("Pose cache on: about 32 GB of free RAM is used.")
         return lines
 
 
@@ -624,6 +689,34 @@ def _start_line(ask: _Ask, done: _Done) -> str:
     if ask.pick == FRAME_AT and ask.frame_s is not None:
         return f"Starts from the frame at {ask.frame_s:.2f} s of the clip{how}."
     return f"Starts from the clip's last frame{how}."
+
+
+def _estimate(prepared: FollowPrepared) -> str:
+    if prepared.whole is None:
+        return _ESTIMATE
+    parts = len(prepared.whole.segments)
+    return (
+        f"{parts} parts: about {7 * parts} minutes on the GPU if each takes about 7 minutes "
+        "(a guess; a long clip has not been timed)."
+    )
+
+
+def _whole_line(prepared: FollowPrepared, ask: _Ask) -> str:
+    plan = prepared.whole
+    assert plan is not None
+    blend = (
+        f" with a {ask.blend}-frame blend at each join" if ask.blend else ", joined with a hard cut"
+    )
+    return (
+        f"Follows the whole movement: {plan.total_seconds:.1f} s in {len(plan.segments)} parts, "
+        f"each started from the last frame of the one before and re-anchored on your picture{blend}."
+    )
+
+
+def _long_warnings(prepared: FollowPrepared, ask: _Ask) -> tuple[PolicyWarning, ...]:
+    if prepared.whole is None or not prepared.whole.advisory:
+        return ()
+    return (PolicyWarning("follow_whole_long", "whole_driver", prepared.whole.advisory, ""),)
 
 
 def _movement_line(prepared: FollowPrepared, name: str) -> str:

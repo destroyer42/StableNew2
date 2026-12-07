@@ -8,6 +8,7 @@ A mixin so ``VideoWorkflowController`` keeps one surface while its own module st
 * ``resume_sequence`` builds a NEW NJR with parent lineage from a failed, cancelled or interrupted sequence's ledger, after
   re-verifying the checkpoint; it never touches the parent job.
 * ``submit_two_shot_job`` builds the two-shot driven clip of a VUX-9a plan through ``two_shot_clip`` (VUX-9f).
+* ``submit_whole_driver_job`` queues "follow the whole driving video" (ANIM-LONG) through ``whole_driver_clip``.
 * ``replay_sequence`` builds a NEW NJR that recomputes every segment (a full replay, nothing reused).
 """
 
@@ -20,6 +21,11 @@ from typing import Any
 
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.controller.two_shot_clip import build_two_shot_njr
+from src.controller.whole_driver_clip import (
+    build_whole_driver_njr,
+    plan_for_driver,
+    prepare_driver_windows,
+)
 from src.video.licence_attestation import ATTESTATION_KEY, with_attestation
 from src.video.sequence_history import read_ledger_progress
 from src.video.sequence_job_build import build_sequence_njr
@@ -49,6 +55,7 @@ from src.video.video_workflow_njr_builder import (
     VideoWorkflowBuild,
     VideoWorkflowNjrBuilder,
 )
+from src.video.whole_driver_plan import WholeDriverPlan
 
 
 def _verify_draft_source(draft: StoryboardDraft, frozen: FrozenVideoInputs) -> None:
@@ -192,6 +199,77 @@ class VideoSequenceControllerMixin:
         job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
         if not job_ids:
             raise RuntimeError("Failed to enqueue the two-shot clip job")
+        return str(job_ids[0])
+
+    def whole_driver_plan(
+        self,
+        driver_frames: int,
+        *,
+        join_blend_frames: int = 0,
+        use_cache: bool = False,
+        max_part_frames: int | None = None,
+    ) -> WholeDriverPlan:
+        """The plan of a driver that supplies ``driver_frames`` frames at the clip's rate (refusals are ``ValueError``)."""
+
+        return plan_for_driver(
+            self._workflow_registry,
+            driver_frames,
+            join_blend_frames=join_blend_frames,
+            use_cache=use_cache,
+            max_part_frames=max_part_frames,
+        )
+
+    def submit_whole_driver_job(
+        self,
+        *,
+        source_image_path: str,
+        form_data: Mapping[str, Any],
+        plan: WholeDriverPlan,
+        start: float = 0.0,
+        convert: bool = False,
+        cover: tuple[int, int] | None = None,
+        cancel: Any = None,
+    ) -> str:
+        """Queue the whole-driver clip ``plan`` as ONE sequence job (ANIM-LONG).
+
+        Prepares each segment's driver window (FFmpeg; call off the UI thread), builds the one NJR with the plan frozen
+        at admission and submits it once.  ``start`` is the window start (seconds when ``convert``, else the driver's
+        frames).  Nothing is queued when any step refuses."""
+
+        blocked = str(form_data.get(MOTION_SOURCE_BLOCKED_FIELD) or "").strip()
+        if blocked:
+            raise ValueError(blocked)
+        driver = str(form_data.get("pose_video_path") or "").strip()
+        if not driver:
+            raise ValueError("Choose a driving video first.")
+
+        def prepare(_spec: Any, form: Any, request: Any, _root: Any, token: Any) -> Any:
+            return self.prepare_motion_source(form, request, token)  # type: ignore[attr-defined]
+
+        prepared = prepare_driver_windows(
+            plan,
+            registry=self._workflow_registry,
+            form_data=form_data,
+            base_request={} if cover is None else {"cover": cover},
+            output_root=str(self._njr_builder.output_dir()),
+            start=start,
+            convert=convert,
+            prepare=prepare,
+            cancel=cancel,
+        )
+        built = build_whole_driver_njr(
+            njr_builder=self._njr_builder,
+            registry=self._workflow_registry,
+            plan=plan,
+            source_image_path=source_image_path,
+            form_data=form_data,
+            driver_path=driver,
+            prepared=prepared,
+        )
+        njr = with_attestation(built.njr, form_data.get(ATTESTATION_KEY))
+        job_ids = self._job_service().submit_njrs([njr], SubmissionPolicy())
+        if not job_ids:
+            raise RuntimeError("Failed to enqueue the whole-driver clip job")
         return str(job_ids[0])
 
     def _sequence_parent(

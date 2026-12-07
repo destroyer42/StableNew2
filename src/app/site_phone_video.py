@@ -17,6 +17,7 @@ from src.app.site_output_catalog import SiteOutputCatalog
 from src.app.site_phone_admission import PhonePreviewInput
 from src.controller.job_service import JobService
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.whole_driver_clip import build_whole_driver_njr
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.policy_warnings import SURFACE_PHONE
 from src.video.licence_attestation import (
@@ -31,6 +32,8 @@ from src.video.motion_intent import (
     length_policy,
     motion_intent_record,
 )
+from src.video.sequence_admission import verify_plan_source, verify_segment_drivers
+from src.video.sequence_plan import SequencePlan, SequencePlanError
 from src.video.video_eval_run import (
     EVAL_OUTPUT_FOLDER,
     BuiltEvalJob,
@@ -51,6 +54,7 @@ from src.video.video_workflow_njr_builder import (
     sha256_file,
 )
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
+from src.video.whole_driver_plan import WholeDriverPlan
 from src.video.workflow_contracts import WorkflowSpec
 from src.video.workflow_frame_count import frame_count_policy, legal_frame_counts, parse_frame_count
 from src.video.workflow_registry import latest_spec_per_workflow
@@ -193,6 +197,80 @@ def build_phone_clip(
             inside(root, Path(frozen.source_image_path))
         inside(root, Path(frozen.prepared_source_path))
         builder.verify_unchanged(frozen)
+
+    return built, require_current
+
+
+def build_phone_sequence(
+    root: Path,
+    source: Path,
+    digest: str | None,
+    plan: WholeDriverPlan,
+    form: dict[str, Any],
+    *,
+    driver_path: str,
+    prepared: Mapping[int, Mapping[str, Any] | None],
+    registry: DefaultWorkflowRegistryPort | None = None,
+) -> tuple[Any, Callable[[], None]]:
+    """``(the built job, its re-check before admission)`` for a whole-driver clip (ANIM-LONG) of ``plan`` on ``source``.
+
+    The same freezing and checks as :func:`build_phone_clip`, but the job is the ONE sequence NJR of the plan: each
+    part's prepared driver window is in ``prepared`` (by part index) and re-verified here against its recorded bytes
+    (``require_current`` checks them again before admission).  Nothing is queued.  Refusals are closed
+    ``SiteOutputError`` codes."""
+
+    registry = registry or DefaultWorkflowRegistryPort()
+    builder = VideoWorkflowNjrBuilder(
+        workflow_registry=registry, output_dir_provider=lambda: str(root)
+    )
+    held: dict[str, FrozenVideoInputs] = {}
+
+    def keep(frozen: FrozenVideoInputs) -> None:
+        if digest is not None and frozen.source_sha256 != digest:
+            raise SiteOutputError("source_changed")
+        inside(root, Path(frozen.prepared_source_path))
+        held["frozen"] = frozen
+
+    try:
+        with Image.open(source) as image:
+            width, height = image.size
+        named = digest or sha256_file(source)
+        spec = registry.get(plan.segments[0].workflow_id, plan.segments[0].workflow_version)
+        for dimensions in ((width, height), (height, width)):
+            _orientation, target, _rule = resolve_declared_target(
+                spec.backend_defaults["source_preparation"], *dimensions
+            )
+            _unlinked_destination(root, prepared_source_destination(root, named, target))
+        lineage = None if digest is None else {"source_artifact_id": f"sha256:{digest}"}
+        built = build_whole_driver_njr(
+            njr_builder=builder,
+            registry=registry,
+            plan=plan,
+            source_image_path=str(source),
+            form_data=form,
+            driver_path=driver_path,
+            prepared=prepared,
+            lineage=lineage,
+            check_frozen=keep,
+        )
+    except SiteOutputError:
+        raise
+    except (OSError, ValueError, RuntimeError, KeyError) as exc:
+        raise SiteOutputError("video_preview_failed") from exc
+    frozen = held["frozen"]
+    stage = built.njr.config["video_workflow"]
+    frozen_plan = SequencePlan.from_dict(stage["sequence_metadata"])
+
+    def require_current() -> None:
+        if digest is not None:
+            inside(root, Path(frozen.source_image_path))
+        inside(root, Path(frozen.prepared_source_path))
+        builder.verify_unchanged(frozen)
+        try:
+            verify_plan_source(frozen_plan, frozen.prepared_source_path)
+            verify_segment_drivers(frozen_plan)
+        except SequencePlanError as exc:
+            raise SiteOutputError("source_changed") from exc
 
     return built, require_current
 

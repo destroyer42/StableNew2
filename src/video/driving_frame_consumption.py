@@ -85,6 +85,30 @@ def _canny_consumption(template: Mapping[str, Any], revision: str) -> DrivingFra
 
 
 _PINNED_V038 = "6b747c0428c343e1417219641db93a4fb7cb69ae"
+_CONTINUATION_RULE = (
+    "Each generated frame is conditioned on one driving frame, in order from the start of the clip, with no "
+    "frame-rate conversion; a shorter clip repeats its last frame. The carried frame (continue_motion) is pinned as "
+    "frame 0, which takes driving frame 0 and is dropped at the join (with video_frame_offset 0 the node does not "
+    "shift the driver); the original picture is the identity reference."
+)
+
+
+def _continuation_shape_ok(template: Mapping[str, Any], animate_inputs: Mapping[str, Any]) -> bool:
+    """ANIM-LONG (VUX-9d section 3.3): ``continue_motion`` is accepted only in the one shape that was read.
+
+    The offset is already the literal 0.  ``continue_motion`` must load the segment's carried frame
+    (``{{input.source_image}}``) and ``reference_image`` the original picture (``{{input.identity_image}}``); with the
+    node's ``max(0, offset - 1)`` an offset of 0 stays 0, so driving frame ``i`` still conditions generated frame
+    ``i``.  Any other source for either image, or a nonzero offset, is the seeking graph and stays refused."""
+
+    carried = _linked(template, animate_inputs.get("continue_motion"), "LoadImage")
+    identity = _linked(template, animate_inputs.get("reference_image"), "LoadImage")
+    return (
+        carried is not None
+        and identity is not None
+        and carried["inputs"].get("image") == "{{input.source_image}}"
+        and identity["inputs"].get("image") == "{{input.identity_image}}"
+    )
 
 
 def _linked(template: Mapping[str, Any], link: Any, class_type: str, slot: int = 0) -> Any:
@@ -278,7 +302,10 @@ def driving_frame_consumption(spec: Any) -> DrivingFrameConsumption:
             False, "The graph's driving-frame inputs are not recognised."
         )
     offset = animate_inputs.get("video_frame_offset")
-    if type(offset) is not int or offset != 0 or "continue_motion" in animate_inputs:
+    if type(offset) is not int or offset != 0:
+        return DrivingFrameConsumption(False, "The graph seeks into the driving video.")
+    continued = "continue_motion" in animate_inputs
+    if continued and not _continuation_shape_ok(template, animate_inputs):
         return DrivingFrameConsumption(False, "The graph seeks into the driving video.")
     if not _verified_pose_chain(template, animate_ids[0]):
         return DrivingFrameConsumption(
@@ -294,10 +321,16 @@ def driving_frame_consumption(spec: Any) -> DrivingFrameConsumption:
             "The workflow's ComfyUI revision was not verified for driving-frame consumption.",
             runtime_revision=revision,
         )
+    if continued and revision != _PINNED_V038:
+        return DrivingFrameConsumption(
+            False,
+            "The continuation graph was read on ComfyUI v0.38.0 only.",
+            runtime_revision=revision,
+        )
     return DrivingFrameConsumption(
         True,
         "Verified against the pinned ComfyUI node source.",
-        rule=_CONSUMPTION_RULE,
+        rule=_CONTINUATION_RULE if continued else _CONSUMPTION_RULE,
         runtime_revision=revision,
     )
 

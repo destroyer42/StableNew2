@@ -305,6 +305,15 @@ def _latest(contracts: Iterable[ConditioningContract]) -> list[ConditioningContr
     return sorted(best.values(), key=lambda c: c.display_name)
 
 
+def _is_variant(spec: Any) -> bool:
+    from src.video.workflow_catalog_wan_animate2 import is_cache_version
+
+    defaults = getattr(spec, "backend_defaults", None) or {}
+    return bool(defaults.get("sequence_only")) or is_cache_version(
+        getattr(spec, "workflow_id", ""), getattr(spec, "workflow_version", "")
+    )
+
+
 def engine_rows(
     specs: Iterable[Any],
     *,
@@ -318,6 +327,8 @@ def engine_rows(
     Nothing is hidden to make an engine look queueable: a refused version, a representation an engine does not take and a
     preparation made for another engine are each stated.  The selected engine is only marked, never changed."""
 
+    # ANIM-LONG: a sequence-only continuation and a pose-cache version are variants of an engine, not engines to compare.
+    specs = [s for s in specs if not _is_variant(s)]
     contracts = [c for c in (conditioning_contract(s) for s in specs) if c is not None]
     rows: list[EngineRow] = []
     for contract in _latest(contracts):

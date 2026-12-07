@@ -14,9 +14,16 @@ from typing import Any, Final
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
 from src.app.phone_control.plan import Section
 from src.video.driver_intent import DEFAULT_DRIVER_PROMPT
-from src.video.follow_clip import ALIGN_FIT, ALIGN_NONE, FollowEngine
+from src.video.follow_clip import (
+    ALIGN_FIT,
+    ALIGN_NONE,
+    FollowEngine,
+    pose_cache_offered,
+    whole_driver_offered,
+)
 from src.video.motion_presets import NO_PRESET_ID, NO_PRESET_LABEL, PRESETS
 from src.video.motion_rerun import PROMPT_MAX, SEED_RANDOM
+from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
 
 ACTION: Final = "follow_motion"
 #: The gateway feature the section and the action need.
@@ -28,8 +35,13 @@ ALIGN_LABELS: Final = {ALIGN_FIT: "Fit to your picture", ALIGN_NONE: "Not lined 
 FRAME_LAST: Final = "last"
 FRAME_AT: Final = "at"
 FRAME_LABELS: Final = {FRAME_LAST: "Last frame", FRAME_AT: "This frame"}
-#: What variants may differ in (design 5.4).
+#: What variants may differ in (design 5.4).  The whole-driver, join-blend and pose-cache choices are never varied.
 VARY: Final = ("motion_asset", "align", "preset", "seed")
+#: ANIM-LONG: the keys that exist only on an engine with a continuation (``whole_driver``, ``join_blend``) or a pose
+#: cache version (``pose_cache``).  Adding them leaves ``SETTINGS_VERSION`` as it is: nothing was removed or changed.
+KEY_WHOLE_DRIVER: Final = "whole_driver"
+KEY_JOIN_BLEND: Final = "join_blend"
+KEY_POSE_CACHE: Final = "pose_cache"
 MAX_FRAME_S: Final = 86400
 
 
@@ -92,6 +104,40 @@ def follow_set(engine: FollowEngine) -> dict[str, Any]:
         {**entry("seed", "Seed", "seed", default=SEED_RANDOM), "default_label": "New"},
         entry("smooth", "Smooth playback", "toggle", default=True, group="advanced"),
     ]
+    if whole_driver_offered(engine):
+        settings += [
+            entry(
+                KEY_WHOLE_DRIVER,
+                "Follow the whole movement",
+                "toggle",
+                default=False,
+                help="Follow the movement up to about 20 s in parts, each re-anchored on your picture. "
+                "Replaces Length.",
+            ),
+            entry(
+                KEY_JOIN_BLEND,
+                "Blend across joins",
+                "number",
+                minimum=0,
+                maximum=MAX_JOIN_BLEND_FRAMES,
+                step=1,
+                unit="frames",
+                default=0,
+                group="advanced",
+                help="Only with Follow the whole movement. 0 is a hard cut.",
+            ),
+        ]
+    if pose_cache_offered(engine):
+        settings.append(
+            entry(
+                KEY_POSE_CACHE,
+                "Pose cache",
+                "toggle",
+                default=False,
+                group="advanced",
+                help="Works out the movement part of each step once and reuses it: faster, but needs about 32 GB of free RAM.",
+            )
+        )
     return setting_set(ACTION, settings, version=SETTINGS_VERSION, action=ACTION)
 
 
@@ -146,6 +192,9 @@ __all__ = [
     "FRAME_AT",
     "FRAME_LABELS",
     "FRAME_LAST",
+    "KEY_JOIN_BLEND",
+    "KEY_POSE_CACHE",
+    "KEY_WHOLE_DRIVER",
     "SETTINGS_VERSION",
     "VARY",
     "follow_engine_section",

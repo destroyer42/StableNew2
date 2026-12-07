@@ -584,19 +584,40 @@ def _history_failure_detail(entry: Mapping[str, Any]) -> str:
     return ""
 
 
+#: Bindings that read segment 0's prepared source in a sequence: the SVI reference pad (VID-A14B-SVI-375) and the
+#: whole-driver continuation's identity image (ANIM-LONG).
+_SEQUENCE_SOURCE_BINDINGS = ("ref_pad_image", "identity_image")
+
+
 def _sequence_ref_pad_hash(spec: Any, stage_config: Mapping[str, Any]) -> tuple[str, str] | None:
-    """``(path, sha256)`` the SVI reference pad must match before upload, when the job is a sequence (VID-A14B-SVI-375).
+    """``(path, sha256)`` the reference pad or identity image must match before upload, when the job is a sequence.
 
-    The pad is segment 0's prepared source; a sequence plan records that file's SHA-256, so a later segment (or a resume)
-    never pads with an image that changed after admission. A single clip pads with its own, runner-verified input."""
+    The pad (VID-A14B-SVI-375) and the identity image (ANIM-LONG) are segment 0's prepared source; a sequence plan
+    records that file's SHA-256, so a later segment (or a resume) never uses an image that changed after admission.
+    A single clip uses its own, runner-verified input."""
 
-    if not any(binding.binding_name == "ref_pad_image" for binding in spec.input_bindings):
+    if not any(
+        binding.binding_name in _SEQUENCE_SOURCE_BINDINGS for binding in spec.input_bindings
+    ):
         return None
     path = str(_mapping_dict(stage_config.get("source_preparation")).get("prepared_image_path") or "")
     source = _mapping_dict(_mapping_dict(stage_config.get("sequence_metadata")).get("source"))
     if not path or not source.get("sha256") or str(source.get("path") or "") != path:
         return None
     return path, str(source["sha256"])
+
+
+def _aligned_subject_path(spec: Any, request: Any) -> Any:
+    """The picture an aligned driver is compared with at dispatch: the job's reference image, or, for a continuation
+    segment that re-anchors on the original picture (ANIM-LONG), that original (the carried frame is not the picture
+    the alignment was made for)."""
+
+    if any(binding.binding_name == "identity_image" for binding in spec.input_bindings):
+        stage_config = request.stage_config or {}
+        identity = _mapping_dict(stage_config.get("source_preparation")).get("prepared_image_path")
+        if identity:
+            return identity
+    return request.input_image_path
 
 
 class ComfyWorkflowVideoBackend:
@@ -705,7 +726,7 @@ class ComfyWorkflowVideoBackend:
             )
         # Retired secondary motion (D8) is refused before any runtime is started or dispatched.
         verify_exact_dispatch_inputs(spec, request)
-        verify_aligned_dispatch(request.stage_config or {}, request.input_image_path)
+        verify_aligned_dispatch(request.stage_config or {}, _aligned_subject_path(spec, request))
         if spec.backend_defaults.get("asset_integrity"):
             manager = self._resolve_process_manager()
             config = getattr(manager, "config", None) if manager else build_default_comfy_process_config()
@@ -1211,8 +1232,9 @@ class ComfyWorkflowVideoBackend:
                 owned_warm_reuse=held_warm
                 or (
                     sequence_warm
-                    and self._sequence_warm_key
-                    == (str(spec.workflow_id), str(spec.workflow_version))
+                    and self._holds_same_models(
+                        spec, self._sequence_warm_key
+                    )
                 ),
             )
             # Record the measurements and memory warnings even if allocation or dispatch later fails.
@@ -1633,6 +1655,41 @@ class ComfyWorkflowVideoBackend:
         logger.info("Workflow '%s' sequence runtime switch: %s", spec.workflow_id, record)
         return record
 
+    def _holds_same_models(self, spec: Any, held_key: tuple[str, str] | None) -> bool:
+        """Whether the process the sequence holds already has this segment's models resident.
+
+        The same workflow id and version always does.  ANIM-LONG: a ``sequence_only`` continuation segment (a
+        whole-driver clip's part after its first) also counts after another workflow of the same family when it loads
+        the same model files and launches with the same attention profile, because the models are resident whichever
+        graph runs next.  Any other workflow change is not a verified reuse, so its VRAM check still runs."""
+
+        key = (str(spec.workflow_id), str(spec.workflow_version))
+        if held_key is None:
+            return False
+        if tuple(held_key) == key:
+            return True
+        if spec.backend_defaults.get("sequence_only") is not True:
+            return False  # only a whole-driver continuation segment may reuse another workflow's warm process
+        try:
+            held = self._workflow_registry.get(held_key[0], held_key[1], allow_experimental=True)
+        except KeyError:
+            return False
+
+        def models(candidate: Any) -> frozenset[str]:
+            return frozenset(
+                dependency.locator
+                for dependency in candidate.dependency_specs
+                if dependency.dependency_kind == "model_file"
+            )
+
+        return (
+            bool(models(spec))
+            and models(spec) == models(held)
+            and spec.backend_defaults.get("workflow_family")
+            == held.backend_defaults.get("workflow_family")
+            and launch_attention(spec) == launch_attention(held)
+        )
+
     def _owned_running_pid(self) -> int | None:
         """The pid of the Comfy process StableNew launched and still owns, or ``None`` (external, stopped, unknown)."""
 
@@ -1802,7 +1859,7 @@ class ComfyWorkflowVideoBackend:
         spec = self._workflow_registry.get(compiled.workflow_id, compiled.workflow_version,
                                           allow_experimental=bool(request.experimental_opt_in))
         verify_exact_dispatch_inputs(spec, request)
-        verify_aligned_dispatch(request.stage_config or {}, request.input_image_path)
+        verify_aligned_dispatch(request.stage_config or {}, _aligned_subject_path(spec, request))
         _raise_if_cancelled(request.cancel_token, "after verifying workflow inputs")
         if stage_config.get("pose_video_path"):
             self._verify_driving_video_source(

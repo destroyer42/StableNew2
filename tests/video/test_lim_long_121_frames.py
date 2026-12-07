@@ -139,6 +139,7 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
     assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
         *ANIMATE_OLD_VERSIONS,
         WAN_ANIMATE2_LONG_VERSION,
+        "1.5.0",  # ANIM-LONG: the 1.4.0 graph with WanAnimate2Cache
     ]
     # Prompt mode is retired from the picker and gets no new revision.
     assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0"]
