@@ -34,6 +34,7 @@ from src.utils.thread_registry import get_thread_registry
 from src.video.driver_intent import DriverPlan, driver_seconds, plan_driver_clip, working_cover
 from src.video.motion_intent import length_policy
 from src.video.motion_source_plan import LENGTH_FIT_DRIVER, LENGTH_LEAD_IN
+from src.video.whole_driver_plan import driver_frames_at_rate
 
 READING = "Reading the driving video..."
 PREPARING = "Preparing the driving video..."
@@ -49,6 +50,18 @@ class DriverInputs:
     source_path: str
     record: Mapping[str, Any]
     batch: bool = False
+
+
+@dataclass(frozen=True)
+class WholeDriverSource:
+    """What the driver supplies to a whole-driver clip: ``frames`` at the clip's rate from the window start.
+
+    ``start`` is in seconds when ``convert`` (the driver is cut at the clip's rate), else in the driver's own frames."""
+
+    frames: int
+    start: float
+    convert: bool
+    cover: tuple[int, int] | None
 
 
 @dataclass(frozen=True)
@@ -394,6 +407,30 @@ class DriverClipHost:
             return replace(view, note=self._length_problem, timeline=None)
         return view
 
+    def whole_driver_source(self, fps: int) -> WholeDriverSource | None:
+        """ANIM-LONG: the driver's frames at ``fps`` from the window as it is (``None`` before it is read or when it
+        reports no length)."""
+
+        reading = self._reading
+        if reading is None or reading.facts is None or reading.clip != self._clip:
+            return None
+        facts = reading.facts
+        start, end, convert = self._window_inputs(facts)
+        frames = driver_frames_at_rate(
+            getattr(facts, "reported_frame_count", None),
+            getattr(facts, "reported_fps", None),
+            fps=fps,
+            start_s=start,
+            end_s=end,
+            convert=convert,
+        )
+        if frames is None:
+            return None
+        reported = getattr(facts, "reported_fps", None)
+        first = start if convert else (round(start * float(reported)) if reported else 0)
+        cover = self._prep_panel.cover
+        return WholeDriverSource(frames, float(first), convert, cover)
+
     @property
     def facts(self) -> Any:
         """What the read of the current clip found (``None`` before it, or when it could not be read)."""
@@ -472,4 +509,11 @@ def _seconds(text: Any) -> float:
     return max(0.0, value)
 
 
-__all__ = ["PREPARING", "READING", "DriverClipHost", "DriverInputs", "source_orientation"]
+__all__ = [
+    "PREPARING",
+    "READING",
+    "DriverClipHost",
+    "DriverInputs",
+    "WholeDriverSource",
+    "source_orientation",
+]

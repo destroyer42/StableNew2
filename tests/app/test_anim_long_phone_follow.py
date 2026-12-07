@@ -1,0 +1,165 @@
+"""ANIM-LONG on the phone: "Follow the whole movement", the join blend and the pose cache in ``follow_motion``.
+
+The composed path of ``test_phone_follow`` (real handler, context and admission, the real Video Workflow controller and
+its Motion Library, real FFmpeg on clips of a few KB, a stubbed DWPose detector, a runner that must never be called).  No
+Comfy, GPU or network.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from src.app.phone_control.sections_follow import follow_set
+from src.pipeline.njr_core_v26 import thaw_json
+from src.video.follow_clip import follow_engine
+from src.video.sequence_plan import SequencePlan
+from src.video.workflow_catalog_wan_animate2 import (
+    WAN_ANIMATE2_CONTINUE_ID,
+    WAN_ANIMATE2_CONTINUE_VERSION,
+)
+from tests.app.test_phone_follow import (
+    ANIMATE2,
+    Env,
+    _movie,
+    isolated,  # noqa: F401 - the fixture
+    meta,
+    needs_ffmpeg,
+    stage,
+)
+from tests.app.test_phone_follow import env as _env  # noqa: F401 - the fixture
+
+env = _env  # the VUX fixture, under this module's name
+
+
+def _long(env: Env) -> str:
+    """A 10 s movement (240 frames at 24 fps): two parts."""
+
+    return env.import_movement(_movie(env.tmp / "moves" / "long.mp4", frames=240), "Long")
+
+
+def _plan(job: Any) -> SequencePlan:
+    return SequencePlan.from_dict(thaw_json(stage(job)["sequence_metadata"]))
+
+
+def _queued(env: Env, **settings: Any) -> Any:
+    summary, answer = env.queue(**env.settings(**settings))
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    return summary, env.submitted[-1][0]
+
+
+def test_the_settings_offer_the_longer_clip_and_the_cache_for_animate2(isolated) -> None:  # noqa: F811
+    from src.controller.video_workflow_controller import VideoWorkflowController
+
+    engine = follow_engine(VideoWorkflowController(app_controller=None))
+    assert engine is not None and engine.workflow_id == ANIMATE2
+
+    found = {entry["key"]: entry for entry in follow_set(engine)["settings"]}
+
+    assert found["whole_driver"]["kind"] == "toggle" and found["whole_driver"]["default"] is False
+    assert found["join_blend"]["min"] == 0 and found["join_blend"]["max"] == 8
+    assert found["join_blend"]["default"] == 0 and found["join_blend"]["group"] == "advanced"
+    assert found["pose_cache"]["kind"] == "toggle" and found["pose_cache"]["default"] is False
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("align", "frames", "windows"),
+    [
+        # Not lined up: parts of at most 121 frames.
+        ("none", [121, 117], [(0, 121), (120, 237)]),
+        # Lined up: the aligned preparation takes at most 96 distinct frames, so the parts are 93 frames at most.
+        ("fit", [81, 81, 77], [(0, 81), (80, 161), (160, 237)]),
+    ],
+)
+def test_a_long_movement_is_queued_as_one_sequence_job(
+    env: Env, align: str, frames: list[int], windows: list[tuple[int, int]]
+) -> None:
+    asset = _long(env)
+    summary, job = _queued(
+        env, motion_asset=asset, align=align, whole_driver=True, join_blend=4, seed=7
+    )
+
+    assert summary["job_count"] == 1
+    parts = len(frames)
+    assert any(f"whole movement: 9.9 s in {parts} parts" in line for line in summary["lines"])
+    assert any("blend" in line for line in summary["lines"])
+    assert len(env.submitted) == 1 and len(env.submitted[0]) == 1
+    plan = _plan(job)
+    assert [(s.workflow_id, s.workflow_version) for s in plan.segments] == [
+        (ANIMATE2, "1.4.0"),
+        *[(WAN_ANIMATE2_CONTINUE_ID, WAN_ANIMATE2_CONTINUE_VERSION)] * (parts - 1),
+    ]
+    assert [s.frame_count for s in plan.segments] == frames
+    assert [s.seam_blend_frames for s in plan.segments] == [0, *[4] * (parts - 1)]
+    assert [s.seed for s in plan.segments] == [7 + n for n in range(parts)]
+    assert plan.experimental_opt_in is True and plan.plan_origin["kind"] == "whole_driver"
+    # Each part follows its own window of the movement, aligned (or not) for it.
+    assert [(s.driver.window_start, s.driver.window_end) for s in plan.segments] == windows
+    aligned = ["alignment" in (s.driver.prepared_motion_source or {}) for s in plan.segments]
+    assert aligned == [align == "fit"] * parts
+    assert len({s.driver.pose_sha256 for s in plan.segments}) == parts
+
+
+@needs_ffmpeg
+def test_a_movement_that_fits_one_clip_is_queued_as_an_ordinary_clip(env: Env) -> None:
+    _summary, job = _queued(env, align="none", whole_driver=True)
+
+    assert "sequence_metadata" not in stage(job)
+    assert stage(job)["workflow_id"] == ANIMATE2 and stage(job)["workflow_version"] == "1.4.0"
+
+
+@needs_ffmpeg
+def test_the_pose_cache_runs_the_cache_version_of_a_single_clip(env: Env) -> None:
+    summary, job = _queued(env, align="none", pose_cache=True)
+
+    assert stage(job)["workflow_version"] == "1.5.0" and "sequence_metadata" not in stage(job)
+    assert any("Pose cache" in line for line in summary["lines"])
+    assert meta(job)["experimental_opt_in"] is True
+
+
+@needs_ffmpeg
+def test_the_pose_cache_reaches_every_part_of_a_long_clip(env: Env) -> None:
+    asset = _long(env)
+    _summary, job = _queued(
+        env, motion_asset=asset, align="none", whole_driver=True, pose_cache=True
+    )
+
+    assert [s.workflow_version for s in _plan(job).segments] == ["1.5.0", "1.1.0"]
+    assert _plan(job).plan_origin["pose_cache"] is True
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {"join_blend": 4},  # a blend belongs to the whole-movement clip
+        {"whole_driver": True, "duration_seconds": 3},  # the whole movement sets its own length
+    ],
+)
+def test_what_the_longer_clip_does_not_take_is_refused(env: Env, settings: dict[str, Any]) -> None:
+    _record, outcome = env.ask(**env.settings(align="none", **settings))
+
+    assert outcome.outcome == "refused", outcome.receipt
+    assert env.submitted == []
+
+
+@needs_ffmpeg
+def test_the_whole_movement_is_one_job_not_a_group_of_arms(env: Env) -> None:
+    _record, outcome = env.ask(
+        **env.settings(align="none", whole_driver=True),
+        variants={"key": "align", "values": ["fit", "none"]},
+    )
+
+    assert outcome.outcome == "refused", outcome.receipt
+    assert env.submitted == []
+
+
+@needs_ffmpeg
+def test_a_blend_above_the_bound_is_clamped_and_said(env: Env) -> None:
+    _record, outcome = env.ask(**env.settings(align="none", whole_driver=True, join_blend=9))
+
+    assert outcome.outcome == "applied", outcome.receipt
+    changes = {entry["key"]: entry for entry in outcome.receipt["action_summary"]["changes"]}
+    assert changes["join_blend"]["note"] == "clamped"

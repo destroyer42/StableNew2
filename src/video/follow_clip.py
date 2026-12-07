@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final
 
@@ -39,6 +39,7 @@ from src.video.driver_intent import (
     working_cover,
 )
 from src.video.motion_alignment import IDENTITY, AlignmentError, AlignmentIntent
+from src.video.motion_alignment_preparation import MAX_UNIQUE_SOURCE_FRAMES
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -65,6 +66,8 @@ from src.video.video_workflow_njr_builder import (
     MOTION_LIBRARY_ASSET_FIELD,
     PREPARED_MOTION_SOURCE_FIELD,
 )
+from src.video.whole_driver_plan import WholeDriverPlan, driver_frames_at_rate
+from src.video.workflow_catalog_wan_animate2 import cache_variant, continuation_workflow
 from src.video.workflow_tasks import (
     FIELD_ENGINE,
     FIELD_LENGTH,
@@ -93,6 +96,9 @@ CODES: Final = frozenset(
     }
 )
 _DETECTOR_FRAMES: Final = (0,)
+#: The longest part of a whole-driver clip that is lined up: the aligned preparation takes at most
+#: ``MAX_UNIQUE_SOURCE_FRAMES`` (96) distinct source frames, and a part is ``4n+1`` frames, so 93.
+ALIGNED_MAX_PART_FRAMES: Final = (MAX_UNIQUE_SOURCE_FRAMES - 1) // 4 * 4 + 1
 
 
 class FollowRefused(Exception):
@@ -174,10 +180,49 @@ class FollowPrepared:
     faces: bool = False
     #: ``True`` when mirrored would be closer (never applied: the owner does that on the PC).
     mirror_closer: bool = False
+    #: ANIM-LONG: the whole-driver plan and each part's prepared (or aligned) record, by part index; ``None`` for a
+    #: clip of one part.
+    whole: WholeDriverPlan | None = None
+    segment_records: Mapping[int, Mapping[str, Any]] | None = None
+    #: The engine the movement was prepared for when it is not the one asked about (the pose-cache version).
+    engine: FollowEngine | None = None
 
     @property
     def used_seconds(self) -> float:
+        if self.whole is not None:
+            return float(self.whole.total_seconds)
         return float(self.plan.choice.seconds)
+
+
+def whole_driver_offered(engine: FollowEngine) -> bool:
+    """The engine has a continuation segment, so "follow the whole movement" can be offered (ANIM-LONG)."""
+
+    return continuation_workflow(engine.workflow_id, engine.workflow_version) is not None
+
+
+def pose_cache_offered(engine: FollowEngine) -> bool:
+    """The engine has a pose-cache version (ANIM-LONG)."""
+
+    return cache_variant(engine.workflow_id, engine.workflow_version) is not None
+
+
+def cached_engine(
+    video: Any, engine: FollowEngine, registry: Any | None = None
+) -> FollowEngine | None:
+    """``engine`` as its pose-cache version, or ``None`` when it has none."""
+
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+
+    variant = cache_variant(engine.workflow_id, engine.workflow_version)
+    if variant is None:
+        return None
+    try:
+        record = video.workflow_record(*variant)
+        spec = (registry or DefaultWorkflowRegistryPort()).get(*variant)
+    except (KeyError, ValueError, OSError, RuntimeError) as error:
+        log.debug("The pose-cache engine could not be resolved (%s)", type(error).__name__)
+        return None
+    return FollowEngine(record, spec, engine.policy, engine.reason)
 
 
 def source_orientation(path: Path) -> str:
@@ -302,6 +347,144 @@ def prepare_follow(
     return _fitted(video, engine, form, window, start_picture, base, cancel)
 
 
+def prepare_follow_whole(
+    video: Any,
+    engine: FollowEngine,
+    *,
+    asset_id: str,
+    asset_sha256: str,
+    start_picture: Path,
+    align: str,
+    join_blend_frames: int = 0,
+    use_cache: bool = False,
+    cancel: threading.Event | None = None,
+) -> FollowPrepared:
+    """ANIM-LONG: prepare the whole movement (up to about 20 s) as parts of at most 121 frames.
+
+    ``engine`` is the picker's own.  A movement that fits one clip is prepared as the ordinary clip (on the pose-cache
+    version when asked); a longer one is planned by ``plan_whole_driver``, its detector fit is made once on the whole
+    movement's first frames, and each part's window is prepared (or aligned, with that one fit) for that part's own
+    workflow.  Raises ``FollowRefused``."""
+
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+    from src.controller.whole_driver_clip import WholeDriverClipError, prepare_driver_windows
+
+    if align not in ALIGNS:
+        raise FollowRefused("prepare_failed")
+    if not whole_driver_offered(engine) or (use_cache and not pose_cache_offered(engine)):
+        raise FollowRefused("prepare_failed", "This engine cannot follow a longer movement.")
+    handoff = _movement(video, engine, asset_id, asset_sha256, cancel)
+    inspection = video.inspect_driving_video(handoff.path, cancel)
+    facts = getattr(inspection, "facts", None)
+    if facts is None:
+        raise FollowRefused("prepare_failed")
+    convert = bool(facts.reported_fps) and not facts.fps_is_variable_suspected
+    frames_at = driver_frames_at_rate(
+        getattr(facts, "reported_frame_count", None),
+        getattr(facts, "reported_fps", None),
+        fps=engine.policy.fps,
+        convert=convert,
+    )
+    if frames_at is None:
+        raise FollowRefused("prepare_failed", "The movement does not say how long it is.")
+    try:
+        plan = video.whole_driver_plan(
+            frames_at,
+            join_blend_frames=join_blend_frames,
+            use_cache=use_cache,
+            max_part_frames=ALIGNED_MAX_PART_FRAMES if align == ALIGN_FIT else None,
+        )
+    except ValueError as error:
+        raise FollowRefused("prepare_failed", str(error)) from error
+    first = engine
+    if use_cache:
+        first = cached_engine(video, engine) or engine
+        if first is engine:
+            raise FollowRefused("prepare_failed", "The pose cache is not available.")
+    if plan.single_clip:
+        single = prepare_follow(
+            video,
+            first,
+            asset_id=asset_id,
+            asset_sha256=asset_sha256,
+            start_picture=start_picture,
+            seconds=None,
+            align=align,
+            cancel=cancel,
+        )
+        return replace(single, engine=first if use_cache else None)
+    readiness = engine.record.get("motion_readiness") or {}
+    if not bool((readiness.get("driving_frame_consumption") or {}).get("verified")):
+        raise FollowRefused("prepare_failed", "This engine cannot cut the movement into parts.")
+    cover = working_cover(readiness.get("source_preparation"), source_orientation(start_picture))
+    window = {
+        "start": 0.0,
+        "end": None,
+        "unit": "seconds",
+        "fps_conversion": "workflow_rate" if convert else "none",
+    }
+    form: dict[str, Any] = {
+        "workflow_id": plan.segments[0].workflow_id,
+        "workflow_version": plan.segments[0].workflow_version,
+        "frame_count": plan.segments[0].frame_count,
+        "pose_video_path": handoff.path,
+    }
+    fit_line, fit_warnings, faces, mirror_closer = "", (), False, False
+    intent: Any = None
+    if align == ALIGN_FIT:
+        aligned_form = {**form, "source_image_path": str(start_picture)}
+        intent, loaded, fit = _detect_fit(video, aligned_form, window, cancel)
+        faces = intent.origin == "detected_faces_yunet"
+        fit_line = fit_words(intent, loaded.target.width, loaded.target.height, faces)
+        fit_warnings = tuple(fit.warnings)
+        mirror_closer = bool(fit.alternative is not None and fit.alternative.mirror)
+
+    def prepare(_spec: Any, segment_form: Any, request: Any, _root: Any, token: Any) -> Any:
+        if align == ALIGN_FIT:
+            outcome = video.prepare_aligned_motion_source(
+                {**segment_form, "source_image_path": str(start_picture)},
+                {**request, "intent": intent},
+                token,
+            )
+        else:
+            outcome = video.prepare_motion_source(segment_form, request, token)
+        if getattr(outcome, "status", "") == STATUS_CANCELLED:
+            raise FollowRefused("cancelled")
+        return outcome
+
+    try:
+        records = prepare_driver_windows(
+            plan,
+            registry=DefaultWorkflowRegistryPort(),
+            form_data=form,
+            base_request={"cover": list(cover)} if cover else {},
+            output_root="",
+            start=0.0,
+            convert=convert,
+            prepare=prepare,
+            cancel=cancel,
+        )
+    except WholeDriverClipError as error:
+        raise FollowRefused("prepare_failed", str(error)) from error
+    movement = driver_seconds(facts)
+    return FollowPrepared(
+        movement_path=handoff.path,
+        binding=dict(handoff.binding),
+        record=records[0],
+        frames=plan.total_frames,
+        plan=plan_driver_clip(None, engine.policy, movement),
+        movement_seconds=movement,
+        align=align,
+        fit_line=fit_line,
+        fit_warnings=fit_warnings,
+        faces=faces,
+        mirror_closer=mirror_closer,
+        whole=plan,
+        segment_records=records,
+        engine=first if use_cache else None,
+    )
+
+
 def _prepared(outcome: Any) -> Mapping[str, Any]:
     if getattr(outcome, "status", "") == STATUS_CANCELLED:
         raise FollowRefused("cancelled")
@@ -311,18 +494,11 @@ def _prepared(outcome: Any) -> Mapping[str, Any]:
     return record  # type: ignore[no-any-return]
 
 
-def _fitted(
-    video: Any,
-    engine: FollowEngine,
-    form: Mapping[str, Any],
-    window: Mapping[str, Any],
-    start_picture: Path,
-    base: Mapping[str, Any],
-    cancel: threading.Event | None,
-) -> FollowPrepared:
-    """``align=fit``: the detector over the driver's first used frames, then the aligned preparation."""
+def _detect_fit(
+    video: Any, aligned_form: Mapping[str, Any], window: Mapping[str, Any], cancel: Any
+) -> tuple[Any, Any, Any]:
+    """The detector over the driver's first used frames: ``(the normalised intent, the loaded frames, the fit)``."""
 
-    aligned_form = {**form, "source_image_path": str(start_picture)}
     if not video.motion_alignment_support(aligned_form).supported:
         raise FollowRefused("align_unsupported")
     request = {**window, "intent": IDENTITY}
@@ -338,6 +514,22 @@ def _fitted(
         intent = fit.intent.normalized(loaded.target)
     except AlignmentError as error:
         raise FollowRefused("fit_failed", str(error)) from error
+    return intent, loaded, fit
+
+
+def _fitted(
+    video: Any,
+    engine: FollowEngine,
+    form: Mapping[str, Any],
+    window: Mapping[str, Any],
+    start_picture: Path,
+    base: Mapping[str, Any],
+    cancel: threading.Event | None,
+) -> FollowPrepared:
+    """``align=fit``: the detector over the driver's first used frames, then the aligned preparation."""
+
+    aligned_form = {**form, "source_image_path": str(start_picture)}
+    intent, loaded, fit = _detect_fit(video, aligned_form, window, cancel)
     outcome = video.prepare_aligned_motion_source(
         aligned_form, {**window, "intent": intent}, cancel
     )
@@ -382,9 +574,9 @@ def follow_form(
         for name, item in suggestions.items()
         if name.startswith(CONTROL_FIELD_PREFIX)
     }
-    filled, _clamped = reconcile(
-        {FIELD_LENGTH: prepared.frames}, {FIELD_LENGTH}, suggestions, record
-    )
+    #: A whole-driver clip's form names its first part (the sequence sets every part's own length).
+    frames = prepared.whole.segments[0].frame_count if prepared.whole else prepared.frames
+    filled, _clamped = reconcile({FIELD_LENGTH: frames}, {FIELD_LENGTH}, suggestions, record)
     basis = {field: item.reason for field, item in suggestions.items()}
     basis[FIELD_ENGINE] = engine.reason
     basis = {field: "Your choice." if field in pinned else why for field, why in basis.items()}
@@ -418,7 +610,7 @@ def follow_form(
         },
         "depth_input": {"mode": "none", "path": ""},
         "output_route": OUTPUT_ROUTE_REPROCESS,
-        "frame_count": prepared.frames,
+        "frame_count": frames,
         "seed": str(seed),
         "pose_video_path": prepared.movement_path,
         MOTION_LIBRARY_ASSET_FIELD: dict(prepared.binding),
@@ -427,7 +619,7 @@ def follow_form(
             preset=preset,
             preset_modified=modified,
             motion_phrase="",
-            duration=choice_for_frames(prepared.frames, engine.policy, requested_seconds),
+            duration=choice_for_frames(frames, engine.policy, requested_seconds),
             basis=basis,
         ),
         # N1: a Queue on a summary that shows the experimental warning is this job's opt-in.
@@ -458,6 +650,10 @@ __all__ = [
     "fit_words",
     "follow_engine",
     "follow_form",
+    "cached_engine",
+    "pose_cache_offered",
     "prepare_follow",
+    "prepare_follow_whole",
     "source_orientation",
+    "whole_driver_offered",
 ]

@@ -86,10 +86,11 @@ def test_1_3_0_is_the_1_2_0_graph_with_only_launch_and_disclosure_differences() 
 
 
 def test_only_the_driving_video_workflow_gained_a_speed_revision() -> None:
-    # LIM-LONG added 1.4.0 after it (the same graph and launch with a 121-frame length envelope).
-    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-2:] == [
+    # LIM-LONG added 1.4.0 after it (the same graph and launch with a 121-frame length envelope), and ANIM-LONG 1.5.0.
+    assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID)[-3:] == [
         WAN_ANIMATE2_SPEED_VERSION,
         "1.4.0",
+        "1.5.0",
     ]
     assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-1] == WAN_ANIMATE2_RUNTIME_VERSION
 
@@ -135,6 +136,9 @@ def test_the_profile_resolves_from_immutable_identity_and_only_for_the_speed_rev
         [
             (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION),
             (WAN_ANIMATE2_DRIVE_ID, "1.4.0"),  # LIM-LONG: 1.3.0's launch profile
+            (WAN_ANIMATE2_DRIVE_ID, "1.5.0"),  # ANIM-LONG: the same launch, with the pose cache
+            ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),  # ANIM-LONG: continuation segments
+            ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
             (WAN_A14B_CK_LAUNCH_ID, "1.0.0"),
             (WAN_A14B_FULL_PICTURE_ID, "1.1.0"),  # the A14B default since 2026-11-28
         ]

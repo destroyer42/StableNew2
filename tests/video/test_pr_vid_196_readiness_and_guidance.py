@@ -672,6 +672,10 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan_animate2_drive_i2v_v1@1.3.0": "53635637b93be7d8ee9e053429c0b0db402f3d45752fe6b1221e0b7338b42e59",
         # LIM-LONG: the 1.3.0 graph and launch with 121 frames and `picker_default: false`, pinned from its first registration (re-pinned before merge).
         "wan_animate2_drive_i2v_v1@1.4.0": "410c69bedb6845150e05321d29f3c238b760e9835daa8ec14a21bf4ec4b6458b",
+        # ANIM-LONG: the pose-cache version and the sequence-only continuation (new ids and versions; nothing earlier changed).
+        "wan_animate2_drive_i2v_v1@1.5.0": "981ecc90fdbb11a96de962c2918fbf54edb6ce1921d1c909bcb066e0573cd486",
+        "wan_animate2_drive_continue_i2v_v1@1.0.0": "612ed8c48f4f9eb0f2d9a33cf11f18478272acaf9ad95c1a686403bcc6d06396",
+        "wan_animate2_drive_continue_i2v_v1@1.1.0": "3195b0c024cbb8954b9cb4cfba6b3271c84505fc0fcbb2984eec2194c72ac14e",
         "wan_animate2_prompt_i2v_v1@1.0.0": "fdf40c2c1c7539eafd3eb59a16fd2a4283cb0677e9548489919c178ea9a74e2d",
         "wan_animate2_prompt_i2v_v1@1.1.0": "4fc2170abcfcc83e16ea113509b8e083807dce722a051d93d9a0742de5d7d3ba",
         "wan_animate2_prompt_i2v_v1@1.2.0": "7fde86f85e8f5f3f654459ce21eb48fb95e52ac10f0758176d008a1629ef755d",

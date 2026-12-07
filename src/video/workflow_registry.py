@@ -175,7 +175,9 @@ def latest_spec_per_workflow(specs: list[Any]) -> list[Any]:
     A version whose ``backend_defaults`` say ``picker_default: false`` (LIM-LONG: Animate-2 1.4.0 and TI2V-5B 1.5.0)
     is opt-in in the same way when the workflow has no approved version and the owner has not pinned it: it never
     displaces an older one as the picker's version, so the default version and the default length of a driver stay
-    what they were.  Older versions stay registered so existing jobs replay against their exact pinned revision."""
+    what they were.  A workflow whose ``backend_defaults`` say ``sequence_only: true`` (ANIM-LONG: the continuation
+    segment of a whole-driver clip) is left out altogether: it runs only as a later segment of a sequence and is never
+    listed.  Older versions stay registered so existing jobs replay against their exact pinned revision."""
 
     def rank(spec: Any) -> tuple[bool, bool, bool, tuple[Any, ...]]:
         defaults = getattr(spec, "backend_defaults", None)
@@ -189,6 +191,9 @@ def latest_spec_per_workflow(specs: list[Any]) -> list[Any]:
 
     latest: dict[str, Any] = {}
     for spec in specs:
+        defaults = getattr(spec, "backend_defaults", None)
+        if isinstance(defaults, dict) and defaults.get("sequence_only") is True:
+            continue  # ANIM-LONG: a later-segment workflow is never listed, offered or chosen for a task
         current = latest.get(spec.workflow_id)
         if current is None or rank(spec) > rank(current):
             latest[spec.workflow_id] = spec

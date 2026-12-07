@@ -643,6 +643,16 @@ only a checkpoint artifact. Backends are native SVD XT (`svd_native`) and approv
   `seam_blend_frames` on each shot after an unpinned seam. Evidence: synthetic frames (81 at 16 fps to 121 at 24 fps, last frame byte
   identical) and a short FFmpeg encode; A14B then Animate-2 and Animate-2 then A14B through `run_njr` with a fake backend and RIFE off.
   No physical RIFE or GPU run (VUX-9e Stage B).
+- **Follow the whole driving video (ANIM-LONG; `docs/work_packages/ANIM-LONG_follow_whole_driver.md`)**: one sequence NJR follows a driving video of up to
+  about 20 s (481 frames at 24 fps) as Animate-2 segments of at most 121 frames (at most 93 on the phone's aligned "fit" path), the driver's `4n+1`
+  frames split evenly over the fewest segments, overlap 1, planned by `src/video/whole_driver_plan.py` and frozen at admission
+  (`src/controller/whole_driver_clip.py`, `VideoSequenceControllerMixin.submit_whole_driver_job`; `plan_origin.kind = "whole_driver"`). Segment 0 runs the
+  job's engine (1.4.0, or 1.5.0 with `WanAnimate2Cache`); every later segment runs the sequence-only `wan_animate2_drive_continue_i2v_v1` (1.0.0, or 1.1.0
+  with the cache): the original picture is the identity reference again (admission's `identity_image` input) and the carried frame is the node's
+  `continue_motion` (`driving_frame_consumption` accepts it for that graph only), each segment with its own prepared driver window and the job's own
+  operator controls. An optional join blend (0 to 8 frames; the VUX-9c `seam_blend_frames` on each later segment) is part of the frozen plan. Offered on
+  the desktop Driving video card and the phone follow flow; experimental, default off, none of the new versions is the picker's version. Deterministic
+  tests with a fake backend; no GPU run (the harness is `tools/qualification/anim_long/`).
 - **Not here**: selective middle-shot rerender or suffix reuse, first-last-frame anchors (FLF-322), crossfades that overlap segments (the VUX-9c seam blend dissolves in place), new Wan models. `PR-VID-SEQ-330_Acceptance.md` is the physical procedure (runs A-C passed on the RTX 4070 Ti on 2026-10-22; native SVD was not run),
   `tools/acceptance/seq330_sequence_acceptance.py` drives it and `tools/acceptance/seq330_sequence_verification.py` re-verifies a finished run's ledger and
   artifacts.

@@ -47,6 +47,9 @@ LABELS: Final[Mapping[str, str]] = {
     "helpers": "Helpers",
     "more_motion": "More motion",
     "less_motion": "Less motion",
+    "whole_driver": "Whole movement",  # ANIM-LONG: Follow a movement
+    "join_blend": "Join blend",
+    "pose_cache": "Pose cache",
 }
 #: What variants may differ in.
 VARY: Final[Mapping[str, tuple[str, ...]]] = {
