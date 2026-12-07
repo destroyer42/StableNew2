@@ -4,7 +4,7 @@ Audit item Z9 (`docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 GPU check on 2026-12-07. Execution class: Standard. Controller Surface Assessment: no controller code is touched.
 Validation: focused Z-Image tests, then the PR gate; hosted CI is the full suite.
 
-Status 2026-12-07: code done; **the GPU check has not run**.
+Status 2026-12-07: code done; **the GPU check passed** (mechanics only; run record at the end).
 
 ## What changed
 
@@ -63,3 +63,31 @@ C:\Users\rob\projects\StableNew-main\.venv\Scripts\python.exe -m tools.qualifica
 It writes `results.json`, `report.md`, `report.json`, `telemetry\` and `forge_logs\` into
 `C:\Users\rob\qual\z9\study` and exits 0 on a pass, 5 on a failed check, 2 if it stopped early, 3 at the guards and 1 on
 a refusal. `--report` rebuilds the report. Retire the harness once its result is recorded here.
+
+## Run record 2026-12-07: PASS
+
+Run by the orchestrator from a detached checkout of origin/main `ad33b127` with the plan digest above, StableNew closed
+after an empty queue, GPU link x16 (max x16) Gen 4 after a reboot (the GPU had been lost while idle earlier that day; the
+driver refused to run then). Exit 0. Evidence: `C:\Users\rob\qual\z9\study\` (`report.md`, `results.json`,
+`telemetry\`, `forge_logs\`).
+
+| picture | status | seconds | peak VRAM MiB | lowest free host RAM GB | mean diff from control |
+|---|---|---|---|---|---|
+| keeper control | completed | 44.8 (includes the load) | 10,844 | 8.46 | - |
+| baker control | completed | 17.2 | 10,830 | 2.93 | - |
+| keeper, first LoRA 0.8 | completed | 17.9 | 10,254 | 3.07 | 19.6 |
+| baker, first LoRA 0.8 | completed | 16.3 | 10,260 | 3.01 | 33.9 |
+| keeper, second LoRA 0.8 | completed | 15.9 | 10,436 | 3.25 | 29.7 |
+| baker, second LoRA 0.8 | completed | 21.6 | 10,296 | **0.01** | 45.9 |
+| keeper, both 0.7 | completed | 17.9 | 10,212 | 0.84 | 45.5 |
+| baker, both 0.7 | completed | 16.4 | 10,212 | 1.06 | 51.0 |
+
+- All eight completed; no out-of-memory error, device loss or retry. Every LoRA picture differs from its control by 19.6
+  to 51.0 (pass line 5.0), in the FP8 run's range.
+- Forge logged each file loaded into the UNet with every key applied (180 keys for the first file, 240 for the second,
+  `skipped 0 keys`, `on_the_fly = False`), at the planned weights.
+- **Host RAM:** free host RAM fell to 0.01 GB once and below 1.1 GB three times. Nothing failed, but the margin is gone on
+  this machine with the full-precision file and LoRAs patched in (the controls stayed at 2.9 GB or more). The version keeps
+  its `not_gpu_qualified; lora_not_gpu_qualified` marking; a soak or a RAM limit record is the next step if this slot is
+  to be relied on.
+- Not judged: anatomy, image quality. No sitting.
