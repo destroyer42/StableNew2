@@ -1,11 +1,65 @@
 # LIM-LONG: 121-frame TI2V-5B and Animate-2 clips (code done, GPU run done 2026-12-05 except one case, rating not run)
 
-Status: **code done 2026-12-05. The GPU run was made on 2026-12-05 (results below): TI2V-5B 6 of 6, Animate-2 5 of 6; the sixth failed on an upload limit that this package now fixes (the case has not been re-run). Both new versions stay opt-in (never the picker's version). The rating sittings are registered (`lim-long-ti2v`, `lim-long-animate2`) and not yet answered.**
+Status: **code done 2026-12-05; GPU run 2026-12-05; rated by the owner 2026-12-06. Animate-2 1.4.0 (121 frames, 5 s) is now the picker's
+Animate-2 version (owner decision 2026-12-06, section "Decision after the rating"). TI2V-5B 1.5.0 stays opt-in. One case, `a_armor_wave` at
+121 frames, has still not been re-run after the upload-limit fix.**
 Written on Claude Code Sonnet 5.5 (High).
 
 Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md` section 6, item 7 (V2, V3): "Raise to 121 frames as
 new versions with the long-clip advisory above 81 and timeouts re-set." This package is the code, a GPU plan and a rating plan.
 It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_gpu_plan.md)).
+
+## Decision after the rating (2026-12-06)
+
+The owner answered both sittings (`lim-long-animate2`, `lim-long-ti2v`; unblinded results below). The sections after this one describe the
+package as merged on 2026-12-05; where they say the new versions are "never the picker's version", this section supersedes them for Animate-2.
+
+**Rating results (owner, 2026-12-06, blind pairs of the 81-frame and the 121-frame clip of one source, seed 1210).**
+
+| Sitting | Pair | Looks like the source | Stable (no warping) | Better motion |
+|---|---|---|---|---|
+| `lim-long-animate2` (Animate-2 1.4.0) | `b_armor_dance` | tie | tie | **121 frames** |
+| `lim-long-animate2` (Animate-2 1.4.0) | `c_fullbody_run` | tie | tie | **121 frames** |
+| `lim-long-ti2v` (TI2V-5B 1.5.0) | three pairs | mixed | mixed | mixed |
+
+- **Animate-2: in both pairs, 121 frames was preferred on motion; fidelity and stability were ties.** By the reading rule above (121 passes
+  when it is not worse than 81 on "Looks like the source" and "Stable" in at least two pairs), it passes on both pairs. It says "no
+  difference shown on these two sources", not a qualification; the governance of 1.4.0 stays `experimental` (warn, don't block, N1).
+- **TI2V-5B: mixed, and the owner noted that both lengths look poor ("weird faces").** There is no case for 121 frames on TI2V, and
+  the problem is not the length. **TI2V 1.5.0 stays opt-in** (`picker_default: false`); the picker keeps the approved 1.3.0 for TI2V.
+- **Not re-run: `a_armor_wave` at 121 frames** (failed on the upload limit on 2026-12-05; the fix is below). The Animate-2 decision rests
+  on the two sources that ran. The case is on the list for the next GPU session.
+
+**Decision (owner, 2026-12-06): Animate-2 1.4.0 becomes the picker's driving-video version.** What that changes:
+
+- **Mechanism: a registry pin, no spec edited.** `OWNER_PICKER_VERSIONS` in `src/video/workflow_registry.py` is a small table of owner
+  decisions, `{"wan_animate2_drive_i2v_v1": "1.4.0"}`, which `latest_spec_per_workflow` ranks first: a pinned version that is registered is the
+  workflow's picker version, ahead of governance and of the `picker_default: false` flag. It was chosen because a spec's pinned digest covers its
+  `governance_state` and `backend_defaults`, so the other ways to record the decision (remove the flag, approve 1.4.0, or register 1.5.0
+  as 1.4.0 without the flag) change a published digest or add a version, and approving would also overstate the evidence (no qualification
+  exists). With the pin, **no spec changes: 1.3.0 and 1.4.0 stay registered and byte-identical, every digest pinned in
+  `tests/video/test_pr_vid_196_readiness_and_guidance.py` is unchanged, and stored jobs replay against the exact revision they froze.**
+  The `picker_default: false` flag stays on 1.4.0 (it is part of the pinned spec) and now means "never the picker's version unless the owner
+  pinned it". Removing the pin returns Animate-2 to 1.3.0 in the picker; nothing else needs to change.
+- **Where it shows.** Every surface reads `latest_spec_per_workflow`, so the Make Video picker, the "Follow a driving video" card, the
+  phone's `follow_engine` section (`length.max_s` 5.0, `default_s` per the engine's default) and the follow-a-driver flow all offer 1.4.0. The
+  desktop and phone limit texts ("A driven clip can be at most 5.0 s") derive from the engine's length policy; nothing was hard-coded to 3.4 s.
+- **Driver lengths.** A driver's default clip follows its duration up to 121 frames (a 4 s driver gives 93 frames, one of exactly 5 s gives 117, one of 5.1 s or more 121).
+  Above 81 frames the existing long-clip advisory is shown (a warning, never a refusal). The history timeout is 1800 s. A driver longer
+  than 5 s is still cut to its first 5 s (the summary says so): "follow the whole driver" over several segments is not built.
+- **Two-shot option: no clip over 81 frames, so its driven shot stays capped at 81.** No two-shot clip with a driven shot over 81 frames has GPU
+  evidence, and the Stage A rating that offered the option was made on 81-frame driven shots, so the option is not widened. The code forced
+  one change: `offered_pairings` is keyed on the form's engine version, and a driver's preparation is bound to that version (a
+  1.4.0 preparation is refused for a 1.3.0 shot), so leaving `OFFERED_PAIRINGS` as it was would have hidden the option from the card's default
+  engine. The table now also holds Animate-2 1.4.0 then TI2V-5B 1.3.0 with `driven_max_frames=81` (the 1.3.0 pairing is unchanged). 1.4.0 runs the
+  1.3.0 graph, so its 81-frame driven shot is what Stage A ran; the card plans with the 81-frame cap, and a form whose clip is longer (the
+  default for a driver of 3.5 s or more) is refused in the card with the existing message ("A driven shot is at most 81 frames (3.4 s); this one
+  needs ..."), cleared by choosing 3.4 s or less. A two-shot clip with a longer driven shot, or a driver split over several shots, is a later
+  package with its own GPU check.
+- **Unchanged:** TI2V (1.3.0 is the picker's; 1.5.0 opt-in), A14B, SVI, Continue, the retired Animate-2 prompt mode and every older Animate-2
+  version (cap 81, replay as before).
+- **Host RAM still bounds it.** One 121-frame Animate-2 job left 4.9 GB free (floor 16 GB; it completed). The default clip of a longer driver is now
+  the long one, so the readiness floor and the warning are what protect a busy PC; nothing here changes the floor.
 
 ## What changed
 
@@ -28,7 +82,7 @@ It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_g
 - **Timeouts are re-set in proportion**: the per-spec `history_timeout_seconds` is `_history_timeout_for`, so the 600 s and 1200 s
   of the 81-frame versions become 900 s and 1800 s (a clip of 121 frames has 1.5 times the frames, and attention grows faster
   than that). A hang past it is still a failure, never a retry.
-- **The picker keeps the versions it offered before; both new versions are opt-in.** `latest_spec_per_workflow` offers the newest
+- **(As merged 2026-12-05; superseded for Animate-2 by "Decision after the rating" above.) The picker keeps the versions it offered before; both new versions are opt-in.** `latest_spec_per_workflow` offers the newest
   approved version of a workflow, else the newest registered. TI2V 1.3.0 is approved, so it stays the picker's TI2V. Animate-2 has no
   approved version, so its newest registered version would have become the picker's the moment this merged (as 1.3.0 did), and a 4 s
   driver would have defaulted to 93 frames instead of 81. To prevent that, both new specs carry `backend_defaults["picker_default"] = False`
@@ -69,7 +123,7 @@ It follows how LIM-VIDEO added new versions ([LIM-VIDEO_gpu_plan.md](LIM-VIDEO_g
 
 `tests/video/test_lim_long_121_frames.py` and the updated pins:
 
-- the two versions register, are experimental, keep the old graph, and the picker keeps TI2V 1.3.0 and Animate 1.3.0 (the new versions are `picker_default: false`), so a 4 s driver still defaults to 81 frames;
+- the two versions register, are experimental, keep the old graph, and carry `picker_default: false`. The picker keeps TI2V 1.3.0; **since 2026-12-06 it offers Animate-2 1.4.0 by the owner's pin** (`OWNER_PICKER_VERSIONS`), so a 4 s driver defaults to 93 frames and one of 5.1 s or more to 121, with the advisory above 81;
 - old versions cap at 81 (and 720p is untouched): 121 is refused at the builder and in `execute`; 125, 120 and 83 are refused on the new ones;
 - compile at 121 frames: TI2V node "8" `length` is 121, and the graph equals 1.3.0's except for the length;
 - the advisory text is shown above 81 and not at 81 or below (`length_policy`, `frame_count_advisory`, the driven-clip duration line);
@@ -154,7 +208,7 @@ free host RAM in GB. No device loss, no timeout, no fallback.
 - Sittings registered: `lim-long-ti2v` (three pairs) and `lim-long-animate2` (two pairs; a_armor_wave has no 121-frame clip to pair); blind
   keys are in `C:\Users\rob\qual\gpu-batch\_key_limlong_*_pairs`. They are unanswered, so there is **no drift rating yet**.
 
-## Rating plan (blind, on the phone; not run)
+## Rating plan (blind, on the phone; run by the owner 2026-12-06, results above)
 
 **Question.** Does a 121-frame clip drift, against the 81-frame clip made from the same source and seed: in the person's identity, in
 colour, and in how the motion ends?
@@ -194,18 +248,20 @@ both is reported as such with its clip name. Three sources and one seed per case
 - Three sources per engine complete at 121 frames (and at 81), with no case ending in out-of-memory or timeout: read from the run's report.
 - The owner rates drift of 121 against 81 as above.
 - Then, as a separate revision and the owner's decision: promote TI2V 1.5.0 to `approved` (the picker then offers it), or keep it experimental
-  with its warning; likewise Animate-2 1.4.0 stays experimental. If a case runs out of memory or times out, the figure becomes the cap
+  with its warning; likewise Animate-2 1.4.0 stays experimental. **Decided 2026-12-06:** TI2V 1.5.0 stays experimental and opt-in; Animate-2 1.4.0
+  stays experimental and becomes the picker's version by the registry pin (no new revision was needed). If a case runs out of memory or times out, the figure becomes the cap
   of a new revision, never an edit of 1.5.0 or 1.4.0.
 
 ## Not verified
 
-Drift (identity, colour, the end of the motion) of 121 frames against 81 is unrated. Animate-2 1.4.0 at 121 frames has run for two of three
+Rated 2026-12-06 (see "Decision after the rating"): two Animate-2 pairs and the TI2V pairs; the rating is of those sources and one seed, not a qualification.
+The sentence that follows is the 2026-12-05 state and is kept for the record: drift (identity, colour, the end of the motion) of 121 frames against 81 was unrated. Animate-2 1.4.0 at 121 frames has run for two of three
 sources; the third (a_armor_wave) failed on the upload limit before this fix and has not been re-run with it. VRAM and time are measured
 for those runs only (one seed per case), and host RAM at 121 frames was as low as 4.9 GB. After the fix the three real drivers prepare to
 under 99 MB (measured by running the preparation with real FFmpeg, no GPU); no job was run with it. Two-shot clips with a driven shot over
-81 frames do not exist (the option stays on 1.3.0).
+81 frames do not exist (the option's driven shot is capped at 81 frames on 1.4.0 and the card refuses a longer one).
 
 ## Out of scope
 
 A14B, SVI, Fun Control, LTX, Continue and smoothing code, helper LoRAs, lengths above 121 frames, 720p TI2V (the 1.4.0 revision keeps its 81
-cap) and the retired Animate-2 prompt mode are not touched. `STATUS.md` and `REVIEW_GATEWAY.md` are not edited by this package.
+cap) and the retired Animate-2 prompt mode are not touched. `STATUS.md` and `REVIEW_GATEWAY.md` were not edited by the 2026-12-05 package; the 2026-12-06 picker decision adds one line to `STATUS.md` and updates the one `REVIEW_GATEWAY.md` limits line that stated 81 frames.

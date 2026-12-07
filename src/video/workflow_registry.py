@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, Final
 
 from src.video.workflow_catalog import build_builtin_workflow_specs
 from src.video.workflow_contracts import WORKFLOW_GOVERNANCE_APPROVED, WorkflowSpec
@@ -154,23 +155,33 @@ def _version_key(version: str) -> tuple[Any, ...]:
     return tuple(parts)
 
 
+#: Owner decisions that make one registered version the picker's version without editing a published spec (a spec's
+#: pinned digest covers its governance and ``backend_defaults``).  A pin outranks governance and the
+#: ``picker_default: false`` flag; the pinned version stays experimental and keeps its opt-in warning, and every other
+#: version stays registered and replays as before.  Removing an entry returns the workflow to the ordering below.
+#:
+#: * ``wan_animate2_drive_i2v_v1`` 1.4.0 (LIM-LONG, 2026-12-06): the owner rated 121 frames better on motion than 81 in
+#:   both Animate-2 pairs (fidelity and stability tied), so a driver's default clip follows its length up to 121 frames.
+OWNER_PICKER_VERSIONS: Final[Mapping[str, str]] = {"wan_animate2_drive_i2v_v1": "1.4.0"}
+
+
 def latest_spec_per_workflow(specs: list[Any]) -> list[Any]:
     """One selectable entry per workflow, ordered by workflow id.
 
-    The entry is the newest ``approved`` version when the workflow has one, otherwise its newest
-    registered version.  A newer experimental version (an eval-only candidate such as TI2V-5B
-    1.4.0) therefore never displaces the approved version the picker offers and recommends; it
-    stays registered and reachable only by an explicit version plus the job's own opt-in.  A version
-    whose ``backend_defaults`` say ``picker_default: false`` (LIM-LONG: Animate-2 1.4.0 and TI2V-5B
-    1.5.0) is opt-in in the same way when the workflow has no approved version: it never displaces
-    an older one as the picker's version, so the default version and the default length of a driver
-    stay what they were.  Older versions stay registered so existing jobs replay against their exact
-    pinned revision."""
+    The entry is the version the owner pinned (:data:`OWNER_PICKER_VERSIONS`) when it is registered, else the newest
+    ``approved`` version when the workflow has one, otherwise its newest registered version.  A newer experimental
+    version (an eval-only candidate such as TI2V-5B 1.4.0) therefore never displaces the approved version the picker
+    offers and recommends; it stays registered and reachable only by an explicit version plus the job's own opt-in.
+    A version whose ``backend_defaults`` say ``picker_default: false`` (LIM-LONG: Animate-2 1.4.0 and TI2V-5B 1.5.0)
+    is opt-in in the same way when the workflow has no approved version and the owner has not pinned it: it never
+    displaces an older one as the picker's version, so the default version and the default length of a driver stay
+    what they were.  Older versions stay registered so existing jobs replay against their exact pinned revision."""
 
-    def rank(spec: Any) -> tuple[bool, bool, tuple[Any, ...]]:
+    def rank(spec: Any) -> tuple[bool, bool, bool, tuple[Any, ...]]:
         defaults = getattr(spec, "backend_defaults", None)
         opt_in_only = isinstance(defaults, dict) and defaults.get("picker_default") is False
         return (
+            OWNER_PICKER_VERSIONS.get(spec.workflow_id) == spec.workflow_version,
             spec.governance_state == WORKFLOW_GOVERNANCE_APPROVED,
             not opt_in_only,
             _version_key(spec.workflow_version),

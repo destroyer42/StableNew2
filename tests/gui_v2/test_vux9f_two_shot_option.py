@@ -30,7 +30,11 @@ from tests.gui_v2.test_vux7_driver_card import _choose, _choose_driver, _tab
 pytestmark = pytest.mark.gui
 
 TI2V = ("wan22_ti2v_5b_i2v_v1", "1.3.0")
-ANIMATE = ("wan_animate2_drive_i2v_v1", "1.3.0")
+ANIMATE = (
+    "wan_animate2_drive_i2v_v1",
+    "1.4.0",
+)  # the picker's version since 2026-12-06 (121 frames; the driven shot is capped at 81)
+ANIMATE_OLD = ("wan_animate2_drive_i2v_v1", "1.3.0")
 LONGEST = "3.4 s (longest)"
 
 
@@ -44,6 +48,15 @@ def env(tk_root, tmp_path, monkeypatch):
 def _driver(env, seconds: float = 4.0) -> None:
     env.state.facts = env.state.facts.__class__(**_facts_fields(env.state.facts, seconds))
     _choose_driver(env)
+    _driven_shot_of_81_frames(env)
+
+
+def _driven_shot_of_81_frames(env) -> None:
+    """The picker's Animate-2 is 1.4.0 (up to 121 frames) since 2026-12-06, but a two-shot clip's driven shot stays on
+    1.3.0 and its 81 frames (no GPU evidence above that), so these tests set the 3.4 s the option allows."""
+
+    env.tab.motion_intent_panel.enter_duration("3.4")
+    env.runner.drain()
 
 
 def _facts_fields(facts, seconds: float) -> dict:
@@ -76,7 +89,9 @@ def _summary(env) -> str:
 
 def test_only_driven_then_prompt_is_offered_and_only_for_the_stage_a_engines() -> None:
     assert [(p.order, (p.driven_id, p.driven_version), (p.prompt_engine_id, p.prompt_version))
-            for p in OFFERED_PAIRINGS] == [(ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V)]  # fmt: skip
+            for p in OFFERED_PAIRINGS] == [
+        (ORDER_DRIVEN_THEN_PROMPT, ANIMATE_OLD, TI2V), (ORDER_DRIVEN_THEN_PROMPT, ANIMATE, TI2V)
+    ]  # fmt: skip
 
 
 def test_the_option_is_shown_for_a_long_enough_driver_and_hidden_elsewhere(env):
@@ -104,6 +119,29 @@ def test_the_option_is_shown_for_a_long_enough_driver_and_hidden_elsewhere(env):
     tab.workflow_var.set(other)
     tab._refresh_queue_gate()
     assert not option.winfo_manager() and not option.view.offered
+
+
+def test_the_option_is_offered_on_the_121_frame_engine_and_refuses_a_longer_driven_shot_with_the_reason(
+    env,
+):
+    tab, option = env.tab, env.card.two_shot
+    assert tab._workflow_map[tab.workflow_var.get().strip()]["workflow_version"] == "1.4.0"
+    _driver(env, 6.0)
+    tab.motion_intent_panel.enter_duration(
+        "5"
+    )  # 5 s: a legal single clip (121 frames), too long for a driven shot
+    env.runner.drain()
+    assert env.requests[-1]["frame_count"] == 121
+    _switch_on(env)
+
+    assert option.view.offered and option.view.plan is None
+    assert "A driven shot is at most 81 frames (3.4 s)" in option.view.refusal
+    assert str(tab.queue_workflow_button.cget("state")) == "disabled"
+
+    tab.motion_intent_panel.enter_duration("3.4")
+    env.runner.drain()
+    assert option.view.plan is not None and option.view.plan.shots[0].frame_count == 81
+    assert str(tab.queue_workflow_button.cget("state")) == "normal"
 
 
 def test_the_timeline_and_summary_come_from_the_9a_plan(env):
@@ -215,6 +253,7 @@ def test_empty_words_use_the_clips_own_and_smooth_playback_is_kept(env):
 
 def test_a_short_driver_keeps_its_length_choice_in_the_driven_shot(env):
     _choose_driver(env)  # 2 s of movement
+    _driven_shot_of_81_frames(env)
     _choose(env, "hold")
     _switch_on(env)
     env.tab._on_queue()

@@ -67,6 +67,7 @@ from src.video.workflow_frame_count import (
 )
 from src.video.workflow_launch_attention import launch_attention
 from src.video.workflow_registry import (
+    OWNER_PICKER_VERSIONS,
     WorkflowRegistry,
     build_default_workflow_registry,
     latest_spec_per_workflow,
@@ -237,16 +238,18 @@ def test_the_older_animate2_versions_still_cap_at_81(version: str) -> None:
             parse_frame_count(spec, 121)
 
 
-def test_the_picker_keeps_the_versions_it_offered_before_and_the_new_ones_are_opt_in() -> None:
+def test_the_picker_offers_animate2_1_4_0_by_the_owners_pin_and_ti2v_stays_1_3_0() -> None:
     offered = {
         s.workflow_id: s for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
-    # LIM-LONG is opt-in: neither new version becomes the picker's version, so the default engine version (and with it the
-    # default length of a driven clip, 81 frames at most) is what it was before this work package.
+    # LIM-LONG rating (owner, 2026-12-06): 121 frames was better on motion in both Animate-2 pairs, so Animate-2 1.4.0 is
+    # the picker's version (OWNER_PICKER_VERSIONS, which edits no published spec).  TI2V's rating was mixed and both
+    # lengths looked poor, so TI2V 1.5.0 stays opt-in and the approved 1.3.0 stays the picker's.
     assert offered[WAN22_WORKFLOW_ID].workflow_version == WAN22_FRAMES_VERSION
-    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_SPEED_VERSION
+    assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_LONG_VERSION
     assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.2.0"
-    # ... and they stay selectable by an explicit version, labelled experimental.
+    assert dict(OWNER_PICKER_VERSIONS) == {WAN_ANIMATE2_DRIVE_ID: WAN_ANIMATE2_LONG_VERSION}
+    # Both new versions stay experimental, still carry the published flag, and stay selectable by an explicit version.
     for identity in (
         (WAN22_WORKFLOW_ID, WAN22_LONG_VERSION),
         (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION),
@@ -254,24 +257,47 @@ def test_the_picker_keeps_the_versions_it_offered_before_and_the_new_ones_are_op
         spec = _spec(*identity)
         assert spec.is_experimental and spec.backend_defaults["picker_default"] is False
         assert REGISTRY.get_offerable(*identity).workflow_version == identity[1]
+    # 1.3.0 stays registered and selectable by an explicit version (replay), and is no longer the picker's.
+    assert (
+        REGISTRY.get_offerable(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION).workflow_version
+        == WAN_ANIMATE2_SPEED_VERSION
+    )
 
 
-def test_a_picker_default_false_version_never_displaces_an_older_one_among_experimental_versions() -> (
-    None
-):
+def test_the_pin_decides_among_animate2_versions_whatever_the_order_and_the_flag_still_ranks_others(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     older = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_SPEED_VERSION)
     newer = _spec(WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION)
+    for order in ([older, newer], [newer, older]):
+        assert latest_spec_per_workflow(order)[0].workflow_version == WAN_ANIMATE2_LONG_VERSION
+    # Without the owner's pin the flag still keeps an opt-in version from displacing an older one (TI2V 1.5.0 here).
+    ti2v_old = _spec(WAN22_WORKFLOW_ID, WAN22_FRAMES_VERSION)
+    ti2v_new = _spec(WAN22_WORKFLOW_ID, WAN22_LONG_VERSION)
+    for order in ([ti2v_old, ti2v_new], [ti2v_new, ti2v_old]):
+        assert latest_spec_per_workflow(order)[0].workflow_version == WAN22_FRAMES_VERSION
+    # Removing the pin returns Animate-2 to the flag's ordering (1.3.0 first).
+    monkeypatch.setattr("src.video.workflow_registry.OWNER_PICKER_VERSIONS", {})
     for order in ([older, newer], [newer, older]):
         assert latest_spec_per_workflow(order)[0].workflow_version == WAN_ANIMATE2_SPEED_VERSION
 
 
-def test_a_four_second_driver_still_defaults_to_the_81_frame_clip_of_the_picker_engine() -> None:
+def test_a_four_second_driver_now_defaults_to_the_93_frame_clip_of_the_picker_engine() -> None:
     picker = {
         s.workflow_id: s for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }[WAN_ANIMATE2_DRIVE_ID]
     policy = length_policy(frame_count_policy(picker))
-    assert policy is not None and policy.maximum == 81
-    assert frames_for_duration(None, policy, window=4.0).frames == 81
+    assert policy is not None and policy.maximum == 121 and policy.advisory_above == 81
+    assert frames_for_duration(None, policy, window=4.0).frames == 93
+    five = frames_for_duration(None, policy, window=5.1)
+    assert five.frames == 121 and five.advisory  # the existing long-clip advisory above 81
+    assert (
+        frames_for_duration(None, policy, window=9.0).frames == 121
+    )  # a longer driver is capped at 5 s
+    assert (
+        frames_for_duration(None, policy, window=5.0).frames == 117
+    )  # the whole 5.0 s is 120 frames: the 4n+1 step below
+    assert frames_for_duration(None, policy, window=3.0).advisory == ""
 
 
 # ---- lengths and the advisory ----------------------------------------------------------------------------------
@@ -654,15 +680,30 @@ def test_real_ffmpeg_accepts_the_121_frame_chain() -> None:
     assert done.returncode == 0, done.stderr
 
 
-def test_the_two_shot_option_keeps_the_81_frame_engine_it_always_offered() -> None:
-    from src.video.two_shot_plan import OFFERED_PAIRINGS, shot_engine
+def test_the_two_shot_option_never_plans_a_driven_shot_over_81_frames() -> None:
+    from dataclasses import replace
+
+    from src.video.two_shot_plan import (
+        OFFERED_PAIRINGS,
+        TwoShotRefused,
+        plan_driven_then_prompt,
+        shot_engine,
+    )
 
     longest = {}
     for pairing in OFFERED_PAIRINGS:
         engine = shot_engine(_spec(pairing.driven_id, pairing.driven_version), (480, 832))
+        # The engine itself may make more (1.4.0: 121); the pairing's cap is what the card plans with.
+        if pairing.driven_max_frames is not None:
+            engine = replace(
+                engine, policy=replace(engine.policy, maximum=pairing.driven_max_frames)
+            )
         longest[pairing.driven_version] = max(engine.policy.legal())
+        prompt = shot_engine(_spec(pairing.prompt_engine_id, pairing.prompt_version), (480, 832))
+        with pytest.raises(TwoShotRefused, match="at most 81 frames"):
+            plan_driven_then_prompt(engine, prompt, driven_frames=93, prompt_frames=49)
 
-    assert longest == {"1.3.0": 81}
+    assert longest == {"1.3.0": 81, "1.4.0": 81}
 
 
 # ---- the prepared driver always fits ComfyUI's upload limit (a 121-frame 4K driver was refused with HTTP 413) ---------

@@ -15,6 +15,8 @@ What the app offers (VUX-9f, :data:`OFFERED_PAIRINGS`)
     shot first is **not** offered: Animate-2 takes the carried frame only as a reference, and Stage A showed a slight
     join and a jump.  A later package can add that order (``continue_motion``, VUX-9d, or the VUX-9c seam blend) after
     it passes its own GPU check.  A driver split over several driven shots has not been run, so it is not offered either.
+    The driven shot is at most 81 frames: Animate-2 1.4.0 (121 frames, the picker's version since 2026-12-06) is offered
+    with the same cap (``OfferedPairing.driven_max_frames``), because no longer driven shot has been run in a clip.
 
 Time and frames
     "Output frames" are at the driven engine's rate.  Every shot after the first starts from the frame carried from
@@ -275,9 +277,14 @@ class OfferedPairing:
     prompt_engine_id: str
     prompt_version: str
     prompt_label: str
+    #: The longest driven shot the card plans, when shorter than the engine's own maximum.  Animate-2 1.4.0 can make 121
+    #: frames, but no two-shot clip with a driven shot over 81 frames has GPU evidence, so the pairing caps it at the
+    #: 81 frames Stage A ran; a longer driven shot is refused (``driven_too_long``) with that reason.
+    driven_max_frames: int | None = None
 
 
-#: See the module docstring for what is left out and why.
+#: See the module docstring for what is left out and why.  Animate-2 1.4.0 (121 frames; the picker's version since the
+#: owner's rating of 2026-12-06) runs the same graph as 1.3.0, so its driven shot is offered at the same 81 frames.
 OFFERED_PAIRINGS: Final = (
     OfferedPairing(
         ORDER_DRIVEN_THEN_PROMPT,
@@ -287,6 +294,16 @@ OFFERED_PAIRINGS: Final = (
         "wan22_ti2v_5b_i2v_v1",
         "1.3.0",
         "TI2V-5B",
+    ),
+    OfferedPairing(
+        ORDER_DRIVEN_THEN_PROMPT,
+        "wan_animate2_drive_i2v_v1",
+        "1.4.0",
+        "Animate-2",
+        "wan22_ti2v_5b_i2v_v1",
+        "1.3.0",
+        "TI2V-5B",
+        driven_max_frames=81,
     ),
 )
 
