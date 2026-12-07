@@ -25,6 +25,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
+    ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
     ZIMAGE_PROFILE_V3,
@@ -52,7 +53,7 @@ from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_adetailer_v2 import OWNERS, _dispatched
 
 FP8 = ZIMAGE_PROFILE_V6
-FULL = ZIMAGE_BF16_PROFILE_V4
+FULL = ZIMAGE_BF16_PROFILE_V5
 FILES = {"fp8": FP8.transformer.filename, "bf16": FULL.transformer.filename}
 PROFILES = {"fp8": FP8, "bf16": FULL}
 UPSCALE = {"upscaler": "R-ESRGAN 4x+", "upscaling_resize": 2.0}
@@ -234,11 +235,11 @@ def test_every_chain_is_admitted_by_every_check_and_freezes_the_new_version(tmp_
 def test_the_new_versions_are_the_old_ones_plus_the_mode_and_the_latest_is_what_fresh_work_freezes():
     assert (
         FP8.version == ZIMAGE_PROFILE_V5.version + 1
-        and FULL.version == ZIMAGE_BF16_PROFILE_V3.version + 1
+        and ZIMAGE_BF16_PROFILE_V4.version == ZIMAGE_BF16_PROFILE_V3.version + 1
     )
     assert FP8.modes == (*ZIMAGE_PROFILE_V5.modes, "upscale")
-    assert FULL.modes == (*ZIMAGE_BF16_PROFILE_V3.modes, "upscale")
-    for new, old in ((FP8, ZIMAGE_PROFILE_V5), (FULL, ZIMAGE_BF16_PROFILE_V3)):
+    assert ZIMAGE_BF16_PROFILE_V4.modes == (*ZIMAGE_BF16_PROFILE_V3.modes, "upscale")
+    for new, old in ((FP8, ZIMAGE_PROFILE_V5), (ZIMAGE_BF16_PROFILE_V4, ZIMAGE_BF16_PROFILE_V3)):
         assert (
             new.transformer,
             new.modules,
@@ -264,7 +265,11 @@ def test_the_new_versions_are_the_old_ones_plus_the_mode_and_the_latest_is_what_
     assert (
         latest_zimage_profile(FILES["fp8"]) is FP8 and latest_zimage_profile(FILES["bf16"]) is FULL
     )
-    assert [p.modes for p in ZIMAGE_PROFILES if "upscale" in p.modes] == [FP8.modes, FULL.modes]
+    assert [p for p in ZIMAGE_PROFILES if "upscale" in p.modes] == [
+        FP8,
+        ZIMAGE_BF16_PROFILE_V4,
+        FULL,
+    ]
 
 
 @pytest.mark.parametrize(

@@ -21,7 +21,7 @@ from src.controller.pipeline_controller import PipelineController
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import (
-    ZIMAGE_BF16_PROFILE_V4,
+    ZIMAGE_BF16_PROFILE_V5,
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V6,
     ZImageProfileError,
@@ -207,9 +207,9 @@ def test_the_notice_names_the_swap_even_when_the_line_is_cut_short():
 def test_fresh_work_freezes_the_versions_that_admit_the_range():
     assert latest_zimage_profile() is ZIMAGE_PROFILE_V6
     assert (
-        latest_zimage_profile(ZIMAGE_BF16_PROFILE_V4.transformer.filename) is ZIMAGE_BF16_PROFILE_V4
+        latest_zimage_profile(ZIMAGE_BF16_PROFILE_V5.transformer.filename) is ZIMAGE_BF16_PROFILE_V5
     )
-    for profile in (ZIMAGE_PROFILE_V6, ZIMAGE_BF16_PROFILE_V4):
+    for profile in (ZIMAGE_PROFILE_V6, ZIMAGE_BF16_PROFILE_V5):
         rule = profile.size_range
         assert (rule.stride, rule.min_pixels, rule.max_pixels) == (16, 512 * 512, 2048 * 2048)
         assert profile.geometries[0] == (1024, 1024)  # the default

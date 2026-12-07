@@ -155,7 +155,7 @@
     {
       "kind": "image_profile",
       "id": "z_image_turbo_bf16",
-      "version": 4,
+      "version": 5,
       "runtime": "forge",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -238,16 +238,18 @@
           }
         },
         {
-          "id": "Z9n",
-          "limit": "No LoRA slot: full precision was built from v2, which has none.",
+          "id": "Z9b",
+          "limit": "LoRA strength 0.4 to 1.0 each, at most 1.4 combined; only the two pinned files.",
           "origin": "qualification",
           "behaviour": "refusal",
           "evidence": {
-            "ref": "unknown",
-            "date": "unknown",
-            "kind": "unknown",
-            "note": "The audit: 'only because it was built from v2'. Needs its own bf16 LoRA run, not a pure profile change (audit section 6 item 3)."
-          }
+            "ref": "docs/work_packages/ZIMAGE-LORA_qualification.md",
+            "date": "2026-11-29",
+            "kind": "physical_run",
+            "note": "The FP8 line's bounds, copied to full precision v5 (audit Z9). The run was on the FP8 file; the full-precision check is ready and not run (docs/work_packages/Z9_bf16_lora_slot.md)."
+          },
+          "measured_on": {"ram": "ram_48gb"},
+          "requalify": null
         },
         {
           "id": "Z10",

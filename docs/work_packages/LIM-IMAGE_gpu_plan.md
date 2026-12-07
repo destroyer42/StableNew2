@@ -129,10 +129,9 @@ time: locked recipe, profile, denoise, seed, admission).
 
 ## Left out on purpose
 
-- **BF16 LoRA slot (audit Z9).** Not added in LIM-IMAGE. The two pinned LoRAs and their bounds (strength 0.4 to 1.0,
-  combined 1.4) were pinned and exercised against the FP8 transformer's version 3. Giving full precision a LoRA slot is
-  a new profile version plus one run of a pinned LoRA on the BF16 file (the audit's accept test), so it is a later
-  package, not a catalog edit.
+- **BF16 LoRA slot (audit Z9).** Not added in LIM-IMAGE. Added later as `z_image_turbo_bf16` v5 (2026-12-07) with the
+  FP8 line's two pinned LoRAs and bounds; its own GPU accept check (`docs/work_packages/Z9_bf16_lora_slot.md`) has not
+  run.
 - **Upscale (audit Z3)** and masked inpaint or outpaint on Z-Image: still refused.
 - **Learning's stage list**: Learning does not offer img2img for Z-Image; a range from this run would be the reason to.
 

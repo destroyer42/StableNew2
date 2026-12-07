@@ -453,7 +453,8 @@ def policy_for_profile(profile: ExactModelProfile) -> ModelPolicy:
                 + "Other stages/modifiers and unresolved inline adapter/embedding tokens remain unsupported. "
                 + (
                     "No GPU qualification of this file yet. "
-                    if profile.qualification_status == "not_gpu_qualified"
+                    + ("Its LoRA slot has not been run on the GPU. " if profile.max_loras else "")
+                    if profile.qualification_status.startswith("not_gpu_qualified")
                     else "One physical generation was observed; clean-shutdown qualification and repeated-run stability "
                     "remain incomplete. "
                 )

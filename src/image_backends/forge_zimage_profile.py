@@ -181,6 +181,17 @@ ZIMAGE_PROFILE_V6 = replace(
 ZIMAGE_BF16_PROFILE_V4 = replace(
     ZIMAGE_BF16_PROFILE_V3, version=4, modes=(*ZIMAGE_BF16_PROFILE_V3.modes, "upscale")
 )
+#: Full precision v5 (2026-12-07, audit Z9): its v4 with the FP8 line's LoRA slot (v3 on), taken from v3 so the two
+#: pinned files and bounds cannot drift apart. The slot has had no GPU run on this file. v1 to v4 keep refusing LoRAs.
+ZIMAGE_BF16_PROFILE_V5 = replace(
+    ZIMAGE_BF16_PROFILE_V4,
+    version=5,
+    max_loras=ZIMAGE_PROFILE_V3.max_loras,
+    loras=ZIMAGE_PROFILE_V3.loras,
+    lora_strength_range=ZIMAGE_PROFILE_V3.lora_strength_range,
+    lora_combined_strength_max=ZIMAGE_PROFILE_V3.lora_combined_strength_max,
+    qualification_status="not_gpu_qualified; lora_not_gpu_qualified",
+)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V1,
@@ -193,6 +204,7 @@ ZIMAGE_PROFILES = (
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
+    ZIMAGE_BF16_PROFILE_V5,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
