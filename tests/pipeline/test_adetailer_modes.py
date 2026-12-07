@@ -206,7 +206,8 @@ def test_generic_and_cli_compile_explicit_modes_without_changing_stage_flags(tmp
     )
     [generic] = JobBuilderV2().build_jobs(base_config=config)
     assert generic.provenance.metadata["adetailer_mode"]["uncertain"]
-    assert generic.stages[-1].extra["ad_mask_k_largest"] == 1
+    # Unknown subject count now falls back to all faces (0 = unlimited), not one.
+    assert generic.stages[-1].extra["ad_mask_k_largest"] == 0
 
     cli = build_cli_njr(prompt="a crowd of people", config=config, batch_size=1)
     assert cli.provenance.metadata["adetailer_mode"]["effective_mode"] == "multiple"
@@ -238,3 +239,22 @@ def test_auto_does_not_override_exact_model_refusal(tmp_path):
     assert "adetailer" in stages
     with pytest.raises(KleinProfileError, match="adetailer"):
         ForgeWebUIImageBackend().validate_njr_intent(record, stages)
+
+
+@pytest.mark.parametrize(
+    ("prompt", "effective", "limit"),
+    [
+        ("one woman", "single", 1),
+        ("three women", "multiple", 0),
+        ("a mountain lake", "multiple", 0),
+    ],
+)
+def test_auto_only_confident_single_limits_to_one_face(prompt, effective, limit):
+    from src.pipeline.adetailer_profiles import compile_adetailer
+
+    config, evidence = compile_adetailer({"adetailer": _auto()}, prompt)
+    assert evidence["effective_mode"] == effective
+    assert config["adetailer"]["ad_mask_k_largest"] == limit
+    if prompt == "a mountain lake":
+        assert evidence["classification"] == "unknown" and evidence["uncertain"]
+        assert "all faces" in evidence["reason"]

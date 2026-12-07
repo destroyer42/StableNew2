@@ -316,7 +316,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
             "face_mode",
             "Single Face retains one eligible region without identifying the intended subject. "
             "Multiple Faces keeps eligible regions separate and may still introduce identity drift. "
-            "Auto selects a profile for each compiled prompt and falls back to Single Face when uncertain.",
+            "Auto selects a profile for each compiled prompt and falls back to Multiple Faces when the subject count is uncertain.",
             mode_label,
             self._mode_combo,
         )
