@@ -1658,15 +1658,18 @@ class ComfyWorkflowVideoBackend:
     def _holds_same_models(self, spec: Any, held_key: tuple[str, str] | None) -> bool:
         """Whether the process the sequence holds already has this segment's models resident.
 
-        The same workflow id and version always does.  ANIM-LONG: another workflow of the same drive family (a
-        whole-driver clip's continuation segment after its first) counts too when it loads the same model files and
-        launches with the same attention profile, because the models are resident whichever graph runs next."""
+        The same workflow id and version always does.  ANIM-LONG: a ``sequence_only`` continuation segment (a
+        whole-driver clip's part after its first) also counts after another workflow of the same family when it loads
+        the same model files and launches with the same attention profile, because the models are resident whichever
+        graph runs next.  Any other workflow change is not a verified reuse, so its VRAM check still runs."""
 
         key = (str(spec.workflow_id), str(spec.workflow_version))
         if held_key is None:
             return False
         if tuple(held_key) == key:
             return True
+        if spec.backend_defaults.get("sequence_only") is not True:
+            return False  # only a whole-driver continuation segment may reuse another workflow's warm process
         try:
             held = self._workflow_registry.get(held_key[0], held_key[1], allow_experimental=True)
         except KeyError:
