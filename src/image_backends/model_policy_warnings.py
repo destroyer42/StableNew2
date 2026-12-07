@@ -24,6 +24,7 @@ from src.image_backends.model_readiness import (
     ReadinessStatus,
 )
 from src.pipeline.policy_warnings import (
+    CODE_IMAGE_AUTOMATIC_CAPTION,
     CODE_IMAGE_MODE_UNQUALIFIED,
     CODE_IMAGE_MODEL_UNQUALIFIED,
     PolicyWarning,
@@ -145,6 +146,36 @@ def zimage_img2img_warning(model: str | None) -> PolicyWarning | None:
     )
 
 
+def ideogram4_automatic_caption_warning(
+    model: str | None, prompt: str | None
+) -> PolicyWarning | None:
+    """IDEO-CAPTION: Ideogram 4 with a plain-text prompt (an automatic caption); ``None`` for an authored JSON one.
+
+    No block: the job runs. The record names the model, never the prompt.
+    """
+
+    from src.image_backends.diffusers_ideogram4_profile import (
+        IDEOGRAM4_PROFILE_V1,
+        is_ideogram4_model_name,
+    )
+    from src.image_backends.ideogram4_caption import is_authored_caption
+
+    text = str(prompt or "")
+    if not is_ideogram4_model_name(model) or not text.strip() or is_authored_caption(text):
+        return None
+    return PolicyWarning(
+        code=CODE_IMAGE_AUTOMATIC_CAPTION,
+        subject=IDEOGRAM4_PROFILE_V1.display_name,
+        title="Plain-text prompt: Ideogram 4 gets an automatic caption.",
+        why=(
+            "Ideogram 4 is trained on JSON captions. The automatic caption is not qualified, and plain-text prompts "
+            "have often come back as a grey 'blocked by safety filter' card."
+        ),
+        fix="For best results, write the prompt as an Ideogram JSON caption.",
+        source_gate="diffusers.ideogram4_caption",
+    )
+
+
 # -- what the picker last showed (N1) -------------------------------------------------------------------------------
 #
 # The model picker's refresh worker publishes the warnings it showed; Queue reads them to record, in the job's
@@ -195,6 +226,7 @@ def shown_model_warnings(record: Any) -> tuple[PolicyWarning, ...]:
 
 __all__ = [
     "MODULES_LEFT_AS_IS",
+    "ideogram4_automatic_caption_warning",
     "is_policy_refusal",
     "module_folder",
     "publish_shown_warnings",

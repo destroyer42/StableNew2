@@ -7,8 +7,10 @@ operator can see why the previewed prompt and settings differ from the authored 
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
+
+from src.pipeline.policy_warnings import CODE_IMAGE_AUTOMATIC_CAPTION, PolicyWarning
 
 _PHRASES = {
     "global_positive_composed": "global positive composed into the prompt",
@@ -95,4 +97,21 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
     return "Adapted for target: " + "; ".join(shown) + (f"; +{extra} more" if extra else "")
 
 
-__all__ = ["compact_adaptation_notice", "manifest_from_effective_configuration"]
+def automatic_caption_notice(warnings: Iterable[PolicyWarning]) -> str:
+    """IDEO-CAPTION: the job's plain-text-caption warning as one Preview line, or ``""`` (an authored caption)."""
+
+    return next(
+        (
+            f"Warning: {item.title} {item.fix}".strip()
+            for item in warnings
+            if item.code == CODE_IMAGE_AUTOMATIC_CAPTION
+        ),
+        "",
+    )
+
+
+__all__ = [
+    "automatic_caption_notice",
+    "compact_adaptation_notice",
+    "manifest_from_effective_configuration",
+]

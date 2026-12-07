@@ -208,17 +208,27 @@ Recommended: **both**, decided by the prompt text itself, frozen at compile time
 
 - **Authored**: a positive prompt that parses as a JSON object is the operator's caption. It must pass the verifier;
   otherwise the job is refused with the verifier's findings (never silently rewritten).
-- **Automatic**: any other prompt becomes the minimal valid caption
-  `{"high_level_description": <text>, "compositional_deconstruction": {"background": "", "elements": []}}`, after the
-  shared model-aware adaptation (`src/prompting/prompt_adaptation.py`, natural-language dialect) flattens weighted
-  attention and BREAK. LoRA and embedding tokens are refused. Automatic captions are valid but off the model's preferred
-  distribution; quality is unqualified and the GUI note says so.
-- As built: the NJR freezes the adapted positive prompt; the caption is derived from it **deterministically** under
-  `CAPTION_MAPPING_VERSION = 1` (same prompt, same caption bytes, same SHA-256) at admission, in the backend and in the
-  child, and `caption_mode`, the canonical caption JSON, its SHA-256 and the mapping version are recorded in every image
-  manifest. The child re-verifies the caption and its SHA-256 before inference. A replay re-derives the identical caption
-  from the identical frozen prompt; any future change to the mapping must bump the version and keep v1 derivation for
-  replay. No extra NJR field is added, so the NJR schema is unchanged.
+- **Automatic**: any other prompt is wrapped into a caption, after the shared model-aware adaptation
+  (`src/prompting/prompt_adaptation.py`, natural-language dialect) flattens weighted attention and BREAK. LoRA and
+  embedding tokens are refused. There are two published mappings, and the job's frozen profile version chooses one
+  (`Ideogram4Profile.caption_mapping_version`):
+
+  | Mapping | Profiles | The caption |
+  |---|---|---|
+  | 1 | v1, v2 (stored work) | `{"high_level_description": <text>, "compositional_deconstruction": {"background": "", "elements": []}}` |
+  | 2 (IDEO-CAPTION, 2026-12-07) | v3 (fresh work) | `high_level_description` = the text; a `style_description` (photograph by default, or an art style named in the text); a non-empty background; one `obj` element, the text's leading clauses (at most 240 characters). Fixed keyword tables: no model, network or randomness |
+
+  Automatic captions pass the verifier but are off the model's preferred distribution; quality is unqualified. A
+  plain-text prompt therefore carries a warning (`image_automatic_caption`, a pending `PolicyWarning` set by
+  `compile_njr`) on the Preview line, the batch builder and the phone summary, is recorded as accepted on Queue, and the
+  model note in Base Generation says the same. Both recommend an authored JSON caption. It never blocks.
+- As built: the NJR freezes the adapted positive prompt and the profile reference; the caption is derived from them
+  **deterministically** (same prompt and mapping, same caption bytes, same SHA-256) at admission and in the backend, and
+  `caption_mode`, the canonical caption JSON, its SHA-256 and the mapping version are recorded in every image manifest.
+  The child receives the derived text, re-verifies it and its SHA-256 before inference and derives nothing itself. A
+  replay keeps its frozen profile version, so a v1 or v2 job re-derives its mapping-1 caption byte for byte. A published
+  mapping is never edited: a change is a new mapping version carried by a new profile version. No extra NJR field is
+  added, so the NJR schema is unchanged.
 - Negative prompt, global positive/negative terms and the prompt optimizer: PromptPack and generic compilation clear
   them and record the adaptation (the Klein/Z-Image precedent); a manual non-empty negative prompt is refused.
 - No prompt upsampling (no `prompt_enhancer_head` in the pin; it would also be a second model).
@@ -304,8 +314,10 @@ replay need no change. Replay builds a new NJR from the frozen record on the sam
 - **Exclusivity is cooperative against manual operator actions** (section 6.2). A hard GPU fence across GUI actions would be
   a new lifecycle authority; not proposed.
 - **Floors are derived, not measured as product code.** They come from 110R numbers; the canary must confirm them.
-- **Automatic captions are minimal.** They pass the verifier but under-use the model; authored captions remain the
-  quality path.
+- **Automatic captions are not qualified.** The minimal mapping 1 made the model paint its grey "blocked by safety
+  filter" card on most plain-text prompts (LIM-IDEO, 2026-12-05/06; IMG-BAKEOFF stage A4). Mapping 2 gives a fuller
+  caption, but no GPU run has shown that it stops the card (plan:
+  `docs/work_packages/IDEO-CAPTION_automatic_caption_v2.md`). Authored captions remain the quality path.
 - **Licence**: verifier semantics are re-implemented; no official code is vendored.
 
 ## 14. Owner decisions

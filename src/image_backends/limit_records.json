@@ -423,7 +423,7 @@
     {
       "kind": "image_profile",
       "id": "ideogram4_nf4_diffusers",
-      "version": 2,
+      "version": 3,
       "runtime": "diffusers",
       "requalify": "audit-2026-11-30",
       "evidence": {

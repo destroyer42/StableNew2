@@ -251,7 +251,9 @@ class DiffusersImageBackend:
             request.stage_config, negative=request.negative_prompt, profile=profile
         )
         try:
-            caption = resolve_caption(request.prompt)
+            caption = resolve_caption(
+                request.prompt, mapping_version=profile.caption_mapping_version
+            )
         except CaptionError as exc:
             raise Ideogram4ProfileError(
                 f"{IDEOGRAM4_PROFILE_V1.display_name} cannot run this prompt: {exc}"
