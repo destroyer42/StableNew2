@@ -1,4 +1,4 @@
-"""MODEL-AUDIT: Ideogram 4 (profile v2) and Qwen-Image 20B (latest profile, v3) in the model picker, and the profile a job freezes.
+"""MODEL-AUDIT: Ideogram 4 (latest profile, v3) and Qwen-Image 20B (latest profile, v3) in the model picker, and the profile a job freezes.
 
 Offline and CPU only. Chain under test, per engine: the desktop Base Generation model list offers the entry -> the model
 policy for that selection says which sizes, steps and negative prompt it takes -> the canonical job builder freezes the
@@ -110,9 +110,11 @@ def test_the_picker_offers_the_same_entry_for_every_profile_version() -> None:
 # -- 2. selecting shows its options -------------------------------------------------------------------------------
 
 
-def test_selecting_ideogram_shows_the_v2_sizes_three_step_presets_and_no_negative_prompt() -> None:
+def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_negative_prompt() -> (
+    None
+):
     policy = resolve_model_policy(IDEOGRAM.model_name)
-    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 2}
+    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 3}
     assert policy.required_backend == "diffusers"
     projection = project_model_controls(policy, "forge_webui", model_name=IDEOGRAM.model_name)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -149,7 +151,7 @@ def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_pro
 @pytest.mark.parametrize(
     ("width", "height"), [(1024, 1024), (1216, 832), (832, 1216), (1344, 768), (768, 1344)]
 )
-def test_an_ideogram_selection_freezes_profile_v2_on_the_diffusers_backend(
+def test_an_ideogram_selection_freezes_the_latest_profile_on_the_diffusers_backend(
     width: int, height: int
 ) -> None:
     config = ideo_sizes.config(model=IDEOGRAM.model_name, width=width, height=height, steps=12)
@@ -158,13 +160,13 @@ def test_an_ideogram_selection_freezes_profile_v2_on_the_diffusers_backend(
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "diffusers",
-        "model_profile": {"id": IDEOGRAM.profile_id, "version": 2},
+        "model_profile": {"id": IDEOGRAM.profile_id, "version": 3},
     }
     assert (record.width, record.height, record.steps) == (width, height, 12)
 
 
 @pytest.mark.parametrize(("width", "height"), [(1344, 768), (768, 1344)])
-def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_profile_v2(
+def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_the_latest_profile(
     tmp_path: Path, width: int, height: int
 ) -> None:
     config = ideo_sizes.config(model=IDEOGRAM.model_name, width=width, height=height, steps=12)
@@ -189,7 +191,7 @@ def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_profile_v2(
     result = ideo_sizes.base.backend(tmp_path, runner).execute(ideo_sizes.base.Pipeline(), request)
     (sent,) = runner.requests
     assert (sent["width"], sent["height"], sent["steps"]) == (width, height, 12)
-    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 2}
+    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 3}
 
 
 @pytest.mark.usefixtures("installed")

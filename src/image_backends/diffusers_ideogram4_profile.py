@@ -2,7 +2,8 @@
 
 The v1 envelope is exactly what PR-IMG-110R measured on the RTX 4070 Ti 12 GB (PASS - CONSTRAINED): the official presets,
 sides of at most 1024, txt2img only, under the explicit residency policy that ``diffusers_residency`` implements. v2
-(LIM-IDEO) adds four multiples-of-16 sizes at about 1 MP and nothing else; v1 stays exactly as it was. This
+(LIM-IDEO) adds four multiples-of-16 sizes at about 1 MP and nothing else; v3 (IDEO-CAPTION) wraps a plain-text prompt
+with caption mapping 2 and changes nothing else. Published versions stay exactly as they were. This
 module holds no runtime ownership, I/O, GPU or model work; the backend (``diffusers_backend``) and its contained child do
 that. Not a qualification: no physical run of this product code has been made.
 """
@@ -15,7 +16,12 @@ from dataclasses import dataclass, replace
 from typing import Any
 
 from src.image_backends.forge_klein_profile import KleinProfileError, _model_key
-from src.image_backends.ideogram4_caption import CaptionError, resolve_caption
+from src.image_backends.ideogram4_caption import (
+    CAPTION_MAPPING_VERSION,
+    CAPTION_MAPPING_VERSION_2,
+    CaptionError,
+    resolve_caption,
+)
 
 DIFFUSERS_BACKEND_ID = "diffusers"
 
@@ -124,6 +130,8 @@ class Ideogram4Profile:
     scheduler: str = "Ideogram 4 logit-normal"
     cfg_scale: float = 7.0
     max_loras: int = 0
+    #: How a plain-text prompt becomes the caption (``ideogram4_caption.resolve_caption``).
+    caption_mapping_version: int = CAPTION_MAPPING_VERSION
     residency: Ideogram4Residency = Ideogram4Residency()
     #: Python packages the contained child imports (checked by spec only, never imported in the parent).
     runtime_packages: tuple[str, ...] = (
@@ -167,8 +175,17 @@ IDEOGRAM4_PROFILE_V2 = replace(
     version=2,
     geometries=(*IDEOGRAM4_PROFILE_V1.geometries, *IDEOGRAM4_ASPECT_GEOMETRIES),
 )
+#: IDEO-CAPTION: the same envelope as v2 with the fuller automatic caption, as a new version so stored v1 and v2 jobs
+#: re-derive their mapping-1 caption byte for byte.
+IDEOGRAM4_PROFILE_V3 = replace(
+    IDEOGRAM4_PROFILE_V2, version=3, caption_mapping_version=CAPTION_MAPPING_VERSION_2
+)
 #: Every published version, oldest first. Fresh work freezes the last one; a persisted reference names its own exactly.
-IDEOGRAM4_PROFILES: tuple[Ideogram4Profile, ...] = (IDEOGRAM4_PROFILE_V1, IDEOGRAM4_PROFILE_V2)
+IDEOGRAM4_PROFILES: tuple[Ideogram4Profile, ...] = (
+    IDEOGRAM4_PROFILE_V1,
+    IDEOGRAM4_PROFILE_V2,
+    IDEOGRAM4_PROFILE_V3,
+)
 IDEOGRAM4_PROFILE_LATEST = IDEOGRAM4_PROFILES[-1]
 
 
@@ -348,7 +365,7 @@ def validate_ideogram4_config(
         )
     if prompt:
         try:
-            resolve_caption(prompt)
+            resolve_caption(prompt, mapping_version=p.caption_mapping_version)
         except CaptionError as exc:
             problems.append(str(exc))
     if problems:
@@ -562,6 +579,7 @@ __all__ = [
     "IDEOGRAM4_PROFILE_LATEST",
     "IDEOGRAM4_PROFILE_V1",
     "IDEOGRAM4_PROFILE_V2",
+    "IDEOGRAM4_PROFILE_V3",
     "Ideogram4Plan",
     "Ideogram4Preset",
     "Ideogram4Profile",

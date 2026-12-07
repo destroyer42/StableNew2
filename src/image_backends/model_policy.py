@@ -559,8 +559,10 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
             "its own Forge/A1111, Comfy and SVD runtimes. Steps choose the official preset: 12 Turbo, 20 Default, "
             f"48 Quality; sizes are the tested {_size_list(profile.geometries)}; 1-4 images per job. "
-            "Write plain text, or paste an Ideogram JSON caption (checked against the official caption schema before "
-            "queueing). No negative prompt, LoRA, embeddings or extra stages. Each job loads the model again "
+            "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
+            "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "
+            "grey 'blocked by safety filter' card. No negative prompt, LoRA, embeddings or extra stages. Each job loads "
+            "the model again "
             "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
         ),
     )

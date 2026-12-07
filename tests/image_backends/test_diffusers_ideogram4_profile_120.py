@@ -81,14 +81,14 @@ def test_identity_is_one_exact_name_and_routes_to_diffusers() -> None:
         assert not is_ideogram4_model_name(name)
         assert required_backend_for_model(name) is None
     assert required_backend_for_model(P.model_name) == "diffusers"
-    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 2
+    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 3
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     assert resolve_model_profile({"image": {"model_profile": L.reference()}}) is L
     assert (
         resolve_model_profile({"image": {"model_profile": KLEIN_PROFILE_V2.reference()}})
         is KLEIN_PROFILE_V2
     )
-    for reference in ({"id": P.profile_id, "version": 3}, {"id": P.profile_id, "version": True}):
+    for reference in ({"id": P.profile_id, "version": 4}, {"id": P.profile_id, "version": True}):
         with pytest.raises(KleinProfileError):
             resolve_model_profile({"image": {"model_profile": reference}})
 

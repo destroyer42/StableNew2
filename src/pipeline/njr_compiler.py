@@ -24,6 +24,7 @@ from uuid import uuid4
 from src.image_backends.exact_model_profile import validate_profile_njr
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import apply_model_compile_policy
+from src.image_backends.model_policy_warnings import ideogram4_automatic_caption_warning
 from src.image_backends.operation_compatibility import require_njr_operation
 from src.pipeline.adetailer_checkpoint import stamp_fresh_checkpoint_selection
 from src.pipeline.adetailer_localized import (
@@ -47,6 +48,7 @@ from src.pipeline.job_models_v2 import (
     WorkloadKind,
 )
 from src.pipeline.njr_core_v26 import Workload, thaw_json
+from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.retired_execution import require_no_retired_execution
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, apply_sampling_lock
 
@@ -340,6 +342,18 @@ def _with_sampling_lock(
     )
 
 
+def _with_prompt_warnings(record: NormalizedJobRecord) -> NormalizedJobRecord:
+    """IDEO-CAPTION: attach the Preview warning the record's own model and prompt call for (never a block).
+
+    A pending ``PolicyWarning``, so every Queue surface (desktop, batch builder, phone) shows and records it.
+    """
+
+    if record.workload_kind is not WorkloadKind.IMAGE:
+        return record
+    warning = ideogram4_automatic_caption_warning(record.base_model, record.positive_prompt)
+    return record if warning is None else with_pending_warnings(record, [warning])
+
+
 def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     """Assemble exactly one record from ``draft``, then run its declared checks."""
 
@@ -360,7 +374,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
     if draft.policy_state is PolicyState.FROZEN:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
         _verify_frozen(record, draft.frozen)
-    record = _with_sampling_lock(record, draft.requested_config)
+    record = _with_prompt_warnings(_with_sampling_lock(record, draft.requested_config))
     _run_checks(record, draft.checks)
     return record
 

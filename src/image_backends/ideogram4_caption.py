@@ -5,17 +5,19 @@ place StableNew turns a positive prompt into the caption the model receives:
 
 * **authored**: a prompt that parses as a JSON object is the operator's caption. It must pass verification, otherwise the
   work is refused with the findings; it is never rewritten.
-* **automatic**: any other prompt becomes the minimal valid caption ``{"high_level_description": <text>,
-  "compositional_deconstruction": {"background": "", "elements": []}}``.
+* **automatic**: any other prompt is wrapped by one of two published mappings, chosen by the job's frozen profile
+  version. Mapping 1 (stored work) is the minimal valid caption ``{"high_level_description": <text>,
+  "compositional_deconstruction": {"background": "", "elements": []}}``. Mapping 2 (IDEO-CAPTION, fresh work) adds a
+  ``style_description``, a non-empty background and one element, all from fixed keyword rules over the text.
 
 ``verify_caption`` / ``verify_caption_text`` implement the rules of the official ``CaptionVerifier``
 (``ideogram4/caption_verifier.py`` of ideogram-oss/ideogram4 @ 990fe1c4). The code is an independent implementation of
 those rules, not a copy. StableNew treats every finding as a refusal, matching the official pipeline's default
 ``raise_on_caption_issues=True``.
 
-The mapping is versioned (``CAPTION_MAPPING_VERSION``) and pure: the same positive prompt always yields the same caption,
-so a frozen NJR prompt fully determines what the model receives and replay re-derives it exactly. Nothing here performs
-I/O or imports a model library.
+Each mapping is versioned and pure: the same positive prompt and version always yield the same caption, so a frozen NJR
+(its prompt and profile reference) fully determines what the model receives and replay re-derives it exactly. A published
+mapping is never edited; a change is a new version. Nothing here performs I/O or imports a model library.
 """
 
 from __future__ import annotations
@@ -27,7 +29,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+#: Mapping 1: what profiles v1 and v2 (stored work) derive. Mapping 2 (IDEO-CAPTION): what profile v3 derives.
 CAPTION_MAPPING_VERSION = 1
+CAPTION_MAPPING_VERSION_2 = 2
 MODE_AUTHORED = "authored"
 MODE_AUTOMATIC = "automatic"
 
@@ -283,14 +287,235 @@ def is_authored_caption(prompt: str) -> bool:
 
 
 def automatic_caption(text: str) -> dict[str, Any]:
+    """Mapping 1. Published: stored jobs replay these exact bytes, so it is never changed."""
+
     return {
         "high_level_description": text,
         "compositional_deconstruction": {"background": "", "elements": []},
     }
 
 
-def resolve_caption(prompt: str) -> CaptionResolution:
-    """Map one positive prompt to the caption Ideogram 4 receives, or raise ``CaptionError``."""
+# -- mapping 2 (IDEO-CAPTION) -----------------------------------------------------------------------------------
+# Fixed word tables; the first matching row wins. Published with mapping version 2: changing a table, a sentence or the
+# order changes the caption bytes, so any change is a new mapping version.
+
+
+def _words(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"\b(?:{pattern})\b", re.IGNORECASE)
+
+
+#: An explicit photographic request wins over any art word ("a photograph of an oil painting").
+_PHOTO_WORDS = _words(r"photo|photograph|photography|photographic|photorealistic|dslr|\d{2,3} ?mm")
+#: (words, medium, art_style, aesthetics, lighting) of each non-photographic style.
+_ART_STYLES: tuple[tuple[re.Pattern[str], str, str, str, str], ...] = (
+    (
+        _words(r"anime|manga"),
+        "digital illustration",
+        "anime style with clean line work and cel shading",
+        "vivid, stylized, expressive",
+        "bright, even cel-shaded light",
+    ),
+    (
+        _words(r"comic book|comic strip|comic art|graphic novel"),
+        "comic illustration",
+        "comic book style with bold ink outlines and flat colour",
+        "bold, graphic, high contrast",
+        "strong directional light with hard shadows",
+    ),
+    (
+        _words(r"watercolou?r"),
+        "watercolour painting",
+        "loose watercolour with soft washes and visible paper texture",
+        "gentle, airy, hand painted",
+        "soft diffuse light",
+    ),
+    (
+        _words(r"oil painting|acrylic painting"),
+        "oil painting",
+        "traditional painting with visible brush strokes",
+        "rich, textured, painterly",
+        "warm directional light",
+    ),
+    (
+        _words(
+            r"pencil (?:sketch|drawing)|charcoal (?:sketch|drawing)|line art|ink drawing|sketch of"
+        ),
+        "drawing",
+        "hand drawn line work with shading",
+        "clean, simple, hand drawn",
+        "soft even light",
+    ),
+    (
+        _words(r"pixel art"),
+        "pixel art",
+        "crisp pixel art with a limited colour palette",
+        "retro, crisp, playful",
+        "flat even light",
+    ),
+    (
+        _words(r"3d render|3d rendering|3d illustration|cgi"),
+        "3D render",
+        "polished three dimensional render",
+        "smooth, dimensional, detailed",
+        "soft global illumination",
+    ),
+    (
+        _words(r"vector|flat design|logo|icon design|infographic"),
+        "vector graphic",
+        "flat vector design with clean shapes",
+        "minimal, crisp, balanced",
+        "flat even light",
+    ),
+    (
+        _words(r"cartoon|caricature"),
+        "cartoon illustration",
+        "friendly cartoon style with rounded shapes",
+        "cheerful, simple, colourful",
+        "bright even light",
+    ),
+    (
+        _words(r"illustration|digital painting|painting of|drawing of|concept art"),
+        "digital illustration",
+        "detailed digital illustration",
+        "stylized, detailed, cohesive",
+        "soft cinematic light",
+    ),
+)
+#: (words, lens field) of each photographic subject kind.
+_PHOTO_LENSES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        _words(r"product shot|product photo|product photography|packshot|still life"),
+        "studio product photography, sharp focus, true-to-life detail",
+    ),
+    (
+        _words(r"portrait|headshot|close-up|closeup"),
+        "85mm portrait lens, shallow depth of field, eye-level",
+    ),
+    (
+        _words(r"landscape|mountains?|valley|seascape|skyline|panorama"),
+        "wide-angle lens, deep depth of field",
+    ),
+)
+_DEFAULT_LENS = "natural lens perspective, sharp focus, true-to-life detail"
+_LIGHTING: tuple[tuple[re.Pattern[str], str], ...] = (
+    (_words(r"golden hour|sunset|sunrise|dawn|dusk"), "warm low sunlight with long soft shadows"),
+    (_words(r"night|moonlight|moonlit|neon"), "low night-time light with gentle highlights"),
+    (_words(r"studio|product shot|product photo|packshot"), "soft studio lighting"),
+    (_words(r"window light"), "soft window light with gentle shadows"),
+    (_words(r"overcast|fog|foggy|mist|misty"), "soft diffused overcast light"),
+)
+_DEFAULT_LIGHTING = "soft, even natural light"
+#: "on a white background": the operator named the backdrop, so use exactly that colour.
+_NAMED_BACKDROP = _words(
+    r"(?P<colour>white|black|grey|gray|beige|cream|red|orange|yellow|green|blue|purple|pink|brown) "
+    r"(?:background|backdrop)"
+)
+_BACKGROUNDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (
+        _words(r"studio|product shot|product photo|packshot"),
+        "A seamless plain studio backdrop with a soft gradient and a gentle shadow under the subject.",
+    ),
+    (
+        _words(r"beach|ocean|sea|seascape|coast|shore"),
+        "An open coastal setting with water, sky and a distant horizon.",
+    ),
+    (
+        _words(r"mountains?|valley|forest|woods|lake|river|meadow|field|desert|landscape"),
+        "A wide natural landscape with sky and distant scenery fading into the haze.",
+    ),
+    (
+        _words(r"city|street|skyline|town|market"),
+        "An urban setting with buildings and street details receding into the distance.",
+    ),
+    (
+        _words(r"room|indoors|interior|kitchen|office|library|cafe|workshop"),
+        "An indoor setting with walls, furniture and everyday details, softly out of focus.",
+    ),
+)
+_DEFAULT_BACKGROUND = "A softly detailed setting that suits the subject, with natural depth."
+#: Where one clause of a prompt ends: a comma, semicolon or line break, or sentence punctuation before a space.
+_CLAUSE_END = re.compile(r"[,;\n]|[.!?](?=\s|$)")
+_SUBJECT_MIN_WORDS = 3
+_SUBJECT_MAX_CHARS = 240
+
+
+def _first_match(rules: Sequence[tuple[re.Pattern[str], str]], text: str, default: str) -> str:
+    return next((value for words, value in rules if words.search(text)), default)
+
+
+def _style_description(text: str) -> dict[str, Any]:
+    lighting = _first_match(_LIGHTING, text, "")
+    if not _PHOTO_WORDS.search(text):
+        for words, medium, art_style, aesthetics, style_lighting in _ART_STYLES:
+            if words.search(text):
+                return {
+                    "aesthetics": aesthetics,
+                    "lighting": lighting or style_lighting,
+                    "medium": medium,
+                    "art_style": art_style,
+                }
+    return {
+        "aesthetics": "clear, natural, well composed",
+        "lighting": lighting or _DEFAULT_LIGHTING,
+        "photo": _first_match(_PHOTO_LENSES, text, _DEFAULT_LENS),
+        "medium": "photograph",
+    }
+
+
+def _background(text: str) -> str:
+    named = _NAMED_BACKDROP.search(text)
+    if named:
+        return f"A plain, evenly lit {named.group('colour').lower()} backdrop."
+    return _first_match(_BACKGROUNDS, text, _DEFAULT_BACKGROUND)
+
+
+def _subject(text: str) -> str:
+    """The prompt's leading clauses, joined until they name something (at least three words), bounded in length."""
+
+    clauses: list[str] = []
+    for clause in _CLAUSE_END.split(text):
+        words = clause.split()
+        if words:
+            clauses.append(" ".join(words))
+        if sum(len(item.split()) for item in clauses) >= _SUBJECT_MIN_WORDS:
+            break
+    subject = ", ".join(clauses) or " ".join(text.split())
+    if len(subject) > _SUBJECT_MAX_CHARS:
+        cut = subject[: _SUBJECT_MAX_CHARS + 1]
+        subject = cut.rsplit(" ", 1)[0] if " " in cut else cut[:_SUBJECT_MAX_CHARS]
+    return subject
+
+
+def automatic_caption_v2(text: str) -> dict[str, Any]:
+    """Mapping 2: the whole prompt as the description, plus a style, a background and one subject element."""
+
+    return {
+        "high_level_description": text,
+        "style_description": _style_description(text),
+        "compositional_deconstruction": {
+            "background": _background(text),
+            "elements": [{"type": "obj", "desc": _subject(text)}],
+        },
+    }
+
+
+_MAPPINGS = {
+    CAPTION_MAPPING_VERSION: automatic_caption,
+    CAPTION_MAPPING_VERSION_2: automatic_caption_v2,
+}
+
+
+def resolve_caption(
+    prompt: str, *, mapping_version: int = CAPTION_MAPPING_VERSION
+) -> CaptionResolution:
+    """Map one positive prompt to the caption Ideogram 4 receives, or raise ``CaptionError``.
+
+    ``mapping_version`` is the one the job's frozen profile names; it changes only how plain text is wrapped.
+    """
+
+    mapping = _MAPPINGS.get(mapping_version)
+    if mapping is None:
+        raise CaptionError(f"Unknown Ideogram 4 caption mapping version {mapping_version!r}")
 
     text = str(prompt or "")
     if not text.strip():
@@ -314,7 +539,7 @@ def resolve_caption(prompt: str) -> CaptionResolution:
             raise CaptionError(
                 "Ideogram 4 does not support LoRA, hypernetwork or embedding tokens in the prompt"
             )
-        caption, mode = automatic_caption(text.strip()), MODE_AUTOMATIC
+        caption, mode = mapping(text.strip()), MODE_AUTOMATIC
         findings = verify_caption(caption)
         if findings:  # pragma: no cover - the automatic caption is valid by construction
             raise CaptionError("Internal caption mapping error", findings)
@@ -324,17 +549,20 @@ def resolve_caption(prompt: str) -> CaptionResolution:
         caption=caption,
         caption_json=serialized,
         sha256=hashlib.sha256(serialized.encode("utf-8")).hexdigest(),
+        mapping_version=mapping_version,
     )
 
 
 __all__ = [
     "CAPTION_MAPPING_VERSION",
+    "CAPTION_MAPPING_VERSION_2",
     "MODE_AUTHORED",
     "MODE_AUTOMATIC",
     "CaptionError",
     "CaptionResolution",
     "ascii_escape_findings",
     "automatic_caption",
+    "automatic_caption_v2",
     "is_authored_caption",
     "resolve_caption",
     "serialize_caption",

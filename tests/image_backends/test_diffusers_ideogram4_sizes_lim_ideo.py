@@ -33,6 +33,7 @@ from tests.helpers.ideogram4_fakes import fake_loader
 from tests.image_backends import test_diffusers_backend_120 as base
 
 V1, V2 = IDEOGRAM4_PROFILE_V1, IDEOGRAM4_PROFILE_V2
+LATEST = IDEOGRAM4_PROFILE_LATEST
 NEW_SIZES = [(1216, 832), (832, 1216), (1344, 768), (768, 1344)]
 #: What v1 admitted before this change (frozen here so an edit of v1 shows up).
 V1_SIZES = ((1024, 1024), (768, 1024), (1024, 768), (768, 768), (512, 512))
@@ -61,14 +62,14 @@ def test_versions_are_published_immutably_and_v1_is_untouched() -> None:
     assert V1.version == 1 and V1.geometries == V1_SIZES
     assert V2.version == 2 and V2.geometries == (*V1_SIZES, *NEW_SIZES)
     assert tuple(IDEOGRAM4_ASPECT_GEOMETRIES) == tuple(NEW_SIZES)
-    assert IDEOGRAM4_PROFILE_LATEST is V2
+    assert IDEOGRAM4_PROFILE_LATEST.geometries == V2.geometries  # v3 changes only the caption
     # Nothing but the size list differs between the versions.
     for field in ("steps", "presets", "components", "residency", "revision", "modes", "max_images"):
         assert getattr(V1, field, None) == getattr(V2, field, None)
     assert ideogram4_profile_for_reference(V1.reference()) is V1
     assert ideogram4_profile_for_reference(V2.reference()) is V2
     for reference in (
-        {"id": V1.profile_id, "version": 3},
+        {"id": V1.profile_id, "version": 4},
         {"id": V1.profile_id, "version": True},
         {"id": "other", "version": 2},
         None,
@@ -84,7 +85,7 @@ def test_versions_are_published_immutably_and_v1_is_untouched() -> None:
 def test_a_new_size_compiles_on_the_new_version(width: int, height: int) -> None:
     data = config(width=width, height=height)
     apply_model_compile_policy(data)
-    assert data["backend_options"]["image"]["model_profile"] == V2.reference()
+    assert data["backend_options"]["image"]["model_profile"] == LATEST.reference()
     assert (data["width"], data["height"]) == (width, height)
     # The stage value is the one dispatched; it follows the flat value.
     assert (data["txt2img"]["width"], data["txt2img"]["height"]) == (width, height)
@@ -96,7 +97,7 @@ def test_a_new_size_compiles_on_the_new_version(width: int, height: int) -> None
 @pytest.mark.parametrize(("width", "height"), NEW_SIZES)
 def test_the_policy_and_plan_offer_each_new_size(width: int, height: int) -> None:
     policy = resolve_model_policy(V1.model_name)
-    assert policy.profile_ref == V2.reference()
+    assert policy.profile_ref == LATEST.reference()
     assert (width, height) in policy.control("geometry").allowed
     assert "1344x768" in policy.note
     plan = resolve_plan(steps=12, width=width, height=height, seed=1, images=1, profile=V2)
@@ -119,7 +120,7 @@ def test_the_old_sizes_still_compile_on_either_version(width: int, height: int) 
     for profile in (V1, V2, None):
         data = config(profile, width=width, height=height)
         apply_model_compile_policy(data)
-        expected = (profile or V2).reference()
+        expected = (profile or LATEST).reference()
         assert data["backend_options"]["image"]["model_profile"] == expected
         assert (data["width"], data["height"]) == (width, height)
 
@@ -166,7 +167,7 @@ def test_stored_work_is_judged_by_its_own_version(width: int, height: int) -> No
     validate_ideogram4_njr(_njr(V1, 1024, 1024))  # replay of a v1 job is unchanged
     with pytest.raises(Ideogram4ProfileError, match="frozen published profile"):
         bad = _njr(V2, width, height)
-        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 3}
+        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 4}
         validate_ideogram4_njr(bad)
 
 
@@ -178,7 +179,7 @@ def test_the_canonical_builder_freezes_the_new_version_and_the_size(
     record = JobBuilderV2(time_fn=lambda: 1, id_fn=lambda: "ideo-sz").build_jobs(
         base_config=source
     )[0]
-    assert record.backend_options["image"]["model_profile"] == V2.reference()
+    assert record.backend_options["image"]["model_profile"] == LATEST.reference()
     assert (record.width, record.height) == (width, height)
     validate_ideogram4_njr(record)
 
