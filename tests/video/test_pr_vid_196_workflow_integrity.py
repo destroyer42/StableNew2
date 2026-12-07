@@ -21,7 +21,6 @@ from src.video import workflow_source_preparation as preparation
 from src.video.workflow_catalog_wan_animate2 import (
     WAN_ANIMATE2_DRIVE_ID,
     WAN_ANIMATE2_RUNTIME_VERSION,
-    WAN_ANIMATE2_SPEED_VERSION,
 )
 from src.video.workflow_source_preparation import SourceTooLargeForPreview
 
@@ -164,8 +163,8 @@ def test_workflow_projection_gains_one_key_and_keeps_every_existing_one(tmp_path
                 "conditioning",  # PR-VID-MOTION-430: additive; None for a workflow that takes no driving video
             }
         )
-    # the offered version per workflow is still the newest registered one
-    assert records[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == WAN_ANIMATE2_SPEED_VERSION
+    # the offered version per workflow is the owner's pin (ANIM-121-DEFAULT: Animate-2 1.4.0), else the newest one
+    assert records[WAN_ANIMATE2_DRIVE_ID]["workflow_version"] == "1.4.0"
 
 
 def test_experiment_gate_and_single_admission_are_unchanged(tmp_path):
