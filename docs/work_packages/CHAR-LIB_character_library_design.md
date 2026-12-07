@@ -592,7 +592,9 @@ items. No candidate and nothing near means the library runs on `curate` alone.
 - **Pictures:** each reference must be 768x1024 (the Klein profile admits only its own sizes), so the plan names the owner's
   768x1024 originals; swapping one changes the digest.
 - **The recipe is high for InstantID.** 40 steps and cfg 7.5 is the owner's usual recipe, applied to every arm for a fair
-  comparison; InstantID usually wants a lower cfg, which may cost A3 and is part of what the screen measures.
+  comparison; InstantID usually wants a lower cfg, which may cost A3 and is part of what the screen measures. The screen's A3
+  pictures came out over-saturated and some framed as close-ups; a small GPU check of CFG, adapter weight and keypoints guidance
+  is planned in [ID-COLOUR_instantid_colour_check.md](ID-COLOUR_instantid_colour_check.md) (the screen's plan is unchanged).
 - **Klein's licence is not stated here;** the tie-break order is in the plan's rule only, and the owner decides it at approval.
 
 ## 4. The workflow
