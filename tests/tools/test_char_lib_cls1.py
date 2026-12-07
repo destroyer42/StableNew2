@@ -1647,3 +1647,63 @@ def test_the_verdict_combines_the_main_and_the_extra_sitting(
         assert f"{arm}: answered 12;" in text
     assert "A1: answered 12; same person Yes 12" in text
     assert "verdict: pick, pick A1" in text
+
+
+class _FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def clock(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_wait_for_checkpoint_asks_again_until_a_booting_forge_lists_the_model() -> None:
+    """A Forge that answers readiness with an empty list (or refuses) is asked again, not refused."""
+
+    clock = _FakeClock()
+    answers: list[Any] = [[], ConnectionError("booting"), [{"title": "model.safetensors [abc]"}]]
+
+    def list_models() -> list[dict[str, Any]]:
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    run_mod.wait_for_checkpoint(
+        list_models,
+        "model.safetensors",
+        key=lambda name: name.split(" [")[0].lower(),
+        timeout=30,
+        interval=3,
+        sleep=clock.sleep,
+        clock=clock.clock,
+    )
+    assert clock.sleeps == [3, 3] and answers == []
+
+
+def test_wait_for_checkpoint_refuses_after_the_deadline_with_the_last_error() -> None:
+    clock = _FakeClock()
+
+    def list_models() -> list[dict[str, Any]]:
+        if clock.now >= 6:
+            raise ConnectionError("refused")
+        return [{"model_name": "other"}]
+
+    with pytest.raises(
+        RuntimeError, match=r"not listed by Forge \(waited 9 s; last error ConnectionError"
+    ):
+        run_mod.wait_for_checkpoint(
+            list_models,
+            "model.safetensors",
+            key=str.lower,
+            timeout=9,
+            interval=3,
+            sleep=clock.sleep,
+            clock=clock.clock,
+        )
+    assert clock.now == 9
