@@ -91,4 +91,3 @@ driver refused to run then). Exit 0. Evidence: `C:\Users\rob\qual\z9\study\` (`r
   its `not_gpu_qualified; lora_not_gpu_qualified` marking; a soak or a RAM limit record is the next step if this slot is
   to be relied on.
 - Not judged: anatomy, image quality. No sitting.
-
