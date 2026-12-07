@@ -265,7 +265,11 @@ def test_the_new_versions_are_the_old_ones_plus_the_mode_and_the_latest_is_what_
     assert (
         latest_zimage_profile(FILES["fp8"]) is FP8 and latest_zimage_profile(FILES["bf16"]) is FULL
     )
-    assert [p for p in ZIMAGE_PROFILES if "upscale" in p.modes] == [FP8, ZIMAGE_BF16_PROFILE_V4, FULL]
+    assert [p for p in ZIMAGE_PROFILES if "upscale" in p.modes] == [
+        FP8,
+        ZIMAGE_BF16_PROFILE_V4,
+        FULL,
+    ]
 
 
 @pytest.mark.parametrize(
