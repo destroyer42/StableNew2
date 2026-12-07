@@ -175,7 +175,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `resource_catalog.py`: Checked-in, versioned catalog of curated model resources (PR-ASSET-130)
 - `resource_readiness.py`: Offline readiness projection of installed assets against the curated catalog (PR-ASSET-130)
 - `wan_helper_lora_pins.py`: The helper LoRA files the Wan2.2 I2V-A14B 4-step workflow admits beside its fixed lightx2v pair (WAN-LORA)
-- `zimage_lora_pins.py`: The LoRA files Z-Image-Turbo FP8 profile v3 admits: ``(file name, size, SHA-256, Civitai model, version)``
+- `zimage_lora_pins.py`: The LoRA files the Z-Image Turbo profiles admit: ``(file name, size, SHA-256, Civitai model, version)``
 
 ## src/conditioning/
 
