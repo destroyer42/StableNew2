@@ -7,6 +7,7 @@ network; the files read are the three reference pictures, resolved by SHA-256 an
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
@@ -16,6 +17,10 @@ from typing import Any
 
 PLAN_FILE = Path(__file__).with_name("plan.json")
 PLAN_SCHEMA = "stablenew.char-lib-screen-plan.v1"
+#: The ID-COLOUR check plan (``plan_idcheck.json``): a small plan that names the screen's plan as its base and expands to a
+#: full plan of its own (``expand_check_plan``), so its digest also covers everything it takes from the screen.
+CHECK_SCHEMA = "stablenew.char-lib-idcheck-plan.v1"
+CHECK_PLAN_FILE = Path(__file__).with_name("plan_idcheck.json")
 #: Arms in run order (the runtime is started once per arm; Klein last so SDXL arms share one checkpoint load each).
 ARMS = ("A0", "A1", "A2", "A3", "A4")
 #: Estimated GPU minutes (low, high) per arm's 12 pictures, from the design's section 3.7 (measured 14.3 s per SDXL picture
@@ -34,9 +39,126 @@ class SourceRefused(Exception):
 
 
 def load_plan(path: Path = PLAN_FILE) -> dict[str, Any]:
+    """The screen plan as written, or the check plan expanded onto its base (a plan of the same shape, with ``check`` set)."""
+
     plan = json.loads(path.read_text(encoding="utf-8"))
-    if plan.get("schema") != PLAN_SCHEMA:
-        raise ValueError(f"{path} is not a {PLAN_SCHEMA}")
+    if plan.get("schema") == CHECK_SCHEMA:
+        plan = expand_check_plan(plan, path)
+    elif plan.get("schema") != PLAN_SCHEMA:
+        raise ValueError(f"{path} is not a {PLAN_SCHEMA} or a {CHECK_SCHEMA}")
+    check_arm_overrides(plan)
+    return plan
+
+
+def is_check(plan: Mapping[str, Any]) -> bool:
+    """True for an expanded ID-COLOUR check plan (it carries the ``check`` block)."""
+
+    return "check" in plan
+
+
+def check_arm_overrides(plan: Mapping[str, Any]) -> None:
+    """An arm's own ``cfg_scale`` must be a plain positive number (a typo would otherwise reach the compile as a string)."""
+
+    for arm, spec in plan["arms"].items():
+        if "cfg_scale" not in spec:
+            continue
+        value = spec["cfg_scale"]
+        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 < value <= 30:
+            raise ValueError(f"arm {arm}: cfg_scale must be a number above 0 and at most 30")
+
+
+def cfg_scale_of(plan: Mapping[str, Any], arm: str) -> Any:
+    """The arm's CFG: its own ``cfg_scale`` when it names one, else the plan's shared recipe value."""
+
+    spec = plan["arms"][arm]
+    return spec["cfg_scale"] if "cfg_scale" in spec else plan["recipe"]["cfg_scale"]
+
+
+#: What a variant of the check may change on a unit of the baseline arm (the models and preprocessors stay the baseline's).
+_UNIT_OVERRIDES = frozenset({"weight", "guidance_start", "guidance_end"})
+#: What the check takes from the screen's plan unchanged; everything else of the screen's (arms, pass rule, sitting) is dropped.
+_BASE_KEPT = (
+    "content",
+    "checkpoint",
+    "recipe",
+    "negative_prompt",
+    "adetailer",
+    "prompt_rule",
+    "pose_unit",
+)
+
+
+def expand_check_plan(check: Mapping[str, Any], path: Path) -> dict[str, Any]:
+    """The check plan as a full plan: the screen's recipe, words and seeds, the check's cells, and one arm per variant.
+
+    The base plan is read from the same folder and must still have the digest the check names, so a screen plan that was edited
+    afterwards refuses the check instead of silently changing it. The variants are the baseline arm's units with the weights and
+    guidance of the variant laid over them. The digest of the result covers the base's words and seeds too.
+    """
+
+    base_ref = check["base"]
+    base = load_plan(Path(path).with_name(base_ref["file"]))
+    if base.get("schema") != PLAN_SCHEMA:
+        raise ValueError(f"{base_ref['file']} is not a screen plan")
+    if plan_digest(base) != base_ref["digest"]:
+        raise ValueError(
+            f"{base_ref['file']} no longer has the digest {base_ref['digest']} that the check was written against"
+        )
+    cells = [(str(c), str(k)) for c, k in check["cells"]]
+    characters = [c for c in base["characters"] if any(c["id"] == cell[0] for cell in cells)]
+    cases = [c for c in base["cases"] if any(c["case"] == cell[1] for cell in cells)]
+    for character, case in cells:
+        if character not in {c["id"] for c in characters} or case not in base["seeds"].get(
+            character, {}
+        ):
+            raise ValueError(f"cell {character} {case} is not in the screen plan")
+    baseline = check["baseline"]
+    base_arm = base["arms"][baseline["arm"]]
+    arms: dict[str, Any] = {}
+    for name in check["arm_order"]:
+        variant = check["variants"][name]
+        units = copy.deepcopy(base_arm["identity_units"])
+        if len(variant["units"]) != len(units):
+            raise ValueError(
+                f"{name}: names {len(variant['units'])} unit(s), the baseline has {len(units)}"
+            )
+        for unit, override in zip(units, variant["units"], strict=True):
+            if set(override) - _UNIT_OVERRIDES:
+                raise ValueError(f"{name}: a unit may change {sorted(_UNIT_OVERRIDES)} only")
+            unit.update(override)
+        arm: dict[str, Any] = {
+            "label": variant["label"],
+            "backend": base_arm["backend"],
+            "pose": base_arm["pose"],
+            "identity_units": units,
+        }
+        if "cfg_scale" in variant:
+            arm["cfg_scale"] = variant["cfg_scale"]
+        arms[name] = arm
+    plan: dict[str, Any] = {key: copy.deepcopy(base[key]) for key in _BASE_KEPT}
+    plan.update(
+        {
+            "schema": CHECK_SCHEMA,
+            "question": check["question"],
+            "base": dict(base_ref),
+            "arm_order": list(check["arm_order"]),
+            "arms": arms,
+            "characters": copy.deepcopy(characters),
+            "cases": copy.deepcopy(cases),
+            "cells": [list(cell) for cell in cells],
+            "seeds": {c["id"]: dict(base["seeds"][c["id"]]) for c in characters},
+            "poses": {
+                p: copy.deepcopy(base["poses"][p]) for p in dict.fromkeys(c["pose"] for c in cases)
+            },
+            "check": copy.deepcopy(check["check"]),
+        }
+    )
+    # What V0 is, for the report: the screen's own CFG and the baseline arm's units (the baseline pictures are not regenerated).
+    plan["check"]["baseline"] = {
+        **baseline,
+        "cfg_scale": base["recipe"]["cfg_scale"],
+        "units": copy.deepcopy(base_arm["identity_units"]),
+    }
     return plan
 
 
@@ -51,13 +173,19 @@ def plan_digest(plan: Mapping[str, Any]) -> str:
 
 
 def arms_of(plan: Mapping[str, Any]) -> tuple[str, ...]:
+    order = plan.get("arm_order")
+    if order:
+        return tuple(arm for arm in order if arm in plan["arms"])
     return tuple(arm for arm in ARMS if arm in plan["arms"])
 
 
 def estimate_minutes(plan: Mapping[str, Any]) -> tuple[int, int]:
     arms = arms_of(plan)
-    low = sum(ARM_MINUTES[a][0] for a in arms) + START_MINUTES[0] * len(arms)
-    high = sum(ARM_MINUTES[a][1] for a in arms) + START_MINUTES[1] * len(arms)
+    own = plan.get("check", {}).get("estimate")
+    per_arm = {a: tuple(own["arm_minutes"]) if own else ARM_MINUTES[a] for a in arms}
+    start = tuple(own["start_minutes"]) if own else START_MINUTES
+    low = sum(per_arm[a][0] for a in arms) + start[0] * len(arms)
+    high = sum(per_arm[a][1] for a in arms) + start[1] * len(arms)
     return low, high
 
 
@@ -79,13 +207,20 @@ class Job:
         return f"cls1-{self.arm.lower()}-{self.character}-{self.case}"
 
 
+def cells_of(plan: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """The ``(character, case)`` pictures of one arm, in run order: the plan's own ``cells``, else every character by every case."""
+
+    if plan.get("cells"):
+        return [(str(character), str(case)) for character, case in plan["cells"]]
+    return [(c["id"], k["case"]) for c in plan["characters"] for k in plan["cases"]]
+
+
 def jobs_of(plan: Mapping[str, Any], arm: str) -> list[Job]:
-    """The arm's 12 jobs in run order: character by character, case by case."""
+    """The arm's jobs in run order (the screen's 12: character by character, case by case)."""
 
     return [
-        Job(arm, character["id"], case["case"], int(plan["seeds"][character["id"]][case["case"]]))
-        for character in plan["characters"]
-        for case in plan["cases"]
+        Job(arm, character, case, int(plan["seeds"][character][case]))
+        for character, case in cells_of(plan)
     ]
 
 
@@ -94,7 +229,7 @@ def all_jobs(plan: Mapping[str, Any]) -> list[Job]:
 
 
 def job_count(plan: Mapping[str, Any]) -> int:
-    return len(arms_of(plan)) * len(plan["characters"]) * len(plan["cases"])
+    return len(arms_of(plan)) * len(cells_of(plan))
 
 
 def character_of(plan: Mapping[str, Any], character_id: str) -> Mapping[str, Any]:

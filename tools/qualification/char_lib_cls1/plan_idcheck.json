@@ -1,0 +1,54 @@
+{
+ "schema": "stablenew.char-lib-idcheck-plan.v1",
+ "question": "Does a lower CFG, a lower InstantID adapter weight, a keypoints ControlNet that ends early, or the three together bring InstantID's colour back to the control's range and keep the person and the full-body framing?",
+ "base": {
+  "file": "plan.json",
+  "digest": "c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc"
+ },
+ "baseline": {
+  "arm": "A3",
+  "control": "A0",
+  "label": "V0"
+ },
+ "arm_order": ["V1", "V2", "V3", "V4"],
+ "cells": [["dalinar", "c1"], ["dalinar", "c4"], ["dalinar", "c2"], ["jasnah", "c2"]],
+ "variants": {
+  "V1": {
+   "label": "InstantID, CFG 4.5 alone",
+   "cfg_scale": 4.5,
+   "units": [
+    {"weight": 0.8, "guidance_start": 0.0, "guidance_end": 1.0},
+    {"weight": 0.8, "guidance_start": 0.0, "guidance_end": 1.0}
+   ]
+  },
+  "V2": {
+   "label": "InstantID, adapter weight 0.6 alone",
+   "cfg_scale": 7.5,
+   "units": [
+    {"weight": 0.6, "guidance_start": 0.0, "guidance_end": 1.0},
+    {"weight": 0.8, "guidance_start": 0.0, "guidance_end": 1.0}
+   ]
+  },
+  "V3": {
+   "label": "InstantID, keypoints ControlNet ended at 0.6 alone",
+   "cfg_scale": 7.5,
+   "units": [
+    {"weight": 0.8, "guidance_start": 0.0, "guidance_end": 1.0},
+    {"weight": 0.8, "guidance_start": 0.0, "guidance_end": 0.6}
+   ]
+  },
+  "V4": {
+   "label": "InstantID, CFG 4.5 + adapter 0.6 + keypoints 0.7 ended at 0.6",
+   "cfg_scale": 4.5,
+   "units": [
+    {"weight": 0.6, "guidance_start": 0.0, "guidance_end": 1.0},
+    {"weight": 0.7, "guidance_start": 0.0, "guidance_end": 0.6}
+   ]
+  }
+ },
+ "check": {
+  "accept": {"chroma_p95_delta_max": 5.0},
+  "sitting": {"shot": "full body"},
+  "estimate": {"arm_minutes": [3, 4], "start_minutes": [3, 5]}
+ }
+}

@@ -183,7 +183,7 @@ def pack_document(plan: Mapping[str, Any], arm: str, output_dir: Path) -> dict[s
             "model": plan["checkpoint"],
             "vae": recipe["vae"],
             "steps": recipe["steps"],
-            "cfg_scale": recipe["cfg_scale"],
+            "cfg_scale": plan_mod.cfg_scale_of(plan, arm),
             "sampler_name": recipe["sampler_name"],
             "scheduler": recipe["scheduler"],
             "width": recipe["width"],
@@ -452,7 +452,7 @@ def verify_record(
         expect("size", [record.width, record.height], [recipe["width"], recipe["height"]])
         expect("seed", record.seed, job.seed)
         expect("steps", record.steps, recipe["steps"])
-        expect("cfg scale", record.cfg_scale, recipe["cfg_scale"])
+        expect("cfg scale", record.cfg_scale, plan_mod.cfg_scale_of(plan, job.arm))
         expect("sampler", record.sampler_name, recipe["sampler_name"])
         expect("scheduler", record.scheduler, recipe["scheduler"])
         expect("clip skip", record.clip_skip, recipe["clip_skip"])
@@ -505,13 +505,21 @@ def intent_row(
         "negative_prompt": record.negative_prompt,
     }
     if spec["backend"] == SDXL:
+        frozen = _frozen_units(record)
         row["units"] = [
             {
                 key: unit.get(key)
                 for key in ("modality", "model", "preprocessor", "weight", "asset_sha256")
             }
-            for unit in _frozen_units(record)
+            for unit in frozen
         ]
+        if plan_mod.is_check(plan) or "cfg_scale" in spec:
+            # What a variant changes (its CFG and the guidance window of each unit) is part of its intent. The screen's own
+            # rows do not carry these keys, so its digests are what they were.
+            row["cfg_scale"] = record.cfg_scale
+            for shown, unit in zip(row["units"], frozen, strict=True):
+                shown["guidance_start"] = unit.get("guidance_start")
+                shown["guidance_end"] = unit.get("guidance_end")
         row["adetailer"] = dict(sorted(dict(record.config.get("adetailer") or {}).items()))
     else:
         row["source_sha256"] = plan_mod.character_of(plan, job.character)["original_sha256"]
@@ -537,7 +545,13 @@ def describe(
     for job, record in pairs:
         row = intent_row(plan, workspace, job, record)
         row["units_summary"] = [
-            f"{u['modality']}:{u['model']}@{u['weight']}" for u in row.get("units", [])
+            f"{u['modality']}:{u['model']}@{u['weight']}"
+            + (
+                f" (guidance {u['guidance_start']} to {u['guidance_end']})"
+                if "guidance_end" in u
+                else ""
+            )
+            for u in row.get("units", [])
         ]
         row["expected_warnings"] = [w.code for w in pending_warnings(record)]
         rows.append(row)
