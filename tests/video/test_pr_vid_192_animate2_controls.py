@@ -54,9 +54,7 @@ BASELINE_SPEC_SHA256 = {
     WAN_ANIMATE2_PROMPT_ID: "fa3eed00ba5ce134f2f7fab4ce9c94abbc60f7de05efecb6bd3fc8b1206fceac",
     WAN_ANIMATE2_DRIVE_ID: "e92757007f29bff27bd0c84c829c68fb8f934b11e6181b705b75d1f03cdf3510",
 }
-APPEARANCE = (
-    "Character appearance description: a young woman in a navy top. Background: pale studio."
-)
+APPEARANCE = "Character appearance description: a young woman in a navy top. Background: pale studio."
 MOTION = "A person performs a slow side step, then raises one arm and waves."
 
 
@@ -126,24 +124,14 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
     assert registry.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0"]
     # PR-VID-ANIMATE-CK-WARM: only the driving-video workflow gained 1.3.0 (CK attention launch profile, kept warm).
     # LIM-LONG added 1.4.0 (the 1.3.0 launch with a 121-frame length envelope), again for the driving-video workflow only.
-    assert registry.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
-        "1.0.0",
-        "1.1.0",
-        "1.2.0",
-        "1.3.0",
-        "1.4.0",
-    ]
+    assert registry.list_versions(WAN_ANIMATE2_DRIVE_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
     listed = {
         record["workflow_id"]: record["workflow_version"]
-        for record in VideoWorkflowController(
-            app_controller=SimpleNamespace()
-        ).list_workflow_specs()
+        for record in VideoWorkflowController(app_controller=SimpleNamespace()).list_workflow_specs()
     }
     # PR-COMFY-RUNTIME-100: 1.2.0 is the 1.1.0 graph requalified on the managed v0.38.0 runtime.
     assert listed[WAN_ANIMATE2_PROMPT_ID] == "1.2.0"
-    assert (
-        listed[WAN_ANIMATE2_DRIVE_ID] == "1.4.0"
-    )  # ANIM-121-DEFAULT: the owner pinned 1.4.0 as the picker version
+    assert listed[WAN_ANIMATE2_DRIVE_ID] == "1.4.0"  # ANIM-121-DEFAULT: the owner pinned 1.4.0 as the picker version
 
 
 # ------------------------------------------------------------- `gentle` never affected Animate-2
@@ -269,11 +257,7 @@ def test_control_defaults_and_ranges_equal_the_declared_pinned_node_values() -> 
         "pose_end_percent": 1.0,
         "reference_image_strength": 1.0,
     }
-    ranges = {
-        c["name"]: (c["minimum"], c["maximum"])
-        for c in operator_controls(_spec(WAN_ANIMATE2_DRIVE_ID))
-        if c["kind"] == "number"
-    }
+    ranges = {c["name"]: (c["minimum"], c["maximum"]) for c in operator_controls(_spec(WAN_ANIMATE2_DRIVE_ID)) if c["kind"] == "number"}
     assert ranges == {
         "pose_strength": (0.0, 10.0),
         "pose_start_percent": (0.0, 1.0),
@@ -288,9 +272,7 @@ def test_control_defaults_and_ranges_equal_the_declared_pinned_node_values() -> 
 )
 def test_controls_match_the_pinned_comfyui_node_schema() -> None:
     source = (Path(COMFY_SOURCE) / "comfy_extras" / "nodes_wan.py").read_text(encoding="utf-8")
-    block = source[
-        source.index("class WanAnimate2ToVideo") : source.index("class WanAnimate2Cache")
-    ]
+    block = source[source.index("class WanAnimate2ToVideo") : source.index("class WanAnimate2Cache")]
     for optional in ("positive_pose", "continue_motion", "video_frame_offset"):
         assert f'"{optional}"' in block
     for control in operator_controls(_spec(WAN_ANIMATE2_DRIVE_ID)):
@@ -342,9 +324,7 @@ def test_other_video_workflows_do_not_gain_animate2_controls() -> None:
         resolve_operator_controls(ti2v, {"operator_controls": {"pose_strength": "2"}})
     assert all(
         record["operator_controls"] is None
-        for record in VideoWorkflowController(
-            app_controller=SimpleNamespace()
-        ).list_workflow_specs()
+        for record in VideoWorkflowController(app_controller=SimpleNamespace()).list_workflow_specs()
         if not record["workflow_id"].startswith("wan_animate2")
     )
 
