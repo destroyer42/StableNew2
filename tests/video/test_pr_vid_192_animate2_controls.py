@@ -131,7 +131,7 @@ def test_both_versions_stay_registered_and_the_ui_offers_only_the_latest() -> No
     }
     # PR-COMFY-RUNTIME-100: 1.2.0 is the 1.1.0 graph requalified on the managed v0.38.0 runtime.
     assert listed[WAN_ANIMATE2_PROMPT_ID] == "1.2.0"
-    assert listed[WAN_ANIMATE2_DRIVE_ID] == "1.3.0"  # LIM-LONG: 1.4.0 is opt-in, never the picker version
+    assert listed[WAN_ANIMATE2_DRIVE_ID] == "1.4.0"  # ANIM-121-DEFAULT: the owner pinned 1.4.0 as the picker version
 
 
 # ------------------------------------------------------------- `gentle` never affected Animate-2

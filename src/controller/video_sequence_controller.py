@@ -14,6 +14,7 @@ A mixin so ``VideoWorkflowController`` keeps one surface while its own module st
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from functools import partial
 from typing import Any
 
@@ -148,10 +149,11 @@ class VideoSequenceControllerMixin:
             size = spec.backend_defaults["source_preparation"]["portrait_target"]
             return shot_engine(spec, (size["width"], size["height"]))
 
-        return (
-            engine(pairing.driven_id, pairing.driven_version),
-            engine(pairing.prompt_engine_id, pairing.prompt_version),
-        )
+        driven = engine(pairing.driven_id, pairing.driven_version)
+        cap = pairing.driven_max_frames
+        if cap is not None and cap < driven.policy.maximum:
+            driven = replace(driven, policy=replace(driven.policy, maximum=cap))
+        return (driven, engine(pairing.prompt_engine_id, pairing.prompt_version))
 
     def submit_two_shot_job(
         self,

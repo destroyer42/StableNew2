@@ -2192,8 +2192,8 @@ the desktop's default, shown), the warnings, and "about 7 minutes a clip" (the d
   extra tick and no global switch. A job built without the opt-in is refused by the builder.
 * **Again with changes** is today's rule: seed and words reuse the aligned clip, a new length is refused for a driven clip.
 
-**Limits.** Engine `wan_animate2_drive_i2v_v1` 1.3.0: 17 to 81 frames at 24 fps (up to 3.4 s), 480x832 or 832x480; a
-longer movement is cut to its start and the summary says so. Fun Control Canny is not offered (OD-M8). The aligned first
+**Limits.** Engine `wan_animate2_drive_i2v_v1` 1.4.0 (the picker's version since 2026-12-06; was 1.3.0): 17 to 121 frames at 24 fps (up to 5 s,
+the long-clip advisory above 81), 480x832 or 832x480; a longer movement is cut to its start and the summary says so. Fun Control Canny is not offered (OD-M8). The aligned first
 frame is not shown before queuing. **Follow again** (a button on a followed clip that reopens this screen prefilled) is not
 built. Parity with the desktop tab is tested at controller level (the tab's own steps run by hand on the same controller),
 not through a Tk tab.

@@ -608,6 +608,19 @@ def test_the_offered_clip_never_splits_the_driven_shot() -> None:
     assert refused.value.code == "driven_too_long"
 
 
+def test_the_option_is_offered_on_animate2_1_4_0_with_the_driven_shot_capped_at_81_frames() -> None:
+    """ANIM-121-DEFAULT: 1.4.0 is the picker's Animate-2 (up to 121 frames), so the card must still offer the option on
+    it; no two-shot clip with a driven shot over 81 frames has GPU evidence, so the pairing caps the driven shot."""
+
+    (old,) = offered_pairings("wan_animate2_drive_i2v_v1", "1.3.0")
+    (new,) = offered_pairings("wan_animate2_drive_i2v_v1", "1.4.0")
+    assert (old.driven_max_frames, new.driven_max_frames) == (None, 81)
+    assert (new.driven_version, new.prompt_engine_id, new.prompt_version) == (
+        "1.4.0", old.prompt_engine_id, old.prompt_version
+    )  # fmt: skip
+    assert offered_pairings("wan_animate2_drive_i2v_v1", "1.5.0") == ()
+
+
 def test_nothing_is_offered_after_another_engine_or_version() -> None:
     assert offered_pairings("wan_animate2_drive_i2v_v1", "1.3.0")
     assert not offered_pairings("wan_animate2_drive_i2v_v1", "1.2.0")
