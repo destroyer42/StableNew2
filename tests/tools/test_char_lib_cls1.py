@@ -11,6 +11,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -1707,3 +1708,172 @@ def test_wait_for_checkpoint_refuses_after_the_deadline_with_the_last_error() ->
             clock=clock.clock,
         )
     assert clock.now == 9
+
+
+# ------------------------------------------------------------------ one managed Forge for arms that share requirements
+
+
+class _FakeForge:
+    """The managed runtime, the stack and the sampler of ``execute_arm`` faked; ``run_arm`` itself is real."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from types import SimpleNamespace
+
+        from tools.acceptance import img_forge_100_acceptance as acceptance_100
+        from tools.acceptance import img_forge_120_default_acceptance as acceptance_120
+        from tools.qualification.vid110 import monitor
+
+        self.events: list[str] = []
+        self.explode: set[str] = set()
+        self.failed: set[str] = set()
+        fake = self
+
+        class Runtime:
+            def start(self) -> None:
+                fake.events.append("start")
+
+            def stop(self) -> None:
+                fake.events.append("stop")
+
+        def build_stack(state_dir: Path, output_dir: Path) -> Any:
+            arm = state_dir.parent.name
+            fake.events.append(f"arm {arm}")
+            models = [
+                {"model_name": run_mod.model_for(fake.plan, name)} for name in fake.plan["arms"]
+            ]
+            return SimpleNamespace(
+                service=SimpleNamespace(submit_njrs=lambda *_: None, stop=lambda: None),
+                repository=SimpleNamespace(close=lambda: None),
+                client=SimpleNamespace(get_models=lambda: models),
+            )
+
+        def await_terminal(_repository: Any, job_id: str, _timeout: float) -> str:
+            if job_id in fake.explode:
+                raise TimeoutError(f"{job_id} never finished")
+            return job_id
+
+        class Sampler:
+            peaks = None
+
+            def __init__(self, log_path: Path) -> None:
+                self.log_path = log_path
+
+            def __enter__(self) -> None:
+                self.log_path.write_text("t\n", encoding="utf-8")
+
+            def __exit__(self, *_: Any) -> None:
+                pass
+
+        self.plan: Mapping[str, Any] = {}
+        monkeypatch.setattr(acceptance_120, "DefaultManagedRuntime", Runtime)
+        monkeypatch.setattr(acceptance_120, "build_default_stack", build_stack)
+        monkeypatch.setattr(acceptance_100, "_await_terminal", await_terminal)
+        monkeypatch.setattr(monitor, "ResourceSampler", Sampler)
+        monkeypatch.setattr(
+            run_mod,
+            "outcome",
+            lambda job_id, _size: {"status": "failed" if job_id in fake.failed else "completed"},
+        )
+
+
+def _forge_results(work: Path, arm: str) -> dict[str, Any]:
+    return json.loads((work / "arms" / arm / "results.json").read_text(encoding="utf-8"))
+
+
+def test_arms_with_one_model_share_one_forge_and_keep_their_own_folders(
+    world: World, driven, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forge = _FakeForge(monkeypatch)
+    forge.plan = world.plan
+
+    code = cli.run_screen(
+        driven(run=True, plan_digest=plan_mod.plan_digest(world.plan), arms="A0,A1,A2,A3"),
+        guards=Quiet(),
+        **FAMILY,
+    )
+
+    assert code == cli.EXIT_OK
+    assert forge.events == ["start", "arm A0", "arm A1", "arm A2", "arm A3", "stop"]
+    work = tmp_path / "cli"
+    seen: set[str] = set()
+    for arm, marker in zip(
+        ("A0", "A1", "A2", "A3"), ("started", "reused", "reused", "reused"), strict=True
+    ):
+        document = _forge_results(work, arm)
+        ids = {row["job_id"] for row in document["jobs"]}
+        assert document["forge"] == marker and document["complete"] and ids and not ids & seen
+        seen |= ids
+        folder = work / "arms" / arm
+        assert all((folder / name).is_file() for name in ("submitted.json", "telemetry.csv"))
+
+
+def test_another_backend_kind_gets_a_fresh_forge_each_time(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forge = _FakeForge(monkeypatch)
+    forge.plan = {
+        "checkpoint": world.plan["checkpoint"],
+        "recipe": world.plan["recipe"],
+        "arms": {name: {"backend": "sdxl"} for name in ("a", "b", "c")}
+        | {"k": {"backend": "klein"}},
+    }
+    session = run_mod.ForgeSession()
+    markers = []
+    for arm in ("a", "b", "k", "c"):
+        folder = tmp_path / "arms" / arm
+        run_mod.execute_arm(
+            forge.plan,
+            None,
+            arm,
+            [],
+            {},
+            plan_sha="p",
+            intent_sha="i",
+            folder=folder,
+            forge=session,
+        )
+        markers.append(_forge_results(tmp_path, arm)["forge"])
+    session.close()
+
+    assert markers == ["started", "reused", "started", "started"]
+    assert forge.events == [
+        *("start", "arm a", "arm b", "stop"),
+        *("start", "arm k", "stop"),
+        *("start", "arm c", "stop"),
+    ]
+
+
+def test_an_error_mid_group_stops_forge_and_runs_no_later_arm(
+    world: World, driven, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forge = _FakeForge(monkeypatch)
+    forge.plan = world.plan
+    forge.explode = {"cls1-a1-jasnah-c1"}
+
+    code = cli.run_screen(
+        driven(run=True, plan_digest=plan_mod.plan_digest(world.plan), arms="A0,A1,A2"),
+        guards=Quiet(),
+        **FAMILY,
+    )
+
+    assert code == cli.EXIT_STOPPED
+    assert forge.events == ["start", "arm A0", "arm A1", "stop"]
+    assert not (tmp_path / "cli" / "arms" / "A2" / "submitted.json").exists()
+
+
+def test_a_picture_that_did_not_complete_gives_the_next_arm_a_fresh_forge(
+    world: World, driven, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    forge = _FakeForge(monkeypatch)
+    forge.plan = world.plan
+    forge.failed = {"cls1-a0-jasnah-c1"}
+
+    code = cli.run_screen(
+        driven(run=True, plan_digest=plan_mod.plan_digest(world.plan), arms="A0,A1"),
+        guards=Quiet(),
+        **FAMILY,
+    )
+
+    assert code == cli.EXIT_INCOMPLETE
+    assert forge.events == ["start", "arm A0", "stop", "start", "arm A1", "stop"]
+    assert _forge_results(tmp_path / "cli", "A1")["forge"] == "started"

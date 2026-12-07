@@ -14,8 +14,9 @@ four pose maps (with their CN-UX advisories), then compiles every job offline th
 would queue and the digest of that compiled intent. No GPU, no Forge, no queue, no app. ``--check-files`` also verifies the
 pinned identity files in place (reads and hashes them; contacts nothing). ``--run`` refuses unless ``--plan-digest`` is the digest
 of this plan, refuses while StableNew (port 47631) or any listener on the managed Forge's endpoint is up, compiles all selected
-arms before the first runtime starts, then runs each arm on its own managed-Forge start. It never closes, kills or restarts
-anything. ``--build-sittings`` and ``--verdict`` read the finished run.
+arms before the first runtime starts, then runs the arms in order; consecutive arms with the same backend kind and model share
+one managed-Forge start. It never closes, kills or restarts anything it did not start.
+``--build-sittings`` and ``--verdict`` read the finished run.
 
 ``--retry-missing`` runs again only the pictures of a finished screen that did not complete (a failed or unrecorded one), with the
 same plan digest, guards, backend check and compile as ``--run``. An arm's own folder is evidence and is never touched: each arm
@@ -42,6 +43,7 @@ compile to the plan, 5 the run finished with pictures not completed.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
 from collections.abc import Callable
@@ -377,7 +379,8 @@ def retry_missing_command(
 ) -> int:
     """Run again only the pictures that did not complete, each arm's in its own new ``retry-<n>`` folder."""
 
-    executor = executor or run_mod.execute_arm
+    forge = run_mod.ForgeSession()  # starts nothing until an arm asks for it
+    executor = executor or functools.partial(run_mod.execute_arm, forge=forge)
     plan = _load_plan(args)
     digest = plan_mod.plan_digest(plan)
     print("\n".join(describe(plan)))
@@ -425,49 +428,55 @@ def retry_missing_command(
         )
         return EXIT_REFUSED
     code = EXIT_OK
-    for arm, pairs in compiled.items():
-        folder = folders[arm]
-        rows = compile_mod.describe(plan, workspace, arm, pairs)
-        descriptions = {row["job_id"]: row for row in rows}
-        ids = [job.job_id for job, _record in pairs]
-        print(
-            f"\n== arm {arm}: {plan['arms'][arm]['label']}: retrying {len(pairs)} picture(s) in {folder}"
-        )
-        entry = record["arms"].setdefault(arm, {})
-        entry.setdefault("original_not_completed", entry.get("not_completed", len(ids)))
-        note: dict[str, Any] = {
-            "folder": f"arms/{arm}/{folder.name}",
-            "jobs": ids,
-            "intent_digest": per_arm[arm],
-            "results": f"arms/{arm}/{folder.name}/results.json",
-        }
-        entry["retries"] = [*entry.get("retries", []), note]
-        try:
-            result = executor(
-                plan,
-                workspace,
-                arm,
-                pairs,
-                descriptions,
-                plan_sha=digest,
-                intent_sha=per_arm[arm],
-                folder=folder,
+    try:
+        for arm, pairs in compiled.items():
+            folder = folders[arm]
+            rows = compile_mod.describe(plan, workspace, arm, pairs)
+            descriptions = {row["job_id"]: row for row in rows}
+            ids = [job.job_id for job, _record in pairs]
+            print(
+                f"\n== arm {arm}: {plan['arms'][arm]['label']}: retrying {len(pairs)} picture(s) in {folder}"
             )
-        except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the retry
-            print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
-            note["error"] = f"{type(exc).__name__}: {exc}"
-            code = EXIT_STOPPED
-            break
-        note["completed"] = sum(row["status"] == "completed" for row in result.rows)
-        entry["not_completed"] = len(retry_mod.missing_job_ids(plan, work, arm))
-        print(f"arm {arm}: {note['completed']} of {len(pairs)} retried pictures completed")
-        if result.device_lost:
-            print(f"STOP: arm {arm} lost the device; later arms were not run.")
-            code = EXIT_STOPPED
-            break
-        if entry["not_completed"]:
-            code = max(code, EXIT_INCOMPLETE)
-        atomic_write_json(work / "screen.json", record, indent=1)
+            entry = record["arms"].setdefault(arm, {})
+            entry.setdefault("original_not_completed", entry.get("not_completed", len(ids)))
+            note: dict[str, Any] = {
+                "folder": f"arms/{arm}/{folder.name}",
+                "jobs": ids,
+                "intent_digest": per_arm[arm],
+                "results": f"arms/{arm}/{folder.name}/results.json",
+            }
+            entry["retries"] = [*entry.get("retries", []), note]
+            try:
+                result = executor(
+                    plan,
+                    workspace,
+                    arm,
+                    pairs,
+                    descriptions,
+                    plan_sha=digest,
+                    intent_sha=per_arm[arm],
+                    folder=folder,
+                )
+            except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the retry
+                print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
+                note["error"] = f"{type(exc).__name__}: {exc}"
+                code = EXIT_STOPPED
+                break
+            note["completed"] = sum(row["status"] == "completed" for row in result.rows)
+            entry["not_completed"] = len(retry_mod.missing_job_ids(plan, work, arm))
+            print(f"arm {arm}: {note['completed']} of {len(pairs)} retried pictures completed")
+            if result.device_lost:
+                print(f"STOP: arm {arm} lost the device; later arms were not run.")
+                code = EXIT_STOPPED
+                break
+            if entry["not_completed"]:
+                code = max(code, EXIT_INCOMPLETE)
+            atomic_write_json(work / "screen.json", record, indent=1)
+    finally:
+        stop_failure = forge.shutdown()
+    if stop_failure:
+        print(f"STOP: the managed Forge did not stop cleanly: {stop_failure}")
+        code = EXIT_STOPPED
     atomic_write_json(work / "screen.json", record, indent=1)
     follow = "--report" if plan_mod.is_check(plan) else "--build-sittings --supplement"
     print(f"\nscreen record: {work / 'screen.json'}\nnext: {follow} --workdir {work}")
@@ -481,7 +490,8 @@ def run_screen(
     guards: run_mod.Guards | None = None,
     **injected: Any,
 ) -> int:
-    executor = executor or run_mod.execute_arm
+    forge = run_mod.ForgeSession()  # starts nothing until an arm asks for it
+    executor = executor or functools.partial(run_mod.execute_arm, forge=forge)
     plan = _load_plan(args)
     digest = plan_mod.plan_digest(plan)
     print("\n".join(describe(plan)))
@@ -542,35 +552,47 @@ def run_screen(
         return EXIT_REFUSED
     record["intent_digest"] = {**record.get("intent_digest", {}), **per_arm}
     code = EXIT_OK
-    for arm in arms:
-        pairs = compiled[arm]
-        rows = compile_mod.describe(plan, workspace, arm, pairs)
-        descriptions = {row["job_id"]: row for row in rows}
-        print(f"\n== arm {arm}: {plan['arms'][arm]['label']} ({len(pairs)} jobs)")
-        try:
-            result = executor(
-                plan, workspace, arm, pairs, descriptions, plan_sha=digest, intent_sha=per_arm[arm]
-            )
-        except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the screen
-            print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
-            record["arms"][arm] = {"error": f"{type(exc).__name__}: {exc}"}
-            code = EXIT_STOPPED
-            break
-        missing = len(pairs) - sum(row["status"] == "completed" for row in result.rows)
-        record["arms"][arm] = {
-            "jobs": len(pairs),
-            "not_completed": missing,
-            "results": f"arms/{arm}/results.json",
-        }
-        print(f"arm {arm}: {len(pairs) - missing} of {len(pairs)} pictures completed")
-        if result.device_lost:
-            print(f"STOP: arm {arm} lost the device; later arms were not run.")
-            code = EXIT_STOPPED
-            break
-        if missing:
-            code = max(code, EXIT_INCOMPLETE)
-        work.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(record_path, record, indent=1)
+    try:
+        for arm in arms:
+            pairs = compiled[arm]
+            rows = compile_mod.describe(plan, workspace, arm, pairs)
+            descriptions = {row["job_id"]: row for row in rows}
+            print(f"\n== arm {arm}: {plan['arms'][arm]['label']} ({len(pairs)} jobs)")
+            try:
+                result = executor(
+                    plan,
+                    workspace,
+                    arm,
+                    pairs,
+                    descriptions,
+                    plan_sha=digest,
+                    intent_sha=per_arm[arm],
+                )
+            except Exception as exc:  # noqa: BLE001 - a runtime that will not start or an ambiguous dispatch stops the screen
+                print(f"STOP: arm {arm}: {type(exc).__name__}: {exc}; later arms were not run.")
+                record["arms"][arm] = {"error": f"{type(exc).__name__}: {exc}"}
+                code = EXIT_STOPPED
+                break
+            missing = len(pairs) - sum(row["status"] == "completed" for row in result.rows)
+            record["arms"][arm] = {
+                "jobs": len(pairs),
+                "not_completed": missing,
+                "results": f"arms/{arm}/results.json",
+            }
+            print(f"arm {arm}: {len(pairs) - missing} of {len(pairs)} pictures completed")
+            if result.device_lost:
+                print(f"STOP: arm {arm} lost the device; later arms were not run.")
+                code = EXIT_STOPPED
+                break
+            if missing:
+                code = max(code, EXIT_INCOMPLETE)
+            work.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(record_path, record, indent=1)
+    finally:
+        stop_failure = forge.shutdown()
+    if stop_failure:
+        print(f"STOP: the managed Forge did not stop cleanly: {stop_failure}")
+        code = EXIT_STOPPED
     work.mkdir(parents=True, exist_ok=True)
     atomic_write_json(record_path, record, indent=1)
     follow = "--report" if plan_mod.is_check(plan) else "--build-sittings"

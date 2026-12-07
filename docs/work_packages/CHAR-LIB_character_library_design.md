@@ -558,7 +558,7 @@ as a whole, as section 0 says), including five runtime starts of 3 to 5 minutes.
 | Step | Command | What it does |
 |---|---|---|
 | Print the plan and compile it | `python -m tools.qualification.char_lib_cls1 --dry-run [--plan-digest D] [--arms A1,A3] [--check-files]` | finds the three pictures by SHA-256 (the owner's label file `%USERPROFILE%\qual\source_labels\source_labels.json`, or `--label-file` / `--source-dir`), draws the four pose maps, compiles every job offline through `PromptPackNormalizedJobBuilder` (or `ReprocessJobBuilder` for Klein) and checks each against the plan, then prints the digests, the estimate and per-arm summaries. `--check-files` also verifies the pinned identity files in place on disk. No GPU, no Forge, no queue |
-| Run | `--run --plan-digest D [--intent-digest I] [--arms ...] [--workdir DIR]`, or `run_screen.ps1 -PlanDigest D` | refuses any digest but the plan's, refuses while StableNew is running (port 47631) or anything listens on the managed Forge's endpoint, compiles all arms first, then runs the arms one after another, each on its own managed-Forge start and stop, through `JobService.submit_njrs`, a private SQLite queue and `PipelineRunner.run_njr`. An arm is submitted once (`submitted.json` is written first); a runtime that will not start or a lost device stops the later arms |
+| Run | `--run --plan-digest D [--intent-digest I] [--arms ...] [--workdir DIR]`, or `run_screen.ps1 -PlanDigest D` | refuses any digest but the plan's, refuses while StableNew is running (port 47631) or anything listens on the managed Forge's endpoint, compiles all arms first, then runs the arms one after another (consecutive arms with the same backend kind and model share one managed-Forge start, see below) through `JobService.submit_njrs`, a private SQLite queue and `PipelineRunner.run_njr`. An arm is submitted once (`submitted.json` is written first); a runtime that will not start or a lost device stops the later arms |
 | Build the sitting | `--build-sittings [--per-sitting N] [--register [--rating-folder F]]` | one blind sitting of 60 items (a task holds at most 60) in review-gateway format; pictures are re-saved from pixels, items are in digest order, and the key (arm, case) stays on the PC outside the served folder |
 | Verdict | `--verdict` | reads the answered sittings and applies the pass rule of section 3.7 |
 
@@ -568,6 +568,12 @@ The run command, from the StableNew checkout, with StableNew closed (the script 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\qualification\char_lib_cls1\run_screen.ps1 -PlanDigest c26312d17acea4b0fce65ea1a603389dbc783660590bba74f20a2e9250645ccc
 ```
+
+**Forge reuse (CLS1-FORGE-REUSE).** Consecutive arms with the same backend kind and model run on one managed Forge: it starts
+before the first arm of the group and stops after the last, or earlier on an error, a lost device or a picture that did not
+complete (the next arm then gets a fresh one). A Klein arm or another model gets its own start. Each arm keeps its own stack,
+queue database, folder, telemetry and peaks, and waits for Forge to list the checkpoint. `results.json` records `forge`:
+`started` or `reused`; on a reused Forge the VRAM baseline may carry over from the arm before. `--retry-missing` does the same.
 
 `--dry-run` also prints a path-free **compiled intent digest** (the compiled jobs, without any file paths); `--run` records it and
 `--intent-digest` gates on it when the owner wants the approval to cover the compiled result as well as the plan.
