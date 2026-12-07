@@ -23,6 +23,9 @@ several phone packages ran in parallel that each added the same `REVIEW_GATEWAY.
 result was a chain of conflict merges and CI re-runs, plus 80-minute local full suites that hosted CI repeated anyway.
 So:
 
+- build every work package that ends in its own branch or PR in a child session, never in an Agent-tool subagent or fork
+  (split a large package across several sessions); the owner's user-level `guard_agent.py` hook blocks Agent calls that
+  look like a package;
 - assign shared section numbers and `STATUS.md` lines (cap 150) before parallel packages start;
 - run packages that touch the same core files one after another;
 - children run focused suites plus `tools/ci/run_pr_gate.py`; hosted CI is the full-suite gate. The gate goes through
