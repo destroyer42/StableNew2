@@ -1,6 +1,6 @@
-"""The LoRA files Z-Image-Turbo FP8 profile v3 admits: ``(file name, size, SHA-256, Civitai model, version)``.
+"""The LoRA files the Z-Image Turbo profiles admit: ``(file name, size, SHA-256, Civitai model, version)``.
 
-Immutable with v3 (a different file is a new profile version). Kept here, outside ``src.image_backends``, so the asset
+FP8 v3 onwards and full precision v5. Immutable with them (a different file is a new profile version).Kept here, outside ``src.image_backends``, so the asset
 readiness projection can name the product policy it reports without importing a backend. The curated asset catalog pins
 the same files for acquisition; a test holds the two equal.
 """

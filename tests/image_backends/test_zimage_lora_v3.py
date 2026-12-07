@@ -14,6 +14,7 @@ from src.image_backends.forge_klein_assets import KleinProfileError, verify_zima
 from src.image_backends.forge_klein_profile import KleinAsset
 from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V1,
+    ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
     ZIMAGE_PROFILE_V3,
@@ -25,7 +26,7 @@ from src.image_backends.forge_zimage_profile import (
     validate_zimage_config,
     validate_zimage_njr,
 )
-from src.image_backends.model_policy import resolve_model_policy
+from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
 from src.image_backends.model_policy_lora import assess_lora_selection
 from src.pipeline.cli_njr_builder import build_cli_njr
 from src.pipeline.njr_core_v26 import LoRATag
@@ -257,11 +258,7 @@ def test_forge_must_serve_the_pinned_bytes_under_that_name(tmp_path):
 def test_the_policy_states_two_loras_and_assesses_it_by_the_pins():
     policy = resolve_model_policy(MODEL)
     assert policy.feature("lora").limit == 2
-    assert (
-        not resolve_model_policy(ZIMAGE_BF16_PROFILE_V1.transformer.filename)
-        .feature("lora")
-        .supported
-    )
+    assert not policy_for_profile(ZIMAGE_BF16_PROFILE_V4).feature("lora").supported
     ok = assess_lora_selection(policy, [(FIRST, 0.8)], None)
     assert not ok.blocked and ok.statuses == {FIRST: "compatible"}
     assert not assess_lora_selection(policy, [(FIRST, 0.8), (SECOND, 0.6)], None).blocked
