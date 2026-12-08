@@ -679,6 +679,19 @@ def test_registered_workflow_versions_and_graphs_are_unchanged():
         "wan_animate2_prompt_i2v_v1@1.0.0": "fdf40c2c1c7539eafd3eb59a16fd2a4283cb0677e9548489919c178ea9a74e2d",
         "wan_animate2_prompt_i2v_v1@1.1.0": "4fc2170abcfcc83e16ea113509b8e083807dce722a051d93d9a0742de5d7d3ba",
         "wan_animate2_prompt_i2v_v1@1.2.0": "7fde86f85e8f5f3f654459ce21eb48fb95e52ac10f0758176d008a1629ef755d",
+        # LIMITS-VIDEO: longer-length revisions (same graphs), pinned from their first registration.
+        "ltx25_distilled_flf_v1@1.1.0": "45aa7b8d854058368d0d6a39ee72ba58e8e42638b307eb7fa78c4e832e93de41",
+        "ltx25_distilled_i2v_audio_v1@1.2.0": "14b085e1949fa0409165dde476bf003fb8d22c03963a249a513cac38709e8847",
+        "ltx25_distilled_i2v_v1@1.2.0": "82166cbec9de950ac29a8b73ab1826da819b60205930e439b9f4384a75876de3",
+        "wan22_i2v_a14b_4step_ck_v1@1.1.0": "71cc80d4de7f0122127e52cf543745c1daa2c30f4b3f70de3c06418db54271c0",
+        "wan22_i2v_a14b_4step_full_picture_standard_v1@1.1.0": "8d49ac6133c77159202715c6ea83db798d5c696f7d472a5d4a4ea4424bcdc518",
+        "wan22_i2v_a14b_4step_full_picture_v1@1.2.0": "4312bcd93a1b00daaf21b3919f2fdcfd9a56a5dd0c8007c053b15cdf27b9e62e",
+        "wan22_i2v_a14b_4step_v1@1.4.0": "8269e5bd83a9429910be105649d04168e3d427089c3d8b8a9e2c35c86273943f",
+        "wan22_i2v_a14b_flf_v1@1.2.0": "c2be8f8c7b4bc2a351ec887bd3b289a076e148378b07609be999c5d63ff265d6",
+        "wan22_i2v_a14b_svi@1.4.0": "e050efe967b53abd3ba8e8cb8190e20f483a58fd0a68c9b16632fdbe55e55a06",
+        "wan22_ti2v_5b_i2v_720p_v1@1.1.0": "31817bf45137e9eb91fb8b62f2305b150eb48bf8d04b157c8bad21e23a8325da",
+        "wan22_ti2v_5b_i2v_v1@1.6.0": "8a24a4103343a3b316c3f031caa3875e11308434e107ab44e96b0d0ba8769180",
+        "wan_animate2_prompt_i2v_v1@1.3.0": "511f75856520132e0353c101dc808af5117801935bcad93b7d094f5861923d8a",
     }
     actual = {}
     for spec in REGISTRY.list_specs_for_backend("comfy"):

@@ -117,7 +117,7 @@ def test_workflow_change_preserves_lengths_and_pinned_version_does_not_fallback(
     panel._preview_storyboard()
     assert "1.2.0" in panel.status_var.get()
     panel._use_selected_workflow()
-    assert panel._capture_storyboard().workflow_version == "1.3.0"
+    assert panel._capture_storyboard().workflow_version == "1.6.0"
     assert [s.frame_count for s in panel.shots()] == [21, 17]
     editor.tab._apply_frame_count_choices({}, True)
     assert [s.frame_count for s in panel.shots()] == [21, 17]

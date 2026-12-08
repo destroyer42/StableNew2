@@ -388,10 +388,10 @@ def _preset_frames(
     if policy is None:
         return current
     if duration == DURATION_ENGINE_MAX:
-        return policy.maximum
+        return policy.longest_for_preset
     if duration == DURATION_WHOLE_MOVEMENT:
         return current  # the driver's window decides; a re-run keeps the frozen length
-    return frames_for_duration(float(duration), policy).frames
+    return min(frames_for_duration(float(duration), policy).frames, policy.longest_for_preset)
 
 
 def apply_tweaks(

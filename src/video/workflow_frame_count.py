@@ -12,6 +12,7 @@ on a workflow or model name, and FPS is reported, not chosen.
 A policy may also declare ``advisory_above`` (VID-A14B-SPEED-374): legal lengths above it stay selectable, but
 the form shows :func:`frame_count_advisory` for them (longer run, more memory, motion may loop back).
 ``run_up_to`` (LIMITS-VIDEO) is the longest length anyone has run: a longer legal one is warned about and run.
+``preset_maximum`` is the longest length a motion preset picks, when that is below ``maximum``.
 """
 
 from __future__ import annotations
@@ -38,7 +39,7 @@ def frame_count_policy(spec: Any) -> dict[str, int] | None:
         return None
     if policy["step"] < 1 or policy["fps"] < 1 or policy["minimum"] > policy["maximum"]:
         return None
-    for key in ("advisory_above", "run_up_to"):
+    for key in ("advisory_above", "run_up_to", "preset_maximum"):
         above = raw.get(key)
         if isinstance(above, int) and not isinstance(above, bool):
             if policy["minimum"] <= above < policy["maximum"]:
@@ -75,7 +76,7 @@ def frame_count_projection(spec: Any) -> dict[str, Any] | None:
             for count in legal_frame_counts(spec)
         ],
     }
-    for key in ("advisory_above", "run_up_to"):
+    for key in ("advisory_above", "run_up_to", "preset_maximum"):
         if key in policy:
             projection[key] = policy[key]
     return projection

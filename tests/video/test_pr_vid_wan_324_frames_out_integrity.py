@@ -564,11 +564,18 @@ def test_approved_1_3_0_is_the_offered_version_and_approved_1_2_0_still_resolves
         (spec.workflow_id, spec.workflow_version) for spec in build_builtin_workflow_specs()
     }
     registry = build_default_workflow_registry()
-    assert registry.list_versions(WAN_ID)[-4:] == ["1.2.0", WAN22_FRAMES_VERSION, "1.4.0", "1.5.0"]
+    assert registry.list_versions(WAN_ID)[-5:] == [
+        "1.2.0",
+        WAN22_FRAMES_VERSION,
+        "1.4.0",
+        "1.5.0",
+        "1.6.0",
+    ]
 
     offered = _offered(registry)[WAN_ID]
+    # LIMITS-VIDEO: the offered version is now 1.6.0, the same approved graph with a longer length.
     assert (offered["workflow_version"], offered["governance_state"]) == (
-        WAN22_FRAMES_VERSION,
+        "1.6.0",
         WORKFLOW_GOVERNANCE_APPROVED,
     )
     # both run without any opt-in; the older one keeps Comfy's own SaveVideo output for replay

@@ -191,8 +191,11 @@ def test_the_picker_offers_the_new_revisions_as_the_newest_and_old_ones_stay_reg
         s.workflow_id: s.workflow_version
         for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
-    assert latest[WAN_A14B_FLF_ID] == WAN_A14B_FLF_FULL_PICTURE_VERSION
-    assert latest[WAN_A14B_SVI_ID] == WAN_A14B_SVI_FULL_PICTURE_VERSION
+    # LIMITS-VIDEO's longer-length revisions of the full-picture ones are now the newest.
+    assert latest[WAN_A14B_FLF_ID] == "1.2.0"
+    assert latest[WAN_A14B_SVI_ID] == "1.4.0"
+    assert WAN_A14B_FLF_FULL_PICTURE_VERSION in REGISTRY.list_versions(WAN_A14B_FLF_ID)
+    assert WAN_A14B_SVI_FULL_PICTURE_VERSION in REGISTRY.list_versions(WAN_A14B_SVI_ID)
     assert "1.0.0" in REGISTRY.list_versions(WAN_A14B_FLF_ID)
     assert {"1.0.0", "1.1.0", "1.2.0"} <= set(REGISTRY.list_versions(WAN_A14B_SVI_ID))
 
@@ -342,8 +345,8 @@ def test_a_job_frozen_at_the_old_version_replays_at_its_frozen_size(builder, tmp
 def test_the_old_spec_digests_are_pinned_elsewhere_and_the_new_ones_register_beside_them() -> None:
     # tests/video/test_pr_vid_196_readiness_and_guidance.py pins every published spec's digest; this checks the
     # revisions this change adds really are additions (same ids, new versions), not replacements.
-    assert REGISTRY.list_versions(WAN_A14B_FLF_ID) == ["1.0.0", "1.1.0"]
-    assert REGISTRY.list_versions(WAN_A14B_SVI_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+    assert REGISTRY.list_versions(WAN_A14B_FLF_ID) == ["1.0.0", "1.1.0", "1.2.0"]
+    assert REGISTRY.list_versions(WAN_A14B_SVI_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
 
 
 # ---- real blocks that stay -----------------------------------------------------------------------------------

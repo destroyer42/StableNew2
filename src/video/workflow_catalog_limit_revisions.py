@@ -90,6 +90,9 @@ LIMIT_REVISIONS: tuple[LimitRevision, ...] = (
 def build_limit_revision(base: WorkflowSpec, revision: LimitRevision) -> WorkflowSpec:
     defaults = deepcopy(base.backend_defaults)
     policy = defaults["frame_count_policy"]
+    # Motion presets stop at the base version's longest: lifting the cap lets a person choose a longer clip, it does
+    # not make a preset choose one.
+    policy["preset_maximum"] = policy["maximum"]
     policy["maximum"] = revision.maximum
     policy["run_up_to"] = revision.run_up_to
     if revision.advisory_above is not None:

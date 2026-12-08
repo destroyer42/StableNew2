@@ -47,6 +47,8 @@ EXPECTED_GOVERNANCE = {
     (WAN_ID, "1.3.0"): "approved",  # frames out (PR-VID-WAN-324), approved by the owner 2026-10-21
     (WAN_ID, "1.4.0"): "experimental",  # 704x1280 eval candidate (VID-CLIP-370)
     (WAN_ID, "1.5.0"): "experimental",  # LIM-LONG: 121-frame clips
+    (WAN_ID, "1.6.0"): "approved",  # LIMITS-VIDEO: the longer-length revision of 1.3.0
+    (WAN_ANIMATE2_PROMPT_ID, "1.3.0"): "experimental",  # LIMITS-VIDEO: the longer-length revision
     (A14B_ID, "1.0.0"): "approved",  # lightx2v 4-step, owner GO 2026-11-18 (VID-CLIP-372)
     # VID-A14B-SPEED-374 speed arms: CK attention, merged lightx2v experts, GPU text encoder.
     (A14B_ID, "1.1.0"): "experimental",
@@ -152,7 +154,8 @@ def test_new_versions_are_registered_beside_the_old_ones(workflow_id: str) -> No
     registry = build_default_workflow_registry()
 
     expected_versions = ["1.0.0", "1.1.0", "1.2.0"] + {
-        WAN_ID: ["1.3.0", "1.4.0", "1.5.0"],  # 1.5.0: LIM-LONG
+        WAN_ID: ["1.3.0", "1.4.0", "1.5.0", "1.6.0"],  # 1.5.0: LIM-LONG, 1.6.0: LIMITS-VIDEO
+        WAN_ANIMATE2_PROMPT_ID: ["1.3.0"],  # LIMITS-VIDEO
         WAN_ANIMATE2_DRIVE_ID: ["1.3.0", "1.4.0", "1.5.0"],  # PR-VID-ANIMATE-CK-WARM, LIM-LONG, ANIM-LONG
     }.get(workflow_id, [])
     assert registry.list_versions(workflow_id) == expected_versions

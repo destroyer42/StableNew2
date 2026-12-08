@@ -143,7 +143,7 @@ PRESETS: Final[tuple[MotionPreset, ...]] = (
         label="Dance",
         description="Rhythmic, full-body movement.",
         prompt_only=PresetSide(
-            DURATION_ENGINE_MAX, _DANCE_PHRASE, f"The engine's longest length; {_WORDING}."
+            DURATION_ENGINE_MAX, _DANCE_PHRASE, f"The engine's longest standard length; {_WORDING}."
         ),
         follow_driver=PresetSide(
             DURATION_WHOLE_MOVEMENT,
@@ -220,10 +220,10 @@ def _preset_frames(
     if policy is None:
         return None
     if duration == DURATION_ENGINE_MAX:
-        return policy.maximum
-    if duration == DURATION_WHOLE_MOVEMENT:
-        return frames_for_duration(None, policy, window=window_seconds).frames
-    return frames_for_duration(float(duration), policy, window=window_seconds).frames
+        return policy.longest_for_preset
+    seconds = None if duration == DURATION_WHOLE_MOVEMENT else float(duration)
+    frames = frames_for_duration(seconds, policy, window=window_seconds).frames
+    return min(frames, policy.longest_for_preset)
 
 
 def preset_suggestions(

@@ -92,7 +92,11 @@ def test_only_the_driving_video_workflow_gained_a_speed_revision() -> None:
         "1.4.0",
         "1.5.0",
     ]
-    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-1] == WAN_ANIMATE2_RUNTIME_VERSION
+    # Prompt mode's only later revision is LIMITS-VIDEO's longer length; it gained no launch profile.
+    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID)[-2:] == [
+        WAN_ANIMATE2_RUNTIME_VERSION,
+        "1.3.0",
+    ]
 
 
 def test_the_speed_revision_declares_a_bounded_idle_grace_and_keeps_the_release_policy() -> None:
@@ -141,6 +145,9 @@ def test_the_profile_resolves_from_immutable_identity_and_only_for_the_speed_rev
             ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
             (WAN_A14B_CK_LAUNCH_ID, "1.0.0"),
             (WAN_A14B_FULL_PICTURE_ID, "1.1.0"),  # the A14B default since 2026-11-28
+            # LIMITS-VIDEO: longer-length revisions keep their base version's launch.
+            (WAN_A14B_CK_LAUNCH_ID, "1.1.0"),
+            (WAN_A14B_FULL_PICTURE_ID, "1.2.0"),
         ]
     )
     assert (

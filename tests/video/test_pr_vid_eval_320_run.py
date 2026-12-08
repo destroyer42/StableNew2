@@ -308,7 +308,7 @@ def test_an_approved_workflow_arm_is_queueable_without_an_opt_in(tmp_path) -> No
     assert plan.experimental_arms == ()
     workflow = plan.jobs[0].njr.config["video_workflow"]
     assert (
-        workflow["workflow_version"] == "1.3.0"
-    )  # the approved frames-out revision (PR-VID-WAN-324)
+        workflow["workflow_version"] == "1.6.0"
+    )  # the newest approved revision (the frames-out graph, longer length)
     assert workflow["video_execution"]["experimental_opt_in"] is False
     assert job_service.calls == []  # a preview admits nothing

@@ -58,36 +58,53 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("hunyuan_video15_i2v_480p_12step_v1", "1.0.0"),  # VID-CAND-382 experimental candidates
         ("hunyuan_video15_i2v_480p_8step_v1", "1.0.0"),
         ("ltx25_distilled_flf_v1", "1.0.0"),  # LTX-CONTROL-1 start and end image
+        ("ltx25_distilled_flf_v1", "1.1.0"),  # LIMITS-VIDEO: the longer-length revision
         ("ltx25_distilled_i2v_audio_v1", "1.0.0"),  # VID-CAND-LTX25 experimental candidates
         ("ltx25_distilled_i2v_audio_v1", "1.0.1"),
         ("ltx25_distilled_i2v_audio_v1", "1.1.0"),
+        ("ltx25_distilled_i2v_audio_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision
         ("ltx25_distilled_i2v_v1", "1.0.0"),
         ("ltx25_distilled_i2v_v1", "1.0.1"),
         ("ltx25_distilled_i2v_v1", "1.1.0"),
+        ("ltx25_distilled_i2v_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_fun_control_5b_canny_i2v_v1", "1.0.0"),
         ("wan22_fun_control_5b_canny_i2v_v1", "1.1.0"),
         ("wan22_fun_control_5b_pose_i2v_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_ck_v1", "1.0.0"),
+        ("wan22_i2v_a14b_4step_ck_v1", "1.1.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.0.0"),
+        (
+            "wan22_i2v_a14b_4step_full_picture_standard_v1",
+            "1.1.0",
+        ),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_i2v_a14b_4step_full_picture_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_full_picture_v1", "1.1.0"),
+        (
+            "wan22_i2v_a14b_4step_full_picture_v1",
+            "1.2.0",
+        ),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_i2v_a14b_4step_v1", "1.0.0"),
         ("wan22_i2v_a14b_4step_v1", "1.1.0"),
         ("wan22_i2v_a14b_4step_v1", "1.2.0"),
         ("wan22_i2v_a14b_4step_v1", "1.3.0"),
+        ("wan22_i2v_a14b_4step_v1", "1.4.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_i2v_a14b_flf_v1", "1.0.0"),
         ("wan22_i2v_a14b_flf_v1", "1.1.0"),  # LIM-VIDEO full-picture sizes
+        ("wan22_i2v_a14b_flf_v1", "1.2.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_i2v_a14b_svi", "1.0.0"),
         ("wan22_i2v_a14b_svi", "1.1.0"),
         ("wan22_i2v_a14b_svi", "1.2.0"),
         ("wan22_i2v_a14b_svi", "1.3.0"),  # LIM-VIDEO full-picture sizes
+        ("wan22_i2v_a14b_svi", "1.4.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_ti2v_5b_i2v_720p_v1", "1.0.0"),
+        ("wan22_ti2v_5b_i2v_720p_v1", "1.1.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan22_ti2v_5b_i2v_v1", "1.0.0"),
         ("wan22_ti2v_5b_i2v_v1", "1.1.0"),
         ("wan22_ti2v_5b_i2v_v1", "1.2.0"),
         ("wan22_ti2v_5b_i2v_v1", "1.3.0"),
         ("wan22_ti2v_5b_i2v_v1", "1.4.0"),
         ("wan22_ti2v_5b_i2v_v1", "1.5.0"),  # LIM-LONG 121-frame clips
+        ("wan22_ti2v_5b_i2v_v1", "1.6.0"),  # LIMITS-VIDEO: the longer-length revision
         ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),  # ANIM-LONG
         ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
         ("wan_animate2_drive_i2v_v1", "1.0.0"),
@@ -99,6 +116,7 @@ def test_default_workflow_registry_holds_only_real_evidence_backed_workflows() -
         ("wan_animate2_prompt_i2v_v1", "1.0.0"),
         ("wan_animate2_prompt_i2v_v1", "1.1.0"),
         ("wan_animate2_prompt_i2v_v1", "1.2.0"),
+        ("wan_animate2_prompt_i2v_v1", "1.3.0"),  # LIMITS-VIDEO: the longer-length revision
     ]
 
 

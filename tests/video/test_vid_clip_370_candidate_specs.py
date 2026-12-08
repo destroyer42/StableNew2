@@ -32,7 +32,6 @@ from src.video.workflow_catalog import (
     WAN22_FRAMES_VERSION,
 )
 from src.video.workflow_catalog_wan_a14b import (
-    WAN_A14B_FULL_PICTURE_CK_VERSION,
     WAN_A14B_FULL_PICTURE_ID,
     WAN_A14B_ID,
     WAN_A14B_MODEL_FILES,
@@ -109,21 +108,19 @@ def _controller() -> VideoWorkflowController:
     )
 
 
-def test_the_picker_keeps_offering_the_approved_ti2v_1_3_0_and_recommends_the_promoted_a14b() -> (
-    None
-):
+def test_the_picker_keeps_offering_an_approved_ti2v_and_recommends_the_promoted_a14b() -> None:
     controller = _controller()
     records = {r["workflow_id"]: r for r in controller.list_workflow_specs()}
 
     ti2v = records[WAN_ID]
     assert (ti2v["workflow_version"], ti2v["governance_state"]) == (
-        WAN22_FRAMES_VERSION,
+        "1.6.0",  # 1.3.0 made longer (LIMITS-VIDEO)
         "approved",
     )
     assert ti2v["experimental"] is False
     a14b = records[WAN_A14B_ID]
     assert (a14b["workflow_version"], a14b["governance_state"]) == (
-        WAN_A14B_VERSION,
+        "1.4.0",  # 1.0.0 made longer
         "approved",
     )
     assert a14b["experimental"] is False and a14b["make_video_default"] is False
@@ -140,7 +137,7 @@ def test_the_picker_keeps_offering_the_approved_ti2v_1_3_0_and_recommends_the_pr
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",
     )
 
 
@@ -149,7 +146,7 @@ def test_a_newer_experimental_version_never_displaces_the_newest_approved_one() 
     ti2v = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_ID]
     assert {s.workflow_version for s in ti2v} >= {WAN22_FRAMES_VERSION, WAN22_720P_VERSION}
 
-    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == [WAN22_FRAMES_VERSION]
+    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == ["1.6.0"]
 
     def fake(version: str, state: str) -> Any:
         return SimpleNamespace(workflow_id="w", workflow_version=version, governance_state=state)

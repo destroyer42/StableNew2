@@ -135,14 +135,15 @@ def test_the_new_versions_register_beside_the_old_ones_as_experimental() -> None
         "1.0.0",
         *TI2V_OLD_VERSIONS,
         WAN22_LONG_VERSION,
+        "1.6.0",  # LIMITS-VIDEO: the longer-length revision
     ]
     assert REGISTRY.list_versions(WAN_ANIMATE2_DRIVE_ID) == [
         *ANIMATE_OLD_VERSIONS,
         WAN_ANIMATE2_LONG_VERSION,
         "1.5.0",  # ANIM-LONG: the 1.4.0 graph with WanAnimate2Cache
     ]
-    # Prompt mode is retired from the picker and gets no new revision.
-    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0"]
+    # LIM-LONG gave prompt mode no new revision; LIMITS-VIDEO added 1.3.0 for it.
+    assert REGISTRY.list_versions(WAN_ANIMATE2_PROMPT_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
     for identity in (
         (WAN22_WORKFLOW_ID, WAN22_LONG_VERSION),
         (WAN_ANIMATE2_DRIVE_ID, WAN_ANIMATE2_LONG_VERSION),
@@ -228,27 +229,26 @@ def test_the_720p_ti2v_workflow_is_untouched() -> None:
 @pytest.mark.parametrize("version", ANIMATE_OLD_VERSIONS)
 def test_the_older_animate2_versions_still_cap_at_81(version: str) -> None:
     for workflow_id in (WAN_ANIMATE2_PROMPT_ID, WAN_ANIMATE2_DRIVE_ID):
-        try:
-            spec = _spec(workflow_id, version)
-        except Exception:  # the prompt id never had 1.3.0
-            assert workflow_id == WAN_ANIMATE2_PROMPT_ID and version == "1.3.0"
-            continue
+        if workflow_id == WAN_ANIMATE2_PROMPT_ID and version == "1.3.0":
+            continue  # the prompt id's 1.3.0 is the LIMITS-VIDEO longer-length revision, not an older one
+        spec = _spec(workflow_id, version)
         assert legal_frame_counts(spec)[-1] == 81
         assert "advisory_above" not in frame_count_policy(spec)  # type: ignore[operator]
         with pytest.raises(ValueError, match="from 17 to 81"):
             parse_frame_count(spec, 121)
 
 
-def test_the_picker_offers_animate2_1_4_0_by_the_owners_pin_and_ti2v_stays_1_3_0() -> None:
+def test_the_picker_offers_animate2_1_4_0_by_the_owners_pin_and_never_ti2v_1_5_0() -> None:
     offered = {
         s.workflow_id: s for s in latest_spec_per_workflow(REGISTRY.list_offerable_specs("comfy"))
     }
     # LIM-LONG rating (owner, 2026-12-06): 121 frames was better on motion in both Animate-2 pairs, so Animate-2 1.4.0 is
     # the picker's version (OWNER_PICKER_VERSIONS, which edits no published spec).  TI2V's rating was mixed and both
-    # lengths looked poor, so TI2V 1.5.0 stays opt-in and the approved 1.3.0 stays the picker's.
-    assert offered[WAN22_WORKFLOW_ID].workflow_version == WAN22_FRAMES_VERSION
+    # lengths looked poor, so TI2V 1.5.0 stays opt-in.  LIMITS-VIDEO (owner, 2026-12-07: warn, do not refuse) moved the
+    # picker to the approved 1.6.0, which keeps the 49-frame default and warns above 81.
+    assert offered[WAN22_WORKFLOW_ID].workflow_version == "1.6.0"
     assert offered[WAN_ANIMATE2_DRIVE_ID].workflow_version == WAN_ANIMATE2_LONG_VERSION
-    assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.2.0"
+    assert offered[WAN_ANIMATE2_PROMPT_ID].workflow_version == "1.3.0"
     assert dict(OWNER_PICKER_VERSIONS) == {WAN_ANIMATE2_DRIVE_ID: WAN_ANIMATE2_LONG_VERSION}
     # Both new versions stay experimental, still carry the published flag, and stay selectable by an explicit version.
     for identity in (

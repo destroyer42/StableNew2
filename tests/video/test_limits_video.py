@@ -6,13 +6,21 @@ CPU-only: the catalog, the frame count rules, the size rules and the real NJR bu
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from PIL import Image
 
 from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+from src.controller.video_workflow_controller import VideoWorkflowController
 from src.pipeline.policy_warnings import accepted_warning_records
+from src.video.motion_presets import (
+    INTENT_PROMPT_ONLY,
+    preset_by_label,
+    preset_labels,
+    preset_suggestions,
+)
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
 from src.video.workflow_catalog_limit_revisions import LIMIT_REVISIONS, VIDEO_FRAME_GUARD
 from src.video.workflow_frame_count import (
@@ -22,6 +30,7 @@ from src.video.workflow_frame_count import (
 )
 from src.video.workflow_registry import build_default_workflow_registry, latest_spec_per_workflow
 from src.video.workflow_source_preparation import resolve_declared_target
+from src.video.workflow_tasks import FIELD_LENGTH
 from src.video.workflow_warnings import CODE_VIDEO_LENGTH_NOT_RUN, length_not_run_warning
 
 REGISTRY = build_default_workflow_registry()
@@ -141,3 +150,25 @@ def test_the_built_job_carries_the_length_warning(tmp_path: Path, frames, warned
 
     codes = [item["code"] for item in accepted_warning_records(built.njr.extra_metadata)]
     assert (CODE_VIDEO_LENGTH_NOT_RUN in codes) is warned
+
+
+def test_motion_presets_keep_the_lengths_they_had_while_the_form_offers_more() -> None:
+    controller = VideoWorkflowController(
+        app_controller=SimpleNamespace(job_service=SimpleNamespace(), output_dir="out")
+    )
+    records = {record["workflow_id"]: record for record in controller.list_workflow_specs()}
+    checked = 0
+    for revision in LIMIT_REVISIONS:
+        record = records[revision.workflow_id]
+        old_cap = frame_count_policy(_spec(revision.workflow_id, revision.base_version))["maximum"]
+        assert record["workflow_version"] == revision.version
+        assert record["frame_count"]["choices"][-1]["frames"] == revision.maximum > old_cap
+        for label in preset_labels():
+            preset = preset_by_label(label)
+            if preset is None:  # the "no preset" entry
+                continue
+            found, _notes = preset_suggestions(preset, INTENT_PROMPT_ONLY, record)
+            if FIELD_LENGTH in found:
+                checked += 1
+                assert found[FIELD_LENGTH].value <= old_cap, (revision.workflow_id, label)
+    assert checked

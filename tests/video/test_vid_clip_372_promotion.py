@@ -38,7 +38,6 @@ from src.video.workflow_catalog import (
     WAN22_FRAMES_VERSION,
 )
 from src.video.workflow_catalog_wan_a14b import (
-    WAN_A14B_FULL_PICTURE_CK_VERSION,
     WAN_A14B_FULL_PICTURE_ID,
     WAN_A14B_ID,
     WAN_A14B_REQUIRED_LAUNCH_FLAGS,
@@ -117,7 +116,7 @@ def test_the_make_video_default_is_a14b_through_every_chooser() -> None:
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
     )
     choice = choose_workflow(TASK_ANIMATE, records)
     assert (
@@ -158,7 +157,9 @@ def test_the_ti2v_480p_version_is_still_the_one_the_picker_offers_and_old_720p_s
     registry = build_default_workflow_registry()
     ti2v = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_ID]
 
-    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == [WAN22_FRAMES_VERSION]
+    assert [s.workflow_version for s in latest_spec_per_workflow(ti2v)] == [
+        "1.6.0"
+    ]  # 1.3.0 made longer
     assert _spec(WAN_ID, WAN22_720P_VERSION).governance_state == "experimental"
     assert _spec(WAN_ID, WAN22_FRAMES_VERSION).governance_state == "approved"
 
@@ -178,13 +179,13 @@ def test_720p_is_its_own_approved_workflow_id_so_both_resolutions_are_picker_ent
     listed = _controller().list_workflow_specs()
     records = {r["workflow_id"]: r for r in listed}
     assert (records[WAN_ID]["workflow_version"], records[WAN_ID]["governance_state"]) == (
-        WAN22_FRAMES_VERSION,
+        "1.6.0",
         "approved",
     )
     assert (
         records[WAN22_720P_WORKFLOW_ID]["workflow_version"],
         records[WAN22_720P_WORKFLOW_ID]["governance_state"],
-    ) == (WAN22_720P_WORKFLOW_VERSION, "approved")
+    ) == ("1.1.0", "approved")  # 1.0.0 made longer
     assert records[WAN22_720P_WORKFLOW_ID]["experimental"] is False
     assert (
         recommended_workflow_id(listed) == WAN_A14B_FULL_PICTURE_ID
@@ -192,7 +193,7 @@ def test_720p_is_its_own_approved_workflow_id_so_both_resolutions_are_picker_ent
     form = _controller().build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
     )
 
 
@@ -243,7 +244,7 @@ def test_an_eval_arm_naming_only_another_workflow_gets_that_workflows_offered_ve
     with pytest.raises(RuntimeError, match="stop after"):
         controller._build_workflow_eval_job(case, arm, 1)
 
-    assert (seen["workflow_id"], seen["workflow_version"]) == (WAN_ID, WAN22_FRAMES_VERSION)
+    assert (seen["workflow_id"], seen["workflow_version"]) == (WAN_ID, "1.6.0")
 
 
 # --- per-spec history timeouts ------------------------------------------------------------------

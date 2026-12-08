@@ -53,6 +53,10 @@ BASELINE = (WAN_A14B_ID, WAN_A14B_VERSION)
 CK_480 = (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_VERSION)
 #: The Make Video default (owner decision 2026-11-28) and the standard-attention entry to switch back to.
 DEFAULT_CK = (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_FULL_PICTURE_CK_VERSION)
+OFFERED_CK = (
+    WAN_A14B_FULL_PICTURE_ID,
+    "1.2.0",
+)  # LIMITS-VIDEO: DEFAULT_CK made longer, now offered
 FALLBACK = (WAN_A14B_FULL_PICTURE_STANDARD_ID, WAN_A14B_VERSION)
 FULL_1_0 = (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_VERSION)
 CK_PROFILES = (CK_480, DEFAULT_CK)
@@ -291,7 +295,7 @@ def test_picker_submission_snapshot_and_history_replay(tmp_path: Path, identity,
     source = tmp_path / "reference.png"
     Image.new("RGB", (160, 90), "navy").save(source)
     form = controller.build_default_form_state()
-    assert (form["workflow_id"], form["workflow_version"]) == DEFAULT_CK
+    assert (form["workflow_id"], form["workflow_version"]) == OFFERED_CK
     choices = {
         choice.workflow_id: choice for choice in workflow_choices(controller.list_workflow_specs())
     }
@@ -392,7 +396,7 @@ def test_the_make_video_default_is_full_picture_with_ck_attention():
     assert "Comfy Kitchen" in attention
     _assert_same_clip_settings(spec, _registered(FULL_1_0))
     phone = make_video_spec(_phone_specs(DefaultWorkflowRegistryPort()))
-    assert phone is not None and phone.registry_key == DEFAULT_CK
+    assert phone is not None and phone.registry_key == OFFERED_CK
 
 
 def test_the_standard_attention_fallback_stays_selectable_without_any_switch():

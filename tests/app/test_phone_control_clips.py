@@ -188,7 +188,7 @@ def test_the_engines_section_is_the_shared_make_mode_table() -> None:
     assert engines["ltx25_distilled_i2v_audio_v1"]["needs_show_experimental"]
     assert engines[RECOMMENDED_ID]["attest"] is None
     assert engines[RECOMMENDED_ID]["length"]["fps"] == 16
-    assert engines[RECOMMENDED_ID]["length"]["presets_frames"][-1] == 121
+    assert engines[RECOMMENDED_ID]["length"]["presets_frames"][-1] == 241
     assert "prompt" in engines[RECOMMENDED_ID]["supports"]
     assert [preset["id"] for preset in engines[RECOMMENDED_ID]["motion_presets"]] == [
         "subtle",
@@ -255,7 +255,7 @@ def test_a_length_outside_the_engine_is_clamped_and_said(env) -> None:
 
     assert outcome.outcome == "applied", outcome.receipt
     [change] = outcome.receipt["action_summary"]["changes"]
-    assert (change["to"], change["note"]) == ("7.6 s", "clamped")
+    assert (change["to"], change["note"]) == ("15.1 s", "clamped")
 
 
 @pytest.mark.parametrize(

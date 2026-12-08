@@ -21,7 +21,6 @@ from src.gui.controllers.video_workspace_handoff import (
     route_images_to_video_workflow,
 )
 from src.gui.view_contracts.video_batch_contract import (
-    MAX_BATCH_SOURCES,
     VideoBatchSession,
 )
 from src.gui.view_contracts.video_experiment_contract import WorkOutcome
@@ -111,10 +110,13 @@ def test_session_dedupes_reports_and_switches_back_to_single_mode(tmp_path):
     assert session.choose_files([]) is False  # an empty selection changes nothing
 
 
-def test_oversized_selection_is_kept_whole_and_refused_until_reduced(tmp_path):
+def test_oversized_selection_is_kept_whole_and_refused_until_reduced(tmp_path, monkeypatch):
+    # LIMITS-VIDEO raised the guard to 1000 sources; a small one keeps this test fast.
+    for module in ("src.gui.view_contracts.video_batch_contract", "src.video.video_workflow_batch"):
+        monkeypatch.setattr(f"{module}.MAX_BATCH_SOURCES", 25)
     _app_stub, controller, service = _app(tmp_path)
     session = _session(controller)
-    paths = _images(tmp_path, MAX_BATCH_SOURCES + 2)
+    paths = _images(tmp_path, 27)
     session.choose_files([str(p) for p in paths])
     assert session.count == 27 and session.over_limit
     assert "Exclude at least 2" in session.source_text
