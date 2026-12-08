@@ -74,7 +74,7 @@ def test_visual_candidates_are_in_the_ledger_with_their_catalog_identity(ledger:
         )
         # The catalog says unqualified and operator-only; the ledger may not say more.
         assert candidate["qualified"] is False and candidate["production_eligible"] is False
-        assert entry.status != Status.QUALIFIED
+        assert entry.status != Status.USABLE
         assert entry.dimension("quality") == Status.NOT_TESTED
         assert entry.dimension("integration") == Status.NOT_TESTED
 
@@ -129,5 +129,5 @@ def test_the_two_dropped_qwen_candidates_are_kept_and_recorded_not_pursued(ledge
         assert (
             entry is not None and model_id in registry
         )  # the registry is unchanged, so the entry stays
-        assert entry.status == Status.HOLD and entry.data["next_test"]["admissible"] is False
+        assert entry.status == Status.NOT_TESTED and entry.data["next_test"]["admissible"] is False
         assert "not pursued" in entry.data["governance"]["state"]

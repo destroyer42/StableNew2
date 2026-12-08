@@ -17,21 +17,51 @@ resource / quality / integration qualification, governance, holds, the next smal
 python -m tools.qualification.system840 ledger --check --live      # validate + reconcile with live catalog/registry
 python -m tools.qualification.system840 ledger --json              # full machine-readable dump with definitions
 python -m tools.qualification.system840 ledger --model-root D:\models [--hash]   # read-only installed-asset inventory
+python -m tools.qualification.system840 usable [--json]            # usable and per-status counts; STATUS.md quotes this
+python -m tools.qualification.system840 stale [--check] [--json]   # rows whose code or recipe is newer than the evidence
 ```
 
-Statuses (`statuses.py` holds the definitions): QUALIFIED, PARTIALLY QUALIFIED, FEASIBLE, INCONCLUSIVE, NOT TESTED, HOLD,
-NO-GO, UNSUPPORTED. The validator enforces what the campaign forbids:
+Statuses (`statuses.py` holds the definitions): USABLE, PARTIALLY QUALIFIED, FEASIBLE, INCONCLUSIVE, NOT TESTED, HOLD,
+NO-GO, UNSUPPORTED.
 
-- A status is **derived** from applicable physical evidence; merged source, green CI, a decodable artifact or an old result
-  for a different model/workflow/runtime revision never supports one (`applies_to` must equal the entry's identity).
-- Physical evidence must record its exact source; `unverified:` sources can never support QUALIFIED.
-- QUALIFIED additionally needs production-workflow evidence taken **through the operator GUI**; a driver-path run reaches
-  PARTIALLY QUALIFIED at most. A standalone feasibility PASS is evidence of the model, not of StableNew's GUI, queue or adapter.
-- HOLD names standing holds; a held, NO-GO or UNSUPPORTED capability has no authorizable next test.
+**The usable bar** (owner decision, 2026-12-07). A row is USABLE only with both:
+
+1. one successful canonical-path run (`production_workflow`) from a verified source that recorded the VRAM peak and a
+   host-RAM figure (peak, or the minimum free);
+2. one owner PASS or keep (`owner_rating`) with `rated_by` and the rating sitting id.
+
+The bar carries forward across patch versions: evidence for `workflow@1.3.0` still applies at `1.3.1`. A different minor
+version, profile or model hash does not inherit it. A row with one of the two is PARTIALLY QUALIFIED. The older
+resource / quality / integration fields are notes; they do not decide USABLE, and neither does the operator GUI.
+
+The validator enforces what the campaign forbids:
+
+- A status is **derived** from applicable evidence; merged source, green CI, a decodable artifact or an old result for a
+  different model/workflow minor/runtime never supports one (`applies_to` binds the evidence to the entry's identity).
+- Physical evidence must record its exact source; `unverified:` sources can never count towards USABLE. A standalone
+  feasibility PASS is evidence of the model, not of StableNew's queue or adapter.
+- HOLD names standing holds; a held, NO-GO or UNSUPPORTED capability has no authorizable next test. Such a row keeps its
+  status even when its evidence meets the bar; `usable` lists it as "bar met, not counted".
 - `--live` compares recorded governance and AI registry claims with live code. Live state wins: drift is reported, never
   silently adopted.
 
-Changing a status is an owner-accepted edit of the JSON in a reviewed commit. No command here edits it.
+**Tools write runs and owner outcomes.** Each command re-derives the row's status and refuses a write that would make the
+ledger invalid; review the JSON diff and commit it.
+
+```text
+python -m tools.qualification.system840 record-run --capability ID --claim TEXT --source S --exact-source SHA
+    --date YYYY-MM-DD --vram-gb N (--ram-peak-gb N | --ram-free-min-gb N) [--surface gui|driver]
+python -m tools.qualification.system840 record-outcome --capability ID --sitting ID --verdict PASS|KEEP|FAIL
+    --rated-by NAME --claim TEXT [--date YYYY-MM-DD] [--folder DIR]
+```
+
+`--source` is a repository path or starts with `job:`, `record:` or `sitting:`. `record-outcome` accepts only a
+registered sitting whose answers have come back (`python -m tools.review_gateway_rating list`); it copies the outcome's
+result hash when the sitting has one and never rates anything. The repository is public, so claims hold neutral counts
+only. Holds, NO-GO, governance notes and new rows are still reviewed edits of the JSON.
+
+**Staleness** is judged from the last commit of a row's `reachability.modules` plus its optional `covers` paths. A stale
+row keeps its status; `--check` exits 1 for callers that want a gate. A shallow clone is not judged.
 
 ## 2. Arms, plans and approval
 
@@ -88,7 +118,8 @@ beside the attempt (`<attempt>.verdict.json`), never inside it.
 Six dimensions: functional correctness, runtime/resource safety, artifact/media integrity, reproducibility/provenance,
 visual or suggestion quality, operator usability. Automated measures decide only the first four; quality and usability
 stay `PENDING_OPERATOR_REVIEW` until a signed human rating exists. A status proposal (`verdict.propose_status`) never
-changes the ledger and always reads `promotion: NOT AUTHORIZED`.
+changes the ledger, never proposes USABLE (that needs the owner outcome above) and always reads
+`promotion: NOT AUTHORIZED`.
 
 ## 5. Comparator
 

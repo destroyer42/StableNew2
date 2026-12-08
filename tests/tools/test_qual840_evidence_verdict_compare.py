@@ -308,10 +308,9 @@ def test_status_proposals_never_change_the_ledger_or_promote(tmp_path) -> None:
         Status.PARTIALLY_QUALIFIED,
         EvidenceKind.PRODUCTION_WORKFLOW,
         rated,
-        prior_dimensions_qualified=True,
     )
     assert (
-        eligible["proposed"] == "QUALIFIED"
+        eligible["proposed"] == "PARTIALLY QUALIFIED"  # USABLE needs the recorded owner outcome
         and eligible["eligible_for_promotion_review"]
         and eligible["promotion"] == "NOT AUTHORIZED"
     )

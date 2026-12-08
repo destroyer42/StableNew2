@@ -1,6 +1,12 @@
 """Operator CLI for the qualification campaign.
 
 python -m tools.qualification.system840 ledger [--check] [--live] [--json] [--model-root DIR ...] [--hash]
+python -m tools.qualification.system840 usable [--json]            (the count STATUS.md quotes)
+python -m tools.qualification.system840 stale [--check] [--json]   (rows whose code changed after their evidence)
+python -m tools.qualification.system840 record-run --capability ID --claim TEXT --source S --exact-source SHA
+    --date D --vram-gb N (--ram-peak-gb N | --ram-free-min-gb N) [--surface gui|driver]
+python -m tools.qualification.system840 record-outcome --capability ID --sitting ID --verdict PASS|KEEP|FAIL
+    --rated-by NAME --claim TEXT [--date D] [--folder DIR]
 python -m tools.qualification.system840 plan --arm ARM --stage canary|coverage --targets targets.json --out plan.json
 python -m tools.qualification.system840 readiness --plan plan.json [--authorization auth.json]
 python -m tools.qualification.system840 authorize --plan plan.json --out auth.json --approved-by NAME   (interactive only)
@@ -20,7 +26,7 @@ import argparse
 import json
 import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +38,9 @@ from tools.qualification.system840 import (
     dryrun,
     evidence,
     host_inventory,
+    record,
     safety,
+    staleness,
 )
 from tools.qualification.system840 import (
     ledger as ledger_mod,
@@ -41,7 +49,7 @@ from tools.qualification.system840 import (
     plan as plan_mod,
 )
 from tools.qualification.system840.probes import QualProbes
-from tools.qualification.system840.statuses import STATUS_DEFINITIONS
+from tools.qualification.system840.statuses import STATUS_DEFINITIONS, Status
 
 
 def _outside_repo(path: str | Path) -> Path:
@@ -82,6 +90,86 @@ def _cmd_ledger(args: argparse.Namespace) -> int:
         for drift in out.get("live_drift", []):
             print(f"DRIFT: {drift}")
     return 1 if args.check and (problems or out.get("live_drift")) else 0
+
+
+def _cmd_usable(args: argparse.Namespace) -> int:
+    ledger = ledger_mod.load_ledger()
+    met_but_held = [
+        e.id for e in ledger if all(ledger_mod.usable_bar(e)) and e.status != Status.USABLE
+    ]
+    if args.json:
+        _print(
+            {
+                "line": ledger_mod.usable_line(ledger),
+                "capabilities": len(ledger),
+                "by_status": ledger_mod.summarize(ledger)["by_status"],
+                "usable": [e.id for e in ledger if e.status == Status.USABLE],
+                "bar_met_but_held": met_but_held,
+            }
+        )
+        return 0
+    print(ledger_mod.usable_line(ledger))
+    for entry in ledger:
+        if entry.status == Status.USABLE:
+            print(f"  usable: {entry.id}")
+    for capability in met_but_held:
+        print(f"  bar met, not counted (recorded decision): {capability}")
+    return 0
+
+
+def _cmd_stale(args: argparse.Namespace) -> int:
+    return staleness.main(
+        [flag for flag, on in (("--check", args.check), ("--json", args.json)) if on]
+    )
+
+
+def _record(capability: str, build: Callable[[dict[str, Any]], dict[str, Any]]) -> int:
+    """Write one evidence item; ``build`` receives the identity the item is bound to."""
+
+    try:
+        entry = ledger_mod.load_ledger().get(capability)
+        if entry is None:
+            raise record.RecordRefused(f"no capability {capability} in the ledger")
+        result = record.add_evidence(capability, build(record.bound_identity(entry.identity)))
+    except record.RecordRefused as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 3
+    print(result.message())
+    return 0
+
+
+def _cmd_record_run(args: argparse.Namespace) -> int:
+    return _record(
+        args.capability,
+        lambda identity: record.run_evidence(
+            claim=args.claim,
+            source=args.source,
+            exact_source=args.exact_source,
+            on=args.date,
+            vram_peak_gb=args.vram_gb,
+            ram_peak_gb=args.ram_peak_gb,
+            ram_free_min_gb=args.ram_free_min_gb,
+            surface=args.surface,
+            applies_to=identity,
+        ),
+    )
+
+
+def _cmd_record_outcome(args: argparse.Namespace) -> int:
+    def build(identity: dict[str, Any]) -> dict[str, Any]:
+        from src.app.review_gateway_ratings import default_rating_folder
+
+        return record.rating_evidence(
+            sitting_id=args.sitting,
+            verdict=args.verdict,
+            rated_by=args.rated_by,
+            claim=args.claim,
+            folder=args.folder or default_rating_folder(),
+            applies_to=identity,
+            on=args.date,
+        )
+
+    return _record(args.capability, build)
 
 
 def _cmd_plan(args: argparse.Namespace) -> int:
@@ -204,6 +292,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model-root", action="append")
     p.add_argument("--hash", action="store_true")
     p.set_defaults(func=_cmd_ledger)
+    p = sub.add_parser("usable")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=_cmd_usable)
+    p = sub.add_parser("stale")
+    p.add_argument("--check", action="store_true")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(func=_cmd_stale)
+    p = sub.add_parser("record-run")
+    for flag in ("--capability", "--claim", "--source", "--exact-source", "--date"):
+        p.add_argument(flag, required=True)
+    p.add_argument("--vram-gb", type=float, required=True)
+    p.add_argument("--ram-peak-gb", type=float)
+    p.add_argument("--ram-free-min-gb", type=float)
+    p.add_argument("--surface", choices=("gui", "driver"))
+    p.set_defaults(func=_cmd_record_run)
+    p = sub.add_parser("record-outcome")
+    for flag in ("--capability", "--sitting", "--rated-by", "--claim"):
+        p.add_argument(flag, required=True)
+    p.add_argument("--verdict", choices=ledger_mod.OWNER_VERDICTS, required=True)
+    p.add_argument("--date")
+    p.add_argument("--folder", type=Path)
+    p.set_defaults(func=_cmd_record_outcome)
     p = sub.add_parser("plan")
     p.add_argument("--arm", required=True)
     p.add_argument("--stage", choices=("canary", "coverage"), required=True)

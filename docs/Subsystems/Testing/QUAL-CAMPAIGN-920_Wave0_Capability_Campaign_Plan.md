@@ -1,6 +1,9 @@
 # QUAL-CAMPAIGN-920 — Wave 0: plan for qualifying the capability ledger
 
-Status: Wave 0 planning record, 2026-11-18. It changes no code, ledger status, plan, authorization or runtime. It maps
+Status: retired (2026-12-07). The ledger stays: `tools/qualification/system840/ledger.v1.json` is still the record, with
+the "usable" bar in `docs/runbooks/qual_system_840.md` section 1; the wave plan below is history, not a work queue.
+
+Written as the Wave 0 planning record, 2026-11-18. It changes no code, ledger status, plan, authorization or runtime. It maps
 every capability in `tools/qualification/system840/ledger.v1.json` to the harness that could produce qualifying evidence,
 names the gaps, orders the work and proposes the human quality rubric. The ledger, `STATUS.md` and `AGENTS.md` stay the
 authorities; where this record and live code disagree, live code wins.

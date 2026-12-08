@@ -6,7 +6,7 @@ from enum import StrEnum
 
 
 class Status(StrEnum):
-    QUALIFIED = "QUALIFIED"
+    USABLE = "USABLE"
     PARTIALLY_QUALIFIED = "PARTIALLY QUALIFIED"
     FEASIBLE = "FEASIBLE"
     INCONCLUSIVE = "INCONCLUSIVE"
@@ -17,12 +17,13 @@ class Status(StrEnum):
 
 
 STATUS_DEFINITIONS: dict[Status, str] = {
-    Status.QUALIFIED: (
-        "Resource, visual/product-quality and integration qualification are each backed by applicable physical evidence "
-        "from an exact, still-matching model/workflow/runtime/hardware identity and an accepted acceptance contract."
+    Status.USABLE: (
+        "The owner's bar (2026-12-07, decision 3): one canonical-path run that recorded its VRAM and host-RAM peaks, "
+        "and one owner PASS or keep that names who rated it and the rating sitting. A patch-version bump does not reset it."
     ),
     Status.PARTIALLY_QUALIFIED: (
-        "At least one qualification dimension is backed by applicable physical evidence; at least one other is not."
+        "One half of the usable bar is on record (the canonical run with peaks, or the owner's PASS/keep), or a "
+        "qualification dimension is partly backed by applicable physical evidence."
     ),
     Status.FEASIBLE: (
         "A standalone feasibility harness completed on the target workstation; production-path integration and "
@@ -49,8 +50,13 @@ class EvidenceKind(StrEnum):
     STANDALONE_FEASIBILITY = (
         "standalone_feasibility"  # isolated harness inference, not the production path
     )
-    PRODUCTION_WORKFLOW = "production_workflow"  # normal operator GUI + canonical execution path
+    PRODUCTION_WORKFLOW = (
+        "production_workflow"  # the canonical execution path (GUI, phone or driver)
+    )
     OWNER_DECISION = "owner_decision"  # a recorded owner decision or hold (not a measurement)
+    OWNER_RATING = (
+        "owner_rating"  # the owner's PASS/keep/fail of real output, from a rating sitting
+    )
 
     @property
     def physical(self) -> bool:
