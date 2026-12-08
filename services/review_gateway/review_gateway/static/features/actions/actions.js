@@ -40,11 +40,13 @@ export function suggest({ item, action, open = false }) {
 
 // Owner, 2026-11-29: on the review screen each action is in its workflow's sheet (the "place" the triage asks for):
 // Rework holds the fixes and prompt changes, Make clip holds Make video, and a clip's Continue holds Continue clip.
-// Without a place (a compare) the row has them all, as before.
+// Without a place (a compare) the row has them all, as before. PHONE-STORYBOARD: the Storyboard actions are on those
+// sheets too, and in the item screen's More panel ("storyboard"), where they need no lane decision first.
 const PLACED = {
   rework: ["fix_face", "fix_hands", "fix_both", "more_like_this", "another_model", "aspect_ratio", "prompt_tweak"],
-  clip: ["make_video"],
-  continue: ["continue_clip"],
+  clip: ["make_video", "storyboard_from_image"],
+  continue: ["continue_clip", "storyboard_from_clip", "branch_take"],
+  storyboard: ["storyboard_from_image", "storyboard_from_clip", "branch_take"],
 };
 
 export function actionRow(item, place) {
@@ -189,6 +191,16 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
     return fail(`Not possible: ${refusalText(answer)}`);
   }
   if (answer.step === "confirm" && answer.state === "applied") {
+    // PHONE-STORYBOARD: a new Storyboard is saved on the PC and queues nothing.
+    const saved = answer.receipt.result?.[action]?.title;
+    if (saved) {
+      return sheet(
+        el("h2", { text: `${label}: saved` }),
+        el("p", { text: `The Storyboard "${saved}" is on the PC. Nothing was queued.` }),
+        el("p", { class: "muted", text: "Open it from the Storyboard tab in StableNew." }),
+        cancel(),
+      );
+    }
     const ids = answer.receipt.job_ids || [];
     const where = summary && summary.queue_position === "next" ? "It runs next." : "It joins the queue.";
     return sheet(
@@ -240,7 +252,7 @@ function showAnswer(item, action, recordId, answer, cancel, fail, extra) {
   const queue = el("button", {
         type: "button",
         class: "primary",
-        text: "Queue",
+        text: summary.queue_position === "none" ? "Create" : "Queue",
         onclick: async (event) => {
           event.currentTarget.disabled = true;
           const alive = () => document.getElementById("sheet") === node;

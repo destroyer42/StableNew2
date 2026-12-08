@@ -132,6 +132,8 @@ export function renderClip({ item, step, advance, showStatus, chips, showChips }
     return lane ? laneButton(lane) : null;
   }).filter(Boolean);
 
+  // PHONE-STORYBOARD: first in More, so a Storyboard or another take needs no lane decision.
+  info.prepend(...slots.render("item.tools", { item, place: "storyboard" }));
   info.append(
     el("p", { class: "muted", text: hasSource(item) ? "Made from a source image." : "Not made from a source image." }),
     el("p", { class: "muted", text: "Keep into another lane:" }),

@@ -68,6 +68,7 @@ from src.app.review_gateway_protocol import (
     MAX_SUMMARY_LINES,
     PHONE_ACTIONS,
     PREPARE_REQUIRED,
+    STORYBOARD_ACTIONS,
     SUMMARY_CHANGED,
     ActionChoices,
     ActionInput,
@@ -129,6 +130,9 @@ _TITLES = {
     "prompt_edit": "Edit the prompt",
     "rerun_clip": "Make the clip again",
     "follow_motion": "Follow a movement",
+    "storyboard_from_image": "Storyboard from this picture",
+    "storyboard_from_clip": "Storyboard from this clip",
+    "branch_take": "Branch this take",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
@@ -436,7 +440,8 @@ class GatewayActions:
         if action == "more_like_this":
             return requested or DEFAULT_SEEDS
         # One clip, and a fresh seed each step (a package's new action may keep the recorded one instead).
-        return 1 if action in ("make_video", "continue_clip", *EXTENSION_ACTIONS) else 0
+        one = ("make_video", "continue_clip", "branch_take", *EXTENSION_ACTIONS)
+        return 1 if action in one else 0
 
     def _guarded(self, compile_step: Callable[[], Any]) -> Any:
         """Run a compiler call; every failure becomes a closed ``ActionRefused`` code, never its text."""
@@ -466,6 +471,7 @@ class GatewayActions:
             expected = len(variants[1]) if variants else max(ask.count, 1)
             if (
                 compiled.build is None
+                and compiled.apply is None
                 and ask.name not in EXTENSION_ACTIONS
                 and len(compiled.records) != expected
             ):
@@ -900,7 +906,7 @@ class AppActionCompiler:
         # PHONE-CONTROL: a package compiles its new actions, and any of its others that carry more than before.
         extension = self._extensions.get(action)
         # CONT-EDIT: a clip action too, so an untouched Continue also answers with what fills the phone's sheet.
-        always = EXTENSION_ACTIONS | CLIP_ACTIONS
+        always = EXTENSION_ACTIONS | CLIP_ACTIONS | STORYBOARD_ACTIONS
         if extension is not None and (action in always or settings or options.variants):
             return extension.compile_action(self._context, action, path, digest, seeds, options)
         if options.variants:

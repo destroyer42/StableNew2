@@ -100,7 +100,10 @@ class ContinueNeedsPrompt(SiteOutputError):
 
 
 def phone_storyboard_service(
-    repository: Any, root: Path, jobs: Callable[[], Any]
+    repository: Any,
+    root: Path,
+    jobs: Callable[[], Any],
+    new_id: Callable[[], str] | None = None,
 ) -> StoryboardSubmissionService:
     """The desktop's Storyboard service over the same repository and store, with its own builder: the gateway's
     worker never reaches into the tab's controller."""
@@ -114,6 +117,7 @@ def phone_storyboard_service(
         job_service=jobs,
         repository=lambda: repository,
         output_root=lambda: str(root),
+        **({} if new_id is None else {"new_id": new_id}),
     )
 
 
@@ -130,7 +134,7 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _shown(prompt: str, motion: str) -> str:
+def shown_prompt(prompt: str, motion: str) -> str:
     """The prompt in one summary line; a long one is shortened in its scene, so what happens next still shows."""
 
     text, words = " ".join(prompt.split()), " ".join(motion.split())
@@ -140,7 +144,7 @@ def _shown(prompt: str, motion: str) -> str:
     return f"{text[:head].rstrip(' ,')}… {_cut(words, _PROMPT_SHOWN - head - 2)}"
 
 
-def _carried(
+def carried_lines(
     clip: ClipContinuation,
     *,
     length: str,
@@ -309,8 +313,8 @@ def compile_continuation(
                 for part in (clip.workflow_label, _length(clip, frame_count), "new seed")
                 if part
             ),
-            f"Prompt: {_shown(plan.prompt, plan.motion)}",
-            *_carried(
+            f"Prompt: {shown_prompt(plan.prompt, plan.motion)}",
+            *carried_lines(
                 clip,
                 length=own,
                 helpers=clip.helper_loras if slots is None else (),
@@ -419,8 +423,8 @@ def _from_frame(
             "This clip's engine cannot continue in a Storyboard.",
             f"Makes a new clip from {handoff.describe()} instead.",
             " · ".join(part for part in (spec.display_name, length, "new seed") if part),
-            f"Prompt: {_shown(plan.prompt, plan.motion)}",
-            *_carried(
+            f"Prompt: {shown_prompt(plan.prompt, plan.motion)}",
+            *carried_lines(
                 clip,
                 length=own,
                 helpers=helpers if slots is None else (),
@@ -456,6 +460,9 @@ __all__ = [
     "AdmitRecords",
     "ContinueNeedsPrompt",
     "PhoneContinuation",
+    "carried_lines",
     "compile_continuation",
     "phone_storyboard_service",
+    "published_clip_job",
+    "shown_prompt",
 ]

@@ -218,6 +218,9 @@ def test_a_deferred_request_waits_in_the_outbox(world, action, params) -> None:
         ("fix_face", {"prepared_record": str(uuid.uuid4())}),
         ("rerun_clip", {}),
         ("continue_clip", {}),
+        ("storyboard_from_image", {}),  # PHONE-STORYBOARD: asked with the PC there
+        ("storyboard_from_clip", {}),
+        ("branch_take", {}),
     ],
 )
 def test_a_deferred_request_is_a_closed_list(world, action, params) -> None:

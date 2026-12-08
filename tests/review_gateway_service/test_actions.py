@@ -416,3 +416,28 @@ def test_a_video_item_can_be_continued_and_an_image_cannot(rig) -> None:
         "action": "continue_clip",
         "params": {"step": "prepare", "text": "she sits down"},
     }
+
+
+@pytest.mark.parametrize(
+    ("action", "takes"),
+    [
+        ("storyboard_from_image", "image"),
+        ("storyboard_from_clip", "video"),
+        ("branch_take", "video"),
+    ],
+)
+def test_a_storyboard_action_takes_its_own_kind_of_item(rig, action: str, takes: str) -> None:
+    items = {"video": rig.publish("clip", kind="video"), "image": rig.publish()}
+    other = "image" if takes == "video" else "video"
+    rig.pair(scopes=("review", "queue"))
+
+    accepted = prepare(rig, items[takes], action, text="the harbour")
+    refused = prepare(rig, items[other], action)
+
+    assert accepted.status_code == 200, accepted.text
+    assert (refused.status_code, refused.json()) == (422, {"error": "invalid_record"})
+    [record] = rig.outbox()["records"]
+    assert record["action_request"] == {
+        "action": action,
+        "params": {"step": "prepare", "text": "the harbour"},
+    }

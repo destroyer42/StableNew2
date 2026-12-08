@@ -5,7 +5,7 @@ frames, the Storyboard it already belongs to, and why it cannot make a Storyboar
 :func:`continue_clip` queues one sequential take through :class:`StoryboardSubmissionService`, from the clip's last
 generated frame (or a chosen earlier one), extending the clip's Storyboard or creating one (D6). There is no second
 builder, queue or lineage store here. CONT-EDIT: :func:`continuation_frames` and :func:`choose_handoff` pick that
-frame (``src/video/handoff_frame.py``).
+frame (``src/video/handoff_frame.py``). :func:`branch_take` queues an alternative of the take that made a clip.
 
 CONT-1 (``docs/work_packages/CONT-1_continue_keeps_identity.md``): what made the clip that clip goes with it. The
 scene prompt stays and new words replace only the motion phrase, which is recorded so the next continuation can do the
@@ -46,7 +46,7 @@ from src.video.storyboard_root import (
     read_root_frames,
     recorded_clip_frames,
 )
-from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError
+from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError, Take
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
 
@@ -340,16 +340,8 @@ def continue_clip(
     index = len(cut.frames) - 1 if frame_index is None else frame_index
     if frame_count is None and clip.policy is not None and clip.frame_count:
         frame_count = clip.frame_count
-    if motion_intent is None and motion_phrase.strip():
-        # Recorded so the next continuation can keep the scene and replace these words.
-        motion_intent = motion_intent_record(
-            intent="continue_clip",
-            preset=None,
-            preset_modified=False,
-            motion_phrase=motion_phrase,
-            duration=None,
-            basis={"motion_phrase": f"Said when job {clip.job_id[:8]} was continued."},
-        )
+    if motion_intent is None:
+        motion_intent = _said(clip, motion_phrase, "continued")
     negative = negative_prompt.strip() or clip.negative_prompt
     helpers = clip.helper_loras if helper_loras is None else tuple(helper_loras)
     return service.submit(
@@ -373,9 +365,95 @@ def continue_clip(
     )
 
 
+def branched_take(
+    service: StoryboardSubmissionService, clip: ClipContinuation
+) -> tuple[StoryboardTree, Take]:
+    """The take that made ``clip``, with its Storyboard; refused when the clip is no Storyboard take."""
+
+    if not clip.takes_storyboard:
+        raise ContinueRefused(clip.reason)
+    if not clip.storyboard_id or clip.parent_id == ROOT_PARENT:
+        raise ContinueRefused("Only a take in a Storyboard can be branched.")
+    tree = service.store.load(clip.storyboard_id)
+    take = next((item for item in tree.takes if item.take_id == clip.parent_id), None)
+    if take is None:
+        raise ContinueRefused("That take is no longer in its Storyboard.")
+    return tree, take
+
+
+def branch_take(
+    service: StoryboardSubmissionService,
+    clip: ClipContinuation,
+    *,
+    motion_phrase: str = "",
+    seed: str = "",
+    experimental_opt_in: bool = False,
+    admit: Callable[[list[Any]], Sequence[str]] | None = None,
+    licence_attestation: Mapping[str, Any] | None = None,
+) -> ContinueResult:
+    """Queue an alternative of the take that made ``clip``: a sibling from the same frame of the same parent.
+
+    Without ``motion_phrase`` the take's prompt is used as it is; with one, it replaces only the motion words. The
+    clip's negative prompt, length and helper LoRAs go with it; a blank ``seed`` draws a new one.
+    """
+
+    tree, take = branched_take(service, clip)
+    index = take.handoff_index
+    if index is None:
+        # A later shot of a chain starts at its parent's last frame; only a first take of a still has no frame.
+        cut = service.parent_cut(tree, take.parent_id)
+        if cut is not None:
+            index = len(cut.frames) - 1
+    phrase = " ".join(str(motion_phrase or "").split())
+    return service.submit(
+        ContinueRequest(
+            storyboard_id=tree.storyboard_id,
+            expected_revision=tree.revision,
+            parent_id=take.parent_id,
+            handoff_index=index,
+            mode="parallel",
+            rows=(
+                ContinueRow(
+                    prompt=branch_prompt(clip, take, phrase),
+                    negative_prompt=clip.negative_prompt,
+                    seed=seed,
+                ),
+            ),
+            experimental_opt_in=experimental_opt_in,
+            frame_count=clip.frame_count if clip.policy is not None and clip.frame_count else None,
+            motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
+            helper_loras=clip.helper_loras or None,
+            licence_attestation=licence_attestation,
+        ),
+        admit=admit,
+    )
+
+
+def branch_prompt(clip: ClipContinuation, take: Take, motion_phrase: str) -> str:
+    return compose_prompt(clip.prompt, motion_phrase) if motion_phrase.strip() else take.prompt
+
+
+def _said(clip: ClipContinuation, phrase: str, what: str) -> Mapping[str, Any] | None:
+    """Recorded so the next continuation can keep the scene and replace these words."""
+
+    if not phrase.strip():
+        return None
+    return motion_intent_record(
+        intent="continue_clip",
+        preset=None,
+        preset_modified=False,
+        motion_phrase=phrase,
+        duration=None,
+        basis={"motion_phrase": f"Said when job {clip.job_id[:8]} was {what}."},
+    )
+
+
 __all__ = [
     "ClipContinuation",
     "ContinueRefused",
+    "branch_prompt",
+    "branch_take",
+    "branched_take",
     "choose_handoff",
     "continuation_frames",
     "continue_clip",

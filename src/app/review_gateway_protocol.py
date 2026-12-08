@@ -65,6 +65,9 @@ ACTIONS = frozenset(
         "continue_clip",
         "prompt_edit",
         "follow_motion",
+        "storyboard_from_image",
+        "storyboard_from_clip",
+        "branch_take",
     }
 )
 #: ``admin`` (LAUNCH-UPDATE-2, D2) is only ever put in an offer the desktop creates for remote update.
@@ -153,7 +156,11 @@ SLICE_TWO_ACTIONS = frozenset({"another_model", "aspect_ratio", "prompt_tweak", 
 CLIP_ACTIONS = frozenset({"continue_clip"})
 #: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
 EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion"})
-PHONE_ACTIONS = SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS
+#: PHONE-STORYBOARD: make a Storyboard from a picture or a clip, or another take of a shot. Never offline either.
+STORYBOARD_ACTIONS = frozenset({"storyboard_from_image", "storyboard_from_clip", "branch_take"})
+PHONE_ACTIONS = (
+    SLICE_ONE_ACTIONS | SLICE_TWO_ACTIONS | CLIP_ACTIONS | EXTENSION_ACTIONS | STORYBOARD_ACTIONS
+)
 #: PHONE-BATCH PB-3a: the actions whose requests may name the batch they belong to (``params.batch``).
 BATCH_ACTIONS = frozenset({"fix_face", "fix_hands", "fix_both"})
 #: PHONE-BATCH PB-3b: Tweak prompt for many pictures is ``prompt_edit`` with edits (``params.settings``) and a batch.
@@ -161,7 +168,7 @@ TWEAK_BATCH_ACTIONS = frozenset({"prompt_edit"})
 #: Actions whose prepare names one of the PC's options (``params.choice``); without one the PC lists them.
 CHOICE_ACTIONS = frozenset({"another_model", "aspect_ratio"})
 #: Actions whose prepare carries one line of the owner's words (``params.text``): required for ``prompt_tweak``.
-TEXT_ACTIONS = frozenset({"prompt_tweak", "make_video", "continue_clip"})
+TEXT_ACTIONS = frozenset({"prompt_tweak", "make_video", "continue_clip"}) | STORYBOARD_ACTIONS
 CHOICE_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 #: Changed settings (``params.settings``): the codec checks shape and size only; which keys and values mean something
 #: is decided by the PC's descriptor sets.
@@ -263,6 +270,7 @@ DETAILS = CLIP_REFUSALS | frozenset(
         "adetailer_unavailable",
         "detector_unavailable",
         "operation_unsupported",
+        "not_a_take",
         "choice_unavailable",
         "no_change",
         "prompt_required",
@@ -786,8 +794,8 @@ def _action_request(value: Any) -> ActionRequest:
         raise _fail()
     if action == "prompt_tweak" and asks and text is None:
         raise _fail()
-    if step == "queue" and action in CLIP_ACTIONS:
-        raise _fail()  # V1-6: a continuation is always shown before it is queued
+    if step == "queue" and action in CLIP_ACTIONS | STORYBOARD_ACTIONS:
+        raise _fail()  # V1-6: a continuation (and a Storyboard) is always shown before it is made
     if step == "queue" and action in CHOICE_ACTIONS and choice is None:
         raise _fail()  # nothing could list the options: the PC was away when it was made
     if text is not None and not (
