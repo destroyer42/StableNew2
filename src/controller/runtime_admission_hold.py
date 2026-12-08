@@ -50,10 +50,10 @@ class RuntimeAdmissionCheck:
 
     def _webui_client(self) -> Any:
         if self._client is None:
-            from src.api.client import SDWebUIClient
-            from src.api.webui_runtime_identity import effective_webui_base_url
+            from src.controller.ports.default_runtime_ports import DefaultImageRuntimePorts
 
-            self._client = SDWebUIClient(base_url=effective_webui_base_url())
+            ports = DefaultImageRuntimePorts()
+            self._client = ports.create_client(base_url=ports.base_url())
         return self._client
 
     def __call__(self, *, runtime_up: bool) -> Mapping[str, Any]:

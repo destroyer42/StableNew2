@@ -291,3 +291,18 @@ def test_an_older_gateway_is_told_paused_instead_of_held() -> None:
     sync._send_status(client)
 
     assert sent == ["paused", "held"]
+
+
+def test_the_default_recheck_reads_the_executors_own_admission(monkeypatch) -> None:
+    from src.controller.runtime_admission_hold import RuntimeAdmissionCheck
+
+    monkeypatch.setattr(
+        "src.utils.process_inspector_v2.collect_process_risk_snapshot",
+        lambda: {"status": "critical", "significant_main_tree_count": 2},
+    )
+    check = RuntimeAdmissionCheck()
+
+    state = check(runtime_up=False)  # no request leaves the process
+
+    assert any(cause["code"] == "duplicate_process" for cause in state["runtime_causes"])
+    assert check._webui_client().base_url.startswith("http://")  # built, never called
