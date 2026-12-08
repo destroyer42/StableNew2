@@ -13,6 +13,9 @@ the change says so, one line per module or entry point, with a reason::
     Coverage-Drop: src/controller/job_service.py::JobService.cancel_current -- removed with the retired panel
     Coverage-Drop: src/pipeline/executor.py -- module test moved to the nightly lane
 
+A declared entry point is not searched for. The search of the unchanged tests stops after ``SEARCH_BUDGET_S`` and what
+it has not found by then fails the guard: it fails closed, and a declaration is always a way past it.
+
 Changes that only add tests, or touch no test, cost nothing: ``needed`` answers before anything is installed or run.
 """
 
@@ -26,6 +29,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
@@ -37,6 +41,7 @@ import check_controller_surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIRM_BATCH = 25
+SEARCH_BUDGET_S = 600  # the ``required`` job has 20 minutes in total
 _DECLARED = re.compile(r"^Coverage-Drop:\s*(\S+)\s+(?:--\s*)?(\S.*)$", re.MULTILINE)
 
 
@@ -105,7 +110,8 @@ def exercised(entries: dict[str, dict[str, list[tuple[int, int]]]], report: dict
 def measure(tree: Path, files: Sequence[str], work: Path, label: str) -> set[str]:
     """Run ``files`` of ``tree`` under coverage and return the entry points they exercise.
 
-    Test failures are the census's business and do not stop the measurement; a run that leaves no coverage data does.
+    Test failures and files that cannot be imported are the census's business and do not stop the measurement. A pytest
+    run that did not finish, or one that leaves no coverage data, does: it must not count as "covers nothing".
     """
 
     data, report, argsfile = (work / f"{label}.{kind}" for kind in ("coverage", "json", "args"))
@@ -114,13 +120,19 @@ def measure(tree: Path, files: Sequence[str], work: Path, label: str) -> set[str
     ran = subprocess.run(
         [*coverage, "run", f"--data-file={data}", "--source=src", "-m", "pytest"]
         + ["-p", "no:cacheprovider", "-q", "--tb=short", "--timeout=300"]
+        + ["--continue-on-collection-errors"]
         + [f"--basetemp={work / ('pytest-' + label)}", f"@{argsfile}"],
         cwd=tree,
         capture_output=True,
         text=True,
         errors="replace",
     )
-    print(f"{label}: {len(files)} test file(s), pytest exit {ran.returncode}", flush=True)
+    last = (ran.stdout.strip().splitlines() or [""])[-1]
+    print(f"{label}: {len(files)} test file(s), pytest exit {ran.returncode}: {last}", flush=True)
+    if ran.returncode not in (0, 1, 5):  # passed, failed, nothing collected
+        raise RuntimeError(
+            f"{label}: pytest did not finish\n{ran.stdout[-3000:]}\n{ran.stderr[-3000:]}"
+        )
     made = subprocess.run(
         [*coverage, "json", f"--data-file={data}", "-o", str(report), "-q"],
         cwd=tree,
@@ -189,33 +201,54 @@ def find_drops(
     existing: set[str],
     others: Callable[[list[str]], list[str]],
     measure_others: Callable[[list[str], int], set[str]],
-) -> set[str]:
-    """Entry points still in the tree that stop being exercised, checked against the unchanged tests."""
+    *,
+    clock: Callable[[], float] = time.monotonic,
+) -> tuple[set[str], int]:
+    """Entry points still in the tree that stop being exercised, checked against the unchanged tests.
+
+    Also returns how many importing test files the time budget left unrun.
+    """
 
     lost = (before & existing) - after
     if not lost:
-        return lost
+        return lost, 0
     candidates = others(sorted({entry.split("::")[0] for entry in lost}))
+    deadline = clock() + SEARCH_BUDGET_S
     for number, start in enumerate(range(0, len(candidates), CONFIRM_BATCH)):
+        if clock() >= deadline:
+            return lost, len(candidates) - start
         lost = lost - measure_others(candidates[start : start + CONFIRM_BATCH], number)
         if not lost:
             break
-    return lost
+    return lost, 0
 
 
-def render(before: set[str], lost: set[str], declared: dict[str, str]) -> tuple[str, bool]:
+def reason_for(entry: str, declared: dict[str, str]) -> str | None:
+    return declared.get(entry) or declared.get(entry.split("::")[0])
+
+
+def render(
+    before: set[str], lost: set[str], declared: dict[str, str], unsearched: int = 0
+) -> tuple[str, bool]:
     """The report and whether the change passes."""
 
-    reasons = {e: declared.get(e) or declared.get(e.split("::")[0]) for e in sorted(lost)}
+    reasons = {entry: reason_for(entry, declared) for entry in sorted(lost)}
     silent = [entry for entry, reason in reasons.items() if not reason]
     lines = [
         "### Coverage guard (test changes)",
         "",
         f"{len(before)} public entry points were exercised by the changed or deleted tests; "
-        f"{len(lost)} are no longer exercised by any test that imports their module.",
+        f"{len(silent)} stop being exercised without a declaration and "
+        f"{len(lost) - len(silent)} are declared.",
     ]
     lines += [f"- declared: `{entry}` -- {reason}" for entry, reason in reasons.items() if reason]
     lines += [f"- NOT DECLARED: `{entry}`" for entry in silent]
+    if silent and unsearched:
+        lines += [
+            "",
+            f"The search stopped at its time budget with {unsearched} importing test files unrun; "
+            "one of them may still exercise an entry point above.",
+        ]
     if silent:
         lines += [
             "",
@@ -247,14 +280,16 @@ def run(base: str, head: str, *, root: Path = ROOT, work: Path) -> int:
     new = [path for path in after_files if path in active]
     after = measure(root, new, work, "after") if new and before else set()
     existing = {f"{module}::{name}" for module, names in manifest(root).items() for name in names}
-    lost = find_drops(
-        before,
+    declared = declared_drops(base, head, root=root)
+    excused = {entry for entry in (before & existing) - after if reason_for(entry, declared)}
+    lost, unsearched = find_drops(
+        before - excused,
         after,
         existing,
         lambda modules: [test for test in importers(modules, root=root) if test not in set(new)],
         lambda files, number: measure(root, files, work, f"unchanged-{number}"),
     )
-    report, passed = render(before, lost, declared_drops(base, head, root=root))
+    report, passed = render(before, lost | excused, declared, unsearched)
     print(report)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:

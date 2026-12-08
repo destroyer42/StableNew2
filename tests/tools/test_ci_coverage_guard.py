@@ -80,10 +80,43 @@ def test_unchanged_tests_are_searched_in_batches_until_nothing_is_lost() -> None
         return {entry} if "tests/test_1.py" in files else set()
 
     tests = [f"tests/test_{i}.py" for i in range(guard.CONFIRM_BATCH * 3)]
-    assert guard.find_drops({entry}, set(), {entry}, lambda _m: tests, measure) == set()
+    assert guard.find_drops({entry}, set(), {entry}, lambda _m: tests, measure) == (set(), 0)
     assert len(seen) == 1
     # An entry point whose code is gone is not a coverage drop.
-    assert guard.find_drops({entry}, set(), set(), lambda _m: tests, measure) == set()
+    assert guard.find_drops({entry}, set(), set(), lambda _m: tests, measure) == (set(), 0)
+
+
+def test_a_search_past_its_time_budget_fails_closed() -> None:
+    entry = f"{MODULE}::Thing.stop"
+    tests = [f"tests/test_{i}.py" for i in range(guard.CONFIRM_BATCH * 3)]
+    ticks = iter([0.0, 0.0, guard.SEARCH_BUDGET_S + 1.0])
+    lost, unsearched = guard.find_drops(
+        {entry}, set(), {entry}, lambda _m: tests, lambda _f, _n: set(), clock=lambda: next(ticks)
+    )
+    assert (lost, unsearched) == ({entry}, guard.CONFIRM_BATCH * 2)
+    report, passed = guard.render({entry}, lost, {}, unsearched)
+    assert not passed and f"{unsearched} importing test files unrun" in report
+
+
+def test_one_unimportable_file_does_not_hide_what_the_others_cover(
+    repo: Path, tmp_path: Path
+) -> None:
+    (repo / "tests/test_broken.py").write_text("import not_a_module\n", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    ran = guard.measure(repo, ["tests/test_broken.py", "tests/test_stop.py"], work, "x")
+    assert ran == {f"{MODULE}::Thing.stop"}
+
+
+def test_an_unfinished_pytest_run_is_not_counted_as_covering_nothing(
+    repo: Path, tmp_path: Path
+) -> None:
+    interrupt = "def test_interrupt():\n    raise KeyboardInterrupt\n"
+    (repo / "tests/test_interrupt.py").write_text(interrupt, encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    with pytest.raises(RuntimeError, match="pytest did not finish"):
+        guard.measure(repo, ["tests/test_interrupt.py"], work, "x")
 
 
 def _git(root: Path, *args: str) -> None:
