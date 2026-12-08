@@ -178,8 +178,8 @@ def test_another_engine_resolves_the_same_preset_to_its_own_length(env):
     tab = env.tab
     tab.motion_intent_panel.choose_preset("Walk")
     tab.workflow_var.set(TI2V_ID)
-    assert _frames(tab) == 81  # 5 s is longer than TI2V-5B allows: its longest
-    assert tab.motion_intent_panel.duration_var.get() == "3.4 s (longest)"
+    assert _frames(tab) == 81  # 5 s is past TI2V-5B's standard longest; more is the owner's pick
+    assert tab.motion_intent_panel.duration_var.get() == "3.4 s"
 
 
 def test_other_tasks_neither_show_nor_send_the_phrase(env):

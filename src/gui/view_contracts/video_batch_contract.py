@@ -21,8 +21,11 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.gui.view_contracts.video_experiment_contract import WorkOutcome
+from src.video.workflow_readiness import not_qualified_warning
 
-MAX_BATCH_SOURCES = 25  # mirrors the service limit; the service remains the authority
+MAX_BATCH_SOURCES = (
+    1000  # mirrors the service guard; the service remains the authority and warns above 25
+)
 
 
 @dataclass(frozen=True)
@@ -50,7 +53,6 @@ class BatchPreviewView:
     warnings: tuple[str, ...]
     notes: tuple[str, ...]
     blocked_indices: tuple[int, ...]
-    admission_block_reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -165,13 +167,12 @@ def build_preview_view(plan: Any) -> BatchPreviewView:
     blocked = tuple(view.index for view in rows if view.blocked)
     frozen = bool(plan.njrs)
     identity_summary: list[tuple[str, str]] = []
-    admission_block_reason = ""
+    unqualified = ""  # LIMITS-VIDEO: shown as a warning; Queue stays on
     for njr in plan.njrs:
         stage = njr.config.get("video_workflow") or {}
         if "workflow_identity" in stage:
             resource = stage["workflow_identity"].get("resource_readiness") or {}
-            if resource.get("qualification_status") == "not_qualified":
-                admission_block_reason = resource["reason"]
+            unqualified = not_qualified_warning(resource) or unqualified
             identity_summary.extend(
                 (
                     ("Graph SHA-256", stage["workflow_identity"]["graph_sha256"]),
@@ -181,7 +182,7 @@ def build_preview_view(plan: Any) -> BatchPreviewView:
                         "Processing",
                         "Canny 0.1 / 0.6; exact prepared frames at 24 FPS; frozen geometry shown per source",
                     ),
-                    ("Hardware", admission_block_reason or "See runtime readiness"),
+                    ("Hardware", unqualified or "See runtime readiness"),
                 )
             )
             for name, asset in stage["workflow_identity"]["assets"]["files"].items():
@@ -189,9 +190,7 @@ def build_preview_view(plan: Any) -> BatchPreviewView:
                     ("Model", f"{name}; {asset['size']} bytes; SHA-256 {asset['sha256']}")
                 )
     count = len(assessment.rows)
-    if admission_block_reason:
-        headline = "Frozen plan prepared. Queue is off: " + admission_block_reason
-    elif plan.eligible:
+    if plan.eligible:
         headline = (
             f"Eligible to queue: {count} independent video job(s) "
             "(software and admission checks only)."
@@ -213,10 +212,9 @@ def build_preview_view(plan: Any) -> BatchPreviewView:
         rows=rows,
         summary=(*_summary(assessment, plan.batch_id, frozen), *identity_summary),
         problems=tuple(assessment.problems),
-        warnings=tuple(assessment.warnings),
+        warnings=(*assessment.warnings, *((unqualified,) if unqualified else ())),
         notes=tuple(assessment.notes),
         blocked_indices=blocked,
-        admission_block_reason=admission_block_reason,
     )
 
 
@@ -381,11 +379,7 @@ class VideoBatchSession:
 
     @property
     def preview_valid(self) -> bool:
-        return (
-            self._plan is not None
-            and bool(self._plan.eligible)
-            and not (self.preview and self.preview.admission_block_reason)
-        )
+        return self._plan is not None and bool(self._plan.eligible)
 
     @property
     def busy_text(self) -> str:
@@ -493,9 +487,6 @@ class VideoBatchSession:
             self._set_message("Build an eligible preview first; blocked sources must be excluded.")
             return None
         if self.invalidate_if_changed(form_data):
-            return None
-        if self.preview and self.preview.admission_block_reason:
-            self._set_message(self.preview.admission_block_reason)
             return None
         self.busy = "queue"
         self._set_message("")

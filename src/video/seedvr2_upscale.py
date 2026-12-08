@@ -2,7 +2,7 @@
 
 A pinned finishing pass, not a selectable video workflow: it takes the frames a frames-out workflow just made, sends
 them losslessly to the same ComfyUI and returns upscaled frames, before RIFE smoothing and the final encode. It is off
-by default, experimental and unrated (it has never been run on this PC), so a job needs its own recorded opt-in.
+by default and experimental (its quality gain is not shown), so a job needs its own recorded opt-in.
 
 The graph follows ComfyUI 0.38.0's stock ``Upscale Video (SeedVR2 3B Int8)`` blueprint with two deliberate changes:
 temporal chunking is fixed (``auto`` sizes chunks from whatever memory happens to be free, so the same job could give
@@ -251,15 +251,15 @@ def upscale_warning(size_issue: str | None = None) -> PolicyWarning:
     ``size_issue`` (from ``upscale_size_issue``) adds that this clip is outside the memory estimate."""
 
     why = (
-        "It has never been run on this PC: its time and memory use are estimates and its picture quality "
-        "has not been rated."
+        "A quality gain is not shown: the owner rated the pairs the same. It has run here up to 121 frames of a "
+        "480p-class clip."
     )
     if size_issue:
         why = f"{why} {upscale_size_warning_text(size_issue)}"
     return PolicyWarning(
         code=CODE_VIDEO_UPSCALE_EXPERIMENTAL,
         subject=f"{UPSCALE_PASS_ID}@{UPSCALE_PASS_VERSION}",
-        title="The SeedVR2 upscale is experimental and unrated.",
+        title="The SeedVR2 upscale is experimental.",
         why=why,
         fix="Queue runs it anyway and records your opt-in on the job. Turn the upscale off for the normal clip.",
         source_gate="video_finishing.upscale",

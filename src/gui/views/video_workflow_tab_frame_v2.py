@@ -1951,12 +1951,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
     def _queue_block_reason(self) -> str:
         """Why the selected workflow cannot be queued yet, or an empty string."""
 
-        workflow_meta = self._workflow_map.get(self.workflow_var.get(), {})
-        policy_reason = (workflow_meta.get("operator_projection") or {}).get(
-            "admission_block_reason"
-        )
-        if policy_reason:
-            return str(policy_reason)
         driver_reason = self._driver_block_reason()
         if driver_reason:
             return driver_reason

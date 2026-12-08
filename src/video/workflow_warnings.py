@@ -19,6 +19,7 @@ from src.pipeline.policy_warnings import (
     CODE_VIDEO_END_FRAME_CROPPED,
     CODE_VIDEO_EXPERIMENTAL,
     CODE_VIDEO_LICENCE_RESTRICTION,
+    CODE_VIDEO_NOT_QUALIFIED,
     CODE_VIDEO_SMOOTHING_UNAVAILABLE,
     CODE_VIDEO_SOURCE_CROPPED,
     PolicyWarning,
@@ -28,10 +29,18 @@ from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_CROP_WARNED_IDS,
     WAN_A14B_MAX_CROP_FRACTION,
 )
+from src.video.workflow_frame_count import (
+    frame_count_advisory,
+    frame_count_policy,
+    length_not_run,
+)
+from src.video.workflow_readiness import WorkflowResourceReadiness, not_qualified_warning
 from src.video.workflow_source_preparation import discarded_fraction, resolve_declared_target
 
 #: LIM-VIDEO: the chosen frame size has not been run on this experimental workflow yet (warn with the figure, then run).
 CODE_VIDEO_SIZE_NOT_RUN = "video_size_not_run"
+#: LIMITS-VIDEO: the clip is longer than any that has been run on this workflow (warn, then run).
+CODE_VIDEO_LENGTH_NOT_RUN = "video_length_not_run"
 #: What the approved full-picture A14B workflow measured at its sizes (VID-FRAME, 81 frames), quoted in the warning.
 _FULL_PICTURE_PEAK_VRAM = "10.2 GB of the 12 GB card"
 DEFAULT_WHY = "It has not been promoted for production use, so its output can vary and it has no qualification record."
@@ -84,14 +93,31 @@ def licence_workflow_warning(spec: Any) -> PolicyWarning | None:
     )
 
 
+def not_qualified_workflow_warning(spec: Any) -> PolicyWarning | None:
+    """LIMITS-VIDEO: the warning when ``spec``'s resource policy says ``not_qualified``, else ``None``."""
+
+    text = not_qualified_warning(WorkflowResourceReadiness.policy_for(spec))
+    if not text:
+        return None
+    return PolicyWarning(
+        code=CODE_VIDEO_NOT_QUALIFIED,
+        subject=workflow_subject(spec),
+        title=f"{spec.display_name} {spec.workflow_version} is not qualified.",
+        why=text,
+        fix="Queue runs it anyway; a failure repeats this warning.",
+        source_gate="workflow_readiness.qualification_status",
+    )
+
+
 def accepted_workflow_warnings(spec: Any, *, opted_in: bool) -> tuple[PolicyWarning, ...]:
-    """What a queued job records as accepted: the licence warning, and the experimental one it opted into."""
+    """What a queued job records as accepted: licence, not qualified, and the experimental one it opted into."""
 
     if spec is None:
         return ()
     warnings = (
         experimental_workflow_warning(spec) if opted_in else None,
         licence_workflow_warning(spec),
+        not_qualified_workflow_warning(spec),
     )
     return tuple(warning for warning in warnings if warning is not None)
 
@@ -180,6 +206,23 @@ def source_size_warning_for_path(policy: Any, subject: str, path: str) -> Policy
     if size is None:
         return None
     return _size_not_run_warning(policy, subject, *size)
+
+
+def length_not_run_warning(spec: Any, frame_count: int) -> PolicyWarning | None:
+    """LIMITS-VIDEO: the warning for a clip longer than the workflow's ``run_up_to`` (None otherwise)."""
+
+    policy = frame_count_policy(spec)
+    run_up_to = length_not_run(policy, frame_count)
+    if run_up_to is None:
+        return None
+    return PolicyWarning(
+        code=CODE_VIDEO_LENGTH_NOT_RUN,
+        subject=workflow_subject(spec),
+        title=f"{frame_count} frames is longer than any clip run here ({run_up_to}).",
+        why=frame_count_advisory(policy, frame_count),
+        fix="Queue runs it anyway and records this warning on the job.",
+        source_gate="workflow_catalog.frame_count_policy.run_up_to",
+    )
 
 
 def smoothing_unavailable_warning(subject: str, *, rife_found: bool) -> PolicyWarning:

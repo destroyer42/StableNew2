@@ -1317,6 +1317,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `workflow_catalog_fun_control.py`: Pinned stock-node Fun Control graph; no installation or physical qualification
 - `workflow_catalog_fun_control_pose.py`: FUN-POSE: the pinned Fun Control 5B graph fed an identity-neutral pose map instead of Canny edges
 - `workflow_catalog_hunyuan15.py`: HunyuanVideo 1.5 480p image-to-video, step-distilled FP8: an EXPERIMENTAL eval candidate (VID-CAND-382)
+- `workflow_catalog_limit_revisions.py`: LIMITS-VIDEO (2026-12-08): new workflow versions that only widen an envelope
 - `workflow_catalog_ltx25.py`: LTX-2.5 22B distilled image-to-video: an EXPERIMENTAL eval candidate (VID-CAND-LTX25)
 - `workflow_catalog_ltx25_flf.py`: LTX-2.5 start and end image: an EXPERIMENTAL workflow (LTX-CONTROL-1, owner decision 2026-11-28)
 - `workflow_catalog_wan_a14b.py`: Wan2.2 I2V-A14B lightx2v 4-step workflow spec (VID-CLIP-370; approved by VID-CLIP-372)

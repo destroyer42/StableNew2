@@ -35,7 +35,6 @@ from src.video.workflow_catalog_ltx25 import (
     LTX25_VERSIONS,
 )
 from src.video.workflow_catalog_wan_a14b import (
-    WAN_A14B_FULL_PICTURE_CK_VERSION,
     WAN_A14B_FULL_PICTURE_ID,
     WAN_A14B_ID,
     WAN_A14B_VERSION,
@@ -126,7 +125,7 @@ def test_both_ids_are_experimental_and_refused_without_the_opt_in(workflow_id: s
     registry = build_default_workflow_registry()
     spec = _spec(workflow_id)
 
-    assert registry.list_versions(workflow_id) == list(LTX25_VERSIONS)
+    assert registry.list_versions(workflow_id) == [*LTX25_VERSIONS, "1.2.0"]  # 1.2.0: LIMITS-VIDEO
     assert spec.governance_state == "experimental" and spec.is_experimental
     assert spec.pinned_revision == f"catalog:{workflow_id}@{LTX25_VERSION}"
     assert "(Experimental)" in spec.display_name
@@ -150,7 +149,7 @@ def test_the_approved_a14b_stays_the_default_and_the_candidates_are_never_presel
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
     )
     for workflow_id in LTX25_IDS:
         assert records[workflow_id]["experimental"] is True

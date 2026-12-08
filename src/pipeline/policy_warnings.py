@@ -34,7 +34,7 @@ CODE_VIDEO_EXPERIMENTAL = "video_experimental_workflow"
 CODE_VIDEO_LICENCE_RESTRICTION = "video_licence_restriction"
 #: VID-FRAME: the video workflow's closest size cuts away more of the source picture than the workflow allows.
 CODE_VIDEO_SOURCE_CROPPED = "video_source_cropped"
-#: VID-FINISH: the optional SeedVR2 upscale is experimental and unrated. Its acceptance is the job's opt-in.
+#: VID-FINISH: the optional SeedVR2 upscale is experimental. Its acceptance is the job's opt-in.
 CODE_VIDEO_UPSCALE_EXPERIMENTAL = "video_upscale_experimental"
 #: SMOOTH-DEFAULT: smoothing was asked for and this PC (or this workflow) cannot do it; the clip runs unsmoothed.
 CODE_VIDEO_SMOOTHING_UNAVAILABLE = "video_smoothing_unavailable"
@@ -42,6 +42,8 @@ CODE_VIDEO_SMOOTHING_UNAVAILABLE = "video_smoothing_unavailable"
 CODE_VIDEO_END_FRAME_CROPPED = "video_end_frame_cropped"
 #: ALIGN-DEFAULT: lining the movement up with the picture failed or was out of date; the job runs unaligned.
 CODE_VIDEO_ALIGNMENT_FALLBACK = "video_alignment_fallback"
+#: LIMITS-VIDEO: a published workflow version whose resource policy says ``not_qualified``; it queues and runs.
+CODE_VIDEO_NOT_QUALIFIED = "video_not_qualified"
 #: A checkpoint StableNew has no qualified profile for (for example a FLUX layout without a profile).
 CODE_IMAGE_MODEL_UNQUALIFIED = "image_model_unqualified"
 #: N1b: an SDXL-only feature on a checkpoint the registry could not classify (``src/image_backends/sdxl_target.py``).

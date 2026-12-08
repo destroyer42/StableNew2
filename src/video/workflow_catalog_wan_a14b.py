@@ -92,6 +92,12 @@ WAN_A14B_FULL_PICTURE_ID = "wan22_i2v_a14b_4step_full_picture_v1"
 #: 1.1.0 of the full-picture id is the CK-attention default; the same sizes with standard attention keep their own id.
 WAN_A14B_FULL_PICTURE_CK_VERSION = "1.1.0"
 WAN_A14B_FULL_PICTURE_STANDARD_ID = "wan22_i2v_a14b_4step_full_picture_standard_v1"
+#: LIMITS-VIDEO: the revisions with a longer clip envelope (workflow_catalog_limit_revisions).
+WAN_A14B_LIMITS_VERSION = "1.4.0"
+WAN_A14B_CK_LIMITS_VERSION = "1.1.0"
+WAN_A14B_FULL_PICTURE_LIMITS_VERSION = "1.2.0"
+WAN_A14B_STANDARD_LIMITS_VERSION = "1.1.0"
+WAN_A14B_FLF_LIMITS_VERSION = "1.2.0"
 WAN_A14B_ASPECT_TARGETS = (
     (480, 832),
     (512, 768),
@@ -973,7 +979,9 @@ def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
     identity = (getattr(spec, "workflow_id", None), getattr(spec, "workflow_version", None))
     if identity in {
         (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_VERSION),
+        (WAN_A14B_CK_LAUNCH_ID, WAN_A14B_CK_LIMITS_VERSION),
         (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_FULL_PICTURE_CK_VERSION),
+        (WAN_A14B_FULL_PICTURE_ID, WAN_A14B_FULL_PICTURE_LIMITS_VERSION),
     }:
         return "ck"
     if identity[1] == WAN_A14B_VERSION and identity[0] in {
@@ -983,7 +991,12 @@ def a14b_launch_attention(spec: WorkflowSpec) -> str | None:
         WAN_A14B_FLF_ID,
     }:
         return "baseline"
-    if identity == (WAN_A14B_FLF_ID, WAN_A14B_FLF_FULL_PICTURE_VERSION):
+    if identity in {
+        (WAN_A14B_FLF_ID, WAN_A14B_FLF_FULL_PICTURE_VERSION),
+        (WAN_A14B_FLF_ID, WAN_A14B_FLF_LIMITS_VERSION),
+        (WAN_A14B_ID, WAN_A14B_LIMITS_VERSION),
+        (WAN_A14B_FULL_PICTURE_STANDARD_ID, WAN_A14B_STANDARD_LIMITS_VERSION),
+    }:
         return "baseline"
     return None
 

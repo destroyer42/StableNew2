@@ -134,7 +134,7 @@ def test_the_pass_is_experimental_and_warns_on_the_queue_summary() -> None:
     warning = upscale.upscale_warning()
     assert warning.code == "video_upscale_experimental"
     assert warning.subject == "seedvr2_3b_int8_upscale_2x@1.0.0"
-    assert "experimental" in warning.title and "never been run" in warning.why
+    assert "experimental" in warning.title and "up to 121 frames" in warning.why
     assert "opt-in" in warning.fix
 
 

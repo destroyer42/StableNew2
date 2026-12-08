@@ -399,7 +399,7 @@ def test_engine_flags_come_from_the_catalog(records: list[dict]) -> None:
     animate = {e.workflow_id: e for e in mm.engines_for("animate", records)}
     default = animate["wan22_i2v_a14b_4step_full_picture_v1"]
     assert default.approved and not default.experimental and not default.needs_show_experimental
-    assert default.workflow_version == "1.1.0"
+    assert default.workflow_version == "1.2.0"
     assert default.label == _record(records, default.workflow_id)["display_name"]
     ltx = animate["ltx25_distilled_i2v_v1"]
     # Owner decision 2026-11-28: LTX-2.5 silent is a standard choice (no Show experimental), never approved.
@@ -483,7 +483,7 @@ def test_length_options_come_from_the_engines_policy(records: list[dict]) -> Non
     def labels(workflow_id: str) -> list[str]:
         return [option.label for option in mm.length_options(_record(records, workflow_id))]
 
-    assert labels("wan22_i2v_a14b_4step_full_picture_v1")[-1] == "7.6 s (longest)"
+    assert labels("wan22_i2v_a14b_4step_full_picture_v1")[-1] == "15.1 s (longest)"
     assert labels(DRIVE_ENGINE) == ["2.0 s", "3.0 s", "5.0 s (longest)"]
     assert mm.length_options({"frame_count": None}) == ()
 

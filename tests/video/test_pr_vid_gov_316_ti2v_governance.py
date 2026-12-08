@@ -41,6 +41,12 @@ FULL_PICTURE_STANDARD_APPROVED = ("wan22_i2v_a14b_4step_full_picture_standard_v1
 # ...and the 720p TI2V-5B alternate, approved under its own workflow id so 480p stays selectable.
 TI2V_720P_APPROVED = ("wan22_ti2v_5b_i2v_720p_v1", "1.0.0")
 OLDER_TI2V = ((WAN_ID, "1.0.0"), (WAN_ID, "1.1.0"))
+# LIMITS-VIDEO: longer-length revisions of the approved versions (same graphs).
+TI2V_LONGER = (WAN_ID, "1.6.0")
+TI2V_720P_LONGER = ("wan22_ti2v_5b_i2v_720p_v1", "1.1.0")
+A14B_LONGER = ("wan22_i2v_a14b_4step_v1", "1.4.0")
+FULL_PICTURE_LONGER = ("wan22_i2v_a14b_4step_full_picture_v1", "1.2.0")
+FULL_PICTURE_STANDARD_LONGER = ("wan22_i2v_a14b_4step_full_picture_standard_v1", "1.1.0")
 PROMPT_FORM = {"prompt": "the person turns slowly toward the camera"}
 
 
@@ -68,6 +74,11 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
         FULL_PICTURE_APPROVED,
         FULL_PICTURE_CK_APPROVED,
         FULL_PICTURE_STANDARD_APPROVED,
+        TI2V_LONGER,
+        TI2V_720P_LONGER,
+        A14B_LONGER,
+        FULL_PICTURE_LONGER,
+        FULL_PICTURE_STANDARD_LONGER,
     ]
     assert (
         {key for key, state in states.items() if state == "experimental"}
@@ -118,9 +129,17 @@ def test_exactly_seven_catalog_versions_are_approved_two_ti2v_the_720p_alternate
             (WAN_ANIMATE2_DRIVE_ID, "1.5.0"),
             ("wan_animate2_drive_continue_i2v_v1", "1.0.0"),
             ("wan_animate2_drive_continue_i2v_v1", "1.1.0"),
+            # LIMITS-VIDEO longer-length revisions of experimental versions.
+            ("wan22_i2v_a14b_4step_ck_v1", "1.1.0"),
+            ("wan22_i2v_a14b_flf_v1", "1.2.0"),
+            ("wan22_i2v_a14b_svi", "1.4.0"),
+            ("ltx25_distilled_i2v_v1", "1.2.0"),
+            ("ltx25_distilled_i2v_audio_v1", "1.2.0"),
+            ("ltx25_distilled_flf_v1", "1.1.0"),
+            (WAN_ANIMATE2_PROMPT_ID, "1.3.0"),
         }
     )
-    assert len(states) == 44
+    assert len(states) == 56
 
 
 def test_only_approved_versions_are_runnable_without_opt_in() -> None:
@@ -130,14 +149,19 @@ def test_only_approved_versions_are_runnable_without_opt_in() -> None:
         (s.workflow_id, s.workflow_version) for s in registry.list_specs_for_backend("comfy")
     ] == [
         FULL_PICTURE_STANDARD_APPROVED,
+        FULL_PICTURE_STANDARD_LONGER,
         FULL_PICTURE_APPROVED,
         FULL_PICTURE_CK_APPROVED,
+        FULL_PICTURE_LONGER,
         A14B_APPROVED,
+        A14B_LONGER,
         TI2V_720P_APPROVED,
+        TI2V_720P_LONGER,
         APPROVED,
         APPROVED_FRAMES_OUT,
+        TI2V_LONGER,
     ]
-    assert len(registry.list_offerable_specs("comfy")) == 44
+    assert len(registry.list_offerable_specs("comfy")) == 56
 
 
 def test_registry_runs_the_approved_version_without_opt_in_and_keeps_older_ones_gated() -> None:

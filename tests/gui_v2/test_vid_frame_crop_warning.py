@@ -23,9 +23,10 @@ def test_a_cropped_source_warns_beside_queue_without_blocking(tk_root, tmp_path:
         tab.set_source_image_path(portrait)
         assert "cut away" not in tab.queue_block_reason_var.get()
 
-        tab.workflow_var.set(WAN_A14B_ID)  # 480x832 cuts it
-        tab.set_source_image_path(portrait)
-        assert "23% of the source picture is cut away" in tab.queue_block_reason_var.get()
+        # LIMITS-VIDEO gave this id the full-picture sizes too, so only a very tall source is still cut.
+        tab.workflow_var.set(WAN_A14B_ID)
+        tab.set_source_image_path(make_image(tmp_path / "very_tall.png", (400, 1200)))
+        assert "42% of the source picture is cut away" in tab.queue_block_reason_var.get()
         assert str(tab.queue_workflow_button.cget("state")) == "normal"
 
         tab.set_source_image_path(make_image(tmp_path / "tall.png", (720, 1280)))

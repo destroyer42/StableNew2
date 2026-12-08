@@ -276,7 +276,7 @@ def test_the_picker_shows_friendly_names_but_state_keeps_the_workflow_id(env) ->
     assert state["workflow_id"] == RECOMMENDED_ID  # persisted state is unchanged by the picker
     # A form saved before CK became the default names the same id: it opens at the CK version.
     env.tab.restore_video_workflow_state({**state, "workflow_version": "1.0.0"})
-    assert env.tab.get_video_workflow_state()["workflow_version"] == "1.1.0"
+    assert env.tab.get_video_workflow_state()["workflow_version"] == "1.2.0"
     env.tab.restore_video_workflow_state({**state, "workflow_id": ANIMATE2_ID})
     assert env.tab.workflow_var.get() == ANIMATE2_ID
     assert "Driving Video" in env.tab.workflow_label_var.get()
@@ -406,7 +406,7 @@ def test_queue_submits_one_frozen_njr_through_the_job_service_boundary(env) -> N
     assert isinstance(njr, NormalizedJobRecord) and njr.source.kind is SourceKind.VIDEO_WORKFLOW
     block = njr.config["video_workflow"]
     assert (
-        block["workflow_id"] == TI2V_ID and block["workflow_version"] == "1.3.0"
+        block["workflow_id"] == TI2V_ID and block["workflow_version"] == "1.6.0"
     )  # the offered approved revision
     assert block["seed"] == 77 and block["frame_count"] == 49
     assert block["source_preparation"]["original_source_path"] == str(Path(path))

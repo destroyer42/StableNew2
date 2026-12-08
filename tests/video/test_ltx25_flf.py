@@ -122,7 +122,7 @@ def test_the_spec_builds_and_is_registered_experimental() -> None:
     assert WORKFLOW_CAP_END_FRAME_VIDEO in spec.capability_tags
     assert "end_anchor" in spec.required_input_names
     registry = build_default_workflow_registry()
-    assert registry.list_versions(LTX25_FLF_ID) == ["1.0.0"]
+    assert registry.list_versions(LTX25_FLF_ID) == ["1.0.0", "1.1.0"]  # 1.1.0: LIMITS-VIDEO
     with pytest.raises(KeyError, match="explicit experimental opt-in"):
         registry.get(LTX25_FLF_ID, LTX25_FLF_VERSION)
     with pytest.raises(KeyError):
@@ -131,8 +131,13 @@ def test_the_spec_builds_and_is_registered_experimental() -> None:
 
 def test_the_existing_ltx_ids_and_versions_are_not_touched() -> None:
     registry = build_default_workflow_registry()
-    assert registry.list_versions(LTX25_ID) == ["1.0.0", "1.0.1", "1.1.0"]
-    assert registry.list_versions("ltx25_distilled_i2v_audio_v1") == ["1.0.0", "1.0.1", "1.1.0"]
+    assert registry.list_versions(LTX25_ID) == ["1.0.0", "1.0.1", "1.1.0", "1.2.0"]
+    assert registry.list_versions("ltx25_distilled_i2v_audio_v1") == [
+        "1.0.0",
+        "1.0.1",
+        "1.1.0",
+        "1.2.0",
+    ]
     i2v = registry.get(LTX25_ID, LTX25_VERSION, allow_experimental=True)
     assert "end_anchor" not in i2v.required_input_names
 

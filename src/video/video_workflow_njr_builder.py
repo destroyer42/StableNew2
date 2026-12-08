@@ -108,6 +108,7 @@ from src.video.workflow_source_preparation import (
 from src.video.workflow_warnings import (
     accepted_workflow_warnings,
     end_frame_crop_warning,
+    length_not_run_warning,
     smoothing_unavailable_warning,
     source_crop_warning,
     source_size_warning,
@@ -1091,6 +1092,14 @@ class VideoWorkflowNjrBuilder:
             )
             if end_crop is not None:
                 accepted.append(end_crop)
+        lengths = [frozen_frame_count or 0]
+        lengths += [
+            int(item.get("frame_count") or 0)
+            for item in (sequence_plan or {}).get("segments") or ()
+        ]
+        too_long = length_not_run_warning(spec, max(lengths))
+        if too_long is not None:
+            accepted.append(too_long)
         if smoothing_warning is not None:
             accepted.append(smoothing_warning)
         if alignment_result is not None and alignment_result["outcome"] in FALLBACK_OUTCOMES:

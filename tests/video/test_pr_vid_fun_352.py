@@ -8,8 +8,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.controller.job_service import JobService
 from src.gui.view_contracts.video_batch_contract import build_preview_view
+from src.pipeline.policy_warnings import CODE_VIDEO_NOT_QUALIFIED, accepted_warning_records
 from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe
 from src.video.comfy_workflow_backend import ComfyWorkflowVideoBackend
@@ -26,9 +26,14 @@ from src.video.workflow_compiler import WorkflowCompiler
 from src.video.workflow_frame_count import parse_frame_count
 from src.video.workflow_input_integrity import verify_exact_dispatch_inputs, verify_exact_motion
 from src.video.workflow_motion_guidance import motion_readiness_projection
-from src.video.workflow_preflight import PreflightProbes, evaluate_workflow_preflight
+from src.video.workflow_preflight import (
+    GATE_ADVISORY,
+    PreflightProbes,
+    evaluate_workflow_preflight,
+)
 from src.video.workflow_readiness import WorkflowResourceReadiness
 from src.video.workflow_registry import WorkflowLookupError, build_default_workflow_registry
+from src.video.workflow_warnings import accepted_workflow_warnings
 from tests.video.test_pr_vid_196_readiness_and_guidance import _facts
 from tests.video.test_pr_vid_motion_210_admission import _inputs, _record, _stack
 from tests.video.test_pr_vid_motion_210_preparation import _clip, _digests, needs_ffmpeg
@@ -269,20 +274,42 @@ def test_frozen_inputs_are_reverified_before_dispatch(tmp_path, changed):
         verify_exact_dispatch_inputs(_spec(), request)
 
 
-def test_unqualified_hardware_never_passes_even_with_abundant_memory():
-    readiness = WorkflowResourceReadiness(
-        ram_probe=lambda: 1000, gpu_probe=lambda _: (100000, 100000)
-    )
-    result = readiness.evaluate(_spec(), system_stats={})
-    assert not result.ready and "NOT QUALIFIED" in result.message
+_CUDA = {"devices": [{"type": "cuda", "index": 0}]}
 
 
-def test_canonical_admission_refuses_before_any_queue_mutation(tmp_path):
+def _readiness(driver=(100000, 100000)):
+    return WorkflowResourceReadiness(ram_probe=lambda: 1000, gpu_probe=lambda _: driver)
+
+
+def test_unqualified_hardware_warns_and_runs():
+    result = _readiness().evaluate(_spec(), system_stats=_CUDA)
+    assert result.ready and not result.blocking
+    warning = result.memory_warnings[0]
+    assert "NOT QUALIFIED" in warning and "It runs anyway" in warning
+    assert "required before queueing" not in warning
+
+
+@pytest.mark.parametrize(
+    "stats,driver,reason",
+    [({}, (100000, 100000), "no CUDA device"), (_CUDA, None, "could not be read")],
+)
+def test_unqualified_work_still_needs_a_readable_cuda_device(stats, driver, reason):
+    result = _readiness(driver).evaluate(_spec(), system_stats=stats)
+    assert not result.ready and reason in result.message
+
+
+def test_canonical_admission_queues_unqualified_work_and_records_the_warning(tmp_path):
     njr, _controller, _form_data = _built(tmp_path)
-    with pytest.raises(ValueError, match="NOT QUALIFIED"):
-        JobService.__new__(JobService).submit_njrs([njr])
-    with pytest.raises(ValueError, match="NOT QUALIFIED"):
-        require_workflow_admission(njr)
+    require_workflow_admission(njr)  # a stored 1.0.0 job is admitted
+    records = accepted_warning_records(njr.extra_metadata)
+    [record] = [item for item in records if item["code"] == CODE_VIDEO_NOT_QUALIFIED]
+    assert record["subject"] == f"{FUN_ID}@1.0.0"
+    [warning] = [
+        w
+        for w in accepted_workflow_warnings(_spec(), opted_in=True)
+        if w.code == CODE_VIDEO_NOT_QUALIFIED
+    ]
+    assert "NOT QUALIFIED" in warning.why
 
 
 @pytest.mark.parametrize("case", ["whitespace_unknown", "neutral_precedence", "missing_opt_in"])
@@ -297,7 +324,8 @@ def test_admission_uses_the_same_effective_identity_as_execution(tmp_path, case)
     elif case == "neutral_precedence":
         stage["workflow_id"] = "wan22_ti2v_5b_i2v_v1"
         stage["workflow_version"] = "1.3.0"
-        reason = "NOT QUALIFIED"
+        stage["workflow_identity"]["graph_sha256"] = "bad"
+        reason = "graph or model identity"
     else:
         stage["video_execution"]["experimental_opt_in"] = False
         reason = "experimental opt-in"
@@ -346,20 +374,27 @@ def test_preview_reports_frozen_input_and_graph_identities(tmp_path):
     assert len(summary["Graph SHA-256"]) == 64
     assert len(summary["Reference SHA-256"]) == 64
     assert "NOT QUALIFIED" in summary["Hardware"]
-    assert "Queue is off" in view.headline
+    assert any("NOT QUALIFIED" in warning for warning in view.warnings)
+    assert "Queue is off" not in view.headline
 
 
-def test_backend_refuses_unqualified_work_before_starting_runtime(tmp_path, monkeypatch):
+def test_backend_runs_unqualified_work_and_a_failure_names_the_warning(tmp_path, monkeypatch):
     njr, _controller, _form_data = _built(tmp_path)
     backend = ComfyWorkflowVideoBackend(
-        process_manager=SimpleNamespace(
-            config=SimpleNamespace(command=[], working_dir=None),
-            ensure_running=lambda: pytest.fail("runtime start forbidden"),
-        )
+        process_manager=SimpleNamespace(config=SimpleNamespace(command=[], working_dir=None))
     )
     monkeypatch.setattr("src.video.comfy_workflow_backend.configured_asset_issues", lambda *_: ())
-    with pytest.raises(ValueError, match="NOT QUALIFIED"):
+
+    def _fail_on_the_runtime(*_args, **_kwargs):
+        raise RuntimeError("CUDA out of memory")
+
+    monkeypatch.setattr(backend, "_execute_on_runtime", _fail_on_the_runtime)
+    monkeypatch.setattr(backend, "_verify_required_launch_flags", lambda _spec: None)
+    monkeypatch.setattr(backend, "_release_owned_runtime", lambda: None)
+    with pytest.raises(RuntimeError, match="CUDA out of memory") as failure:
         backend.execute(None, _request(njr))
+    assert "Before it ran, StableNew had warned:" in str(failure.value)
+    assert "NOT QUALIFIED" in str(failure.value)
 
 
 def test_uploaded_source_is_the_verified_snapshot_even_when_path_changes(tmp_path):
@@ -468,8 +503,10 @@ def test_preflight_separates_missing_assets_and_unqualified_hardware():
         gpu_probe=lambda _: pytest.fail("no physical GPU probe"),
     )
     result = evaluate_workflow_preflight(_spec(), probes)
-    assert not result.queueable
-    assert {g.id for g in result.blocking} >= {"asset_integrity", "resource_qualification"}
+    assert not result.queueable  # the missing files still block
+    assert "asset_integrity" in {g.id for g in result.blocking}
+    [gate] = [g for g in result.gates if g.id == "resource_qualification"]
+    assert gate.state == GATE_ADVISORY and "NOT QUALIFIED" in gate.detail
 
 
 @needs_ffmpeg

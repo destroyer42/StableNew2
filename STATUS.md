@@ -56,15 +56,15 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 
 **Video** (`docs/Subsystems/Video/VIDEO_PIPELINE.md`)
 
-- Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.1.0); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
-- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B stays 1.3.0 in the picker; the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in,
-  not GPU-verified.
+- Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.2.0, 1.1.0 widened); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
+- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B is 1.6.0 in the picker (1.3.0 widened); the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified.
 - GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
   workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
+- Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
 - Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion and conditioning preview.
 - Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
 - Video jobs show the ComfyUI phase, sampling step and ETA on the desktop and phone (UX-315); fake-socket tested, not yet seen on a live ComfyUI.
@@ -85,7 +85,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
   sent from the phone that's waiting to be queued, run that first"
 - Idle-GPU runner: approved 2026-12-08 as recommended; IG-2 built, IG-3 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
-- Limits still to do: lift, warn or settle each per the 2026-11-30 audit; the video not_qualified block becomes a warning.
+- Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
 - Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; the SMART-REVIEW-200 design is merged, not built.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.

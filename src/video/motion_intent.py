@@ -65,6 +65,13 @@ class LengthPolicy:
     fps: int
     default: int
     advisory_above: int | None = None
+    preset_maximum: int | None = None
+
+    @property
+    def longest_for_preset(self) -> int:
+        """The longest length a motion preset picks; a longer one is only ever the person's own choice."""
+
+        return self.maximum if self.preset_maximum is None else self.preset_maximum
 
     def legal(self) -> tuple[int, ...]:
         return tuple(
@@ -122,9 +129,10 @@ def length_policy(value: Any) -> LengthPolicy | None:
     if step < 1 or minimum > maximum:
         return None
     advisory = _int(value.get("advisory_above"))
-    policy = LengthPolicy(minimum, maximum, step, offset, fps, default, advisory)
+    preset = _int(value.get("preset_maximum"))
+    policy = LengthPolicy(minimum, maximum, step, offset, fps, default, advisory, preset)
     if default not in policy.legal():
-        policy = LengthPolicy(minimum, maximum, step, offset, fps, minimum, advisory)
+        policy = LengthPolicy(minimum, maximum, step, offset, fps, minimum, advisory, preset)
     return policy
 
 

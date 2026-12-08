@@ -120,7 +120,7 @@ from src.video.workflow_frame_count import (
 )
 from src.video.workflow_input_integrity import verify_exact_dispatch_inputs
 from src.video.workflow_launch_attention import launch_attention
-from src.video.workflow_readiness import WorkflowResourceReadiness
+from src.video.workflow_readiness import WorkflowResourceReadiness, not_qualified_warning
 from src.video.workflow_readiness import required_launch_flags as _required_launch_flags
 from src.video.workflow_registry import WorkflowRegistry, build_default_workflow_registry
 
@@ -739,9 +739,8 @@ class ComfyWorkflowVideoBackend:
             issues = configured_asset_issues(spec, config)
             if issues:
                 raise ValueError("; ".join(issues))
-        policy = self._readiness.policy_for(spec) or {}
-        if policy.get("qualification_status") == "not_qualified":
-            raise ValueError(str(policy["reason"]))
+        # LIMITS-VIDEO: a not_qualified policy warns and runs; a later failure of this job names it.
+        unqualified = not_qualified_warning(self._readiness.policy_for(spec))
         self._verify_helper_lora_files(spec, stage_config)
         require_secondary_motion_block_disabled(stage_config.get("secondary_motion"))
         # An illegal frozen length fails before any runtime is started or dispatched.
@@ -777,8 +776,8 @@ class ComfyWorkflowVideoBackend:
                 self._release_owned_runtime()  # the claimed process is neither held nor used: release it
             raise
 
-        # Low-memory warnings this job ran with; a later failure names them (warn, don't block).
-        memory_notes: list[str] = []
+        # Low-memory and not-qualified warnings this job ran with; a later failure names them.
+        memory_notes: list[str] = [unqualified] if unqualified else []
         if request.hold_runtime or not _release_owned_runtime_after_job(spec):
             # A sequence segment (hold_runtime) leaves the owned runtime warm for the next segment;
             # the sequence's own end-of-job release (release_for_sequence) is the only one.

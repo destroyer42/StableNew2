@@ -33,7 +33,6 @@ from src.video.video_eval_report import EvalReport, render_html
 from src.video.video_eval_rubric import CATEGORY_KEYS
 from src.video.video_eval_suite import EvalSuiteError, load_eval_suite
 from src.video.workflow_catalog_wan_a14b import (
-    WAN_A14B_FULL_PICTURE_CK_VERSION,
     WAN_A14B_FULL_PICTURE_ID,
     WAN_A14B_HIGH_LORA,
     WAN_A14B_ID,
@@ -155,9 +154,9 @@ def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() ->
     registry = build_default_workflow_registry()
 
     # LIM-VIDEO added 1.3.0 (1.0.0's recipe with the full-picture sizes) beside the three original arms.
-    assert registry.list_versions(WAN_A14B_SVI_ID) == [*WAN_A14B_SVI_VERSIONS, "1.3.0"]
+    assert registry.list_versions(WAN_A14B_SVI_ID) == [*WAN_A14B_SVI_VERSIONS, "1.3.0", "1.4.0"]
     assert WAN_A14B_SVI_VERSIONS == ("1.0.0", "1.1.0", "1.2.0")
-    for version in (*WAN_A14B_SVI_VERSIONS, "1.3.0"):
+    for version in (*WAN_A14B_SVI_VERSIONS, "1.3.0", "1.4.0"):
         spec = _spec(version)
         assert spec.governance_state == "experimental" and spec.is_experimental
         assert spec.pinned_revision == f"catalog:{WAN_A14B_SVI_ID}@{version}"
@@ -171,10 +170,10 @@ def test_three_experimental_svi_versions_are_registered_and_need_the_opt_in() ->
     assert WAN_A14B_SVI_ID not in runnable
 
 
-def test_the_approved_a14b_stays_the_picker_default_and_its_versions_are_unchanged() -> None:
+def test_the_approved_a14b_stays_the_picker_default_beside_svi() -> None:
     registry = build_default_workflow_registry()
 
-    assert registry.list_versions(WAN_A14B_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+    assert registry.list_versions(WAN_A14B_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
     controller = VideoWorkflowController(
         app_controller=SimpleNamespace(job_service=SimpleNamespace(), output_dir="out")
     )
@@ -182,10 +181,10 @@ def test_the_approved_a14b_stays_the_picker_default_and_its_versions_are_unchang
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",  # the CK default, made longer (LIMITS-VIDEO)
     )
     svi = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_SVI_ID]
-    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == ["1.3.0"]  # LIM-VIDEO
+    assert [s.workflow_version for s in latest_spec_per_workflow(svi)] == ["1.4.0"]  # LIMITS-VIDEO
 
 
 @pytest.mark.parametrize("version", WAN_A14B_SVI_VERSIONS)

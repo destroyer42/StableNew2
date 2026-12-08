@@ -24,7 +24,6 @@ from src.video.workflow_catalog_wan_a14b import (
     WAN_A14B_ATTENTION_NODE,
     WAN_A14B_CK_ATTENTION,
     WAN_A14B_CK_ATTENTION_VERSION,
-    WAN_A14B_FULL_PICTURE_CK_VERSION,
     WAN_A14B_FULL_PICTURE_ID,
     WAN_A14B_GPU_TEXT_ENCODER_VERSION,
     WAN_A14B_ID,
@@ -92,7 +91,7 @@ def _no_encode(monkeypatch):
 def test_the_arms_are_registered_beside_the_approved_1_0_0_as_experimental_versions() -> None:
     registry = build_default_workflow_registry()
 
-    assert registry.list_versions(WAN_A14B_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0"]
+    assert registry.list_versions(WAN_A14B_ID) == ["1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"]
     assert _spec(WAN_A14B_VERSION).governance_state == "approved"
     for version in WAN_A14B_SPEED_ARM_VERSIONS:
         spec = _spec(version)
@@ -113,21 +112,22 @@ def test_the_arms_are_registered_beside_the_approved_1_0_0_as_experimental_versi
     assert not runnable & {(WAN_A14B_ID, version) for version in WAN_A14B_SPEED_ARM_VERSIONS}
 
 
-def test_the_approved_1_0_0_stays_the_picker_entry_for_its_id() -> None:
+def test_the_newest_approved_version_stays_the_picker_entry_for_its_id() -> None:
     registry = build_default_workflow_registry()
     a14b = [s for s in registry.list_offerable_specs("comfy") if s.workflow_id == WAN_A14B_ID]
 
-    assert [s.workflow_version for s in latest_spec_per_workflow(a14b)] == [WAN_A14B_VERSION]
+    # 1.4.0 is the approved 1.0.0 with LIMITS-VIDEO's longer length; no speed arm is ever the entry.
+    assert [s.workflow_version for s in latest_spec_per_workflow(a14b)] == ["1.4.0"]
     controller = VideoWorkflowController(
         app_controller=SimpleNamespace(job_service=SimpleNamespace(), output_dir="out")
     )
     records = {r["workflow_id"]: r for r in controller.list_workflow_specs()}
-    assert records[WAN_A14B_ID]["workflow_version"] == WAN_A14B_VERSION
+    assert records[WAN_A14B_ID]["workflow_version"] == "1.4.0"
     assert recommended_workflow_id(controller.list_workflow_specs()) == WAN_A14B_FULL_PICTURE_ID
     form = controller.build_default_form_state()
     assert (form["workflow_id"], form["workflow_version"]) == (
         WAN_A14B_FULL_PICTURE_ID,
-        WAN_A14B_FULL_PICTURE_CK_VERSION,
+        "1.2.0",  # the CK default, made longer
     )
 
 

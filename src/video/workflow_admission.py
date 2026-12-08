@@ -57,9 +57,6 @@ def require_workflow_admission(record: Any) -> None:
             input_image_path=record.input_image_paths[0] if record.input_image_paths else None,
         ),
     )
-    policy = spec.backend_defaults.get("resource_readiness") or {}
-    if policy.get("qualification_status") == "not_qualified":
-        raise ValueError(str(policy["reason"]))
 
 
 def _require_interpolation_rate(record: Any, spec: Any, stage: Any) -> None:

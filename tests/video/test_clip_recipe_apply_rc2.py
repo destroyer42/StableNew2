@@ -162,7 +162,7 @@ def test_the_other_modes_keep_their_own_engine(context, mode):
 
 @pytest.mark.parametrize(
     "seconds, frames, word",
-    [(5.1, 81, ""), (0.1, 17, "shortest"), (60.0, 121, "longest"), (2.3, 37, "")],
+    [(5.1, 81, ""), (0.1, 17, "shortest"), (60.0, 241, "longest"), (2.3, 37, "")],
 )
 def test_a_length_becomes_the_nearest_legal_one_and_says_so(context, seconds, frames, word):
     applied = plan(recipe(duration_seconds=seconds), form(), context)
