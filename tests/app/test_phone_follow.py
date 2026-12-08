@@ -522,21 +522,64 @@ def test_a_changed_picture_between_prepare_and_confirm_refuses(env: Env) -> None
     assert env.submitted == []
 
 
+def _happened(njr: Any) -> str:
+    return meta(njr)["motion_alignment"]["outcome"]
+
+
 @needs_ffmpeg
-def test_a_fit_that_cannot_be_done_refuses_and_queues_nothing(env: Env, monkeypatch) -> None:
+def test_a_fit_that_cannot_be_done_warns_and_queues_unaligned(env: Env, monkeypatch) -> None:
     env.detect(monkeypatch, _nobody)
 
-    record, outcome = env.ask(**env.settings(align="fit"))
+    record, prepared = env.ask(**env.settings())  # lining up is the default
 
-    assert outcome.outcome == "refused", outcome.receipt
-    assert _result(outcome)["code"] == "fit_failed"
-    _wire(record, outcome)
-    assert env.submitted == []
+    assert prepared.outcome == "applied", (prepared.reason, prepared.receipt)
+    _wire(record, prepared)
+    shown = json.dumps(prepared.receipt["action_summary"])
+    assert "Not lined up, so the movement keeps its own framing" in shown
+    assert "The movement was not lined up with your picture" in shown
 
-    # "Queue without lining up" is the same request with align=none, and it works.
-    _summary, answer = env.queue(**env.settings(align="none"))
+    answer = env.confirm(record, prepared)
+
     assert answer.outcome == "applied", (answer.reason, answer.receipt)
-    assert len(env.submitted) == 1
+    ((job,),) = env.submitted
+    assert _happened(job) == "failed_fallback"
+    assert "alignment" not in stage(job)["motion_source_preparation"]
+
+
+@needs_ffmpeg
+def test_lining_up_and_turning_it_off_are_recorded(env: Env) -> None:
+    _summary, answer = env.queue(**env.settings())
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    summary, answer = env.queue(**env.settings(align="none"))
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+
+    (aligned,), (off,) = env.submitted
+    assert _happened(aligned) == "aligned"
+    assert _happened(off) == "off_by_user"
+    assert "as you chose" in json.dumps(summary)
+    assert "was not lined up" not in json.dumps(summary)
+
+
+@needs_ffmpeg
+def test_a_stale_aligned_preparation_warns_and_queues_unaligned(env: Env) -> None:
+    record, prepared = env.ask(**env.settings())
+    assert prepared.outcome == "applied", (prepared.reason, prepared.receipt)
+    ((done),) = env.handler._done.values()
+    derived = Path(done.prepared.record["derived"]["path"])
+    derived.write_bytes(derived.read_bytes() + b"x")  # no longer what was lined up
+
+    env.confirm(record, prepared)  # the summary it confirmed was of the aligned job
+
+    assert env.submitted == [], "a different job is shown again before it is queued"
+    record, again = env.ask(**env.settings())
+    assert again.outcome == "applied", (again.reason, again.receipt)
+    assert "no longer matched" in json.dumps(again.receipt["action_summary"])
+
+    answer = env.confirm(record, again)
+
+    assert answer.outcome == "applied", (answer.reason, answer.receipt)
+    ((job,),) = env.submitted
+    assert _happened(job) == "stale_fallback"
 
 
 @needs_ffmpeg

@@ -161,6 +161,8 @@ def _tab(tk_root, tmp_path, monkeypatch, *, scripted: bool = True, clip: Path | 
     tab._driver_host._runner = runner
     tab.motion_prep_panel._runner = runner
     tab.driver_card.runner = _QueuedRunner()
+    # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
+    tab.alignment_host.session.set_queue_unaligned(True)
     if clip is None:
         clip = tmp_path / "walk.mp4"
         clip.write_bytes(b"driver clip")

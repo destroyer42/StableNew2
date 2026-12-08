@@ -599,6 +599,7 @@ def test_normal_queue_button_is_unchanged_when_experiment_mode_is_off(tk_root, t
     import tkinter.messagebox as messagebox
 
     messagebox.showinfo = lambda *a, **k: None  # type: ignore[assignment]
+    tab.alignment_row.unaligned_check.invoke()  # ALIGN-DEFAULT: queue at once, without lining up
     tab._on_submit()
     assert len(service.calls) == 1 and len(service.calls[0]) == 1
     assert service.calls[0][0].learning_context is None

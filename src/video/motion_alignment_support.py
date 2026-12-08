@@ -18,8 +18,65 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from src.pipeline.policy_warnings import CODE_VIDEO_ALIGNMENT_FALLBACK, PolicyWarning
 from src.video.driving_frame_consumption import driving_frame_consumption
 from src.video.workflow_frame_count import frame_count_policy
+
+# ALIGN-DEFAULT: alignment is on wherever it is supported, and every job with a driving video says what happened.
+#: The form field a surface fills with ``{"outcome": ..., "reason": ...}``; the NJR builder records it on the job.
+OUTCOME_FIELD = "motion_alignment_outcome"
+OUTCOME_ALIGNED = "aligned"
+OUTCOME_OFF = "off_by_user"
+OUTCOME_FAILED = "failed_fallback"
+OUTCOME_STALE = "stale_fallback"
+OUTCOME_UNSUPPORTED = "unsupported"
+OUTCOMES = (OUTCOME_ALIGNED, OUTCOME_OFF, OUTCOME_FAILED, OUTCOME_STALE, OUTCOME_UNSUPPORTED)
+#: The two outcomes a job carries a warning for: alignment was wanted and the job runs without it.
+FALLBACK_OUTCOMES = (OUTCOME_FAILED, OUTCOME_STALE)
+_ROUTE_REASON = "This way of queueing does not line the movement up."
+
+
+def outcome_fields(outcome: str, reason: str = "") -> dict[str, Any]:
+    """The form fields that say what happened to the line-up."""
+
+    return {OUTCOME_FIELD: {"outcome": outcome, "reason": reason}}
+
+
+def alignment_outcome(spec: Any, aligned: bool, claimed: Any = None) -> dict[str, str]:
+    """What a job with a driving video records: the frozen record decides ``aligned``, never the surface's word."""
+
+    if aligned:
+        return {"outcome": OUTCOME_ALIGNED, "reason": ""}
+    support = alignment_support(spec)
+    if not support.supported:
+        return {"outcome": OUTCOME_UNSUPPORTED, "reason": support.reason}
+    claim = claimed if isinstance(claimed, Mapping) else {}
+    outcome = str(claim.get("outcome") or "")
+    if outcome not in OUTCOMES or outcome == OUTCOME_ALIGNED:
+        return {"outcome": OUTCOME_UNSUPPORTED, "reason": _ROUTE_REASON}
+    return {"outcome": outcome, "reason": str(claim.get("reason") or "")[:300]}
+
+
+def fallback_sentence(claimed: Any) -> str:
+    """What a Queue message adds for a job that runs without the line-up ("" otherwise; no closing period)."""
+
+    if not isinstance(claimed, Mapping) or claimed.get("outcome") not in FALLBACK_OUTCOMES:
+        return ""
+    reason = str(claimed.get("reason") or "").strip().rstrip(".")
+    return f". The movement was not lined up: {reason}" if reason else ". Queued without lining up"
+
+
+def fallback_warning(outcome: str, reason: str = "") -> PolicyWarning:
+    stale = outcome == OUTCOME_STALE
+    return PolicyWarning(
+        CODE_VIDEO_ALIGNMENT_FALLBACK,
+        "alignment",
+        "The movement was not lined up with your picture",
+        (reason or ("The line-up was out of date." if stale else "Lining it up failed."))
+        + " The clip uses the movement's own framing.",
+        "Apply the line-up again, then queue." if stale else "",
+    )
+
 
 _CONSUMER = "WanAnimate2ToVideo"
 _RESIZE = "ResizeImageMaskNode"
@@ -149,8 +206,20 @@ def alignment_support(spec: Any) -> AlignmentSupport:
 
 
 __all__ = [
+    "FALLBACK_OUTCOMES",
+    "OUTCOMES",
+    "OUTCOME_ALIGNED",
+    "OUTCOME_FAILED",
+    "OUTCOME_FIELD",
+    "OUTCOME_OFF",
+    "OUTCOME_STALE",
+    "OUTCOME_UNSUPPORTED",
     "AlignmentSupport",
+    "alignment_outcome",
     "alignment_support",
     "comfy_center_crop_offsets",
+    "fallback_sentence",
+    "fallback_warning",
+    "outcome_fields",
     "resize_is_spatially_inert",
 ]

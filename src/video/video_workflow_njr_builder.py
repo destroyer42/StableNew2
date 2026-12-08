@@ -51,7 +51,13 @@ from src.video.motion_alignment_preparation import (
     validate_aligned_record,
     verify_aligned_source_binding,
 )
-from src.video.motion_alignment_support import alignment_support
+from src.video.motion_alignment_support import (
+    FALLBACK_OUTCOMES,
+    OUTCOME_FIELD,
+    alignment_outcome,
+    alignment_support,
+    fallback_warning,
+)
 from src.video.motion_intent import MOTION_INTENT_FIELD, normalize_motion_intent_record
 from src.video.motion_rerun import RERUN_LINEAGE_FIELD, normalize_rerun_lineage, variation_marker
 from src.video.motion_source_plan import motion_source_contract
@@ -1023,6 +1029,15 @@ class VideoWorkflowNjrBuilder:
                         "temporal_plan_sha256",
                     )
                 }
+        alignment_result: dict[str, str] | None = None
+        if driving_provenance is not None or preparation_record is not None:
+            # ALIGN-DEFAULT: every job with a driving video says whether it was lined up, and if not, why.
+            alignment_result = alignment_outcome(
+                spec,
+                preparation_record is not None and is_aligned_record(preparation_record),
+                form_data.get(OUTCOME_FIELD),
+            )
+            extra_metadata["video_workflow"]["motion_alignment"] = alignment_result
         if frozen_frame_count is not None and length_policy is not None:
             extra_metadata["video_workflow"].update(
                 frame_count=frozen_frame_count,
@@ -1078,6 +1093,8 @@ class VideoWorkflowNjrBuilder:
                 accepted.append(end_crop)
         if smoothing_warning is not None:
             accepted.append(smoothing_warning)
+        if alignment_result is not None and alignment_result["outcome"] in FALLBACK_OUTCOMES:
+            accepted.append(fallback_warning(**alignment_result))
         if finishing is not None and "upscale" in finishing:
             # Warn, don't block (owner, 2026-11-28): a clip outside the memory estimate is said so, then queued.
             target = dict((source_preparation or {}).get("target_dimensions") or {})

@@ -1204,6 +1204,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `managed_comfy_runtime.py`: Read-only production view of the StableNew-managed ComfyUI runtime contract
 - `motion_alignment.py`: Typed spatial alignment of a driving clip to a source image (PR-VID-MOTION-420)
 - `motion_alignment_compatibility.py`: Source / driving-motion compatibility advisories (PR-VID-MOTION-420)
+- `motion_alignment_lineup.py`: Line a driving clip up with a picture by itself, or say why the job runs without it (ALIGN-DEFAULT)
 - `motion_alignment_preparation.py`: Prepare the driving frames a workflow will consume with one explicit spatial alignment (PR-VID-MOTION-420)
 - `motion_alignment_support.py`: Which registered workflows can honestly be offered spatial alignment (PR-VID-MOTION-420)
 - `motion_intent.py`: The task-first motion intent layer (V1, ``docs/work_packages/V1_motion_controls.md`` sections 5.3, 5.4, 5.9 a…

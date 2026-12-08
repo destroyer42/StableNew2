@@ -2,9 +2,10 @@
 
 The tab supplies a ``read_inputs`` callable (Tk reads happen there, on the UI thread) and a visibility gate; this
 host builds the session's ports from the Video Workflow controller, keeps a single non-modal workspace window and
-hands the tab the one thing it needs at submission time: ``submission_fields``.  It imports no job, queue or
-runtime code and never edits the form: only an explicit Apply and Prepare in the workspace change what the form
-submits, and a stale, failed or running alignment submits a blocker instead of a silent fallback.
+hands the tab what it needs at submission time: ``submission_fields``, and ``line_up_then`` for the Queue-time
+default (ALIGN-DEFAULT).  It imports no job, queue or runtime code and never edits the form.  With no alignment
+applied Queue lines the movement up by itself; a stale or failed one warns and queues unaligned; one still preparing
+submits a blocker.  "Queue without lining up" switches it off.
 """
 
 from __future__ import annotations
@@ -16,8 +17,10 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
-from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
+from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_alignment_contract import (
+    BLOCKED_FIELD,
+    PREPARED_FIELD,
     STATUS_NOT_APPLIED,
     AlignInputs,
     AlignPorts,
@@ -27,6 +30,9 @@ from src.gui.views.motion_alignment_dialog import MotionAlignmentDialog
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.utils.thread_registry import get_thread_registry
 from src.video.motion_alignment import AlignmentIntent
+from src.video.motion_alignment_lineup import LineUpCancelled, line_up
+from src.video.motion_alignment_preparation import is_aligned_record
+from src.video.motion_alignment_support import OUTCOME_FIELD
 
 
 class AlignmentHost:
@@ -54,6 +60,10 @@ class AlignmentHost:
             ),
             dispatch=lambda fn: dispatcher.invoke(lambda: None if self._closed else fn()),
         )
+        self._runner = runner
+        self._line_up_cancel = threading.Event()
+        #: True while Queue is lining the movement up; the tab holds the Queue button for it.
+        self.lining_up = False
         self.session = MotionAlignmentSession(
             ports=self.ports(media_allowed), runner=runner, on_change=on_change
         )
@@ -123,6 +133,44 @@ class AlignmentHost:
     def discard(self) -> None:
         self.session.discard()
 
+    def line_up_then(
+        self, form_data: Mapping[str, Any], proceed: Callable[[dict[str, Any]], None]
+    ) -> bool:
+        """Queue-time default: line the movement up on a worker, then ``proceed`` with the form on the UI thread.
+
+        ``False`` when there is nothing to do (switched off, unsupported, an outcome already decided, an aligned clip
+        already chosen or a blocker): the caller queues the form as it is.  A line-up that fails still proceeds, with
+        the fallback outcome.  The result belongs to this job only; it is not kept as the applied alignment."""
+
+        if (
+            self.session.inputs.available is not True
+            or OUTCOME_FIELD in form_data
+            or form_data.get(BLOCKED_FIELD)
+            or is_aligned_record(form_data.get(PREPARED_FIELD))
+        ):
+            return False
+        request = self.session.queue_request()
+        if request is None:
+            return False
+        form, window = request
+        controller = self._controller()
+        cancel = self._line_up_cancel = threading.Event()
+
+        def task() -> WorkOutcome:
+            try:
+                return WorkOutcome(value=line_up(controller, form, window, cancel=cancel))
+            except LineUpCancelled:
+                return WorkOutcome()
+
+        def done(outcome: WorkOutcome) -> None:
+            self.lining_up = False
+            if outcome.value is not None:
+                proceed({**form_data, **outcome.value.fields()})
+
+        self.lining_up = True
+        self._runner.start("align-queue", task, done)
+        return True
+
     def open(self) -> None:
         self.refresh()
         dialog = self._dialog
@@ -147,6 +195,7 @@ class AlignmentHost:
 
     def close(self) -> None:
         self._closed = True
+        self._line_up_cancel.set()
         dialog = self._dialog
         if dialog is not None:
             try:
@@ -176,6 +225,15 @@ class AlignmentRow(ttk.Frame):
         bind_wraplength(self.label)
         self.discard_button = ttk.Button(self, text="Discard alignment", command=host.discard)
         self.discard_button.grid(row=0, column=2, sticky="e")
+        self.unaligned_var = tk.BooleanVar(self, value=host.session.queue_unaligned)
+        self.unaligned_check = ttk.Checkbutton(
+            self,
+            text="Queue without lining up",
+            variable=self.unaligned_var,
+            command=lambda: host.session.set_queue_unaligned(self.unaligned_var.get()),
+            style="Dark.TCheckbutton",
+        )
+        self.unaligned_check.grid(row=1, column=0, columnspan=3, sticky="w", pady=(4, 0))
         self._unsubscribe = host.session.subscribe(self.render)
         self.bind("<Destroy>", self._on_destroy, add="+")
         self.render()
@@ -194,6 +252,8 @@ class AlignmentRow(ttk.Frame):
             self.status_var.set(f"Alignment: {view.status_label}. {view.status_text}")
             self.button.configure(state="normal" if view.available else "disabled")
             self.discard_button.configure(state="normal" if view.can_discard else "disabled")
+            self.unaligned_var.set(view.queue_unaligned)
+            self.unaligned_check.configure(state="normal" if view.available else "disabled")
             if view.status == STATUS_NOT_APPLIED and not view.available:
                 self.status_var.set(view.unavailable_reason)
         except tk.TclError:

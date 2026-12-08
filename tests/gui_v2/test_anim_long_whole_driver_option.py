@@ -180,20 +180,26 @@ def test_leaving_the_task_forgets_the_option_and_the_cache(env) -> None:
     assert not tab._cache_base
 
 
-def test_an_applied_alignment_is_refused_for_a_whole_driver_clip(env, monkeypatch) -> None:
+def test_a_line_up_that_cannot_be_read_queues_the_whole_driver_clip_unaligned(
+    env, monkeypatch
+) -> None:
     from src.gui.view_contracts.video_motion_alignment_contract import PREPARED_FIELD
     from src.video.motion_alignment_preparation import ALIGNED_SCHEMA
 
     tab = env.tab
+    tab.alignment_host.session.set_queue_unaligned(False)
     _driver(env)
     _on(env)
     real = tab.get_video_workflow_state
-    monkeypatch.setattr(
-        tab,
-        "get_video_workflow_state",
-        lambda **kw: {**real(**kw), PREPARED_FIELD: {"schema": ALIGNED_SCHEMA}},
-    )
+
+    def state(**kwargs):
+        form = {**real(**kwargs), PREPARED_FIELD: {"schema": ALIGNED_SCHEMA}}
+        form.pop("motion_alignment_outcome", None)
+        return form
+
+    monkeypatch.setattr(tab, "get_video_workflow_state", state)
     tab._on_queue()
     env.runner.drain()
-    assert env.service.submitted == []
-    assert "Align Motion is applied" in tab.status_var.get()
+    [njr] = env.service.submitted
+    assert njr.extra_metadata["video_workflow"]["motion_alignment"]["outcome"] == "failed_fallback"
+    assert "The movement was not lined up" in tab.status_var.get()

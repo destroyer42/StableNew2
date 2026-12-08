@@ -40,6 +40,8 @@ CODE_VIDEO_UPSCALE_EXPERIMENTAL = "video_upscale_experimental"
 CODE_VIDEO_SMOOTHING_UNAVAILABLE = "video_smoothing_unavailable"
 #: V1 end frame: the end image is cut to the start image's size and loses more than the workflow allows.
 CODE_VIDEO_END_FRAME_CROPPED = "video_end_frame_cropped"
+#: ALIGN-DEFAULT: lining the movement up with the picture failed or was out of date; the job runs unaligned.
+CODE_VIDEO_ALIGNMENT_FALLBACK = "video_alignment_fallback"
 #: A checkpoint StableNew has no qualified profile for (for example a FLUX layout without a profile).
 CODE_IMAGE_MODEL_UNQUALIFIED = "image_model_unqualified"
 #: N1b: an SDXL-only feature on a checkpoint the registry could not classify (``src/image_backends/sdxl_target.py``).

@@ -238,7 +238,7 @@ def test_preparation_is_debounced_after_the_last_change(tk_root: Any, tk_pump: A
     assert PREPARED_FIELD in session.submission_fields()
 
 
-def test_a_stale_alignment_still_blocks_and_prepare_again_refreshes_it(tk_root: Any) -> None:
+def test_a_stale_alignment_queues_unaligned_and_prepare_again_refreshes_it(tk_root: Any) -> None:
     session, runner, _ports = _ready()
     card = _card(tk_root, session)
     card.toggle_mirror()
@@ -249,7 +249,9 @@ def test_a_stale_alignment_still_blocks_and_prepare_again_refreshes_it(tk_root: 
     runner.run_all()
     runner.run_all()
     assert session.status == STATUS_STALE
-    assert "out of date" in session.submission_fields()[BLOCKED_FIELD]
+    fields = session.submission_fields()
+    assert fields["motion_alignment_outcome"]["outcome"] == "stale_fallback"
+    assert BLOCKED_FIELD not in fields
     assert str(card.prepare_again_button.cget("state")) == "normal"
     card.prepare_now()
     runner.run_all()

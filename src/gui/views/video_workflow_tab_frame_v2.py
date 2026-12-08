@@ -163,7 +163,12 @@ from src.video.driver_intent import (
 )
 from src.video.licence_attestation import ATTESTATION_KEY
 from src.video.make_modes import MakeCard, cards_for
-from src.video.motion_alignment_preparation import is_aligned_record
+from src.video.motion_alignment_support import (
+    OUTCOME_FIELD,
+    OUTCOME_STALE,
+    fallback_sentence,
+    outcome_fields,
+)
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -1480,11 +1485,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 state.update(self.motion_prep_panel.submission_fields())
                 self.alignment_host.refresh()
                 aligned = self.alignment_host.submission_fields()
-                if (
-                    aligned
-                ):  # an applied alignment supersedes the unaligned preparation, never mixes with it
-                    state.pop(ALIGN_PREPARED_FIELD, None)
-                    state.pop(ALIGN_BLOCKED_FIELD, None)
+                if aligned:
+                    # An applied alignment supersedes the unaligned preparation, never mixes with it; "run it
+                    # without" (switched off, failed, stale) keeps that preparation and says what happened.
+                    if ALIGN_PREPARED_FIELD in aligned or ALIGN_BLOCKED_FIELD in aligned:
+                        state.pop(ALIGN_PREPARED_FIELD, None)
+                        state.pop(ALIGN_BLOCKED_FIELD, None)
                     state.update(aligned)
                 binding = binding_for_submission(
                     self._library_binding,
@@ -1962,6 +1968,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 "Loop, trim and upscale apply to single clips. Turn them off for a two-shot clip."
             )
         whole = self._whole_driver()
+        if self._lining_up():
+            return "Lining the movement up with your picture..."
         if self._whole_driver_busy:
             return "Preparing the parts of the whole-driver clip..."
         if whole.enabled and whole.refusal:
@@ -2006,6 +2014,22 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         bar.set_runtime_chip(runtime_chip_text(strip.last_view if strip is not None else None))
         self._refresh_run_summary()
         self._refresh_source_card()
+
+    # ------------------------------------------------------------------ lining up at Queue (ALIGN-DEFAULT)
+
+    def _lining_up(self) -> bool:
+        return getattr(getattr(self, "alignment_host", None), "lining_up", False) is True
+
+    def _line_up_and_submit(
+        self, form_data: dict[str, Any], submit: Callable[[dict[str, Any]], None]
+    ) -> None:
+        """``submit`` the form, after lining the movement up off the Tk thread unless there is nothing to line up."""
+
+        if not self.alignment_host.line_up_then(form_data, submit):
+            submit(form_data)
+            return
+        self.status_var.set("Lining the movement up with your picture...")
+        self._refresh_queue_gate()
 
     # ------------------------------------------------------------------ two shots (VUX-9f)
 
@@ -2113,13 +2137,6 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             self._fail(f"Not queued: {view.refusal or 'The driving video has not been read yet.'}")
             return
         form_data = self.get_video_workflow_state(for_submission=True)
-        if is_aligned_record(form_data.get(ALIGN_PREPARED_FIELD)):
-            # Each part is cut from the driver on its own; an applied alignment is for one clip, never mixed into it.
-            self._fail(
-                "Not queued: Align Motion is applied, and the whole-driver clip does not use it. "
-                "Turn Align Motion off or the whole-driver option off."
-            )
-            return
         form_data.setdefault("interpolation", {"enabled": False})
         attestation = ask_licence_attestation(self, [plan.segments[0].workflow_id])
         if attestation is None:
@@ -2129,6 +2146,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             form_data[ATTESTATION_KEY] = attestation
         controller = self._experiment_controller()
         cancel = threading.Event()
+        lineup_report: dict[str, Any] = {}
 
         def work() -> WorkOutcome:
             return WorkOutcome(
@@ -2140,6 +2158,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                     convert=source.convert,
                     cover=source.cover,
                     cancel=cancel,
+                    lineup_report=lineup_report,
                 )
             )
 
@@ -2152,7 +2171,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
             if callable(sync):
                 sync()
-            message = f"Queued whole-driver clip job {outcome.value}"
+            said = lineup_report.get(OUTCOME_FIELD) or form_data.get(OUTCOME_FIELD)
+            message = f"Queued whole-driver clip job {outcome.value}{fallback_sentence(said)}"
             self._end_aside = ""
             self.status_var.set(message)
             self._refresh_workspace_summary()
@@ -2182,24 +2202,33 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return
         if attestation:
             form_data[ATTESTATION_KEY] = attestation
-        try:
-            job_id = self._experiment_controller().submit_two_shot_job(
-                source_image_path=source_image_path,
-                form_data=form_data,
-                plan=view.plan,
-                prompt_shot_prompt=words,
+        plan = view.plan
+
+        def submit(form: dict[str, Any]) -> None:
+            try:
+                job_id = self._experiment_controller().submit_two_shot_job(
+                    source_image_path=source_image_path,
+                    form_data=form,
+                    plan=plan,
+                    prompt_shot_prompt=words,
+                )
+            except (ValueError, RuntimeError, OSError, KeyError) as exc:
+                self._fail(f"Not queued: {exc}")
+                self._refresh_queue_gate()
+                return
+            sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
+            if callable(sync):
+                sync()
+            message = (
+                f"Queued two-shot clip job {job_id}{fallback_sentence(form.get(OUTCOME_FIELD))}"
             )
-        except (ValueError, RuntimeError, OSError, KeyError) as exc:
-            self._fail(f"Not queued: {exc}")
-            return
-        sync = getattr(self.app_controller, "sync_queue_state_after_direct_submission", None)
-        if callable(sync):
-            sync()
-        message = f"Queued two-shot clip job {job_id}"
-        self._end_aside = ""
-        self.status_var.set(message)
-        self._refresh_workspace_summary()
-        self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+            self._end_aside = ""
+            self.status_var.set(message)
+            self._refresh_workspace_summary()
+            self._refresh_queue_gate()
+            self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+
+        self._line_up_and_submit(form_data, submit)
 
     def _apply_frame_count_choices(self, workflow_meta: dict[str, Any], enabled: bool) -> None:
         """Offer exactly the legal lengths the selected workflow declares (default selected)."""
@@ -3184,14 +3213,17 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             and driver.action == DRIVER_REUSE
             and driver.prepared is not None
             and ALIGN_PREPARED_FIELD not in state
+            and OUTCOME_FIELD not in state
             and state.get("pose_video_path") == binding.path
         ):
             if state.get("frame_count") == opening.snapshot.frame_count:
                 fields[ALIGN_PREPARED_FIELD] = dict(driver.prepared)
             else:
-                fields[ALIGN_BLOCKED_FIELD] = (
-                    f"The aligned driving clip was made for {opening.snapshot.frame_count} frames. "
-                    "Apply Align Motion again for the new length, or keep the original length."
+                fields.update(
+                    outcome_fields(
+                        OUTCOME_STALE,
+                        f"The lined-up driving clip was made for {opening.snapshot.frame_count} frames.",
+                    )
                 )
         form = {
             **self.get_video_workflow_state(),
@@ -3737,6 +3769,12 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             "clip_path": self.pose_video_var.get().strip(),
         }
 
+    def _on_alignment_changed(self) -> None:
+        self._invalidate_experiment_preview()
+        option = getattr(getattr(self, "driver_card", None), "whole_driver", None)
+        if option is not None and option.enabled_var.get():
+            option.refresh()  # ALIGN-DEFAULT: the parts are shorter while Queue will line them up
+
     def _invalidate_experiment_preview(self) -> None:
         panel = getattr(self, "experiment_panel", None)
         if panel is not None:
@@ -3983,6 +4021,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
                 self._fail(f"Could not open the SVD tab: {exc}")
 
     def _on_submit(self) -> None:
+        if self._lining_up():
+            return  # the first press is still being lined up
         self.submission_notice.clear()
         if self._task == TASK_CONTINUE:
             # V1-6: a continuation is a Storyboard take, queued by the facade, not a new job from this form.
@@ -4025,18 +4065,25 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
             return
         if attestation:
             form_data[ATTESTATION_KEY] = attestation
-        try:
-            job_id = handler(source_image_path=source_image_path, form_data=form_data)
-        except Exception as exc:
-            self._fail(f"Not queued: {exc}")
-            return
-        self._submitted_effective_settings = dict(
-            form_data.get("_stable_new_submission_projection") or {}
-        )
-        submitted_seed = self._submitted_effective_settings.get("seed")
-        status_suffix = f" (seed {submitted_seed})" if submitted_seed is not None else ""
-        message = f"Queued video workflow job {job_id}{status_suffix}"
-        self._end_aside = ""
-        self.status_var.set(message)
-        self._refresh_workspace_summary()
-        self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+
+        def submit(form: dict[str, Any]) -> None:
+            try:
+                job_id = handler(source_image_path=source_image_path, form_data=form)
+            except Exception as exc:
+                self._fail(f"Not queued: {exc}")
+                self._refresh_queue_gate()
+                return
+            self._submitted_effective_settings = dict(
+                form.get("_stable_new_submission_projection") or {}
+            )
+            submitted_seed = self._submitted_effective_settings.get("seed")
+            status_suffix = f" (seed {submitted_seed})" if submitted_seed is not None else ""
+            status_suffix += fallback_sentence(form.get(OUTCOME_FIELD))
+            message = f"Queued video workflow job {job_id}{status_suffix}"
+            self._end_aside = ""
+            self.status_var.set(message)
+            self._refresh_workspace_summary()
+            self._refresh_queue_gate()
+            self.submission_notice.show_queued(message + ".", on_view_queue=self._on_view_queue)
+
+        self._line_up_and_submit(form_data, submit)
