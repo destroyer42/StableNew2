@@ -1,5 +1,7 @@
 # PR-AI-VL-220: LFM3-VL-2B visual candidate and offline evaluation
 
+Status: closed
+
 Status: **implemented on a feature branch; PR open, not merged; nothing promoted.** (The image invocation it specified was
 implemented afterwards; see "Image invocation implementation" at the end.) The visual candidate is recorded, its two
 files are staged and hash-verified outside the repository, and an evaluation contract plus harness scaffolding exist. **No

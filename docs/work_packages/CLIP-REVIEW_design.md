@@ -1,5 +1,7 @@
 # CLIP-REVIEW: reviewing finished clips on the phone (design)
 
+Status: closed
+
 Status: design accepted; CR-1 and CR-2 built (REVIEW_GATEWAY section 46); CR-4 built (section 47); CR-3 built (section 48); CR-5 built (LEARNING section 3.22: digest findings and What You Keep Clips view).
 Written by Claude Code, Sonnet 5.5, from the repository on 2026-11-30 (branch base `51624274`). Nothing was run
 against the app, ComfyUI or the GPU. One model wrote it; section 10 is self-critique, not an independent review.

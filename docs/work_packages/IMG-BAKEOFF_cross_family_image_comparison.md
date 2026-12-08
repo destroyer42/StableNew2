@@ -1,5 +1,7 @@
 # IMG-BAKEOFF: a fair cross-family image model comparison (design)
 
+Status: open
+
 Status: **APPROVED 2026-12-06** (owner: "Approve as recommended"; all of OD-B1 to OD-B9 as recommended, section 13).
 Approval covers building IMG-BAKEOFF-H and RG-RANK. It authorizes no GPU run, download or install: each GPU chunk still needs
 the owner's explicit go naming the plan digest.

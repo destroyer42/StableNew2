@@ -1,5 +1,7 @@
 # MODEL-AUDIT: model picker, linked files and an every-model image smoke (2026-12-05)
 
+Status: open
+
 Status: **offline work done; GPU smoke run made 2026-12-05 (results in "Result (2026-12-05)" at the end).** Klein 9B, juggernautZ fp8 and the FLUX.1 gguf recipes were fixed in code by #723 and need a GPU re-run; `flux3Klein` int8 stays unsupported.
 Owner's request: check that the new image engines (Ideogram 4, Qwen-Image) are in the checkpoint picker and run the right
 profile; validate that every model has its VAEs and encoders linked; validate that every model produces images, and if

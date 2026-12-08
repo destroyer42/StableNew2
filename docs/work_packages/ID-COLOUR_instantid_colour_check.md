@@ -1,5 +1,7 @@
 # ID-COLOUR: the InstantID colour GPU check
 
+Status: open
+
 **Status:** harness, plan, colour report and blind sitting are built and tested (no GPU run yet; the owner approved a GPU check to run
 after the current video run). It belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), section 3.7 and 3.8). No product
 default changes: the InstantID weights live only in the screen's `plan.json`, which is untouched.

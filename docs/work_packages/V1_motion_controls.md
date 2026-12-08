@@ -1,5 +1,7 @@
 # V1: direct the shot (task-first motion controls)
 
+Status: open
+
 Decision record and work package. Status: **accepted**. The owner accepted all eight recommendations D1-D8 on
 2026-11-26 ("I accept all", relayed by the orchestrator session `local_ecb8e9b1-c2ce-4303-95cf-308e8cc92d9e`; section 9).
 V1-1 and V1-2 are merged. **Re-scoped 2026-11-27** (section 14, owner: "Accept re-scope"): V1-3 is rebuilt on

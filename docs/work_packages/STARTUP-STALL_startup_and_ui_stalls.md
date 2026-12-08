@@ -1,5 +1,7 @@
 # STARTUP-STALL: startup UI stall, WebUI startup window, stall attribution
 
+Status: open
+
 Status: built 2026-11-28 with deterministic tests; nothing run in the live app, no GPU. Base `origin/main` 841f9b49,
 branch `claude/startup-stall-4de886`. Owner picked this work on 2026-11-28. The follow-up STARTUP-STALL-2
 (base 85a59f91, branch `claude/startup-stall-2-a56548`) is recorded below; it supersedes the table's state for

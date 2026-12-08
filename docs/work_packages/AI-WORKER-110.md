@@ -1,5 +1,7 @@
 # AI-WORKER-110 — Proxmox resource and model-retrieval qualification
 
+Status: parked
+
 **State:** Proposed research/qualification package; separate explicit authorization required before any configuration change, model download or physical inference. Produces evidence and recommendation, not production integration.
 **Parent plan:** [Agent context + AI-worker roadmap](DEVEX-CONTEXT_AI_WORKER_ROADMAP.md).
 **Prerequisite:** Deterministic CONTEXT-100 benchmarks and labels exist, or an independently frozen equivalent baseline is supplied.

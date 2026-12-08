@@ -1,5 +1,7 @@
 # RECIPES-2: recipes hold every prompt and setting, and are edited and ordered on the phone
 
+Status: open
+
 Status: design written 2026-12-02; built on `claude/cont-edit-844e03` with the recommended defaults. Not deployed, not
 tried on a phone. Extends PHONE-CONTROL P5 ([REVIEW_GATEWAY](../Subsystems/ReviewGateway/REVIEW_GATEWAY.md) section 23)
 and uses the Continue fields of [CONT-EDIT](CONT-EDIT_continue_sheet_design.md).

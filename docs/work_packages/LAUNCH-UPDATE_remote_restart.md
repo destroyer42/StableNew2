@@ -1,5 +1,7 @@
 # LAUNCH-UPDATE — Remote update and restart: design, threat model and owner decisions
 
+Status: open
+
 Status: **built, not yet run on the owner's checkout.** The owner accepted decisions D1–D10 as recommended on
 2026-11-26 ("Accept all ten"), including D7's automatic local rollback. LAUNCH-UPDATE-1 (PC side, PR #445) and
 LAUNCH-UPDATE-2 (gateway and phone) are implemented; the phone side is described in

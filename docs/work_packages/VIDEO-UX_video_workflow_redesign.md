@@ -1,5 +1,7 @@
 # VIDEO-UX: a simpler Video Workflow tab and a Motion Library tab
 
+Status: open
+
 Status: **design only** (2026-11-28). No source, schema or test changes. The owner decided D1-D8 on 2026-11-28
 (section 8). Packages are in section 7, including the VUX-9 two-shot plan (7.1) and VUX-10 auto-fit (7.2).
 

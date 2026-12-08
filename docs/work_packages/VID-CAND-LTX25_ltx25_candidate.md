@@ -1,5 +1,7 @@
 # VID-CAND-LTX25: LTX-2.5 distilled image-to-video candidate and three-way comparison
 
+Status: closed
+
 Status: **three-arm comparison run and ranked blind on 2026-11-28: by the rule fixed before the run, LTX-2.5 (silent)
 is "at least as good" as the A14B default and HunyuanVideo 1.5 8-step is "no clear case"** (section 7). Screening only.
 **Adopted 2026-11-28 as an attested experimental option (section 10).** The 2026-11-27 run stopped after stage 0 because the frozen source images were not non-explicit; the comparison used

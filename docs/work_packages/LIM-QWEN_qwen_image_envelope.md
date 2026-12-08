@@ -1,5 +1,7 @@
 # LIM-QWEN: Qwen-Image 20B at its own envelope
 
+Status: closed
+
 Status: **code done 2026-12-05; GPU run done 2026-12-05 (4 of 4) and the negative-prompt pair rated; acceptance met as far as one pair can show** (section "Result (2026-12-05)" at the end). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 4.5 (Q2, Q3, Q4) and section 6 item 6. Not in scope: the 2.1 and Turbo profiles (Q1, Q5), LoRA (Q7), floors
 (Q8), the variation-seed swap (Q6, done by LIM-IMAGE item 2). Qwen-Image 20B has never had a physical run in StableNew.

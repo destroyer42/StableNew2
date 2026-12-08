@@ -1,5 +1,7 @@
 # AI-VL-241: independent review of the visual driver, and Gemma 4 12B readiness (CPU, synthetic wiring run)
 
+Status: closed
+
 Status: **review and fixes delivered; the Gemma wiring run was approved by the owner by digest on 2026-11-15 and executed once (run 4, section 7).**
 Nothing here qualifies a model. `qualified`, `production_eligible` and `text_registry_eligible` stay false for both
 candidates, and a synthetic run is a wiring check, not quality evidence.

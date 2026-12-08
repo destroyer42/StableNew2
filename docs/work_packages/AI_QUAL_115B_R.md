@@ -1,5 +1,7 @@
 # AI-QUAL-115B-R — monitored execution and lifecycle safety repair
 
+Status: open
+
 **A/B/C repairs independently verified; package acceptance BLOCKED by an
 environment failure in the canonical gate.** No unresolved safety finding remains;
 the required smoke's loopback socket was denied with Windows error 10013.

@@ -1,5 +1,7 @@
 # N6 + N13: simple Generate workspace and video picker hygiene
 
+Status: closed
+
 Status: implemented on branch `claude/n6-n13-simple-workspace` (2026-11-26), not pushed. Way Forward items N6 and
 N13. The owner's top unaddressed desktop pain is "too many settings and tabs".
 

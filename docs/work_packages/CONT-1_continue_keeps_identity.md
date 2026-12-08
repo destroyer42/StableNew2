@@ -1,5 +1,7 @@
 # CONT-1: Continue clip keeps identity, anatomy and motion
 
+Status: closed
+
 Status: merged as PR #649 (`43345748`, 2026-12-02; owner approved the start). Standard class. **Checked on a GPU and
 rated: no difference shown on identity, anatomy, motion or keep** (see *Check*).
 

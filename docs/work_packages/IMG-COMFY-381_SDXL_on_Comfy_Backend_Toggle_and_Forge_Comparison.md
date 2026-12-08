@@ -1,5 +1,7 @@
 # IMG-COMFY-381 — SDXL on the ComfyUI still-image backend, a Forge/ComfyUI default toggle, and a Forge-vs-ComfyUI comparison
 
+Status: open
+
 Hand-off prompt for a fresh Claude Code or Codex session. Discovery is done; read only the files named here.
 
 ## Objective

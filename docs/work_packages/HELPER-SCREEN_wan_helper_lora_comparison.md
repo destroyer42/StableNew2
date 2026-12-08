@@ -1,5 +1,7 @@
 # HELPER-SCREEN: blind comparison of the three Wan2.2 A14B helper LoRAs
 
+Status: open
+
 Status: **run 2026-12-05 (48 of 48 jobs completed); sitting a rated (inconclusive between helpers, every helper beat base); sittings b and c built and not yet rated; sitting d not built** (section "Result (2026-12-05)" at the end). The suite, sources and phone-sitting builder exist outside the repo. Nothing here changes the helper rules, pins or strength limits
 (`docs/work_packages/WAN-LORA_helper_slots.md`).
 

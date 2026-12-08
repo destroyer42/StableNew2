@@ -1,5 +1,7 @@
 # Agent context intelligence and AI-worker research roadmap
 
+Status: open
+
 **Status:** Approved product direction; implementation not started by this documentation package.
 **Scope:** Developer-experience support for StableNew, with optional read-only Proxmox AI-worker assistance and a separately gated image-analysis experiment.
 **Authority:** This is a supporting sequencing and decision record. `docs/StableNew Roadmap v2.6.md` remains the one active roadmap; `STATUS.md` remains current-state truth; `AGENTS.md` is the sole operating-rule authority. Current checkout/branch/SHA/diff and living subsystem docs supersede this plan.

@@ -1,5 +1,7 @@
 # RG-160 — Phone actions queued while the PC is away
 
+Status: open
+
 Status: **phase 2 built (2026-11-27), tested hermetically only: not deployed, not tried on the live phone or with a
 real backend.** The owner's and orchestrator's answers are under "Decisions on the open questions"; current
 behavior is in section 10 of `REVIEW_GATEWAY.md`.

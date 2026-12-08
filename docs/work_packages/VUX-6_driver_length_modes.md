@@ -1,5 +1,7 @@
 # VUX-6: driver length modes (what a short driving video does)
 
+Status: closed
+
 Package VUX-6 of the VIDEO-UX redesign (`VIDEO-UX_video_workflow_redesign.md`, PR #537). CPU-side only; the GPU check in
 section 4 ran on 2026-11-29 (section 5: all six clips completed; rated 6 of 6 kept). Standard, difficult bounded
 cross-file change. Owner decisions it follows (2026-11-28):

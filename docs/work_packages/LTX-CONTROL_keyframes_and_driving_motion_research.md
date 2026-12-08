@@ -1,5 +1,7 @@
 # LTX-CONTROL: start-and-end image and driving-video motion for LTX-2.5 (research)
 
+Status: open
+
 Status: **research only, docs only, 2026-11-28 (section 9: LTX-CONTROL-1 was then built, CPU only).** No download, GPU run, install or source change. Nothing here is
 implemented or qualified. The two package plans in section 6 each need the owner's OK, and the GPU checks need a
 second OK.

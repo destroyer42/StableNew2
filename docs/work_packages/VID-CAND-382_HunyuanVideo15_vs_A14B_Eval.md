@@ -1,5 +1,7 @@
 # VID-CAND-382 — HunyuanVideo 1.5 (480p I2V, step-distilled FP8) vs Wan2.2 I2V-A14B: candidate workflow and evaluation suite
 
+Status: open
+
 Hand-off prompt for a fresh Claude Code or Codex session. The research below is complete; do not repeat broad discovery.
 
 ## Objective

@@ -1797,7 +1797,7 @@
       "reachability": {
         "implemented": true,
         "operator_reachable": false,
-        "surface": "PR-IMG-120 production slice merged to main (PR #360, 2026-11-20): DiffusersImageBackend with a per-job contained child and one Base Generation model-list entry that appears only when the offline readiness check passes. The owner installs the optional bitsandbytes extra explicitly; without it the model is hidden. Not physically qualified. The img110r harness remains the standalone evidence.",
+        "surface": "PR-IMG-120 production slice merged to main (PR #360, 2026-11-20): DiffusersImageBackend with a per-job contained child and one Base Generation model-list entry that appears only when the offline readiness check passes. The owner installs the optional bitsandbytes extra explicitly; without it the model is hidden. Not physically qualified. The img110r harness was retired (PR #759; its probes moved to tools/qualification/img115/probes.py); its recorded commits and report remain the standalone evidence.",
         "modules": [
           "src/image_backends/diffusers_backend.py",
           "src/image_backends/diffusers_ideogram4_worker.py",

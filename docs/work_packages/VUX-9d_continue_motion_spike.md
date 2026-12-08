@@ -1,5 +1,7 @@
 # VUX-9d spike: `continue_motion` for Animate-2 and the other engines
 
+Status: closed
+
 Status: **read-only spike** (2026-11-28). No source, schema or test changes. ComfyUI was not started, nothing ran on
 the GPU, nothing was downloaded. Parent design: `VIDEO-UX_video_workflow_redesign.md` section 7.1 (VUX-9d).
 

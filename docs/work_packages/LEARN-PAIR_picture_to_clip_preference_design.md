@@ -1,5 +1,7 @@
 # LEARN-PAIR: learning which clip recipe the owner prefers for which picture (design)
 
+Status: open
+
 Status: **approved by the owner 2026-12-05** (OD-P1 to OD-P12, each recommendation as written; the owner also said
 "Learning redesign OD-3 can be ignored"). Stage 1 is merged 2026-12-05: P1a (#709), P1c (#714) and P1b (#717), see "Result (2026-12-05)" at the end (the backfill was applied on the live records: 3068 link rows). P1a is `src/learning/clip_pairs.py`, `framing_rules.py`,
 `clip_pair_sources.py`, `clip_pair_summary.py`, `tools/learn_pair_report.py`; P1c is the Clip pairs pane and digest findings (LEARNING section 3.28); every Stage 2 and Stage 3 package is not built, and

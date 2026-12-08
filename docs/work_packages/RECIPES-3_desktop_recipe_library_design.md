@@ -1,5 +1,7 @@
 # RECIPES-3: one clip recipe library, on the desktop and the phone (design)
 
+Status: open
+
 Status: design written 2026-12-03 by Claude Code (Sonnet 5.5) from `main` at `48ede440`. **Accepted 2026-12-03:** the
 owner accepted every recommendation in section 13 ("Accept all"). **RC-0, RC-1, RC-2 and RC-3 are built** (2026-12-04) **and RC-5** (2026-12-05; see
 "Slice status" below); RC-4 and RC-6 are not.

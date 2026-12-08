@@ -1,5 +1,7 @@
 # VID-UX-384 — Video Workflow tab layout redesign (Create / Evaluate, two-pane, media on demand)
 
+Status: closed
+
 Hand-off prompt for a fresh Claude Code or Codex session. Discovery is done; read only the files named here.
 
 ## Objective

@@ -1,5 +1,7 @@
 # AI-202: a runtime invocation the pinned builds accept, and an in-app model selector
 
+Status: closed
+
 Status: **AI-202a merged (PR #303); AI-202c merged (PR #305, section 10); AI-202b implemented (section 11)**.
 Execution class: **Standard**. Model recommendation: Claude Code, Sonnet 5.5, medium effort (bounded, evidence-led,
 no architecture change); Codex equivalent per `docs/AI_MODEL_SELECTION.md`.

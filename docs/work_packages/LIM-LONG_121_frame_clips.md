@@ -1,5 +1,7 @@
 # LIM-LONG: 121-frame TI2V-5B and Animate-2 clips (code done, GPU run done 2026-12-05 except one case, rating not run)
 
+Status: open
+
 Status: **code done 2026-12-05; GPU run 2026-12-05; rated by the owner 2026-12-06. Animate-2 1.4.0 (121 frames, 5 s) is now the picker's
 Animate-2 version (owner decision 2026-12-06, section "Decision after the rating"). TI2V-5B 1.5.0 stays opt-in. One case, `a_armor_wave` at
 121 frames, has still not been re-run after the upload-limit fix.**

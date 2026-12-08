@@ -1,5 +1,7 @@
 # CONT-EDIT: the Continue sheet edits all the prompts and picks the hand-off frame
 
+Status: open
+
 Status: design written 2026-12-02; built on `claude/cont-edit-844e03` with the recommended defaults. Not run on a GPU,
 not deployed, not tried on a phone. Builds on [CONT-1](CONT-1_continue_keeps_identity.md) and folds in its follow-up
 CONT-2.

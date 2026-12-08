@@ -1,5 +1,7 @@
 # FUN-POSE: Fun Control 5B driven by a pose map (trial workflow)
 
+Status: closed
+
 Status: **code built and tested offline (2026-12-05); GPU three-arm run done and rated blind on the phone 2026-12-05 (section "Result (2026-12-05)" at the end): the success rule is met (pose clearly below Canny on driver bleed), Animate-2 is still best overall, nothing is promoted and no default changes.** The owner's blind motion pilot (2026-12-05, 5 pairs) preferred Wan-Animate-2 over Fun Control 5B Canny 5 of 5, mostly on driver bleed (4 of 5): Canny edges of an RGB driver carry its clothing, hair, outline and background into the result. The assessment `docs/assessments/2026-11-25_vid_motion_430_alternative_conditioning_candidates.md` (sections 2, 4, 8) ranks the same pinned Fun Control weights fed an identity-neutral pose map first ("PURSUE first"); the owner approved building it. This package is the code part, the provenance and the GPU plan. Built on Claude Code Sonnet 5.5 (High, matrix row: feature build).
 
 Authority is `AGENTS.md`: nothing here adds a queue, runner, compiler or history. The pose workflow is one more catalog entry on the existing path Intent -> Compiler -> NJR -> JobService -> Queue -> `PipelineRunner.run_njr`.

@@ -1,5 +1,7 @@
 # PR-AI-VL-222: why the first LFM3-VL-2B synthetic run scored near zero, and a small diagnostic run
 
+Status: closed
+
 Status: **implemented; the diagnostic run was approved by the owner by the plan digest below and performed on 2026-11-14; its
 result is in "Run 2 result". The turn-format follow-up is `AI-VL-223_template_ab.md`.** This is a diagnosis, not a qualification: nothing here says the model is good, bad, qualified or failed
 for StableNew's real use. `qualified` stays `false` everywhere.

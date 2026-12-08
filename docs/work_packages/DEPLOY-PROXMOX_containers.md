@@ -1,5 +1,7 @@
 # DEPLOY-PROXMOX — Reproducible deploys to the Proxmox containers: design, threat model and owner decisions
 
+Status: open
+
 Status: **design accepted, not built.** The owner answered on 2026-11-26: "2. Remote-deploy: switch on by default. All
 others approved." Decisions 1 and 3–9 stand as recommended; decision 2 is changed (the switch is on by default). Nothing
 in this package changes Proxmox, a firewall, an SSH key or a container. Every step that does is an owner-run step with

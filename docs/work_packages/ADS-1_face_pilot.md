@@ -1,5 +1,7 @@
 # ADS-1: ADetailer fix-strength pilot (face, one SDXL checkpoint)
 
+Status: closed
+
 Status: pilot run and judged (2026-12-01 and 2026-12-02); see [Results](#results-2026-12-02). All four go criteria are
 met: **go** for ADS-2. No preset and no Learning record was written.
 Date: 2026-11-30 (harness), 2026-12-02 (results). Design:

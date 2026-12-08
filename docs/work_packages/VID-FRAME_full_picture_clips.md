@@ -1,5 +1,7 @@
 # VID-FRAME: whole-picture A14B clips, smoothed cuts, frame retention
 
+Status: open
+
 Status: built 2026-11-27 with deterministic tests; no GPU run. Base `origin/main` 88061016, branch `claude/vid-frame`.
 Owner decisions (2026-11-27): "Whole source picture at same pixel count"; video frames on disk may be deleted 1 day
 after their clip exists; the owner will do a blind rating of the faster attention (CK) profile.

@@ -1,5 +1,7 @@
 # N5: packs × models batch builder
 
+Status: closed
+
 Status: in progress (2026-11-26). Way Forward item N5, after N12 (one canonical checkpoint key).
 
 ## Objective

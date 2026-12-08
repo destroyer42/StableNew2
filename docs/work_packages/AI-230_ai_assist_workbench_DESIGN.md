@@ -1,5 +1,7 @@
 # AI-230 (design for review): AI Assist workbench - tabs, one-step apply, undo, and a robustness pass
 
+Status: open
+
 Status: **approved by the owner on 2026-11-25 (decisions Q1-Q6 as recommended); AI-230a to AI-230g implemented in one
 branch and one PR at the owner's direction. Open: a view of the window on a real display, and the operator model run (AI-230f).**
 Design dated 2026-11-25. Builds on AI-202, AI-210/211 (plan advice), AI-212 (slot variety) and AI-213 (new slot

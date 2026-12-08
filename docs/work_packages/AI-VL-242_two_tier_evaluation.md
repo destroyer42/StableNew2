@@ -1,5 +1,7 @@
 # AI-VL-242: two-tier evaluation contract, scorer and gates for real images
 
+Status: open
+
 Status: **implemented and tested on synthetic fixtures; no model run, no real image evaluated.** Gates proposed, pending owner
 approval. `qualified` stays false; nothing is promoted. Contract: `docs/Subsystems/AiAssist/PR-AI-VL-242_Two_Tier_Evaluation_Contract.md`.
 
