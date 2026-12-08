@@ -435,7 +435,9 @@ def test_a_storyboard_action_takes_its_own_kind_of_item(rig, action: str, takes:
     refused = prepare(rig, items[other], action)
 
     assert accepted.status_code == 200, accepted.text
-    assert (refused.status_code, refused.json()) == (422, {"error": "invalid_record"})
+    # The gateway says which kind it wanted only when the action wanted a picture.
+    reason = "not_an_image" if takes == "image" else "invalid_record"
+    assert (refused.status_code, refused.json()) == (422, {"error": reason})
     [record] = rig.outbox()["records"]
     assert record["action_request"] == {
         "action": action,
