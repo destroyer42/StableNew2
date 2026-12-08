@@ -1,10 +1,10 @@
-# IDLE-GPU-100 — Idle batch inbox: idle-time GPU batches through the app's own queue (design for owner approval)
+# IDLE-GPU-100 — Idle batch inbox: idle-time GPU batches through the app's own queue (design, approved 2026-12-08)
 
 Status: open
 
 The owner approved the direction on 2026-12-07 (decision 8: an idle-GPU runner, `LOW` priority, a local
-intent inbox). This doc is the design; building waits for the owner's approval of it. It contains no code, tests or GPU
-runs and edits no authority document; the slices in section 9 do that.
+intent inbox). The owner approved this design on 2026-12-08, all five decisions as recommended (section 8). IG-1 (queue
+eligibility) is built; IG-2 is next. The slices in section 9 carry the code, tests and authority-document edits.
 
 ## 1. The owner's rule and what it asks of the system
 
@@ -288,6 +288,7 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
 - **Tradeoffs:** (a) works while the app is closed, needs no port, token or listener, and survives restarts; pickup
   takes up to 10 s. (b) answers at once but adds a listener, a credential and an "app must be running" failure.
 - **Recommendation:** **(a)**. Latency does not matter for idle work, and a folder adds no listener.
+- **Owner answer (2026-12-08):** as recommended.
 
 ### OD-2. Batches while the owner is using the desktop
 
@@ -300,6 +301,7 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
   job. (b) avoids that while composing in StableNew but idles the GPU while they browse. (c) also yields to gaming, but
   idles the GPU whenever anyone touches the PC.
 - **Recommendation:** **(a) with the GPU guard on**, plus **Hold all batches** for a deliberate session.
+- **Owner answer (2026-12-08):** as recommended.
 
 ### OD-3. Nightly only, or any idle time
 
@@ -310,6 +312,7 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
 - **Tradeoffs:** (a) follows the rule as written. (b) wastes daytime idle hours the owner named. (c) is (a) plus an
   escape hatch that costs one setting.
 - **Recommendation:** **(c)**, quiet hours off by default.
+- **Owner answer (2026-12-08):** as recommended.
 
 ### OD-4. How much a single batch may queue
 
@@ -322,6 +325,7 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
   makes "next batch" mean the next file; it needs top-up and restart reconciliation (IG-3). (c) keeps the "one batch
   job" wait bound meaningful; the tap is an opt-in, not a refusal (N1).
 - **Recommendation:** **(c)**: 250 intents, a window of 10, the 20-minute estimate warning.
+- **Owner answer (2026-12-08):** as recommended.
 
 ### OD-5. Warnings in a batch
 
@@ -334,6 +338,7 @@ repository): `incoming\`, `state\` (one record per batch), `rejected\` (file plu
 - **Tradeoffs:** (a) runs approved plans unattended and shows surprises; (b) stalls overnight batches on routine
   warnings; (c) makes the rule an opt-in the owner never saw.
 - **Recommendation:** **(a)**.
+- **Owner answer (2026-12-08):** as recommended.
 
 ## 9. Build plan
 
@@ -352,5 +357,8 @@ by default until IG-9.
 | IG-7 Evidence sink | `BatchOutcomeSink` protocol, the `record-outcome --supports` call, hand-off to LEDGER-RECONCILE's writer | A rated batch hands peaks, sitting id, `rated_by` and verdict once; no ledger write of its own | `tests/learning/`, `tests/tools/`; PR gate | Sonnet 5.5 Medium (after LEDGER-RECONCILE) |
 | IG-8 Harness conversion | `eval_suite_acceptance --to-inbox` first, then section 6.1's batches (a) and (b), then class A and C by need; class E retirements per README; never the TEST-OVERHAUL list | A converted harness writes a valid batch and reads results by id; README inventory updated | That harness's `tests/tools/` tests; PR gate | Sonnet 5.5 Medium each |
 | IG-9 First live batch | Turn the setting on and run a three-job batch under the standing idle-GPU authority; the owner restarts the live app; record peaks and the phone's view | Batch runs only while the queue is idle; a phone fix queued mid-batch runs next; Hold and Cancel work from the phone | Live evidence note; no new code | Sonnet 5.5 Medium |
+
+IG-1 is built (2026-12-08; QUEUE_AND_RUNTIME sections 3 and 12). RG-145 is not merged, so IG-1's lane-exclusion test
+is owed when it lands.
 
 RG-145's slices follow IG-9. Section 6.1's batches (c) and (d) wait on the owner's download approvals as well as on IG-9.

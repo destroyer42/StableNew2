@@ -82,7 +82,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
 
 - Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
   sent from the phone that's waiting to be queued, run that first"
-- Idle-GPU runner: design merged, awaiting the owner's approval (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
+- Idle-GPU runner: approved 2026-12-08 as recommended; IG-1 built, IG-2 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits still to do: lift, warn or settle each per the 2026-11-30 audit; the video not_qualified block becomes a warning.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
