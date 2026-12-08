@@ -1,0 +1,154 @@
+"""TEST-OVERHAUL W0: the public-entry manifest and the coverage-diff guard."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools" / "ci"))
+
+import coverage_guard as guard  # noqa: E402
+
+MODULE = "src/controller/thing.py"
+SOURCE = '''"""Doc."""
+
+
+def helper():
+    """Only a docstring first."""
+    return 1
+
+
+def _private():
+    return 2
+
+
+class Thing:
+    def start(self):
+        return helper()
+
+    def stop(self):
+        return 0
+
+    def stub(self):
+        """Nothing to run."""
+
+    def _hidden(self):
+        return 3
+'''
+
+
+def test_manifest_covers_what_the_surface_ratchet_governs() -> None:
+    entries = guard.manifest(ROOT)
+    assert "src/pipeline/executor.py" in entries  # a module ceiling
+    assert "JobService.cancel_job" in entries["src/controller/job_service.py"]
+    outside = [module for module in entries if not module.startswith("src/controller/")]
+    assert outside == ["src/pipeline/executor.py"]
+
+
+def test_entry_points_are_public_names_with_a_body() -> None:
+    assert sorted(guard.entry_points(SOURCE)) == ["Thing.start", "Thing.stop", "helper"]
+
+
+def test_an_entry_point_is_exercised_only_when_its_body_runs() -> None:
+    entries = {MODULE: guard.entry_points(SOURCE)}
+    imported_only = {"files": {MODULE.replace("/", "\\"): {"executed_lines": [1, 4, 13, 14, 17]}}}
+    assert guard.exercised(entries, imported_only) == set()
+    body = entries[MODULE]["Thing.stop"][0][0]
+    ran = {"files": {MODULE: {"executed_lines": [body]}}}
+    assert guard.exercised(entries, ran) == {f"{MODULE}::Thing.stop"}
+
+
+def test_undeclared_drops_fail_and_declared_ones_are_listed() -> None:
+    entry = f"{MODULE}::Thing.stop"
+    report, passed = guard.render({entry}, {entry}, {})
+    assert not passed and f"NOT DECLARED: `{entry}`" in report
+    for key in (entry, MODULE):
+        report, passed = guard.render({entry}, {entry}, {key: "retired"})
+        assert passed and f"declared: `{entry}` -- retired" in report
+
+
+def test_unchanged_tests_are_searched_in_batches_until_nothing_is_lost() -> None:
+    entry = f"{MODULE}::Thing.stop"
+    seen: list[list[str]] = []
+
+    def measure(files: list[str], _number: int) -> set[str]:
+        seen.append(files)
+        return {entry} if "tests/test_1.py" in files else set()
+
+    tests = [f"tests/test_{i}.py" for i in range(guard.CONFIRM_BATCH * 3)]
+    assert guard.find_drops({entry}, set(), {entry}, lambda _m: tests, measure) == set()
+    assert len(seen) == 1
+    # An entry point whose code is gone is not a coverage drop.
+    assert guard.find_drops({entry}, set(), set(), lambda _m: tests, measure) == set()
+
+
+def _git(root: Path, *args: str) -> None:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run(["git", *identity, *args], cwd=root, check=True, capture_output=True)
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    files = {
+        "pyproject.toml": '[tool.pytest.ini_options]\ntestpaths = ["tests"]\n',
+        "tools/ci/controller_surface_baseline.json": (
+            '{"schema_version": 1, "metric": "physical_lines", "new_controller_limit": 600,'
+            ' "ceilings": {}, "module_ceilings": {}}'
+        ),
+        "src/__init__.py": "",
+        "src/controller/__init__.py": "",
+        MODULE: SOURCE,
+        "tests/__init__.py": "",
+        "tests/test_start.py": (
+            "from src.controller.thing import Thing\n\n\ndef test_start():\n    Thing().start()\n"
+        ),
+        "tests/test_stop.py": (
+            "from src.controller.thing import Thing\n\n\ndef test_stop():\n    Thing().stop()\n"
+        ),
+    }
+    for relative, text in files.items():
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "add", "-A")
+    _git(root, "commit", "-q", "-m", "base")
+    _git(root, "branch", "base")
+    return root
+
+
+def test_adding_tests_needs_no_run(repo: Path) -> None:
+    (repo / "tests/test_more.py").write_text("def test_more():\n    pass\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "add")
+    assert guard.changed_tests("base", "HEAD", root=repo) == ([], ["tests/test_more.py"])
+
+
+def test_deleting_the_only_test_of_an_entry_point_fails_until_declared(
+    repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    (repo / "tests/test_stop.py").unlink()
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "drop the stop test")
+    assert guard.changed_tests("base", "HEAD", root=repo) == (["tests/test_stop.py"], [])
+
+    assert guard.run("base", "HEAD", root=repo, work=tmp_path / "w1") == 1
+    out = capsys.readouterr().out
+    assert f"NOT DECLARED: `{MODULE}::Thing.stop`" in out
+    assert "Thing.start" not in out
+
+    _git(
+        repo, "commit", "-q", "--allow-empty", "-m", f"say so\n\nCoverage-Drop: {MODULE} -- retired"
+    )
+    assert guard.run("base", "HEAD", root=repo, work=tmp_path / "w2") == 0
+    assert "-- retired" in capsys.readouterr().out
+    worktrees = subprocess.run(
+        ["git", "worktree", "list"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout
+    assert len(worktrees.strip().splitlines()) == 1

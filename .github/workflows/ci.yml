@@ -181,6 +181,30 @@ jobs:
         git diff --exit-code
         test -z "$(git status --porcelain --untracked-files=all)"
 
+    # TEST-OVERHAUL W0: only a pull request that modifies or deletes test files pays for the coverage guard.
+    - name: Does this change modify or delete tests?
+      id: guard
+      if: steps.plan.outputs.cheap_path != 'true' && github.event_name == 'pull_request'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        python tools/ci/coverage_guard.py needed --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
+
+    - name: Coverage guard for modified or deleted tests
+      if: steps.guard.outputs.needed == 'true'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        for attempt in 1 2 3; do
+          if sudo apt-get update && sudo apt-get install -y python3-tk xvfb; then break; fi
+          if [ "$attempt" = 3 ]; then exit 1; fi
+          sleep 20
+        done
+        xvfb-run -a python tools/ci/coverage_guard.py run --base "$BASE_SHA" --head "$HEAD_SHA" --work "$RUNNER_TEMP/coverage-guard"
+
     - name: Upload validation plan
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
       if: always()
