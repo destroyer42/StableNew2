@@ -206,7 +206,7 @@ def untested_value_warnings(record: Any) -> tuple[PolicyWarning, ...]:
         profile = resolve_model_profile(record.backend_options)
     except ValueError:
         return ()  # the profile's own checks refuse it, with their own message
-    if not isinstance(getattr(profile, "size_range", None), SizeRange):
+    if profile is None or not isinstance(getattr(profile, "size_range", None), SizeRange):
         return ()
     found: list[PolicyWarning] = []
     width, height = record.width, record.height

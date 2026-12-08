@@ -140,7 +140,7 @@ def _geometry_takes(policy: ModelPolicy | None, width: Any, height: Any) -> bool
     if control.size_rule is not None:
         if (width, height) in tuple(control.offered):
             return True
-        return control.size_rule.allows(width, height)
+        return bool(control.size_rule.allows(width, height))
     pairs = _allowed_geometry(policy)
     return not pairs or (width, height) in pairs
 
