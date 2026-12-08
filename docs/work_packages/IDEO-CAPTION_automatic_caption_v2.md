@@ -2,7 +2,8 @@
 
 Status: open
 
-Status: **code done 2026-12-07; GPU check not run** (it needs the owner's go). Execution class: Standard.
+Status: **code done 2026-12-07; GPU check run 2026-12-08: mapping 2 does not clear the blocked card (5 of 5).**
+Execution class: Standard.
 Model recommendation: Claude Code Sonnet 5.5, High (Codex: the same matrix row, `docs/AI_MODEL_SELECTION.md`).
 Controller Surface Assessment: no controller or coordinator code is touched.
 
@@ -33,22 +34,18 @@ harness a new digest. Its jobs use authored captions, so what the model receives
 
 ## Limits of the evidence
 
-Offline tests only. **Nothing shows yet that mapping 2 stops the blocked card.** The keyword rules are a first cut: they
+**Mapping 2 did not stop the blocked card on the one prompt checked** (below). The keyword rules are a first cut: they
 read English words and can pick the wrong style (for example a photograph is chosen for an art style they do not list).
 An authored JSON caption remains the quality path.
 
-## GPU check plan (not run)
+## GPU check plan (run 2026-12-08: 5 of 5 blocked cards)
 
-Run only with the owner's go for this exact plan, the StableNew app closed, and the PCIe link confirmed at x16 Gen4
-(`docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md`).
+**Blocked cards: 5 of 5, the same as mapping 1.** The warning stands; a mapping 3 is a new work package. All five sizes
+(1024x1024, 1216x832, 832x1216, 1344x768, 768x1344) painted the card: none was a normal picture or a picture with card
+text bled into it. A job still reports `completed`, because the model paints the card as its picture.
 
-- **Matrix:** the five LIM-IDEO part 1 sizes (1024x1024, 1216x832, 832x1216, 1344x768, 768x1344), V4_QUALITY_48,
-  seed 4242, one image per run, through the canonical queue path (headless) on profile v3, with the same safe plain-text prompt LIM-IDEO
-  used (take it from that run's manifests under `C:\Users\rob\qual\gpu-batch\limideo_run`). About 6 minutes a run,
-  about 30 minutes in all.
-- **Control:** the same five sizes on mapping 1 are already measured (all five painted the card). Do not re-run them.
-- **Record per run:** from the manifest, `caption_mode` (`automatic`), `caption_mapping_version` (2), `caption_sha256`
-  and the model profile (v3); and by eye, one of: **blocked card**, **card text bled into a picture**, **normal**.
-- **Result:** the count of blocked cards out of 5 against 5 of 5 for mapping 1, appended here. 0 of 5 with a normal
-  picture means mapping 2 clears this prompt, not that it is qualified; any card means the warning stands and a mapping
-  3 is a new work package.
+LIM-IDEO part 1's safe plain-text prompt, V4_QUALITY_48, seed 4242, one image per size, headless through the canonical
+queue on `9eb80b09`, app closed, PCIe x16 Gen4; about 354 s a run, VRAM peak 10.9-11.1 GB. Every manifest records
+profile v3, `caption_mode` `automatic`, `caption_mapping_version` 2 and `caption_sha256` `a4ec7643...df965`. One prompt
+and one seed: this says nothing about other prompts. Evidence:
+`C:\Users\rob\qual\gpu-batch-1209\caption_v2\run_20261208_171418`.
