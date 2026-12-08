@@ -1,6 +1,6 @@
 # IMG-EMBED-730 — Conditional Post-720 Aesthetic Preview/Evidence Fidelity
 
-Status: parked
+Status: retired
 
 **Status:** **NO-GO for duplicate syntax repair; conditional proposed follow-up only.**
 **Current existing repair:** [PR #223 / IMG-EMBED-720](https://github.com/destroyer42/StableNew2/pull/223), head cfdd922d9ec05bf2286eb7f0e337fb1b16bf3cdf at preparatory assessment. Full-suite, Windows and required CI jobs were green. Do **not** infer merge authorization.

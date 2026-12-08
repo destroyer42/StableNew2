@@ -2,33 +2,26 @@
 
 Updated: 2026-12-07
 
-Current state only: baseline, capabilities, decisions, next steps, holds and debt. Capped and checked by `tools/ci/ci_truth.py` and `docs/DOC_BUDGET.md`. It
-does not narrate pull requests; detail lives in `docs/Subsystems/` and `docs/work_packages/`. The text before the 2026-12-07 condensation: `git show
-68d10d53:STATUS.md`.
+Current state only: baseline, capabilities, decisions, next steps, holds and debt. Capped and checked by `tools/ci/ci_truth.py` and `docs/DOC_BUDGET.md`. It does not narrate pull requests; detail lives in `docs/Subsystems/` and
+`docs/work_packages/`. The text before the 2026-12-07 condensation: `git show 68d10d53:STATUS.md`.
 
 ## Baseline
 
 - Product v2.6 MVP, release proof complete. Remote `destroyer42/StableNew2`, default branch `main`.
-- Canonical path: `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`. Fresh work is queued,
-  the NJR is immutable, lifecycle belongs to the SQLite repository, replay makes a new NJR with lineage, and nothing creates a second runner. Authority:
-  `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md`.
-- CPython 3.14 standard-GIL only. Windows pins: `constraints/windows-py314-cu130.txt`; dev/CI tools: `requirements-dev.txt`. Managed Forge Neo and managed Comfy
-  are pinned separately and never share the application environment.
+- Canonical path: `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`. Fresh work is queued, the NJR is immutable, lifecycle belongs to the SQLite repository,
+  replay makes a new NJR with lineage, and nothing creates a second runner. Authority: `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md`.
+- CPython 3.14 standard-GIL only. Windows pins: `constraints/windows-py314-cu130.txt`; dev/CI tools: `requirements-dev.txt`. Managed Forge Neo and managed Comfy are pinned separately and never share the application environment.
 - Single-node, same-process execution. App settings are per-user in `%LOCALAPPDATA%\StableNew\Settings`.
-- Approved (production) video: native SVD XT, Wan2.2 I2V-A14B 4-step and its full-picture workflows, TI2V-5B 1.2.0 and 1.3.0, TI2V-5B 720p. Every other workflow
-  is experimental: Queue warns and records the job's own opt-in.
-- Warn, don't block: no VRAM or RAM number refuses or stops a production job; a real out-of-memory failure names the warning. Only unreadable figures, no CUDA
-  device and `not_qualified` refuse (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4.4). Unqualified checkpoints run with a warning; SDXL-only features
-  refuse a positively identified other family.
+- Approved (production) video: native SVD XT, Wan2.2 I2V-A14B 4-step and its full-picture workflows, TI2V-5B 1.2.0 and 1.3.0, TI2V-5B 720p. Every other workflow is experimental: Queue warns and records the job's own opt-in.
+- Warn, don't block: no VRAM or RAM number refuses or stops a production job; a real out-of-memory failure names the warning. Only unreadable figures, no CUDA device and `not_qualified` refuse
+  (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4.4; `not_qualified` is to become a warning, below). Unqualified checkpoints run with a warning; SDXL-only features refuse a positively identified other family.
 
 ## What `main` enforces (all PRs)
 
-- `main` is protected: a PR is required; no force push or deletion. Required checks: `required`, `full-suite`, `windows`. Docs-only changes take a cheap path.
-  Local run: `python tools/ci/run_pr_gate.py` (`--parity`, `--full`).
+- `main` is protected: a PR is required; no force push or deletion. Required checks: `required`, `full-suite`, `windows`. Docs-only changes take a cheap path. Local run: `python tools/ci/run_pr_gate.py` (`--parity`, `--full`).
 - Ratchets only allow recorded debt to shrink (baselines under `tools/ci/`; `python tools/ci/ci_truth.py --ratchets` prints the current figures).
 - Live documents have byte budgets with no skip: `docs/DOC_BUDGET.md`.
-- Workflows are SHA-pinned, the token is read-only, no workflow runs fork code with secrets. Flaky tests are repaired or quarantined with an owner and expiry
-  (`tests/quarantine/README.md`).
+- Workflows are SHA-pinned, the token is read-only, no workflow runs fork code with secrets. Flaky tests are repaired or quarantined with an owner and expiry (`tests/quarantine/README.md`).
 
 ## Capabilities
 
@@ -37,59 +30,63 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 **Image** (`docs/Subsystems/Image/IMAGE_PIPELINE.md`, `docs/Subsystems/Image/MODEL_PROFILES.md`)
 
 - Forge is the default backend; the managed ComfyUI can be the default instead (SDXL and Qwen-Image txt2img only); A1111 is the rollback path.
-- Profiles: SDXL, FLUX.2 Klein 4B, Z-Image-Turbo (FP8 and bf16, locked recipe, up to two pinned LoRAs), Qwen-Image, FLUX.1 dev/schnell, Ideogram 4. Physical
-  qualification is mostly absent.
+- Profiles: SDXL, FLUX.2 Klein 4B, Z-Image-Turbo (FP8 and bf16, locked recipe, up to two pinned LoRAs), Qwen-Image, FLUX.1 dev/schnell, Ideogram 4. Physical qualification is mostly absent.
 - Z-Image defaults: img2img denoise 0.6; re-work face and hand 0.5; the owner's packs run face 0.2 with the hand pass off.
-- Not re-run on the GPU since MODEL-FIX: Klein 9B (`NO_GO_RESOURCE_RISK`, runs with a warning), juggernautZ fp8, FLUX.1 GGUF. flux3Klein int8 is an unsupported
-  layout.
+- Not re-run on the GPU since MODEL-FIX: Klein 9B (`NO_GO_RESOURCE_RISK`, runs with a warning), juggernautZ fp8, FLUX.1 GGUF. flux3Klein int8 is an unsupported layout.
 - Default upscaler `4xUltrasharp_4xUltrasharpV10`; the host-RAM unsafe band starts at 4.3 MP.
-- SDXL ControlNet (OpenPose, Canny, Depth; real-model output unqualified). New ADetailer jobs change only detected regions and need the Forge companion
-  extension (`-SyncOwnedExtensions`).
-- Review workspace: Retain / Discard / Re-work, lanes, mask editing and outpaint; Discard is reversible (`output/_archive`). Smart Review is opt-in, suggestions
-  only, unqualified (`docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`).
+- SDXL ControlNet (OpenPose, Canny, Depth; real-model output unqualified). New ADetailer jobs change only detected regions and need the Forge companion extension (`-SyncOwnedExtensions`).
+- Review workspace: Retain / Discard / Re-work, lanes, mask editing and outpaint; Discard is reversible (`output/_archive`). Smart Review is opt-in, suggestions only, unqualified (`docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`).
 - PromptPacks, Photo Optimize, History browser, Iterate from History, Compare with Parent, batch operations.
-- Learning (`docs/Subsystems/Learning/LEARNING.md`): designed experiments, ratings, comparisons and guided findings. Nothing is published or applied without an
-  explicit action; observed evidence proposes tests, never defaults.
+- Learning (`docs/Subsystems/Learning/LEARNING.md`): designed experiments, ratings, comparisons and guided findings. Nothing is published or applied without an explicit action; observed evidence proposes tests, never defaults.
 
 **Phone** (`docs/Subsystems/ReviewGateway/REVIEW_GATEWAY.md`, `docs/runbooks/review_gateway.md`)
 
-- Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb`
-  (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to retire.
-- Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by
-  default with no quota.
+- Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb` (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
+  retire.
+- Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota.
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 
 **Video** (`docs/Subsystems/Video/VIDEO_PIPELINE.md`)
 
-- Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.1.0);
-  `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
-- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B stays 1.3.0 in the picker; the two-shot
-  driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in, not GPU-verified.
+- Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.1.0); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
+- Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B stays 1.3.0 in the picker; the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in,
+  not GPU-verified.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
-- LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI
-  stays experimental (ranked last).
+- LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
-- Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion, conditioning preview and Align Motion (opt-in; its effect on motion is
-  unverified): `docs/runbooks/motion_alignment.md`.
+- Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion, conditioning preview and Align Motion (opt-in; its effect on motion is unverified): `docs/runbooks/motion_alignment.md`.
 - The eval kit (`docs/runbooks/video_eval_kit.md`, headless: `tools/acceptance/eval_suite_acceptance.py`) gives review evidence, never a promotion.
 
 **Runtime and AI** (`docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`, `docs/Subsystems/AiAssist/AI_ASSIST.md`)
 
 - Single-flight endpoint lifecycle, backend-scoped outage containment, GPU-loss quarantine, shutdown fence, crash-safe writes.
-- External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the
-  running job.
+- External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
 - AI Assist is advisory: it applies only on a press and saves or queues nothing. Model quality is unverified.
 
 ## Owner decisions of 2026-12-07
 
-- Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and
-  start on it. Inbetween runs, check if there is anything that's been sent from the phone that's waiting to be queued, run that first"
+Decisions 2–10 and the retire walk are approved. Except for the document budget, none of this is built.
+
+- Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
+  sent from the phone that's waiting to be queued, run that first"
+- Idle-GPU runner: design first. RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
+- Ledger "usable" bar: one canonical-path run with VRAM and RAM peaks, plus one owner PASS or keep recording rated_by and the sitting id. Tools write the ledger; this file takes its count from the ledger tool.
+- Limits: lift, warn or settle each per the 2026-11-30 limits audit; the Diffusers VRAM refusal and the video not_qualified block become warnings.
+- Documents have byte budgets (`docs/DOC_BUDGET.md`). Versioning: a MAJOR.MINOR file starting at 1.1, plus the commit count. Test overhaul: W0 and W1; qualification-harness tests may skip PRs that do not touch them.
+- Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
+- Align Motion becomes the default where supported; "Queue without lining up" turns it off.
+- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; SMART-REVIEW-200 design pending.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
-- Qualification-harness tests may skip PRs that do not touch them (not yet built).
-- RG-145 (touch-up lane, OD-1 to OD-7) is approved as recommended; not built (`docs/work_packages/RG-145_touchup_lane_rule.md`).
-- Smart Review: connect LFM3-VL and a Qwen vision model at the Preview tier; not built.
+
+Retire walk:
+
+- Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
+  deleted).
+- Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
+- To build: UX-315 (Comfy phase, step n of N, ETA), P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
+  the LTX-2.5 candidate.
 
 ## Next
 
@@ -98,10 +95,8 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - GPU checks: Ideogram automatic caption v2; Klein 9B re-smoke; Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
-- Qualification: the 55-capability ledger (`tools/qualification/system840/ledger.v1.json`) has no QUALIFIED entry; the count is under review (bar change
-  pending).
-- Roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain
-  candidates; each needs a contract check and an owner decision.
+- Qualification: the 55-capability ledger (`tools/qualification/system840/ledger.v1.json`) has no QUALIFIED entry; it is being reconciled to the new usable bar.
+- Roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain candidates; each needs a contract check and an owner decision.
 
 ## Open owner decisions
 
@@ -111,39 +106,34 @@ Numbers are kept because other documents cite them.
 2. Further retirement of the retained qualification harnesses, at the conditions in `tools/qualification/README.md`.
 3. Closed: [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes the device-loss diagnosis.
 4. Closed: the fallback path honours batch size and batch runs.
-5. Restart check (queued WebUI jobs held then released against a running Forge): part of RG-145's live check.
+
 6. Closed: Character Training on hold; AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
 7. Closed: Ideogram 4 (PR-IMG-120) authorized and licence accepted; not physically qualified.
 8. Product order after safety work: inpainting and ControlNet.
-9. Learning snapshots are stored once, forward-only. Open: backfill or prune, after the owner reads `python tools/job_repository_report.py`; and the `.git`
-   cleanup (`docs/work_packages/KEEP-SPACE_storage.md` section 3).
+9. Learning snapshots are stored once, forward-only. Open: backfill or prune, after the owner reads `python tools/job_repository_report.py`; and the `.git` cleanup (`docs/work_packages/KEEP-SPACE_storage.md` section 3).
 10. Closed: Movie Clips assembly is a queued CPU job; approved Comfy workflows are production backends.
-11. Closed: no durable CANCELLING status ("Stopping..." is display only); one runtime composition site, `src/app/runtime_stack.py`, Tk host only; moving the
-    executor into `image_backends` comes later.
-12. Open: LEARN-PAIR Stage 2 (OD-P5; recommended: wait); a back-button repro (CLIP-BACK); the cause of the Z-Image `options_unavailable` failures. Owner action:
-    run `-SyncOwnedExtensions` with Forge stopped after the Z-Image update.
+11. Closed: no durable CANCELLING status ("Stopping..." is display only); one runtime composition site, `src/app/runtime_stack.py`, Tk host only; moving the executor into `image_backends` comes later.
+12. Open: LEARN-PAIR Stage 2 (OD-P5; recommended: wait); a back-button repro (CLIP-BACK); the cause of the Z-Image `options_unavailable` failures. Owner action: run `-SyncOwnedExtensions` with Forge stopped after the Z-Image
+    update.
 
 ## Holds and safety constraints
 
-- GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Each physical
-  qualification run needs fresh owner authorization of its exact plan (`docs/runbooks/qual_system_840.md` section 2).
+- GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Each physical qualification run needs fresh owner authorization of its exact plan
+  (`docs/runbooks/qual_system_840.md` section 2).
 - Character Training is on HOLD pending a real trainer decision; LoRA consumption stays supported.
-- Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but
-  is not qualified.
+- Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
 - Z-Image-Turbo clean shutdown and repeated-run stability are unresolved; no repeat physical attempt is authorized.
-- No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`); text
-  qualification waits on D12b and an ETW canary.
+- No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`). The Smart Review hold is lifted (above).
 - Never push to `main`, merge, publish or mutate secrets without explicit owner approval (`AGENTS.md`).
 
 ## Known debt
 
-- The ratchet baselines; `AppController` and the executor are god objects (`docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md`, 6 of 8 slices
-  done); model-family branches in generic code; untyped stage configuration.
+- The ratchet baselines; `AppController` and the executor are god objects (`docs/work_packages/CODE-HEALTH_appcontroller_executor_review.md`, 6 of 8 slices done); model-family branches in generic code; untyped stage configuration.
 - 11 modules under `src/` have no production path; the retained qualification harnesses are most of `tools/`.
 - History text search covers only the first 64 prompt characters and the model.
 - Two Tcl callback-noise messages appear after an otherwise clean shutdown.
 
 ## Keeping this file true
 
-Update it only when direction, active work, a hold, an owner decision or a verified baseline changes, and edit the existing line instead of adding one. No
-per-PR bullets, "local" status labels or test counts. When the budget check fails, condense the whole file as `docs/DOC_BUDGET.md` says.
+Update it only when direction, active work, a hold, an owner decision or a verified baseline changes, and edit the existing line instead of adding one. No per-PR bullets, "local" status labels or test counts. When the budget check
+fails, condense the whole file as `docs/DOC_BUDGET.md` says.

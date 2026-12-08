@@ -1,6 +1,6 @@
 # MEC-900 — Model Evidence Catalog: research report, correction plan and first slice
 
-Status: open
+Status: closed
 
 Status: first slice implemented on `fix/model-evidence-catalog-usability` (this PR). Later slices need owner
 decisions (section 6). Date: 2026-11-08.
