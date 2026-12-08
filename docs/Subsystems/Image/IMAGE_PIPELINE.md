@@ -505,6 +505,7 @@ Per-PR records stay in `docs/Subsystems/Image/` as historical evidence. They may
 
 | Record | Why it matters |
 |---|---|
+| `docs/research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md` | Open research: Qwen image editing against the Klein 4B edit baseline, evaluation plan and download list |
 | `docs/Subsystems/Image/PR-IMG-100_Backend-Neutral_Image_Execution.md` | The one-backend-per-NJR contract and the A1111 compatibility rule |
 | `docs/Subsystems/Image/PR-IMG-FORGE-100_Forge_Compatibility_Qualification.md` | Forge/A1111 differences, module baseline, identity guard (very long; grep it) |
 | `docs/Subsystems/Image/PR-IMG-FORGE-120_Forge_Default_Production_Promotion.md` | Why Forge is the new-work default and how A1111 rollback works |
