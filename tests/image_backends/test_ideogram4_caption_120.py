@@ -18,7 +18,48 @@ from src.image_backends.ideogram4_caption import (
     verify_caption,
     verify_caption_text,
 )
-from tools.qualification.img110r.caption import FIXED_CAPTION, caption_json
+
+# The structured caption every PR-IMG-110R physical run used.
+FIXED_CAPTION: dict[str, object] = {
+    "high_level_description": (
+        "A studio photograph of a blue ceramic teapot and a lemon on a wooden table beside a "
+        "small hand-lettered sign that reads OPEN."
+    ),
+    "style_description": {
+        "aesthetics": "calm, warm, minimal still life",
+        "lighting": "soft window light from the left, gentle shadows",
+        "photo": "50mm lens, shallow depth of field, eye-level",
+        "medium": "photograph",
+        "color_palette": ["#2F5D8A", "#F2D14B", "#8B5E3C", "#F4EFE6"],
+    },
+    "compositional_deconstruction": {
+        "background": (
+            "A plain off-white plaster wall behind a worn oak tabletop, softly out of focus, "
+            "lit by pale daylight."
+        ),
+        "elements": [
+            {
+                "type": "obj",
+                "bbox": [280, 180, 800, 560],
+                "desc": (
+                    "A glossy blue ceramic teapot with a curved spout, a round lid and a thin "
+                    "handle, standing on the oak table."
+                ),
+            },
+            {
+                "type": "obj",
+                "bbox": [600, 620, 800, 800],
+                "desc": "A whole bright yellow lemon with a small green leaf resting on the table.",
+            },
+            {
+                "type": "text",
+                "bbox": [140, 560, 280, 900],
+                "text": "OPEN",
+                "desc": "Black hand-painted capital letters on a small cream wooden sign.",
+            },
+        ],
+    },
+}
 
 VALID = {
     "high_level_description": "A blue teapot.",
@@ -57,7 +98,9 @@ def test_valid_and_110r_captions_pass_and_serialize_like_the_official_guide() ->
     assert verify_caption(VALID) == []
     assert verify_caption(FIXED_CAPTION) == []
     # Byte-identical to the 110R serialization (compact separators, literal non-ASCII).
-    assert serialize_caption(FIXED_CAPTION) == caption_json()
+    assert serialize_caption(FIXED_CAPTION) == json.dumps(
+        FIXED_CAPTION, separators=(",", ":"), ensure_ascii=False
+    )
     assert (
         serialize_caption(
             {

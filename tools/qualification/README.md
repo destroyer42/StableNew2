@@ -41,7 +41,6 @@ Before deleting, find importers of every form, not only `from tools.qualificatio
 | `acceptance/vid190_queue_recycling_acceptance` | Comfy runtime recycling acceptance, to re-run after P3-3/P3-4 change the managed Comfy process | P3-3 and P3-4 are accepted |
 | `qualification/vid160b`, `vid160c` | `win_memory` and telemetry imported by `img154`, `img154b`, `vid170`, `vid181`, `vid184r` | Those retire |
 | `qualification/vid170`, `vid181`, `vid184`, `vid184r`, `vid184s`, `vid192` | Wan-Animate-2 is experimental and not promotion-ready (PR-VID-185); `vid184s` imports `vid184` and `vid184r`; `vid181` and its tests are live (its frozen 480x832 envelope is asserted as a literal) | Wan-Animate-2 is promoted or rejected |
-| `qualification/img110r` | Imported by `img115` and `acceptance/img_116_klein_acceptance` | Those stop importing it, or the Diffusers slice (PR-IMG-120) is decided |
 | `qualification/img115` | Frozen Klein spec and owned-Forge driver imported by `img154b`, `img_backend_qual_100`, `img_116` | Z-Image and Comfy still-image qualification close |
 | `qualification/img151`, `img153` | Feasibility gates (`img153` and `img154` import `img151`); Z-Image physical qualification is inconclusive | Z-Image qualification closes |
 | `qualification/img154`, `img154b`, `acceptance/img_156_zimage_acceptance`, `acceptance/img_116_klein_acceptance` | Z-Image safety, fence and acceptance; `img_156` imports `img_116` | Z-Image qualification closes |
@@ -68,3 +67,9 @@ harness tests (Wan2.2 TI2V-5B 1.2.0/1.3.0 were promoted on 2026-10-20/21 and the
 test). Verdicts: `docs/Subsystems/Video/PR-VID-130_Wan22_Experimental_Vertical_Slice.md` and
 `docs/Subsystems/Video/PR-VID-150_Wan22_Motion_Characterization.md`. `reports/vid150/...` paths recorded in `vid192` are
 historical evidence locators, not imports.
+
+## Retired (TEST-OVERHAUL, 2026-12-07)
+
+Source remains in Git at commit `68d10d53`: `qualification/img110r` and its test (the PR-IMG-120 Diffusers slice is
+merged). Its GPU telemetry and fault-event query live on in `qualification/img115/probes.py`. Verdict:
+`docs/Subsystems/Image/PR-IMG-110R_Ideogram4_Requalification.md`.

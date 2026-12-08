@@ -725,3 +725,25 @@ def test_the_harness_imports_and_decodes_without_numpy_installed():
     result = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, timeout=120)
     assert result.returncode == 0 and result.stdout.strip() == "ok", result.stderr
     assert "numpy" not in ALL_SRC.lower()  # no import (or mention) anywhere in the harness
+
+
+# --- probes -----------------------------------------------------------------------------------------------
+
+
+def test_gpu_query_rows_parse():
+    from tools.qualification.img115.probes import parse_gpu_line
+
+    sample = parse_gpu_line("11690, 12282, 71, 268.4, 2535, 100, 0x0000000000000004")
+    assert (sample.vram_used_mib, sample.vram_total_mib, sample.temp_c) == (11690, 12282, 71)
+    assert sample.throttle == 4 and sample.util_pct == 100
+
+
+def test_qualification_code_never_reaches_production_source():
+    """``src/`` never imports or names a qualification harness."""
+
+    offenders = [
+        str(path.relative_to(REPO))
+        for path in (REPO / "src").rglob("*.py")
+        if "tools.qualification" in path.read_text(encoding="utf-8", errors="ignore")
+    ]
+    assert offenders == []
