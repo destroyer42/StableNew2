@@ -286,12 +286,13 @@ class ManagedWebUIRuntime:
         import psutil
 
         from src.utils.process_inspector_v2 import collect_process_risk_snapshot
+        from tools.qualification.owned_tree import process_facts
 
         manager = self.manager
         tree: list[dict[str, Any]] = []
         if manager.pid and psutil.pid_exists(manager.pid):
             root = psutil.Process(manager.pid)
-            tree = [p.as_dict(attrs=["pid", "ppid", "name", "cmdline"]) for p in (root, *root.children(recursive=True))]
+            tree = process_facts((root, *root.children(recursive=True)))
         port = int(self.endpoint.rsplit(":", 1)[1])
         listeners = [c.pid for c in psutil.net_connections(kind="tcp") if c.status == "LISTEN" and c.laddr.port == port]
         return {

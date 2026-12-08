@@ -620,3 +620,19 @@ def test_the_default_acceptance_driver_refuses_an_explicit_identity_or_profile(m
     with_settings({"webui_runtime_identity": "a1111_webui"})
     with pytest.raises(PermissionError):
         default_driver.effective_configuration()
+
+
+def test_process_facts_skips_a_child_that_exited_during_the_listing() -> None:
+    import psutil
+
+    from tools.qualification.owned_tree import process_facts
+
+    class _Gone:
+        def as_dict(self, attrs):
+            raise psutil.NoSuchProcess(1)
+
+    class _Alive:
+        def as_dict(self, attrs):
+            return {"pid": 2}
+
+    assert process_facts((_Gone(), _Alive())) == [{"pid": 2}]
