@@ -36,7 +36,6 @@
       "src/gui/batch_retry_dialog.py",
       "src/gui/controllers/learning_controller.py",
       "src/gui/layout_v2.py",
-      "src/gui/main_window_v2.py",
       "src/gui/model_policy_panel_projection.py",
       "src/gui/model_readiness_presenter.py",
       "src/gui/prompt_adaptation_dialog.py",
