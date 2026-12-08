@@ -746,6 +746,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `operation_compatibility.py`: PR-IMG-MODELS-158: one pure, read-only "can this requested operation run on that resolved target?" projection
 - `sdxl_target.py`: N1b: may this checkpoint run an SDXL-only operation here, and with which warning? (``AGENTS.md`` section 2, N…
 - `sdxl_turbo_recipe.py`: Shared SDXL Turbo recipe for compatibility probes and advisory Research
+- `size_range.py`: Which picture sizes a profile version admits beyond its listed ones (LIMITS-IMAGE: I1, Q1, F1)
 - `webui_family_backend.py`: Shared WebUI-family image backend: one StableNew stage translation for A1111 and Forge
 
 ## src/learning/
