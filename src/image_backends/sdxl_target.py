@@ -289,6 +289,14 @@ def assess_sdxl_target(
         # Z-Image FP8 v5 / full precision v3 list img2img on one existing picture as a mode of their own (LIM-IMAGE
         # item 3). The re-work compile adds the not-yet-qualified Preview warning, so it is neither a block nor repeated.
         return SdxlTarget(TargetStatus.PROFILE, policy, operation, shown)
+    if (
+        operation in (OP_MASKED_INPAINT, OP_OUTPAINT)
+        and policy.profile_ref is not None
+        and "masked_edit" in policy.modes
+    ):
+        # Z-Image FP8 v7 / full precision v6 (LIMITS-IMAGE, Z3): the profile judges the edit and the re-work compile
+        # adds its not-yet-qualified Preview warning, as for img2img above.
+        return SdxlTarget(TargetStatus.PROFILE, policy, operation, shown)
     runs = 0 if exact_profile else _count(observed, name, operation, backend_id)
     if policy.family == FAMILY_SDXL and policy.evidence == EVIDENCE_REGISTRY and not exact_profile:
         return SdxlTarget(TargetStatus.REGISTRY, policy, operation, shown, observed_runs=runs)

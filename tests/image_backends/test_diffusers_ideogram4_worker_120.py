@@ -83,7 +83,7 @@ def test_successful_job_writes_images_result_and_progress(tmp_path: Path) -> Non
         ({"repo_id": "someone/else"}, "request_invalid"),
         ({"caption_json": '{"high_level_description": "x"}'}, "caption_invalid"),
         ({"caption_sha256": "0" * 64}, "request_invalid"),
-        ({"width": 1536, "height": 1536}, "request_invalid"),
+        ({"width": 2064, "height": 2064}, "request_invalid"),
         ({"guidance_schedule": [7.0] * 12}, "request_invalid"),
         ({"mu": 0.0}, "request_invalid"),
         ({"seeds": []}, "request_invalid"),
@@ -124,6 +124,9 @@ def test_missing_request_and_missing_runtime_are_typed_refusals(tmp_path: Path) 
 
 def test_residency_refusals_oom_and_failures_have_distinct_codes(tmp_path: Path) -> None:
     code, result = run(tmp_path, request(), cuda=FakeCuda(free_bytes=10_000 * MIB))
+    # LIMITS-IMAGE: little free GPU memory warns (in the parent) and runs; no CUDA GPU still refuses.
+    assert result["code"] == "ok" and result["allocator_cap"]["below_requirement"]
+    code, result = run(tmp_path, request(), cuda=FakeCuda(available=False))
     assert (code, result["code"]) == (EXIT_REFUSED, "vram_insufficient")
     code, result = run(tmp_path, request(), world=FakeWorld(token_count=4000))
     assert (code, result["code"]) == (EXIT_REFUSED, "caption_too_long")

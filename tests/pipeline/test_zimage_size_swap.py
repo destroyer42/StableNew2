@@ -21,9 +21,9 @@ from src.controller.pipeline_controller import PipelineController
 from src.gui_v2.adaptation_notice import compact_adaptation_notice
 from src.image_backends.forge_webui_backend import ForgeWebUIImageBackend
 from src.image_backends.forge_zimage_profile import (
-    ZIMAGE_BF16_PROFILE_V5,
+    ZIMAGE_BF16_PROFILE_V6,
     ZIMAGE_PROFILE_V3,
-    ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZImageProfileError,
     latest_zimage_profile,
     validate_zimage_config,
@@ -205,11 +205,11 @@ def test_the_notice_names_the_swap_even_when_the_line_is_cut_short():
 
 
 def test_fresh_work_freezes_the_versions_that_admit_the_range():
-    assert latest_zimage_profile() is ZIMAGE_PROFILE_V6
+    assert latest_zimage_profile() is ZIMAGE_PROFILE_V7
     assert (
-        latest_zimage_profile(ZIMAGE_BF16_PROFILE_V5.transformer.filename) is ZIMAGE_BF16_PROFILE_V5
+        latest_zimage_profile(ZIMAGE_BF16_PROFILE_V6.transformer.filename) is ZIMAGE_BF16_PROFILE_V6
     )
-    for profile in (ZIMAGE_PROFILE_V6, ZIMAGE_BF16_PROFILE_V5):
+    for profile in (ZIMAGE_PROFILE_V7, ZIMAGE_BF16_PROFILE_V6):
         rule = profile.size_range
         assert (rule.stride, rule.min_pixels, rule.max_pixels) == (16, 512 * 512, 2048 * 2048)
         assert profile.geometries[0] == (1024, 1024)  # the default
@@ -232,10 +232,10 @@ def test_fresh_work_freezes_the_versions_that_admit_the_range():
     ],
 )
 def test_the_swap_takes_the_nearest_supported_shape(asked, swapped):
-    result = zimage_size_swap(ZIMAGE_PROFILE_V6, *asked)
+    result = zimage_size_swap(ZIMAGE_PROFILE_V7, *asked)
     assert result == swapped
     if result is not None:
-        assert zimage_size_allowed(ZIMAGE_PROFILE_V6, *result)
+        assert zimage_size_allowed(ZIMAGE_PROFILE_V7, *result)
 
 
 @pytest.mark.parametrize(
@@ -259,7 +259,7 @@ def test_a_tie_in_a_list_goes_to_1024_square_wherever_it_is_listed():
 )
 def test_validator_still_refuses_an_unprojected_size(change):
     with pytest.raises(ZImageProfileError, match="is not supported"):
-        validate_zimage_config(profile_config(**change), profile=ZIMAGE_PROFILE_V6)
+        validate_zimage_config(profile_config(**change), profile=ZIMAGE_PROFILE_V7)
 
 
 def test_an_older_version_still_refuses_with_its_own_message():
@@ -271,11 +271,11 @@ def test_a_size_that_is_not_a_number_still_refuses():
     effective = prepare_effective_config(fresh_config(width="wide"))
     assert effective.config["width"] == "wide"
     with pytest.raises(ZImageProfileError):
-        validate_zimage_config(effective.config, profile=ZIMAGE_PROFILE_V6)
+        validate_zimage_config(effective.config, profile=ZIMAGE_PROFILE_V7)
 
 
 def test_a_comparison_arm_keeps_the_shared_size():
     prepared = prepare_candidate_baseline(fresh_config(**ASKED))
     assert (prepared["width"], prepared["height"]) == (570, 1010)
     with pytest.raises(ZImageProfileError, match="size 570x1010 is not supported"):
-        validate_zimage_config(prepared, profile=ZIMAGE_PROFILE_V6)
+        validate_zimage_config(prepared, profile=ZIMAGE_PROFILE_V7)

@@ -243,7 +243,7 @@ def test_the_flat_projection_produces_the_records_profile_config(
 
     assert config["backend_options"]["image"]["model_profile"] == {
         "id": "z_image_turbo_fp8_scaled",
-        "version": 6,
+        "version": 7,
     }
     assert config["txt2img"]["distilled_cfg_scale"] == config["distilled_cfg_scale"] == 9.0
     assert config["sampler_name"] == config["txt2img"]["sampler_name"] == "Euler"

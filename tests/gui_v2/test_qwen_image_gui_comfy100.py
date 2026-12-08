@@ -12,8 +12,8 @@ from src.gui_v2.model_policy_projection import project_model_controls
 from src.image_backends import comfy_image_readiness as readiness
 from src.image_backends import model_backend_routing as routing
 from src.image_backends.comfy_image_readiness import ComfyInstallationStatus
-from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1 as BASE
-from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V2 as BASE
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_TURBO_PROFILE_V2 as TURBO
 from src.image_backends.model_policy import ControlMode, resolve_model_policy
 
 SDXL = "sdxl_a.safetensors"

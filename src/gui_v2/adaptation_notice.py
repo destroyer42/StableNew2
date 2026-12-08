@@ -10,7 +10,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-from src.pipeline.policy_warnings import CODE_IMAGE_AUTOMATIC_CAPTION, PolicyWarning
+from src.pipeline.policy_warnings import (
+    CODE_IMAGE_AUTOMATIC_CAPTION,
+    CODE_IMAGE_SETTING_UNTESTED,
+    PolicyWarning,
+)
 
 _PHRASES = {
     "global_positive_composed": "global positive composed into the prompt",
@@ -44,7 +48,9 @@ def manifest_from_effective_configuration(evidence: Mapping[str, Any] | None) ->
         if isinstance(change, Mapping)
     ]
     operations.extend(
-        dict(operation) for operation in evidence.get("operations") or () if isinstance(operation, Mapping)
+        dict(operation)
+        for operation in evidence.get("operations") or ()
+        if isinstance(operation, Mapping)
     )
     status = str(evidence.get("global_positive") or "")
     if status == "composed":
@@ -66,7 +72,9 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
         return ""
     phrases: list[str] = []
     settings: list[str] = []
-    sizes: list[str] = []  # named with their values and shown first, so a cut-off line never hides the swap
+    sizes: list[
+        str
+    ] = []  # named with their values and shown first, so a cut-off line never hides the swap
     for operation in operations:
         if not isinstance(operation, Mapping):
             continue
@@ -81,7 +89,11 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
                 phrase = _CLEARED_PHRASES.get(name)
                 if phrase and phrase not in phrases:
                     phrases.append(phrase)
-            elif name and not name.startswith(("global_", "apply_global_")) and name != "prompt_optimizer":
+            elif (
+                name
+                and not name.startswith(("global_", "apply_global_"))
+                and name != "prompt_optimizer"
+            ):
                 settings.append(name)
             continue
         phrase = _PHRASES.get(code)
@@ -97,21 +109,17 @@ def compact_adaptation_notice(manifest: Mapping[str, Any] | None) -> str:
     return "Adapted for target: " + "; ".join(shown) + (f"; +{extra} more" if extra else "")
 
 
-def automatic_caption_notice(warnings: Iterable[PolicyWarning]) -> str:
-    """IDEO-CAPTION: the job's plain-text-caption warning as one Preview line, or ``""`` (an authored caption)."""
+def preview_warning_notice(warnings: Iterable[PolicyWarning]) -> str:
+    """The job's own Preview warnings (automatic caption, untested size or setting), one line each, or ``""``."""
 
-    return next(
-        (
-            f"Warning: {item.title} {item.fix}".strip()
-            for item in warnings
-            if item.code == CODE_IMAGE_AUTOMATIC_CAPTION
-        ),
-        "",
+    shown = (CODE_IMAGE_AUTOMATIC_CAPTION, CODE_IMAGE_SETTING_UNTESTED)
+    return "\n".join(
+        f"Warning: {item.title} {item.fix}".strip() for item in warnings if item.code in shown
     )
 
 
 __all__ = [
-    "automatic_caption_notice",
     "compact_adaptation_notice",
     "manifest_from_effective_configuration",
+    "preview_warning_notice",
 ]

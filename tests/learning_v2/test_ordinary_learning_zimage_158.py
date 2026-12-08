@@ -50,7 +50,7 @@ def test_zimage_ordinary_learning_exposes_no_adjustable_controls_and_says_why():
     assert reasons["vae"] == "fixed"
     assert reasons["lora_strength"] == "lora_unsupported"
     assert reasons["model"] == "model_policy_comparison_unavailable"
-    assert "Z-Image" in caps.target and "profile v6" in caps.target
+    assert "Z-Image" in caps.target and "profile v7" in caps.target
 
 
 @pytest.mark.parametrize("stage", ["img2img", "adetailer", "upscale"])

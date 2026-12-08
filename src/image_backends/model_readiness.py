@@ -91,7 +91,9 @@ class DependencyRequirement:
     #: What the checkpoint's header fixes (hidden size / latent channels), or ``None`` when it does not.
     required_value: int | None
     candidates: tuple[str, ...] = ()  # catalog names whose structure matches
-    mismatched: tuple[str, ...] = ()  # catalog names of this role whose structure contradicts the requirement
+    mismatched: tuple[
+        str, ...
+    ] = ()  # catalog names of this role whose structure contradicts the requirement
     unclassified: tuple[str, ...] = ()  # catalog names whose structure could not be established
     selected: tuple[str, ...] = ()  # the matching candidates that are currently selected
 
@@ -136,7 +138,9 @@ class ModelReadiness:
 
         if self.status is ReadinessStatus.NOT_A_CHECKPOINT:
             return True
-        return not self.qualified and self.architecture != "unrecognized" and bool(self.dependencies)
+        return (
+            not self.qualified and self.architecture != "unrecognized" and bool(self.dependencies)
+        )
 
     def as_dict(self) -> dict[str, Any]:
         """Durable, path-free diagnostic record for stage failure evidence and logs."""
@@ -152,7 +156,9 @@ class ModelReadiness:
             "qualification_status": self.qualification_status,
             "dependencies": [item.as_dict() for item in self.dependencies],
             "catalog_modules": None if self.catalog_names is None else list(self.catalog_names),
-            "selected_modules": None if self.selected_modules is None else list(self.selected_modules),
+            "selected_modules": None
+            if self.selected_modules is None
+            else list(self.selected_modules),
             "selection_source": self.selection_source,
             "observed_at": self.observed_at,
         }
@@ -236,7 +242,9 @@ def assess_model_readiness(
             model_name,
             ReadinessStatus.QUALIFIED,
             "exact_profile_verified",
-            ("An exact versioned StableNew execution profile qualifies this checkpoint and its assets were verified.",),
+            (
+                "An exact versioned StableNew execution profile qualifies this checkpoint and its assets were verified.",
+            ),
             qualified=True,
             evidence_type="exact_profile",
             qualification_status=QUALIFIED_STATUS,
@@ -259,7 +267,9 @@ def assess_model_readiness(
             model_name,
             ReadinessStatus.UNAVAILABLE_OR_STALE,
             "checkpoint_evidence_unavailable",
-            ("The checkpoint file could not be located or read, so no structural evidence exists.",),
+            (
+                "The checkpoint file could not be located or read, so no structural evidence exists.",
+            ),
             observed_at=stamp,
         )
     if checkpoint.error:
@@ -271,8 +281,14 @@ def assess_model_readiness(
             evidence_type="safetensors_header",
             observed_at=stamp,
         )
-    evidence_type = "gguf_tensor_table" if checkpoint.fact("container") == "gguf" else "safetensors_header"
-    non_checkpoints = {ROLE_TEXT_ENCODER: "text encoder", ROLE_VAE: "VAE", ROLE_PREVIEW_DECODER: "preview decoder"}
+    evidence_type = (
+        "gguf_tensor_table" if checkpoint.fact("container") == "gguf" else "safetensors_header"
+    )
+    non_checkpoints = {
+        ROLE_TEXT_ENCODER: "text encoder",
+        ROLE_VAE: "VAE",
+        ROLE_PREVIEW_DECODER: "preview decoder",
+    }
     if checkpoint.role in non_checkpoints:
         role = non_checkpoints[checkpoint.role]
         return ModelReadiness(
@@ -293,7 +309,9 @@ def assess_model_readiness(
             model_name,
             ReadinessStatus.NOT_DEPENDENCY_BEARING,
             "no_auxiliary_dependency_identified",
-            ("No separate text encoder or VAE requirement was identified from the checkpoint header.",),
+            (
+                "No separate text encoder or VAE requirement was identified from the checkpoint header.",
+            ),
             evidence_type="safetensors_header",
             architecture=checkpoint.architecture,
             facts=dict(checkpoint.facts),
@@ -327,8 +345,9 @@ def assess_model_readiness(
         profile = flux1_profile_for_variant((flux.variant, flux.bundled))
         if profile is not None:
             hint = (
-                FLUX1_UNPROFILED_HINT if profile is FLUX1_DEV_PROFILE_V1 else
-                f"{profile.display_name} requires {profile.profile_id} v{profile.version}. "
+                FLUX1_UNPROFILED_HINT
+                if profile.profile_id == FLUX1_DEV_PROFILE_V1.profile_id
+                else f"{profile.display_name} requires {profile.profile_id} v{profile.version}. "
                 "Refresh the model inventory and rebuild the job."
             )
             tail = f"{hint} This profile requires {', '.join(asset.filename for asset in profile.modules)}."
@@ -346,13 +365,21 @@ def assess_model_readiness(
         if checkpoint.fact("declared_architecture") == "f3-image-small":
             tail = "Owner decision Q3 keeps f3-image-small refused. Choose a checkpoint with a StableNew profile."
     if catalog is None or selected is None:
-        missing = "the Forge module catalog" if catalog is None else "Forge's current module selection"
+        missing = (
+            "the Forge module catalog" if catalog is None else "Forge's current module selection"
+        )
         return ModelReadiness(
             model_name,
             ReadinessStatus.UNAVAILABLE_OR_STALE,
             "forge_state_unavailable",
-            (intro, f"{missing.capitalize()} could not be read, so dependency availability is unknown.", tail),
-            dependencies=tuple(DependencyRequirement(role, desc, value) for role, desc, value in requirements),
+            (
+                intro,
+                f"{missing.capitalize()} could not be read, so dependency availability is unknown.",
+                tail,
+            ),
+            dependencies=tuple(
+                DependencyRequirement(role, desc, value) for role, desc, value in requirements
+            ),
             catalog_names=None if catalog is None else tuple(item.name for item in catalog),
             selected_modules=None if selected is None else tuple(selected),
             **base,
@@ -370,12 +397,20 @@ def assess_model_readiness(
                 candidates.append(module.name)
             elif verdict == "mismatch":
                 mismatched.append(module.name)
-            elif verdict == "unclassified" and (module.evidence is None or module.evidence.role == "unrecognized"):
+            elif verdict == "unclassified" and (
+                module.evidence is None or module.evidence.role == "unrecognized"
+            ):
                 unclassified.append(module.name)
         chosen = tuple(name for name in candidates if normalize_module_name(name) in selected_keys)
         dependencies.append(
             DependencyRequirement(
-                role, description, value, tuple(candidates), tuple(mismatched), tuple(unclassified), chosen
+                role,
+                description,
+                value,
+                tuple(candidates),
+                tuple(mismatched),
+                tuple(unclassified),
+                chosen,
             )
         )
     common = {
@@ -399,12 +434,18 @@ def assess_model_readiness(
         )
     detail = "; ".join(
         f"{item.role.replace('_', ' ')}: "
-        + (", ".join(item.candidates) if item.candidates else "no structurally matching file listed")
+        + (
+            ", ".join(item.candidates)
+            if item.candidates
+            else "no structurally matching file listed"
+        )
         + (f" (selected: {', '.join(item.selected)})" if item.selected else "")
         for item in dependencies
     )
     if any(not item.candidates for item in dependencies):
-        missing_roles = ", ".join(item.role.replace("_", " ") for item in dependencies if not item.candidates)
+        missing_roles = ", ".join(
+            item.role.replace("_", " ") for item in dependencies if not item.candidates
+        )
         return ModelReadiness(
             model_name,
             ReadinessStatus.DEPENDENCIES_INCOMPLETE,
@@ -429,7 +470,11 @@ def assess_model_readiness(
         model_name,
         ReadinessStatus.DEPENDENCIES_PRESENT_NOT_SELECTED,
         "dependencies_listed_not_selected",
-        (intro, f"Matching components are listed but not all are selected in Forge ({detail}).", tail),
+        (
+            intro,
+            f"Matching components are listed but not all are selected in Forge ({detail}).",
+            tail,
+        ),
         **common,
     )
 

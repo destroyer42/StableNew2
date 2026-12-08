@@ -43,6 +43,7 @@ from src.image_backends.diffusers_residency import (  # noqa: E402
     is_out_of_memory,
 )
 from src.image_backends.ideogram4_caption import verify_caption_text  # noqa: E402
+from src.image_backends.size_range import size_allowed, size_refusal  # noqa: E402
 from src.utils.atomic_io import atomic_write_json  # noqa: E402
 
 REQUEST_FILE = "request.json"
@@ -98,9 +99,17 @@ def _settings(request: Mapping[str, Any]) -> GenerationSettings:
     if type(width) is not int or type(height) is not int or type(steps) is not int:
         raise ResidencyRefusal(CODE_REQUEST_INVALID, "width, height and steps must be integers")
     # The parent already judged the size by the job's own frozen version; the child accepts any published size.
-    if (width, height) not in IDEOGRAM4_PROFILE_LATEST.geometries:
+    if not size_allowed(
+        IDEOGRAM4_PROFILE_LATEST.geometries, IDEOGRAM4_PROFILE_LATEST.size_range, width, height
+    ):
         raise ResidencyRefusal(
-            CODE_REQUEST_INVALID, f"Size {width}x{height} is outside the tested sizes"
+            CODE_REQUEST_INVALID,
+            size_refusal(
+                IDEOGRAM4_PROFILE_LATEST.geometries,
+                IDEOGRAM4_PROFILE_LATEST.size_range,
+                width,
+                height,
+            ),
         )
     preset = IDEOGRAM4_PROFILE_V1.preset_for_steps(steps)
     schedule = tuple(float(value) for value in request.get("guidance_schedule") or ())

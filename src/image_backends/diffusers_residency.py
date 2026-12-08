@@ -52,6 +52,8 @@ class AllocatorCapDecision:
     total_mib: int
     cap_mib: int
     fraction: float
+    #: Less memory was free than the measured requirement; the model was given that requirement anyway.
+    below_requirement: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -59,25 +61,28 @@ class AllocatorCapDecision:
             "total_mib": self.total_mib,
             "cap_mib": self.cap_mib,
             "fraction": round(self.fraction, 6),
+            "below_requirement": self.below_requirement,
         }
 
 
 def plan_allocator_cap(
     free_bytes: int, total_bytes: int, policy: Ideogram4Residency
 ) -> AllocatorCapDecision:
-    """``min(cap, free - margin)``; refuse when that is below the measured requirement."""
+    """``min(cap, free - margin)``, never below the measured requirement.
+
+    With less free memory than that, the job still runs (warn, don't block: owner decision 2026-12-07; the parent
+    has shown its low-memory warning). The model gets the requirement as its budget, so Windows may move part of it
+    into system memory (slow), and a real out-of-memory error stays the failure.
+    """
 
     free_mib, total_mib = int(free_bytes // MIB), int(total_bytes // MIB)
     if total_mib <= 0:
         raise ResidencyRefusal(CODE_VRAM_INSUFFICIENT, "The GPU reported no memory")
     cap = min(policy.allocator_cap_mib, free_mib - policy.cap_margin_mib)
-    if cap < policy.min_allocator_cap_mib:
-        raise ResidencyRefusal(
-            CODE_VRAM_INSUFFICIENT,
-            f"Only {free_mib} MiB of GPU memory is free inside the model process; Ideogram 4 needs an allocator "
-            f"budget of {policy.min_allocator_cap_mib} MiB. Close other GPU applications and try again.",
-        )
-    return AllocatorCapDecision(free_mib, total_mib, cap, min(1.0, cap / total_mib))
+    below = cap < policy.min_allocator_cap_mib
+    if below:
+        cap = min(policy.min_allocator_cap_mib, total_mib)
+    return AllocatorCapDecision(free_mib, total_mib, cap, min(1.0, cap / total_mib), below)
 
 
 @dataclass(frozen=True, slots=True)

@@ -50,6 +50,8 @@ CODE_IMAGE_MODEL_FAMILY_UNVERIFIED = "image_model_family_unverified"
 CODE_IMAGE_MODE_UNQUALIFIED = "image_mode_unqualified"
 #: IDEO-CAPTION: a plain-text Ideogram 4 prompt is wrapped into an automatic (unqualified) caption.
 CODE_IMAGE_AUTOMATIC_CAPTION = "image_automatic_caption"
+#: LIMITS-IMAGE: a size or setting a qualified profile admits but no run of it has been checked.
+CODE_IMAGE_SETTING_UNTESTED = "image_setting_untested"
 #: CN-UX: a ControlNet map's canvas shape differs from the job's image size, so the figure will shrink, be cropped or stretched.
 CODE_CONTROLNET_GEOMETRY = "controlnet_map_geometry"
 #: CN-UX: only some slots of a pack declare ControlNet conditioning; the others run without it.
@@ -217,6 +219,7 @@ __all__ = [
     "CODE_IMAGE_MODE_UNQUALIFIED",
     "CODE_IMAGE_MODEL_FAMILY_UNVERIFIED",
     "CODE_IMAGE_MODEL_UNQUALIFIED",
+    "CODE_IMAGE_SETTING_UNTESTED",
     "CODE_VIDEO_EXPERIMENTAL",
     "CODE_VIDEO_LICENCE_RESTRICTION",
     "CODE_VIDEO_SOURCE_CROPPED",

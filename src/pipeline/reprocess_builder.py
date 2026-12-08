@@ -26,6 +26,7 @@ from src.image_backends.forge_zimage_profile import (
     normalize_zimage_rework,
     zimage_rework_adetailer_defaults,
     zimage_rework_notice_lines,
+    zimage_stage_is_masked,
 )
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy_warnings import zimage_img2img_warning
@@ -372,7 +373,11 @@ class ReprocessJobBuilder:
         if (
             "img2img" in stages
         ):  # N1: Z-Image img2img runs under its locked recipe but is not rated yet
-            warning = zimage_img2img_warning(record.base_model)
+            stage_values = config.get("img2img")
+            warning = zimage_img2img_warning(
+                record.base_model,
+                masked=isinstance(stage_values, dict) and zimage_stage_is_masked(stage_values),
+            )
             record = with_pending_warnings(record, [warning] if warning else [])
         return record
 

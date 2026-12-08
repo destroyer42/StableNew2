@@ -12,7 +12,7 @@ from src.app import review_gateway_lanes
 from src.app.review_gateway_actions import ActionInput, ActionRefused, model_choice_id
 from src.app.review_gateway_lanes import UNAVAILABLE_FEATURE, LaneSections, LedgerLaneFacts
 from src.app.site_media_files import SiteOutputError
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V2
+from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V2, validate_zimage_njr
 from src.review.correction_advice import unavailable_rework
 from src.review.review_lists import default_lists
 from tests.app import test_phone_control_prompt_edit as prompt_edit
@@ -21,9 +21,9 @@ from tests.app.test_review_gateway_lanes_a import _decide, _sections, env  # noq
 
 ZIMAGE = ZIMAGE_PROFILE_V2.transformer.filename
 BASELINE = {**rework.NESTED, "model": ZIMAGE, "config": {"seed": 1234}}
-REFUSED = (
+BEFORE_MASKS = (
     "aspect_ratio",
-)  # outpainting is a masked edit; a Z-Image re-work admits img2img without a mask
+)  # outpainting is a masked edit; stored versions before v7 / v6 refuse it
 KLEIN = "flux-2-klein-4b-fp8.safetensors"
 FIXES = ("fix_face", "fix_hands", "fix_both")
 
@@ -48,8 +48,8 @@ def image(tmp_path):
     return path
 
 
-def test_a_zimage_picture_can_be_fixed_and_prompt_tweaked_but_not_outpainted() -> None:
-    assert unavailable_rework(BASELINE) == ("z_image", REFUSED)
+def test_a_zimage_picture_can_be_fixed_prompt_tweaked_and_outpainted() -> None:
+    assert unavailable_rework(BASELINE) == ("z_image", ())
     assert unavailable_rework({"model": KLEIN, "config": {}}) == (
         "flux2_klein",
         (*FIXES, "aspect_ratio", "prompt_tweak"),
@@ -64,20 +64,41 @@ def test_a_zimage_picture_can_be_fixed_and_prompt_tweaked_but_not_outpainted() -
             },
         },
     }
-    assert unavailable_rework(stored) == ("z_image", ("aspect_ratio", "prompt_tweak"))
+    assert unavailable_rework(stored) == ("z_image", (*BEFORE_MASKS, "prompt_tweak"))
     assert unavailable_rework({"model": "sdxl", "config": {}})[1] == ()
     assert unavailable_rework({}) == ("", ())
 
 
-@pytest.mark.parametrize("action", REFUSED)
-def test_what_is_greyed_is_what_the_compile_refuses(tmp_path, image, action) -> None:
-    compiler = rework._compiler(tmp_path, BASELINE)
-    options = ActionInput(
-        "2x3" if action == "aspect_ratio" else "", "smiling" if action == "prompt_tweak" else "", ()
-    )
+def test_an_outpaint_canvas_z_image_cannot_take_is_refused_before_queueing(tmp_path, image) -> None:
+    compiler = rework._compiler(tmp_path, BASELINE)  # 64x64 grows to 64x96: below its pixel range
 
     with pytest.raises((ActionRefused, SiteOutputError)):
-        compiler.compile(action, image, rework._digest(image), (), options)
+        compiler.compile(
+            "aspect_ratio", image, rework._digest(image), (), ActionInput("2x3", "", ())
+        )
+
+
+def test_a_zimage_picture_changes_aspect_ratio_on_a_canvas_in_multiples_of_16(tmp_path) -> None:
+    from PIL import Image
+
+    source = tmp_path / "large.png"
+    Image.new("RGB", (1000, 1000), "#223344").save(source)
+    compiler = rework._compiler(tmp_path, BASELINE)
+
+    compiled = compiler.compile(
+        "aspect_ratio", source, rework._digest(source), (), ActionInput("2x3", "", ())
+    )
+
+    record = compiled.records[0]
+    stage = record.config["img2img"]
+    assert (stage["width"], stage["height"]) == (1008, 1504)
+    # What dispatch checks: the desktop's own sampler, steps and CFG are not what the job carries.
+    validate_zimage_njr(record)
+    assert (record.config["sampler_name"], record.config["steps"], record.config["cfg_scale"]) == (
+        "Euler",
+        9,
+        1.0,
+    )
 
 
 @pytest.mark.parametrize("action", FIXES)
@@ -131,8 +152,8 @@ def test_only_a_gateway_that_takes_it_is_told_what_a_picture_cannot_do(
     lanes = {lane["id"]: lane for lane in _sections(env)["lanes"]["body"]["lanes"]}
 
     [item] = lanes["rework"]["items"]
-    expected = {"family": "z_image", "actions": list(REFUSED)} if taken else None
-    assert item.get("unavailable") == expected
+    # Nothing is refused for a current Z-Image picture, so there is nothing to tell either gateway.
+    assert item.get("unavailable") is None
 
 
 def test_a_zimage_prompt_tweak_compiles_to_img2img_under_the_locked_recipe(tmp_path, image) -> None:

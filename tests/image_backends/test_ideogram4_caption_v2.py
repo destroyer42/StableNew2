@@ -216,7 +216,10 @@ def test_authored_captions_are_untouched_and_an_unknown_mapping_is_refused() -> 
 
 def test_the_versions_carry_their_mapping() -> None:
     assert [p.caption_mapping_version for p in (V1, V2, V3)] == [1, 1, 2]
-    assert IDEOGRAM4_PROFILE_LATEST is V3 and V3.version == 3
+    assert (IDEOGRAM4_PROFILE_LATEST.version, IDEOGRAM4_PROFILE_LATEST.caption_mapping_version) == (
+        4,
+        2,
+    )
     for field in ("geometries", "presets", "components", "residency", "revision", "modes"):
         assert getattr(V2, field) == getattr(V3, field)
 
@@ -271,9 +274,9 @@ def test_a_replay_of_stored_work_derives_the_mapping_one_caption(
     assert block["caption_mapping_version"] == 1
 
 
-def test_fresh_work_freezes_v3_and_sends_the_mapping_two_caption(tmp_path: Path) -> None:
+def test_fresh_work_sends_the_mapping_two_caption(tmp_path: Path) -> None:
     record = _record(PORTRAIT)
-    assert record.backend_options["image"]["model_profile"] == V3.reference()
+    assert record.backend_options["image"]["model_profile"] == IDEOGRAM4_PROFILE_LATEST.reference()
     block = _sent_caption(tmp_path, record)
     assert block["caption_json"] == GOLDEN[PORTRAIT]
     assert block["caption_sha256"] == SHA256[PORTRAIT]

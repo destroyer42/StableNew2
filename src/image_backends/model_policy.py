@@ -85,6 +85,7 @@ from src.image_backends.forge_zimage_profile import (
     project_shared_baseline,
     require_zimage_options,
     reset_seed_variation,
+    reset_zimage_inapplicable,
     snap_zimage_size,
     turbo_lock_for,
     turbo_lock_selected,
@@ -207,6 +208,10 @@ class ControlPolicy:
     #: Why the value is fixed, when something other than the model's profile decides it (a sampling lock). Display only:
     #: never part of a frozen Learning policy context.
     reason: str = ""
+    #: Geometry only: sizes the picker lists without restricting the choice (the first is the default) ...
+    offered: tuple[Any, ...] = ()
+    #: ... and the rule a typed size must satisfy (``size_range.SizeRange``).
+    size_rule: Any = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,14 +557,20 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             ),
             cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
             vae=ControlPolicy(fixed, ""),
-            geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries),
+            geometry=_size_control(profile),
         ),
         features=_features(_UNSUPPORTED),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             "Ideogram 4 NF4 runs in its own contained Diffusers process, one job at a time, after StableNew releases "
             "its own Forge/A1111, Comfy and SVD runtimes. Steps choose the official preset: 12 Turbo, 20 Default, "
-            f"48 Quality; sizes are the tested {_size_list(profile.geometries)}; 1-4 images per job. "
+            f"48 Quality; tested sizes are {_size_list(profile.geometries)}"
+            + (
+                f" (other sizes run too: {profile.size_range.describe()}, with a warning above the tested ones)"
+                if profile.size_range
+                else ""
+            )
+            + "; 1-4 images per job. "
             "For best results paste an Ideogram JSON caption (checked against the official caption schema before "
             "queueing). Plain text is wrapped into an automatic caption, which is not qualified and may come back as a "
             "grey 'blocked by safety filter' card. No negative prompt, LoRA, embeddings or extra stages. Each job loads "
@@ -567,6 +578,16 @@ def _ideogram4_policy(profile: Ideogram4Profile) -> ModelPolicy:
             "(about 20 s). Non-commercial licence. Not yet physically qualified in StableNew."
         ),
     )
+
+
+def _size_control(profile: Any) -> ControlPolicy:
+    """A version with a size range lists its sizes without restricting the choice; its validator judges the size."""
+
+    if profile.size_range is not None:
+        return ControlPolicy(
+            ControlMode.CONFIGURABLE, offered=profile.geometries, size_rule=profile.size_range
+        )
+    return ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries)
 
 
 def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
@@ -586,22 +607,30 @@ def _flux1_policy(profile: Flux1Profile) -> ModelPolicy:
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler),
             scheduler=ControlPolicy(fixed, profile.scheduler),
-            steps=ControlPolicy(fixed, profile.steps),
+            steps=ControlPolicy(fixed, profile.steps)
+            if profile.steps_range is None
+            else ControlPolicy(
+                ControlMode.CONFIGURABLE,
+                reason=f"{profile.steps} steps is the default; other counts are not tested",
+            ),
             cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
             vae=ControlPolicy(fixed, ""),
-            geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries),
+            geometry=_size_control(profile),
         ),
         features=_features(_UNSUPPORTED),
         prompt_dialect=DIALECT_NATURAL_LANGUAGE,
         note=(
             f"{profile.display_name} on managed Forge: {profile.sampler} / {profile.scheduler} / "
-            f"{profile.steps} steps / CFG {profile.cfg_scale:g}, one image, txt2img only. "
+            f"{profile.steps} steps{' by default' if profile.steps_range else ''} / CFG {profile.cfg_scale:g}, "
+            "one image, txt2img only. "
             f"Requires {', '.join(asset.filename for asset in profile.modules)}. "
             "The transformer SHA-256 is recorded at dispatch. No negative prompt, LoRA, embeddings or extra stages. "
             + (
                 "Apache-2.0. "
                 if profile.transformer_variant == VARIANT_FLUX1_SCHNELL
-                else f"Distilled guidance {profile.distilled_cfg_scale:g}. Non-commercial licence. "
+                else f"Distilled guidance {profile.distilled_cfg_scale:g}"
+                + (" by default" if profile.guidance_range else "")
+                + ". Non-commercial licence. "
             )
             + "Physical qualification is pending."
         ),
@@ -657,7 +686,7 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
         controls=_controls(
             sampler=ControlPolicy(fixed, profile.sampler), scheduler=ControlPolicy(fixed, profile.scheduler),
             steps=_qwen_steps_policy(profile), cfg_scale=ControlPolicy(fixed, profile.cfg_scale),
-            vae=ControlPolicy(fixed, ""), geometry=ControlPolicy(ControlMode.CONFIGURABLE, allowed=profile.geometries),
+            vae=ControlPolicy(fixed, ""), geometry=_size_control(profile),
         ),
         features=_features(
             _UNSUPPORTED, negative_prompt=_SUPPORTED if profile.supports_negative_prompt else _UNSUPPORTED
@@ -670,11 +699,15 @@ def _qwen_image_policy(profile: QwenImageProfile) -> ModelPolicy:
                   f"Steps {profile.steps_range[0]}-{profile.steps_range[1]} (default {profile.steps}), "
                   if profile.steps_range else f"Fixed {profile.steps} steps, "
               )
-              + f"cfg {profile.cfg_scale:g}; sizes are "
+              + f"cfg {profile.cfg_scale:g}; listed sizes are "
               + (
                   "the model card's own: 1328x1328, 1664x928, 928x1664, 1584x1056 and 1056x1584. "
                   if profile.structural_transformer and profile.version > 1
                   else "the 1-megapixel set (1024x1024 and six aspect ratios). "
+              )
+              + (
+                  f"Other sizes run too ({profile.size_range.describe()}), with a warning above the listed ones. "
+                  if profile.size_range else ""
               )
               + "Plain natural-language prompts only: "
               + ("a negative prompt is sent; " if profile.supports_negative_prompt else "no negative prompt, ")
@@ -968,15 +1001,16 @@ def normalize_profile_owned_values(
     """Replace inherited values the selected exact profile itself owns with the profile's own (in place).
 
     The one effective-configuration normalization (PR-IMG-MODELS-159): sampling, VAE, CLIP skip, prompt optimizer and
-    global prompt terms/flags, plus Z-Image's inapplicable seed variation (subseed, subseed strength, seed resize) and
-    a size Z-Image does not admit (swapped for the nearest admitted one). Counts, the main seed, stages, assets,
-    optional features and every other model's geometry are never touched, so ``apply_model_compile_policy`` still
-    refuses a genuine conflict. A no-op for every other model. ``changes``
-    optionally receives content-free records of what changed.
+    global prompt terms/flags, plus what Z-Image cannot apply (seed variation; hires fix, refiner, restore faces,
+    tiling, styles and a diffusion upscale: ``reset_zimage_inapplicable``) and a size it does not admit (swapped for
+    the nearest admitted one). Counts, the main seed, the other stages, assets, other optional features and every other
+    model's geometry are never touched, so ``apply_model_compile_policy`` still refuses a genuine conflict. A no-op
+    for every other model. ``changes`` optionally receives content-free records of what changed.
     """
 
     if zimage_selected(config):
         drop_seed_variation(config, changes)
+        reset_zimage_inapplicable(config, changes)
         snap_zimage_size(config, changes)
         return project_shared_baseline(config, changes)
     lock = turbo_lock_selected(config)

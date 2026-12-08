@@ -30,7 +30,7 @@
     {
       "kind": "image_profile",
       "id": "z_image_turbo_fp8_scaled",
-      "version": 6,
+      "version": 7,
       "runtime": "forge",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -67,16 +67,43 @@
         },
         {
           "id": "Z3",
-          "limit": "Still refused: hires fix, refiner, restore faces, tiling, styles, masked inpaint and outpaint, any txt2img-then-img2img chain, and the upscale stage's diffusion (img2img) mode.",
+          "limit": "A txt2img-then-img2img chain is still refused (the rest of Z3 is Z3s and Z3m).",
           "origin": "qualification",
           "behaviour": "refusal",
           "evidence": {
             "ref": "unknown",
             "date": "unknown",
             "kind": "unknown",
-            "note": "Written at the 155 scope. MODEL_PROFILES.md records no incompatibility and the audit found no test of these values (audit Z3). LIM-IMAGE and LIM-ZUP opened img2img and the extras upscale; these remain."
+            "note": "Written at the 155 scope; no test is recorded. The audit's Z3 row does not name this chain."
+          }
+        },
+        {
+          "id": "Z3s",
+          "limit": "Hires fix, refiner, restore faces, tiling and styles are switched off with a Preview notice; a diffusion upscale becomes a plain one and a latent upscaler becomes R-ESRGAN 4x+. Frozen jobs and Model Comparison arms still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
           },
-          "log_match": {"profile_label": "Z-Image-Turbo", "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"}
+          "log_match": {
+            "profile_label": "Z-Image-Turbo",
+            "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"
+          }
+        },
+        {
+          "id": "Z3m",
+          "limit": "Masked inpaint and outpaint run with a not-qualified warning.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
         },
         {
           "id": "Z6",
@@ -155,7 +182,7 @@
     {
       "kind": "image_profile",
       "id": "z_image_turbo_bf16",
-      "version": 5,
+      "version": 6,
       "runtime": "forge",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -192,16 +219,43 @@
         },
         {
           "id": "Z3",
-          "limit": "Still refused: hires fix, refiner, restore faces, tiling, styles, masked inpaint and outpaint, any txt2img-then-img2img chain, and the upscale stage's diffusion (img2img) mode.",
+          "limit": "A txt2img-then-img2img chain is still refused (the rest of Z3 is Z3s and Z3m).",
           "origin": "qualification",
           "behaviour": "refusal",
           "evidence": {
             "ref": "unknown",
             "date": "unknown",
             "kind": "unknown",
-            "note": "Written at the 155 scope; no test of these values is recorded (audit Z3)."
+            "note": "Written at the 155 scope; no test is recorded. The audit's Z3 row does not name this chain."
+          }
+        },
+        {
+          "id": "Z3s",
+          "limit": "Hires fix, refiner, restore faces, tiling and styles are switched off with a Preview notice; a diffusion upscale becomes a plain one and a latent upscaler becomes R-ESRGAN 4x+. Frozen jobs and Model Comparison arms still refuse them.",
+          "origin": "qualification",
+          "behaviour": "swap",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
           },
-          "log_match": {"profile_label": "Z-Image-Turbo", "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"}
+          "log_match": {
+            "profile_label": "Z-Image-Turbo",
+            "reason": "^(enable_hr|hires_fix|refiner|restore_faces|tiling|styles) is unsupported"
+          }
+        },
+        {
+          "id": "Z3m",
+          "limit": "Masked inpaint and outpaint run with a not-qualified warning.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
         },
         {
           "id": "Z6",
@@ -323,7 +377,7 @@
           "limit": "Edit takes exactly one reference image at denoise 1.0.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "note": "PR-IMG-115 row 4: Forge's reference mechanism was rejected by the pinned API before any generation, so multi-reference is 'not determined', not 'not supported'."
+          "note": "PR-IMG-115 row 4: Forge's reference mechanism was rejected by the pinned API before any generation, so multi-reference is 'not determined', not 'not supported'. GPU test queued for an idle GPU (LIMITS-IMAGE, 2026-12-07): one edit with two references; not run."
         },
         {
           "id": "K6",
@@ -378,7 +432,7 @@
     {
       "kind": "image_profile",
       "id": "flux1_dev_gguf",
-      "version": 1,
+      "version": 2,
       "runtime": "forge",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -388,15 +442,59 @@
         "note": "Never physically run. The record says nothing here is measured."
       },
       "limits": [
-        {"id": "F1", "limit": "Five sizes only (1024x1024, 896x1152, 1152x896, 832x1216, 1216x832), chosen on paper.", "origin": "qualification", "behaviour": "refusal"},
-        {"id": "F2", "limit": "20 steps, distilled guidance 3.5 and Euler / Simple fixed; steps and guidance are normal dev controls.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "F1",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
+        {
+          "id": "F1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2048.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The edges of the warn range, set by LIMITS-IMAGE; nothing was measured."
+          },
+          "refusal_reason": {
+            "reason": "16 is the VAE-times-patch stride; 256 to 2048 per side is a sanity bound of the kind the audit's S3 row keeps.",
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md"
+          }
+        },
+        {
+          "id": "F2",
+          "limit": "Euler / Simple and CFG 1.0 stay fixed (steps and distilled guidance are F2w).",
+          "origin": "qualification",
+          "behaviour": "refusal"
+        },
+        {
+          "id": "F2w",
+          "limit": "Steps other than 20 and distilled guidance other than 3.5 run with a Preview warning (steps 1 to 150, guidance 0 to 30).",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
         {"id": "F4", "limit": "txt2img only, one image, no LoRA, no other stage.", "origin": "qualification", "behaviour": "refusal"}
       ]
     },
     {
       "kind": "image_profile",
       "id": "flux1_schnell",
-      "version": 1,
+      "version": 2,
       "runtime": "forge",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -406,7 +504,34 @@
         "note": "Never physically run."
       },
       "limits": [
-        {"id": "F1", "limit": "Five sizes only (1024x1024, 896x1152, 1152x896, 832x1216, 1216x832), chosen on paper.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "F1",
+          "limit": "Sizes above the five listed 1024-class ones run with a Preview warning; the picker still offers those five.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
+        {
+          "id": "F1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2048.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The edges of the warn range, set by LIMITS-IMAGE; nothing was measured."
+          },
+          "refusal_reason": {
+            "reason": "16 is the VAE-times-patch stride; 256 to 2048 per side is a sanity bound of the kind the audit's S3 row keeps.",
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md"
+          }
+        },
         {
           "id": "F3",
           "limit": "4 steps, CFG 1 (distilled schnell).",
@@ -425,7 +550,7 @@
     {
       "kind": "image_profile",
       "id": "ideogram4_nf4_diffusers",
-      "version": 3,
+      "version": 4,
       "runtime": "diffusers",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -438,16 +563,31 @@
       "limits": [
         {
           "id": "I1",
-          "limit": "Nine sizes (the five of v1 and four multiples-of-16 sizes near 1 MP), no side above 1344; 1536 and 2048 are refused. The vendor README admits 256 to 2048 in multiples of 16.",
+          "limit": "Sizes above the listed ones (no listed side above 1344) run with a Preview warning, up to 2048.",
           "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE). Nothing above 1344 has been run."
+          },
+          "measured_on": {
+            "gpu": "unknown",
+            "ram": "unknown"
+          }
+        },
+        {
+          "id": "I1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2048, at most 6:1.",
+          "origin": "model",
           "behaviour": "refusal",
           "evidence": {
             "ref": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
             "date": "2026-11-19",
-            "kind": "offline_only",
-            "note": "'2048 was never tested.' The four added sizes (LIM-IDEO) have not been run either; their GPU matrix is planned in docs/work_packages/LIM-IDEO_ideogram4_sizes.md."
-          },
-          "measured_on": {"gpu": "unknown", "ram": "unknown"}
+            "kind": "vendor_card",
+            "note": "The vendor README's own size limits (audit I1)."
+          }
         },
         {
           "id": "I2",
@@ -513,7 +653,7 @@
         },
         {
           "id": "I8",
-          "limit": "A new child process and load per job; floors 10,700 MiB VRAM and 16 GiB RAM warn only; child memory cap 36,864 MB (containment, deliberate).",
+          "limit": "A new child process and load per job; floors 10,700 MiB VRAM and 16 GiB RAM warn only; child memory cap 36,864 MB (containment, deliberate). The child's allocator cap no longer refuses with less than 10,445 MiB free; it keeps that budget and runs.",
           "origin": "resource",
           "behaviour": "warning",
           "note": "Measured on the 32 GB host (about 30 GiB commit); the RAM figure is stale (audit I8)."
@@ -523,7 +663,7 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_20b_fp8",
-      "version": 3,
+      "version": 4,
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -533,7 +673,34 @@
         "note": "Offline only; the 20B model has never been physically run on this host. Sizes, steps and the negative prompt were opened by LIM-QWEN (docs/work_packages/LIM-QWEN_qwen_image_envelope.md, 2026-12-05), also not run."
       },
       "limits": [
-        {"id": "Q1", "limit": "Sizes: the card's seven (1328x1328 to 1056x1584, 1472x1136 and 1136x1472) and the seven 1 MP sizes; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal", "log_match": {"profile_label": "Qwen-Image 20B", "reason": "^size NxN is not one of the supported sizes"}},
+        {
+          "id": "Q1",
+          "limit": "Sizes above the listed ones run with a Preview warning, up to 2752 per side.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
+        {
+          "id": "Q1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2752.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/work_packages/LIM-QWEN_qwen_image_envelope.md",
+            "date": "2026-12-05",
+            "kind": "vendor_card",
+            "note": "2752 is the longest side the 2.1 card lists; 16 is what ComfyUI produces exactly as asked."
+          },
+          "log_match": {
+            "profile_label": "Qwen-Image 20B",
+            "reason": "^size NxN is not one of the supported sizes"
+          }
+        },
         {"id": "Q4", "limit": "Euler / Simple and shift 3.1 fixed; steps selectable 10 to 50 (default 20, the ComfyUI template; the card example uses 50).", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",
@@ -555,7 +722,7 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_21_int8_comfy",
-      "version": 1,
+      "version": 2,
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -565,7 +732,30 @@
         "note": "Offline only; not physically qualified. The vendor facts for 2.1 were not checked in the audit."
       },
       "limits": [
-        {"id": "Q1", "limit": "Seven 1 MP sizes only; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q1",
+          "limit": "Sizes above the listed ones run with a Preview warning, up to 2752 per side.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
+        {
+          "id": "Q1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2752.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/work_packages/LIM-QWEN_qwen_image_envelope.md",
+            "date": "2026-12-05",
+            "kind": "vendor_card",
+            "note": "2752 is the longest side the 2.1 card lists; 16 is what ComfyUI produces exactly as asked."
+          }
+        },
         {"id": "Q5", "limit": "Fixed steps and sampler from the ComfyUI template.", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",
@@ -586,7 +776,7 @@
     {
       "kind": "image_profile",
       "id": "qwen_image_21_turbo_int8_comfy",
-      "version": 1,
+      "version": 2,
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -596,7 +786,30 @@
         "note": "Offline only; not physically qualified."
       },
       "limits": [
-        {"id": "Q1", "limit": "Seven 1 MP sizes only; 2048-class native geometry is deferred.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "Q1",
+          "limit": "Sizes above the listed ones run with a Preview warning, up to 2752 per side.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (LIMITS-IMAGE); not GPU-run."
+          }
+        },
+        {
+          "id": "Q1r",
+          "limit": "Sizes must be multiples of 16 with both sides from 256 to 2752.",
+          "origin": "model",
+          "behaviour": "refusal",
+          "evidence": {
+            "ref": "docs/work_packages/LIM-QWEN_qwen_image_envelope.md",
+            "date": "2026-12-05",
+            "kind": "vendor_card",
+            "note": "2752 is the longest side the 2.1 card lists; 16 is what ComfyUI produces exactly as asked."
+          }
+        },
         {"id": "Q5", "limit": "Fixed steps and sampler from the ComfyUI template.", "origin": "qualification", "behaviour": "refusal"},
         {
           "id": "Q6",

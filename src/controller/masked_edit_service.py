@@ -10,6 +10,7 @@ from typing import Any
 
 from src.controller.reprocess_admission import submit_reprocess_njrs
 from src.controller.review_batch_service import require_history_iterate_identity
+from src.image_backends.forge_zimage_profile import validate_zimage_njr
 from src.image_backends.image_backend_types import (
     configured_image_backend_id,
     normalize_image_backend_options,
@@ -153,7 +154,7 @@ def prepare_mask_edit(
         baseline=baseline,
         family_lookup=family_lookup,
         pack_name="ReviewMaskedEdit",
-        freeze=lambda _steps: freeze_inputs(source_path, mask_data, source_sha256),
+        freeze=lambda _steps, _model: freeze_inputs(source_path, mask_data, source_sha256),
         edit_spec=lambda mask: ImageEditSpec(
             mask["path"],
             mask_blur=settings.mask_blur,
@@ -175,7 +176,7 @@ def build_frozen_edit_preview(
     baseline: dict[str, Any],
     family_lookup: FamilyLookup | None,
     pack_name: str,
-    freeze: Callable[[int], dict[str, Any]],
+    freeze: Callable[[int, str], dict[str, Any]],
     edit_spec: Callable[[dict[str, Any]], ImageEditSpec],
     lineage_sha: Callable[[dict[str, Any]], str],
     operation: str | None = None,
@@ -203,7 +204,7 @@ def build_frozen_edit_preview(
         operation=OP_OUTPAINT if operation == "outpaint" else OP_MASKED_INPAINT,
     )
     steps = config.get("img2img", {}).get("steps")
-    frozen = freeze(steps if type(steps) is int and steps > 0 else 20)
+    frozen = freeze(steps if type(steps) is int and steps > 0 else 20, model)
     source, mask = frozen["source"], frozen["mask"]
     config["backend_options"] = options
     config["prompt_optimizer"] = {"enabled": False}
@@ -274,5 +275,6 @@ def build_frozen_edit_preview(
     )
     job = plan.jobs[0]
     require_njr_operation(job)
+    validate_zimage_njr(job)  # a size it cannot take is said at Preview, not after queueing
     verified_inputs(job.config["img2img"], job.input_image_paths[0], check_original=True)
     return MaskEditPreview(job, source_path)

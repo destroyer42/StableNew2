@@ -12,10 +12,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from src.image_backends.forge_zimage_profile import ZIMAGE_BF16_PROFILE_V5
+from src.image_backends.forge_zimage_profile import ZIMAGE_BF16_PROFILE_V6
 
 SCHEMA = "stablenew.z9-bf16-lora.v1"
-PROFILE = ZIMAGE_BF16_PROFILE_V5
+PROFILE = ZIMAGE_BF16_PROFILE_V6
 WIDTH, HEIGHT = PROFILE.geometries[0]
 #: A LoRA picture must differ from its control by at least this mean absolute difference per channel (0 to 255).
 #: The FP8 mechanics run measured 24 to 48 between arms (ZIMAGE-LORA section 5.1).

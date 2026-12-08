@@ -168,4 +168,4 @@ def test_a_record_with_a_log_match_is_named_beside_its_refusal() -> None:
     linked = tally_tool.linked_limits(
         "Z-Image-Turbo FP8 (limited support)", "size_conflicts_with_fixed", shapes, records
     )
-    assert linked == ["image_profile:z_image_turbo_fp8_scaled@6/Z1r"]
+    assert linked == ["image_profile:z_image_turbo_fp8_scaled@7/Z1r"]

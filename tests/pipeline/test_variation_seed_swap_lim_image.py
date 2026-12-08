@@ -193,7 +193,10 @@ def test_the_swap_runs_through_the_real_compile_of_a_raw_draft() -> None:
     assert record.config["txt2img"]["subseed"] == -1
     evidence = record.provenance.metadata["effective_configuration"]
     assert {item["setting"] for item in evidence["normalized"]} == set(VARIATION)
-    assert record.backend_options["image"]["model_profile"] == QWEN.reference()
+    assert record.backend_options["image"]["model_profile"] == {
+        "id": QWEN.profile_id,
+        "version": 2,  # fresh work freezes the latest version
+    }
 
 
 def test_forge_and_a1111_keep_their_variation_seeds() -> None:

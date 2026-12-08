@@ -19,7 +19,13 @@ from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_21_PROFILE_V1 as BASE,
 )
 from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_21_PROFILE_V2 as LATEST_BASE,
+)
+from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO,
+)
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_21_TURBO_PROFILE_V2 as LATEST_TURBO,
 )
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_PROFILES,
@@ -84,10 +90,10 @@ def test_profiles_pin_the_public_comfy_org_files_and_the_official_template_value
 
 
 def test_model_identity_is_a_whole_name_match_and_references_are_immutable() -> None:
-    assert qwen_image_profile_for_model(BASE.model_name) is BASE
-    assert qwen_image_profile_for_model("C:/models/" + TURBO.model_name.upper()) is TURBO
+    assert qwen_image_profile_for_model(BASE.model_name) is LATEST_BASE
+    assert qwen_image_profile_for_model("C:/models/" + TURBO.model_name.upper()) is LATEST_TURBO
     assert (
-        qwen_image_profile_for_model("qwen_image_2.1_int8_convrot") is BASE
+        qwen_image_profile_for_model("qwen_image_2.1_int8_convrot") is LATEST_BASE
     )  # the extension is not the identity
     assert qwen_image_profile_for_model("qwen_image_2.1_int8") is None
     for name in (
@@ -99,14 +105,15 @@ def test_model_identity_is_a_whole_name_match_and_references_are_immutable() -> 
         assert qwen_image_profile_for_model(name) is None
     assert qwen_image_profile_for_reference(BASE.reference()) is BASE
     assert qwen_image_profile_for_reference({"id": "other", "version": 1}) is None
-    with pytest.raises(QwenImageProfileError, match="only immutable v1"):
-        qwen_image_profile_for_reference({"id": BASE.profile_id, "version": 2})
+    assert qwen_image_profile_for_reference(LATEST_BASE.reference()) is LATEST_BASE
+    with pytest.raises(QwenImageProfileError, match="only immutable v1, v2"):
+        qwen_image_profile_for_reference({"id": BASE.profile_id, "version": 3})
     with pytest.raises(QwenImageProfileError):
         resolve_model_profile(
             {"image": {"model_profile": {"id": TURBO.profile_id, "version": "1"}}}
         )
     assert resolve_model_profile({"image": {"model_profile": TURBO.reference()}}) is TURBO
-    assert model_profile_for_model(BASE.model_name) == BASE.reference()
+    assert model_profile_for_model(BASE.model_name) == LATEST_BASE.reference()
 
 
 def test_each_profile_has_one_frozen_graph_pinned_by_digest() -> None:
@@ -251,6 +258,36 @@ def test_plan_resolves_one_seed_and_refuses_batches() -> None:
         resolve_qwen_image_plan(BASE, width=512, height=512, seed=1)
 
 
+@pytest.mark.parametrize("profile", [LATEST_BASE, LATEST_TURBO])
+def test_v2_takes_sizes_off_the_list_and_v1_still_refuses_them(profile) -> None:
+    """LIMITS-IMAGE Q1: the list is what is offered and tested, not the limit; stored v1 jobs keep it."""
+
+    old = BASE if profile is LATEST_BASE else TURBO
+    for width, height in ((512, 512), (1536, 1536), (2752, 1536)):
+        validate_qwen_image_config(profile, {"width": width, "height": height})
+        graph = graph_for_profile(profile).build(
+            prompt="x", seed=1, width=width, height=height, filename_prefix="p"
+        )
+        assert graph["6"]["inputs"] == {"width": width, "height": height, "batch_size": 1}
+        with pytest.raises(QwenImageProfileError, match="supported sizes"):
+            validate_qwen_image_config(old, {"width": width, "height": height})
+    for width, height in (
+        (1000, 1000),
+        (240, 1024),
+        (2768, 1024),
+    ):  # not a multiple of 16, or out of range
+        with pytest.raises(QwenImageProfileError, match="size"):
+            validate_qwen_image_config(profile, {"width": width, "height": height})
+    assert graph_for_profile(profile).reference()["version"] == "1.1.0"
+    assert graph_for_profile(profile).template_sha256 == graph_for_profile(old).template_sha256
+    # Everything but the size rule is v1.
+    assert (profile.steps, profile.geometries, profile.cfg_scale) == (
+        old.steps,
+        old.geometries,
+        old.cfg_scale,
+    )
+
+
 def _base_config(model: str = BASE.model_name, **extra: Any) -> dict[str, Any]:
     config: dict[str, Any] = {
         "model": model,
@@ -299,7 +336,7 @@ def test_compile_policy_freezes_the_profile_and_stamps_the_comfy_backend(profile
 def test_compile_policy_refuses_genuine_conflicts_and_a_frozen_profile_without_its_model() -> None:
     with pytest.raises(QwenImageProfileError, match="size"):
         apply_qwen_image_compile_policy(
-            _base_config(txt2img={"model": BASE.model_name, "width": 512, "height": 512})
+            _base_config(txt2img={"model": BASE.model_name, "width": 1000, "height": 1000})
         )
     with pytest.raises(QwenImageProfileError, match="requires its exact model selection"):
         apply_qwen_image_compile_policy({"model": "sdxl.safetensors",
@@ -320,7 +357,7 @@ def test_construction_routes_the_model_to_comfy_and_never_rewrites_an_explicit_i
     options = normalize_image_backend_options(None, model_name=TURBO.model_name)
     assert (
         resolve_image_backend_id(options) == "comfyui"
-        and options["image"]["model_profile"] == TURBO.reference()
+        and options["image"]["model_profile"] == LATEST_TURBO.reference()
     )
     explicit = normalize_image_backend_options(
         {"image": {"backend_id": "forge_webui"}}, model_name=BASE.model_name
@@ -344,13 +381,14 @@ def test_model_policy_projects_a_txt2img_only_comfy_profile(profile) -> None:
         assert (
             policy.control(name).mode is ControlMode.FIXED and policy.control(name).value == value
         )
-    assert policy.control("geometry").allowed == profile.geometries
+    geometry = policy.control("geometry")
+    assert geometry.offered == profile.geometries and geometry.size_rule is profile.size_range
     assert not any(
         policy.feature(name).supported
         for name in ("lora", "negative_prompt", "adetailer", "embeddings")
     )
     assert "Not yet physically qualified" in policy.note and "Non-commercial" in policy.note
-    assert policy.learning_variables() == ()
+    assert policy.learning_variables() == ("geometry",)
 
 
 def _njr(profile=BASE, **changes: Any) -> SimpleNamespace:
@@ -376,9 +414,9 @@ def _njr(profile=BASE, **changes: Any) -> SimpleNamespace:
 @pytest.mark.parametrize(
     ("changes", "fragment"),
     [
-        ({"backend_options": {"image": {"backend_id": "forge_webui", "model_profile": BASE.reference()}}}, "frozen v1"),
-        ({"backend_options": {"image": {"backend_id": "comfyui"}}}, "frozen v1"),
-        ({"base_model": "sdxl.safetensors"}, "frozen v1"),
+        ({"backend_options": {"image": {"backend_id": "forge_webui", "model_profile": BASE.reference()}}}, "frozen profile"),
+        ({"backend_options": {"image": {"backend_id": "comfyui"}}}, "frozen profile"),
+        ({"base_model": "sdxl.safetensors"}, "frozen profile"),
         ({"stage_chain": [SimpleNamespace(stage_type="txt2img", enabled=True),
                           SimpleNamespace(stage_type="adetailer", enabled=True)]}, "only txt2img"),
         ({"lora_tags": ["x"]}, "no input images, LoRAs"),
@@ -399,6 +437,8 @@ def test_njr_admission_is_a_no_op_for_other_models_and_passes_a_frozen_record() 
     validate_qwen_image_njr(SimpleNamespace(base_model="sdxl.safetensors", backend_options={}))
     validate_qwen_image_njr(_njr())
     validate_qwen_image_njr(_njr(TURBO))
+    validate_qwen_image_njr(_njr(LATEST_BASE, width=1536, height=1536))
+    validate_qwen_image_njr(_njr(LATEST_TURBO, width=640, height=640))
 
 
 def test_profile_intent_validation_matches_the_compiler() -> None:

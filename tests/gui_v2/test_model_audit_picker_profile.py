@@ -1,4 +1,4 @@
-"""MODEL-AUDIT: Ideogram 4 (latest profile, v3) and Qwen-Image 20B (latest profile, v3) in the model picker, and the profile a job freezes.
+"""MODEL-AUDIT: Ideogram 4 (latest profile) and Qwen-Image 20B (latest profile) in the model picker, and the profile a job freezes.
 
 Offline and CPU only. Chain under test, per engine: the desktop Base Generation model list offers the entry -> the model
 policy for that selection says which sizes, steps and negative prompt it takes -> the canonical job builder freezes the
@@ -114,7 +114,7 @@ def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_neg
     None
 ):
     policy = resolve_model_policy(IDEOGRAM.model_name)
-    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 3}
+    assert policy.profile_ref == {"id": IDEOGRAM.profile_id, "version": 4}
     assert policy.required_backend == "diffusers"
     projection = project_model_controls(policy, "forge_webui", model_name=IDEOGRAM.model_name)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -129,7 +129,7 @@ def test_selecting_ideogram_shows_the_latest_sizes_three_step_presets_and_no_neg
 
 def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_prompt() -> None:
     policy = resolve_model_policy(FOLDER_QWEN, family_lookup=_resolved_20b)
-    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 3
+    assert policy.profile_ref == QWEN_LATEST.reference() and QWEN_LATEST.version == 4
     assert policy.required_backend == "comfyui"
     projection = project_model_controls(policy, "forge_webui", model_name=FOLDER_QWEN)
     sizes = [(w, h) for _label, w, h in projection.presets]
@@ -141,7 +141,7 @@ def test_selecting_qwen_20b_shows_the_card_sizes_a_step_range_and_a_negative_pro
     assert set(sizes) == set(QWEN_LATEST.geometries)
     assert policy.control(CONTROL_STEPS).mode is ControlMode.CONFIGURABLE
     assert "10-50" in policy.note
-    assert policy.control(CONTROL_GEOMETRY).allowed[0] == (1328, 1328)
+    assert policy.control(CONTROL_GEOMETRY).offered[0] == (1328, 1328)
     assert policy.feature("negative_prompt").support is Support.SUPPORTED
 
 
@@ -160,7 +160,7 @@ def test_an_ideogram_selection_freezes_the_latest_profile_on_the_diffusers_backe
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "diffusers",
-        "model_profile": {"id": IDEOGRAM.profile_id, "version": 3},
+        "model_profile": {"id": IDEOGRAM.profile_id, "version": 4},
     }
     assert (record.width, record.height, record.steps) == (width, height, 12)
 
@@ -191,14 +191,14 @@ def test_the_request_the_runner_sends_for_a_picked_ideogram_job_is_the_latest_pr
     result = ideo_sizes.base.backend(tmp_path, runner).execute(ideo_sizes.base.Pipeline(), request)
     (sent,) = runner.requests
     assert (sent["width"], sent["height"], sent["steps"]) == (width, height, 12)
-    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 3}
+    assert result.raw_result["model_profile"] == {"id": IDEOGRAM.profile_id, "version": 4}
 
 
 @pytest.mark.usefixtures("installed")
 @pytest.mark.parametrize(
     ("width", "height"), [(1328, 1328), (1664, 928), (1056, 1584), (1472, 1136), (1136, 1472)]
 )
-def test_a_qwen_20b_selection_freezes_profile_v3_with_its_size_and_steps(
+def test_a_qwen_20b_selection_freezes_the_latest_profile_with_its_size_and_steps(
     width: int, height: int
 ) -> None:
     config = {
@@ -215,7 +215,7 @@ def test_a_qwen_20b_selection_freezes_profile_v3_with_its_size_and_steps(
     )[0]
     assert record.backend_options["image"] == {
         "backend_id": "comfyui",
-        "model_profile": {"id": QWEN.profile_id, "version": 3},
+        "model_profile": {"id": QWEN.profile_id, "version": 4},
     }
     assert (record.width, record.height, record.steps) == (width, height, 32)
     assert record.negative_prompt == "blurry"
@@ -250,7 +250,7 @@ def test_qwen_20b_resets_a_step_count_outside_10_to_50_to_the_default(steps: int
 
 @pytest.mark.usefixtures("isolated_cwd")
 @pytest.mark.parametrize(("width", "height"), [(1664, 928), (928, 1664), (1472, 1136)])
-def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_profile_v3(
+def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_the_latest_profile(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, width: int, height: int
 ) -> None:
     checkpoint, config, runner, client, _manager = comfy100._structural_qwen_runner(
@@ -261,7 +261,7 @@ def test_the_graph_the_runner_sends_for_a_picked_qwen_20b_job_is_profile_v3(
     result = runner.run_njr(record)
     assert result.success, result.error
     payload = client.payloads[0]
-    assert payload["extra_data"]["version"] == "1.2.0"
+    assert payload["extra_data"]["version"] == "1.3.0"
     assert payload["prompt"]["6"]["inputs"]["width"] == width
     assert payload["prompt"]["7"]["inputs"]["steps"] == 24
 

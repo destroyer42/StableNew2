@@ -434,9 +434,9 @@ class PreviewPanelV2(ttk.Frame):
     def _adaptation_notice(job: Any) -> str:
         try:
             from src.gui_v2.adaptation_notice import (
-                automatic_caption_notice,
                 compact_adaptation_notice,
                 manifest_from_effective_configuration,
+                preview_warning_notice,
             )
             from src.pipeline.policy_warnings import pending_warnings
 
@@ -446,7 +446,7 @@ class PreviewPanelV2(ttk.Frame):
             )
             lines = (
                 compact_adaptation_notice(manifest),
-                automatic_caption_notice(pending_warnings(job)),
+                preview_warning_notice(pending_warnings(job)),
             )
             return "\n".join(line for line in lines if line)
         except Exception:

@@ -43,8 +43,10 @@ class ModelControlProjection:
     controls: Mapping[str, ControlState]
     #: The selected checkpoint this projection was made for (read-only context for other panels, such as the Prompt tab).
     model_name: str = ""
-    #: Qualified resolution presets as (label, width, height); empty when geometry is unrestricted.
+    #: Resolution presets as (label, width, height); empty when the model lists no sizes.
     presets: tuple[tuple[str, int, int], ...] = ()
+    #: Set when another size may be typed beside the presets; the rule it must satisfy (``size_range.SizeRange``).
+    size_rule: Any = None
     note: str = ""
     #: Non-empty when the selection cannot run with the configured backend (shown, never auto-fixed).
     blocking: str = ""
@@ -92,7 +94,7 @@ def project_model_controls(
         for name in VALUE_CONTROLS
     }
     geometry = policy.control("geometry")
-    presets = tuple((_preset_label(w, h), w, h) for w, h in geometry.allowed)
+    presets = tuple((_preset_label(w, h), w, h) for w, h in geometry.allowed or geometry.offered)
     blocking = ""
     required = policy.required_backend
     # Only a WebUI-family identity is an operator setting; a model-routed backend (Diffusers) is stamped with the work.
@@ -128,6 +130,7 @@ def project_model_controls(
         controls=controls,
         model_name=str(model_name or ""),
         presets=presets,
+        size_rule=geometry.size_rule,
         note=note,
         blocking=blocking,
         lora_annotations=annotations,

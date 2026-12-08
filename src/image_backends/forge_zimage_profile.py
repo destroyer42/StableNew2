@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import Any
@@ -192,6 +192,16 @@ ZIMAGE_BF16_PROFILE_V5 = replace(
     lora_combined_strength_max=ZIMAGE_PROFILE_V3.lora_combined_strength_max,
     qualification_status="not_gpu_qualified; lora_not_gpu_qualified",
 )
+#: LIMITS-IMAGE (2026-12-07, audit Z3): FP8 v7 and full precision v6 add masked inpaint and outpaint of one existing
+#: picture (Review's editors). It is the same img2img request with a mask, under the same lock; ADetailer's masked
+#: passes already run it on this model, but the editors' own path has had no GPU run. Older versions keep refusing.
+MASKED_EDIT_MODE = "masked_edit"
+ZIMAGE_PROFILE_V7 = replace(
+    ZIMAGE_PROFILE_V6, version=7, modes=(*ZIMAGE_PROFILE_V6.modes, MASKED_EDIT_MODE)
+)
+ZIMAGE_BF16_PROFILE_V6 = replace(
+    ZIMAGE_BF16_PROFILE_V5, version=6, modes=(*ZIMAGE_BF16_PROFILE_V5.modes, MASKED_EDIT_MODE)
+)
 #: Every published version. The last one listed for a transformer file is what fresh work on that file freezes.
 ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V1,
@@ -200,11 +210,13 @@ ZIMAGE_PROFILES = (
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZIMAGE_BF16_PROFILE_V1,
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
+    ZIMAGE_BF16_PROFILE_V6,
 )
 ZIMAGE_PROFILE_IDS = frozenset(profile.profile_id for profile in ZIMAGE_PROFILES)
 
@@ -223,7 +235,7 @@ def zimage_profile_for_model(name: str | None) -> ZImageProfile | None:
 def latest_zimage_profile(model_name: str | None = None) -> ZImageProfile:
     """The version fresh work freezes for ``model_name`` (without an exact name: the FP8 file's)."""
 
-    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V6
+    return zimage_profile_for_model(model_name) or ZIMAGE_PROFILE_V7
 
 
 def zimage_profile_for_reference(reference: Any) -> ZImageProfile | None:
@@ -851,13 +863,16 @@ def validate_zimage_upscale(stage: Mapping[str, Any], profile: ZImageProfile | N
 _MASK_KEYS = ("mask_image_path", "mask_path", "mask", "image_edit_inputs")
 
 
-def zimage_img2img_problems(stage: Mapping[str, Any], denoise: Any = None) -> list[str]:
+def zimage_img2img_problems(
+    stage: Mapping[str, Any], denoise: Any = None, profile: ZImageProfile | None = None
+) -> list[str]:
     """Why a Z-Image img2img stage cannot run (empty when it can). The sampling values are the lock's, judged elsewhere.
 
     Denoise is the operator's: Forge takes 0 to 1 and the lock (``ZIMAGE_TURBO_LOCK``) does not fix it. Nothing in the
     repository or on the model card gives a narrower range, so none is enforced here; the Preview warning says it is
-    untested (``docs/Subsystems/Image/MODEL_PROFILES.md`` section 2.2g). A mask or canvas extension is another
-    operation (masked inpaint, outpaint) that has not been admitted for this model.
+    untested (``docs/Subsystems/Image/MODEL_PROFILES.md`` section 2.2g). A mask or canvas extension (masked inpaint,
+    outpaint) is the ``masked_edit`` mode of FP8 v7 and full precision v6 (LIMITS-IMAGE, Z3); ``profile`` is the
+    version judging it, the latest when not given.
     """
 
     problems: list[str] = []
@@ -868,13 +883,22 @@ def zimage_img2img_problems(stage: Mapping[str, Any], denoise: Any = None) -> li
         or not 0.0 < float(value) <= 1.0
     ):
         problems.append(f"img2img denoise {value!r} must be above 0 and at most 1")
-    for key in _MASK_KEYS:
-        if stage.get(key):
-            problems.append(
-                "masked editing and outpainting are not admitted for Z-Image; use img2img without a mask"
-            )
-            break
+    if (
+        zimage_stage_is_masked(stage)
+        and profile is not None
+        and MASKED_EDIT_MODE not in profile.modes
+    ):
+        problems.append(
+            f"{profile.display_name} v{profile.version} has no masked edit mode (FP8 v7 and full precision v6 admit "
+            "it; queue new work instead of replaying this job)"
+        )
     return problems
+
+
+def zimage_stage_is_masked(stage: Mapping[str, Any]) -> bool:
+    """Whether an img2img stage carries a mask or a canvas extension (Review's mask and outpaint editors)."""
+
+    return any(stage.get(key) for key in _MASK_KEYS)
 
 
 def validate_zimage_img2img(
@@ -882,8 +906,8 @@ def validate_zimage_img2img(
 ) -> None:
     """Refuse a Z-Image img2img stage the version cannot run: the locked recipe, the size rule, a plain request."""
 
-    p = profile or ZIMAGE_PROFILE_V5
-    problems = zimage_img2img_problems(stage, denoise)
+    p = profile or ZIMAGE_PROFILE_V7
+    problems = zimage_img2img_problems(stage, denoise, p)
     if "img2img" not in p.modes:
         problems.append(
             f"{p.display_name} has no img2img mode (FP8 v5 and full precision v3 admit it)"
@@ -924,7 +948,9 @@ def normalize_zimage_rework(
         if changes is not None and record not in changes:
             changes.append(record)
 
-    asked = _rework_size(sections)
+    # A masked edit's size is the frozen source's: the mask must match it, so it is judged, never swapped.
+    masked = isinstance(block, dict) and zimage_stage_is_masked(block)
+    asked = None if masked else _rework_size(sections)
     swap = zimage_size_swap(profile, *asked) if asked is not None else None
     if asked is not None and swap is not None:
         note(
@@ -955,7 +981,33 @@ def normalize_zimage_rework(
     reset_seed_variation(config, changes)
     if isinstance(block, dict):
         reset_seed_variation(block, changes)
+    reset_zimage_inapplicable(config, changes)
+    _lock_flat_sampling(config, block, model, note)
     return config
+
+
+def _lock_flat_sampling(
+    config: dict[str, Any],
+    block: Any,
+    model: str | None,
+    note: Callable[[dict[str, Any]], None],
+) -> None:
+    """Give a re-work's top-level sampling keys the locked recipe: the desktop's fallback always writes its own there.
+
+    The compile's lock covers the img2img block and the ``img2img_*`` keys; these were left and refused at dispatch. A
+    change is noted only where the img2img block states no value, so that the top-level one is what the stage would use.
+    """
+
+    lock = turbo_lock_for(model)
+    if lock is None:
+        return
+    for key, locked in (*lock.values.items(), ("sampler", lock.sampler)):
+        value = config.get(key)
+        if value is None or str(value).casefold() == str(locked).casefold():
+            continue
+        if not (isinstance(block, dict) and block.get(key) is not None):
+            note({"setting": key, "from": value, "to": locked})
+        config[key] = locked
 
 
 def zimage_rework_notice_lines(changes: list[dict[str, Any]]) -> list[str]:
@@ -969,6 +1021,12 @@ def zimage_rework_notice_lines(changes: list[dict[str, Any]]) -> list[str]:
             )
         elif change["setting"] == "clip_skip":
             lines.append(f"CLIP skip {change['from']} is set to {change['to']}: Z-Image fixes it.")
+        elif change["setting"] in ("sampler_name", "sampler", "scheduler", "steps", "cfg_scale"):
+            lines.append(f"{change['setting']} is set to {change['to']}: Z-Image Turbo fixes it.")
+        elif change["setting"] in _INAPPLICABLE_SETTINGS:
+            lines.append(
+                f"{change['setting']} is set to {change['to']}: Z-Image Turbo has no use for it."
+            )
         elif change["to"] == "":
             lines.append(f"{change['setting']} is cleared: the Z-Image profile pins its own VAE.")
         else:
@@ -1105,6 +1163,64 @@ _BASELINE_PROMPT_CHANNEL_KEYS = (
     "global_positive_prompt",
     "global_negative_prompt",
 )
+#: Settings another model's preset or pack carries that a Z-Image Turbo run cannot apply (LIMITS-IMAGE, Z3): the
+#: second sampling passes (hires fix, refiner) and Forge's face restore, tiling and style presets.
+_INAPPLICABLE_FLAGS = ("enable_hr", "use_refiner", "refiner_enabled", "restore_faces", "tiling")
+_INAPPLICABLE_SECTIONS = ("hires_fix", "refiner")
+_MODEL_UPSCALER = "R-ESRGAN 4x+"
+_INAPPLICABLE_SETTINGS = (
+    *_INAPPLICABLE_FLAGS,
+    *_INAPPLICABLE_SECTIONS,
+    "styles",
+    "upscale_mode",
+    "upscaler",
+)
+
+
+def reset_zimage_inapplicable(
+    config: dict[str, Any], changes: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Switch off the settings a *fresh* run carries that Z-Image cannot apply (in place; house rule N1).
+
+    Hires fix, refiner, restore faces, tiling and styles are switched off; a diffusion upscale becomes the
+    upscaler-model upscale and a latent upscaler an upscaler model, because both would re-sample with the checkpoint.
+    ``changes`` receives one ``{"setting", "from", "to"}`` record per distinct change, which Preview shows. Frozen jobs
+    never pass here, so their validator still refuses the value.
+    """
+
+    def note(setting: str, before: Any, after: Any) -> None:
+        record = {"setting": setting, "from": before, "to": after}
+        if changes is not None and record not in changes:
+            changes.append(record)
+
+    for section in (config, config.get("txt2img"), config.get("img2img"), config.get("pipeline")):
+        if not isinstance(section, dict):
+            continue
+        for key in _INAPPLICABLE_FLAGS:
+            if section.get(key):
+                note(key, "on", "off")
+                section[key] = False
+        for key in _INAPPLICABLE_SECTIONS:
+            value = section.get(key)
+            if isinstance(value, Mapping) and value.get("enabled"):
+                note(key, "on", "off")
+                section[key] = {**value, "enabled": False}
+        if section.get("styles"):
+            note("styles", "set", "off")
+            section["styles"] = []
+    upscale = config.get("upscale")
+    if isinstance(upscale, dict):
+        mode = str(upscale.get("upscale_mode") or "single").strip()
+        if mode.lower() != "single":
+            note("upscale_mode", mode, "single")
+            upscale["upscale_mode"] = "single"
+        upscaler = str(upscale.get("upscaler") or "").strip()
+        if upscaler.lower().startswith("latent"):
+            note("upscaler", upscaler, _MODEL_UPSCALER)
+            upscale["upscaler"] = _MODEL_UPSCALER
+    return config
+
+
 #: Seed variation does not apply to this profile: each setting's "off" value, and what ``validate_zimage_config``
 #: already accepts as off (``subseed`` is not judged, but a leftover value would be frozen into the job).
 _SEED_VARIATION_OFF: tuple[tuple[str, float, tuple[Any, ...]], ...] = (

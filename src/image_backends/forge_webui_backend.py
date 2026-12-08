@@ -1337,9 +1337,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
                 },
             )
         if isinstance(profile, Flux1Profile):
+            steps, guidance = profile.run_values(config)  # v2: the job's own admitted values
             projected.update(
                 backend_options=request.backend_options,
-                distilled_cfg_scale=profile.distilled_cfg_scale,
+                steps=steps,
+                distilled_cfg_scale=guidance,
                 clip_skip=FLUX1_CLIP_SKIP,
             )
         if request.stage_name == "img2img" and isinstance(profile, KleinProfile):
@@ -1455,7 +1457,11 @@ class ForgeWebUIImageBackend(WebUIFamilyImageBackend):
             if lora_blocks:
                 evidence["loras"] = lora_blocks
         elif isinstance(profile, Flux1Profile):
-            evidence = flux1_provenance(profile, model_name=str(request.selected_model or ""))
+            evidence = flux1_provenance(
+                profile,
+                model_name=str(request.selected_model or ""),
+                config=request.execution_config,
+            )
         else:
             evidence = klein_provenance(profile, mode=mode, lora=lora_block)
         if readiness is not None:

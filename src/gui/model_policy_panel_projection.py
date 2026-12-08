@@ -82,7 +82,9 @@ class ModelPolicyPanelProjection:
         self._panel = panel
         self._backend_id_provider = backend_id_provider
         # Persisted registry snapshot only: constructing/using it never scans, hashes or touches the network.
-        self._family_lookup: FamilyLookup | None = family_lookup if family_lookup is not None else RegistryFamilyLookup()
+        self._family_lookup: FamilyLookup | None = (
+            family_lookup if family_lookup is not None else RegistryFamilyLookup()
+        )
         #: Replaces ``resolve_model_policy`` (tests/future families); the default is the one policy authority.
         self._policy_resolver = policy_resolver
         self._policy_key: str | None = None
@@ -198,7 +200,9 @@ class ModelPolicyPanelProjection:
     def _snapshot(self) -> dict[str, Any]:
         panel = self._panel
         return {
-            name: getattr(panel, name).get() for name in _VALUE_VARS if getattr(panel, name, None) is not None
+            name: getattr(panel, name).get()
+            for name in _VALUE_VARS
+            if getattr(panel, name, None) is not None
         }
 
     def _remember_working_values(self, key: str) -> None:
@@ -259,7 +263,8 @@ class ModelPolicyPanelProjection:
             locked.append(CONTROL_VAE)
         if projection.presets:
             self._apply_presets(projection)
-            locked.append(CONTROL_GEOMETRY)
+            if projection.size_rule is None:
+                locked.append(CONTROL_GEOMETRY)
         elif projection.state(CONTROL_GEOMETRY).mode is not ControlMode.CONFIGURABLE:
             locked.append(CONTROL_GEOMETRY)
         for control in locked:
@@ -285,7 +290,9 @@ class ModelPolicyPanelProjection:
                 panel._preset_map[label] = (width, height)
                 self._added_presets.append(label)
             panel._preset_reverse_map.setdefault((width, height), label)
-        if current not in qualified:
+        rule = projection.size_rule
+        # A size the model cannot take is swapped for its default; any other size the user chose stays.
+        if current not in qualified and not (rule is not None and rule.allows(*current)):
             _label, width, height = projection.presets[0]
             panel.width_var.set(str(width))
             panel.height_var.set(str(height))

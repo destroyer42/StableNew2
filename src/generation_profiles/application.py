@@ -131,6 +131,20 @@ def _allowed_geometry(policy: ModelPolicy | None) -> tuple[tuple[int, int], ...]
     return tuple(pairs)
 
 
+def _geometry_takes(policy: ModelPolicy | None, width: Any, height: Any) -> bool:
+    """Whether the policy's size list, or its size rule, takes this size (a policy with neither takes any)."""
+
+    if policy is None:
+        return True
+    control = policy.control(CONTROL_GEOMETRY)
+    if control.size_rule is not None:
+        if (width, height) in tuple(control.offered):
+            return True
+        return bool(control.size_rule.allows(width, height))
+    pairs = _allowed_geometry(policy)
+    return not pairs or (width, height) in pairs
+
+
 def plan_application(
     *,
     profile: GenerationProfile | None,
@@ -189,7 +203,6 @@ def plan_application(
             "Learning profile executable version differs; nothing was applied.",
         )
 
-    geometry_pairs = _allowed_geometry(policy)
     covered: set[str] = set()
     for key, value in profile.settings.items():
         covered.add(key)
@@ -244,10 +257,10 @@ def plan_application(
                 )
             )
             continue
-        if key in (SETTING_WIDTH, SETTING_HEIGHT) and geometry_pairs:
+        if key in (SETTING_WIDTH, SETTING_HEIGHT):
             width = profile.settings.get(SETTING_WIDTH)
             height = profile.settings.get(SETTING_HEIGHT)
-            if (width, height) not in geometry_pairs:
+            if not _geometry_takes(policy, width, height):
                 notes.append(
                     SettingNote(
                         key,

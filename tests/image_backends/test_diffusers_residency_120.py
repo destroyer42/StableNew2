@@ -56,15 +56,19 @@ def _manager(world: FakeWorld | None = None, cuda: FakeCuda | None = None, progr
     return manager, loader.world, torch
 
 
-def test_allocator_cap_is_min_of_cap_and_free_minus_margin_and_refuses_below_requirement() -> None:
+def test_allocator_cap_is_min_of_cap_and_free_minus_margin_and_never_below_requirement() -> None:
     total = 12_282 * MIB
     assert plan_allocator_cap(11_600 * MIB, total, P.residency).cap_mib == 11_200
     tight = plan_allocator_cap(10_800 * MIB, total, P.residency)
     assert tight.cap_mib == 10_800 - 256 and tight.fraction == pytest.approx(10_544 / 12_282)
-    with pytest.raises(ResidencyRefusal) as refused:
-        plan_allocator_cap(10_700 * MIB, total, P.residency)
-    assert refused.value.code == CODE_VRAM_INSUFFICIENT and "10445 MiB" in str(refused.value)
-    with pytest.raises(ResidencyRefusal):
+    assert not tight.below_requirement
+    # LIMITS-IMAGE: too little free memory no longer refuses; the model keeps the measured budget.
+    for free in (10_700 * MIB, 3_000 * MIB, 1):
+        low = plan_allocator_cap(free, total, P.residency)
+        assert (
+            low.cap_mib == 10_445 and low.below_requirement and low.to_dict()["below_requirement"]
+        )
+    with pytest.raises(ResidencyRefusal):  # an unreadable GPU is still a real failure
         plan_allocator_cap(1, 0, P.residency)
 
 
@@ -118,14 +122,14 @@ def test_full_sequence_keeps_exactly_one_transformer_resident_and_encodes_once()
     }
 
 
-def test_too_little_free_memory_refuses_before_loading() -> None:
+def test_too_little_free_memory_still_runs_and_no_gpu_still_refuses() -> None:
     manager, world, _ = _manager(cuda=FakeCuda(free_bytes=10_600 * MIB))
-    with pytest.raises(ResidencyRefusal) as refused:
+    assert manager.run(_settings())
+    assert world.loads and manager.cap.below_requirement
+    manager, world, _ = _manager(cuda=FakeCuda(available=False))
+    with pytest.raises(ResidencyRefusal, match="No CUDA GPU") as refused:
         manager.run(_settings())
     assert refused.value.code == CODE_VRAM_INSUFFICIENT and world.loads == []
-    manager, world, _ = _manager(cuda=FakeCuda(available=False))
-    with pytest.raises(ResidencyRefusal, match="No CUDA GPU"):
-        manager.run(_settings())
 
 
 def test_caption_over_the_token_limit_refuses_before_the_encoder_moves() -> None:

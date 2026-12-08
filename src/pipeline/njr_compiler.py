@@ -24,7 +24,10 @@ from uuid import uuid4
 from src.image_backends.exact_model_profile import validate_profile_njr
 from src.image_backends.image_backend_types import normalize_image_backend_options
 from src.image_backends.model_policy import apply_model_compile_policy
-from src.image_backends.model_policy_warnings import ideogram4_automatic_caption_warning
+from src.image_backends.model_policy_warnings import (
+    ideogram4_automatic_caption_warning,
+    untested_value_warnings,
+)
 from src.image_backends.operation_compatibility import require_njr_operation
 from src.pipeline.adetailer_checkpoint import stamp_fresh_checkpoint_selection
 from src.pipeline.adetailer_localized import (
@@ -344,15 +347,16 @@ def _with_sampling_lock(
 
 
 def _with_prompt_warnings(record: NormalizedJobRecord) -> NormalizedJobRecord:
-    """IDEO-CAPTION: attach the Preview warning the record's own model and prompt call for (never a block).
+    """Attach the Preview warnings the record's own model, prompt and values call for (never a block).
 
     A pending ``PolicyWarning``, so every Queue surface (desktop, batch builder, phone) shows and records it.
     """
 
     if record.workload_kind is not WorkloadKind.IMAGE:
         return record
-    warning = ideogram4_automatic_caption_warning(record.base_model, record.positive_prompt)
-    return record if warning is None else with_pending_warnings(record, [warning])
+    caption = ideogram4_automatic_caption_warning(record.base_model, record.positive_prompt)
+    warnings = [*([caption] if caption else []), *untested_value_warnings(record)]
+    return with_pending_warnings(record, warnings) if warnings else record
 
 
 def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
