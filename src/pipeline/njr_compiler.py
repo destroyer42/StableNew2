@@ -51,6 +51,7 @@ from src.pipeline.njr_core_v26 import Workload, thaw_json
 from src.pipeline.policy_warnings import with_pending_warnings
 from src.pipeline.retired_execution import require_no_retired_execution
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY, apply_sampling_lock
+from src.utils.app_version import app_version
 
 
 class PolicyState(Enum):
@@ -369,7 +370,7 @@ def compile_njr(draft: NjrDraft) -> NormalizedJobRecord:
         workload=draft.workload,
         stages=tuple(draft.stages),
         output_plan=draft.output_plan,
-        provenance=draft.provenance,
+        provenance=replace(draft.provenance, app_version=app_version()),
     )
     if draft.policy_state is PolicyState.FROZEN:
         # Verifies the planner changed nothing; the sampling lock below is the core's own step.
@@ -393,6 +394,7 @@ def derive_njr(parent: NormalizedJobRecord, change: NjrDerivation) -> Normalized
         if value is not None
     }
     record = replace(parent, job_id=change.job_id, **parts)
+    record = replace(record, provenance=replace(record.provenance, app_version=app_version()))
     if change.fresh:
         record = _with_sampling_lock(record, None)
     _run_checks(record, change.checks)

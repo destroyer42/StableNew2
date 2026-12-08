@@ -452,6 +452,8 @@ class NJRProvenance:
     aesthetic_embedding: str | None = None
     learning_context: LearningJobContext | None = None
     metadata: Mapping[str, Any] = field(default_factory=FrozenJsonMap)
+    # The StableNew version that compiled this record; None on records written before VERSIONING.
+    app_version: str | None = None
 
     def __post_init__(self) -> None:
         if self.variant_total <= 0 or not 0 <= self.variant_index < self.variant_total:
@@ -490,7 +492,7 @@ class NJRProvenance:
         object.__setattr__(self, "metadata", freeze_json_mapping(self.metadata))
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data = {
             "seed": self.seed,
             "variant_index": self.variant_index,
             "variant_total": self.variant_total,
@@ -527,6 +529,10 @@ class NJRProvenance:
             ),
             "metadata": thaw_json(self.metadata),
         }
+        # Omitted when unknown, so a stored record keeps its bytes (and its fingerprint) on reload.
+        if self.app_version is not None:
+            data["app_version"] = self.app_version
+        return data
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> NJRProvenance:
@@ -579,6 +585,7 @@ class NJRProvenance:
             aesthetic_embedding=_optional_str(data.get("aesthetic_embedding")),
             learning_context=learning_context,
             metadata=_mapping_or_empty(data.get("metadata")),
+            app_version=_optional_str(data.get("app_version")),
         )
 
 

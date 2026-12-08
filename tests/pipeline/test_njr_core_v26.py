@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, fields
+from dataclasses import FrozenInstanceError, fields, replace
 
 import pytest
 
@@ -179,3 +179,17 @@ def test_legacy_migration_drops_execution_facts() -> None:
         "error_message",
     ):
         assert forbidden not in serialized
+
+
+def test_app_version_round_trips_and_is_optional() -> None:
+    record = _image_record()
+    stored = record.to_dict()
+    # A record written before VERSIONING has no key, loads, and re-serializes unchanged.
+    assert "app_version" not in stored["provenance"]
+    old = NormalizedJobRecord.from_dict(stored)
+    assert old.provenance.app_version is None
+    assert old.to_dict() == stored
+
+    stamped = replace(record, provenance=replace(record.provenance, app_version="1.1.4"))
+    assert stamped.to_dict()["provenance"]["app_version"] == "1.1.4"
+    assert NormalizedJobRecord.from_dict(stamped.to_dict()) == stamped

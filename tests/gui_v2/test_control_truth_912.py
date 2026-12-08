@@ -47,6 +47,7 @@ def test_header_has_no_preview_control_and_the_controller_has_no_stub_for_it(
             "Help Mode: Off",
             "Debug",
             "Readiness",
+            "About",
         }
     finally:
         header.destroy()

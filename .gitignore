@@ -141,3 +141,6 @@ data/job_history.jsonl
 
 # NAME-INFO: the owner's local short-name edits (a tracked file would block the Update button)
 config/output_model_names.local.json
+
+# VERSIONING: tools/make_snapshot.ps1 writes this into a zip, which has no .git
+/.stableNew_build_version.txt

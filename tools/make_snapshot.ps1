@@ -25,13 +25,7 @@ $ZipOutputFolder = "C:\\Users\\rober\\Desktop"
 # Base project name (used in ZIP filename)
 $ProjectName = "StableNew"
 
-# Starting version if no version file exists
-$DefaultVersion = "1.0.0"
-
-# Enable auto patch bump? (e.g. 1.0.0 -> 1.0.1 each time)
-$AutoBumpPatch = $true
-
-# Version file to store the current version between runs
+# MAJOR.MINOR version file (edited by hand)
 $VersionFilePath = Join-Path $RepoPath ".stableNew_version.txt"
 
 # ------------- END USER CONFIG -----------------
@@ -64,56 +58,16 @@ if (-not (Test-Path $RepoPath)) {
     exit 1
 }
 
-# ---------- Version Helpers ----------
-function Parse-Version {
-    param(
-        [string]$v
-    )
-    # Expecting format: major.minor.patch (e.g., 1.2.3)
-    $parts = $v.Split('.')
-    if ($parts.Count -ne 3) {
-        throw "Version '$v' is not in 'major.minor.patch' format."
-    }
-    return [PSCustomObject]@{
-        Major = [int]$parts[0]
-        Minor = [int]$parts[1]
-        Patch = [int]$parts[2]
-    }
-}
+# ---------- Resolve Version (same rule as src/utils/app_version.py) ----------
+# The version file holds MAJOR.MINOR and is never written here; the patch is the commit count since it last changed.
+$baseVersion = (Get-Content $VersionFilePath -Raw -ErrorAction Stop).Trim()
+$changed = git -C $RepoPath log -1 --format=%H -- .stableNew_version.txt
+$patch = if ($changed) { git -C $RepoPath rev-list --count "$changed..HEAD" }
+$currentVersion = if ($patch) { "$baseVersion.$patch" } else { "$baseVersion.0+unknown" }
 
-function Version-ToString {
-    param(
-        [int]$Major,
-        [int]$Minor,
-        [int]$Patch
-    )
-    return "$Major.$Minor.$Patch"
-}
-
-# ---------- Load or Initialize Version ----------
-if (Test-Path $VersionFilePath) {
-    $rawVersion = (Get-Content $VersionFilePath -ErrorAction Stop).Trim()
-    try {
-        $vObj = Parse-Version $rawVersion
-    } catch {
-        Write-Host "WARNING: Version file invalid, resetting to default $DefaultVersion" -ForegroundColor Yellow
-        $vObj = Parse-Version $DefaultVersion
-    }
-} else {
-    Write-Host "No version file found. Initializing version to $DefaultVersion" -ForegroundColor Yellow
-    $vObj = Parse-Version $DefaultVersion
-}
-
-# Optionally bump patch version
-if ($AutoBumpPatch) {
-    $vObj.Patch += 1
-}
-
-$currentVersion = Version-ToString -Major $vObj.Major -Minor $vObj.Minor -Patch $vObj.Patch
-
-# Save updated version back to file
-# No byte-order mark: pyproject.toml reads this file as the project version.
-[System.IO.File]::WriteAllText($VersionFilePath, "$currentVersion`r`n", (New-Object System.Text.UTF8Encoding($false)))
+# The zip has no .git, so stamp the version for the app to read.
+$StampFilePath = Join-Path $RepoPath ".stableNew_build_version.txt"
+[System.IO.File]::WriteAllText($StampFilePath, "$currentVersion`r`n", (New-Object System.Text.UTF8Encoding($false)))
 
 Write-Host "Using version: v$currentVersion" -ForegroundColor Green
 
@@ -142,13 +96,14 @@ Write-Host "Running 7-Zip with exclusions..." -ForegroundColor Yellow
     "-xr!dist\*" `
     "-xr!build\*" `
     "-xr!*.log"
+$zipExitCode = $LASTEXITCODE
+Remove-Item $StampFilePath -ErrorAction SilentlyContinue
 
-if ($LASTEXITCODE -eq 0) {
+if ($zipExitCode -eq 0) {
     Write-Host ""
     Write-Host "✅ ZIP successfully created!" -ForegroundColor Green
     Write-Host "Location: $ZipOutputPath"
-    Write-Host "Version file updated to v$currentVersion at: $VersionFilePath"
 } else {
     Write-Host ""
-    Write-Host "❌ ZIP creation failed (7-Zip returned exit code $LASTEXITCODE)" -ForegroundColor Red
+    Write-Host "❌ ZIP creation failed (7-Zip returned exit code $zipExitCode)" -ForegroundColor Red
 }
