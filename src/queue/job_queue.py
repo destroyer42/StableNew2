@@ -13,7 +13,8 @@ import copy
 import heapq
 import logging
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import Event, Lock
 from typing import Any
@@ -25,6 +26,18 @@ from src.queue.dispatch_evidence import (
     REFUSAL_MESSAGE,
     refusal_envelope,
     withhold_requeue_after_progress,
+)
+from src.queue.idle_batch_eligibility import (
+    DEFER_HELD_HIGHER,
+    DEFER_PHONE_CONFIRM,
+    HELD_BATCHES_SETTING,
+    PRIORITY_ADMISSION_BOUND_S,
+    PriorityAdmissionGate,
+    batch_token_of,
+    clean_token,
+    held_batches_from_setting,
+    is_low,
+    sorted_tokens,
 )
 from src.queue.job_history_store import (
     APP_CLOSE_REQUEUE_CONTROL_ACTION,
@@ -121,6 +134,13 @@ class JobQueue:
         # status, not the user's whole-queue pause and not the auto-run preference.
         self._gpu_quarantine: dict[str, Any] | None = None
         self._quarantine_lock = Lock()
+        # IDLE-GPU-100 IG-1: the persisted held-batch set (batch tokens, beside ``queue_paused``) and the in-memory
+        # phone-confirm gate. Both are eligibility only. ``_batch_hold_lock`` keeps one hold/release's durable write
+        # and projection together; it is taken only before the queue locks, like ``_quarantine_lock``.
+        self._held_batches: frozenset[str] = frozenset()
+        self._batch_hold_lock = Lock()
+        self._batch_tokens: dict[str, str | None] = {}
+        self._priority_admission = PriorityAdmissionGate()
         self._dependency_cache: dict[str, DependencyAssessment] = {}
         # Heap counter of a claimed job, so an undispatched return restores its original position.
         self._claimed_counters: dict[str, int] = {}
@@ -148,6 +168,9 @@ class JobQueue:
         stored = self._repository.get_setting(GPU_QUARANTINE_SETTING, None)
         if isinstance(stored, dict) and stored.get("incident_id"):
             self._gpu_quarantine = dict(stored)
+        self._held_batches = held_batches_from_setting(
+            self._repository.get_setting(HELD_BATCHES_SETTING, None)
+        )
 
     def submit(self, job: Job) -> None:
         self.submit_many([job])
@@ -365,6 +388,109 @@ class JobQueue:
         with self._lock:
             return self._gpu_quarantine is not None
 
+    # -- idle batches: held batches and the phone-confirm gate (IDLE-GPU-100 IG-1) -------------------------------------
+
+    def hold_batch(self, token: str) -> bool:
+        """Hold every QUEUED job of one batch (``BatchKey.to_token()``) in place; durable first, then in memory.
+
+        Returns whether the hold was newly applied. The running job is not touched. Survives a restart.
+        """
+
+        token = clean_token(token)
+        with self._batch_hold_lock:
+            with self._lock:
+                if token in self._held_batches:
+                    return False
+                updated = self._held_batches | {token}
+            self._repository.set_setting(HELD_BATCHES_SETTING, sorted_tokens(updated))
+            with self._transition_lock, self._lock:
+                self._held_batches = updated
+        self._notify_state_listeners()
+        return True
+
+    def release_batch(self, token: str) -> bool:
+        """Make a held batch claimable again in its original place (durable first, then in memory)."""
+
+        token = clean_token(token)
+        with self._batch_hold_lock:
+            with self._lock:
+                if token not in self._held_batches:
+                    return False
+                updated = self._held_batches - {token}
+            self._repository.set_setting(HELD_BATCHES_SETTING, sorted_tokens(updated))
+            with self._lock:
+                self._held_batches = updated
+        self._notify_state_listeners()
+        return True
+
+    def held_batches(self) -> tuple[str, ...]:
+        with self._lock:
+            return tuple(sorted(self._held_batches))
+
+    def begin_priority_admission(
+        self, token: str, *, bound_s: float = PRIORITY_ADMISSION_BOUND_S
+    ) -> None:
+        """A confirmed phone request is being compiled and admitted: ``LOW`` jobs wait, for at most 30 s.
+
+        Applied under the claim lock, so no ``LOW`` claim already deciding slips past it. Never persisted.
+        """
+
+        token = clean_token(token)
+        with self._transition_lock, self._lock:
+            self._priority_admission.begin(token, bound_s)
+
+    def end_priority_admission(self, token: str) -> bool:
+        with self._lock:
+            ended = self._priority_admission.end(clean_token(token))
+        if ended:
+            self._notify_state_listeners()
+        return ended
+
+    @contextmanager
+    def priority_admission(self, token: str) -> Iterator[None]:
+        """``begin_priority_admission`` for the length of a block; always ended, even when the block raises."""
+
+        self.begin_priority_admission(token)
+        try:
+            yield
+        finally:
+            self.end_priority_admission(token)
+
+    def priority_admission_info(self) -> dict[str, float]:
+        with self._lock:
+            return self._priority_admission.info()
+
+    def _batch_token_locked(self, job: Job) -> str | None:
+        if job.job_id not in self._batch_tokens:
+            self._batch_tokens[job.job_id] = batch_token_of(job)
+        return self._batch_tokens[job.job_id]
+
+    def _held_by_batch_locked(self, job: Job) -> bool:
+        # No held batch (today's queue): no snapshot is read and nothing changes.
+        return bool(self._held_batches) and self._batch_token_locked(job) in self._held_batches
+
+    def _held_only_by_webui_locked(self, job: Job) -> bool:
+        """Held by the WebUI (or startup) hold and nothing else: a transient hold a ``LOW`` job must not overtake."""
+
+        return (
+            self._held_by_webui_locked(job)
+            and self._update_hold is None
+            and not self._held_by_admission_locked(job)
+            and not self._held_by_gpu_loss_locked(job)
+            and not self._held_by_batch_locked(job)
+        )
+
+    def _low_deferral_locked(self, queued: Iterable[Job]) -> str | None:
+        """Why unheld ``LOW`` jobs must wait now (section 3), or ``None``. Never touches a job."""
+
+        if self._priority_admission.live():
+            return DEFER_PHONE_CONFIRM
+        if self._webui_hold is not None and any(
+            not is_low(job) and self._held_only_by_webui_locked(job) for job in queued
+        ):
+            return DEFER_HELD_HIGHER
+        return None
+
     def _assessment_locked(self, job: Job) -> DependencyAssessment:
         assessment = self._dependency_cache.get(job.job_id)
         if assessment is None:
@@ -390,6 +516,7 @@ class JobQueue:
             or self._held_by_admission_locked(job)
             or self._held_by_gpu_loss_locked(job)
             or self._held_by_webui_locked(job)
+            or self._held_by_batch_locked(job)
         )
 
     def is_job_held(self, job_id: str) -> bool:
@@ -415,6 +542,12 @@ class JobQueue:
         with self._lock:
             queued = [job for job in self._jobs.values() if job.status == JobStatus.QUEUED]
             held = [job for job in queued if self._is_held_locked(job)]
+            deferral = self._low_deferral_locked(queued)
+            deferred = (
+                sum(1 for job in queued if is_low(job) and not self._is_held_locked(job))
+                if deferral is not None
+                else 0
+            )
             return {
                 "queued": len(queued),
                 "held_webui": sum(1 for job in queued if self._held_by_webui_locked(job)),
@@ -424,8 +557,13 @@ class JobQueue:
                 "admission_hold": dict(self._admission_hold)
                 if self._admission_hold is not None
                 else None,
+                "held_batch": sum(1 for job in queued if self._held_by_batch_locked(job)),
+                "held_batches": sorted(self._held_batches),
+                # Unheld LOW jobs waiting behind a phone confirm or a higher job held only by the WebUI hold.
+                "deferred_low": deferred,
+                "deferred_low_reason": deferral if deferred else None,
                 "held": len(held),
-                "eligible": len(queued) - len(held),
+                "eligible": len(queued) - len(held) - deferred,
                 "independent": sum(
                     1
                     for job in queued
@@ -456,15 +594,26 @@ class JobQueue:
     def _pop_next_eligible_locked(
         self,
     ) -> tuple[tuple[int, int, str], Job, list[tuple[int, int, str]]] | None:
-        """Highest-priority, FIFO eligible QUEUED entry popped from the heap; held entries are set aside intact."""
+        """Highest-priority, FIFO eligible QUEUED entry popped from the heap; held entries are set aside intact.
+
+        IDLE-GPU-100 section 3: a ``LOW`` job is deferred while a phone confirm is in flight or while a higher job is
+        held only by the WebUI (or startup) hold. The heap pops every higher job before any ``LOW`` one, so the second
+        condition is known before the first ``LOW`` entry is reached. Today's queue has no ``LOW`` job: unchanged.
+        """
 
         skipped: list[tuple[int, int, str]] = []
+        defer_low = self._priority_admission.live()
         while self._queue:
             item = heapq.heappop(self._queue)
             job = self._jobs.get(item[2])
             if job is None or job.status != JobStatus.QUEUED:
                 continue
             if self._is_held_locked(job):
+                if not defer_low and not is_low(job) and self._held_only_by_webui_locked(job):
+                    defer_low = True
+                skipped.append(item)
+                continue
+            if defer_low and is_low(job):
                 skipped.append(item)
                 continue
             return item, job, skipped
@@ -483,6 +632,7 @@ class JobQueue:
         with self._lock:
             if self._paused or self._dispatch_fenced.is_set() or self._update_hold is not None:
                 return None
+            gated = self._priority_admission.live()
             for item in sorted(self._queue):
                 job = self._jobs.get(item[2])
                 if (
@@ -490,6 +640,8 @@ class JobQueue:
                     or job.status != JobStatus.QUEUED
                     or self._held_by_admission_locked(job)
                     or self._held_by_gpu_loss_locked(job)
+                    or self._held_by_batch_locked(job)
+                    or (gated and is_low(job))
                 ):
                     continue
                 return job
@@ -1338,6 +1490,7 @@ class JobQueue:
         for job_id in gone:
             self._jobs.pop(job_id, None)
             self._dependency_cache.pop(job_id, None)
+            self._batch_tokens.pop(job_id, None)
             self._claimed_counters.pop(job_id, None)
         self._queue = [entry for entry in self._queue if entry[2] not in gone]
         heapq.heapify(self._queue)
@@ -1346,6 +1499,7 @@ class JobQueue:
         """Remove a terminal job from the queue heap."""
         self._jobs.pop(job_id, None)
         self._dependency_cache.pop(job_id, None)
+        self._batch_tokens.pop(job_id, None)
         self._claimed_counters.pop(job_id, None)
         self._queue = [(p, c, jid) for (p, c, jid) in self._queue if jid != job_id]
         heapq.heapify(self._queue)

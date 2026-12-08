@@ -116,11 +116,13 @@ def sheet(phone):
 
 
 def test_the_tab_shows_what_runs_waits_and_finished(phone, gateway) -> None:
-    open_queue(phone, gateway, snapshot())
+    # PR-VID-UX-315: a video job's phase, step and ETA travel in the same stage line.
+    phase = "sampling 3 of 20 · ~2m 10s left"
+    open_queue(phone, gateway, snapshot(running={**job(0), "stopping": False, "stage": phase}))
 
     running = phone.locator(".queue-running")
     expect(running.locator("h2")).to_have_text("▶ Running Pack “Forest” · row 0")
-    expect(running).to_contain_text("txt2img")
+    expect(running).to_contain_text(phase)
     expect(running.locator("#queue-elapsed")).to_have_text("1:00", timeout=1_000)
     expect(phone.locator("#queue-pc")).to_have_text("The PC is there.")
     expect(phone.get_by_role("heading", name="Waiting (2)")).to_be_visible()

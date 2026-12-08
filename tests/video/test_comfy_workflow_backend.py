@@ -157,9 +157,17 @@ def test_comfy_workflow_backend_executes_synthetic_workflow_and_writes_manifest(
         history_poll_interval=0.01,
         history_timeout=1.0,
     )
+    # PR-VID-UX-315: one "this prompt has finished sampling" event waits on the progress socket.
+    finished = {"type": "executing", "data": {"node": None, "prompt_id": "prompt-123"}}
+    client.open_progress_socket.return_value.read_messages.return_value = [json.dumps(finished)]
+    client.get_queue.return_value = {
+        "queue_running": [[0, "prompt-123", {}, {}, []]],
+        "queue_pending": [],
+    }
+    pipeline = Mock()
 
     result = backend.execute(
-        pipeline=Mock(),
+        pipeline=pipeline,
         request=VideoExecutionRequest(
             backend_id="comfy",
             stage_name="video_workflow",
@@ -181,6 +189,12 @@ def test_comfy_workflow_backend_executes_synthetic_workflow_and_writes_manifest(
     )
 
     assert result is not None
+    shown = [call.args[0]["stage_detail"] for call in pipeline._emit_status_update.call_args_list]
+    assert shown == ["starting runtime", "probing", "saving (0s)", "saving (0s)"]
+    client.open_progress_socket.assert_called_once_with(
+        client.queue_prompt.call_args.args[0]["client_id"]
+    )
+    client.open_progress_socket.return_value.close.assert_called()
     assert result.primary_path == str(output_video)
     assert result.manifest_path is not None
     assert Path(result.manifest_path).exists()

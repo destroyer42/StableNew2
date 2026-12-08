@@ -68,6 +68,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
 - Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion and conditioning preview.
 - Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
+- Video jobs show the ComfyUI phase, sampling step and ETA on the desktop and phone (UX-315); fake-socket tested, not yet seen on a live ComfyUI.
 - The eval kit (`docs/runbooks/video_eval_kit.md`, headless: `tools/acceptance/eval_suite_acceptance.py`) gives review evidence, never a promotion.
 
 **Runtime and AI** (`docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`, `docs/Subsystems/AiAssist/AI_ASSIST.md`)
@@ -83,7 +84,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
 
 - Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
   sent from the phone that's waiting to be queued, run that first"
-- Idle-GPU runner: design merged, awaiting the owner's approval (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
+- Idle-GPU runner: approved 2026-12-08 as recommended; IG-1 built, IG-2 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
@@ -95,12 +96,12 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: UX-315 (Comfy phase, step n of N, ETA), P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
+- To build: P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
   the LTX-2.5 candidate.
 
 ## Next
 
-- ANIM-LONG GPU run and sittings; IMG-BAKEOFF stage A ranking sittings (harness built, no GPU chunk run; stage B and Q1 need the owner's go).
+- IMG-BAKEOFF stage B, then its rankings ([stage A](docs/work_packages/IMG-BAKEOFF_stage_A_results.md); B pending: no chunk ran, needs a reboot after a GPU loss 2026-12-08). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); [CONT-3](docs/work_packages/CONT-3_svi_identity_reference_screen.md) not shown.
 - CL-1 character record on InstantID; InstantID colour check; helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Ideogram automatic caption v2; Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.

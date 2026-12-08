@@ -1007,6 +1007,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `failure_triage.py`: Classify a FAILED job from the typed evidence that was persisted with it
 - `gpu_loss_assessment.py`: Classify one failed job against host GPU evidence
 - `history_query.py`: Read-only, paged and filtered history queries over the ``jobs`` table
+- `idle_batch_eligibility.py`: Eligibility pieces for ``LOW`` idle-batch work; the queue's claim path stays the only decider
 - `job_history_store.py`: History projection contracts implemented by the SQLite job repository
 - `job_hygiene_report.py`: Read-only hygiene report for the job repository: where the space is and what a prune could remove
 - `job_model.py`: Job model for single-node execution
@@ -1186,6 +1187,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `comfy_dependency_probe.py`: Check declared Comfy workflow dependencies against reported stock nodes and loader options
 - `comfy_healthcheck.py`: Probe ComfyUI health and wait for system statistics and object metadata readiness
 - `comfy_process_manager.py`: Own managed ComfyUI startup, health checks, launch flag evidence, and child process shutdown
+- `comfy_progress.py`: Show what a running ComfyUI prompt is doing (phase, sampling step, ETA), read from its loopback websocket
 - `comfy_runtime_setup.py`: Toolkit-neutral facts about how ComfyUI is configured, what this process is running, and what that means (PR-…
 - `comfy_workflow_backend.py`: Execute frozen Comfy video requests and collect artifacts, provenance, and runtime liveness evidence
 - `conditioning_advisories.py`: Advisories for the effective conditioning of a driving clip (PR-VID-MOTION-430)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -16,6 +17,9 @@ from src.api.http_transport import (
     HttpTransportError,
     RequestPolicy,
 )
+from src.video.comfy_progress import ComfyProgressStream
+
+logger = logging.getLogger(__name__)
 
 MAX_VERIFIED_UPLOAD_BYTES = 256 * 1024 * 1024
 #: ComfyUI refuses a request body over 104,857,600 bytes with HTTP 413 (LIM-LONG: a 107,409,268 byte driver upload was
@@ -220,6 +224,17 @@ class ComfyApiClient:
         finally:
             response.close()
         return target
+
+    def open_progress_socket(
+        self, client_id: str, *, timeout: float = 1.0
+    ) -> ComfyProgressStream | None:
+        """The websocket that reports the progress of prompts queued as ``client_id``, or ``None`` (display only)."""
+
+        try:
+            return ComfyProgressStream.connect(self.base_url, client_id, timeout=timeout)
+        except Exception as exc:  # noqa: BLE001 - progress is optional; the job runs without it
+            logger.info("ComfyUI progress is not available, showing the counter: %s", exc)
+            return None
 
     def _get_json(self, path: str, *, timeout: float | tuple[float, float]) -> dict[str, Any]:
         return self._transport.request_json(

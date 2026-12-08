@@ -40,6 +40,7 @@ import json
 import logging
 import secrets
 from collections.abc import Callable, Mapping, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path, PureWindowsPath
@@ -176,6 +177,9 @@ class ActionCompiler(Protocol):
 Admit = Callable[[str, str, CompiledAction, tuple[PolicyWarning, ...], bool], list[str]]
 #: ``(owner, receipt id) -> the job ids already admitted under it``.
 Admitted = Callable[[str, str], Sequence[str]]
+#: IDLE-GPU-100 IG-1: held around a queue or confirm step, so idle-batch (``LOW``) work waits while the owner's request
+#: is compiled and admitted. The queue bounds it at 30 s. The default gates nothing.
+AdmissionGate = Callable[[str], AbstractContextManager[Any]]
 
 
 def admission_claim(compiled: CompiledAction) -> dict[str, str]:
@@ -312,7 +316,9 @@ class GatewayActions:
         admitted: Admitted = lambda _owner, _receipt: (),
         controls: Mapping[str, ControlHandler] = registry.CONTROLS,
         context: ControlContext | None = None,
+        admission_gate: AdmissionGate = lambda _token: nullcontext(),
     ) -> None:
+        self._admission_gate = admission_gate
         self._controls = controls
         self._context = context or ControlContext(ledger=ledger)
         self._ledger = ledger
@@ -428,9 +434,10 @@ class GatewayActions:
         try:
             if step == "prepare":
                 return self._prepare(record, ask, now)
-            if step == "queue":
-                return self._queue(record, ask, now)
-            return self._confirm(record, ask, prepared_record, revision, now)
+            with self._admission_gate(record.record_id):
+                if step == "queue":
+                    return self._queue(record, ask, now)
+                return self._confirm(record, ask, prepared_record, revision, now)
         except StillWorking:
             return ActionOutcome(IN_PROGRESS)
 

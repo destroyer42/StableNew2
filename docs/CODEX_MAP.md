@@ -9,7 +9,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 
 | Task | Start here |
 |---|---|
-| Queue submission | `src/controller/app_controller.py` → `src/controller/job_service.py` → `src/queue/job_queue.py`, `src/queue/job_repository.py`; [idle batches (design)](work_packages/IDLE-GPU-100_idle_batch_inbox.md) |
+| Queue submission | `src/controller/app_controller.py` → `src/controller/job_service.py` → `src/queue/job_queue.py`, `src/queue/job_repository.py`; idle batches: `src/queue/idle_batch_eligibility.py`, [plan](work_packages/IDLE-GPU-100_idle_batch_inbox.md) |
 | NJR and compilers | `src/pipeline/njr_compiler.py` (`compile_njr` / `derive_njr` only), `src/pipeline/njr_core_v26.py` |
 | Running a job | `src/pipeline/pipeline_runner.py` → `src/pipeline/executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |
@@ -22,7 +22,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 | Assets | `src/assets/registry.py`, `src/assets/resource_readiness.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py` |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `src/api/webui_process_manager.py`, `src/controller/gpu_loss_coordinator.py` |
-| Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py` |
+| Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
 | Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`; `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `src/video/video_eval_catalog.py`, `src/app/clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `src/video/motion_conversion/`, `src/video/motion_alignment.py` |

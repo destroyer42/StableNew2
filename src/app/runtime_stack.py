@@ -16,6 +16,7 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -253,8 +254,21 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         root,
         context=context,
     )
+
+    def admission_gate(token: str) -> Any:
+        # IDLE-GPU-100 IG-1: idle-batch (LOW) jobs wait while this request is compiled and admitted (30 s bound).
+        queue = getattr(getattr(app, "job_service", None), "job_queue", None)
+        gate = getattr(queue, "priority_admission", None)
+        return gate(token) if callable(gate) else nullcontext()
+
     return GatewayActions(
-        ledger, compiler, admit, owner_of=gateway_owner, admitted=admitted, context=context
+        ledger,
+        compiler,
+        admit,
+        owner_of=gateway_owner,
+        admitted=admitted,
+        context=context,
+        admission_gate=admission_gate,
     )
 
 
