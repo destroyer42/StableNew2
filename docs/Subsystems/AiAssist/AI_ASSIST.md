@@ -250,6 +250,9 @@ evaluation driver and pinned CPU archive. The Gemma profile selects the bundled 
 case and label digests. Both candidates are unqualified. See the [operator runbook](../../runbooks/ai_visual_evaluation.md)
 for staged files, imports, readiness and firewall attestation.
 
+Design for connecting both vision models to Smart Review under Preview (open, not approved):
+[SMART-REVIEW-200](../../work_packages/SMART-REVIEW-200_vision_review_preview.md).
+
 ## 14. Remote Preview and provider policy (PR-AI-REMOTE-310)
 
 - **D23.** A per-user Remote Preview record pins the endpoint and Ollama version, holds independent model approvals,
