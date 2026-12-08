@@ -65,7 +65,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
         assert is_zimage_transformer_name(name)
         assert (
             model_profile_for_model(name) == latest_zimage_profile().reference()
-        )  # v4 for fresh work
+        )  # the newest for fresh work
     for name in (
         "z_image.safetensors",
         "prefix-" + P.transformer.filename,
@@ -78,7 +78,7 @@ def test_identity_resolution_is_exact_and_old_versions_keep_meaning():
     for old in (KLEIN_PROFILE_V1, KLEIN_PROFILE_V2):
         assert resolve_model_profile({"image": {"model_profile": old.reference()}}) is old
     for reference in (
-        {"id": P.profile_id, "version": 7},
+        {"id": P.profile_id, "version": 8},
         {"id": P.profile_id, "version": "2"},
         {"id": P.profile_id, "version": "1"},
         {"id": P.profile_id, "version": True},

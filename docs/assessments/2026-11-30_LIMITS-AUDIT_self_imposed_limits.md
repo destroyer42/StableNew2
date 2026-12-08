@@ -57,7 +57,7 @@ were found in this search.
 |---|---|---|---|---|
 | Z1 | 1024x1024 only (`ZImageProfile.geometries`, `validate_zimage_config`) | (c) PR-IMG-MODELS-155: one observed 1024 generation. The vendor card states no size limit; it only shows 1024 | No technical basis | Very high (log). **Being opened by ZIMAGE-SIZE; not re-planned here** |
 | Z2 | One image: `batch_size`, `n_iter`, `images_per_prompt` = 1 | (c) 155 | No technical basis recorded | Low to medium; C+G |
-| Z3 | No img2img, upscale, hires, refiner, restore faces, tiling, styles; no ADetailer on an existing picture (Review or phone "fix face/hands") | (c) 155. `MODEL_PROFILES.md` records no incompatibility and says Forge's engine encodes source images for inpainting | Evidence never gathered | **High** (201 refusals; the owner fixes pictures from the phone); C+G+S |
+| Z3 | No img2img, upscale, hires, refiner, restore faces, tiling, styles; no ADetailer on an existing picture (Review or phone "fix face/hands") | (c) 155. `MODEL_PROFILES.md` records no incompatibility and says Forge's engine encodes source images for inpainting | Evidence never gathered | **High** (201 refusals; the owner fixes pictures from the phone); C+G+S **2026-12-07 (LIMITS-IMAGE):** done in FP8 v7 and bf16 v6. Masked inpaint and outpaint run with a warning; hires, refiner, restore faces, tiling, styles and diffusion upscale are swapped off with a notice. A txt2img-then-img2img chain stays refused. |
 | Z4 | ADetailer only as v2 after txt2img | (c). Run on the GPU 2026-11-30; sitting `zimage-hands-ad` unrated | Needs the rating, not a run | S |
 | Z5 | ADetailer passes use Forge's default shift (3.5), not the txt2img 9.0 | (b) neither ADetailer-Neo nor the companion passes `distilled_cfg_scale` | Yes on this pin | Unknown; C+G+S |
 | Z6 | CFG 1, 9 steps, no negative prompt (`ZIMAGE_TURBO_LOCK`) | (a) card: guidance 0 for Turbo, 9 steps = 8 forwards; (d) owner rule 2026-11-29 | Yes | Keep |
@@ -77,7 +77,7 @@ Evidence: PR-IMG-115 (three cases, 32 GB, VRAM peak 9.4 to 9.7 GiB of 12, 17 to 
 | K2 | 4 steps, CFG 1 | (a) card | Yes | Keep |
 | K3 | Euler / Beta | (c) | Card names no sampler | Low |
 | K4 | No negative prompt | (c) "semantics were not qualified"; inert at CFG 1 | Yes in effect | Keep |
-| K5 | Edit takes exactly one reference at denoise 1.0 | (c) PR-116 lists multi-reference as not supported. Card: "multi-reference editing"; Forge Neo README: multi-image input for edit models | Backend support documented, never tried | **High**; C+G+S |
+| K5 | Edit takes exactly one reference at denoise 1.0 | (c) PR-116 lists multi-reference as not supported. Card: "multi-reference editing"; Forge Neo README: multi-image input for edit models | Backend support documented, never tried | **High**; C+G+S **2026-12-07 (LIMITS-IMAGE):** unchanged; one GPU test (an edit with two references) is queued for an idle GPU. Not run. |
 | K6 | No ordinary img2img, hires, refiner, ADetailer, upscale, ControlNet | (c). Forge Neo has a setting to switch edit models between img2img and reference | Untested | Medium; C+G+S |
 | K7 | One image | (c) | | Low |
 | K8 | One LoRA, txt2img only, metadata must name Klein 4B | (c) PR-117; (d) evidence rule | Rule is deliberate | Low to medium |
@@ -89,8 +89,8 @@ PR-IMG-FLUX-130 (2026-11-20). **Never physically run.** The record says "Nothing
 
 | ID | Limit | Origin | Value; cost |
 |---|---|---|---|
-| F1 | Five sizes | (c) chosen on paper. Diffusers docs: 1024 default, no stated limit | Medium; C+G |
-| F2 | dev: 20 steps, distilled guidance 3.5, Euler / Simple, all fixed | (c). Diffusers docs: guidance 3.5, about 50 steps for good quality | Medium: steps and guidance are normal dev controls; C+G+S |
+| F1 | Five sizes | (c) chosen on paper. Diffusers docs: 1024 default, no stated limit | Medium; C+G **2026-12-07 (LIMITS-IMAGE):** done in dev v2 and schnell v2: other sizes (multiples of 16, 256 to 2048) run with a warning above the five. |
+| F2 | dev: 20 steps, distilled guidance 3.5, Euler / Simple, all fixed | (c). Diffusers docs: guidance 3.5, about 50 steps for good quality | Medium: steps and guidance are normal dev controls; C+G+S **2026-12-07 (LIMITS-IMAGE):** done in dev v2: other steps (1 to 150) and guidance (0 to 30) warn. Euler / Simple and CFG 1.0 stay fixed. |
 | F3 | schnell: 4 steps, CFG 1 | (a) | Keep |
 | F4 | txt2img only, one image, no LoRA, no other stage | (c) | High only if the owner uses FLUX.1 (no log evidence); C+G+S |
 
@@ -100,7 +100,7 @@ PR-IMG-110R measurements and PR-IMG-120, 32 GB host; the production path was nev
 
 | ID | Limit | Origin | Still applies? | Value; cost |
 |---|---|---|---|---|
-| I1 | Five sizes, no side above 1024 | (c) PR-120: "2048 was never tested". The official README: any resolution 256 to 2048 in multiples of 16, ratios to 6:1, best quality at 2048 | Same-pixel aspect sizes need no new evidence class; above 1 MP is (e), **assumed**: 1024 QUALITY_48 already peaked 11.8 GiB | **High** for aspect sizes; C+G. 2048 is a trial; G |
+| I1 | Five sizes, no side above 1024 | (c) PR-120: "2048 was never tested". The official README: any resolution 256 to 2048 in multiples of 16, ratios to 6:1, best quality at 2048 | Same-pixel aspect sizes need no new evidence class; above 1 MP is (e), **assumed**: 1024 QUALITY_48 already peaked 11.8 GiB | **High** for aspect sizes; C+G. 2048 is a trial; G **2026-12-07 (LIMITS-IMAGE):** done in v4: any vendor size (multiples of 16, 256 to 2048, to 6:1) runs, with a warning above the listed ones. |
 | I2 | 12, 20 or 48 steps; fixed guidance and schedule | (a) official presets | Yes | Keep |
 | I3 | 1 to 4 images per job | (c) | | Low |
 | I4 | No negative prompt | (a)/(c): the code says the unconditional branch takes no text; the README mentions positive and negative branches | **Needs a check** | Low; C |
@@ -109,18 +109,21 @@ PR-IMG-110R measurements and PR-IMG-120, 32 GB host; the production path was nev
 | I7 | Non-commercial licence | (d) accepted 2026-11-18 | Yes | Keep |
 | I8 | New child process and load per job; floors 10,700 MiB VRAM and 16 GiB RAM warn only; child memory cap 36,864 MB | (e) measured on 32 GB (about 30 GiB commit) | RAM figure stale; containment is deliberate | Speed only; G |
 
+*Diffusers allocator cap (2026-12-07, LIMITS-IMAGE):* `plan_allocator_cap` no longer refuses with less than 10,445
+MiB free; the child keeps that budget and runs, after the parent's low-memory warning. No GPU run.
+
 ### 4.5 Qwen-Image on ComfyUI (`comfy_qwen_image_profile.py:validate_qwen_image_config`)
 
 PR-IMG-COMFY-100. Offline only; not physically qualified.
 
 | ID | Limit | Origin | Value; cost |
 |---|---|---|---|
-| Q1 | Seven 1 MP sizes; "2048-class native geometry is deferred" | (c) | Medium; C+G |
-| Q2 | **20B FP8 reuses the 2.1 size list**, so the 20B card's own sizes (1328x1328, 1664x928, 928x1664, 1140x1472 and others) are refused | (c) inherited default, no reason recorded | **High for this model**; C+G |
-| Q3 | **20B has no negative prompt**, although the profile runs at **CFG 4**. Compile clears a carried negative (`_clear_unsupported`), validation refuses one with "at cfg 1 the negative branch is not sampled", and the graph encodes an empty negative (`comfy_image_graphs.py`). The card supports negatives with true CFG | (c) rule shared with the CFG 1 profiles; the stated reason is wrong for 20B. Treat as a defect | High; C (+G) |
+| Q1 | Seven 1 MP sizes; "2048-class native geometry is deferred" | (c) | Medium; C+G **2026-12-07 (LIMITS-IMAGE):** done in 20B v4 and 2.1 / Turbo v2: any multiple of 16 from 256 to 2752 runs, warning above the listed sizes. |
+| Q2 | **20B FP8 reuses the 2.1 size list**, so the 20B card's own sizes (1328x1328, 1664x928, 928x1664, 1140x1472 and others) are refused | (c) inherited default, no reason recorded | **High for this model**; C+G **2026-12-07 (LIMITS-IMAGE):** closed by LIM-QWEN (the card's sizes are listed); Q1 covers the rest. |
+| Q3 | **20B has no negative prompt**, although the profile runs at **CFG 4**. Compile clears a carried negative (`_clear_unsupported`), validation refuses one with "at cfg 1 the negative branch is not sampled", and the graph encodes an empty negative (`comfy_image_graphs.py`). The card supports negatives with true CFG | (c) rule shared with the CFG 1 profiles; the stated reason is wrong for 20B. Treat as a defect | High; C (+G) **2026-12-07 (LIMITS-IMAGE):** checked, no change: 20B takes a negative at CFG 4 since LIM-QWEN; at CFG 1 (2.1 and Turbo) it is a real limit, because the negative is not sampled. |
 | Q4 | 20B: 20 steps, CFG 4, Euler / Simple, shift 3.1 fixed | (b)/(c) ComfyUI template values; card example uses 50 steps | Medium; G+S |
 | Q5 | 2.1 and Turbo: fixed steps and sampler | (b)/(c) templates; 2.1 vendor facts not checked here | Low |
-| Q6 | Variation seeds refused | (c); the stock graph has no variation node | Low value, trivial: drop with a notice; C (2 logged) |
+| Q6 | Variation seeds refused | (c); the stock graph has no variation node | Low value, trivial: drop with a notice; C (2 logged) **2026-12-07 (LIMITS-IMAGE):** closed by LIM-IMAGE (swap with a notice); confirmed on main. |
 | Q7 | txt2img, one image, no LoRA, embeddings, ControlNet, other stages; no VAE choice | (c) | LoRA medium; C+G |
 | Q8 | Floors 10/12 GiB (2.1) and 11/28 GiB (20B), warn only | (e) proposals, never measured | Stale; G |
 
@@ -129,10 +132,10 @@ PR-IMG-COMFY-100. Offline only; not physically qualified.
 | ID | Limit and where | Origin | Value; cost |
 |---|---|---|---|
 | S1 | ComfyUI image backend: txt2img only; hires, refiner, ADetailer, img2img, upscale, ControlNet refused (`comfy_sdxl_profile.py:unsupported_features`) | (c) PR-IMG-COMFY-381; never physically run | Low: Forge does all of it. Decide whether the toggle is wanted before widening |
-| S2 | ComfyUI: one image; variation seeds refused | (c) | Drop variation with a notice; C (3 logged) |
+| S2 | ComfyUI: one image; variation seeds refused | (c) | Drop variation with a notice; C (3 logged) **2026-12-07 (LIMITS-IMAGE):** variation seeds closed by LIM-IMAGE (swap with a notice). One image per job stays. |
 | S3 | ComfyUI: 8 LoRAs, 150 steps, sides 64 to 4096 step 8, mapped samplers only | (b)/(c) generous sanity bounds | Leave |
 | S4 | ControlNet: SDXL on Forge, base txt2img only; at most two units; pre-rendered maps only, no automatic preprocessor (`forge_controlnet*.py`) | (c) CNET-210/211; weights evidence (d) | Medium; C+G+S. No owner request on record |
-| S5 | Masked inpaint and outpaint for SDXL on Forge (unclassified warns) | (c) | Medium for other families; goes with Z3 |
+| S5 | Masked inpaint and outpaint for SDXL on Forge (unclassified warns) | (c) | Medium for other families; goes with Z3 **2026-12-07 (LIMITS-IMAGE):** Z-Image masked inpaint and outpaint now run with a warning (Z3). |
 | S6 | Executor: sides at most 4096, 150 steps | (c) | Leave |
 | S7 | Hypernetworks refused on Forge; AnimateDiff retired | (b); (d) owner | Leave |
 

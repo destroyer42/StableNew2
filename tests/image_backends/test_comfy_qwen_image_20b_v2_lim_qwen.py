@@ -37,6 +37,9 @@ from src.image_backends.comfy_qwen_image_profile import (
 from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V3 as V3,
 )
+from src.image_backends.comfy_qwen_image_profile import (
+    QWEN_IMAGE_20B_FP8_PROFILE_V4 as V4,
+)
 from src.image_backends.exact_model_profile import resolve_model_profile
 from src.image_backends.model_policy import policy_for_profile
 
@@ -78,18 +81,19 @@ def _build(graph, *, negative: str = "", width: int = 1328, height: int = 1328, 
 
 
 def test_versions_are_published_side_by_side_and_v1_is_untouched() -> None:
-    assert (V1.version, V2.version, V3.version) == (1, 2, 3)
-    assert V1.profile_id == V2.profile_id == V3.profile_id
-    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V3
+    assert (V1.version, V2.version, V3.version, V4.version) == (1, 2, 3, 4)
+    assert V1.profile_id == V2.profile_id == V3.profile_id == V4.profile_id
+    assert LATEST_QWEN_IMAGE_20B_FP8_PROFILE is V4
     # Fresh work freezes the latest; a stored reference resolves to exactly the version it names.
-    assert qwen_image_profile_for_model(MODEL) is V3
+    assert qwen_image_profile_for_model(MODEL) is V4
     assert qwen_image_profile_for_reference(V1.reference()) is V1
     assert qwen_image_profile_for_reference(V2.reference()) is V2
     assert qwen_image_profile_for_reference(V3.reference()) is V3
     assert resolve_model_profile({"image": {"model_profile": V1.reference()}}) is V1
     assert resolve_model_profile({"image": {"model_profile": V2.reference()}}) is V2
-    with pytest.raises(QwenImageProfileError, match="v1, v2, v3"):
-        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 4})
+    assert qwen_image_profile_for_reference(V4.reference()) is V4
+    with pytest.raises(QwenImageProfileError, match="v1, v2, v3, v4"):
+        qwen_image_profile_for_reference({"id": V1.profile_id, "version": 5})
     # v1's envelope is exactly what it was: the 1 MP set, 20 fixed steps, cfg 4, a negative prompt.
     assert V1.geometries == qwen._GEOMETRIES and V1.steps_range is None
     assert (V1.steps, V1.cfg_scale, V1.graph_version) == (20, 4.0, "1.0.0")
@@ -146,17 +150,37 @@ def test_v3_adds_the_four_three_sizes_after_the_card_sizes_and_keeps_the_default
 
 
 @pytest.mark.parametrize(("width", "height"), [*CARD_SIZES, *FOUR_THREE])
-def test_fresh_compile_freezes_v3_at_the_cards_sizes_and_the_four_three_sizes(
+def test_fresh_compile_freezes_v4_at_the_cards_sizes_and_the_four_three_sizes(
     width: int, height: int
 ) -> None:
     config = apply_qwen_image_compile_policy(
         _config(width=width, height=height, negative_prompt="blurry")
     )
-    assert config["backend_options"]["image"]["model_profile"] == V3.reference()
-    assert resolve_model_profile(config["backend_options"]) is V3
+    assert config["backend_options"]["image"]["model_profile"] == V4.reference()
+    assert resolve_model_profile(config["backend_options"]) is V4
     stage = config["txt2img"]
     assert (stage["width"], stage["height"], stage["steps"]) == (width, height, 20)
     assert stage["negative_prompt"] == "blurry"  # kept, not cleared
+
+
+def test_v4_takes_sizes_off_the_list_and_stored_v3_still_refuses_them() -> None:
+    """LIMITS-IMAGE Q1/Q2: v4 runs any size the model can take; stored jobs keep their own list."""
+
+    for width, height in ((1536, 1536), (2048, 1152), (640, 640), (1472, 1136)):
+        config = apply_qwen_image_compile_policy(_config(width=width, height=height))
+        assert (config["txt2img"]["width"], config["txt2img"]["height"]) == (width, height)
+        built = _build(graph_for_profile(V4), width=width, height=height, steps=24)
+        assert built["6"]["inputs"] == {"width": width, "height": height, "batch_size": 1}
+    with pytest.raises(QwenImageProfileError, match="supported sizes"):
+        validate_qwen_image_config(V3, {"width": 1536, "height": 1536})
+    with pytest.raises(QwenImageProfileError, match="size"):
+        validate_qwen_image_config(V4, {"width": 1000, "height": 1000})
+    assert (V4.geometries, V4.steps_range, V4.steps, V4.cfg_scale) == (
+        V3.geometries,
+        V3.steps_range,
+        V3.steps,
+        V3.cfg_scale,
+    )
 
 
 def test_a_stored_v2_reference_compiles_as_v2_and_refuses_the_four_three_sizes() -> None:
@@ -267,6 +291,8 @@ def test_graph_versions_are_pinned_and_one_per_profile() -> None:
     assert graph_for_profile(V1) is QWEN_IMAGE_20B_FP8_T2I
     assert graph_for_profile(V2) is QWEN_IMAGE_20B_FP8_T2I_V11
     assert graph_for_profile(V3) is QWEN_IMAGE_20B_FP8_T2I_V12
+    assert graph_for_profile(V4).reference()["version"] == "1.3.0"
+    assert graph_for_profile(V4).template_sha256 == QWEN_IMAGE_20B_FP8_T2I_V12.template_sha256
     # v2's graph 1.1.0 digest is pinned too, so a stored v2 job's recorded digest still matches; 1.2.0 has the same
     # nodes (its two added sizes live in the profile) and so the same template, under its own version.
     assert (

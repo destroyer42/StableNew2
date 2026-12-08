@@ -13,6 +13,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V4,
     ZIMAGE_BF16_PROFILE_V5,
+    ZIMAGE_BF16_PROFILE_V6,
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V6,
     ZImageProfileError,
@@ -25,7 +26,7 @@ from src.image_backends.model_policy import resolve_model_policy
 from src.image_backends.model_policy_lora import assess_lora_selection
 from src.pipeline.cli_njr_builder import build_cli_njr
 
-FULL = ZIMAGE_BF16_PROFILE_V5
+FULL = ZIMAGE_BF16_PROFILE_V6  # what fresh work freezes
 MODEL = FULL.transformer.filename
 FIRST, SECOND = (asset.logical_name for asset in FULL.loras)
 BASE = "a ceramic teapot on a table"
@@ -58,13 +59,13 @@ def record(prompt: str, *, profile=None):
 
 
 def test_v5_is_v4_plus_the_fp8_lines_lora_rules_and_nothing_else():
-    assert FULL.reference() == {"id": "z_image_turbo_bf16", "version": 5}
+    assert ZIMAGE_BF16_PROFILE_V5.reference() == {"id": "z_image_turbo_bf16", "version": 5}
     assert (
         latest_zimage_profile(MODEL) is FULL and model_profile_for_model(MODEL) == FULL.reference()
     )
     assert (
         replace(
-            FULL,
+            ZIMAGE_BF16_PROFILE_V5,
             version=4,
             max_loras=0,
             loras=(),

@@ -17,8 +17,8 @@ from typing import Any
 from PIL import Image
 
 from src.image_backends.forge_zimage_profile import (
-    ZIMAGE_BF16_PROFILE_V5,
-    ZIMAGE_PROFILE_V6,
+    ZIMAGE_BF16_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZIMAGE_SIZE_RANGE,
 )
 from src.utils.atomic_io import atomic_write_json
@@ -30,7 +30,7 @@ CHAIN_DENOISE = 0.60
 SEED = 20261204
 #: Fresh work freezes the latest versions (LIM-ZUP added the upscale mode to v6 / bf16 v4, Z9 the LoRA slot to bf16
 #: v5; the img2img stage is the same as in v5 / bf16 v3, which the 2026-12-04 run used).
-FILES = {"fp8": ZIMAGE_PROFILE_V6, "bf16": ZIMAGE_BF16_PROFILE_V5}
+FILES = {"fp8": ZIMAGE_PROFILE_V7, "bf16": ZIMAGE_BF16_PROFILE_V6}
 SOURCES = ("A", "B")
 #: The owner's ADetailer strengths (the values ``tests/pipeline/test_zimage_adetailer_v2.py`` pins as the owner's).
 OWNER_ADETAILER = {

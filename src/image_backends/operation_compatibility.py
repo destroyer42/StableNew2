@@ -32,6 +32,7 @@ from src.image_backends.model_policy import (
     policy_for_model_profile_reference,
     resolve_model_policy,
 )
+from src.image_backends.size_range import size_allowed, size_refusal
 
 BACKEND_MISMATCH = "backend_mismatch"
 STAGE_UNSUPPORTED = "stage_unsupported"
@@ -104,6 +105,7 @@ def _modes_text(policy: ModelPolicy) -> str:
         MODE_SINGLE_REFERENCE_EDIT: "explicit single-reference edit (img2img)",
         "adetailer": "txt2img followed by ADetailer, or ADetailer alone on one existing picture",
         "img2img": "img2img on one existing picture (a re-work), with or without ADetailer after it",
+        "masked_edit": "masked inpaint and outpaint of one existing picture",
         "upscale": "an upscaler-model upscale as the last stage, or alone on one existing picture "
         "(not diffusion upscale or hires fix)",
     }
@@ -148,7 +150,7 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
     elif core in _REWORK_IMG2IMG_CHAINS and all(stage in policy.modes for stage in core):
         # Z-Image FP8 v5 and full precision v3 (LIM-IMAGE item 3): img2img on one existing picture, a plain re-work.
         expected_inputs = 1
-        if request.masked:
+        if request.masked and "masked_edit" not in policy.modes:
             problems.append(
                 OperationProblem(
                     MASKED_EDIT_UNSUPPORTED,
@@ -193,8 +195,15 @@ def assess_operation(policy: ModelPolicy, request: OperationRequest) -> Operatio
             )
         )
 
-    allowed = policy.control(CONTROL_GEOMETRY).allowed
-    if allowed and request.width is not None and request.height is not None:
+    geometry = policy.control(CONTROL_GEOMETRY)
+    allowed, rule = geometry.allowed, geometry.size_rule
+    if rule is not None and request.width is not None and request.height is not None:
+        size = (int(request.width), int(request.height))
+        if not size_allowed(geometry.offered, rule, *size):
+            problems.append(
+                OperationProblem(GEOMETRY_UNSUPPORTED, size_refusal(geometry.offered, rule, *size))
+            )
+    elif allowed and request.width is not None and request.height is not None:
         if (int(request.width), int(request.height)) not in {
             tuple(int(v) for v in pair) for pair in allowed
         }:

@@ -16,7 +16,7 @@ import pytest
 from src.image_backends import forge_flux1_profile
 from src.image_backends.forge_flux1_profile import FLUX1_DEV_PROFILE_V1 as P
 from src.image_backends.forge_flux1_profile import (
-    FLUX1_SCHNELL_PROFILE_V1,
+    FLUX1_SCHNELL_PROFILE_V2,
     FLUX1_UNPROFILED_HINT,
     flux_variant_refusal,
 )
@@ -194,7 +194,7 @@ def test_schnell_compiles_and_dispatches_without_distilled_guidance(tmp_path, mo
             "height": 1024,
         }
     )[0]
-    assert record.backend_options["image"]["model_profile"] == FLUX1_SCHNELL_PROFILE_V1.reference()
+    assert record.backend_options["image"]["model_profile"] == FLUX1_SCHNELL_PROFILE_V2.reference()
     transport = _transport({name: checkpoint})
     entry = run_njr_via_queue(record, _client(transport), artifact_root=tmp_path / "out")
     assert entry.status is JobStatus.COMPLETED, entry.error_message

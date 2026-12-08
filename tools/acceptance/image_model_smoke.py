@@ -166,8 +166,9 @@ def _policy_recipe(model: str) -> tuple[Any, int, int, int]:
     from src.image_backends.model_policy import resolve_model_policy
 
     policy = resolve_model_policy(model)
-    allowed = tuple(policy.control("geometry").allowed or ())
-    width, height = allowed[0] if allowed else (1024, 1024)
+    geometry = policy.control("geometry")
+    listed = tuple(geometry.allowed or geometry.offered or ())
+    width, height = listed[0] if listed else (1024, 1024)
     steps_control = policy.control("steps")
     steps = steps_control.value if isinstance(steps_control.value, int) else 20
     return policy, int(width), int(height), int(steps)

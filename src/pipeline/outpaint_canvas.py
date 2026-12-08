@@ -119,16 +119,21 @@ def assess_pressure(width: int, height: int, steps: int | None = None) -> Pressu
     return Pressure(status, round(load, 3), round(megapixels, 3), tuple(reasons))
 
 
-def aligned_extents(original_size: tuple[int, int], extents: Extents) -> Extents:
-    """The documented alignment rule: grow the right and bottom extensions to the next multiple of 8."""
+def aligned_extents(
+    original_size: tuple[int, int], extents: Extents, alignment: int = ALIGNMENT
+) -> Extents:
+    """The documented alignment rule: grow the right and bottom extensions to the next multiple of 8.
+
+    A model that takes only coarser sides asks for its own multiple (Z-Image: 16).
+    """
 
     width = original_size[0] + extents.left + extents.right
     height = original_size[1] + extents.top + extents.bottom
     return Extents(
         extents.left,
-        extents.right + (-width) % ALIGNMENT,
+        extents.right + (-width) % alignment,
         extents.top,
-        extents.bottom + (-height) % ALIGNMENT,
+        extents.bottom + (-height) % alignment,
     )
 
 

@@ -84,7 +84,7 @@ def test_a_multi_image_zimage_batch_is_refused_as_a_whole(tmp_path):
     "stages", [["upscale"], ["img2img", "upscale"], ["adetailer", "upscale"]]
 )  # LIM-ZUP: the upscaler-model upscale on a Z-Image picture, alone or after the re-work stages
 def test_zimage_upscale_reprocess_is_queued_as_a_frozen_job_of_the_new_version(tmp_path, stages):
-    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V6
+    from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V7
 
     image = _image(tmp_path, "z.png")
     controller, service, queue = _controller({"z.png": _baseline(ZIMAGE)})
@@ -97,7 +97,7 @@ def test_zimage_upscale_reprocess_is_queued_as_a_frozen_job_of_the_new_version(t
     (job,) = queue.list_jobs()
     record = job._normalized_record
     assert [stage.stage_type for stage in record.stages] == stages
-    assert record.backend_options["image"]["model_profile"] == ZIMAGE_PROFILE_V6.reference()
+    assert record.backend_options["image"]["model_profile"] == ZIMAGE_PROFILE_V7.reference()
 
 
 def test_one_unsupported_image_refuses_the_whole_mixed_request_atomically(tmp_path):

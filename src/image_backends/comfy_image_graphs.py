@@ -23,10 +23,14 @@ from src.image_backends.comfy_qwen_image_profile import (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
+    QWEN_IMAGE_20B_FP8_PROFILE_V4,
     QWEN_IMAGE_21_PROFILE_V1,
+    QWEN_IMAGE_21_PROFILE_V2,
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
     QwenImageProfile,
 )
+from src.image_backends.size_range import size_allowed
 
 #: The node whose ``images`` output is the job's one generated image.
 SAVE_NODE_ID = "9"
@@ -158,6 +162,12 @@ def _qwen_image_t2i_fp8_v12(slots: GraphSlots) -> dict[str, dict[str, Any]]:
     """Graph 1.2.0 (profile v3): the 1.1.0 nodes; a graph is bound to its profile version, which adds two sizes."""
 
     return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V3, slots)
+
+
+def _qwen_image_t2i_fp8_v13(slots: GraphSlots) -> dict[str, dict[str, Any]]:
+    """Graph 1.3.0 (profile v4): the 1.1.0 nodes; v4 admits sizes beyond the listed ones."""
+
+    return _fp8_nodes(QWEN_IMAGE_20B_FP8_PROFILE_V4, slots)
 
 
 def _fp8_nodes(p: QwenImageProfile, slots: GraphSlots) -> dict[str, dict[str, Any]]:
@@ -342,7 +352,7 @@ class ComfyImageGraph:
             raise ComfyImageGraphError(
                 "seed must be resolved to an integer from 0 through 4294967295"
             )
-        if (width, height) not in self.profile.geometries:
+        if not size_allowed(self.profile.geometries, self.profile.size_range, width, height):
             raise ComfyImageGraphError(f"size {width}x{height} is not one of the supported sizes")
         prefix = str(filename_prefix or "")
         if (
@@ -459,6 +469,16 @@ QWEN_IMAGE_20B_FP8_T2I_V11 = ComfyImageGraph(
 QWEN_IMAGE_20B_FP8_T2I_V12 = ComfyImageGraph(
     "qwen_image_20b_fp8_t2i", "1.2.0", QWEN_IMAGE_20B_FP8_PROFILE_V3, _qwen_image_t2i_fp8_v12
 )
+# The 2.1 builders read the v1 profile's values, which v2 keeps unchanged.
+QWEN_IMAGE_21_T2I_V11 = ComfyImageGraph(
+    "qwen_image_21_t2i", "1.1.0", QWEN_IMAGE_21_PROFILE_V2, _qwen_image_21_t2i
+)
+QWEN_IMAGE_21_TURBO_T2I_V11 = ComfyImageGraph(
+    "qwen_image_21_turbo_t2i", "1.1.0", QWEN_IMAGE_21_TURBO_PROFILE_V2, _qwen_image_21_turbo_t2i
+)
+QWEN_IMAGE_20B_FP8_T2I_V13 = ComfyImageGraph(
+    "qwen_image_20b_fp8_t2i", "1.3.0", QWEN_IMAGE_20B_FP8_PROFILE_V4, _qwen_image_t2i_fp8_v13
+)
 _GRAPHS = {
     (g.graph_id, g.version): g
     for g in (
@@ -467,6 +487,9 @@ _GRAPHS = {
         QWEN_IMAGE_20B_FP8_T2I,
         QWEN_IMAGE_20B_FP8_T2I_V11,
         QWEN_IMAGE_20B_FP8_T2I_V12,
+        QWEN_IMAGE_21_T2I_V11,
+        QWEN_IMAGE_21_TURBO_T2I_V11,
+        QWEN_IMAGE_20B_FP8_T2I_V13,
     )
 }
 
@@ -483,9 +506,13 @@ def graph_for_profile(profile: QwenImageProfile) -> ComfyImageGraph:
 __all__ = [
     "QWEN_IMAGE_20B_FP8_T2I",
     "QWEN_IMAGE_20B_FP8_T2I_V11",
+    "QWEN_IMAGE_20B_FP8_T2I_V12",
+    "QWEN_IMAGE_20B_FP8_T2I_V13",
     "QWEN_IMAGE_21_T2I",
+    "QWEN_IMAGE_21_T2I_V11",
     "QWEN_IMAGE_21_TURBO_SIGMAS",
     "QWEN_IMAGE_21_TURBO_T2I",
+    "QWEN_IMAGE_21_TURBO_T2I_V11",
     "SAVE_NODE_ID",
     "SDXL_T2I",
     "ComfyImageGraph",

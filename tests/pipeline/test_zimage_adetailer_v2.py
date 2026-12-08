@@ -16,7 +16,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_PROFILE_V1,
     ZIMAGE_PROFILE_V2,
-    ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZImageProfileError,
     validate_zimage_njr,
 )
@@ -81,8 +81,8 @@ def _reference(record):
 def test_fresh_work_with_adetailer_freezes_the_latest_version_and_passes_every_admission_check():
     record = _record()
     assert record.stage_chain_labels == ["txt2img", "adetailer"]
-    assert _reference(record) == ZIMAGE_PROFILE_V6.reference()
-    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V6
+    assert _reference(record) == ZIMAGE_PROFILE_V7.reference()
+    assert resolve_model_profile(record.backend_options) is ZIMAGE_PROFILE_V7
     validate_zimage_njr(record)
     assert assess_njr(record).ready
     require_image_admission(record)

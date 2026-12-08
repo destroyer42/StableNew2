@@ -31,6 +31,7 @@ from src.assets.flux_variant import (
 )
 from src.image_backends.forge_klein_profile import KleinAsset, KleinProfileError
 from src.image_backends.image_backend_types import FORGE_IMAGE_BACKEND_ID
+from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 FLUX1_PROFILE_ID = "flux1_dev_gguf"
 FLUX1_DISPLAY_NAME = "FLUX.1 [dev] (GGUF family profile)"
@@ -71,6 +72,43 @@ class Flux1Profile:
     modes: tuple[str, ...]
     min_total_ram_bytes: int
     max_loras: int = 0
+    #: From v2: any size this allows runs, not only the listed ``geometries`` (the first is still the default).
+    size_range: SizeRange | None = None
+    #: Inclusive bounds the operator may choose within; ``None`` keeps ``steps`` / ``distilled_cfg_scale`` fixed.
+    steps_range: tuple[int, int] | None = None
+    guidance_range: tuple[float, float] | None = None
+
+    def steps_allowed(self, value: Any) -> bool:
+        if not isinstance(value, (int, float)) or isinstance(value, bool) or value != int(value):
+            return False
+        if self.steps_range is None:
+            return int(value) == self.steps
+        return self.steps_range[0] <= value <= self.steps_range[1]
+
+    def guidance_allowed(self, value: Any) -> bool:
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            return False
+        if self.guidance_range is None:
+            return float(value) == self.distilled_cfg_scale
+        return self.guidance_range[0] <= value <= self.guidance_range[1]
+
+    def run_values(self, config: Mapping[str, Any] | None) -> tuple[int, float]:
+        """The steps and distilled guidance a configuration asks for, else the profile's own."""
+
+        data = config if isinstance(config, Mapping) else {}
+        sources = (_mapping(data.get("txt2img")), data)
+        steps = next(
+            (s["steps"] for s in sources if self.steps_allowed(s.get("steps"))), self.steps
+        )
+        guidance = next(
+            (
+                s["distilled_cfg_scale"]
+                for s in sources
+                if self.guidance_allowed(s.get("distilled_cfg_scale"))
+            ),
+            self.distilled_cfg_scale,
+        )
+        return int(steps), float(guidance)
 
     @property
     def modules(self) -> tuple[KleinAsset, KleinAsset, KleinAsset]:
@@ -161,11 +199,26 @@ FLUX1_SCHNELL_PROFILE_V1 = replace(
         "822f72c4022ff67d51ee4d92bd731b3131542e82",
     ),
 )
+#: LIMITS-IMAGE (F1, F2; owner decision 2026-12-07): the five sizes, and dev's 20 steps and guidance 3.5, were chosen
+#: on paper and never run, so from v2 they are the defaults and anything else is a Preview warning. Both sides stay a
+#: multiple of 16 (the VAE's 8 times the transformer's 2x2 patch). Published v1 references keep v1's fixed values.
+FLUX1_SIZE_RANGE = SizeRange(stride=16, min_side=256, max_side=2048)
+FLUX1_DEV_PROFILE_V2 = replace(
+    FLUX1_DEV_PROFILE_V1,
+    version=2,
+    size_range=FLUX1_SIZE_RANGE,
+    steps_range=(1, 150),
+    guidance_range=(0.0, 30.0),
+)
+FLUX1_SCHNELL_PROFILE_V2 = replace(FLUX1_SCHNELL_PROFILE_V1, version=2, size_range=FLUX1_SIZE_RANGE)
 _BY_VARIANT = {
     profile.transformer_variant: profile
-    for profile in (FLUX1_DEV_PROFILE_V1, FLUX1_SCHNELL_PROFILE_V1)
+    for profile in (FLUX1_DEV_PROFILE_V2, FLUX1_SCHNELL_PROFILE_V2)
 }
-_PROFILES = {(profile.profile_id, profile.version): profile for profile in _BY_VARIANT.values()}
+_PROFILES = {
+    (profile.profile_id, profile.version): profile
+    for profile in (FLUX1_DEV_PROFILE_V1, FLUX1_SCHNELL_PROFILE_V1, *_BY_VARIANT.values())
+}
 FLUX1_PROFILE_IDS = frozenset(profile_id for profile_id, _ in _PROFILES)
 
 
@@ -173,7 +226,7 @@ def flux1_profile_for_variant(layout: tuple[str, bool] | None) -> Flux1Profile |
     return _BY_VARIANT.get(layout[0]) if layout is not None and not layout[1] else None
 
 
-_LATEST = FLUX1_DEV_PROFILE_V1
+_LATEST = FLUX1_DEV_PROFILE_V2
 
 #: Operator-facing refusal per FLUX layout class that has no executable profile (the gate and the GUI both use it).
 FLUX_VARIANT_REFUSALS: Mapping[str, str] = {
@@ -191,7 +244,7 @@ FLUX_VARIANT_REFUSALS: Mapping[str, str] = {
 }
 
 FLUX1_UNPROFILED_HINT = (
-    "A FLUX.1 [dev]-class transformer runs only under the FLUX.1 [dev] family profile (flux1_dev_gguf v1). The job was "
+    "A FLUX.1 [dev]-class transformer runs only under the FLUX.1 [dev] family profile (flux1_dev_gguf). The job was "
     "built without it, usually because the model inventory had not recorded this file's structure yet: refresh the model "
     "inventory, then build the job again."
 )
@@ -308,13 +361,16 @@ def validate_flux1_intent(
         problems.append(f"sampler '{sampler}' conflicts with fixed '{profile.sampler}'")
     if str(scheduler or "") != profile.scheduler:
         problems.append(f"scheduler '{scheduler}' conflicts with fixed '{profile.scheduler}'")
-    if steps is None or float(steps) != float(profile.steps):
-        problems.append(f"steps {steps} conflicts with fixed {profile.steps}")
+    if steps is None or not profile.steps_allowed(float(steps)):
+        if profile.steps_range is None:
+            problems.append(f"steps {steps} conflicts with fixed {profile.steps}")
+        else:
+            low, high = profile.steps_range
+            problems.append(f"steps {steps} is not a whole number from {low} through {high}")
     if cfg_scale is None or float(cfg_scale) != profile.cfg_scale:
         problems.append(f"CFG {cfg_scale} conflicts with fixed {profile.cfg_scale}")
-    if (width, height) not in profile.geometries:
-        allowed = ", ".join(f"{w}x{h}" for w, h in profile.geometries)
-        problems.append(f"geometry {width}x{height} is not supported (supported: {allowed})")
+    if not size_allowed(profile.geometries, profile.size_range, width, height):
+        problems.append(size_refusal(profile.geometries, profile.size_range, width, height))
     if str(negative_prompt or "").strip():
         problems.append("a negative prompt is not supported (CFG 1.0 ignores negative text)")
     problems.extend(f"{feature} is not supported" for feature in unsupported_features)
@@ -327,16 +383,19 @@ def validate_flux1_intent(
 
 
 def distilled_cfg_conflicts(config: Mapping[str, Any] | None, profile: Flux1Profile) -> list[str]:
-    """A ``distilled_cfg_scale`` anywhere in the config must be the profile's own value (never rewritten here)."""
+    """A ``distilled_cfg_scale`` anywhere in the config must be one this version runs (never rewritten here)."""
 
     data = config if isinstance(config, Mapping) else {}
     found: list[str] = []
     for source in (data, _mapping(data.get("txt2img"))):
         value = source.get("distilled_cfg_scale")
-        if value is not None and float(value) != profile.distilled_cfg_scale:
-            found.append(
-                f"distilled CFG {value} (the profile fixes {profile.distilled_cfg_scale:g})"
-            )
+        if value is None or profile.guidance_allowed(float(value)):
+            continue
+        if profile.guidance_range is None:
+            rule = f"the profile fixes {profile.distilled_cfg_scale:g}"
+        else:
+            rule = "from {:g} through {:g}".format(*profile.guidance_range)
+        found.append(f"distilled CFG {value} ({rule})")
     return found
 
 
@@ -346,9 +405,11 @@ def distilled_cfg_conflicts(config: Mapping[str, Any] | None, profile: Flux1Prof
 def apply_flux1_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
     """Freeze the profile's own values into a merged txt2img config (in place; returns it).
 
-    Fixes sampler, scheduler, steps, CFG, distilled guidance and CLIP skip; clears negative and global prompt text; turns
-    the prompt optimizer off; stamps the profile reference. Geometry, counts, stages, LoRA and optional features are left
-    for the fail-closed validators, so a conflict is refused, never rewritten. A frozen reference is never upgraded.
+    Fixes sampler, scheduler, CFG and CLIP skip; sets steps and distilled guidance to the profile's own unless the
+    version lets the operator choose them and the configuration asks for a value it admits; clears negative and global
+    prompt text; turns the prompt optimizer off; stamps the profile reference. Geometry, counts, stages, LoRA and
+    optional features are left for the fail-closed validators, so a conflict is refused, never rewritten. A frozen
+    reference is never upgraded.
     """
 
     options = dict(config.get("backend_options") or {})
@@ -368,13 +429,14 @@ def apply_flux1_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
             )
     else:
         profile = selected or latest_flux1_profile()
+    steps, guidance = profile.run_values(config)
     owned = {
         "vae": "",
         "sampler_name": profile.sampler,
         "scheduler": profile.scheduler,
-        "steps": profile.steps,
+        "steps": steps,
         "cfg_scale": profile.cfg_scale,
-        "distilled_cfg_scale": profile.distilled_cfg_scale,
+        "distilled_cfg_scale": guidance,
         "clip_skip": FIXED_CLIP_SKIP,
         "negative_prompt": "",
     }
@@ -419,7 +481,7 @@ def apply_flux1_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
 def project_flux1_wire_payload(
     config: Mapping[str, Any], payload: dict[str, Any]
 ) -> dict[str, Any]:
-    """At the real executor boundary: send the profile's distilled guidance; ordinary payloads are untouched."""
+    """At the real executor boundary: send the job's admitted distilled guidance; ordinary payloads are untouched."""
 
     from src.image_backends.exact_model_profile import resolve_model_profile
 
@@ -435,13 +497,16 @@ def project_flux1_wire_payload(
     if profile.transformer_variant == VARIANT_FLUX1_SCHNELL:
         payload.pop("distilled_cfg_scale", None)
     else:
-        payload["distilled_cfg_scale"] = profile.distilled_cfg_scale
+        payload["distilled_cfg_scale"] = profile.run_values(config)[1]
     return payload
 
 
-def flux1_provenance(profile: Flux1Profile, *, model_name: str) -> dict[str, Any]:
+def flux1_provenance(
+    profile: Flux1Profile, *, model_name: str, config: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
     """Durable, machine-path-free evidence recorded with the stage result."""
 
+    steps, guidance = profile.run_values(config)
     return {
         "model_profile": profile.reference(),
         "family": "flux1",
@@ -455,9 +520,9 @@ def flux1_provenance(profile: Flux1Profile, *, model_name: str) -> dict[str, Any
         ],
         "sampler": profile.sampler,
         "scheduler": profile.scheduler,
-        "steps": profile.steps,
+        "steps": steps,
         "cfg_scale": profile.cfg_scale,
-        "distilled_cfg_scale": profile.distilled_cfg_scale,
+        "distilled_cfg_scale": guidance,
         "qualification_status": "not physically qualified",
     }
 
@@ -465,9 +530,13 @@ def flux1_provenance(profile: Flux1Profile, *, model_name: str) -> dict[str, Any
 __all__ = [
     "FIXED_CLIP_SKIP",
     "FLUX1_DEV_PROFILE_V1",
+    "FLUX1_DEV_PROFILE_V2",
     "FLUX1_DISPLAY_NAME",
     "FLUX1_PROFILE_ID",
     "FLUX1_PROVENANCE_KEY",
+    "FLUX1_SCHNELL_PROFILE_V1",
+    "FLUX1_SCHNELL_PROFILE_V2",
+    "FLUX1_SIZE_RANGE",
     "FLUX1_UNPROFILED_HINT",
     "FLUX_VARIANT_REFUSALS",
     "Flux1Profile",

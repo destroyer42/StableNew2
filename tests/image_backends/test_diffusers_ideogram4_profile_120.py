@@ -81,14 +81,14 @@ def test_identity_is_one_exact_name_and_routes_to_diffusers() -> None:
         assert not is_ideogram4_model_name(name)
         assert required_backend_for_model(name) is None
     assert required_backend_for_model(P.model_name) == "diffusers"
-    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 3
+    assert model_profile_for_model(P.model_name) == L.reference() and L.version == 4
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
     assert resolve_model_profile({"image": {"model_profile": L.reference()}}) is L
     assert (
         resolve_model_profile({"image": {"model_profile": KLEIN_PROFILE_V2.reference()}})
         is KLEIN_PROFILE_V2
     )
-    for reference in ({"id": P.profile_id, "version": 4}, {"id": P.profile_id, "version": True}):
+    for reference in ({"id": P.profile_id, "version": 5}, {"id": P.profile_id, "version": True}):
         with pytest.raises(KleinProfileError):
             resolve_model_profile({"image": {"model_profile": reference}})
 
@@ -117,7 +117,8 @@ def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> Non
     assert policy.allowed_backends == ("diffusers",) and policy.profile_ref == L.reference()
     assert policy.stages == ("txt2img",) and policy.qualified and policy.explicit_capabilities
     assert policy.control("steps").allowed == (20, 12, 48)
-    assert policy.control("geometry").allowed == L.geometries
+    geometry = policy.control("geometry")
+    assert geometry.offered == L.geometries and geometry.size_rule is L.size_range
     for name in ("sampler", "scheduler", "cfg_scale", "vae"):
         assert policy.control(name).mode is ControlMode.FIXED
     for feature in (
@@ -131,7 +132,7 @@ def test_policy_is_txt2img_only_with_presets_sizes_and_nothing_optional() -> Non
     ):
         assert not policy.feature(feature).supported
     assert "Non-commercial" in policy.note and "Not yet physically qualified" in policy.note
-    assert policy.learning_variables() == ()
+    assert policy.learning_variables() == ("geometry",)
 
 
 def test_compile_freezes_the_profile_and_stage_values_win() -> None:
@@ -168,8 +169,8 @@ def test_compile_freezes_the_profile_and_stage_values_win() -> None:
     [
         {"steps": 30},
         {"steps": 20.0},
-        {"width": 1536, "height": 1536},
-        {"width": 640},
+        {"width": 2064, "height": 2064},
+        {"width": 1000},
         {"batch_size": 5},
         {"images_per_prompt": 0},
         {"n_iter": 2},
@@ -304,7 +305,7 @@ def test_plan_resolves_presets_geometry_and_recorded_seeds() -> None:
         and len(drawn.seeds) == 1
     )
     assert drawn.requested_seed == -1
-    for kwargs in ({"steps": 30}, {"width": 1536, "height": 1536}, {"images": 5}, {"seed": -2}):
+    for kwargs in ({"steps": 30}, {"width": 2064, "height": 2064}, {"images": 5}, {"seed": -2}):
         base = {"steps": 20, "width": 1024, "height": 1024, "seed": 1, "images": 1, **kwargs}
         with pytest.raises(Ideogram4ProfileError):
             resolve_plan(**base)

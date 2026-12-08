@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from src.controller.masked_edit_service import MaskEditPreview, build_frozen_edit_preview
+from src.image_backends.forge_zimage_profile import zimage_profile_for_model
 from src.image_backends.image_backend_types import (
     normalize_image_backend_options,
     resolve_image_backend_id,
@@ -20,9 +21,15 @@ from src.image_backends.image_backend_types import (
 from src.image_backends.masked_inpaint import require_mask_target
 from src.image_backends.model_policy import FamilyLookup
 from src.image_backends.sdxl_target import OP_OUTPAINT
-from src.pipeline.image_edit_inputs import KEY, ORIGINAL_KEY, OUTPAINT_KEY, freeze_outpaint_inputs
+from src.pipeline.image_edit_inputs import (
+    KEY,
+    ORIGINAL_KEY,
+    OUTPAINT_KEY,
+    freeze_outpaint_inputs,
+    read_source,
+)
 from src.pipeline.njr_core_v26 import thaw_json
-from src.pipeline.outpaint_canvas import OPERATION, Extents, assess_pressure
+from src.pipeline.outpaint_canvas import OPERATION, Extents, aligned_extents, assess_pressure
 from src.pipeline.policy_warnings import pending_warnings
 from src.pipeline.reprocess_builder import ImageEditSpec
 
@@ -81,6 +88,18 @@ def prepare_outpaint_edit(
 ) -> MaskEditPreview:
     """Worker-side preparation. No queue or GUI mutation; snapshots contain the exact derived and inspected bytes."""
     settings.validate()
+
+    def freeze(steps: int, model: str) -> dict[str, Any]:
+        extents = settings.extents
+        profile = zimage_profile_for_model(model)
+        if profile is not None and profile.size_range is not None:
+            # Z-Image takes sides in multiples of 16; Preview shows the canvas this grows to.
+            original = read_source(source_path)
+            extents = aligned_extents(
+                (original.width, original.height), extents, profile.size_range.stride
+            )
+        return freeze_outpaint_inputs(source_path, source_sha256, extents, steps=steps)
+
     return build_frozen_edit_preview(
         source_path=source_path,
         prompt=settings.prompt,
@@ -89,9 +108,7 @@ def prepare_outpaint_edit(
         baseline=baseline,
         family_lookup=family_lookup,
         pack_name="ReviewOutpaint",
-        freeze=lambda steps: freeze_outpaint_inputs(
-            source_path, source_sha256, settings.extents, steps=steps
-        ),
+        freeze=freeze,
         edit_spec=lambda mask: ImageEditSpec(
             mask["path"],
             operation=OPERATION,

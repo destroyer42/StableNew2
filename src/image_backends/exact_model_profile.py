@@ -85,7 +85,7 @@ def resolve_model_profile(options: Any) -> ExactModelProfile | None:
         found_ideogram = ideogram4_profile_for_reference(reference)
         if found_ideogram is None:
             raise Ideogram4ProfileError(
-                "Unsupported Ideogram 4 profile reference; only published immutable versions (v1, v2) are supported"
+                "Unsupported Ideogram 4 profile reference; only published immutable versions are supported"
             )
         return found_ideogram
     qwen = qwen_image_profile_for_reference(reference)

@@ -469,11 +469,11 @@ def live_allowed_sizes(ckpt: Checkpoint) -> tuple[tuple[int, int], ...] | None:
 
     if ckpt.id.startswith("flux1"):
         from src.image_backends.forge_flux1_profile import (
-            FLUX1_DEV_PROFILE_V1,
-            FLUX1_SCHNELL_PROFILE_V1,
+            FLUX1_DEV_PROFILE_V2,
+            FLUX1_SCHNELL_PROFILE_V2,
         )
 
-        profile = FLUX1_SCHNELL_PROFILE_V1 if ckpt.id == "flux1-schnell" else FLUX1_DEV_PROFILE_V1
+        profile = FLUX1_SCHNELL_PROFILE_V2 if ckpt.id == "flux1-schnell" else FLUX1_DEV_PROFILE_V2
         return tuple(_pair(g) for g in profile.geometries)
     if ckpt.id == "qwen20b-fp8":
         from src.image_backends.comfy_qwen_image_profile import LATEST_QWEN_IMAGE_20B_FP8_PROFILE
@@ -481,8 +481,11 @@ def live_allowed_sizes(ckpt: Checkpoint) -> tuple[tuple[int, int], ...] | None:
         return tuple(_pair(g) for g in LATEST_QWEN_IMAGE_20B_FP8_PROFILE.geometries)
     from src.image_backends.model_policy import resolve_model_policy
 
-    allowed = resolve_model_policy(ckpt.model).control("geometry").allowed
-    return tuple(_pair(g) for g in allowed) if allowed else None
+    geometry = resolve_model_policy(ckpt.model).control("geometry")
+    listed = (
+        geometry.allowed or geometry.offered
+    )  # a profile with a size rule offers its listed sizes
+    return tuple(_pair(g) for g in listed) if listed else None
 
 
 def live_profile_ref(ckpt: Checkpoint) -> str:
@@ -490,11 +493,11 @@ def live_profile_ref(ckpt: Checkpoint) -> str:
 
     if ckpt.id.startswith("flux1"):
         from src.image_backends.forge_flux1_profile import (
-            FLUX1_DEV_PROFILE_V1,
-            FLUX1_SCHNELL_PROFILE_V1,
+            FLUX1_DEV_PROFILE_V2,
+            FLUX1_SCHNELL_PROFILE_V2,
         )
 
-        profile = FLUX1_SCHNELL_PROFILE_V1 if ckpt.id == "flux1-schnell" else FLUX1_DEV_PROFILE_V1
+        profile = FLUX1_SCHNELL_PROFILE_V2 if ckpt.id == "flux1-schnell" else FLUX1_DEV_PROFILE_V2
         return f"{profile.profile_id}@{profile.version}"
     if ckpt.id == "qwen20b-fp8":
         from src.image_backends.comfy_qwen_image_profile import (

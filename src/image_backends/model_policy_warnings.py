@@ -27,6 +27,7 @@ from src.pipeline.policy_warnings import (
     CODE_IMAGE_AUTOMATIC_CAPTION,
     CODE_IMAGE_MODE_UNQUALIFIED,
     CODE_IMAGE_MODEL_UNQUALIFIED,
+    CODE_IMAGE_SETTING_UNTESTED,
     PolicyWarning,
 )
 from src.utils.checkpoint_identity import checkpoint_key
@@ -121,10 +122,11 @@ def unqualified_model_warning(
     )
 
 
-def zimage_img2img_warning(model: str | None) -> PolicyWarning | None:
+def zimage_img2img_warning(model: str | None, *, masked: bool = False) -> PolicyWarning | None:
     """N1: Z-Image img2img (FP8 v5 / full precision v3) is admitted under the locked recipe but not yet rated.
 
     ``None`` for any other model. No block: the job runs; the Preview says the denoise range is the owner's to find.
+    ``masked`` is the masked inpaint / outpaint of FP8 v7 and full precision v6 (LIMITS-IMAGE, Z3).
     """
 
     from src.image_backends.forge_zimage_profile import zimage_profile_for_model
@@ -132,6 +134,18 @@ def zimage_img2img_warning(model: str | None) -> PolicyWarning | None:
     profile = zimage_profile_for_model(model)
     if profile is None or "img2img" not in profile.modes:
         return None
+    if masked:
+        return PolicyWarning(
+            code=CODE_IMAGE_MODE_UNQUALIFIED,
+            subject=f"{profile.display_name}: masked edit",
+            title="Z-Image masked inpaint and outpaint are not qualified yet.",
+            why=(
+                "StableNew runs it under Z-Image Turbo's locked recipe (Euler, Beta, 9 steps, CFG 1, shift 9). No "
+                "masked edit or outpaint of this model has been run or rated through these editors."
+            ),
+            fix="Check the first result against the source picture before using more.",
+            source_gate="forge.zimage_profile",
+        )
     return PolicyWarning(
         code=CODE_IMAGE_MODE_UNQUALIFIED,
         subject=f"{profile.display_name}: img2img",
@@ -174,6 +188,58 @@ def ideogram4_automatic_caption_warning(
         fix="For best results, write the prompt as an Ideogram JSON caption.",
         source_gate="diffusers.ideogram4_caption",
     )
+
+
+def untested_value_warnings(record: Any) -> tuple[PolicyWarning, ...]:
+    """LIMITS-IMAGE: the size or FLUX.1 dev setting an image NJR froze that no run has checked (never a block).
+
+    Only the FLUX.1, Qwen-Image and Ideogram 4 versions that carry a ``SizeRange`` warn. A size counts as untested
+    when it is not listed and has a longer side, or more pixels, than every listed size. Z-Image's own range
+    (ZIMAGE-SIZE) is not one of them: it lists only 1024x1024 and runs its other sizes without this warning.
+    """
+
+    from src.image_backends.exact_model_profile import resolve_model_profile
+    from src.image_backends.forge_flux1_profile import Flux1Profile
+    from src.image_backends.size_range import SizeRange, beyond_listed
+
+    try:
+        profile = resolve_model_profile(record.backend_options)
+    except ValueError:
+        return ()  # the profile's own checks refuse it, with their own message
+    if not isinstance(getattr(profile, "size_range", None), SizeRange):
+        return ()
+    found: list[PolicyWarning] = []
+    width, height = record.width, record.height
+    if width and height and beyond_listed(profile.geometries, width, height):
+        listed_width, listed_height = profile.geometries[0]
+        found.append(
+            PolicyWarning(
+                code=CODE_IMAGE_SETTING_UNTESTED,
+                subject=f"{profile.display_name}: {width}x{height}",
+                title=f"Size {width}x{height} is larger than the tested sizes of {profile.display_name}.",
+                why="No run at this size has been checked: it can need more memory, run slower, fail or look worse.",
+                fix=f"For a checked size, use a listed one such as {listed_width}x{listed_height}.",
+                source_gate="image.profile_size",
+            )
+        )
+    if isinstance(profile, Flux1Profile) and profile.steps_range is not None:
+        steps = record.steps or profile.steps
+        guidance = profile.run_values(record.config)[1]
+        if (steps, guidance) != (profile.steps, profile.distilled_cfg_scale):
+            checked = (
+                f"{profile.steps} steps with distilled guidance {profile.distilled_cfg_scale:g}"
+            )
+            found.append(
+                PolicyWarning(
+                    code=CODE_IMAGE_SETTING_UNTESTED,
+                    subject=f"{profile.display_name}: {steps} steps, guidance {guidance:g}",
+                    title=f"{profile.display_name} at {steps} steps, guidance {guidance:g} has not been tested.",
+                    why=f"The checked recipe is {checked}.",
+                    fix="Use the checked values if the result is poor.",
+                    source_gate="forge.flux1_profile",
+                )
+            )
+    return tuple(found)
 
 
 # -- what the picker last showed (N1) -------------------------------------------------------------------------------
@@ -233,4 +299,5 @@ __all__ = [
     "shown_model_warnings",
     "shown_warning_for",
     "unqualified_model_warning",
+    "untested_value_warnings",
 ]

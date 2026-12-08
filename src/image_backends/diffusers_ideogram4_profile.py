@@ -3,7 +3,8 @@
 The v1 envelope is exactly what PR-IMG-110R measured on the RTX 4070 Ti 12 GB (PASS - CONSTRAINED): the official presets,
 sides of at most 1024, txt2img only, under the explicit residency policy that ``diffusers_residency`` implements. v2
 (LIM-IDEO) adds four multiples-of-16 sizes at about 1 MP and nothing else; v3 (IDEO-CAPTION) wraps a plain-text prompt
-with caption mapping 2 and changes nothing else. Published versions stay exactly as they were. This
+with caption mapping 2 and changes nothing else; v4 (LIMITS-IMAGE I1) admits any size in the vendor's own limits, with
+a Preview warning above the tested ones. Published versions stay exactly as they were. This
 module holds no runtime ownership, I/O, GPU or model work; the backend (``diffusers_backend``) and its contained child do
 that. Not a qualification: no physical run of this product code has been made.
 """
@@ -22,6 +23,7 @@ from src.image_backends.ideogram4_caption import (
     CaptionError,
     resolve_caption,
 )
+from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 DIFFUSERS_BACKEND_ID = "diffusers"
 
@@ -60,7 +62,7 @@ class Ideogram4Residency:
     min_free_vram_mib: int = 10_700
     #: Torch caching-allocator ceiling applied in the child (110R cap).
     allocator_cap_mib: int = 11_200
-    #: Below this applied cap the child refuses (110R Diffusers swap peak reserved, 10.2 GiB).
+    #: The cap never goes below this, even with less free memory (110R Diffusers swap peak reserved, 10.2 GiB).
     min_allocator_cap_mib: int = 10_445
     #: Margin kept free under the driver-visible free memory when the cap is computed in the child.
     cap_margin_mib: int = 256
@@ -123,6 +125,8 @@ class Ideogram4Profile:
         (768, 768),
         (512, 512),
     )
+    #: Sizes admitted beyond ``geometries``; ``None`` keeps the listed sizes only.
+    size_range: SizeRange | None = None
     max_images: int = 4
     modes: tuple[str, ...] = ("txt2img",)
     #: Fixed, display-only values: the official flow-matching sampler and logit-normal schedule are not selectable.
@@ -180,11 +184,16 @@ IDEOGRAM4_PROFILE_V2 = replace(
 IDEOGRAM4_PROFILE_V3 = replace(
     IDEOGRAM4_PROFILE_V2, version=3, caption_mapping_version=CAPTION_MAPPING_VERSION_2
 )
+#: The vendor's own size limits: sides in multiples of 16 from 256 to 2048, at most 6:1.
+IDEOGRAM4_SIZE_RANGE = SizeRange(stride=16, min_side=256, max_side=2048, max_aspect=6.0)
+#: LIMITS-IMAGE I1: v3 plus any size in that range; one above every listed size runs with a Preview warning.
+IDEOGRAM4_PROFILE_V4 = replace(IDEOGRAM4_PROFILE_V3, version=4, size_range=IDEOGRAM4_SIZE_RANGE)
 #: Every published version, oldest first. Fresh work freezes the last one; a persisted reference names its own exactly.
 IDEOGRAM4_PROFILES: tuple[Ideogram4Profile, ...] = (
     IDEOGRAM4_PROFILE_V1,
     IDEOGRAM4_PROFILE_V2,
     IDEOGRAM4_PROFILE_V3,
+    IDEOGRAM4_PROFILE_V4,
 )
 IDEOGRAM4_PROFILE_LATEST = IDEOGRAM4_PROFILES[-1]
 
@@ -275,8 +284,11 @@ def judging_profile(config: Mapping[str, Any]) -> Ideogram4Profile:
 
 
 def _size_refusal(p: Ideogram4Profile, width: Any, height: Any) -> str:
+    if p.size_range is not None:
+        return size_refusal(p.geometries, p.size_range, width, height)
     text = f"size {width}x{height} is outside the tested sizes"
-    if (width, height) in IDEOGRAM4_PROFILE_LATEST.geometries:
+    latest = IDEOGRAM4_PROFILE_LATEST
+    if size_allowed(latest.geometries, latest.size_range, width, height):
         text += (
             f" of profile v{p.version} (v{IDEOGRAM4_PROFILE_LATEST.version} admits it; "
             "queue new work instead of replaying this job)"
@@ -319,12 +331,20 @@ def validate_ideogram4_config(
         if steps is not None and (type(steps) is not int or steps not in p.allowed_steps):
             problems.append(f"steps {steps!r} must be one of {list(p.allowed_steps)}")
         width, height = section.get("width"), section.get("height")
-        if width is not None and height is not None and (width, height) not in p.geometries:
+        if (
+            width is not None
+            and height is not None
+            and not size_allowed(p.geometries, p.size_range, width, height)
+        ):
             problems.append(_size_refusal(p, width, height))
         for key in ("width", "height"):
             value = section.get(key)
-            if value is not None and (
-                type(value) is not int or value not in {w for g in p.geometries for w in g}
+            if value is not None and not (
+                type(value) is int
+                and (
+                    value in {w for g in p.geometries for w in g}
+                    or (p.size_range and p.size_range.allows(value, value))
+                )
             ):
                 problems.append(f"{key} {value!r} is outside the tested sizes")
         for key in ("images_per_prompt", "batch_size"):
@@ -555,7 +575,7 @@ def resolve_plan(
     preset = p.preset_for_steps(steps)
     default_w, default_h = p.geometries[0]
     size = (width or default_w, height or default_h)
-    if size not in p.geometries:
+    if not size_allowed(p.geometries, p.size_range, size[0], size[1]):
         raise Ideogram4ProfileError(f"{p.display_name} {_size_refusal(p, size[0], size[1])}")
     count = images if images not in (None, 0) else 1
     if type(count) is not int or not 1 <= count <= p.max_images:
@@ -580,6 +600,8 @@ __all__ = [
     "IDEOGRAM4_PROFILE_V1",
     "IDEOGRAM4_PROFILE_V2",
     "IDEOGRAM4_PROFILE_V3",
+    "IDEOGRAM4_PROFILE_V4",
+    "IDEOGRAM4_SIZE_RANGE",
     "Ideogram4Plan",
     "Ideogram4Preset",
     "Ideogram4Profile",

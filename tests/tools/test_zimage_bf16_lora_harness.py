@@ -38,7 +38,7 @@ def test_the_plan_is_two_prompts_by_four_arms_with_the_controls_first():
     ]
     for picture, record in pairs:
         row = plan_mod.describe(picture, record)
-        assert row["model_profile"] == {"id": "z_image_turbo_bf16", "version": 5}
+        assert row["model_profile"] == {"id": "z_image_turbo_bf16", "version": 6}
         assert (row["model"], row["size"], row["recipe"]) == (
             MODEL,
             [1024, 1024],

@@ -17,6 +17,7 @@ from typing import Any
 
 from src.image_backends.forge_klein_profile import KleinProfileError, _model_key
 from src.image_backends.image_backend_types import COMFY_IMAGE_BACKEND_ID
+from src.image_backends.size_range import SizeRange, size_allowed, size_refusal
 
 QWEN_IMAGE_FAMILY = "qwen_image"
 QWEN_IMAGE_REPO_ID = "Comfy-Org/Qwen-Image-2.1"
@@ -106,6 +107,8 @@ class QwenImageProfile:
     structural_transformer: bool = False
     #: Inclusive ``(low, high)`` step counts the operator may choose; ``None`` keeps ``steps`` fixed.
     steps_range: tuple[int, int] | None = None
+    #: Sizes admitted beyond ``geometries``; ``None`` keeps the listed sizes only.
+    size_range: SizeRange | None = None
 
     @property
     def model_name(self) -> str:
@@ -174,9 +177,24 @@ QWEN_IMAGE_21_TURBO_PROFILE_V1 = QwenImageProfile(
     sampler="euler",
     scheduler="Turbo manual sigmas (8 steps)",
 )
-QWEN_IMAGE_PROFILES: tuple[QwenImageProfile, ...] = (
-    QWEN_IMAGE_21_PROFILE_V1,
+#: Sides ComfyUI produces exactly as asked (a multiple of 16). The upper bound is the longest side the 2.1 card lists
+#: for its larger output class; nothing above the listed sizes was measured here.
+QWEN_IMAGE_SIZE_RANGE = SizeRange(stride=16, min_side=256, max_side=2752)
+#: v2 of both 2.1 profiles (2026-12-07, LIMITS-IMAGE Q1): sizes above the 1-megapixel list run with a Preview warning.
+#: Same nodes as v1 as graph 1.1.0 (a graph is bound to one profile version). v1 is never edited.
+QWEN_IMAGE_21_PROFILE_V2 = replace(
+    QWEN_IMAGE_21_PROFILE_V1, version=2, graph_version="1.1.0", size_range=QWEN_IMAGE_SIZE_RANGE
+)
+QWEN_IMAGE_21_TURBO_PROFILE_V2 = replace(
     QWEN_IMAGE_21_TURBO_PROFILE_V1,
+    version=2,
+    graph_version="1.1.0",
+    size_range=QWEN_IMAGE_SIZE_RANGE,
+)
+#: What fresh work on a 2.1 transformer freezes.
+QWEN_IMAGE_PROFILES: tuple[QwenImageProfile, ...] = (
+    QWEN_IMAGE_21_PROFILE_V2,
+    QWEN_IMAGE_21_TURBO_PROFILE_V2,
 )
 QWEN_IMAGE_20B_FP8_PROFILE_V1 = QwenImageProfile(
     profile_id="qwen_image_20b_fp8",
@@ -251,14 +269,28 @@ QWEN_IMAGE_20B_FP8_PROFILE_V3 = replace(
     graph_version="1.2.0",
     geometries=(*_QWEN_20B_CARD_GEOMETRIES, *_QWEN_20B_FOUR_THREE_GEOMETRIES, *_GEOMETRIES),
 )
+#: v4 (2026-12-07, LIMITS-IMAGE Q1): v3 plus any size in ``QWEN_IMAGE_SIZE_RANGE``, with a Preview warning above the
+#: listed sizes. The same nodes as graph 1.3.0. v1-v3 are never edited.
+QWEN_IMAGE_20B_FP8_PROFILE_V4 = replace(
+    QWEN_IMAGE_20B_FP8_PROFILE_V3,
+    version=4,
+    graph_version="1.3.0",
+    size_range=QWEN_IMAGE_SIZE_RANGE,
+)
 #: Every published version of the 20B profile; the last one is what fresh work on a 20B transformer freezes.
 QWEN_IMAGE_20B_FP8_PROFILES: tuple[QwenImageProfile, ...] = (
     QWEN_IMAGE_20B_FP8_PROFILE_V1,
     QWEN_IMAGE_20B_FP8_PROFILE_V2,
     QWEN_IMAGE_20B_FP8_PROFILE_V3,
+    QWEN_IMAGE_20B_FP8_PROFILE_V4,
 )
 LATEST_QWEN_IMAGE_20B_FP8_PROFILE = QWEN_IMAGE_20B_FP8_PROFILES[-1]
-_PUBLISHED: tuple[QwenImageProfile, ...] = (*QWEN_IMAGE_PROFILES, *QWEN_IMAGE_20B_FP8_PROFILES)
+_PUBLISHED: tuple[QwenImageProfile, ...] = (
+    QWEN_IMAGE_21_PROFILE_V1,
+    QWEN_IMAGE_21_TURBO_PROFILE_V1,
+    *QWEN_IMAGE_PROFILES,
+    *QWEN_IMAGE_20B_FP8_PROFILES,
+)
 _BY_ID: dict[str, tuple[QwenImageProfile, ...]] = {}
 for _published in _PUBLISHED:
     _BY_ID[_published.profile_id] = (*_BY_ID.get(_published.profile_id, ()), _published)
@@ -439,11 +471,22 @@ def validate_qwen_image_config(
                     f"steps {steps!r} is not an integer from {p.steps_range[0]} through {p.steps_range[1]}"
                 )
         width, height = section.get("width"), section.get("height")
-        if width is not None and height is not None and (width, height) not in p.geometries:
-            problems.append(f"size {width}x{height} is not one of the supported sizes")
+        if (
+            width is not None
+            and height is not None
+            and not size_allowed(p.geometries, p.size_range, width, height)
+        ):
+            problems.append(
+                f"size {width}x{height} is not one of the supported sizes"
+                if p.size_range is None
+                else size_refusal(p.geometries, p.size_range, width, height)
+            )
         for key in ("width", "height"):
             value = section.get(key)
-            if value is not None and (type(value) is not int or value not in sizes):
+            if value is not None and not (
+                type(value) is int
+                and (value in sizes or (p.size_range and p.size_range.allows(value, value)))
+            ):
                 problems.append(f"{key} {value!r} is not one of the supported sizes")
         for key in ("images_per_prompt", "batch_size", "n_iter"):
             value = section.get(key)
@@ -530,7 +573,7 @@ def _clear_unsupported(profile: QwenImageProfile, config: dict[str, Any]) -> Non
 
 
 def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
-    """Freeze the selected v1 profile into a merged run configuration (in place); a no-op for every other model."""
+    """Freeze the selected profile into a merged run configuration (in place); a no-op for every other model."""
 
     from src.image_backends.forge_flux1_profile import selected_model_name
 
@@ -568,7 +611,7 @@ def apply_qwen_image_compile_policy(config: dict[str, Any]) -> dict[str, Any]:
         or resolve_model_profile(options) is not profile
     ):
         raise QwenImageProfileError(
-            f"{profile.display_name} runs only on the '{profile.backend_id}' image backend with its exact v1 "
+            f"{profile.display_name} runs only on the '{profile.backend_id}' image backend with its exact "
             "profile; StableNew never switches or falls back between backends"
         )
     if profile.structural_transformer:
@@ -616,13 +659,17 @@ def validate_qwen_image_njr(njr: Any, stage_names: list[str] | None = None) -> N
     options = getattr(njr, "backend_options", None) or {}
     model_name = getattr(njr, "base_model", None)
     frozen = frozen_qwen_image_profile(options)
-    selected = (
-        frozen
-        if frozen is not None
-        and frozen.structural_transformer
+    selected = qwen_image_profile_for_model(model_name, structural=False)
+    # A stored job is judged by the published version it froze, not by the latest one of that profile.
+    if (
+        frozen is not None
         and qwen_model_matches(frozen, model_name)
-        else qwen_image_profile_for_model(model_name, structural=False)
-    )
+        and (
+            frozen.structural_transformer
+            or (selected is not None and selected.profile_id == frozen.profile_id)
+        )
+    ):
+        selected = frozen
     profile = selected or frozen
     if profile is None:
         return
@@ -632,7 +679,7 @@ def validate_qwen_image_njr(njr: Any, stage_names: list[str] | None = None) -> N
         or resolve_image_backend_id(options) != profile.backend_id
     ):
         raise QwenImageProfileError(
-            f"{profile.display_name} requires its frozen v1 profile on the '{profile.backend_id}' backend"
+            f"{profile.display_name} requires its frozen profile on the '{profile.backend_id}' backend"
         )
     stages = (
         list(stage_names)
@@ -697,7 +744,7 @@ def resolve_qwen_image_plan(
 
     default_w, default_h = profile.geometries[0]
     size = (width or default_w, height or default_h)
-    if size not in profile.geometries:
+    if not size_allowed(profile.geometries, profile.size_range, size[0], size[1]):
         raise QwenImageProfileError(
             f"{profile.display_name} size {size[0]}x{size[1]} is not one of the supported sizes"
         )
@@ -725,10 +772,15 @@ __all__ = [
     "QWEN_IMAGE_20B_FP8_PROFILES",
     "QWEN_IMAGE_20B_FP8_PROFILE_V1",
     "QWEN_IMAGE_20B_FP8_PROFILE_V2",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V3",
+    "QWEN_IMAGE_20B_FP8_PROFILE_V4",
     "QWEN_IMAGE_21_PROFILE_V1",
+    "QWEN_IMAGE_21_PROFILE_V2",
     "QWEN_IMAGE_21_TURBO_PROFILE_V1",
+    "QWEN_IMAGE_21_TURBO_PROFILE_V2",
     "QWEN_IMAGE_FAMILY",
     "QWEN_IMAGE_PROFILES",
+    "QWEN_IMAGE_SIZE_RANGE",
     "ComfyModelAsset",
     "QwenImagePlan",
     "QwenImageProfile",

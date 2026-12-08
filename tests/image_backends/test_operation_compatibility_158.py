@@ -16,6 +16,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
+    ZIMAGE_PROFILE_V6,
     ZImageProfileError,
 )
 from src.image_backends.model_policy import policy_for_profile, resolve_model_policy
@@ -89,7 +90,7 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
         policy_for_profile(ZIMAGE_PROFILE_V5), request("upscale", input_image_count=1)
     ).codes() == (STAGE_UNSUPPORTED,)
     assert assess_operation(policy, request("txt2img", "img2img")).codes() == (STAGE_UNSUPPORTED,)
-    # LIM-IMAGE item 3: img2img on exactly one existing picture, with or without ADetailer after it, but no mask
+    # LIM-IMAGE item 3: img2img on exactly one existing picture, with or without ADetailer after it
     assert assess_operation(policy, request("img2img", input_image_count=1)).ready
     assert assess_operation(policy, request("img2img", "adetailer", input_image_count=1)).ready
     assert assess_operation(policy, request("img2img", input_image_count=2)).codes() == (
@@ -97,7 +98,11 @@ def test_zimage_admits_only_forge_txt2img_at_its_qualified_geometry():
     )
     assert assess_operation(policy, request("img2img")).codes() == (SOURCE_IMAGE_COUNT,)
     masked = assess_operation(policy, request("img2img", input_image_count=1, masked=True))
-    assert masked.codes() == (MASKED_EDIT_UNSUPPORTED,)
+    assert masked.ready  # LIMITS-AUDIT Z3: masked inpaint and outpaint run, warned at Preview
+    assert assess_operation(
+        policy_for_profile(ZIMAGE_PROFILE_V6),
+        request("img2img", input_image_count=1, masked=True),
+    ).codes() == (MASKED_EDIT_UNSUPPORTED,)  # a stored v6 predates the mode
     # ... and a stored v4 (before the mode existed) still refuses it
     assert assess_operation(
         policy_for_profile(ZIMAGE_PROFILE_V4), request("img2img", input_image_count=1)

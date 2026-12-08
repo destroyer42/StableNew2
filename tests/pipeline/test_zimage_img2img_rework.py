@@ -20,9 +20,11 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_BF16_PROFILE_V2,
     ZIMAGE_BF16_PROFILE_V3,
     ZIMAGE_BF16_PROFILE_V5,
+    ZIMAGE_BF16_PROFILE_V6,
     ZIMAGE_PROFILE_V4,
     ZIMAGE_PROFILE_V5,
     ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZImageProfileError,
     validate_zimage_img2img,
     validate_zimage_njr,
@@ -44,8 +46,8 @@ from src.pipeline.reprocess_config import REWORK_NOTICES_KEY, rework_notice_line
 from src.pipeline.sampling_lock import LOCK_METADATA_KEY
 from tests.pipeline.test_zimage_adetailer_v2 import OWNERS, _dispatched
 
-FP8 = ZIMAGE_PROFILE_V6  # what fresh work freezes (v5 plus the upscale mode, LIM-ZUP)
-FULL = ZIMAGE_BF16_PROFILE_V5
+FP8 = ZIMAGE_PROFILE_V7  # what fresh work freezes (v6 plus the masked edit mode, LIMITS-IMAGE Z3)
+FULL = ZIMAGE_BF16_PROFILE_V6
 FILES = {"fp8": FP8.transformer.filename, "bf16": FULL.transformer.filename}
 CHAINS = [("img2img",), ("img2img", "adetailer")]
 
@@ -311,11 +313,52 @@ def test_a_denoise_outside_zero_to_one_is_refused(tmp_path, denoise):
         validate_zimage_img2img({}, denoise, FP8)
 
 
-@pytest.mark.parametrize("key", ["mask_image_path", "mask_path", "image_edit_inputs"])
-def test_a_mask_or_canvas_extension_is_still_refused(tmp_path, key):
-    record = rework(
-        tmp_path, img2img={key: "mask.png" if key != "image_edit_inputs" else {"mode": "outpaint"}}
-    )
+MASKS = ["mask_image_path", "mask_path", "image_edit_inputs"]
+
+
+def masked_rework(tmp_path, key, **kwargs):
+    value = "mask.png" if key != "image_edit_inputs" else {"mode": "outpaint"}
+    return rework(tmp_path, img2img={key: value}, **kwargs)
+
+
+@pytest.mark.parametrize("key", MASKS)
+@pytest.mark.parametrize("kind", ["fp8", "bf16"])
+def test_a_mask_or_canvas_extension_runs_with_a_warning(tmp_path, kind, key):
+    record = masked_rework(tmp_path, key, model=FILES[kind])
+
+    assert assess_njr(record).ready
+    require_njr_operation(record)
+    validate_zimage_njr(record)
+    ForgeWebUIImageBackend().validate_njr_intent(record, ["img2img"])
+    [warning] = pending_warnings(record)
+    assert warning.code == CODE_IMAGE_MODE_UNQUALIFIED and "masked edit" in warning.subject
+    assert warning.title == "Z-Image masked inpaint and outpaint are not qualified yet."
+
+
+def test_the_masked_edit_versions_are_the_previous_ones_plus_the_mode():
+    for new, old in (
+        (ZIMAGE_PROFILE_V7, ZIMAGE_PROFILE_V6),
+        (ZIMAGE_BF16_PROFILE_V6, ZIMAGE_BF16_PROFILE_V5),
+    ):
+        assert new.version == old.version + 1
+        assert new.modes == (*old.modes, "masked_edit")
+        assert (new.transformer, new.modules, new.vae, new.size_range, new.loras) == (
+            old.transformer,
+            old.modules,
+            old.vae,
+            old.size_range,
+            old.loras,
+        )
+
+
+@pytest.mark.parametrize("key", MASKS)
+@pytest.mark.parametrize(
+    "kind,reference",
+    [("fp8", ZIMAGE_PROFILE_V6.reference()), ("bf16", ZIMAGE_BF16_PROFILE_V5.reference())],
+    ids=["fp8-v6", "bf16-v5"],
+)
+def test_a_stored_version_without_the_masked_mode_keeps_refusing_it(tmp_path, kind, reference, key):
+    record = stored_as(masked_rework(tmp_path, key, model=FILES[kind]), reference)
 
     assessment = assess_njr(record)
     assert not assessment.ready and MASKED_EDIT_UNSUPPORTED in assessment.codes()
@@ -385,3 +428,38 @@ def test_a_stored_v4_re_work_of_adetailer_replays_unchanged(tmp_path):
     ForgeWebUIImageBackend().validate_njr_intent(stored, ["adetailer"])
     with contextlib.suppress(Exception):
         assert NormalizedJobRecord.from_dict(stored.to_dict()).to_dict() == stored.to_dict()
+
+
+@pytest.mark.parametrize("kind", ["fp8", "bf16"])
+def test_reviews_outpaint_editor_prepares_a_z_image_job_with_the_warning(
+    tmp_path, monkeypatch, kind
+):
+    from src.controller import outpaint_edit_service as service
+    from src.pipeline import image_edit_inputs as inputs
+    from src.pipeline.outpaint_canvas import Extents
+
+    monkeypatch.setattr(inputs, "default_snapshot_root", lambda: tmp_path / "snapshots")
+    source = tmp_path / "original.png"
+    Image.new("RGB", (1024, 1024), "#445566").save(source)
+
+    preview = service.prepare_outpaint_edit(
+        source_path=str(source),
+        source_sha256=inputs.read_source(source).sha256,
+        settings=service.OutpaintSettings(
+            "the table continues", Extents(left=128, right=0, top=0, bottom=0), 0.8, 6
+        ),
+        fallback_config={
+            "model": FILES[kind],
+            "backend_options": {"image": {"backend_id": "forge_webui"}},
+        },
+        baseline={"model": FILES[kind]},
+    )
+
+    require_image_admission(preview.job)
+    ForgeWebUIImageBackend().validate_njr_intent(preview.job, ["img2img"])
+    assert (preview.job.config["img2img"]["width"], preview.job.config["img2img"]["height"]) == (
+        1152,
+        1024,
+    )
+    [warning] = pending_warnings(preview.job)
+    assert "masked edit" in warning.subject

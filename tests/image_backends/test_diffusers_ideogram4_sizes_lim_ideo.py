@@ -1,4 +1,4 @@
-"""LIM-IDEO (limit I1): Ideogram 4 profile v2 admits four more sizes at about 1 MP; v1 behaves exactly as before.
+"""LIM-IDEO (limit I1): v2 admits four more sizes, v4 any size the model can take; older versions behave as before.
 
 Offline and CPU only. The executor-path test runs the real parent/child file protocol with the fake child of the
 PR-IMG-120 tests, and captures the request the runner would send.
@@ -19,6 +19,7 @@ from src.image_backends.diffusers_ideogram4_profile import (
     IDEOGRAM4_PROFILE_LATEST,
     IDEOGRAM4_PROFILE_V1,
     IDEOGRAM4_PROFILE_V2,
+    IDEOGRAM4_PROFILE_V3,
     Ideogram4ProfileError,
     apply_ideogram4_compile_policy,
     ideogram4_profile_for_reference,
@@ -32,7 +33,7 @@ from src.pipeline.job_builder_v2 import JobBuilderV2
 from tests.helpers.ideogram4_fakes import fake_loader
 from tests.image_backends import test_diffusers_backend_120 as base
 
-V1, V2 = IDEOGRAM4_PROFILE_V1, IDEOGRAM4_PROFILE_V2
+V1, V2, V3 = IDEOGRAM4_PROFILE_V1, IDEOGRAM4_PROFILE_V2, IDEOGRAM4_PROFILE_V3
 LATEST = IDEOGRAM4_PROFILE_LATEST
 NEW_SIZES = [(1216, 832), (832, 1216), (1344, 768), (768, 1344)]
 #: What v1 admitted before this change (frozen here so an edit of v1 shows up).
@@ -69,7 +70,7 @@ def test_versions_are_published_immutably_and_v1_is_untouched() -> None:
     assert ideogram4_profile_for_reference(V1.reference()) is V1
     assert ideogram4_profile_for_reference(V2.reference()) is V2
     for reference in (
-        {"id": V1.profile_id, "version": 4},
+        {"id": V1.profile_id, "version": 5},
         {"id": V1.profile_id, "version": True},
         {"id": "other", "version": 2},
         None,
@@ -98,7 +99,7 @@ def test_a_new_size_compiles_on_the_new_version(width: int, height: int) -> None
 def test_the_policy_and_plan_offer_each_new_size(width: int, height: int) -> None:
     policy = resolve_model_policy(V1.model_name)
     assert policy.profile_ref == LATEST.reference()
-    assert (width, height) in policy.control("geometry").allowed
+    assert (width, height) in policy.control("geometry").offered
     assert "1344x768" in policy.note
     plan = resolve_plan(steps=12, width=width, height=height, seed=1, images=1, profile=V2)
     assert (plan.width, plan.height) == (width, height) and plan.profile is V2
@@ -129,11 +130,32 @@ def test_the_old_sizes_still_compile_on_either_version(width: int, height: int) 
     ("width", "height"),
     [(1536, 1536), (2048, 2048), (1280, 768), (1344, 1024), (1024, 1344), (1360, 768), (832, 832)],
 )
-def test_anything_outside_the_list_keeps_todays_refusal(width: int, height: int) -> None:
-    for profile in (V1, V2, None):
+def test_a_size_off_the_list_runs_on_v4_and_older_versions_still_refuse_it(
+    width: int, height: int
+) -> None:
+    """LIMITS-IMAGE I1: new work may use it (with a Preview warning above 1344); stored versions keep their lists."""
+
+    for profile in (V1, V2, V3):
         with pytest.raises(Ideogram4ProfileError, match="outside the tested sizes"):
             apply_model_compile_policy(config(profile, width=width, height=height))
-    with pytest.raises(Ideogram4ProfileError, match="outside the tested sizes"):
+        with pytest.raises(Ideogram4ProfileError, match="outside the tested sizes"):
+            resolve_plan(steps=20, width=width, height=height, seed=1, images=1, profile=profile)
+    data = config(width=width, height=height)
+    apply_model_compile_policy(data)
+    assert data["backend_options"]["image"]["model_profile"] == LATEST.reference()
+    assert (data["txt2img"]["width"], data["txt2img"]["height"]) == (width, height)
+    validate_ideogram4_njr(_njr(LATEST, width, height))
+    plan = resolve_plan(steps=20, width=width, height=height, seed=1, images=1)
+    assert (plan.width, plan.height) == (width, height)
+
+
+@pytest.mark.parametrize(
+    ("width", "height"), [(1000, 1000), (240, 1024), (2064, 1024), (2048, 256)]
+)
+def test_a_size_the_model_cannot_take_is_still_refused(width: int, height: int) -> None:
+    with pytest.raises(Ideogram4ProfileError, match="is not supported"):
+        apply_model_compile_policy(config(width=width, height=height))
+    with pytest.raises(Ideogram4ProfileError, match="is not supported"):
         resolve_plan(steps=20, width=width, height=height, seed=1, images=1)
 
 
@@ -167,7 +189,7 @@ def test_stored_work_is_judged_by_its_own_version(width: int, height: int) -> No
     validate_ideogram4_njr(_njr(V1, 1024, 1024))  # replay of a v1 job is unchanged
     with pytest.raises(Ideogram4ProfileError, match="frozen published profile"):
         bad = _njr(V2, width, height)
-        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 4}
+        bad.backend_options["image"]["model_profile"] = {"id": V2.profile_id, "version": 5}
         validate_ideogram4_njr(bad)
 
 
@@ -262,8 +284,8 @@ def test_the_child_refuses_a_size_no_version_publishes(tmp_path: Path) -> None:
         base.backend(tmp_path, runner).execute(base.Pipeline(), _request(tmp_path, V2, 1344, 768))
     job_dir = tmp_path / "child"
     job_dir.mkdir()
-    document = dict(runner.requests[0], width=2048, height=2048)
+    document = dict(runner.requests[0], width=2064, height=2064)
     (job_dir / "request.json").write_text(json.dumps(document), encoding="utf-8")
     assert run_job(job_dir, loader=fake_loader(), missing_runtime=lambda: []) != 0
     result = json.loads((job_dir / "result.json").read_text(encoding="utf-8"))
-    assert result["ok"] is False and "outside the tested sizes" in result["message"]
+    assert result["ok"] is False and "is not supported" in result["message"]

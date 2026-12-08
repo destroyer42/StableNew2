@@ -71,10 +71,10 @@ def test_a_flux1_file_runs_under_the_family_profile_its_own_header_selects() -> 
 
     assert (
         dev.runnable
-        and dev.profile == "flux1_dev_gguf v1"
+        and dev.profile == "flux1_dev_gguf v2"
         and (dev.width, dev.height, dev.steps) == (1024, 1024, 20)
     )
-    assert schnell.runnable and schnell.profile == "flux1_schnell v1" and schnell.steps == 4
+    assert schnell.runnable and schnell.profile == "flux1_schnell v2" and schnell.steps == 4
     assert dev.family == schnell.family == "flux1" and dev.backend == "forge_webui"
 
 
@@ -87,10 +87,10 @@ def test_the_installed_variant_lookup_stamps_the_profile_on_the_frozen_job(tmp_p
     finally:
         forge_flux1_profile.install_variant_lookup(previous)
 
-    assert njr.backend_options["image"]["model_profile"] == {"id": "flux1_dev_gguf", "version": 1}
+    assert njr.backend_options["image"]["model_profile"] == {"id": "flux1_dev_gguf", "version": 2}
     assert schnell.backend_options["image"]["model_profile"] == {
         "id": "flux1_schnell",
-        "version": 1,
+        "version": 2,
     }
     assert (njr.stages[0].sampler_name, njr.stages[0].scheduler, njr.stages[0].steps) == (
         "Euler",

@@ -19,7 +19,7 @@ from src.image_backends.forge_zimage_profile import (
     ZIMAGE_PROFILE_V2,
     ZIMAGE_PROFILE_V3,
     ZIMAGE_PROFILE_V4,
-    ZIMAGE_PROFILE_V6,
+    ZIMAGE_PROFILE_V7,
     ZImageProfileError,
     latest_zimage_profile,
     project_zimage_wire_payload,
@@ -75,7 +75,9 @@ def record(prompt: str, *, profile=None, adetailer: bool = False):
 
 
 def test_v3_is_v2_plus_two_pinned_slots_and_older_versions_are_unchanged():
-    assert latest_zimage_profile(MODEL) is ZIMAGE_PROFILE_V6  # v3 with the size range
+    assert (
+        latest_zimage_profile(MODEL) is ZIMAGE_PROFILE_V7
+    )  # v3 with the size range, upscale and masks
     assert replace(ZIMAGE_PROFILE_V4, version=3, size_range=None) == ZIMAGE_PROFILE_V3
     assert ZIMAGE_PROFILE_V3.reference() == {"id": "z_image_turbo_fp8_scaled", "version": 3}
     unchanged = replace(
@@ -116,7 +118,7 @@ def test_an_installed_pinned_lora_reports_ready_for_use():
 @pytest.mark.parametrize("strength", [0.4, 0.8, 1.0])
 def test_one_pinned_lora_within_bounds_compiles_and_passes_admission(name, strength):
     job = record(f"{BASE} {tag(name, strength)}")
-    assert job.backend_options["image"]["model_profile"] == ZIMAGE_PROFILE_V6.reference()
+    assert job.backend_options["image"]["model_profile"] == ZIMAGE_PROFILE_V7.reference()
     assert tag(name, strength) in job.positive_prompt
     validate_zimage_njr(job)
 

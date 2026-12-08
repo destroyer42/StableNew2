@@ -3,7 +3,7 @@ from src.assets import AssetRegistry
 from src.assets.compatibility import ModelFamily
 from src.assets.picker_compatibility import VaeCatalog, vae_catalog
 from src.image_backends.forge_flux1_profile import flux_variant_refusal
-from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V6
+from src.image_backends.forge_zimage_profile import ZIMAGE_PROFILE_V7
 from src.image_backends.model_policy import resolve_model_policy
 from tests.assets import topology_fixtures_152 as fx
 from tests.assets.checkpoint_fixtures import tensor_checkpoint
@@ -134,8 +134,8 @@ def test_picker_explains_ambiguous_z_image_and_missing_flux_modules(tmp_path):
     assert policy.profile_ref is None
     assert "cannot establish Turbo compatibility" in policy.refusal
     assert (
-        resolve_model_policy(ZIMAGE_PROFILE_V6.transformer.filename).profile_ref
-        == ZIMAGE_PROFILE_V6.reference()
+        resolve_model_policy(ZIMAGE_PROFILE_V7.transformer.filename).profile_ref
+        == ZIMAGE_PROFILE_V7.reference()
     )
 
     resources = WebUIResourceService(client=Client(), webui_root=str(tmp_path)).refresh_all()

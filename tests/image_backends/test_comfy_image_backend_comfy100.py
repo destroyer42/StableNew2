@@ -49,7 +49,7 @@ from src.image_backends.comfy_qwen_image_profile import (
 )
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_PROFILE_V1 as BASE
 from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_21_TURBO_PROFILE_V1 as TURBO
-from src.image_backends.comfy_qwen_image_profile import QwenImageProfileError
+from src.image_backends.comfy_qwen_image_profile import QWEN_IMAGE_PROFILES, QwenImageProfileError
 from src.image_backends.diffusers_ideogram4_profile import IDEOGRAM4_PROFILE_V1
 from src.image_backends.forge_klein_profile import KleinProfileError
 from src.image_backends.model_policy import resolve_model_policy
@@ -507,7 +507,7 @@ class _NoWebUIPipeline:
         return {}
 
 
-@pytest.mark.parametrize("profile", [BASE, TURBO])
+@pytest.mark.parametrize("profile", QWEN_IMAGE_PROFILES, ids=lambda p: p.profile_id)
 def test_canonical_run_njr_dispatches_to_comfy_without_any_webui_call(
     tmp_path: Path, profile
 ) -> None:
@@ -578,7 +578,9 @@ def _structural_qwen_runner(tmp_path, monkeypatch, *, config_extra=None):
     compatibility = registry.inspect_checkpoint(checkpoint).compatibility
     assert compatibility.family is ModelFamily.QWEN_IMAGE
     policy = resolve_model_policy(checkpoint.name, family_lookup=lambda _: compatibility)
-    assert policy.profile_ref == ORIGINAL_V3.reference()  # fresh work freezes the latest version
+    assert (
+        policy.profile_ref == qwen.LATEST_QWEN_IMAGE_20B_FP8_PROFILE.reference()
+    )  # fresh work: latest
     assert policy.required_backend == "comfyui"
 
     monkeypatch.setattr(qwen, "_structural_lookup", lambda name: name == checkpoint.name)
@@ -687,7 +689,7 @@ def test_structural_qwen_v1_replay_and_runner_use_the_selected_file(tmp_path, mo
     ("width", "height"),
     [(1328, 1328), (928, 1664), (1664, 928), (1472, 1136), (1136, 1472)],
 )
-def test_structural_qwen_v3_runner_sends_card_sizes_steps_and_negative(
+def test_structural_qwen_v3_replay_sends_card_sizes_steps_and_negative(
     tmp_path, monkeypatch, width, height
 ):
     """The payload the runner sends (not only admission): size, chosen steps and negative text reach the graph."""
@@ -695,7 +697,9 @@ def test_structural_qwen_v3_runner_sends_card_sizes_steps_and_negative(
     checkpoint, config, runner, client, manager = _structural_qwen_runner(
         tmp_path, monkeypatch, config_extra={"width": width, "height": height, "steps": 32}
     )
-    record = JobBuilderV2().build_jobs(base_config=config)[0]
+    record = JobBuilderV2().build_jobs(
+        base_config={**config, "backend_options": options(ORIGINAL_V3)}
+    )[0]
     assert record.backend_options["image"] == options(ORIGINAL_V3)["image"]
     assert (record.width, record.height, record.steps) == (width, height, 32)
     result = runner.run_njr(record)

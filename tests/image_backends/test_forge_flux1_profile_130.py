@@ -21,6 +21,9 @@ from src.image_backends.forge_flux1_profile import (
     FLUX1_DEV_PROFILE_V1 as P,
 )
 from src.image_backends.forge_flux1_profile import (
+    FLUX1_DEV_PROFILE_V2 as LATEST,
+)
+from src.image_backends.forge_flux1_profile import (
     FLUX1_PROFILE_ID,
     FLUX1_UNPROFILED_HINT,
     Flux1ProfileError,
@@ -39,6 +42,7 @@ from src.image_backends.model_policy import (
     EVIDENCE_STRUCTURAL,
     FAMILY_FLUX1,
     FAMILY_FLUX2_KLEIN,
+    ControlMode,
     apply_model_compile_policy,
     policy_for_model_profile_reference,
     registry_variant_lookup,
@@ -87,7 +91,7 @@ def variants():
 def test_a_transformer_only_flux1_dev_layout_resolves_to_the_family_profile_policy():
     policy = resolve_model_policy(FLUX1, family_lookup=lambda _n: _compat("flux1_dev"))
     assert policy.policy_id == FLUX1_PROFILE_ID and policy.family == FAMILY_FLUX1
-    assert policy.profile_ref == P.reference() and policy.qualified
+    assert policy.profile_ref == LATEST.reference() and policy.qualified
     assert (
         policy.evidence == EVIDENCE_STRUCTURAL and not policy.exact_identity_authority
     )  # Model Comparison refuses it
@@ -96,11 +100,13 @@ def test_a_transformer_only_flux1_dev_layout_resolves_to_the_family_profile_poli
         and policy.modes == ("txt2img",)
         and not policy.refusal
     )
-    assert policy.control("steps").value == 20 and policy.control("cfg_scale").value == 1.0
+    assert policy.control("steps").mode is ControlMode.CONFIGURABLE
+    assert policy.control("cfg_scale").value == 1.0
     assert (
         policy.control("sampler").value == "Euler" and policy.control("scheduler").value == "Simple"
     )
-    assert policy.control("geometry").allowed == P.geometries
+    geometry = policy.control("geometry")
+    assert geometry.offered == LATEST.geometries and geometry.size_rule is LATEST.size_range
     frozen = policy_for_model_profile_reference({"image": {"model_profile": P.reference()}})
     assert frozen is not None and frozen.policy_id == FLUX1_PROFILE_ID
 
@@ -166,8 +172,9 @@ def test_the_gui_projection_for_the_exact_klein_and_sdxl_names_is_unchanged():
 def test_only_the_exact_frozen_reference_resolves():
     assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 1}) is P
     assert resolve_model_profile({"image": {"model_profile": P.reference()}}) is P
+    assert resolve_flux1_reference({"id": FLUX1_PROFILE_ID, "version": 2}) is LATEST
     for bad in (
-        {"id": FLUX1_PROFILE_ID, "version": 2},
+        {"id": FLUX1_PROFILE_ID, "version": 3},
         {"id": FLUX1_PROFILE_ID, "version": "1"},
         {"id": FLUX1_PROFILE_ID, "version": True},
         {"id": FLUX1_PROFILE_ID, "version": 1, "extra": 1},
@@ -223,6 +230,31 @@ def test_the_envelope_admits_exactly_txt2img_at_the_fixed_settings():
     assert validate_profile_intent(P, **_intent(width=832, height=1216)) == "txt2img"
 
 
+def test_v2_takes_other_steps_and_sizes_that_v1_still_refuses():
+    """LIMITS-IMAGE F1/F2: steps, guidance and size are the user's choice; stored v1 jobs keep the fixed values."""
+
+    for change in ({"steps": 30}, {"width": 1536, "height": 1536}, {"width": 1280, "height": 720}):
+        assert validate_flux1_intent(LATEST, **_intent(**change)) == "txt2img"
+        with pytest.raises(Flux1ProfileError):
+            validate_flux1_intent(P, **_intent(**change))
+    assert distilled_cfg_conflicts({"distilled_cfg_scale": 5}, LATEST) == []
+    assert LATEST.run_values({"txt2img": {"steps": 30, "distilled_cfg_scale": 5}}) == (30, 5.0)
+    assert P.run_values({"txt2img": {"steps": 30, "distilled_cfg_scale": 5}}) == (20, 3.5)
+    # What the model cannot take, and what the profile still keeps, are still refused.
+    for change in (
+        {"steps": 0},
+        {"steps": 151},
+        {"width": 1000, "height": 1000},
+        {"cfg_scale": 3.5},
+        {"sampler": "DPM++ 2M"},
+        {"negative_prompt": "blurry"},
+        {"unsupported_features": ("LoRA",)},
+    ):
+        with pytest.raises(Flux1ProfileError):
+            validate_flux1_intent(LATEST, **_intent(**change))
+    assert distilled_cfg_conflicts({"distilled_cfg_scale": 31}, LATEST)
+
+
 def test_every_conflict_is_listed_in_one_refusal():
     with pytest.raises(Flux1ProfileError) as caught:
         validate_flux1_intent(
@@ -244,7 +276,7 @@ def test_every_conflict_is_listed_in_one_refusal():
         "stage chain",
         "steps 28",
         "CFG 3.5",
-        "geometry 1280x720",
+        "size 1280x720",
         "negative prompt",
         "LoRA is not supported",
     ):
@@ -283,9 +315,9 @@ def test_compile_policy_stamps_the_reference_only_when_the_registry_says_flux1_d
     assert flux1_selected({"txt2img": {"model": FLUX1}})
     compiled = apply_model_compile_policy(config())
     t2i = compiled["txt2img"]
-    assert compiled["backend_options"]["image"]["model_profile"] == P.reference()
+    assert compiled["backend_options"]["image"]["model_profile"] == LATEST.reference()
     assert (t2i["steps"], t2i["cfg_scale"], t2i["sampler_name"], t2i["scheduler"]) == (
-        20,
+        30,  # an in-range step count is the user's choice (LIMITS-IMAGE F2)
         1.0,
         "Euler",
         "Simple",

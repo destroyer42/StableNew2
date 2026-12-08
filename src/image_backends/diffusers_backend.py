@@ -294,7 +294,8 @@ class DiffusersImageBackend:
             warnings.append(
                 f"Low GPU memory: only {memory.free_mib} MiB of {memory.total_mib} MiB is free, below the old "
                 f"{policy.min_free_vram_mib} MiB threshold for Ideogram 4. Another application may be using the GPU; "
-                "StableNew released its own runtimes and does not close other programs. The job runs anyway."
+                "StableNew released its own runtimes and does not close other programs. The job runs anyway; Windows "
+                "may move part of the model into system memory, which is much slower, or it may run out of memory."
             )
         host = int(self._host_ram())
         if host < policy.min_available_host_ram_bytes:
