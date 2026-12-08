@@ -182,8 +182,11 @@ def _image_recipe(value: dict[str, Any], roots: _Roots) -> s.ImageRecipeIntent:
             extra[side] = _whole(value[side], side, s.MIN_SIDE, s.MAX_SIDE)
     if "source" in value:
         extra["source"] = _path(value["source"], "source", roots)
+    recipe = _text(value["recipe"], "recipe", s.MAX_RECIPE_NAME)
+    if "/" in recipe or "\\" in recipe:
+        raise _invalid("recipe is a name or id, not a path")
     return s.ImageRecipeIntent(
-        recipe=_text(value["recipe"], "recipe", s.MAX_RECIPE_NAME),
+        recipe=recipe,
         revision=_whole(value["revision"], "revision", 1, s.MAX_REVISION),
         prompt=_text(value["prompt"], "prompt", s.MAX_PROMPT, multiline=True),
         **extra,

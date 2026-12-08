@@ -101,6 +101,8 @@ def test_both_accept_good_files(document, inbox, build):
         lambda i: i.batch(intents=[i.video(fields={"priority": 1})]),
         lambda i: i.batch(intents=[i.recipe(width=512)]),
         lambda i: i.batch(intents=[i.recipe(prompt="x" * 4001)]),
+        lambda i: i.batch(intents=[i.recipe(recipe="a/b")]),
+        lambda i: i.batch(intents=[i.recipe(recipe="a\\b")]),
     ],
 )
 def test_both_refuse_bad_files(document, inbox, build):

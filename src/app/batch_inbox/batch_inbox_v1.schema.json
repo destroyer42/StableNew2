@@ -134,7 +134,7 @@
       "required": ["kind", "recipe", "revision", "prompt"],
       "properties": {
         "kind": {"const": "image_recipe"},
-        "recipe": {"type": "string", "minLength": 1, "maxLength": 120},
+        "recipe": {"type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[^/\\\\]+$"},
         "revision": {"type": "integer", "minimum": 1, "maximum": 1000000},
         "prompt": {"$ref": "#/$defs/prompt"},
         "negative_prompt": {"$ref": "#/$defs/negative_prompt"},

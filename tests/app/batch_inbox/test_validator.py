@@ -311,6 +311,8 @@ def test_a_multiline_prompt_is_kept(inbox):
         lambda i: i.eval_suite(cases=[]),
         lambda i: i.eval_suite(cases=["a", "a"]),
         lambda i: i.eval_suite(arms=["A"]),
+        lambda i: i.recipe(recipe="../Portrait"),
+        lambda i: i.recipe(recipe="a\\b"),
         lambda i: i.recipe(revision=0),
         lambda i: i.recipe(revision="2"),
         lambda i: i.recipe(prompt=""),
