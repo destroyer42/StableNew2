@@ -1,0 +1,149 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "stablenew.batch-inbox.v1",
+  "title": "StableNew idle batch file",
+  "description": "Shape and bounds for writers. The app's validator is the authority and also checks paths, the file name (<batch_id>.batch.json), the 1 MiB size, UTF-8, duplicates and licence rules. Hand over by writing <batch_id>.batch.json.tmp in incoming\\ and renaming it with os.replace.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "batch_id", "label", "reason", "created_by", "authorization", "review", "intents"],
+  "properties": {
+    "schema": {"const": "stablenew.batch-inbox.v1"},
+    "batch_id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "label": {"type": "string", "minLength": 1, "maxLength": 120},
+    "reason": {"type": "string", "minLength": 1, "maxLength": 500},
+    "created_by": {"type": "string", "minLength": 1, "maxLength": 120},
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "reference"],
+      "properties": {
+        "kind": {"enum": ["standing_idle_gpu", "owner_plan"]},
+        "reference": {"type": "string", "minLength": 1, "maxLength": 200}
+      }
+    },
+    "plan_digest": {"$ref": "#/$defs/digest"},
+    "accepted_warnings": {
+      "type": "array",
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.:-]{0,63}$"}
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {"enum": ["rating", "outputs"]},
+        "sitting": {"enum": ["pairs", "scores"]}
+      },
+      "if": {"properties": {"kind": {"const": "rating"}}},
+      "then": {"required": ["sitting"]},
+      "else": {"not": {"required": ["sitting"]}}
+    },
+    "supports": {"type": "string", "maxLength": 120, "pattern": "^$|^(profile|workflow):[A-Za-z0-9_.@:/+-]{1,100}$"},
+    "capability": {"type": ["string", "null"], "minLength": 1, "maxLength": 120},
+    "intents": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 250,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/eval_suite_run"},
+          {"$ref": "#/$defs/video_workflow"},
+          {"$ref": "#/$defs/image_recipe"}
+        ]
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": ["authorization"],
+        "properties": {"authorization": {"required": ["kind"], "properties": {"kind": {"const": "owner_plan"}}}}
+      },
+      "then": {"required": ["plan_digest"]}
+    },
+    {
+      "if": {"required": ["capability"], "properties": {"capability": {"type": "string"}}},
+      "then": {"properties": {"review": {"properties": {"kind": {"const": "rating"}}}}}
+    }
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "An absolute local file under an allowed root. UNC, device and relative paths are refused."
+    },
+    "eval_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 250,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,47}$"}
+    },
+    "prompt": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "negative_prompt": {"type": "string", "maxLength": 2000},
+    "choice": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$"},
+    "eval_suite_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "suite", "suite_digest"],
+      "properties": {
+        "kind": {"const": "eval_suite_run"},
+        "suite": {"$ref": "#/$defs/path"},
+        "suite_digest": {"$ref": "#/$defs/digest"},
+        "cases": {"$ref": "#/$defs/eval_ids"},
+        "arms": {"$ref": "#/$defs/eval_ids"}
+      }
+    },
+    "video_workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "workflow", "version"],
+      "properties": {
+        "kind": {"const": "video_workflow"},
+        "workflow": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"},
+        "version": {"type": "string", "pattern": "^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$"},
+        "fields": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "prompt": {"$ref": "#/$defs/prompt"},
+            "negative_prompt": {"$ref": "#/$defs/negative_prompt"},
+            "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+            "frames": {"type": "integer", "minimum": 1, "maximum": 10000},
+            "motion_profile": {"$ref": "#/$defs/choice"},
+            "camera_preset": {"$ref": "#/$defs/choice"},
+            "camera_strength": {"type": "number", "minimum": 0, "maximum": 1},
+            "smooth": {"type": "boolean"},
+            "end_anchor_path": {"$ref": "#/$defs/path"},
+            "mid_anchor_paths": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/path"}},
+            "pose_video_path": {"$ref": "#/$defs/path"},
+            "driver_length_mode": {"$ref": "#/$defs/choice"},
+            "driver_lead_in_s": {"type": "number", "minimum": 0, "maximum": 600}
+          }
+        },
+        "sources": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/path"}}
+      }
+    },
+    "image_recipe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "recipe", "revision", "prompt"],
+      "properties": {
+        "kind": {"const": "image_recipe"},
+        "recipe": {"type": "string", "minLength": 1, "maxLength": 120},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 1000000},
+        "prompt": {"$ref": "#/$defs/prompt"},
+        "negative_prompt": {"$ref": "#/$defs/negative_prompt"},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "width": {"type": "integer", "minimum": 64, "maximum": 8192},
+        "height": {"type": "integer", "minimum": 64, "maximum": 8192},
+        "source": {"$ref": "#/$defs/path"}
+      },
+      "dependentRequired": {"width": ["height"], "height": ["width"]}
+    }
+  }
+}
