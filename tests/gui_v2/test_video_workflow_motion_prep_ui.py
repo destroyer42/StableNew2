@@ -33,10 +33,12 @@ from src.gui.view_contracts.video_motion_prep_contract import (
     MotionPreparationSession,
     PrepInputs,
 )
+from src.gui.views import video_workflow_alignment_host as alignment_host
 from src.gui.views.video_workflow_tab_frame_v2 import VideoWorkflowTabFrameV2
 from src.pipeline.video import resolve_ffmpeg_executable
 from src.video import video_workflow_njr_builder as builder
 from src.video.driving_video_inspection import PreviewFrame
+from src.video.motion_alignment_lineup import LineUp
 from src.video.workflow_catalog_wan_animate2 import WAN_ANIMATE2_DRIVE_ID
 
 TI2V_ID = "wan22_ti2v_5b_i2v_v1"
@@ -434,9 +436,14 @@ def test_the_default_submission_is_unchanged_and_carries_no_preparation(
     state = tab.get_video_workflow_state(for_submission=True)
     assert PREPARED_FIELD not in state and BLOCKED_FIELD not in state
     assert tab.get_video_workflow_state().get(PREPARED_FIELD) is None  # never part of saved state
+    line_up = tab.alignment_host._runner = _ManualRunner()
     tab._on_submit()
+    assert service.calls == []  # ALIGN-DEFAULT: Queue lines the movement up first
+    line_up.drain()  # this clip is not a video, so it queues unaligned
     assert len(service.calls) == 1 and runner.jobs == [] and messages.errors == []
     [njr] = service.calls[0]
+    outcome = njr.extra_metadata["video_workflow"]["motion_alignment"]["outcome"]
+    assert outcome == "failed_fallback"
     stage = njr.config["video_workflow"]
     assert stage["pose_video_path"] == str(clip.resolve())
     assert stage["pose_video_sha256"] == hashlib.sha256(clip.read_bytes()).hexdigest()
@@ -461,7 +468,9 @@ def test_a_failed_preparation_does_not_admit_a_job(tk_root, tmp_path, monkeypatc
     assert "Use original video" in messages.errors[-1]
     # Choosing the original video is an explicit, visible decision; then the job is admitted as before.
     panel._on_clear()
+    line_up = tab.alignment_host._runner = _ManualRunner()
     tab._on_submit()
+    line_up.drain()
     assert len(service.calls) == 1
 
 
@@ -544,7 +553,12 @@ def test_prepare_preview_and_queue_use_the_same_file_end_to_end(tk_root, tmp_pat
     assert any("converted from 30 fps to 24 fps" in line for line in view.explanation_lines)
 
     record = panel._session.submission_fields()[PREPARED_FIELD]
+    # ALIGN-DEFAULT: Queue tries to line the movement up; when that fails, the prepared file still runs.
+    failed = LineUp("failed_fallback", reason="No person.")
+    monkeypatch.setattr(alignment_host, "line_up", lambda *_args, **_kwargs: failed)
+    line_up = tab.alignment_host._runner = _ManualRunner()
     tab._on_submit()
+    line_up.drain()
     assert len(service.calls) == 1 and messages.errors == []
     stage = service.calls[0][0].config["video_workflow"]
     assert stage["pose_video_path"] == record["derived"]["path"]  # the file that was previewed
