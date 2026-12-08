@@ -1,16 +1,19 @@
 """The source-backed capability/qualification ledger: load, validate, derive status, reconcile with live code.
 
 ``ledger.v1.json`` records, per capability: identity, reachability, evidence (offline, standalone feasibility, production
-workflow, owner decision), the resource/quality/integration qualification, current governance, holds, the next smallest
-admissible test and the provenance of every claim.  The rules below make the ledger refuse the inferences the campaign
-forbids: a status is derived from applicable physical evidence (never from merged source, green CI or a decodable
-artifact), evidence for a different model/workflow/runtime identity does not count, an unverified source can never support
-QUALIFIED, and a driver-path run can never make integration QUALIFIED (only the normal operator GUI can).
+workflow, owner decision, owner rating), the resource/quality/integration qualification, current governance, holds, the
+next smallest admissible test and the provenance of every claim.  The rules below make the ledger refuse the inferences
+the campaign forbids: a status is derived from recorded evidence (never from merged source, green CI or a decodable
+artifact) and evidence for a different model/workflow/runtime identity does not count (a patch-version bump is the same
+identity).  USABLE is the owner's one bar: a canonical-path run with VRAM and host-RAM peaks, from a verified source,
+plus the owner's PASS or keep with who rated it and the sitting id (the newest rating decides).  Runs and ratings are
+written by ``record.py``.
 """
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,7 +34,6 @@ DIMENSIONS = ("resource", "quality", "integration")
 #: Dimension values the ledger may record.
 DIMENSION_STATUSES = frozenset(
     {
-        Status.QUALIFIED,
         Status.PARTIALLY_QUALIFIED,
         Status.FEASIBLE,
         Status.INCONCLUSIVE,
@@ -42,6 +44,16 @@ DIMENSION_STATUSES = frozenset(
 #: Declared statuses that are decisions rather than derivations from the dimensions.
 OVERRIDES = frozenset({Status.HOLD, Status.NO_GO, Status.UNSUPPORTED, Status.INCONCLUSIVE})
 UNVERIFIED_PREFIX = "unverified"
+#: Owner verdicts an ``owner_rating`` may record; only the first two meet the usable bar.
+OWNER_PASSES = ("PASS", "KEEP")
+OWNER_VERDICTS = (*OWNER_PASSES, "FAIL")
+#: A canonical run records ``peaks``: the VRAM peak and one of the two host-RAM figures, in GB as its record states.
+VRAM_PEAK = "vram_peak_gb"
+RAM_FIGURES = ("ram_peak_gb", "ram_free_min_gb")
+#: Evidence sources that are not repository files (a rating sitting, a job id, a record kept outside the repo).
+EXTERNAL_SOURCES = ("sitting:", "job:", "record:")
+#: ``X.Y.Z`` and a commit hash that follows it; both are dropped when identities are compared.
+_PATCH_VERSION = re.compile(r"(?<![\d.])(\d+\.\d+)\.\d+(?:\s+[0-9a-f]{7,40}\b)?(?![\d.])")
 
 
 @dataclass(frozen=True)
@@ -109,10 +121,17 @@ def evidence_kind(item: Mapping[str, Any]) -> EvidenceKind:
     return EvidenceKind(item["kind"])
 
 
-def evidence_applies(item: Mapping[str, Any], identity: Mapping[str, Any]) -> bool:
-    """Evidence counts only for the exact identity it was taken on (model, workflow, runtime, profile...)."""
+def without_patch(value: Any) -> Any:
+    return _PATCH_VERSION.sub(r"\1", value) if isinstance(value, str) else value
 
-    return all(identity.get(key) == value for key, value in (item.get("applies_to") or {}).items())
+
+def evidence_applies(item: Mapping[str, Any], identity: Mapping[str, Any]) -> bool:
+    """Evidence counts only for the identity it was taken on (model, workflow, runtime, profile...), any patch of it."""
+
+    return all(
+        without_patch(identity.get(key)) == without_patch(value)
+        for key, value in (item.get("applies_to") or {}).items()
+    )
 
 
 def is_verified_source(item: Mapping[str, Any]) -> bool:
@@ -135,13 +154,60 @@ def applicable_physical(entry: Entry) -> list[dict[str, Any]]:
     ]
 
 
-def derive_status(entry: Entry) -> Status:
-    """The status the dimensions and applicable physical evidence support (overrides are checked separately)."""
+def has_peaks(item: Mapping[str, Any]) -> bool:
+    peaks = item.get("peaks") or {}
+    return _positive(peaks.get(VRAM_PEAK)) and any(_positive(peaks.get(k)) for k in RAM_FIGURES)
 
-    dims = [entry.dimension(d) for d in DIMENSIONS]
-    if all(d == Status.QUALIFIED for d in dims):
-        return Status.QUALIFIED
-    if any(d in (Status.QUALIFIED, Status.PARTIALLY_QUALIFIED) for d in dims):
+
+def _positive(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+
+
+def is_canonical_run(item: Mapping[str, Any]) -> bool:
+    """A successful canonical-path run from a verified source that recorded VRAM and host-RAM peaks."""
+
+    return (
+        evidence_kind(item) == EvidenceKind.PRODUCTION_WORKFLOW
+        and is_verified_source(item)
+        and not is_failed_attempt(item)
+        and has_peaks(item)
+    )
+
+
+def is_owner_pass(item: Mapping[str, Any]) -> bool:
+    return (
+        evidence_kind(item) == EvidenceKind.OWNER_RATING
+        and item.get("verdict") in OWNER_PASSES
+        and bool(item.get("rated_by"))
+        and bool(item.get("sitting_id"))
+    )
+
+
+def latest_rating_passes(evidence: list[Mapping[str, Any]]) -> bool:
+    """The newest owner rating by date decides; a FAIL on that date beats a PASS or keep on it."""
+
+    ratings = [e for e in evidence if evidence_kind(e) == EvidenceKind.OWNER_RATING]
+    if not ratings:
+        return False
+    newest = max(str(e.get("date", "")) for e in ratings)
+    deciding = [e for e in ratings if str(e.get("date", "")) == newest]
+    return all(e.get("verdict") != "FAIL" for e in deciding) and any(map(is_owner_pass, deciding))
+
+
+def usable_bar(entry: Entry) -> tuple[bool, bool]:
+    """(a canonical run with peaks is on record, the latest owner rating is a PASS or keep), for the row's identity."""
+
+    applicable = [e for e in entry.evidence if evidence_applies(e, entry.identity)]
+    return any(map(is_canonical_run, applicable)), latest_rating_passes(applicable)
+
+
+def derive_status(entry: Entry) -> Status:
+    """The status the evidence supports (overrides are checked separately)."""
+
+    run, kept = usable_bar(entry)
+    if run and kept:
+        return Status.USABLE
+    if run or kept or any(entry.dimension(d) == Status.PARTIALLY_QUALIFIED for d in DIMENSIONS):
         return Status.PARTIALLY_QUALIFIED
     if applicable_physical(entry):
         return Status.FEASIBLE
@@ -203,10 +269,7 @@ def validate_ledger(
             problems += _evidence_problems(cid, item)
         physical = applicable_physical(entry)
         for name, value in dims.items():
-            if (
-                value in (Status.QUALIFIED, Status.PARTIALLY_QUALIFIED, Status.FEASIBLE)
-                and not physical
-            ):
+            if value in (Status.PARTIALLY_QUALIFIED, Status.FEASIBLE) and not physical:
                 problems.append(
                     f"{cid}: {name} is {value.value} without applicable physical evidence"
                 )
@@ -227,8 +290,6 @@ def validate_ledger(
         for hold_id in data.get("holds") or []:
             if hold_id not in holds:
                 problems.append(f"{cid}: hold {hold_id} is not a standing hold")
-        if status == Status.QUALIFIED:
-            problems += _qualified_problems(entry)
         nxt = data.get("next_test") or {}
         if nxt.get("arm_id") not in ARM_BY_ID:
             problems.append(f"{cid}: next_test names an unknown arm")
@@ -273,26 +334,23 @@ def _evidence_problems(cid: str, item: Mapping[str, Any]) -> list[str]:
         )
     if kind.physical and item.get("surface") not in (None, "gui", "driver"):
         problems.append(f"{cid}/{item.get('id')}: surface must be gui or driver")
-    return problems
-
-
-def _qualified_problems(entry: Entry) -> list[str]:
-    cid = entry.id
-    problems: list[str] = []
-    physical = applicable_physical(entry)
-    if any(not is_verified_source(e) for e in physical):
-        problems.append(
-            f"{cid}: QUALIFIED cannot rest on physical evidence with an unverified source"
-        )
-    if not any(
-        evidence_kind(e) == EvidenceKind.PRODUCTION_WORKFLOW
-        and e.get("surface") == "gui"
-        and not is_failed_attempt(e)
-        for e in physical
-    ):
-        problems.append(
-            f"{cid}: QUALIFIED needs production-workflow evidence taken through the operator GUI"
-        )
+    if "peaks" in item:
+        peaks = item["peaks"]
+        if kind != EvidenceKind.PRODUCTION_WORKFLOW or not has_peaks(item):
+            problems.append(
+                f"{cid}/{item.get('id')}: peaks belong to production-workflow evidence and need {VRAM_PEAK} and one of "
+                f"{' / '.join(RAM_FIGURES)}"
+            )
+        elif set(peaks) - {VRAM_PEAK, *RAM_FIGURES}:
+            problems.append(f"{cid}/{item.get('id')}: unknown peaks key")
+    if kind == EvidenceKind.OWNER_RATING:
+        for key in ("rated_by", "sitting_id"):
+            if not item.get(key):
+                problems.append(f"{cid}/{item.get('id')}: {key} is required")
+        if item.get("verdict") not in OWNER_VERDICTS:
+            problems.append(
+                f"{cid}/{item.get('id')}: verdict must be one of {', '.join(OWNER_VERDICTS)}"
+            )
     return problems
 
 
@@ -304,7 +362,7 @@ def _path_problems(cid: str, entry: Entry, repo_root: Path) -> list[str]:
     return [
         f"{cid}: cited path {p} does not exist"
         for p in sorted(set(paths))
-        if p and not (repo_root / p).exists()
+        if p and not p.startswith(EXTERNAL_SOURCES) and not (repo_root / p).exists()
     ]
 
 
@@ -403,7 +461,7 @@ def reconcile_with_live(ledger: Ledger, *, repo_root: Path = REPO_ROOT) -> list[
                         "live": str(live_model.get("bytes")),
                     }
                 )
-            if live_model.get("qualified") and entry.status != Status.QUALIFIED:
+            if live_model.get("qualified") and entry.status != Status.USABLE:
                 drift.append(
                     {
                         "capability": entry.id,
@@ -436,3 +494,13 @@ def summarize(ledger: Ledger) -> dict[str, Any]:
         arm = by_arm.setdefault(entry.arm, {})
         arm[entry.status.value] = arm.get(entry.status.value, 0) + 1
     return {"capabilities": len(ledger), "by_status": by_status, "by_arm": by_arm}
+
+
+def usable_line(ledger: Ledger) -> str:
+    """The one-line count STATUS.md quotes verbatim."""
+
+    counts = summarize(ledger)["by_status"]
+    rest = ", ".join(
+        f"{counts[s.value]} {s.value}" for s in Status if s != Status.USABLE and counts.get(s.value)
+    )
+    return f"Qualification ledger: {counts.get(Status.USABLE.value, 0)} of {len(ledger)} capabilities USABLE ({rest})."

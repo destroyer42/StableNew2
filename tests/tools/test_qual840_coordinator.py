@@ -28,6 +28,16 @@ LEDGER = ledger_mod.load_ledger()
 NOW = lambda: dryrun.EPOCH + timedelta(minutes=10)  # noqa: E731
 
 
+def _held(capability_id):
+    """The live ledger with one row put on hold, as an owner decision would."""
+
+    document = json.loads(json.dumps(LEDGER.document))
+    for row in document["capabilities"]:
+        if row["id"] == capability_id:
+            row["status"] = "HOLD"
+    return ledger_mod.Ledger(document)
+
+
 def _stage(
     tmp_path,
     arm="IMG-Q0",
@@ -41,6 +51,7 @@ def _stage(
     adapter=None,
     plan=None,
     cap=None,
+    ledger=None,
 ):
     probes = probes or dryrun.fake_probes()
     plan = plan or dryrun.build_synthetic_plan(
@@ -57,7 +68,7 @@ def _stage(
         evidence_root=tmp_path / "evidence",
         confirm=confirm or (lambda p: p),
         session=session,
-        ledger=LEDGER,
+        ledger=ledger or LEDGER,
         now=NOW,
     )
     return report, adapter, session, plan
@@ -334,12 +345,13 @@ def test_ai_inference_requires_its_own_protected_capture_and_per_model_approval(
     plan = dryrun.build_synthetic_plan(
         "AI-Q1", STAGE_CANARY, tmp_path / "ai", probes, None, ["AI-Q1.qwen3.5-4b-q4_k_m-unsloth"]
     )
-    # The ledger still holds every AI candidate, so a ledger-aware coordinator refuses before anything else.
+    # A ledger-aware coordinator refuses a held candidate before anything else.
     report, adapter, _, _ = _stage(
         tmp_path / "ai",
         arm="AI-Q1",
         plan=plan,
         session=coordinator.Session(accepted={("AI-Q0", "canary")}),
+        ledger=_held("AI-Q1.qwen3.5-4b-q4_k_m-unsloth"),
     )
     assert (
         report["status"] == coordinator.HOLD
@@ -415,12 +427,8 @@ def test_arms_without_plans_report_truthful_outcomes(tmp_path) -> None:
         by_arm["IMG-Q4"]["status"] == coordinator.NOT_RUN
         and "offline" in by_arm["IMG-Q4"]["reason"]
     )  # assessed, never executed
-    assert by_arm["AI-Q0"]["status"] == coordinator.HOLD
-    assert (
-        by_arm["AI-Q1"]["status"] == coordinator.HOLD
-        and "HOLD-AI-ETW-CANARY" in by_arm["AI-Q1"]["reason"]
-    )
-    assert by_arm["AI-Q2"]["status"] == coordinator.HOLD
+    # The ETW canary hold is gone (owner, 2026-12-07): the AI arms are no longer held by the ledger.
+    assert {by_arm[a]["status"] for a in ("AI-Q0", "AI-Q1", "AI-Q2")} == {coordinator.NOT_RUN}
     assert by_arm["IMG-Q0"]["status"] == coordinator.NOT_RUN
     assert not (tmp_path / "e").exists()  # nothing was written for arms that did not run
     out = tmp_path / "out" / "report.json"
@@ -451,8 +459,11 @@ def test_package_contains_no_download_network_or_gpu_code() -> None:
     for source in package.glob("*.py"):
         text = source.read_text(encoding="utf-8")
         assert not forbidden.search(text), source.name
-        if source.name != "probes.py":
+        if source.name not in ("probes.py", "staleness.py"):
             assert "subprocess" not in text, f"{source.name} spawns processes"
+    # staleness.py stays stdlib-only for CI, so it reads git history itself: one spawn, and only of git.
+    stale = (package / "staleness.py").read_text(encoding="utf-8")
+    assert stale.count("subprocess.run(") == 1 and '["git", *args]' in stale
     assert "nvidia-smi" not in (package / "coordinator.py").read_text(encoding="utf-8")
 
 

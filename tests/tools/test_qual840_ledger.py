@@ -14,10 +14,12 @@ from tools.qualification.system840.ledger import (
     applicable_physical,
     derive_status,
     evidence_applies,
+    is_canonical_run,
     is_failed_attempt,
     load_ledger,
     reconcile_with_live,
     summarize,
+    usable_bar,
     validate_ledger,
 )
 from tools.qualification.system840.statuses import STATUS_DEFINITIONS, Status
@@ -43,9 +45,10 @@ def test_shipped_ledger_is_valid_and_complete(ledger: Ledger) -> None:
     assert len(ARM_BY_ID) == 15
 
 
-def test_no_capability_is_qualified_and_nothing_is_inferred(ledger: Ledger) -> None:
-    summary = summarize(ledger)
-    assert "QUALIFIED" not in summary["by_status"]
+def test_usable_rows_meet_the_bar_and_nothing_is_inferred(ledger: Ledger) -> None:
+    usable = [e for e in ledger if e.status == Status.USABLE]
+    assert summarize(ledger)["by_status"].get("USABLE", 0) == len(usable)
+    assert all(usable_bar(e) == (True, True) for e in usable)
     for entry in ledger:
         if entry.status in (Status.NOT_TESTED,):
             assert not applicable_physical(entry)
@@ -65,8 +68,8 @@ def test_known_holds_and_verdicts_are_preserved(ledger: Ledger) -> None:
         "VID-Q4.wan-a14b-480p": Status.INCONCLUSIVE,
         "VID-Q2.fun-control-5b-canny": Status.FEASIBLE,
         "VID-Q1.svd-xt-native": Status.NOT_TESTED,  # approved by statement; never inferred qualified
-        "AI-Q1.lfm3-1.7b-q4_k_m-liquidai": Status.HOLD,
-        "AI-Q2.prompt-suggest-integration": Status.HOLD,
+        "AI-Q1.lfm3-1.7b-q4_k_m-liquidai": Status.NOT_TESTED,  # ETW canary hold dropped 2026-12-07
+        "AI-Q2.prompt-suggest-integration": Status.NOT_TESTED,
     }
     for capability, status in expectations.items():
         entry = ledger.get(capability)
@@ -160,60 +163,26 @@ def test_offline_or_ci_evidence_cannot_produce_a_physical_status(ledger: Ledger)
     )
 
 
-def test_qualified_needs_verified_gui_production_evidence(ledger: Ledger) -> None:
+def test_usable_cannot_be_written_without_the_run_and_the_owner_pass(ledger: Ledger) -> None:
     def promote(cap):
-        cap["qualification"] = {
-            "resource": "QUALIFIED",
-            "quality": "QUALIFIED",
-            "integration": "QUALIFIED",
-        }
-        cap["status"] = "QUALIFIED"
+        cap["status"] = "USABLE"
 
-    def promote_without_gui_evidence(cap):
-        promote(cap)
-        cap["evidence"] = [e for e in cap["evidence"] if e.get("surface") != "gui"]
-
-    problems = validate_ledger(
-        _mutated(ledger, "IMG-Q0.sdxl-forge-baseline", promote_without_gui_evidence)
-    )
-    assert any("operator GUI" in p for p in problems)
-
-    def promote_unverified(cap):
-        promote(cap)
-        cap["evidence"][0]["surface"] = "gui"
-        cap["evidence"][1]["exact_source"] = "unverified: no sha"
-
-    problems = validate_ledger(_mutated(ledger, "IMG-Q0.sdxl-forge-baseline", promote_unverified))
-    assert any("unverified source" in p for p in problems)
+    problems = validate_ledger(_mutated(ledger, "IMG-Q0.sdxl-forge-baseline", promote))
+    assert any("supports PARTIALLY QUALIFIED" in p for p in problems)
 
 
-def test_a_failed_gui_attempt_is_history_not_qualifying_gui_evidence(ledger: Ledger) -> None:
-    """IMG-Q0 e5 is the NO-GO GUI attempt of 2026-11-05: on record, but it never satisfies the GUI requirement."""
+def test_a_failed_attempt_is_history_never_the_canonical_run(ledger: Ledger) -> None:
+    """IMG-Q0 e5 is the NO-GO GUI attempt of 2026-11-05: on record, but it never counts as the run."""
 
     entry = ledger.get("IMG-Q0.sdxl-forge-baseline")
     assert entry is not None
     e5 = next(e for e in entry.evidence if e["id"] == "e5")
-    assert e5["surface"] == "gui" and e5 in applicable_physical(entry)
+    assert e5 in applicable_physical(entry)
     assert is_failed_attempt(e5) and not is_failed_attempt(
         {"result": "CANONICAL_FORGE_BASELINE_PASS"}
     )
+    assert not is_canonical_run({**e5, "peaks": {"vram_peak_gb": 9.0, "ram_peak_gb": 9.0}})
     assert entry.status == Status.PARTIALLY_QUALIFIED and entry.data["next_test"]["blocked"] is True
-
-    def promote_on_the_failed_attempt_alone(cap):
-        cap["qualification"] = {
-            "resource": "QUALIFIED",
-            "quality": "QUALIFIED",
-            "integration": "QUALIFIED",
-        }
-        cap["status"] = "QUALIFIED"
-        cap["evidence"] = [
-            e for e in cap["evidence"] if e.get("surface") != "gui" or e["id"] == "e5"
-        ]
-
-    problems = validate_ledger(
-        _mutated(ledger, "IMG-Q0.sdxl-forge-baseline", promote_on_the_failed_attempt_alone)
-    )
-    assert any("operator GUI" in p for p in problems)
 
 
 def test_hold_must_name_a_standing_hold_and_non_executable_has_no_authorizable_test(

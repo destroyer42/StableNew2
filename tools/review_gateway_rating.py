@@ -433,7 +433,7 @@ def _record_outcomes(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
-def _status(folder: Path, task_id: str) -> str:
+def sitting_status(folder: Path, task_id: str) -> str:
     try:
         state = json.loads((folder / "state" / f"{task_id}.json").read_bytes())
     except (OSError, ValueError):
@@ -452,7 +452,7 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     print(
                         f"{spec.task_id}  {spec.kind}  {len(spec.items)} item(s)  "
-                        f"{_status(args.folder, spec.task_id)}"
+                        f"{sitting_status(args.folder, spec.task_id)}"
                     )
             return 0
         if args.command == "record-outcome":

@@ -36,11 +36,6 @@
       "id": "HOLD-A14B-NEW-BUDGET",
       "reason": "Wan A14B is INCONCLUSIVE; teardown and worker-memory defects unresolved; the three-attempt authorization is exhausted. Owner decision 2026-11-18: qualification is re-targeted to the experimental A14B 4-step workflow as a conditional wave after Wave 4, under a new owner budget. QUAL-927 (bounded teardown wait and worker-tree memory sampling) landed 2026-11-19 (PR #357). The hold stays until the owner grants that budget.",
       "source": "tools/qualification/README.md"
-    },
-    {
-      "id": "HOLD-AI-ETW-CANARY",
-      "reason": "AI qualification is held on D12b and a protected-interpreter canary capture. Owner decision 2026-11-18: the AI track resumes as its own track; the owner performs the one-time elevated setup in docs/runbooks/ai_qualification_etw_capture.md (system-wide Python, protected ProgramData copy), then a fresh canary-2 capture, the D12a/D12b authorization text and the firewall attestation. None of that is done; the hold stays.",
-      "source": "STATUS.md"
     }
   ],
   "capabilities": [
@@ -344,6 +339,37 @@
           "applies_to": {
             "model_sha256": "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6"
           }
+        },
+        {
+          "id": "e4",
+          "kind": "production_workflow",
+          "claim": "CLS-1 single-reference edit arm: 12 of 12 jobs completed through the queue; peak VRAM 9873 MiB, lowest free host RAM 7.76 GB.",
+          "source": "record:%USERPROFILE%/qual/char_lib_cls1/run/arms/A4",
+          "date": "2026-12-06",
+          "exact_source": "location %USERPROFILE%/qual/char_lib_cls1/run/arms/A4 (commit not recorded)",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 9.64,
+            "ram_free_min_gb": 7.76
+          },
+          "applies_to": {
+            "profile": "flux2_klein_4b_fp8",
+            "model_sha256": "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6"
+          }
+        },
+        {
+          "id": "e5",
+          "kind": "owner_rating",
+          "claim": "Single-reference edit: owner kept 9 of 12 (cls1-screen with cls1-screen-extra).",
+          "source": "sitting:cls1-screen",
+          "date": "2026-12-06",
+          "verdict": "KEEP",
+          "rated_by": "owner",
+          "sitting_id": "cls1-screen",
+          "applies_to": {
+            "profile": "flux2_klein_4b_fp8",
+            "model_sha256": "97ed34fe0567e436200f2faee3939b88f2b5d99f8af2a4dc16532c4245c0ccb6"
+          }
         }
       ],
       "qualification": {
@@ -351,7 +377,7 @@
         "quality": "NOT TESTED",
         "integration": "PARTIALLY QUALIFIED"
       },
-      "status": "PARTIALLY QUALIFIED",
+      "status": "USABLE",
       "governance": {
         "state": "exact model profile",
         "source": "STATUS.md"
@@ -479,6 +505,37 @@
           "source": "docs/Subsystems/Testing/QUAL-CAMPAIGN-920_Wave0_Capability_Campaign_Plan.md",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "production_workflow",
+          "claim": "20 of 20 txt2img jobs completed through the queue; peak VRAM 10139 MiB, lowest free host RAM 10.18 GB.",
+          "source": "record:%USERPROFILE%/qual/overnight-20261129/runs/20261129T183454Z_h_zimage_anatomy",
+          "date": "2026-11-29",
+          "exact_source": "repo e6920524a4456a25070154ecbf128a767ed55897",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 9.9,
+            "ram_free_min_gb": 10.18
+          },
+          "applies_to": {
+            "profile": "z_image_turbo_fp8_scaled",
+            "model_sha256": "59610861d46ae8d5d1d371ab7b2532ce64c0835052b395551a8550fa0e3eb3cf"
+          }
+        },
+        {
+          "id": "e5",
+          "kind": "owner_rating",
+          "claim": "Owner kept 18 of 20, 2 partly.",
+          "source": "sitting:zimage-anatomy",
+          "date": "2026-11-29",
+          "verdict": "KEEP",
+          "rated_by": "owner",
+          "sitting_id": "zimage-anatomy",
+          "applies_to": {
+            "profile": "z_image_turbo_fp8_scaled",
+            "model_sha256": "59610861d46ae8d5d1d371ab7b2532ce64c0835052b395551a8550fa0e3eb3cf"
+          }
         }
       ],
       "qualification": {
@@ -495,7 +552,8 @@
         "HOLD-ZIMAGE-STABILITY"
       ],
       "open_items": [
-        "The recorded run checked teardown once with no bounded wait. QUAL-927 (PR #357, 2026-11-19) now applies a bounded wait and owned-tree sampling in the 154B harness; it has not been exercised on a physical run."
+        "The recorded run checked teardown once with no bounded wait. QUAL-927 (PR #357, 2026-11-19) now applies a bounded wait and owned-tree sampling in the 154B harness; it has not been exercised on a physical run.",
+        "The usable bar is met (canonical run with peaks and an owner keep, 2026-11-29); HOLD-ZIMAGE-STABILITY still stands until the owner retires it."
       ],
       "next_test": {
         "summary": "QUAL-927 has landed: one new exact owner authorization and one canary run in the Forge sitting (Wave 2). None is authorized yet.",
@@ -640,6 +698,147 @@
       ]
     },
     {
+      "id": "IMG-Q1.zimage-turbo-bf16",
+      "version": "1",
+      "arm_id": "IMG-Q1",
+      "title": "Z-Image-Turbo full precision (profile z_image_turbo_bf16)",
+      "identity": {
+        "backend": "forge_webui",
+        "profile": "z_image_turbo_bf16",
+        "model": "zImageTurbo_turbo.safetensors",
+        "model_sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6"
+      },
+      "reachability": {
+        "implemented": true,
+        "operator_reachable": true,
+        "surface": "Pipeline Base Generation and PromptPack adaptation",
+        "modules": [
+          "src/image_backends/forge_zimage_profile.py"
+        ]
+      },
+      "evidence": [
+        {
+          "id": "e1",
+          "kind": "offline_contract",
+          "claim": "Row added 2026-12-07; this capability was missing from the ledger.",
+          "source": "docs/work_packages/Z9_bf16_lora_slot.md",
+          "date": "2026-12-07",
+          "applies_to": {}
+        },
+        {
+          "id": "e2",
+          "kind": "production_workflow",
+          "claim": "Z9 check: 8 of 8 pictures completed through the queue, with and without LoRAs; peak VRAM 10844 MiB, lowest free host RAM 0.01 GB.",
+          "source": "docs/work_packages/Z9_bf16_lora_slot.md",
+          "date": "2026-12-07",
+          "exact_source": "repo ad33b127",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 10.59,
+            "ram_free_min_gb": 0.01
+          },
+          "applies_to": {
+            "profile": "z_image_turbo_bf16",
+            "model_sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6"
+          }
+        }
+      ],
+      "qualification": {
+        "resource": "NOT TESTED",
+        "quality": "NOT TESTED",
+        "integration": "NOT TESTED"
+      },
+      "status": "PARTIALLY QUALIFIED",
+      "governance": {
+        "state": "supported with limits; not_gpu_qualified; no owner keep on record",
+        "source": "docs/work_packages/Z9_bf16_lora_slot.md"
+      },
+      "holds": [],
+      "open_items": [
+        "Free host RAM fell to 0.01 GB with LoRAs patched in; nothing failed, but there is no margin.",
+        "No sitting has judged this file's pictures on their own."
+      ],
+      "next_test": {
+        "summary": "One owner rating sitting of full-precision pictures.",
+        "arm_id": "IMG-Q1",
+        "stage": "canary",
+        "needs_owner_authorization": true,
+        "admissible": true
+      },
+      "confidence": "medium",
+      "sources": [
+        "docs/work_packages/Z9_bf16_lora_slot.md"
+      ]
+    },
+    {
+      "id": "IMG-Q1.cross-family-bakeoff",
+      "version": "1",
+      "arm_id": "IMG-Q1",
+      "title": "IMG-BAKEOFF cross-family still-image comparison (operator harness)",
+      "identity": {
+        "backend": "forge_webui, comfyui, diffusers",
+        "study": "img-bakeoff plan 9b9434bf293c"
+      },
+      "reachability": {
+        "implemented": true,
+        "operator_reachable": false,
+        "surface": "python -m tools.qualification.img_bakeoff",
+        "modules": [
+          "tools/qualification/img_bakeoff/run.py",
+          "tools/qualification/img_bakeoff/plan.py"
+        ]
+      },
+      "evidence": [
+        {
+          "id": "e1",
+          "kind": "offline_contract",
+          "claim": "Row added 2026-12-07; this capability was missing from the ledger.",
+          "source": "docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md",
+          "date": "2026-12-07",
+          "applies_to": {}
+        },
+        {
+          "id": "e2",
+          "kind": "production_workflow",
+          "claim": "191 jobs done, 4 failed, 11 blocked across the compared models; peak VRAM 11793 MiB, lowest free host RAM 0.02 GB.",
+          "source": "record:%USERPROFILE%/qual/bakeoff/run-9b9434bf293c",
+          "date": "2026-12-07",
+          "exact_source": "location %USERPROFILE%/qual/bakeoff/run-9b9434bf293c (commit not recorded)",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 11.52,
+            "ram_free_min_gb": 0.02
+          },
+          "applies_to": {}
+        }
+      ],
+      "qualification": {
+        "resource": "NOT TESTED",
+        "quality": "NOT TESTED",
+        "integration": "NOT TESTED"
+      },
+      "status": "PARTIALLY QUALIFIED",
+      "governance": {
+        "state": "study; rankings only, no model promoted by it",
+        "source": "docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md"
+      },
+      "holds": [],
+      "open_items": [
+        "The sittings rank models against each other; they record no PASS or keep."
+      ],
+      "next_test": {
+        "summary": "None for this row: model choices are recorded on their own rows.",
+        "arm_id": "IMG-Q1",
+        "stage": "canary",
+        "needs_owner_authorization": true,
+        "admissible": true
+      },
+      "confidence": "medium",
+      "sources": [
+        "docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md"
+      ]
+    },
+    {
       "id": "IMG-Q2.adetailer-face",
       "version": "1",
       "arm_id": "IMG-Q2",
@@ -679,6 +878,42 @@
           "source": "docs/Subsystems/Image/PR-REFINE-160_ADetailer_Control_Truth_and_Effectiveness_Evidence.md",
           "date": "2026-10",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "production_workflow",
+          "claim": "ADS-1 stage B: 24 of 24 face fixes completed through the queue; peak VRAM 11689 MiB, lowest free host RAM 14.23 GB.",
+          "source": "docs/work_packages/ADS-1_face_pilot.md",
+          "date": "2026-12-02",
+          "exact_source": "location %USERPROFILE%/qual/ads1/runs/b (plan bedcdb60ff48d2cb)",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 11.41,
+            "ram_free_min_gb": 14.23
+          },
+          "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "owner_rating",
+          "claim": "Owner answered fixed on 15 of 16, partly on 1.",
+          "source": "sitting:ads1-fix-b-01",
+          "date": "2026-12-02",
+          "verdict": "PASS",
+          "rated_by": "owner",
+          "sitting_id": "ads1-fix-b-01",
+          "applies_to": {}
+        },
+        {
+          "id": "e5",
+          "kind": "owner_rating",
+          "claim": "Owner answered fixed on 7 of 8, partly on 1.",
+          "source": "sitting:ads1-fix-b-02",
+          "date": "2026-12-02",
+          "verdict": "PASS",
+          "rated_by": "owner",
+          "sitting_id": "ads1-fix-b-02",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -686,14 +921,15 @@
         "quality": "NOT TESTED",
         "integration": "PARTIALLY QUALIFIED"
       },
-      "status": "PARTIALLY QUALIFIED",
+      "status": "USABLE",
       "governance": {
         "state": "supported; effectiveness unqualified",
         "source": "STATUS.md"
       },
       "holds": [],
       "open_items": [
-        "Face and hand run as one request: no per-pass physical attribution"
+        "Face and hand run as one request: no per-pass physical attribution",
+        "The 2026-12-02 pass comes from the ADS-1 study at denoise 0.5 with minimum face size 0, not the product default."
       ],
       "next_test": {
         "summary": "PR-REFINE-160 operator acceptance procedure on 4 real images (portrait, partial body, full body, multi-subject), recording acceptance, measurable change and operator rating separately.",
@@ -817,7 +1053,9 @@
         "source": "STATUS.md"
       },
       "holds": [],
-      "open_items": [],
+      "open_items": [
+        "lim-zup-upscale (2026-12-05) rated six Z-Image upscales good; 'good' on a quality scale is not recorded as a PASS or keep, and the models differ from Pair D."
+      ],
       "next_test": {
         "summary": "Matched upscale on/off pair on a fixed source and seed.",
         "arm_id": "IMG-Q2",
@@ -1076,6 +1314,95 @@
       "confidence": "medium",
       "sources": [
         "docs/Subsystems/Image/IMAGE_PIPELINE.md"
+      ]
+    },
+    {
+      "id": "IMG-Q2.instantid",
+      "version": "1",
+      "arm_id": "IMG-Q2",
+      "title": "InstantID identity conditioning on SDXL (Forge ControlNet)",
+      "identity": {
+        "backend": "forge_webui",
+        "model": "photoMomentumSDXLNSFW_v20.safetensors",
+        "model_sha256": "df2be4f51ed6019f517d3a6a73a51f58399df319acb4398ca1f9be7aaaf0eb44",
+        "model_files": {
+          "instant-id_face-adapter_sdxl": "6d30337b70349e2f439a918fa6a8d86e36f0e6936b5932f4c7c98ff7544d9d26",
+          "instant-id_controlnet_sdxl": "c8127be9f174101ebdafee9964d856b49b634435cf6daa396d3f593cf0bbbb05"
+        }
+      },
+      "reachability": {
+        "implemented": true,
+        "operator_reachable": true,
+        "surface": "Character identity conditioning (InstantID units)",
+        "modules": [
+          "src/assets/controlnet_identity.py",
+          "src/image_backends/forge_controlnet_units.py"
+        ]
+      },
+      "evidence": [
+        {
+          "id": "e1",
+          "kind": "offline_contract",
+          "claim": "Row added 2026-12-07; this capability was missing from the ledger.",
+          "source": "docs/work_packages/CHAR-LIB_character_library_design.md",
+          "date": "2026-12-07",
+          "applies_to": {}
+        },
+        {
+          "id": "e2",
+          "kind": "production_workflow",
+          "claim": "CLS-1 InstantID arm: 11 jobs completed and 1 completed on retry, through the queue; peak VRAM 10594 MiB, lowest free host RAM 6.82 GB.",
+          "source": "record:%USERPROFILE%/qual/char_lib_cls1/run/arms/A3",
+          "date": "2026-12-06",
+          "exact_source": "location %USERPROFILE%/qual/char_lib_cls1/run/arms/A3 (commit not recorded)",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 10.35,
+            "ram_free_min_gb": 6.82
+          },
+          "applies_to": {
+            "model_sha256": "df2be4f51ed6019f517d3a6a73a51f58399df319acb4398ca1f9be7aaaf0eb44"
+          }
+        },
+        {
+          "id": "e3",
+          "kind": "owner_rating",
+          "claim": "InstantID arm: owner kept 12 of 12 (cls1-screen with cls1-screen-extra).",
+          "source": "sitting:cls1-screen",
+          "date": "2026-12-06",
+          "verdict": "KEEP",
+          "rated_by": "owner",
+          "sitting_id": "cls1-screen",
+          "applies_to": {
+            "model_sha256": "df2be4f51ed6019f517d3a6a73a51f58399df319acb4398ca1f9be7aaaf0eb44"
+          }
+        }
+      ],
+      "qualification": {
+        "resource": "NOT TESTED",
+        "quality": "NOT TESTED",
+        "integration": "NOT TESTED"
+      },
+      "status": "USABLE",
+      "governance": {
+        "state": "supported with limits; qualified on one checkpoint only",
+        "source": "docs/work_packages/CHAR-LIB_character_library_design.md"
+      },
+      "holds": [],
+      "open_items": [
+        "A later colour sitting (idcolour-check, 2026-12-07) kept 13 of 20.",
+        "One of 12 screen jobs failed and completed on one retry."
+      ],
+      "next_test": {
+        "summary": "None needed for the usable bar; other checkpoints are untested.",
+        "arm_id": "IMG-Q2",
+        "stage": "canary",
+        "needs_owner_authorization": true,
+        "admissible": true
+      },
+      "confidence": "medium",
+      "sources": [
+        "docs/work_packages/CHAR-LIB_character_library_design.md"
       ]
     },
     {
@@ -2235,7 +2562,8 @@
       "open_items": [
         "The 14/14 result does not qualify the corrected 832-long-edge source-prep policy",
         "No visual-quality gate has run: MP4 drivers leaked driver identity, the waving clip lost the reference identity",
-        "Separate-character retarget verified only as a refusal"
+        "Separate-character retarget verified only as a refusal",
+        "A 1.1.0 run (2026-11-29) is a different minor version; in its one blind pair (overnight-canny-drive) the owner preferred the other engine on all four points."
       ],
       "next_test": {
         "summary": "A bounded run 4 after PR-VID-MOTION-355: a raw 4K MP4 through the corrected Prepare Motion Source (832-long-edge policy) at 17 frames, then owner visual review.",
@@ -2259,8 +2587,7 @@
       "title": "Wan-Animate-2 (experimental; drive and prompt workflows)",
       "identity": {
         "backend": "comfy",
-        "workflow": "wan_animate2_drive_i2v_v1|wan_animate2_prompt_i2v_v1",
-        "graph_sha256": "9ef8dae44d330e5af05c70fccd02d86d0855b4fb983d1913f8f7f8a012c3928c",
+        "workflow": "wan_animate2_drive_i2v_v1@1.3.0",
         "runtime": "managed ComfyUI v0.38.0 6b747c0428c343e1417219641db93a4fb7cb69ae"
       },
       "reachability": {
@@ -2295,6 +2622,35 @@
           "applies_to": {
             "graph_sha256": "9ef8dae44d330e5af05c70fccd02d86d0855b4fb983d1913f8f7f8a012c3928c"
           }
+        },
+        {
+          "id": "e3",
+          "kind": "production_workflow",
+          "claim": "Six drive 1.3.0 jobs completed through the queue; peak VRAM 11906 MiB, lowest free host RAM 23.05 GB.",
+          "source": "record:%USERPROFILE%/qual/overnight-20261129/runs/20261129T084425Z_b_vux6_modes",
+          "date": "2026-11-29",
+          "exact_source": "repo 3efd02c5e170714de9bc5b0ed4068dcbf21d8856",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 11.63,
+            "ram_free_min_gb": 23.05
+          },
+          "applies_to": {
+            "workflow": "wan_animate2_drive_i2v_v1@1.3.0"
+          }
+        },
+        {
+          "id": "e4",
+          "kind": "owner_rating",
+          "claim": "Owner kept 6 of 6 driven clips.",
+          "source": "sitting:overnight-driver-modes",
+          "date": "2026-11-29",
+          "verdict": "KEEP",
+          "rated_by": "owner",
+          "sitting_id": "overnight-driver-modes",
+          "applies_to": {
+            "workflow": "wan_animate2_drive_i2v_v1@1.3.0"
+          }
         }
       ],
       "qualification": {
@@ -2302,7 +2658,7 @@
         "quality": "INCONCLUSIVE",
         "integration": "NOT TESTED"
       },
-      "status": "PARTIALLY QUALIFIED",
+      "status": "USABLE",
       "governance": {
         "state": "experimental; technically not yet promotion-ready; no production integration",
         "source": "docs/Subsystems/Video/PR-VID-185_Wan_Animate_2_Promotion_Readiness_Adjudication.md"
@@ -2310,10 +2666,11 @@
       "holds": [],
       "open_items": [
         "Representative accumulated-state resource and usability evidence is missing",
-        "Numeric thresholds and any experimental integration need an owner decision"
+        "Numeric thresholds and any experimental integration need an owner decision",
+        "The row now names the drive workflow 1.3.0. The earlier standalone evidence was made on the 184S graph and stays as history. Prompt mode has no owner keep on record."
       ],
       "next_test": {
-        "summary": "One pinned-OFF run after ordinary workstation use (representative accumulated state) with the 184R/S telemetry and artifact contract.",
+        "summary": "None needed for the usable bar. Open: prompt mode has no owner keep, and driver length and framing limits.",
         "arm_id": "VID-Q3",
         "stage": "canary",
         "needs_owner_authorization": true,
@@ -2466,6 +2823,35 @@
           "source": "docs/Subsystems/Video/PR-VID-CLIP-371_Three_Engine_Eval.md",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e5",
+          "kind": "production_workflow",
+          "claim": "V1-6 continue-a-clip: 7 jobs completed; peak VRAM 11451 MiB, lowest free host RAM 5.68 GB.",
+          "source": "record:%USERPROFILE%/Videos/StableNewAcceptance/V1-6/runs/20261128T124215Z",
+          "date": "2026-11-28",
+          "exact_source": "repo 5b91600ac4b35066cebfd2056f9203e875729cd3",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 11.18,
+            "ram_free_min_gb": 5.68
+          },
+          "applies_to": {
+            "workflow": "wan22_i2v_a14b_4step_v1@1.0.0"
+          }
+        },
+        {
+          "id": "e6",
+          "kind": "owner_rating",
+          "claim": "Owner kept 5 of 5 continued clips.",
+          "source": "sitting:v1-6-continue-joins",
+          "date": "2026-11-28",
+          "verdict": "KEEP",
+          "rated_by": "owner",
+          "sitting_id": "v1-6-continue-joins",
+          "applies_to": {
+            "workflow": "wan22_i2v_a14b_4step_v1@1.0.0"
+          }
         }
       ],
       "qualification": {
@@ -2484,7 +2870,8 @@
       "open_items": [
         "The PR-VID-WAN-321F session (VID-Q4.wan-a14b-480p e1, INCONCLUSIVE, teardown unverified) ran the same frozen graph under the harness identity; it is recorded there and does not apply to this production-workflow identity.",
         "In the recorded 321F run, teardown was checked once with no bounded wait and memory was sampled on the launcher stub, not the Comfy worker tree. QUAL-927 (PR #357, 2026-11-19) addresses both in the harness; not yet exercised on a physical run.",
-        "The eval ratings are the owner's 1-5 scale (saturated), not the Wave 0 rubric, and carry no resource telemetry, so all three dimensions stay NOT TESTED. Accepting them as the quality dimension is a dimension edit for the owner to make in this file; none is made here."
+        "The eval ratings are the owner's 1-5 scale (saturated), not the Wave 0 rubric, and carry no resource telemetry, so all three dimensions stay NOT TESTED. Accepting them as the quality dimension is a dimension edit for the owner to make in this file; none is made here.",
+        "The usable bar is met (canonical run with peaks and an owner keep, 2026-11-28); HOLD-A14B-NEW-BUDGET still stands until the owner retires it."
       ],
       "next_test": {
         "summary": "None until the owner grants a new exact budget (QUAL-927 landed 2026-11-19, PR #357); then a conditional wave after Wave 4 re-targets A14B qualification to this workflow with the smallest meaningful canary.",
@@ -2500,6 +2887,80 @@
         "docs/Subsystems/Video/PR-VID-WAN-321F_Feasibility.md",
         "docs/Subsystems/Testing/QUAL-CAMPAIGN-920_Wave0_Capability_Campaign_Plan.md",
         "docs/Subsystems/Video/PR-VID-CLIP-371_Three_Engine_Eval.md"
+      ]
+    },
+    {
+      "id": "VID-Q4.wan22-i2v-a14b-svi-1.0.0",
+      "version": "1",
+      "arm_id": "VID-Q4",
+      "title": "Wan2.2 I2V-A14B SVI 2.0 Pro long clips 1.0.0 (experimental)",
+      "identity": {
+        "backend": "comfy",
+        "workflow": "wan22_i2v_a14b_svi@1.0.0",
+        "model_files": {
+          "SVI_Wan2.2-I2V-A14B_high_noise_lora_v2.0.comfy.safetensors": "0367ad1b466e22e8c5bb44a358af3cd238c5976d90cc784e4b8795c22cd99ef6",
+          "SVI_Wan2.2-I2V-A14B_low_noise_lora_v2.0.comfy.safetensors": "9380636b55e5ca6cf6cd6a155c454d52c5f4f442fc1de3e15da70f7b5e0a17f2"
+        }
+      },
+      "reachability": {
+        "implemented": true,
+        "operator_reachable": true,
+        "surface": "Experimental video workflow (long clips)",
+        "modules": [
+          "src/video/workflow_catalog_wan_a14b_svi.py"
+        ]
+      },
+      "evidence": [
+        {
+          "id": "e1",
+          "kind": "offline_contract",
+          "claim": "Row added 2026-12-07; this capability was missing from the ledger.",
+          "source": "docs/work_packages/SVI-TEST_long_clip_head_to_head.md",
+          "date": "2026-12-07",
+          "applies_to": {}
+        },
+        {
+          "id": "e2",
+          "kind": "production_workflow",
+          "claim": "Three 241-frame SVI jobs completed after one failed attempt; peak VRAM 10585 MiB, lowest free host RAM 8.84 GB.",
+          "source": "docs/work_packages/SVI-TEST_long_clip_head_to_head.md",
+          "date": "2026-11-28",
+          "exact_source": "repo b507ba50",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 10.34,
+            "ram_free_min_gb": 8.84
+          },
+          "applies_to": {
+            "workflow": "wan22_i2v_a14b_svi@1.0.0"
+          }
+        }
+      ],
+      "qualification": {
+        "resource": "NOT TESTED",
+        "quality": "NOT TESTED",
+        "integration": "NOT TESTED"
+      },
+      "status": "PARTIALLY QUALIFIED",
+      "governance": {
+        "state": "experimental; ranked last in the owner's blind screen",
+        "source": "docs/work_packages/SVI-TEST_long_clip_head_to_head.md"
+      },
+      "holds": [],
+      "open_items": [
+        "Blind ranking svi-long-clips (2026-11-28): SVI last overall in all three cases, with ghosting noted.",
+        "CONT-3 pair sittings (2026-12-06) gave a mixed result; no PASS or keep is recorded."
+      ],
+      "next_test": {
+        "summary": "No further run without a new owner approval (SVI-TEST section 7).",
+        "arm_id": "VID-Q4",
+        "stage": "canary",
+        "needs_owner_authorization": true,
+        "admissible": true
+      },
+      "confidence": "medium",
+      "sources": [
+        "docs/work_packages/SVI-TEST_long_clip_head_to_head.md"
       ]
     },
     {
@@ -2863,7 +3324,8 @@
       },
       "holds": [],
       "open_items": [
-        "Resume/replay driven through the GUI has not run physically"
+        "Resume/replay driven through the GUI has not run physically",
+        "The two-part clips rated in stage-a-two-shot-join and vux9f-two-shot-e2e mix Wan-Animate-2 and TI2V-5B segments, so they are not recorded as evidence for this TI2V-5B-only identity."
       ],
       "next_test": {
         "summary": "Reuse the October 22 evidence; only a GUI-driven resume/replay of a real sequence is missing.",
@@ -2914,6 +3376,14 @@
           "source": "STATUS.md",
           "date": "2026-10-26",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -2921,20 +3391,18 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "FEASIBLE",
       "governance": {
-        "state": "held: D12b not granted; protected runtime and canary-2 missing",
+        "state": "ETW canary requirement dropped (owner decision 2026-12-07); no protected capture is required",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "System Python in Program Files and the protected capture copy are absent",
         "Firewall attestation is operator-managed and never changed automatically"
       ],
       "next_test": {
-        "summary": "Read-only readiness check of hashes, licence, protected interpreter and capture state (no inference).",
+        "summary": "Read-only check of model hashes and licence; the protected ETW capture is no longer required.",
         "arm_id": "AI-Q0",
         "stage": "canary",
         "needs_owner_authorization": false,
@@ -2988,6 +3456,14 @@
           "source": "config/ai_model_registry.json",
           "date": "2026-10-26",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -2995,14 +3471,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
-        "state": "candidate; registry qualified=false; held on D12b and canary-2",
+        "state": "candidate; registry qualified=false; ETW canary requirement dropped 2026-12-07",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [],
       "next_test": {
         "summary": "D12a on the b11840 archive (--version/--help only), then D12b Stage A for this model; each needs its own owner package.",
@@ -3066,6 +3540,14 @@
           "source": "docs/Subsystems/Testing/QUAL-CAMPAIGN-920_Wave0_Capability_Campaign_Plan.md",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3073,14 +3555,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
         "state": "candidate; not pursued (owner decision 2026-11-18); registry qualified=false; registry entry unchanged",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Not pursued: no D12a, D12b or canary work is planned for this candidate (owner decision 2026-11-18). The status stays HOLD on HOLD-AI-ETW-CANARY because the registry still lists the model."
       ],
@@ -3147,6 +3627,14 @@
           "source": "docs/Subsystems/Testing/QUAL-CAMPAIGN-920_Wave0_Capability_Campaign_Plan.md",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3154,14 +3642,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
         "state": "candidate; not pursued (owner decision 2026-11-18); registry qualified=false; registry entry unchanged",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Not pursued: no D12a, D12b or canary work is planned for this candidate (owner decision 2026-11-18). The status stays HOLD on HOLD-AI-ETW-CANARY because the registry still lists the model."
       ],
@@ -3220,6 +3706,14 @@
           "source": "config/ai_model_registry.json",
           "date": "2026-10-26",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3227,14 +3721,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
-        "state": "candidate; registry qualified=false; held on D12b and canary-2",
+        "state": "candidate; registry qualified=false; ETW canary requirement dropped 2026-12-07",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [],
       "next_test": {
         "summary": "D12a on the b11840 archive (--version/--help only), then D12b Stage A for this model; each needs its own owner package.",
@@ -3291,6 +3783,14 @@
           "source": "docs/Subsystems/AiAssist/PR-AI-115_LFM3_Qualification_Contract.md",
           "date": "2026-10-29",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3298,14 +3798,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
         "state": "candidate; S2 onward not authorized",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Stage B capture-split acceptance status is UNVERIFIED (docs may lag the code)"
       ],
@@ -3363,6 +3861,14 @@
           "source": "docs/Subsystems/AiAssist/PR-AI-115_LFM3_Qualification_Contract.md",
           "date": "2026-10-29",
           "applies_to": {}
+        },
+        {
+          "id": "e3",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3370,14 +3876,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
         "state": "candidate; S2 onward not authorized",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Stage B capture-split acceptance status is UNVERIFIED (docs may lag the code)"
       ],
@@ -3454,6 +3958,14 @@
           "source": "config/ai_visual_candidates.json",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3461,14 +3973,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "FEASIBLE",
       "governance": {
-        "state": "candidate; unqualified; operator-only (qualified, production_eligible and text_registry_eligible are false); held for system840 planning on HOLD-AI-ETW-CANARY",
+        "state": "candidate; unqualified; operator-only (qualified, production_eligible and text_registry_eligible are false)",
         "source": "config/ai_visual_candidates.json"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Held for system840 planning on HOLD-AI-ETW-CANARY like every AI-lane arm (an AI-Q1 plan needs the protected capture). The operator-only vl220 harness (its own digest gate, licence acknowledgement and egress attestation) produced the synthetic runs and is not covered by that hold."
       ],
@@ -3548,6 +4058,14 @@
           "source": "config/ai_visual_candidates.json",
           "date": "2026-11-18",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3555,14 +4073,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "FEASIBLE",
       "governance": {
-        "state": "candidate; unqualified; operator-only (qualified, production_eligible and text_registry_eligible are false); held for system840 planning on HOLD-AI-ETW-CANARY",
+        "state": "candidate; unqualified; operator-only (qualified, production_eligible and text_registry_eligible are false)",
         "source": "config/ai_visual_candidates.json"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [
         "Held for system840 planning on HOLD-AI-ETW-CANARY like every AI-lane arm (an AI-Q1 plan needs the protected capture). The operator-only vl220 harness (its own digest gate, licence acknowledgement and egress attestation) produced the synthetic runs and is not covered by that hold.",
         "A 12 GiB commit headroom is required at admission, so Forge and the application must be closed during a run (AI-VL-241 section 3.3)."
@@ -3607,6 +4123,14 @@
           "source": "docs/Subsystems/AiAssist/AI_ASSIST.md",
           "date": "2026-10-26",
           "applies_to": {}
+        },
+        {
+          "id": "e2",
+          "kind": "owner_decision",
+          "claim": "The ETW canary requirement is dropped; a Windows Firewall rule replaces it. This record qualifies no model and authorizes no run.",
+          "source": "record:owner decision 2026-12-07",
+          "date": "2026-12-07",
+          "applies_to": {}
         }
       ],
       "qualification": {
@@ -3614,14 +4138,12 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "HOLD",
+      "status": "NOT TESTED",
       "governance": {
         "state": "disabled until a model/runtime is qualified and a separate enablement decision is made",
         "source": "STATUS.md"
       },
-      "holds": [
-        "HOLD-AI-ETW-CANARY"
-      ],
+      "holds": [],
       "open_items": [],
       "next_test": {
         "summary": "Only after a qualified runtime and an accepted enablement decision.",

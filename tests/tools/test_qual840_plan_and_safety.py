@@ -11,7 +11,7 @@ import pytest
 from tools.qualification.system840 import dryrun, safety
 from tools.qualification.system840 import plan as plan_mod
 from tools.qualification.system840.arms import STAGE_CANARY, execution_order, get_arm, lane_class
-from tools.qualification.system840.ledger import load_ledger
+from tools.qualification.system840.ledger import Ledger, load_ledger
 
 LEDGER = load_ledger()
 
@@ -119,19 +119,27 @@ def test_held_and_offline_arms_cannot_be_planned(arm_id, capability, tmp_path, p
         )
 
 
-def test_ledger_hold_blocks_ai_planning_until_the_owner_edits_the_ledger(tmp_path, probes) -> None:
-    case = dryrun.synthetic_case("AI-Q1", "AI-Q1.qwen3.5-4b-q4_k_m-unsloth", tmp_path)
-    with pytest.raises(plan_mod.PlanRefused, match="HOLD in the ledger"):
-        plan_mod.build_plan(
+def test_a_ledger_hold_blocks_ai_planning_and_lifting_it_allows_a_plan(tmp_path, probes) -> None:
+    capability = "AI-Q1.qwen3.5-4b-q4_k_m-unsloth"
+    document = copy.deepcopy(LEDGER.document)
+    next(c for c in document["capabilities"] if c["id"] == capability)["status"] = "HOLD"
+
+    def build(ledger):
+        return plan_mod.build_plan(
             "AI-Q1",
             stage=STAGE_CANARY,
-            cases=[case],
+            cases=[dryrun.synthetic_case("AI-Q1", capability, tmp_path)],
             runtime=dryrun.runtime_for("AI-Q1"),
             limits=dict(dryrun.LIMITS_CPU),
             evidence_dir=str(tmp_path),
             probes=probes,
-            ledger=LEDGER,
+            ledger=ledger,
         )
+
+    with pytest.raises(plan_mod.PlanRefused, match="HOLD in the ledger"):
+        build(Ledger(document))
+    # The live ledger no longer holds it (ETW canary dropped 2026-12-07); approval gates are unchanged.
+    assert build(LEDGER)["digest"]
 
 
 def test_held_target_and_ledger_refused_capabilities_are_not_planned(tmp_path, probes) -> None:

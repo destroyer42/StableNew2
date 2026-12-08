@@ -199,10 +199,11 @@ def propose_status(
     current: Status,
     kind: EvidenceKind,
     result: Mapping[str, Any],
-    *,
-    prior_dimensions_qualified: bool = False,
 ) -> dict[str, Any]:
-    """What the evidence could support.  A proposal only: the ledger changes by owner-accepted edit, never here."""
+    """What the evidence could support.  A proposal only: ``record.py`` writes the ledger, never this function.
+
+    It never proposes USABLE: that needs recorded peaks and an owner rating with its sitting id.
+    """
 
     overall = Verdict(result["overall"])
     dims = result["dimensions"]
@@ -222,8 +223,6 @@ def propose_status(
             Status.PARTIALLY_QUALIFIED,
             "production-path attempt passed its automated dimensions",
         )
-        if quality == Verdict.PASS and prior_dimensions_qualified:
-            proposed, why = Status.QUALIFIED, "all dimensions passed with a human quality judgment"
     elif kind == EvidenceKind.STANDALONE_FEASIBILITY:
         proposed, why = (
             Status.FEASIBLE,
@@ -238,5 +237,9 @@ def propose_status(
         "requires_owner_acceptance": True,
         "ledger_changed": False,
         "promotion": "NOT AUTHORIZED",
-        "eligible_for_promotion_review": proposed == Status.QUALIFIED,
+        "eligible_for_promotion_review": (
+            kind == EvidenceKind.PRODUCTION_WORKFLOW
+            and proposed == Status.PARTIALLY_QUALIFIED
+            and quality == Verdict.PASS
+        ),
     }
