@@ -106,6 +106,8 @@ def env(tk_root, tmp_path, monkeypatch):
     runner = _ManualRunner()
     tab._driver_host._runner = runner
     tab.motion_prep_panel._runner = runner
+    # ALIGN-DEFAULT: Queue lines the movement up by itself; these tests are about everything else.
+    tab.alignment_host.session.set_queue_unaligned(True)
     clip = tmp_path / "walk.mp4"
     clip.write_bytes(b"driver clip")
     image = make_image(tmp_path / "portrait.png", size=(64, 96))

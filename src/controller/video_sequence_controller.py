@@ -24,7 +24,7 @@ from src.controller.two_shot_clip import build_two_shot_njr
 from src.controller.whole_driver_clip import (
     build_whole_driver_njr,
     plan_for_driver,
-    prepare_driver_windows,
+    prepare_driver_windows_lined_up,
 )
 from src.video.licence_attestation import ATTESTATION_KEY, with_attestation
 from src.video.sequence_history import read_ledger_progress
@@ -229,12 +229,14 @@ class VideoSequenceControllerMixin:
         convert: bool = False,
         cover: tuple[int, int] | None = None,
         cancel: Any = None,
+        lineup_report: dict[str, Any] | None = None,
     ) -> str:
         """Queue the whole-driver clip ``plan`` as ONE sequence job (ANIM-LONG).
 
         Prepares each segment's driver window (FFmpeg; call off the UI thread), builds the one NJR with the plan frozen
         at admission and submits it once.  ``start`` is the window start (seconds when ``convert``, else the driver's
-        frames).  Nothing is queued when any step refuses."""
+        frames).  Nothing is queued when any step refuses, except the line-up (ALIGN-DEFAULT): parts that cannot be
+        lined up queue as they are, and ``lineup_report`` is filled with the form fields saying why."""
 
         blocked = str(form_data.get(MOTION_SOURCE_BLOCKED_FIELD) or "").strip()
         if blocked:
@@ -243,20 +245,21 @@ class VideoSequenceControllerMixin:
         if not driver:
             raise ValueError("Choose a driving video first.")
 
-        def prepare(_spec: Any, form: Any, request: Any, _root: Any, token: Any) -> Any:
-            return self.prepare_motion_source(form, request, token)  # type: ignore[attr-defined]
-
-        prepared = prepare_driver_windows(
+        prepared, fallback = prepare_driver_windows_lined_up(
             plan,
+            video=self,
             registry=self._workflow_registry,
             form_data=form_data,
+            source_image_path=source_image_path,
             base_request={} if cover is None else {"cover": cover},
             output_root=str(self._njr_builder.output_dir()),
             start=start,
             convert=convert,
-            prepare=prepare,
             cancel=cancel,
         )
+        form_data = {**form_data, **fallback}
+        if lineup_report is not None:
+            lineup_report.update(fallback)
         built = build_whole_driver_njr(
             njr_builder=self._njr_builder,
             registry=self._workflow_registry,

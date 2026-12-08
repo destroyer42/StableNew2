@@ -9,8 +9,8 @@ Two parts, so a request asked again every few seconds does not repeat the heavy 
 
 * ``prepare_follow`` (CPU: hashes, FFmpeg, DWPose; run it off the sync path) verifies the movement with
   ``plan_driving_handoff``, plans the length (``plan_driver_clip``), runs Prepare Motion Source and, for ``fit``, the
-  detector and the aligned preparation. It never mirrors, and a fit that cannot be done refuses (``fit_failed``);
-  it never runs unaligned unasked.
+  detector and the aligned preparation. It never mirrors. A fit that cannot be done is not a refusal: the movement is
+  prepared as it is and ``outcome`` says why (ALIGN-DEFAULT, N1); ``none`` is the explicit off switch.
 * ``follow_form`` is cheap: the engine's suggestions, the preset's controls, the prompt (the desktop's default when empty,
   shown) and the opt-in the experimental warning stands for.
 
@@ -38,8 +38,20 @@ from src.video.driver_intent import (
     plan_driver_clip,
     working_cover,
 )
-from src.video.motion_alignment import IDENTITY, AlignmentError, AlignmentIntent
-from src.video.motion_alignment_preparation import MAX_UNIQUE_SOURCE_FRAMES
+from src.video.motion_alignment import AlignmentIntent
+from src.video.motion_alignment_lineup import (
+    ALIGNED_MAX_PART_FRAMES,
+    DetectedFit,
+    LineUpCancelled,
+    line_up,
+)
+from src.video.motion_alignment_support import (
+    OUTCOME_ALIGNED,
+    OUTCOME_FIELD,
+    OUTCOME_OFF,
+    OUTCOME_UNSUPPORTED,
+    outcome_fields,
+)
 from src.video.motion_intent import (
     MOTION_INTENT_FIELD,
     LengthPolicy,
@@ -80,6 +92,7 @@ from src.video.workflow_tasks import (
 
 log = logging.getLogger(__name__)
 
+_CANNOT_LINE_UP: Final = "This engine cannot line the movement up."
 ALIGN_FIT: Final = "fit"
 ALIGN_NONE: Final = "none"
 ALIGNS: Final = (ALIGN_FIT, ALIGN_NONE)
@@ -89,16 +102,10 @@ CODES: Final = frozenset(
         "engine_unavailable",
         "movement_missing",
         "movement_changed",
-        "align_unsupported",
-        "fit_failed",
         "prepare_failed",
         "cancelled",
     }
 )
-_DETECTOR_FRAMES: Final = (0,)
-#: The longest part of a whole-driver clip that is lined up: the aligned preparation takes at most
-#: ``MAX_UNIQUE_SOURCE_FRAMES`` (96) distinct source frames, and a part is ``4n+1`` frames, so 93.
-ALIGNED_MAX_PART_FRAMES: Final = (MAX_UNIQUE_SOURCE_FRAMES - 1) // 4 * 4 + 1
 
 
 class FollowRefused(Exception):
@@ -186,6 +193,9 @@ class FollowPrepared:
     segment_records: Mapping[int, Mapping[str, Any]] | None = None
     #: The engine the movement was prepared for when it is not the one asked about (the pose-cache version).
     engine: FollowEngine | None = None
+    #: ALIGN-DEFAULT: what happened about lining up (``motion_alignment_support.OUTCOMES``), and why it did not.
+    outcome: str = ""
+    outcome_reason: str = ""
 
     @property
     def used_seconds(self) -> float:
@@ -336,15 +346,26 @@ def prepare_follow(
         "movement_seconds": movement,
         "align": align,
     }
-    if not verified:
-        if align == ALIGN_FIT:
-            raise FollowRefused("align_unsupported")
-        return FollowPrepared(record=None, **base)
     if align == ALIGN_NONE:
-        request = {**window, **({"cover": list(cover)} if cover else {})}
-        outcome = video.prepare_motion_source(form, request, cancel)
-        return FollowPrepared(record=_prepared(outcome), **base)
-    return _fitted(video, engine, form, window, start_picture, base, cancel)
+        base["outcome"] = OUTCOME_OFF
+    elif not verified:
+        base.update(outcome=OUTCOME_UNSUPPORTED, outcome_reason=_CANNOT_LINE_UP)
+    else:
+        aligned_form = {**form, "source_image_path": str(start_picture)}
+        try:
+            found = line_up(video, aligned_form, window, cancel=cancel)
+        except LineUpCancelled as error:
+            raise FollowRefused("cancelled") from error
+        if found.record is not None and found.detected is not None:
+            notes = _fit_notes(found.detected)
+            return FollowPrepared(record=found.record, outcome=OUTCOME_ALIGNED, **notes, **base)
+        base.update(outcome=found.outcome, outcome_reason=found.reason)
+    if not verified:
+        return FollowPrepared(record=None, **base)
+    request = {**window, **({"cover": list(cover)} if cover else {})}
+    return FollowPrepared(
+        record=_prepared(video.prepare_motion_source(form, request, cancel)), **base
+    )
 
 
 def prepare_follow_whole(
@@ -364,10 +385,14 @@ def prepare_follow_whole(
     ``engine`` is the picker's own.  A movement that fits one clip is prepared as the ordinary clip (on the pose-cache
     version when asked); a longer one is planned by ``plan_whole_driver``, its detector fit is made once on the whole
     movement's first frames, and each part's window is prepared (or aligned, with that one fit) for that part's own
-    workflow.  Raises ``FollowRefused``."""
+    workflow.  Parts that cannot all be lined up are all prepared as they are.  Raises ``FollowRefused``."""
 
     from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
-    from src.controller.whole_driver_clip import WholeDriverClipError, prepare_driver_windows
+    from src.controller.whole_driver_clip import (
+        WholeDriverClipError,
+        prepare_driver_windows,
+        prepare_driver_windows_lined_up,
+    )
 
     if align not in ALIGNS:
         raise FollowRefused("prepare_failed")
@@ -417,55 +442,40 @@ def prepare_follow_whole(
     if not bool((readiness.get("driving_frame_consumption") or {}).get("verified")):
         raise FollowRefused("prepare_failed", "This engine cannot cut the movement into parts.")
     cover = working_cover(readiness.get("source_preparation"), source_orientation(start_picture))
-    window = {
+    parts: dict[str, Any] = {
+        "registry": DefaultWorkflowRegistryPort(),
+        "form_data": {"pose_video_path": handoff.path},
+        "base_request": {"cover": list(cover)} if cover else {},
+        "output_root": "",
         "start": 0.0,
-        "end": None,
-        "unit": "seconds",
-        "fps_conversion": "workflow_rate" if convert else "none",
+        "convert": convert,
+        "cancel": cancel,
     }
-    form: dict[str, Any] = {
-        "workflow_id": plan.segments[0].workflow_id,
-        "workflow_version": plan.segments[0].workflow_version,
-        "frame_count": plan.segments[0].frame_count,
-        "pose_video_path": handoff.path,
-    }
-    fit_line, fit_warnings, faces, mirror_closer = "", (), False, False
-    intent: Any = None
-    if align == ALIGN_FIT:
-        aligned_form = {**form, "source_image_path": str(start_picture)}
-        intent, loaded, fit = _detect_fit(video, aligned_form, window, cancel)
-        faces = intent.origin == "detected_faces_yunet"
-        fit_line = fit_words(intent, loaded.target.width, loaded.target.height, faces)
-        fit_warnings = tuple(fit.warnings)
-        mirror_closer = bool(fit.alternative is not None and fit.alternative.mirror)
+    detected: list[DetectedFit] = []
 
-    def prepare(_spec: Any, segment_form: Any, request: Any, _root: Any, token: Any) -> Any:
-        if align == ALIGN_FIT:
-            outcome = video.prepare_aligned_motion_source(
-                {**segment_form, "source_image_path": str(start_picture)},
-                {**request, "intent": intent},
-                token,
-            )
-        else:
-            outcome = video.prepare_motion_source(segment_form, request, token)
+    def plain(_spec: Any, segment_form: Any, request: Any, _root: Any, token: Any) -> Any:
+        outcome = video.prepare_motion_source(segment_form, request, token)
         if getattr(outcome, "status", "") == STATUS_CANCELLED:
             raise FollowRefused("cancelled")
         return outcome
 
     try:
-        records = prepare_driver_windows(
-            plan,
-            registry=DefaultWorkflowRegistryPort(),
-            form_data=form,
-            base_request={"cover": list(cover)} if cover else {},
-            output_root="",
-            start=0.0,
-            convert=convert,
-            prepare=prepare,
-            cancel=cancel,
-        )
+        if align == ALIGN_FIT:
+            records, fallback = prepare_driver_windows_lined_up(
+                plan,
+                video=video,
+                source_image_path=str(start_picture),
+                on_fit=detected.append,
+                **parts,
+            )
+            happened = fallback.get(OUTCOME_FIELD) or {"outcome": OUTCOME_ALIGNED}
+        else:
+            records = prepare_driver_windows(plan, prepare=plain, **parts)
+            happened = {"outcome": OUTCOME_OFF}
     except WholeDriverClipError as error:
+        _stop(cancel)
         raise FollowRefused("prepare_failed", str(error)) from error
+    notes = _fit_notes(detected[0]) if happened["outcome"] == OUTCOME_ALIGNED else {}
     movement = driver_seconds(facts)
     return FollowPrepared(
         movement_path=handoff.path,
@@ -475,13 +485,12 @@ def prepare_follow_whole(
         plan=plan_driver_clip(None, engine.policy, movement),
         movement_seconds=movement,
         align=align,
-        fit_line=fit_line,
-        fit_warnings=fit_warnings,
-        faces=faces,
-        mirror_closer=mirror_closer,
         whole=plan,
         segment_records=records,
         engine=first if use_cache else None,
+        outcome=happened["outcome"],
+        outcome_reason=happened.get("reason", ""),
+        **notes,
     )
 
 
@@ -494,54 +503,17 @@ def _prepared(outcome: Any) -> Mapping[str, Any]:
     return record  # type: ignore[no-any-return]
 
 
-def _detect_fit(
-    video: Any, aligned_form: Mapping[str, Any], window: Mapping[str, Any], cancel: Any
-) -> tuple[Any, Any, Any]:
-    """The detector over the driver's first used frames: ``(the normalised intent, the loaded frames, the fit)``."""
+def _fit_notes(found: DetectedFit) -> dict[str, Any]:
+    """The summary's words about a fit that was applied."""
 
-    if not video.motion_alignment_support(aligned_form).supported:
-        raise FollowRefused("align_unsupported")
-    request = {**window, "intent": IDENTITY}
-    loaded = video.load_alignment_frames(aligned_form, request, _DETECTOR_FRAMES, cancel)
-    _stop(cancel)
-    if not getattr(loaded, "ok", False) or loaded.target is None:
-        raise FollowRefused("prepare_failed")
-    fit = video.detect_alignment_fit(aligned_form, request, loaded, False, cancel)
-    _stop(cancel)
-    if fit.intent is None:
-        raise FollowRefused("fit_failed", fit.message)
-    try:
-        intent = fit.intent.normalized(loaded.target)
-    except AlignmentError as error:
-        raise FollowRefused("fit_failed", str(error)) from error
-    return intent, loaded, fit
-
-
-def _fitted(
-    video: Any,
-    engine: FollowEngine,
-    form: Mapping[str, Any],
-    window: Mapping[str, Any],
-    start_picture: Path,
-    base: Mapping[str, Any],
-    cancel: threading.Event | None,
-) -> FollowPrepared:
-    """``align=fit``: the detector over the driver's first used frames, then the aligned preparation."""
-
-    aligned_form = {**form, "source_image_path": str(start_picture)}
-    intent, loaded, fit = _detect_fit(video, aligned_form, window, cancel)
-    outcome = video.prepare_aligned_motion_source(
-        aligned_form, {**window, "intent": intent}, cancel
-    )
+    intent, target, fit = found.intent, found.target, found.fit
     faces = intent.origin == "detected_faces_yunet"
-    return FollowPrepared(
-        record=_prepared(outcome),
-        fit_line=fit_words(intent, loaded.target.width, loaded.target.height, faces),
-        fit_warnings=tuple(fit.warnings),
-        faces=faces,
-        mirror_closer=bool(fit.alternative is not None and fit.alternative.mirror),
-        **base,
-    )
+    return {
+        "fit_line": fit_words(intent, target.width, target.height, faces),
+        "fit_warnings": tuple(fit.warnings),
+        "faces": faces,
+        "mirror_closer": bool(fit.alternative is not None and fit.alternative.mirror),
+    }
 
 
 def _control_text(value: Any) -> str:
@@ -628,6 +600,8 @@ def follow_form(
     }
     if prepared.record is not None:
         form[PREPARED_MOTION_SOURCE_FIELD] = prepared.record
+    if prepared.outcome and prepared.outcome != OUTCOME_ALIGNED:  # an aligned record says so itself
+        form.update(outcome_fields(prepared.outcome, prepared.outcome_reason))
     if controls:
         form["operator_controls"] = controls
     visible = record.get("form_visibility") or {}

@@ -143,7 +143,7 @@ def two_shot_view(
 #: Said under the whole-driver option while it is on.
 WHOLE_DRIVER_NOTE: Final = (
     "Each part is made from the picture again, so the face and clothes stay yours. "
-    "Align Motion is not used for the parts."
+    'One line-up serves every part, unless "Queue without lining up" is on.'
 )
 POSE_CACHE_NOTE: Final = (
     "Pose cache: works out the movement part of each step once and reuses it, so a clip can be faster. "

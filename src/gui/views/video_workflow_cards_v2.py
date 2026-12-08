@@ -145,7 +145,7 @@ def build_line_up_row(tab: Any, parent: tk.Misc, *, row: int) -> None:
         controller=tab._experiment_controller,
         read_inputs=tab._read_alignment_inputs,
         media_allowed=tab._alignment_media_allowed,
-        on_change=tab._invalidate_experiment_preview,
+        on_change=tab._on_alignment_changed,
     )
     tab.align_card = AlignCard(parent, host=tab.alignment_host)
     tab.align_card.grid(row=row, column=0, columnspan=4, sticky="ew", pady=(0, 6))

@@ -23,6 +23,7 @@ from tests.app.test_phone_follow import (
     ANIMATE2,
     Env,
     _movie,
+    _nobody,
     isolated,  # noqa: F401 - the fixture
     meta,
     needs_ffmpeg,
@@ -100,6 +101,22 @@ def test_a_long_movement_is_queued_as_one_sequence_job(
     aligned = ["alignment" in (s.driver.prepared_motion_source or {}) for s in plan.segments]
     assert aligned == [align == "fit"] * parts
     assert len({s.driver.pose_sha256 for s in plan.segments}) == parts
+
+
+@needs_ffmpeg
+def test_a_long_movement_that_cannot_be_lined_up_is_still_queued_and_says_so(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env.detect(monkeypatch, _nobody)
+    asset = _long(env)
+
+    summary, job = _queued(env, motion_asset=asset, whole_driver=True)
+
+    assert meta(job)["motion_alignment"]["outcome"] == "failed_fallback"
+    assert any("Not lined up" in line for line in summary["lines"])
+    segments = _plan(job).segments
+    assert len(segments) == 3
+    assert ["alignment" in (s.driver.prepared_motion_source or {}) for s in segments] == [False] * 3
 
 
 @needs_ffmpeg

@@ -43,7 +43,9 @@ from src.video.motion_alignment import (
     resolve_alignment,
 )
 from src.video.motion_alignment_compatibility import SubjectObservations
+from src.video.motion_alignment_lineup import LineUp
 from src.video.motion_alignment_preparation import ALIGNED_SCHEMA
+from src.video.motion_alignment_support import OUTCOME_FIELD
 from tests.video.motion_420_support import (
     moving_square_clip,
     needs_ffmpeg,
@@ -417,25 +419,27 @@ def test_changing_any_material_input_makes_the_alignment_stale_and_never_reuses_
         assert session.view().status == STATUS_VERIFIED
         session.refresh(_inputs(**change))
         assert session.view().status == STATUS_STALE, change
-        blocker = session.submission_fields()[BLOCKED_FIELD]
-        assert "out of date" in blocker and "discard the alignment" in blocker
-        assert PREPARED_FIELD not in session.submission_fields()
+        fields = session.submission_fields()  # warn and queue unaligned, never a block (N1)
+        assert fields[OUTCOME_FIELD]["outcome"] == "stale_fallback", change
+        assert "out of date" in fields[OUTCOME_FIELD]["reason"]
+        assert PREPARED_FIELD not in fields and BLOCKED_FIELD not in fields
         session.refresh(_inputs())  # changing it back makes the very same alignment current again
         assert session.view().status == STATUS_VERIFIED
 
 
-def test_a_failed_or_cancelled_preparation_blocks_and_can_be_retried_or_discarded():
+def test_a_failed_or_cancelled_preparation_queues_unaligned_and_can_be_retried():
     failure = SimpleNamespace(status="failed", message="Frames are 8000x6000.", record=None)
     session, runner, ports = _opened(outcome=failure)
     _apply(session, runner)
     session.prepare()
     runner.run_all()
     assert session.view().status == STATUS_FAILED
-    assert "Frames are 8000x6000" in session.submission_fields()[BLOCKED_FIELD]
+    failed = session.submission_fields()[OUTCOME_FIELD]
+    assert failed["outcome"] == "failed_fallback" and "Frames are 8000x6000" in failed["reason"]
     ports.outcome = SimpleNamespace(status="cancelled", message="", record=None)
     session.prepare()
     runner.run_all()
-    assert "cancelled" in session.submission_fields()[BLOCKED_FIELD]
+    assert "cancelled" in session.submission_fields()[OUTCOME_FIELD]["reason"]
     ports.outcome = None
     assert session.prepare()
     runner.run_all()
@@ -481,14 +485,16 @@ def test_only_the_newest_render_applies_after_rapid_edits():
     assert [r.scale for r in ports.renders[-1:]] == [0.7]
 
 
-def test_a_workflow_that_stops_supporting_alignment_blocks_an_applied_one():
+def test_a_workflow_that_stops_supporting_alignment_queues_an_applied_one_unaligned():
     session, runner, ports = _opened()
     _apply(session, runner)
     session.prepare()
     runner.run_all()
     session.refresh(_inputs(available=False, unavailable_reason="Alignment is not offered: edges."))
     assert session.view().status == STATUS_FAILED
-    assert "not available for this workflow" in session.submission_fields()[BLOCKED_FIELD]
+    fields = session.submission_fields()
+    assert fields[OUTCOME_FIELD]["reason"] == "Alignment is not offered: edges."
+    assert fields[OUTCOME_FIELD]["outcome"] == "failed_fallback" and BLOCKED_FIELD not in fields
 
 
 def test_changed_inputs_clear_the_decoded_frames_and_marks_and_decode_the_new_ones():
@@ -714,9 +720,56 @@ def test_an_applied_alignment_overrides_the_plain_preparation_and_blocks_when_un
         tab.get_video_workflow_state().get(PREPARED_FIELD) is None
     )  # never part of the saved form
     tab.pose_video_var.set(str(tmp_path / "different.mp4"))  # the clip changed after alignment
-    assert "out of date" in tab.get_video_workflow_state(for_submission=True)[BLOCKED_FIELD]
+    state = tab.get_video_workflow_state(for_submission=True)
+    assert state[OUTCOME_FIELD]["outcome"] == "stale_fallback" and BLOCKED_FIELD not in state
     session.discard()
     assert BLOCKED_FIELD not in tab.get_video_workflow_state(for_submission=True)
+
+
+@pytest.mark.gui
+def test_queue_lines_up_by_default_and_the_off_switch_and_unsupported_workflows_skip_it(
+    tk_root, tmp_path, monkeypatch
+):
+    from src.gui.views import video_workflow_alignment_host as host_module
+
+    tab, *_ = _tab(tk_root, tmp_path)
+    host = tab.alignment_host
+    runner = ManualRunner()
+    host._runner = runner
+    host.refresh()
+    answers = [
+        LineUp("aligned", record=_record()),
+        LineUp("failed_fallback", reason="No person."),
+    ]
+    monkeypatch.setattr(host_module, "line_up", lambda *_args, **_kwargs: answers.pop(0))
+    queued: list[dict[str, Any]] = []
+
+    # On by default: nothing was applied by hand, and Queue lines the movement up before it proceeds.
+    form = tab.get_video_workflow_state(for_submission=True)
+    assert OUTCOME_FIELD not in form and PREPARED_FIELD not in form
+    assert host.line_up_then(form, queued.append) and host.lining_up and queued == []
+    runner.run_all()
+    assert queued[-1][PREPARED_FIELD] == _record() and not host.lining_up
+
+    # A line-up that fails still proceeds, and says what happened.
+    assert host.line_up_then(form, queued.append)
+    runner.run_all()
+    assert queued[-1][OUTCOME_FIELD] == {"outcome": "failed_fallback", "reason": "No person."}
+    assert PREPARED_FIELD not in queued[-1] and BLOCKED_FIELD not in queued[-1]
+
+    # The off switch.
+    tab.alignment_row.unaligned_check.invoke()
+    form = tab.get_video_workflow_state(for_submission=True)
+    assert form[OUTCOME_FIELD]["outcome"] == "off_by_user"
+    assert not host.line_up_then(form, queued.append)
+    tab.alignment_row.unaligned_check.invoke()
+
+    # A workflow without a driving video has nothing to line up.
+    tab.workflow_var.set("wan22_ti2v_5b_i2v_v1")
+    tab._refresh_workspace_summary()
+    host.refresh()
+    assert not host.line_up_then(tab.get_video_workflow_state(for_submission=True), queued.append)
+    assert runner.queue == [] and len(queued) == 2
 
 
 # --------------------------------------------------------------------------- end to end

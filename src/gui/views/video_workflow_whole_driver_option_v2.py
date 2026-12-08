@@ -27,6 +27,7 @@ from src.gui.view_contracts.video_driver_card_contract import (
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.utils.thread_registry import get_thread_registry
+from src.video.motion_alignment_lineup import ALIGNED_MAX_PART_FRAMES
 from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
 
 
@@ -170,11 +171,17 @@ class WholeDriverOption(ttk.Frame):
         source = host.whole_driver_source(policy.fps)
         if source is None:
             return None, "Reading the driving video..."
+        # ALIGN-DEFAULT: while Queue will line the parts up, a part is no longer than one lined-up clip can be.
+        session = getattr(getattr(tab, "alignment_host", None), "session", None)
+        lines_up = (
+            session is not None and session.inputs.available is True and not session.queue_unaligned
+        )
         try:
             plan = controller.whole_driver_plan(
                 source.frames,
                 join_blend_frames=self.join_blend_frames,
                 use_cache=bool(self.cache_var.get()),
+                max_part_frames=ALIGNED_MAX_PART_FRAMES if lines_up else None,
             )
         except (KeyError, ValueError) as exc:
             return None, str(exc)

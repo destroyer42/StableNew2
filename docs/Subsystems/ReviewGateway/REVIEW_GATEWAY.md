@@ -2148,9 +2148,10 @@ slot `clip.modes`; `features/clips/sheets.js` gains one line). The screen: the s
 of the height under the header with the movement looping in a corner inset (a phone that asks for reduced motion sees the
 poster); row 1 is the movements as moving posters; row 2 is Line up (fit or not lined up), Length, Words, Seed and
 Variants, and for a clip **Start: last frame / this frame** (the frame on screen is sent as `frame_s`); **Check and
-queue** asks the PC for its summary, then **Queue**. Choices are kept on the phone until the owner is done. A fit that
-cannot be done is refused with the PC's short reason and **Queue without lining up** (OD-M7); the PC never runs
-unaligned unasked. With the PC away or silent the request can wait on the phone (RG-160); **Queue when the PC is back**
+queue** asks the PC for its summary, then **Queue**. Choices are kept on the phone until the owner is done. Lining up
+never refuses (ALIGN-DEFAULT, 2026-12-07, replaces OD-M7's refusal): a fit that cannot be done, an engine that cannot
+take one, or aligned frames that no longer match give an unaligned clip, said in the summary with a warning; **not lined
+up** (`align=none`) is the off switch. With the PC away or silent the request can wait on the phone (RG-160); **Queue when the PC is back**
 is the same one tap. Nothing is offered until the PC has published a non-null `follow_engine` section, so an older PC or
 gateway leaves every screen as before.
 
@@ -2162,13 +2163,16 @@ gateway that lists it.
 | `follow_motion` (item action) | An **image or a video** item (the gateway's new either-kind rule; every other action keeps its kind). Steps `prepare`, `confirm`, `queue`: a follow may wait for an away PC, unlike a continued clip. |
 | `settings` | `motion_asset` (and `motion_sha256`), `align` (`fit`, `none`), `frame` (`last`, `at`) and `frame_s` (clips only), `duration_seconds`, `prompt`, `preset`, `seed`, `smooth`. Variants differ in one of `motion_asset`, `align`, `preset`, `seed` (2 to 4). |
 | Section `follow_engine` | `{engine: null}` or `{engine: {id, version, label, experimental, warnings, length {min_s, max_s, default_s, fps}, align_supported, default_prompt, motion_presets}}`. No path. The engine is not a setting: it is the Follow a driving video picker's default. Driving engines stay out of `engines`. |
-| `result.follow_motion` | On a refusal: `{code, why?}`. `code` is closed: `engine_unavailable`, `movement_missing`, `movement_changed`, `align_unsupported`, `fit_failed`, `prepare_failed`, `frame_failed`. `why` is a short reason from the PC's line-up check, at most 300 characters, never a path (the schema forbids `\` and `/`). The phone words each code. |
+| `result.follow_motion` | On a refusal: `{code, why?}`. `code` is closed: `engine_unavailable`, `movement_missing`, `movement_changed`, `align_unsupported`, `fit_failed`, `prepare_failed`, `frame_failed` (since ALIGN-DEFAULT the PC no longer sends `align_unsupported` or `fit_failed`; an older PC does). `why` is a short reason from the PC, at most 300 characters, never a path (the schema forbids `\` and `/`). The phone words each code. |
 
 **On the PC** (`src/video/follow_clip.py`, `src/review/clip_frames.py`, `src/app/phone_control/follow.py`,
 `sections_follow.py`). The composer does what the Follow a driving video tab does with the same functions: the movement is
 verified and re-hashed (`plan_driving_handoff`), the driver's length is planned (`plan_driver_clip`, `working_cover`), the
-movement is prepared (Prepare Motion Source), and for `align=fit` the detector chooses the fit (`detect_alignment_fit`,
-never mirrored; if mirrored would be closer the summary says to do that on the PC) and the aligned source is prepared. The
+movement is prepared (Prepare Motion Source), and for `align=fit` (the default) the detector chooses the fit (`detect_alignment_fit`,
+never mirrored; if mirrored would be closer the summary says to do that on the PC) and the aligned source is prepared
+(`line_up`, shared with the desktop). If that fails, the plain source is prepared; if the aligned record is refused when
+the job is built, it is prepared plain and the new summary is shown before anything is queued. The job records the same
+`motion_alignment` outcome as a desktop job. The
 form it fills is the tab's, and `build_phone_clip` builds the job with the existing `VideoWorkflowNjrBuilder`, which
 re-verifies the prepared or aligned record and the library hash. There is **no second runner or queue**: the job is
 admitted through the PC's Preview/confirm and queue (`admit_phone_records`) like any clip. The summary gives the engine

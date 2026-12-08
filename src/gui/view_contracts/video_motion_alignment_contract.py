@@ -7,9 +7,10 @@ The session holds two things and keeps them apart:
   runtime or change what the form submits;
 * the **applied alignment** the operator explicitly accepted for the *current* source image, driving clip,
   window, workflow and length.  Only an applied alignment whose aligned clip was prepared and is still current
-  contributes to the form (as the existing ``prepared_motion_source`` record); a running, failed, cancelled,
-  unprepared or out-of-date one contributes a blocker instead, so a job never silently falls back to the
-  unaligned clip while looking aligned.
+  contributes to the form (as the existing ``prepared_motion_source`` record).  With none applied, Queue lines the
+  movement up by itself (ALIGN-DEFAULT).  A failed or out-of-date one contributes the fallback outcome, so the job
+  is queued unaligned with a warning and records why; a running or not yet prepared one contributes a blocker.
+  ``queue_unaligned`` ("Queue without lining up") is the off switch.
 
 The workspace status words (not applied, editing, preparation required, preparing, verified, stale, failed or
 unsupported) are preparation/UI states, not job lifecycle states.  Decoding, rendering and the aligned encode
@@ -47,6 +48,12 @@ from src.video.motion_alignment_compatibility import (
     MediaFacts,
     SubjectObservations,
     assess_compatibility,
+)
+from src.video.motion_alignment_support import (
+    OUTCOME_FAILED,
+    OUTCOME_OFF,
+    OUTCOME_STALE,
+    outcome_fields,
 )
 
 PREPARED_FIELD = "prepared_motion_source"
@@ -209,6 +216,8 @@ class AlignView:
     fit_text: str = ""
     fit_hint: str = ""
     fit_hint_button: str = ""
+    #: ALIGN-DEFAULT: "Queue without lining up" is switched on.
+    queue_unaligned: bool = False
 
 
 @dataclass
@@ -307,6 +316,8 @@ class MotionAlignmentSession:
         self._driver_loaded_for = ""
         self._envelope: dict[int, Rect] = {}
         self._notice = ""
+        #: ALIGN-DEFAULT: the "Queue without lining up" switch.  Held here for this run of the app, never saved.
+        self.queue_unaligned = False
 
     # ------------------------------------------------------------------ plumbing
 
@@ -981,35 +992,49 @@ class MotionAlignmentSession:
             base.mirror,
         )
 
-    def submission_fields(self) -> dict[str, Any]:
-        """The aligned record, a blocker, or nothing (the unaligned preparation applies)."""
+    def set_queue_unaligned(self, value: bool) -> None:
+        if bool(value) != self.queue_unaligned:
+            self.queue_unaligned = bool(value)
+            self._notify()
 
+    def queue_request(self) -> tuple[dict[str, Any], dict[str, Any]] | None:
+        """``(form, window)`` for lining the current inputs up at Queue time; ``None`` when there is nothing to
+        line up (alignment unsupported, no clip or picture, or a Start/End that is not a number)."""
+
+        inputs = self._inputs
+        if not inputs.available or not inputs.clip_path.strip() or not inputs.source_path.strip():
+            return None
+        try:
+            window = self._request(IDENTITY)
+        except ValueError:
+            return None
+        window.pop("intent", None)
+        return self._form(), window
+
+    def submission_fields(self) -> dict[str, Any]:
+        """The aligned record, the outcome of running without one, a blocker, or nothing (Queue lines it up)."""
+
+        if self.queue_unaligned:
+            return outcome_fields(OUTCOME_OFF)
         applied = self._applied
         if applied is None:
             return {}
         names = self._stale_names()
         if applied.state == "preparing":
             return {
-                BLOCKED_FIELD: "Motion alignment is still preparing. Wait for it to finish, cancel it, "
-                "or discard the alignment."
+                BLOCKED_FIELD: "Motion alignment is still preparing. Wait for it to finish or cancel it."
             }
+        # ALIGN-DEFAULT (N1): an out-of-date or failed line-up warns and queues unaligned; it never blocks.
         if names:
-            return {
-                BLOCKED_FIELD: "The motion alignment is out of date (changed: "
-                + ", ".join(names)
-                + "). Align and prepare it again, or discard the alignment."
-            }
+            return outcome_fields(
+                OUTCOME_STALE, f"The line-up was out of date (changed: {', '.join(names)})."
+            )
         if not self._inputs.available:
-            return {
-                BLOCKED_FIELD: "Motion alignment is not available for this workflow ("
-                + (self._inputs.unavailable_reason or "unsupported")
-                + "). Discard the alignment or choose another workflow."
-            }
+            return outcome_fields(
+                OUTCOME_FAILED, self._inputs.unavailable_reason or "Alignment is unavailable."
+            )
         if applied.state == "failed":
-            return {
-                BLOCKED_FIELD: f"Motion alignment failed: {applied.message} Prepare it again, or "
-                "discard the alignment."
-            }
+            return outcome_fields(OUTCOME_FAILED, applied.message)
         if applied.state == "required" or applied.record is None:
             return {
                 BLOCKED_FIELD: "A motion alignment was applied but its driving frames are not prepared "
@@ -1159,18 +1184,22 @@ class MotionAlignmentSession:
             text = (
                 "Out of date (changed: "
                 + ", ".join(self._stale_names())
-                + "). Apply and prepare again, or discard."
+                + "). Queue would run without lining up: apply and prepare again, or discard."
             )
         elif status == STATUS_FAILED:
             text = (applied.message if applied is not None else "") or "Alignment is unavailable."
             if not inputs.available:
                 text = inputs.unavailable_reason or text
+            else:
+                text += " Queue would run without lining up."
         elif status == STATUS_PREPARATION_REQUIRED:
             text = "Applied; the exact aligned driving frames still have to be prepared."
         elif status == STATUS_EDITING:
             text = "Editing; the unapplied changes do not affect the job."
         else:
-            text = self._notice or "Not applied: the driving video is used as it is."
+            text = self._notice or "Not applied yet: Queue lines the movement up by itself."
+        if self.queue_unaligned:
+            text = "Off: Queue uses the driving video as it is."
         source_markers, driver_markers = self._markers(resolved)
         detection = self._detection
         fit_text = self._detection_error
@@ -1181,6 +1210,7 @@ class MotionAlignmentSession:
         can_edit = inputs.available and loaded is not None
         return AlignView(
             status=status,
+            queue_unaligned=self.queue_unaligned,
             status_label=STATUS_LABELS[status],
             status_text=text,
             available=inputs.available,

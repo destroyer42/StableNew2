@@ -20,11 +20,26 @@ relaunches ComfyUI (the TI2V-5B to Animate-2 defect of VUX-9b does not apply).
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from src.video.motion_alignment_lineup import (
+    DetectedFit,
+    LineUpCancelled,
+    LineUpFailed,
+    applied_intent,
+    detect_fit,
+)
+from src.video.motion_alignment_preparation import is_aligned_record
+from src.video.motion_alignment_support import (
+    OUTCOME_FAILED,
+    OUTCOME_FIELD,
+    OUTCOME_UNSUPPORTED,
+    outcome_fields,
+)
 from src.video.motion_intent import length_policy
-from src.video.motion_source_preparation import prepare_for_form
+from src.video.motion_source_preparation import STATUS_CANCELLED, prepare_for_form
 from src.video.sequence_job_build import build_sequence_njr
 from src.video.sequence_plan import MAX_SEED_WORKFLOW
 from src.video.video_workflow_njr_builder import VideoWorkflowBuild, VideoWorkflowNjrBuilder
@@ -36,6 +51,8 @@ from src.video.workflow_catalog_wan_animate2 import (
     continuation_workflow,
 )
 from src.video.workflow_frame_count import frame_count_policy
+
+logger = logging.getLogger(__name__)
 
 #: The preparation request keys that belong to a segment's own window and length, never to the operator's whole-driver
 #: request (the facade sets them per segment).
@@ -147,6 +164,90 @@ def prepare_driver_windows(
             )
         records[segment.index] = outcome.record
     return records
+
+
+def prepare_driver_windows_lined_up(
+    plan: WholeDriverPlan,
+    *,
+    video: Any,
+    registry: Any,
+    form_data: Mapping[str, Any],
+    source_image_path: str,
+    base_request: Mapping[str, Any],
+    output_root: str,
+    start: float = 0.0,
+    convert: bool = False,
+    cancel: Any = None,
+    on_fit: Callable[[DetectedFit], None] | None = None,
+) -> tuple[dict[int, Mapping[str, Any]], dict[str, Any]]:
+    """ALIGN-DEFAULT: every segment's window, lined up with the picture where the engine allows it.
+
+    ``video`` is the video controller.  One transform serves every part: the applied alignment's, else one detector fit
+    on the first part (``on_fit`` hears it).  A line-up that cannot be done prepares the parts as they are (N1).
+    Returns the records and the form fields that say what happened instead of a line-up (none when it lined up, or the
+    form had already decided)."""
+
+    kwargs: dict[str, Any] = {
+        "registry": registry,
+        "form_data": form_data,
+        "base_request": base_request,
+        "output_root": output_root,
+        "start": start,
+        "convert": convert,
+        "cancel": cancel,
+    }
+
+    def plain(_spec: Any, form: Any, request: Any, _root: Any, token: Any) -> Any:
+        return video.prepare_motion_source(form, request, token)
+
+    fields: dict[str, Any] = {}
+    if OUTCOME_FIELD not in form_data:
+        first = plan.segments[0]
+        first_form = {
+            **dict(form_data),
+            "workflow_id": first.workflow_id,
+            "workflow_version": first.workflow_version,
+            "frame_count": first.frame_count,
+            "source_image_path": source_image_path,
+        }
+        try:
+            support = video.motion_alignment_support(first_form)
+            if not support.supported:
+                fields = outcome_fields(OUTCOME_UNSUPPORTED, support.reason)
+            else:
+                record = form_data.get("prepared_motion_source")
+                if is_aligned_record(record):
+                    intent = applied_intent(record)  # type: ignore[arg-type]
+                else:
+                    window = driver_window_requests(
+                        plan, base_request, start=start, convert=convert
+                    )[first.index]
+                    found = detect_fit(video, first_form, window, cancel)
+                    intent = found.intent
+                    if on_fit is not None:
+                        on_fit(found)
+
+                def aligned(_spec: Any, form: Any, request: Any, _root: Any, token: Any) -> Any:
+                    outcome = video.prepare_aligned_motion_source(
+                        {**form, "source_image_path": source_image_path},
+                        {**request, "intent": intent},
+                        token,
+                    )
+                    if getattr(outcome, "status", "") == STATUS_CANCELLED:
+                        raise LineUpCancelled()
+                    return outcome
+
+                return prepare_driver_windows(plan, prepare=aligned, **kwargs), {}
+        except LineUpCancelled as error:
+            raise WholeDriverClipError("Cancelled. Nothing was queued.") from error
+        except LineUpFailed as error:
+            fields = outcome_fields(OUTCOME_FAILED, str(error))
+        except WholeDriverClipError:
+            fields = outcome_fields(OUTCOME_FAILED, "A part could not be lined up.")
+        except Exception:  # N1: whatever goes wrong, the clip still queues unaligned
+            logger.exception("Lining the whole driving video up failed")
+            fields = outcome_fields(OUTCOME_FAILED, "Lining it up failed on the PC (see the log).")
+    return prepare_driver_windows(plan, prepare=plain, **kwargs), fields
 
 
 def segment_seeds(base_seed: Any, count: int) -> dict[int, int | None]:
@@ -289,6 +390,7 @@ __all__ = [
     "plan_for_driver",
     "plan_origin_record",
     "prepare_driver_windows",
+    "prepare_driver_windows_lined_up",
     "segment_seeds",
     "whole_driver_sequence_intent",
     "workflows_for",

@@ -12,8 +12,11 @@ record and the library hash. There is no second runner; the jobs are admitted by
   every prepared file, so a movement or picture changed in between refuses (``source_changed``).
 * **Consent.** The form carries ``experimental_opt_in`` and the phone warning surface: Queue on the summary that shows the
   experimental warning is the job's recorded opt-in (N1). A request made while the PC was away is that one tap too.
-* **Refusals** are closed codes on ``receipt.result.follow_motion`` (``code``, and for a fit that cannot be done a
-  scrubbed ``why``); the phone words them and offers **Queue without lining up** (``align=none``) for ``fit_failed``.
+* **Lining up** never refuses (ALIGN-DEFAULT, N1). A fit that cannot be done, or a kept aligned preparation that no
+  longer verifies, prepares the movement as it is: the summary says so with a warning and the job records
+  ``failed_fallback``, ``stale_fallback`` or ``unsupported``. ``align=none`` is the owner's off switch (``off_by_user``).
+* **Refusals** are closed codes on ``receipt.result.follow_motion`` (``code``, and sometimes a scrubbed ``why``); the
+  phone words them.
 """
 
 from __future__ import annotations
@@ -81,6 +84,7 @@ from src.video.follow_clip import (
     prepare_follow,
     prepare_follow_whole,
 )
+from src.video.motion_alignment_support import OUTCOME_ALIGNED, OUTCOME_STALE, fallback_warning
 from src.video.motion_library.hashing import sha256_file
 from src.video.motion_presets import (
     NO_PRESET_ID,
@@ -104,22 +108,27 @@ _DETAILS: Final = {
     "engine_unavailable": "video_unavailable",
     "movement_missing": "choice_unavailable",
     "movement_changed": "source_changed",
-    "align_unsupported": "operation_unsupported",
-    "fit_failed": "operation_unsupported",
     "prepare_failed": "compile_failed",
     "frame_failed": "compile_failed",
     "cancelled": "app_shutting_down",
 }
 _NOT_IN_A_NAME: Final = re.compile(r"[\\/\x00-\x1f\x7f-\x9f]+")
 _ESTIMATE = "Takes about 7 minutes a clip on the GPU (an estimate)."
+_STALE_WHY: Final = "The lined-up frames no longer matched what was prepared."
+
+
+def _scrubbed(why: str) -> str:
+    """A reason from the PC (a detector's, say) as the phone may show it: it never carries a path."""
+
+    return " ".join(re.sub(r"[\\/]", " ", scrub_text(why, 300)).split())
 
 
 def refusal(code: str, why: str = "") -> ActionRefused:
-    """The refusal for a closed ``code``. ``why`` (a detector's reason) is scrubbed and never carries a path."""
+    """The refusal for a closed ``code``, with ``why`` scrubbed."""
 
     detail = _DETAILS.get(code, "compile_failed")
     result: dict[str, Any] = {} if code == "cancelled" else {"code": code}
-    words = " ".join(re.sub(r"[\\/]", " ", scrub_text(why, 300)).split())
+    words = _scrubbed(why)
     if words and result:
         result["why"] = words
     return ActionRefused(detail, result=result or None)
@@ -133,6 +142,10 @@ class _Done:
     start: Path
     start_sha: str
     prepared: FollowPrepared
+
+
+class _StaleAlignment(Exception):
+    """The kept aligned preparation no longer verifies: the movement is prepared as it is instead (N1)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -252,6 +265,8 @@ class FollowHandler(ControlHandler):
         self._lock = threading.Lock()
         self._worker = worker or PrepWorker("PhoneFollowPrep")
         self._done: OrderedDict[str, _Done] = OrderedDict()
+        #: Inputs whose aligned preparation went stale, until their unaligned one is ready.
+        self._stale: set[str] = set()
         self._engine_cache: tuple[Any, float, FollowEngine | None] | None = None
 
     # -- what the phone is told -----------------------------------------------------------------------------------
@@ -331,14 +346,12 @@ class FollowHandler(ControlHandler):
             )
             done = self._prepared(context, engine, path, digest, clip, job, ask)
             name = self._name(context, ask.asset_id)
-            built, require_current = self._build(
-                context,
-                engine,
-                done,
-                ask,
-                arm_seed,
-                batch_descriptor(vary, position, len(wanted), batch_id),
-            )
+            batch = batch_descriptor(vary, position, len(wanted), batch_id)
+            try:
+                built, require_current = self._build(context, engine, done, ask, arm_seed, batch)
+            except _StaleAlignment:
+                done = self._prepared(context, engine, path, digest, clip, job, ask)
+                built, require_current = self._build(context, engine, done, ask, arm_seed, batch)
             clips.append(
                 self._clip(
                     engine, ask, done, name, built, require_current, clamped, clip, digest, vary
@@ -388,10 +401,12 @@ class FollowHandler(ControlHandler):
             found = self._done.get(key)
             if found is not None:
                 self._done.move_to_end(key)
+            stale = key in self._stale
         if found is not None:
             return found
         video, root, repository = context.video, context.output_root, context.repository
         assert root is not None
+        align = ALIGN_NONE if stale else ask.align
 
         def work(cancel: threading.Event) -> _Done:
             still: ClipStill | None = None
@@ -417,7 +432,7 @@ class FollowHandler(ControlHandler):
                     asset_id=ask.asset_id,
                     asset_sha256=ask.asset_sha,
                     start_picture=start,
-                    align=ask.align,
+                    align=align,
                     join_blend_frames=ask.blend,
                     use_cache=ask.cache,
                     cancel=cancel,
@@ -433,25 +448,41 @@ class FollowHandler(ControlHandler):
                 asset_sha256=ask.asset_sha,
                 start_picture=start,
                 seconds=ask.seconds,
-                align=ask.align,
+                align=align,
                 cancel=cancel,
             )
             if ask.cache:
                 prepared = replace(prepared, engine=chosen)
             return _Done(still, start, start_sha, prepared)
 
-        done: _Done = self._worker.run(key, work)  # StillWorking until it answers
+        try:
+            # StillWorking until it answers
+            done: _Done = self._worker.run(f"{key}|stale" if stale else key, work)
+        except FollowRefused:
+            with self._lock:
+                self._stale.discard(key)
+            raise
+        found_out = done.prepared
+        if stale:
+            found_out = replace(
+                found_out, align=ask.align, outcome=OUTCOME_STALE, outcome_reason=_STALE_WHY
+            )
+        done = replace(
+            done, prepared=replace(found_out, outcome_reason=_scrubbed(found_out.outcome_reason))
+        )
         with self._lock:
             self._done[key] = done
+            self._stale.discard(key)
             while len(self._done) > KEEP:
                 self._done.popitem(last=False)
         return done
 
-    def _forget(self, done: _Done) -> None:
+    def _forget(self, done: _Done) -> list[str]:
         with self._lock:
-            for key, item in list(self._done.items()):
-                if item is done:
-                    del self._done[key]
+            keys = [key for key, item in self._done.items() if item is done]
+            for key in keys:
+                del self._done[key]
+        return keys
 
     # -- the job ----------------------------------------------------------------------------------------------------
 
@@ -510,10 +541,15 @@ class FollowHandler(ControlHandler):
                 form,
                 batch=batch,
             )
-        except SiteOutputError:
-            self._forget(done)  # what was prepared no longer verifies: prepare it again next time
+        except SiteOutputError as error:
+            # What was prepared no longer verifies: prepare it again next time.
+            keys = self._forget(done)
             _movement_unchanged(prepared)
-            raise
+            if prepared.outcome != OUTCOME_ALIGNED or str(error) != "video_preview_failed":
+                raise
+            with self._lock:
+                self._stale.update(keys)
+            raise _StaleAlignment() from error
 
     def _library_still_holds(
         self, context: ControlContext, ask: _Ask, prepared: FollowPrepared
@@ -583,6 +619,7 @@ class FollowHandler(ControlHandler):
             derived,
             digest if clip else "",
             f"whole={ask.whole}:{ask.blend}:cache={ask.cache}",
+            prepared.outcome,
         )
         return Clip(
             built.njr,
@@ -731,6 +768,9 @@ def _movement_line(prepared: FollowPrepared, name: str) -> str:
 def _fit_line(prepared: FollowPrepared) -> str:
     if prepared.align == ALIGN_NONE:
         return "Not lined up, as you chose: the movement keeps its own framing."
+    if prepared.outcome not in ("", OUTCOME_ALIGNED):
+        why = prepared.outcome_reason or "It could not be done."
+        return f"Not lined up, so the movement keeps its own framing. {why}"
     line = prepared.fit_line or "Lined up."
     if prepared.mirror_closer:
         line += " Mirrored would be closer: do that on the PC."
@@ -739,6 +779,9 @@ def _fit_line(prepared: FollowPrepared) -> str:
 
 def _fit_warnings(prepared: FollowPrepared) -> tuple[PolicyWarning, ...]:
     found: list[PolicyWarning] = []
+    if prepared.align == ALIGN_FIT and prepared.outcome not in ("", OUTCOME_ALIGNED):
+        warning = fallback_warning(prepared.outcome, prepared.outcome_reason)
+        found.append(replace(warning, fix=""))  # the desktop's advice does not apply on the phone
     if prepared.faces:
         found.append(
             PolicyWarning(

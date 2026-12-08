@@ -4,6 +4,8 @@ Use **Align Motion** when a driving clip's subject sits in a different part of t
 
 Design record and exact contract: `docs/Subsystems/Video/PR-VID-MOTION-420_Subject_Alignment_and_Compatibility.md`.
 
+**On by default.** Where the workflow can take it, **Queue** lines the movement up with your picture by itself (it finds the two people, never mirrors, and prepares the aligned frames), so the steps below are only for choosing the numbers yourself. Tick **Queue without lining up** to leave the movement's own framing. If the line-up cannot be done, the clip is still queued without it and says so.
+
 ## When alignment helps, and when it cannot
 
 It can help when the difference is only **where** and **how large**: the figure is off-centre, much smaller or larger than yours, or the driving clip is framed tighter or wider.
@@ -32,7 +34,7 @@ The card is the quick way to do steps 2, 3 and 7 below without opening a window.
 * **Exact numbers**: Move right (% of the picture's width), Move down (% of its height), Size (% of the driver's fitted size), and Mirror.
 * **Warnings** in words come from the same compatibility check as the window, and never block.
 * **Fit to my subject** (VUX-10) finds the person in your picture and in the driver's first used frames, then sizes and places the driver's person over yours, exactly as if you had typed those numbers. It never mirrors by itself; when mirroring would be clearly closer it says so and offers **Use mirrored** (mirroring reverses the direction of travel). The dashed outline of your person is found automatically; one you draw replaces it. A fit outside the supported size or shift is refused with the reason. Detection is DWPose on the CPU (files under `<WebUI root>/models/StableNewAux/dwpose-onnx/`; StableNew never downloads them); without it the bundled face detector is used and the card says "Fitted from faces (less exact)". What DWPose found is kept in `keypoints/` under the Motion Library folder, so a driver is analysed once. The record says the numbers were detected, and from which points.
-* About a second after your last change the alignment is applied and its frames are prepared on a worker; the status line says Preparing, Verified or Stale. A preparing, stale or failed alignment still stops Queue with its reason; **Prepare again** re-runs it for the current inputs.
+* About a second after your last change the alignment is applied and its frames are prepared on a worker; the status line says Preparing, Verified or Stale. An alignment still preparing holds Queue; a stale or failed one warns and queues the movement unaligned. **Prepare again** re-runs it for the current inputs.
 * **More alignment tools...** opens the window below for point pairs, the subject questionnaire, inspection frames and the full compatibility text.
 
 ## Using the workspace window
@@ -46,7 +48,7 @@ The card is the quick way to do steps 2, 3 and 7 below without opening a window.
 6. **Overlay** blends the two views with adjustable opacity; *Reset to unaligned* returns the controls to no change. If the source image, the driving clip, the window, the rate conversion or the workflow changes while the workspace is open, the frames are decoded again for the new inputs and the points and bounds you marked are cleared (they belonged to the old ones); *Reload frames* decodes again on demand. At most 12 frames (and about 60 megapixels) are decoded for inspection, always including the first and last.
 7. **Apply and prepare.** This accepts the alignment for *this* source image, driving clip, window, workflow and length, and prepares the exact aligned frames (a lossless RGB clip, content-addressed). The same constant transform is applied to every selected frame. Preview and the published clip are the same pixels.
 
-The status word says where you are: **Not applied**, **Editing** (unapplied changes), **Preparation required**, **Preparing**, **Verified**, **Stale** (something it depends on changed: the source image, the clip or either file's bytes, the window, the rate conversion, the workflow, its version or the length), **Failed or unsupported**. A stale, failed, running or unprepared alignment stops submission with the reason; it never falls back to the unaligned clip. *Prepare again* re-runs it; *Discard alignment* returns to ordinary preparation.
+The status word says where you are: **Not applied**, **Editing** (unapplied changes), **Preparation required**, **Preparing**, **Verified**, **Stale** (something it depends on changed: the source image, the clip or either file's bytes, the window, the rate conversion, the workflow, its version or the length), **Failed or unsupported**. A running or unprepared alignment holds submission with the reason. A stale or failed one never blocks: the job queues unaligned, warns, and records `stale_fallback` or `failed_fallback`. *Prepare again* re-runs it; *Discard alignment* returns to the automatic line-up at Queue.
 
 ## What gets frozen
 
@@ -62,8 +64,8 @@ Use the evaluation kit, not the preview. A case declares its alignment and two a
 * *"no longer overlaps the target frame"*: the placement moved the driving frame out of view.
 * *"points too close together"* / *"disagree about the scale"*: re-mark the pairs further apart or check each marks the same body point.
 * *"Alignment is not offered..."*: the selected workflow cannot honestly take an aligned clip (the reason is shown).
-* *"different source image"* / *"out of date"*: align and prepare again for the current inputs.
-* *"frame too large"* / *"distinct source frames"*: the clip exceeds the 9 megapixel or 96-frame preparation limits.
+* *"different source image"* / *"out of date"*: align and prepare again for the current inputs, or let the clip queue unaligned.
+* *"frame too large"* / *"distinct source frames"*: the clip exceeds the 9 megapixel or 96-frame preparation limits, so it queues unaligned.
 
 ## Experimental and unverified
 

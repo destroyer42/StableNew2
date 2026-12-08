@@ -400,6 +400,30 @@ def test_historical_unprepared_and_plain_prepared_jobs_are_untouched(world):
     assert validate_aligned_record is not None
 
 
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("claimed", "recorded", "warned"),
+    [
+        ({"outcome": "off_by_user", "reason": ""}, "off_by_user", False),
+        ({"outcome": "failed_fallback", "reason": "No person."}, "failed_fallback", True),
+        ({"outcome": "stale_fallback", "reason": "Out of date."}, "stale_fallback", True),
+        # Only the frozen record can say a job was lined up; a route that never asked records "unsupported".
+        ({"outcome": "aligned", "reason": ""}, "unsupported", False),
+        (None, "unsupported", False),
+    ],
+)
+def test_a_job_with_a_driving_video_records_what_happened_to_the_line_up(
+    world, claimed, recorded, warned
+):
+    controller, service, clip, source, _tmp_path = world
+    extra = {} if claimed is None else {"motion_alignment_outcome": claimed}
+    njr = _submit(controller, service, source, _form(clip, source, **extra))
+
+    assert njr.extra_metadata["video_workflow"]["motion_alignment"]["outcome"] == recorded
+    warnings = njr.extra_metadata.get("accepted_warnings") or []
+    assert ("video_alignment_fallback" in [item["code"] for item in warnings]) is warned
+
+
 def test_nothing_in_admission_imports_the_advisory_or_gui_layers():
     import ast
 
