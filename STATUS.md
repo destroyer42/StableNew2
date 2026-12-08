@@ -101,7 +101,7 @@ Retire walk:
 ## Next
 
 - IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra-screens proposal awaits the owner (not built). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); [CONT-3](docs/work_packages/CONT-3_svi_identity_reference_screen.md) not shown.
-- CL-1 character record on InstantID; InstantID colour check; helper screen D rating; LIM-VIDEO contact sheets.
+- CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (Qwen-Edit/Klein vs InstantID, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
