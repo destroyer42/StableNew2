@@ -2195,7 +2195,7 @@ class ComfyWorkflowVideoBackend:
                     + (f": {detail}" if detail else "")
                 )
             if entry and _history_ready(entry):
-                if phase_shown:  # the outputs are fetched next; drop the sampling ETA
+                if phase_shown and report_liveness is not None:  # the outputs are fetched next; drop the sampling ETA
                     report_liveness(time.monotonic() - started, ComfyPhase("saving"))
                 return entry
             # Drained on every poll; only what is shown: history above stays the authority.
