@@ -34,8 +34,11 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Forge is the default backend; the managed ComfyUI can be the default instead (SDXL and Qwen-Image txt2img only); A1111 is the rollback path.
 - Profiles: SDXL, FLUX.2 Klein 4B, Z-Image-Turbo (FP8 and bf16, locked recipe, up to two pinned LoRAs), Qwen-Image, FLUX.1 dev/schnell, Ideogram 4. Physical qualification is mostly absent.
 - Z-Image defaults: img2img denoise 0.6; re-work face and hand 0.5; the owner's packs run face 0.2 with the hand pass off.
-- Not re-run on the GPU since MODEL-FIX: Klein 9B (`NO_GO_RESOURCE_RISK`, runs with a warning), juggernautZ fp8, FLUX.1 GGUF. flux3Klein int8 is an unsupported layout.
-- Approved image limits warn instead of refusing: Z-Image masked edits and outpaint, other FLUX.1, Ideogram 4 and Qwen-Image sizes, other FLUX.1 steps and guidance, Diffusers low VRAM. Not run on the GPU.
+- GPU-BATCH-1208 (2026-12-08, not rated; local `qual\gpu-batch-1208\RESULTS.md`): completed Klein 9B (still `NO_GO_RESOURCE_RISK` with a warning), FLUX.1 dev Q4_K_S at
+  30 steps, Z-Image + face ADetailer (free RAM fell to 1.2 GB), Qwen-Image 1328, Ideogram 4 at 1024. Ideogram 4 at 1536 ran out of VRAM (1.85 GiB short). Z-Image refuses a weighted prompt.
+- Not re-run on the GPU since MODEL-FIX: juggernautZ fp8. flux3Klein int8 is an unsupported layout.
+- Approved image limits warn instead of refusing: Z-Image masked edits and outpaint, other FLUX.1, Ideogram 4 and Qwen-Image sizes, other FLUX.1 steps and guidance, Diffusers low VRAM. Only FLUX.1
+  30 steps (passed) and Ideogram 4 1536 (out of VRAM) have run on the GPU.
 - Default upscaler `4xUltrasharp_4xUltrasharpV10`; the host-RAM unsafe band starts at 4.3 MP.
 - SDXL ControlNet (OpenPose, Canny, Depth; real-model output unqualified). New ADetailer jobs change only detected regions and need the Forge companion extension (`-SyncOwnedExtensions`).
 - Review workspace: Retain / Discard / Re-work, lanes, mask editing and outpaint; Discard is reversible (`output/_archive`). Smart Review is opt-in, suggestions only, unqualified (`docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`).
@@ -56,6 +59,8 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Make Video default: A14B full picture with Comfy Kitchen attention (`wan22_i2v_a14b_4step_full_picture_v1` 1.1.0); `wan22_i2v_a14b_4step_full_picture_standard_v1` is the fallback. Neither is ledger-qualified.
 - Driving video: Wan-Animate-2 (experimental, per-job consent) at 1.4.0, 121 frames, by owner pin (PR #741). TI2V-5B stays 1.3.0 in the picker; the two-shot driven shot stays 81 frames. Follow a whole driver (PR #742) is opt-in,
   not GPU-verified.
+- GPU-BATCH-1208 (not rated): TI2V-5B 1.5.0 at 121 frames (152 s), Animate-2 at 121 frames (553 s), A14B 4-step at 832x832 (267 s) and 720x1280 (398 s) through batch-only candidate
+  workflows; all completed, peak VRAM 11.7 GB or less.
 - Fun Control Canny and Pose are experimental; in blind rating pose beat Canny and Animate-2 beat both.
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
@@ -96,7 +101,7 @@ Retire walk:
 
 - ANIM-LONG GPU run and sittings; IMG-BAKEOFF stage A ranking sittings (harness built, no GPU chunk run; stage B and Q1 need the owner's go).
 - CL-1 character record on InstantID; InstantID colour check; helper screen D rating; LIM-VIDEO contact sheets.
-- GPU checks: Ideogram automatic caption v2; Klein 9B re-smoke; Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
+- GPU checks: Ideogram automatic caption v2; Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m

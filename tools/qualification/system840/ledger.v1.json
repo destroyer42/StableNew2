@@ -741,6 +741,24 @@
             "profile": "z_image_turbo_bf16",
             "model_sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6"
           }
+        },
+        {
+          "id": "e3",
+          "kind": "production_workflow",
+          "claim": "1 of 1 txt2img plus face ADetailer job completed at 1024x1024, 9 steps; one face mask redrawn; not rated",
+          "source": "job:gpu-batch-ZAD",
+          "date": "2026-12-08",
+          "exact_source": "b71fde459ce5f34bf27dbdab0fc00cb7d7f14d58",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 10.12,
+            "ram_free_min_gb": 1.21
+          },
+          "applies_to": {
+            "profile": "z_image_turbo_bf16",
+            "model_sha256": "2407613050b809ffdff18a4ac99af83ea6b95443ecebdf80e064a79c825574a6"
+          },
+          "surface": "driver"
         }
       ],
       "qualification": {
@@ -1835,6 +1853,21 @@
           "source": "docs/Subsystems/Image/PR-IMG-120_Ideogram4_Diffusers_Production_Slice.md",
           "date": "2026-11-20",
           "applies_to": {}
+        },
+        {
+          "id": "e4",
+          "kind": "production_workflow",
+          "claim": "1 of 1 txt2img job completed at 1024x1024, 20 steps; not rated",
+          "source": "job:smoke-I8-1796738235",
+          "date": "2026-12-08",
+          "exact_source": "b71fde459ce5f34bf27dbdab0fc00cb7d7f14d58",
+          "result": "PASS",
+          "peaks": {
+            "vram_peak_gb": 10.86,
+            "ram_free_min_gb": 17.57
+          },
+          "applies_to": {},
+          "surface": "driver"
         }
       ],
       "qualification": {
@@ -1842,7 +1875,7 @@
         "quality": "NOT TESTED",
         "integration": "NOT TESTED"
       },
-      "status": "FEASIBLE",
+      "status": "PARTIALLY QUALIFIED",
       "governance": {
         "state": "implemented on main (PR-IMG-120, PR #360, 2026-11-20); design accepted; not physically qualified; non-commercial licence accepted",
         "source": "STATUS.md"

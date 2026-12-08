@@ -107,15 +107,15 @@ def test_new_video_candidates_carry_the_pinned_workflow_files(
     assert entry.dimension("integration") == Status.NOT_TESTED
 
 
-def test_ideogram4_records_the_merged_slice_without_raising_anything(ledger: Ledger) -> None:
-    # PR-IMG-120 (PR #360) built the production slice with deterministic tests only; the owner-accepted ledger edit
-    # records that without a physical run, so the standalone 110R evidence stays the only physical evidence.
+def test_ideogram4_records_the_merged_slice_and_first_production_run(ledger: Ledger) -> None:
+    # PR-IMG-120 (PR #360) built the production slice with deterministic tests only. The first production run was
+    # recorded by GPU-BATCH-1208 (driver surface, not rated), which is why the status is no longer FEASIBLE.
     entry = ledger.get("IMG-Q4.ideogram4-diffusers")
     assert entry is not None
     assert entry.data["reachability"]["implemented"] is True
     for module in entry.data["reachability"]["modules"]:
         assert Path(REPO_ROOT, module).exists(), module
-    assert entry.status == Status.FEASIBLE
+    assert entry.status == Status.PARTIALLY_QUALIFIED
     assert entry.dimension("quality") == Status.NOT_TESTED
     assert entry.dimension("integration") == Status.NOT_TESTED
     assert [e["id"] for e in entry.evidence if e["kind"] == "standalone_feasibility"] == ["e1"]

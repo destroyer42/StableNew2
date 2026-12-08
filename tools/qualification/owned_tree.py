@@ -413,3 +413,17 @@ __all__ = [
     "read_process_memory",
     "verify_teardown",
 ]
+
+
+def process_facts(processes: Any) -> list[dict[str, Any]]:
+    """Facts of the processes still alive: a short-lived child of a starting backend may be gone already."""
+
+    import psutil
+
+    facts: list[dict[str, Any]] = []
+    for process in processes:
+        try:
+            facts.append(process.as_dict(attrs=["pid", "ppid", "name", "cmdline"]))
+        except psutil.NoSuchProcess:
+            continue
+    return facts
