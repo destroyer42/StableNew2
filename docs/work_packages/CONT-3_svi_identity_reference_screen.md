@@ -2,9 +2,9 @@
 
 Status: open
 
-Status: **run plan, written 2026-12-03; harness built 2026-12-05 (section 3.1), tested offline. Nothing run.** The owner
-approved planning ("Yes, plan it" / "Go ahead and plan", relayed). Running it needs the owner's own approval in the running
-session (section 7).
+Status: **run and rated; result in [section 8](#8-result-2026-12-06) (2026-12-06): neither arm is shippable.** Written
+2026-12-03 as a run plan; harness built 2026-12-05 (section 3.1). The owner approved planning ("Yes, plan it" / "Go ahead and
+plan", relayed). Sections 1 to 7a are the plan as written before the run.
 Execution class: Standard (a qualification-only harness). Model recommendation: Claude Code Sonnet 5.5 High; Codex GPT-6.1
 Sol High.
 
@@ -453,3 +453,24 @@ neutral names. The sides of each pair are randomised from a recorded seed.
   measured.
 - **Crop bytes.** Each crop must equal the plan's SHA-256 byte for byte; these eight reproduce on this PC's Pillow. A Pillow
   with a different PNG encoder would refuse the run with the crop's hash, not change a source.
+
+## 8. Result (2026-12-06)
+
+Arms: **a** is Continue as it is today (last frame only), **b** is SVI with the original picture as its reference, **c** is SVI
+as it is. Unblinded from the phone sittings.
+
+| Sitting | Same person | Anatomy | Motion | Fewer artifacts | Keep |
+|---|---|---|---|---|---|
+| `cont3-svi-ref-pairs`, a vs b, 8 pairs | b 7, a 0, same 1 | a 5 | a 8 | a 8 | a 8 |
+| `cont3-svi-ref-a-vs-c`, a vs c, 8 pairs | c 8, a 0 | a 6, same 2 | a 8 | a 8 | a 8 |
+
+`cont3-same-person` (16 single clips): arm a "No" 8 of 8; arm b "Yes" 6, "Partly" 2.
+
+- **Verdict under section 5: B against A is NOT SHOWN** (P1 and G5 hold; G1 to G4 fail). C against A shows the same pattern.
+  The a-vs-c sitting was tallied by hand: `--verdict` ignores `--which ac`.
+- **Means:** today's Continue lost the person in every case. SVI kept the person in every case, but the owner's notes say its
+  ghosting, flicker and motion make it unusable.
+- **Follows:** SVI's reference input is not built. Next candidates for identity across joins: driven clips re-anchored on the
+  picture in every segment (Animate-2 native extension), and another way to anchor identity for prompt-driven Continue.
+- **Shown:** this result on eight pictures, one seed each. **Not shown:** that b and c differ (they were not compared head to
+  head), significance, or that SVI's problems cannot be fixed. Nothing is QUALIFIED.

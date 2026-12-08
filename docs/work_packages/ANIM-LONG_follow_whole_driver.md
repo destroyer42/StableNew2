@@ -1,8 +1,8 @@
-# ANIM-LONG: follow the whole driving video (code done 2026-12-07; no GPU run)
+# ANIM-LONG: follow the whole driving video (code, GPU run and sittings 2026-12-07)
 
 Status: open
 
-Status: **code and tests done 2026-12-07; GPU harness written and dry-run only; nothing here has run on the GPU.** All new workflow versions
+Status: **code, GPU run and rating done 2026-12-07; result in section 8 (the join-blend sitting is invalid).** All new workflow versions
 are `experimental`, opt-in and never the picker's version. No published spec digest and no picker pin changed.
 Written on Claude Code Sonnet 5.5 (High).
 
@@ -129,7 +129,7 @@ is mostly established early, so a lower end can loosen fine detail while keeping
 - Identity is conditioned on the original picture in every part, but the motion carry is one frame: a movement the driver makes that the picture
   does not contain (a turn that shows the back of the head) is still a model problem at each join. The join blend only hides a pixel step.
 
-## 6. GPU test harness (not run)
+## 6. GPU test harness (run 2026-12-07)
 
 `tools/qualification/anim_long/` (`plan.py`, `run.py`, `sittings.py`, `__main__.py`; tests `tests/tools/test_anim_long_harness.py`). Jobs go
 through the canonical path only (`VideoWorkflowController` -> NJR -> `JobService` -> SQLite queue -> `PipelineRunner.run_njr`, one job at a time on
@@ -191,11 +191,47 @@ Suggested order: `--groups rerun` first (one job, about 10 to 14 min: it settles
   (a whole-driver clip through `run_njr`: continuation workflow, carried frame, original picture, per-part driver windows, the join blend, the
   cache versions), the controller facade, the desktop option and the two-shot clamp (real Tk), the phone flow, and the harness.
 - **Demonstration:** the offline compile of real NJRs from the owner's files (above).
-- **Not GPU-verified (all of it):** that the continuation graph (`continue_motion` plus the original picture) actually runs on ComfyUI and holds
+- **Not GPU-verified when the code was written (section 8 says what the run settled):** that the continuation graph (`continue_motion` plus the original picture) actually runs on ComfyUI and holds
   identity at the joins; that the cache version runs, saves time and RAM as the node says, and gives the same output; that a 93-frame aligned part
   works; that the join blend improves a join; that 1.4.0 at 121 frames runs for `a_armor_wave` after the upload fix; wall time per part;
-  whether the phone and desktop Queue paths work against a live app. No sitting has been rated. Nothing is QUALIFIED.
+  whether the phone and desktop Queue paths work against a live app. Nothing is QUALIFIED.
 - **Governance:** the new versions are `experimental` (warn, don't block; the job records its own opt-in). Promotion, a picker pin or a default-on
   setting each need an owner decision after the rating; none is proposed here.
 - **Execution class for the run:** one session, the app closed, on the PC (an RTX 4070 Ti), unattended after the digest is approved; about 4.7 to 6.5 h
   for the full plan or 10 to 14 min for `--groups rerun`.
+
+## 8. Result (2026-12-07)
+
+All 22 jobs of the full plan completed on the RTX 4070 Ti (VRAM peaks 11,324 to 11,908 MiB), as did the one-job `rerun` before
+it. Cache and per-job figures are from `--report`; sitting answers are unblinded from each sitting's `pairwise_key.json`.
+
+**Pose cache (1.5.0 against 1.4.0, same picture, driver and seed):**
+
+| Case | Wall time off, on | Peak host RAM used off, on | Decoded frames |
+|---|---|---|---|
+| `a_armor_wave` | 584.5 s (cold), 511.5 s | 20.9 GB, 40.0 GB | identical |
+| `b_armor_dance` | 558.6 s, 462.2 s | 22.2 GB, 41.2 GB | identical |
+| `c_fullbody_run` | 554.0 s, 461.4 s | 20.8 GB, 38.7 GB | identical |
+
+On the two warm pairs the cache saved 93 to 96 s (17%) for about 18 to 19 GB more host RAM, with the same output.
+
+**Blind sittings:** all 17 pairs of the six pairs sittings got "Same" on all five questions (cache, reference strength 1.15 and
+1.30, pose end 0.85 and 0.70, join blend 4). The owner's notes say the clips looked identical. The decoded frames of the
+reference-strength and pose-end arms do differ from the base, so those controls reached the job; how large the pixel difference
+is was not measured. `anim-long-rerun` (one clip): "Yes", still the same person.
+
+**The join-blend sitting is invalid.** For a whole-driver job the harness took the first artifact from
+`collect_canonical_artifacts`, which was the **last part's clip** (85 and 117 frames), not `whole_driver.mp4` (257 and 237
+frames). The rated pairs held no join and no blended frame, and their decoded frames are identical. The joined movies exist and
+differ between blend 0 and blend 4; nobody has rated them. The product's result sets the assembled movie as
+`video_primary_artifact`; whether any product screen reads the artifact list the way the harness did was not checked.
+
+**Whole-driver wall time:** 1,034 and 1,086 s for three parts, 1,114 and 1,122 s for two (the phone estimates 7 min per part).
+
+- **Follows:** keep the default reference strength and pose end. Offering the cache more widely is an owner decision that
+  trades 17% time for the RAM. Fix the harness to take the joined movie, then rebuild the blend sitting from the existing
+  outputs (no GPU run); that sitting is also the first look at identity and continuity across the joins.
+- **Shown:** the continuation graph and 2- and 3-part jobs run to completion; 1.4.0 at 121 frames runs for `a_armor_wave` after
+  the upload fix; the cache reproduces the frames, faster, at a higher RAM cost, on three cases and one seed.
+- **Not shown:** identity or continuity at joins; whether the join blend helps; a 93-frame aligned part; the phone and desktop
+  Queue paths against a live app. Nothing is QUALIFIED.
