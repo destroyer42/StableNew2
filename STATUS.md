@@ -67,6 +67,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion and conditioning preview.
 - Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
+- Video jobs show the ComfyUI phase, sampling step and ETA on the desktop and phone (UX-315); fake-socket tested, not yet seen on a live ComfyUI.
 - The eval kit (`docs/runbooks/video_eval_kit.md`, headless: `tools/acceptance/eval_suite_acceptance.py`) gives review evidence, never a promotion.
 
 **Runtime and AI** (`docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`, `docs/Subsystems/AiAssist/AI_ASSIST.md`)
@@ -94,7 +95,7 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: UX-315 (Comfy phase, step n of N, ETA), P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
+- To build: P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
   the LTX-2.5 candidate.
 
 ## Next

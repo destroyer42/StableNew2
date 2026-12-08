@@ -1023,12 +1023,12 @@ Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (3.2 W9, 5.1, 
 headless-browser tests only; not tried on a phone.
 
 **The `queue` section** (`src/app/phone_control/sections_queue.py`, `$defs/section_body_queue`): `paused`, `held`
-(`closing`, `gpu`, `backend`, `update` or empty), `running` (with `stopping`, `started_at` and, for a multi-stage job,
-`stage`), the first 50 waiting jobs in claim order with `queued_total`, and the last 20 finished or failed. A job is its
+(`closing`, `gpu`, `backend`, `update` or empty), `running` (`stopping`, `started_at`, `stage`: video
+phase, step, ETA, chain position), the first 50 waiting jobs in claim order with `queued_total`, and the last 20 finished or failed. A job is its
 id, a label (pack and row, or kind), a detail (stages and checkpoint file name), whether the phone queued it and, while
 waiting, its priority. No path and no prompt text. It is looked at every sync cycle while a phone has asked the gateway
-for something in the last ten minutes, else once a minute, and sent when it changed. A cancelled job the runner has not
-let go of is `stopping`, as the desktop shows it.
+for something in the last ten minutes, else once a minute, and sent on change. A cancelled job the runner still
+holds is `stopping`, as on the desktop.
 
 **`queue_op`** (`src/app/phone_control/queue_ops.py`; prepare and confirm only):
 
