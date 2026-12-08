@@ -315,7 +315,7 @@ replay need no change. Replay builds a new NJR from the frozen record on the sam
   a new lifecycle authority; not proposed.
 - **Floors are derived, not measured as product code.** They come from 110R numbers; the canary must confirm them.
 - **Automatic captions are not qualified.** The minimal mapping 1 made the model paint its grey "blocked by safety
-  filter" card on most plain-text prompts (LIM-IDEO, 2026-12-05/06; [IMG-BAKEOFF stage A](../../work_packages/IMG-BAKEOFF_stage_A_results.md)). Mapping 2 gives a fuller
+  filter" card on most plain-text prompts (LIM-IDEO, 2026-12-05/06; [IMG-BAKEOFF stage A](../../work_packages/IMG-BAKEOFF_stage_A_results.md); [three seeds](../../work_packages/IMG-BAKEOFF_stage_B_results.md)). Mapping 2 gives a fuller
   caption, but no GPU run has shown that it stops the card (plan:
   `docs/work_packages/IDEO-CAPTION_automatic_caption_v2.md`). Authored captions remain the quality path.
 - **Licence**: verifier semantics are re-implemented; no official code is vendored.

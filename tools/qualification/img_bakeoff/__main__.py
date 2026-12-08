@@ -139,12 +139,14 @@ class Inputs:
         prepare: Callable[[], list[str]] | None = None,
         freezer: Callable[[run_mod.BakeoffJob, Path], Any] | None = None,
         executor_factory: Callable[[Path, float], Any] | None = None,
+        clip_loader: Callable[[], Any] | None = None,
     ) -> None:
         self.environment = environment
         self.guards = guards
         self.prepare = prepare or run_mod.prepare_environment
         self.freezer = freezer or run_mod.freeze
         self.executor_factory = executor_factory or run_mod.RealExecutor
+        self.clip_loader = clip_loader
 
 
 def _plan(args: argparse.Namespace, inputs: Inputs) -> plan_mod.Plan:
@@ -345,14 +347,22 @@ def build_sittings_command(args: argparse.Namespace) -> int:
     return EXIT_OK if built.sittings else EXIT_INCOMPLETE
 
 
-def analyze_command(args: argparse.Namespace) -> int:
+def analyze_command(args: argparse.Namespace, inputs: Inputs) -> int:
     if not args.run_dir:
         print("STOP: --analyze needs --run-dir")
         return EXIT_REFUSED
-    found = analyze_mod.analyze(Path(args.run_dir))
+    try:
+        found = analyze_mod.analyze(Path(args.run_dir), clip_loader=inputs.clip_loader)
+    except (analyze_mod.AnalysisRefused, blind_mod.SittingRefused, OSError) as exc:
+        print(f"STOP: {type(exc).__name__}: {exc}")
+        return EXIT_REFUSED
     print(analyze_mod.summary_text(Path(args.run_dir)))
     print(
         f"wrote speed_summary.csv ({found['checkpoints']} checkpoints) and metrics.csv ({found['pictures']} pictures)"
+    )
+    print(
+        f"wrote report.md: {found['screens']} rated seed-1 screens, {found['variety']} variety cells "
+        f"(CLIP: {found['clip']}), {found['unresolved']} unresolved pairs"
     )
     return EXIT_OK
 
@@ -382,7 +392,7 @@ def main(argv: Sequence[str] | None = None, *, inputs: Inputs | None = None) -> 
     if args.build_sittings:
         return build_sittings_command(args)
     if args.analyze:
-        return analyze_command(args)
+        return analyze_command(args, inputs)
     return run_command(args, inputs)
 
 

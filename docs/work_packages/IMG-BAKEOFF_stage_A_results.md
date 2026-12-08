@@ -2,7 +2,7 @@
 
 Status: open
 
-Design, method and section numbers: [IMG-BAKEOFF](IMG-BAKEOFF_cross_family_image_comparison.md). Stage B is not ranked yet.
+Design, method and section numbers: [IMG-BAKEOFF](IMG-BAKEOFF_cross_family_image_comparison.md). All three seeds and the fit: [stage B](IMG-BAKEOFF_stage_B_results.md).
 
 ## Result
 
@@ -51,7 +51,7 @@ Lowest free host RAM seen was 0.02 GB (`zimage-bf16`) and 6.0 GB (`zimage-fp8`).
 - **Z-Image FP8 and BF16 look the same:** equal mean places, adjacent places on 18 of 20 screens, and the owner noted on 12
   screens that the two looked identical. FP8 is faster and left more host RAM free. Their near-duplicate also takes two places
   on every screen, which shifts the mean places of the others.
-- **Follows:** stage B (seeds 2 and 3) is **pending; no chunk has run**. On 2026-12-08 the GPU dropped out before B1a, so it
-  waits for a reboot; the driver (`run_stage_b.ps1`, in the private run folder) is ready. Extra ranking screens only where the fit leaves the order unresolved (OD-B2).
+- **Follows:** [stage B results and the full analysis](IMG-BAKEOFF_stage_B_results.md): the Plackett-Luce fit, variety,
+  refusals over three seeds, and the extra-screens proposal (OD-B2; not built).
 - **Shown:** one rater, one seed, 10 prompts per class, these files and recipes. **Not shown:** any ranking among overlapping
   ranges, variety, first-try rate, the Plackett-Luce fit, versatility, or anything about a family beyond these files.
