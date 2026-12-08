@@ -113,6 +113,9 @@ class JobQueue:
         # running job finishes before a live-update restart. Never persisted, so the restarted process resumes the
         # queue under the normal startup policy; distinct from ``_paused`` and from the shutdown fence (releasable).
         self._update_hold: dict[str, Any] | None = None
+        # Process-lifetime, in-memory runtime admission hold (POISON-HOLD): the runtime itself refused work, so every
+        # QUEUED job waits in place until a fresh admission check passes. A restart checks again on the first job.
+        self._admission_hold: dict[str, Any] | None = None
         # GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180). Unlike the WebUI hold it IS persisted through the
         # repository's settings, so a reboot cannot silently authorize execution; it is still not a lifecycle
         # status, not the user's whole-queue pause and not the auto-run preference.
@@ -257,6 +260,37 @@ class JobQueue:
         with self._lock:
             return self._update_hold is not None
 
+    def hold_admission_dispatch(self, *, reason: str) -> bool:
+        """Stop every new claim while runtime admission refuses work (POISON-HOLD); cancelling still works.
+
+        Returns whether the hold was newly applied; a later call only refreshes the reason. Applied under the claim
+        lock, so no claim decided before it can commit after it.
+        """
+
+        record = {"reason": str(reason or "")}
+        with self._transition_lock, self._lock:
+            previous = self._admission_hold
+            self._admission_hold = record
+        if previous != record:
+            self._notify_state_listeners()
+        return previous is None
+
+    def release_admission_dispatch(self) -> bool:
+        with self._lock:
+            if self._admission_hold is None:
+                return False
+            self._admission_hold = None
+        self._notify_state_listeners()
+        return True
+
+    def admission_hold_info(self) -> dict[str, Any] | None:
+        with self._lock:
+            return dict(self._admission_hold) if self._admission_hold is not None else None
+
+    def is_admission_held(self) -> bool:
+        with self._lock:
+            return self._admission_hold is not None
+
     # -- GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180) -------------------------------------------------------
 
     def quarantine_gpu_dispatch(self, incident: Mapping[str, Any]) -> bool:
@@ -299,16 +333,24 @@ class JobQueue:
         with self._quarantine_lock:
             with self._lock:
                 current = self._gpu_quarantine
-                if current is None or (incident_id is not None and current.get("incident_id") != incident_id):
+                if current is None or (
+                    incident_id is not None and current.get("incident_id") != incident_id
+                ):
                     return False
             try:
                 self._repository.set_setting(GPU_QUARANTINE_SETTING, None)
             except Exception:  # noqa: BLE001 - a durable record that cannot be cleared must not be half-released
                 if current.get("persisted") is not False:
-                    logger.exception("GPU quarantine %s could not be durably released", current.get("incident_id"))
+                    logger.exception(
+                        "GPU quarantine %s could not be durably released",
+                        current.get("incident_id"),
+                    )
                     return False
                 # The apply never became durable, so no record exists to clear: the in-memory flag stays releasable.
-                logger.warning("GPU quarantine %s was never persisted; releasing in memory", current.get("incident_id"))
+                logger.warning(
+                    "GPU quarantine %s was never persisted; releasing in memory",
+                    current.get("incident_id"),
+                )
             with self._lock:
                 self._gpu_quarantine = None
         self._notify_state_listeners()
@@ -338,6 +380,7 @@ class JobQueue:
     def _is_held_locked(self, job: Job) -> bool:
         return (
             self._update_hold is not None
+            or self._admission_hold is not None
             or self._held_by_gpu_loss_locked(job)
             or self._held_by_webui_locked(job)
         )
@@ -370,6 +413,10 @@ class JobQueue:
                 "held_webui": sum(1 for job in queued if self._held_by_webui_locked(job)),
                 "held_gpu_loss": sum(1 for job in queued if self._held_by_gpu_loss_locked(job)),
                 "held_update": len(queued) if self._update_hold is not None else 0,
+                "held_admission": len(queued) if self._admission_hold is not None else 0,
+                "admission_hold": dict(self._admission_hold)
+                if self._admission_hold is not None
+                else None,
                 "held": len(held),
                 "eligible": len(queued) - len(held),
                 "independent": sum(
@@ -393,11 +440,15 @@ class JobQueue:
                 ),
                 "hold": dict(self._webui_hold) if self._webui_hold is not None else None,
                 "gpu_quarantine": (
-                    copy.deepcopy(self._gpu_quarantine) if self._gpu_quarantine is not None else None
+                    copy.deepcopy(self._gpu_quarantine)
+                    if self._gpu_quarantine is not None
+                    else None
                 ),
             }
 
-    def _pop_next_eligible_locked(self) -> tuple[tuple[int, int, str], Job, list[tuple[int, int, str]]] | None:
+    def _pop_next_eligible_locked(
+        self,
+    ) -> tuple[tuple[int, int, str], Job, list[tuple[int, int, str]]] | None:
         """Highest-priority, FIFO eligible QUEUED entry popped from the heap; held entries are set aside intact."""
 
         skipped: list[tuple[int, int, str]] = []
@@ -423,11 +474,16 @@ class JobQueue:
         """
 
         with self._lock:
-            if self._paused or self._dispatch_fenced.is_set() or self._update_hold is not None:
+            held = self._update_hold is not None or self._admission_hold is not None
+            if self._paused or self._dispatch_fenced.is_set() or held:
                 return None
             for item in sorted(self._queue):
                 job = self._jobs.get(item[2])
-                if job is None or job.status != JobStatus.QUEUED or self._held_by_gpu_loss_locked(job):
+                if (
+                    job is None
+                    or job.status != JobStatus.QUEUED
+                    or self._held_by_gpu_loss_locked(job)
+                ):
                     continue
                 return job
             return None
@@ -550,7 +606,12 @@ class JobQueue:
                     return None
                 front = min((counter for _p, counter, _j in self._queue), default=self._counter) - 1
                 candidate = self._candidate(
-                    job, progress=0.0, eta_seconds=None, error_message=None, error_envelope=None, result=None
+                    job,
+                    progress=0.0,
+                    eta_seconds=None,
+                    error_message=None,
+                    error_envelope=None,
+                    result=None,
                 )
             candidate.execution_metadata.last_control_action = APP_CLOSE_REQUEUE_CONTROL_ACTION
             candidate.execution_metadata.return_to_queue_count += 1
@@ -567,7 +628,10 @@ class JobQueue:
                 )
             except JobStatusChanged:
                 return None
-        logger.info("QUEUE_JOB_REQUEUED_ON_CLOSE | %s was interrupted and will run again on the next start", job_id)
+        logger.info(
+            "QUEUE_JOB_REQUEUED_ON_CLOSE | %s was interrupted and will run again on the next start",
+            job_id,
+        )
         self._notify_status(job, JobStatus.QUEUED)
         self._notify_state_listeners()
         return job
@@ -689,15 +753,21 @@ class JobQueue:
             if recovered is None:
                 raise
             logger.exception(
-                "%s: %s was committed although the repository reported a failure", job.job_id, status.value
+                "%s: %s was committed although the repository reported a failure",
+                job.job_id,
+                status.value,
             )
             persisted = recovered
         try:
             with self._lock:
-                self._project_locked(job, persisted, counter=counter, adopt_checkpoints=adopt_checkpoints)
+                self._project_locked(
+                    job, persisted, counter=counter, adopt_checkpoints=adopt_checkpoints
+                )
         except Exception:
             logger.exception(
-                "Projecting the committed %s of %s failed; reconciling from the row", status.value, job.job_id
+                "Projecting the committed %s of %s failed; reconciling from the row",
+                status.value,
+                job.job_id,
             )
             self._reconcile(job, counter=counter, adopt_checkpoints=adopt_checkpoints)
 
@@ -709,10 +779,17 @@ class JobQueue:
         except Exception:  # noqa: BLE001 - nothing can be established; the caller re-raises the original failure
             logger.exception("Cannot read %s to learn whether its transition committed", job.job_id)
             return None
-        return row if row is not None and row.status is status and job.status is not status else None
+        return (
+            row if row is not None and row.status is status and job.status is not status else None
+        )
 
     def _project_locked(
-        self, job: Job, persisted: Job, *, counter: int | None = None, adopt_checkpoints: bool = False
+        self,
+        job: Job,
+        persisted: Job,
+        *,
+        counter: int | None = None,
+        adopt_checkpoints: bool = False,
     ) -> None:
         """Make the live job and the heap show the committed row (``persisted``). The caller holds ``_lock``."""
 
@@ -753,10 +830,14 @@ class JobQueue:
             row = self._repository.get_job_model(job.job_id)
             if row is not None:
                 with self._lock:
-                    self._discard_entries_locked(job.job_id)  # a QUEUED row re-enters the heap below
+                    self._discard_entries_locked(
+                        job.job_id
+                    )  # a QUEUED row re-enters the heap below
                     if counter is None:
                         counter = self._claimed_counters.get(job.job_id)
-                    self._project_locked(job, row, counter=counter, adopt_checkpoints=adopt_checkpoints)
+                    self._project_locked(
+                        job, row, counter=counter, adopt_checkpoints=adopt_checkpoints
+                    )
         except Exception:  # noqa: BLE001 - the row is authoritative; restart recovery re-derives everything
             logger.exception("Reconciling %s from its committed row failed", job.job_id)
 
@@ -768,7 +849,12 @@ class JobQueue:
 
     def _commit_return(self, job: Job, action: str, *, counter: int | None) -> None:
         candidate = self._candidate(
-            job, progress=0.0, eta_seconds=None, error_message=None, error_envelope=None, result=None
+            job,
+            progress=0.0,
+            eta_seconds=None,
+            error_message=None,
+            error_envelope=None,
+            result=None,
         )
         candidate.execution_metadata.last_control_action = action
         candidate.execution_metadata.return_to_queue_count += 1
@@ -786,7 +872,11 @@ class JobQueue:
             candidate.error_envelope = refusal_envelope(job.job_id, refused)
             message = REFUSAL_MESSAGE
         self._commit_transition(
-            job, candidate, JobStatus.CANCELLED, error_message=message, expected_status=JobStatus.RUNNING
+            job,
+            candidate,
+            JobStatus.CANCELLED,
+            error_message=message,
+            expected_status=JobStatus.RUNNING,
         )
 
     def _update_status(
@@ -962,7 +1052,9 @@ class JobQueue:
         with self._transition_lock:
             self._repository.persist_runtime_state(job)
 
-    def record_progress(self, job_id: str, progress: float, eta_seconds: float | None) -> Job | None:
+    def record_progress(
+        self, job_id: str, progress: float, eta_seconds: float | None
+    ) -> Job | None:
         """Record a RUNNING job's progress (the high-water mark is kept) and ETA; ``None`` once it is not RUNNING.
 
         Serialized with every transition by the transition lock, and the SQL update is itself guarded on RUNNING, so
@@ -1006,7 +1098,6 @@ class JobQueue:
     # admission lock to avoid ordering around rows an admission has committed but not yet
     # projected.
 
-
     def move_up(self, job_id: str) -> bool:
         """Move a queued job up one position (higher priority).
 
@@ -1032,7 +1123,10 @@ class JobQueue:
                 if priority != other_priority:
                     return False
                 candidate = list(queued)
-                candidate[index], candidate[index + step] = candidate[index + step], candidate[index]
+                candidate[index], candidate[index + step] = (
+                    candidate[index + step],
+                    candidate[index],
+                )
             self._repository.update_queue_order([item[2] for item in candidate])
             with self._lock:
                 self._swap_queue_positions(job_id, other_jid, counter, other_counter)
@@ -1084,7 +1178,9 @@ class JobQueue:
                 if job_index == (0 if front else len(queued) - 1):
                     return False  # Already at the front / back
                 job_priority = queued[job_index][0]
-                same_level = [counter for priority, counter, _jid in queued if priority == job_priority]
+                same_level = [
+                    counter for priority, counter, _jid in queued if priority == job_priority
+                ]
                 # A counter lower than the first (or higher than the last) job of the same priority level.
                 new_counter = min(same_level) - 1 if front else max(same_level) + 1
                 candidate = [item for item in queued if item[2] != job_id]
@@ -1286,7 +1382,8 @@ class JobQueue:
                 listener()
             except Exception:
                 logger.warning(
-                    "Queue state listener %r raised; the other listeners still run", listener,
+                    "Queue state listener %r raised; the other listeners still run",
+                    listener,
                     exc_info=True,
                 )
                 continue
@@ -1331,7 +1428,8 @@ class _QueueStateNotificationBatch:
                 listener()
             except Exception:
                 logger.warning(
-                    "Queue state listener %r raised; the other listeners still run", listener,
+                    "Queue state listener %r raised; the other listeners still run",
+                    listener,
                     exc_info=True,
                 )
                 continue

@@ -103,6 +103,8 @@ SECTIONS_FEATURE = "catalog_sections"
 LANES_FEATURE = "review_lanes"
 #: PHONE-BATCH PB-5: only such a gateway takes ``result.clip_batch.batch_id`` (and cancels a batch's waiting jobs).
 QUEUE_BATCH_FEATURE = "queue_batch"
+#: POISON-HOLD: without it, a held queue is reported as paused.
+QUEUE_RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -777,6 +779,12 @@ class ReviewGatewaySync:
         payload = source()
         if payload is None:
             return
+        queue = payload.get("queue") or {}
+        if (
+            queue.get("state") == "held"
+            and QUEUE_RUNTIME_HOLD_FEATURE not in self._gateway_features
+        ):
+            payload = {**payload, "queue": {**queue, "state": "paused"}}
         comparable = {key: value for key, value in payload.items() if key != "published_at"}
         if (
             comparable == self._last_status

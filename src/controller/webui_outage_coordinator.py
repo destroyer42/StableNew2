@@ -37,6 +37,7 @@ from src.api.webui_failure_evidence import (
     FailureAssessment,
     FailureCategory,
 )
+from src.controller.runtime_admission_hold import AdmissionAssess, RuntimeAdmissionHold
 from src.controller.webui_runtime_probe import ProbeResult, probe_webui_runtime
 from src.queue.dispatch_evidence import assess_dispatch
 from src.queue.job_queue import JobQueue
@@ -74,7 +75,9 @@ class OutageDecision:
     incident_id: str | None = None
 
 
-NO_ACTION = OutageDecision(assessment=FailureAssessment(FailureCategory.NOT_WEBUI, DispatchCertainty.NOT_APPLICABLE))
+NO_ACTION = OutageDecision(
+    assessment=FailureAssessment(FailureCategory.NOT_WEBUI, DispatchCertainty.NOT_APPLICABLE)
+)
 
 
 def default_webui_probe() -> ProbeResult:
@@ -101,9 +104,17 @@ class WebUIOutageCoordinator:
         clock: Callable[[], float] = time.monotonic,
         release_interval_s: float = 2.0,
         recovery_budget: int = DEFAULT_RECOVERY_BUDGET,
+        admission_assess: AdmissionAssess | None = None,
     ) -> None:
         self._queue = job_queue
         self._probe = probe or default_webui_probe
+        self._admission = RuntimeAdmissionHold(
+            job_queue,
+            probe=self._probe,
+            assess=admission_assess,
+            clock=clock,
+            interval_s=release_interval_s,
+        )
         self._manager_getter = manager_getter or _default_manager
         self._clock = clock
         self._release_interval_s = max(0.0, float(release_interval_s))
@@ -133,7 +144,14 @@ class WebUIOutageCoordinator:
         try:
             return dict(self._queue.dispatch_summary())
         except Exception:
-            return {"queued": 0, "held_webui": 0, "eligible": 0, "independent": 0, "unresolved": 0, "hold": None}
+            return {
+                "queued": 0,
+                "held_webui": 0,
+                "eligible": 0,
+                "independent": 0,
+                "unresolved": 0,
+                "hold": None,
+            }
 
     def _fenced(self) -> bool:
         try:
@@ -169,18 +187,26 @@ class WebUIOutageCoordinator:
 
         # The same dispatch-certainty verdict the operator's Cancel and Return is held to (src/queue/dispatch_evidence).
         assessment, runs_webui = assess_dispatch(job, result=result, exc=exc)
-        if not runs_webui or not assessment.suspects_outage or self._fenced():
+        if not runs_webui or self._fenced():
+            return OutageDecision(assessment)
+        evidence = self._failure_evidence(exc, result)
+        # POISON-HOLD: runtime admission refused. That is the runtime's fault, not this job's.
+        refused = evidence.get("recovery_classification") == "runtime_admission_refused"
+        if not (assessment.suspects_outage or refused):
             return OutageDecision(assessment)
         probe = self._fresh_probe()
         if probe.ready:
+            if refused:
+                # No requeue cap: the hold stops the next claim until admission passes.
+                self._admission.place(job.job_id)
+                return OutageDecision(assessment, requeue=assessment.safe_to_requeue)
             # The runtime answers: the failure was not an outage (a definitive HTTP rejection, a model error, ...).
             return OutageDecision(assessment)
         incident_id = self._begin_incident(job, assessment, probe)
-        requeue = (
-            assessment.safe_to_requeue
-            and getattr(job.execution_metadata, "return_to_queue_count", 0) < MAX_UNDISPATCHED_REQUEUES
-        )
-        attempted = int(self._recovery_attempted_by_executor(exc, result))
+        returns = getattr(job.execution_metadata, "return_to_queue_count", 0)
+        requeue = assessment.safe_to_requeue and (refused or returns < MAX_UNDISPATCHED_REQUEUES)
+        # The executor already spent its restart attempts for this failure: do not multiply the budget.
+        attempted = int(int(evidence.get("recovery_attempts") or 0) > 0)
         with self._lock:
             self._attempts = max(self._attempts, attempted)
             if not probe.recovery_allowed:
@@ -194,9 +220,9 @@ class WebUIOutageCoordinator:
         )
 
     @staticmethod
-    def _recovery_attempted_by_executor(exc: BaseException | None, result: dict[str, Any] | None) -> bool:
-        """The executor already spent its restart attempts for this failure: do not multiply the budget."""
-
+    def _failure_evidence(
+        exc: BaseException | None, result: dict[str, Any] | None
+    ) -> dict[str, Any]:
         evidence: Any = None
         if exc is not None:
             from src.api.webui_failure_evidence import build_failure_evidence
@@ -205,7 +231,7 @@ class WebUIOutageCoordinator:
         elif isinstance(result, dict):
             metadata = result.get("metadata") or {}
             evidence = metadata.get("failure_evidence") if isinstance(metadata, dict) else None
-        return bool(isinstance(evidence, dict) and int(evidence.get("recovery_attempts") or 0) > 0)
+        return evidence if isinstance(evidence, dict) else {}
 
     def _fresh_probe(self) -> ProbeResult:
         try:
@@ -233,7 +259,9 @@ class WebUIOutageCoordinator:
             if self._health is not WebUIHealth.RECOVERING:
                 self._health = WebUIHealth.UNAVAILABLE
             incident_id = self._incident_id
-        self._queue.hold_webui_dispatch(reason=f"webui_{assessment.category.value}", incident_id=incident_id)
+        self._queue.hold_webui_dispatch(
+            reason=f"webui_{assessment.category.value}", incident_id=incident_id
+        )
         self._record_incident(
             "outage_confirmed",
             job_id=job.job_id,
@@ -261,7 +289,9 @@ class WebUIOutageCoordinator:
             "incident_id": incident_id,
             "job_id": job_id,
             "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-            "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
+            "runtime_identity": getattr(manager, "runtime_identity", None)
+            if manager is not None
+            else None,
             "owned": owned,
             "pid": pid if isinstance(pid, int) else None,
             "process_running": self._process_running(manager),
@@ -323,8 +353,14 @@ class WebUIOutageCoordinator:
             self._listen_to(manager)
             owned = bool(manager is not None and getattr(manager, "owns_process", False))
             if not decision.recover or self._attempts >= self._budget:
-                why = "budget_exhausted" if decision.recover else (
-                    self._last_recovery if self._last_recovery != "none" else "recovery_already_attempted"
+                why = (
+                    "budget_exhausted"
+                    if decision.recover
+                    else (
+                        self._last_recovery
+                        if self._last_recovery != "none"
+                        else "recovery_already_attempted"
+                    )
                 )
                 self._set_unavailable(decision, why)
                 return
@@ -386,7 +422,9 @@ class WebUIOutageCoordinator:
         with self._lock:
             self._health = WebUIHealth.ACTION_REQUIRED
             self._last_recovery = why
-        self._record_incident("recovery_skipped", incident_id=decision.incident_id, extra={"why": why})
+        self._record_incident(
+            "recovery_skipped", incident_id=decision.incident_id, extra={"why": why}
+        )
 
     # -- release ----------------------------------------------------------------------------------------------------
 
@@ -407,8 +445,17 @@ class WebUIOutageCoordinator:
         self.maybe_release(force=True)
 
     def maybe_release(self, *, force: bool = False) -> bool:
-        """Release the hold after a fresh readiness+identity proof (throttled, read-only, worker-thread safe)."""
+        """Release the hold after a fresh readiness+identity proof (throttled, read-only, worker-thread safe).
 
+        The runtime admission hold is re-checked here too (same cadence); the result still reports the WebUI hold.
+        """
+
+        # ``is True``: a queue double without the hold API must not read as held.
+        if (
+            getattr(self._queue, "is_admission_held", lambda: False)() is True
+            and not self._fenced()
+        ):
+            self._admission.maybe_release(force=force)
         if not self._queue.is_webui_held() or self._fenced():
             return False
         if self._recovery_lock.locked():
@@ -466,9 +513,15 @@ class WebUIOutageCoordinator:
         """Ready the runtime the next queued workload needs (or hold WebUI work) before the worker claims it."""
 
         gate = self._gate
-        return gate.prepare(force=force, allow_launch=allow_launch) if gate is not None else "not_applicable"
+        return (
+            gate.prepare(force=force, allow_launch=allow_launch)
+            if gate is not None
+            else "not_applicable"
+        )
 
-    def _set_handoff_status(self, health: str, incident_id: str | None, last_recovery: str | None) -> None:
+    def _set_handoff_status(
+        self, health: str, incident_id: str | None, last_recovery: str | None
+    ) -> None:
         with self._lock:
             self._health = WebUIHealth(health)
             self._incident_id = incident_id
@@ -520,15 +573,22 @@ class WebUIOutageCoordinator:
             if int(summary.get("held_gpu_loss") or 0):
                 # PR-QUEUE-GPU-180: a GPU quarantine holds video jobs too, so nothing "continues" meanwhile.
                 message = message.replace(
-                    "independent video jobs continue", "video jobs are also held by the GPU quarantine"
+                    "independent video jobs continue",
+                    "video jobs are also held by the GPU quarantine",
                 )
             return {
                 "status": health.value,
                 "message": message,
                 "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-                "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
-                "owned_runtime": bool(getattr(manager, "owns_process", False)) if manager is not None else False,
-                "owned_pid": getattr(manager, "pid", None) if manager is not None and manager.owns_process else None,
+                "runtime_identity": getattr(manager, "runtime_identity", None)
+                if manager is not None
+                else None,
+                "owned_runtime": bool(getattr(manager, "owns_process", False))
+                if manager is not None
+                else False,
+                "owned_pid": getattr(manager, "pid", None)
+                if manager is not None and manager.owns_process
+                else None,
                 "process_running": self._process_running(manager),
                 "held_webui_jobs": held,
                 "running_webui_jobs": running,
@@ -536,9 +596,15 @@ class WebUIOutageCoordinator:
                 "recovery_attempts": self._attempts,
                 "last_recovery_result": self._last_recovery,
                 "first_failure_category": self._first_failure,
-                "first_failure_code": self._first_assessment.error_code if self._first_assessment else None,
-                "dispatch_certainty": self._first_assessment.certainty.value if self._first_assessment else None,
-                "identity_gap": self._first_assessment.identity_gap if self._first_assessment else None,
+                "first_failure_code": self._first_assessment.error_code
+                if self._first_assessment
+                else None,
+                "dispatch_certainty": self._first_assessment.certainty.value
+                if self._first_assessment
+                else None,
+                "identity_gap": self._first_assessment.identity_gap
+                if self._first_assessment
+                else None,
                 "incident_id": self._incident_id,
                 "held_jobs_remain_queued": True,
                 "last_probe_reason": probe.reason if probe else None,

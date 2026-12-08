@@ -54,7 +54,7 @@ const shortSha = (sha) => (sha ? sha.slice(0, 10) : "unknown");
 
 function queueText(queue) {
   const waiting = queue.queued ? `, ${queue.queued} queued` : "";
-  const state = { idle: "idle", running: "running a job", paused: "paused", unknown: "unknown" }[queue.state];
+  const state = { idle: "idle", running: "running a job", paused: "paused", held: "held", unknown: "unknown" }[queue.state];
   return `Queue: ${state || queue.state}${waiting}`;
 }
 

@@ -43,6 +43,21 @@ def test_a_webui_hold_is_named_separately() -> None:
     assert "GPU" not in text
 
 
+def test_a_refused_runtime_admission_gives_its_reason() -> None:
+    text = format_dispatch_hold(
+        _summary(
+            held_admission=3,
+            held=3,
+            eligible=0,
+            admission_hold={"reason": "more than one WebUI is running"},
+        )
+    )
+
+    assert text.startswith("Dispatch is held")
+    assert "3 held because the image runtime refused new work" in text
+    assert "more than one WebUI is running" in text and "checked again automatically" in text
+
+
 def test_both_holds_are_listed() -> None:
     text = format_dispatch_hold(_summary(held_gpu_loss=1, held_webui=1, held=2, eligible=0))
 

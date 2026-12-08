@@ -35,6 +35,7 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_queue import (
     BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
+    RUNTIME_HOLD_FEATURE,
     QueueSectionSource,
     describe,
     record_of,
@@ -367,11 +368,19 @@ class QueueOpHandler(ControlHandler):
         if context.app is None:
             return ()
         # PB-5: a gateway that lists ``queue_batch`` is told this PC cancels a batch's waiting jobs; an older one is
-        # sent today's section, which its schema accepts.
+        # sent today's section, which its schema accepts. POISON-HOLD: the same for ``queue_runtime_hold``.
         return (
             SectionSource(QueueSectionSource(context), BUILD_EVERY, without=BATCH_CANCEL_FEATURE),
             SectionSource(
-                QueueSectionSource(context, batch=True), BUILD_EVERY, feature=BATCH_CANCEL_FEATURE
+                QueueSectionSource(context, batch=True),
+                BUILD_EVERY,
+                feature=BATCH_CANCEL_FEATURE,
+                without=RUNTIME_HOLD_FEATURE,
+            ),
+            SectionSource(
+                QueueSectionSource(context, batch=True, runtime=True),
+                BUILD_EVERY,
+                feature=RUNTIME_HOLD_FEATURE,
             ),
         )
 

@@ -1,6 +1,6 @@
 """Operator-facing reason a non-empty queue is not dispatching.
 
-A GPU device-loss quarantine and a WebUI outage hold both leave jobs QUEUED and unchanged, so pausing, toggling
+A GPU device-loss quarantine, a WebUI outage hold and a runtime admission hold all leave jobs QUEUED and unchanged, so pausing, toggling
 auto-run and Send Job appear to do nothing. This turns the queue's own ``dispatch_summary()`` projection into one
 sentence for the queue panel. It reads only; it never releases or changes a hold.
 """
@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
+ADMISSION_HINT = "checked again automatically"
 
 
 def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
@@ -24,12 +25,18 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
         return ""
     held_gpu = int(summary.get("held_gpu_loss") or 0)
     held_webui = int(summary.get("held_webui") or 0)
-    if held_gpu <= 0 and held_webui <= 0:
+    held_admission = int(summary.get("held_admission") or 0)
+    if held_gpu <= 0 and held_webui <= 0 and held_admission <= 0:
         return ""
     eligible = int(summary.get("eligible") or 0)
     parts: list[str] = []
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
+    if held_admission > 0:
+        reason = (summary.get("admission_hold") or {}).get("reason") or "no reason given"
+        parts.append(
+            f"{held_admission} held because the image runtime refused new work - {reason} ({ADMISSION_HINT})"
+        )
     if held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"

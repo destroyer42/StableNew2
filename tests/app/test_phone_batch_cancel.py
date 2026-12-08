@@ -11,7 +11,11 @@ import pytest
 from src.app.phone_control import queue_ops
 from src.app.phone_control.plan import ControlContext
 from src.app.phone_control.sections import envelope
-from src.app.phone_control.sections_queue import BATCH_CANCEL_FEATURE, queue_section
+from src.app.phone_control.sections_queue import (
+    BATCH_CANCEL_FEATURE,
+    RUNTIME_HOLD_FEATURE,
+    queue_section,
+)
 from src.app.review_gateway_protocol import (
     ProtocolError,
     parse_record,
@@ -242,9 +246,11 @@ def test_the_queue_section_says_this_pc_cancels_a_batch_only_for_a_gateway_that_
     sources = queue_ops.HANDLER.section_sources(ControlContext(app=env.app, ledger=env.ledger))
     assert [(s.feature, s.without) for s in sources] == [
         ("", BATCH_CANCEL_FEATURE),
-        (BATCH_CANCEL_FEATURE, ""),
+        (BATCH_CANCEL_FEATURE, RUNTIME_HOLD_FEATURE),
+        (RUNTIME_HOLD_FEATURE, ""),
     ]
-    assert [section.body.get("batch_cancel") for section in sources[1].build()] == [True]
+    for source in sources[1:]:
+        assert [section.body.get("batch_cancel") for section in source.build()] == [True]
 
 
 def test_the_batch_result_and_the_clip_batch_id_match_the_schema():

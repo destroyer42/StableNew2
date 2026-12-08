@@ -557,7 +557,7 @@ def build_remote_update(app: Any, service: Any, *, spawn: Callable[..., None] | 
     """Compose the phone side of a live update (LAUNCH-UPDATE-2) around a ``LiveUpdateService``; nothing starts here.
 
     The status probe reads the same checkout as the service, under the service's Git lock. The queue view is counts
-    only: idle, running or paused, and how many jobs wait.
+    only: idle, running, paused or held (runtime admission), and how many jobs wait.
     """
 
     from src.app import live_update as lu
@@ -577,7 +577,10 @@ def build_remote_update(app: Any, service: Any, *, spawn: Callable[..., None] | 
         if running:
             return "running", queued
         paused = getattr(queue, "is_paused", None)
-        return ("paused" if callable(paused) and paused() else "idle"), queued
+        if callable(paused) and paused():
+            return "paused", queued
+        held = getattr(queue, "is_admission_held", None)
+        return ("held" if callable(held) and held() is True else "idle"), queued
 
     if spawn is None:
         probe = CheckoutProbe(lu.subprocess_git(service.repo_root), git_lock=service.git_lock)
