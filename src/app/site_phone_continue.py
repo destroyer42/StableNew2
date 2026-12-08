@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import shutil
 import tempfile
+import uuid
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -103,7 +104,7 @@ def phone_storyboard_service(
     repository: Any,
     root: Path,
     jobs: Callable[[], Any],
-    new_id: Callable[[], str] | None = None,
+    new_id: Callable[[], str] = lambda: uuid.uuid4().hex,
 ) -> StoryboardSubmissionService:
     """The desktop's Storyboard service over the same repository and store, with its own builder: the gateway's
     worker never reaches into the tab's controller."""
@@ -117,7 +118,7 @@ def phone_storyboard_service(
         job_service=jobs,
         repository=lambda: repository,
         output_root=lambda: str(root),
-        **({} if new_id is None else {"new_id": new_id}),
+        new_id=new_id,
     )
 
 
