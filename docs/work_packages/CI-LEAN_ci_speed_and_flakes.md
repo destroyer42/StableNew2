@@ -1,5 +1,7 @@
 # CI-LEAN: CI speed, flakes and local/CI parity
 
+Status: open
+
 Status: implemented on a branch; hosted timing not yet observed (2026-11-27). Package 11 of the 2026-11-27 Value Assessment (formerly Way Forward N21).
 
 Execution class: **Standard** (test infrastructure, repository tools and the CI workflow; no product behaviour change).

@@ -1,5 +1,7 @@
 # NAME-INFO: descriptive output names and "More info" in review
 
+Status: closed
+
 Status: in progress (2026-11-27). Not deployed or qualified until the living documents say so.
 
 ## Problem

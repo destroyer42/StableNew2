@@ -1,5 +1,7 @@
 # PHONE-CONTROL: the phone app's control layer
 
+Status: open
+
 Status: **design, 2026-11-28. Nothing built.** It is a design assessment under `docs/ai/workflows/DESIGN_REVIEW.md`,
 by one model (Claude Code Opus 5.5) with a labelled self-critique (section 12). It is not an independent review. The
 package list in section 10 is what the orchestrator fans out. The owner answered every question in section 11 on

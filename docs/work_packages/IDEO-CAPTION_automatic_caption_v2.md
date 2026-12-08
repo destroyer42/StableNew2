@@ -1,5 +1,7 @@
 # IDEO-CAPTION: a fuller automatic caption for plain-text Ideogram 4 prompts
 
+Status: open
+
 Status: **code done 2026-12-07; GPU check not run** (it needs the owner's go). Execution class: Standard.
 Model recommendation: Claude Code Sonnet 5.5, High (Codex: the same matrix row, `docs/AI_MODEL_SELECTION.md`).
 Controller Surface Assessment: no controller or coordinator code is touched.

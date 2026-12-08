@@ -1,5 +1,7 @@
 # LIM-ZUP: Z-Image upscaler-model upscale (FP8 v6, full precision v4)
 
+Status: closed
+
 Status: **code done 2026-12-05; GPU run done 2026-12-05 (6 of 6) and all six pictures rated good; two flags from the run (1896x1896 instead of 2048x2048, host RAM 0.01 GB on one bf16 job): the size is fixed by #724, the RAM observation is documented and open** (section "Result (2026-12-05)" at the end). Limits audit item 3 remainder, limit Z3 "upscale"
 (`docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`). Profile text: `docs/Subsystems/Image/MODEL_PROFILES.md`
 section 2.2h. The GPU plan below needs the owner's go-ahead for this exact plan (`tools/qualification/README.md`),

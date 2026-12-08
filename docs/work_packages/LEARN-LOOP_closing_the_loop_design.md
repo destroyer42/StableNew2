@@ -1,5 +1,7 @@
 # LEARN-LOOP: closing Learning's loop (design)
 
+Status: open
+
 Status: owner decisions answered 2026-11-30 (sections 8 and 9). LOOP-1 to LOOP-4, LOOP-5a and LOOP-5b implemented (LOOP-4: LEARNING.md section 3.25, `record-outcome`; not yet run on live sittings;
 LOOP-5b: LEARNING.md section 3.26, LoRA Strength in the phone test picker, one-LoRA pictures only, not yet tried on a real
 phone). LOOP-3 is not yet looked at on a real phone. LOOP-5a (LEARNING.md section 3.21): every finished

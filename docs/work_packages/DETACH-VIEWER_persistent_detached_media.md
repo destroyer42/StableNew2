@@ -1,5 +1,7 @@
 # DETACH-VIEWER: a detached media window that stays open
 
+Status: closed
+
 Owner request 2026-11-28: detaching a picture to see it at a better size should not have to be repeated for every picture.
 The detached window stays until the operator closes it, follows whatever is selected, and offers Previous / Next and the
 rating controls underneath the picture.

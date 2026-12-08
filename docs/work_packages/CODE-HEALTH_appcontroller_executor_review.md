@@ -1,5 +1,7 @@
 # CODE-HEALTH: AppController and executor design review
 
+Status: open
+
 Status: design review merged (PR #516, 2026-11-28). The owner approved slices 1-6 now and 7-8 later, and decided
 roadmap decisions 12 and 14 (section 12). The section 8 defects are fixed by the CODE-HEALTH bug-fix package
 (section 13). Slice 1 and the executor line ceiling are implemented (section 14), as are slices 2 (section 15),

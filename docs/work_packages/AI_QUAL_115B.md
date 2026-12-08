@@ -1,5 +1,7 @@
 # AI-QUAL-115B — contract harness and capture aggregation
 
+Status: retired
+
 **Original draft HOLD; subsequent safety repair independently verified.** The
 three findings below describe `0a8b795a`. Their owner-authorized bounded repair
 is recorded in [AI_QUAL_115B_R.md](AI_QUAL_115B_R.md): independent security PASS,

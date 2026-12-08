@@ -1,5 +1,7 @@
 # LIM-VIDEO: GPU run plan (run 2026-12-04, 12 of 12 completed)
 
+Status: open
+
 Status: **run 2026-12-04 (GPU-1204): 12 of 12 jobs completed, no failure, no stop; peak VRAM 9,975 MiB; the owner has not looked at the contact sheets yet.**
 Run on Claude Code Sonnet 5.5 (High) with the owner's go-ahead in chat and StableNew closed (the harness launches its own managed ComfyUI and
 refuses when anything serves the endpoint). Record: section "Run record 2026-12-04" at the end. The sizes are not added to the run-size

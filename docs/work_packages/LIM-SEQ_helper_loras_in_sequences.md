@@ -1,5 +1,7 @@
 # LIM-SEQ: helper LoRAs in sequences, storyboards and two-shot segments
 
+Status: closed
+
 Status: **code done 2026-12-05; GPU check run 2026-12-05: PASS on the stated criteria** (section "Result (2026-12-05)" at the end; per-segment ledger and join times not extracted). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 5.3 (V20) and section 6 item 4. Not in scope: helper slot counts, strengths or the pinned file list (V21), a phone
 helper choice (V22), end images in sequences (V23). Single-clip behaviour is unchanged.

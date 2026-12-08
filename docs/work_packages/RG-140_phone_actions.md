@@ -1,5 +1,7 @@
 # RG-140 — Phone actions from the review gateway (slices 1 and 2)
 
+Status: open
+
 Status: **slice 1 implemented and proven live (2026-11-26). Slice 2 implemented with hermetic evidence only: no live
 phone, real backend or generated output yet** (section "Slice 2" below). Contract and decisions:
 [RG-100](RG-100_phone_review_gateway.md) (D6, D8, invariants 1–6, controls S4, S8, S12). Payloads:

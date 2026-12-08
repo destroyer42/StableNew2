@@ -1,5 +1,7 @@
 # ASSIST-FIX: AI Assist answers reliably
 
+Status: closed
+
 Status: merged as PR #472 (2026-11-27); the follow-up below is on its own branch. With the follow-up the current
 model measured 0.0% refused and 1 malformed in 208 requests over two samples (1.0% and 0.0% per sample). Package 9 of
 the 2026-11-27 Value Assessment.

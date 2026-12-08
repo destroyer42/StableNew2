@@ -1,5 +1,7 @@
 # PHONE-MOTION: harvest a movement and follow it from the phone (design)
 
+Status: open
+
 Status: design accepted by the owner 2026-11-30 (section 9: OD-M1 to OD-M10 as recommended, OD-M11 No). PM-1 and PM-2 are built (not
 deployed); PM-3 is not. Slice status: PM-1 built, see `REVIEW_GATEWAY.md` section 36; PM-2 built 2026-12-04, see section 39
 (the preview is served at `/motion-media/{sha256}`, not `/phone/api/motion/...`: a video element cannot send the `/api/`

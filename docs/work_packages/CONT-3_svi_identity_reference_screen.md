@@ -1,5 +1,7 @@
 # CONT-3 screen: does the original picture as SVI's reference keep the person across a continuation?
 
+Status: open
+
 Status: **run plan, written 2026-12-03; harness built 2026-12-05 (section 3.1), tested offline. Nothing run.** The owner
 approved planning ("Yes, plan it" / "Go ahead and plan", relayed). Running it needs the owner's own approval in the running
 session (section 7).

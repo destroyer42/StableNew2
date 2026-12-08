@@ -1,5 +1,7 @@
 # PR-DEVEX-CONTEXT-120 — Optional AI-worker semantic retrieval for context capsules
 
+Status: parked
+
 **Status:** Conditional proposed implementation, **not approved to execute**. It is gated on accepted deterministic CONTEXT-100 and AI-WORKER-110 evidence plus an explicit owner decision about the source-sharing/network boundary.
 **Parent roadmap:** [Context and AI-worker roadmap](DEVEX-CONTEXT_AI_WORKER_ROADMAP.md).
 **Authority:** Current checkout, `AGENTS.md`, `STATUS.md` and relevant living subsystem documentation. This contract is a supporting proposal, not a permission to connect to an endpoint.

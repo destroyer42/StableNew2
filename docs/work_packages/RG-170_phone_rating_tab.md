@@ -1,5 +1,7 @@
 # RG-170: "To rate" on the phone review gateway
 
+Status: open
+
 Status: **built, hermetically tested, not deployed.** Owner request 2026-11-27: "bring in the harness evaluations and
 movie clip comparisons into Phone review gateway (in another tab or section) … and track all the things that I am
 supposed to be rating or giving feedback on." Contract and invariants: [RG-100](RG-100_phone_review_gateway.md).

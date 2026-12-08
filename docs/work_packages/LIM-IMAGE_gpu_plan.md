@@ -1,5 +1,7 @@
 # LIM-IMAGE GPU plan: Z-Image img2img re-work (FP8 v5, full precision v3)
 
+Status: open
+
 Status: **run 2026-12-04 (GPU-1204): 22 of 22 jobs completed (FP8 v5 11/11, full precision v3 11/11), no failure, no stop; the owner has not rated the blind sittings yet.**
 Run on Claude Code Sonnet 5.5 (High), owner's go-ahead in chat the same day, StableNew closed, PCIe x16 Gen4 confirmed
 before each group. Record: section "Run record 2026-12-04" at the end. Written 2026-12-04 before the run; the plan

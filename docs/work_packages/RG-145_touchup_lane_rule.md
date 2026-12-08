@@ -1,5 +1,7 @@
 # RG-145 — Touch-up lane: the amended single-machine rule (proposal for owner approval)
 
+Status: open
+
 Status: **proposal, not approved, not built.** Docs only. This note holds the exact replacement text for the
 single-node, same-process rule in `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md` and the `STATUS.md` Baseline, the
 rules the touch-up lane must keep, the open owner decisions and the build plan. It edits none of those three files:

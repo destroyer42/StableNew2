@@ -1,5 +1,7 @@
 # ZIMAGE-LORA: pinned LoRAs for the locked Z-Image Turbo profile
 
+Status: parked
+
 Status (2026-11-29): profile v3 is implemented and tested, both LoRA files are installed and verified, and a GPU run on
 clothed subjects shows Forge applies them. **The anatomy comparison was not run** and no sitting is registered (5.2).
 

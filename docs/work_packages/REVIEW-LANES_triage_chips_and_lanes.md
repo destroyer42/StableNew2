@@ -1,5 +1,7 @@
 # REVIEW-LANES: Keep/Delete triage with reason chips and work lanes
 
+Status: open
+
 Status: **design, 2026-11-28. LANES-A (contract and PC authority) is built; nothing the owner sees yet** (see
 [`REVIEW_GATEWAY.md`](../Subsystems/ReviewGateway/REVIEW_GATEWAY.md) section 17). This is a design addendum (COA 2, "chips + lanes") under
 `docs/ai/workflows/DESIGN_REVIEW.md`. One model wrote it (Claude Code Opus 5.5), with a labelled self-critique in

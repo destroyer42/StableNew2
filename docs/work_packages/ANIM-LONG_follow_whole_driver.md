@@ -1,5 +1,7 @@
 # ANIM-LONG: follow the whole driving video (code done 2026-12-07; no GPU run)
 
+Status: open
+
 Status: **code and tests done 2026-12-07; GPU harness written and dry-run only; nothing here has run on the GPU.** All new workflow versions
 are `experimental`, opt-in and never the picker's version. No published spec digest and no picker pin changed.
 Written on Claude Code Sonnet 5.5 (High).

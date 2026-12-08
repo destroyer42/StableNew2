@@ -30,9 +30,8 @@ STALE_PHRASES = {
 #: STATUS.md is current state only (audit P2-1). Its size, stale-marker and dead-reference rules are enforced here.
 STATUS = "STATUS.md"
 STATUS_MAX_LINES = 150
-#: Byte cap for any one STATUS.md line. A ratchet: it was set at the longest line when it was introduced (the Learning and Video
-#: capability paragraphs) and may only be lowered as those paragraphs are split at sentence boundaries.
-STATUS_MAX_LINE_BYTES = 3198
+#: Byte cap for any one STATUS.md line; it may only be lowered. File byte caps are tools/ci/doc_budget.py (docs/DOC_BUDGET.md).
+STATUS_MAX_LINE_BYTES = 400
 #: STATUS.md keeps a ratchet line; any figure on it must equal the totals derived from the baselines under tools/ci/.
 STATUS_RATCHET_ANCHOR = "Ratchets only allow recorded debt to shrink"
 #: Phrases that mean a per-PR narrative or an out-of-date lifecycle label crept back in (matched case-insensitively).
@@ -247,16 +246,20 @@ EVIDENCE_RULE_ANCHOR = "**Completion evidence**"
 CANONICAL_USAGE_COMMAND = "python tools/usage_report.py --since <task-start> --until <closeout-end> --session <host:id> --line"
 
 
-def _evidence_checker():
-    """The checker module, loaded from beside this file: the record's schema has one owner."""
+def _sibling(name: str, filename: str):
+    """A checker loaded from beside this file, so each rule has one owner."""
 
-    spec = importlib.util.spec_from_file_location(
-        "check_pr_evidence_schema", Path(__file__).with_name("check_pr_evidence.py")
-    )
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _evidence_checker():
+    """The checker module: the completion-evidence record's schema has one owner."""
+
+    return _sibling("check_pr_evidence_schema", "check_pr_evidence.py")
 
 
 def completion_evidence_problems(root: Path = ROOT) -> list[str]:
@@ -469,6 +472,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{label}: {value:,}")
         return 0
     problems = docs_truth_problems() + workflow_contract_problems()
+    problems += _sibling("doc_budget_check", "doc_budget.py").problems(ROOT)
     for problem in problems:
         print(f"CI truth: {problem}", file=sys.stderr)
     if not problems:

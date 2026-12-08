@@ -1,5 +1,7 @@
 # ADETAILER-STUDY: how strong should a face or hand fix be? (design)
 
+Status: open
+
 Status: design only. No code, no GPU, no app or backend run. The owner accepted the decisions in section 9 on
 2026-11-30. That does not authorize a GPU run: each run still needs its exact plan authorized.
 Date: 2026-11-30. Base: `main` at `02288af9` (after the re-work settings fix, PR #636).

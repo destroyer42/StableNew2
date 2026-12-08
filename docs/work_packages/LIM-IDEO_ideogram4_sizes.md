@@ -1,5 +1,7 @@
 # LIM-IDEO: Ideogram 4 aspect sizes at about 1 MP (limit I1)
 
+Status: open
+
 Status: **code done 2026-12-05; GPU part 1 run 2026-12-05 (6 of 6, VRAM rule passes), the owner's rating of the six pictures is pending; part 2 (1536 and 2048) not run** (section "Result (2026-12-05)" at the end). Origin: `docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`
 section 4.4 (I1) and section 6 item 8. Not in scope: sizes above 1 MP (1536, 2048: a GPU trial only, below), counts, steps,
 negative prompt, LoRA, img2img (I2 to I8), and any change to the residency or memory logic.

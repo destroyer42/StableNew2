@@ -1,5 +1,7 @@
 # PHONE-CORE: the phone review page as modules, an installable app, and offline use
 
+Status: open
+
 Status: **design approved with owner answers (section 8, 2026-11-27), not built.** The direction was approved by the owner on 2026-11-27: "Build out a
 robust design and plan to best: structure, organize, architecture, and build out the installable web-app with offline
 support." This package is documentation only. Each slice in section 7 is its own work package, PR and session.

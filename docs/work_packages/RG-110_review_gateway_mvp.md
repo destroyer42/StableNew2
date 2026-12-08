@@ -1,5 +1,7 @@
 # RG-110 — Review gateway MVP
 
+Status: closed
+
 Status: implemented and tested hermetically; not deployed, not qualified.
 
 Contract: [RG-100](RG-100_phone_review_gateway.md) (decisions D1–D9, invariants, controls S1–S11, RG-110 slice) and

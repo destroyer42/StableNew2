@@ -1,5 +1,7 @@
 # PHONE-BATCH: batch clips and batch fixes from the phone (design)
 
+Status: open
+
 Status: design accepted by the owner 2026-12-01 (section 10: OD-B1 to OD-B11 as recommended). Slice status: **PB-1
 built** on branch `claude/phone-batch-pb1` (phone only, REVIEW_GATEWAY section 41; no feature contributes to Do ▾ yet, so it
 is hidden until a PC offers an action); **PB-2 built** on branch `claude/phone-batch-pb2` (REVIEW_GATEWAY section 42); **PB-3a built** on branch `claude/phone-batch-pb3a` (REVIEW_GATEWAY section 43); **PB-3b built** on branch `claude/phone-batch-pb3b` (REVIEW_GATEWAY section 44); **PB-4 built** on branch `claude/pb-4` (REVIEW_GATEWAY section 41.1; phone only); **PB-5 built** on branch `claude/pb-5` (REVIEW_GATEWAY section 44.1; the gateway needs a redeploy).

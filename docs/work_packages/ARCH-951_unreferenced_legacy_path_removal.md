@@ -1,5 +1,7 @@
 # ARCH-951 — Remove unreferenced legacy execution and submission paths
 
+Status: closed
+
 Status: **Tier A IMPLEMENTED and merged (PR #284); tier B DEFERRED to ARCH-951B under a revised
 acceptance contract (below).** Produced by the design package ARCH-DESIGN-950
 ([assessment](../assessments/2026-11-10_arch_design_950_coordination_hotspot_decomposition.md),

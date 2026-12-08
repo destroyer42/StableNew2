@@ -1,5 +1,7 @@
 # QUEUE-MULTI: multi-select Remove and a fast, off-thread Clear All
 
+Status: closed
+
 Status: implemented on `claude/queue-multi` (2026-11-28), awaiting owner review and publish.
 
 Owner request (2026-11-28): "allow multi select removal in the queue. Today only single and cancel all are options.

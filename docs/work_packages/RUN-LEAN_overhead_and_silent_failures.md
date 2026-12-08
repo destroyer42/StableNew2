@@ -1,5 +1,7 @@
 # RUN-LEAN: per-job overhead and silent failures
 
+Status: open
+
 Status: implemented on a feature branch (2026-11-27); the two timing gates are **not** verified on the live app.
 
 Execution class: Standard. Model recommendation: Claude Code, Sonnet 5.5 or Opus, high effort

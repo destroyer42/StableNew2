@@ -1,5 +1,7 @@
 # N1c: report the remaining dispatch-only real blocks at Queue
 
+Status: closed
+
 ## Objective
 
 - Outcome: five real blocks that only fired at dispatch are now refused at `JobService.submit_njrs`. Before, a queued

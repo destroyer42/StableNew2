@@ -1,5 +1,7 @@
 # AI-VL-223: turn-format A/B for the LFM3-VL-2B visual harness (decision D24)
 
+Status: closed
+
 Status: **run once on 2026-11-14 (run 3, owner-approved by the digest below); result in section 8.** Evaluation-only. `qualified` stays false everywhere; nothing here is a quality claim for
 StableNew's real use. The owner approved the run by the plan digest below, in the session that prepared it.
 

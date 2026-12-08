@@ -1,5 +1,7 @@
 # KEEP-SPACE: recycle week-old video frames, store repeated result records once, and a `.git` cleanup plan
 
+Status: open
+
 Status: parts 1 and 2 built 2026-11-28 with deterministic tests; part 3 is a plan that has **not been run**.
 Source: the 2026-11-27 value assessment. Base `origin/main` 841f9b49, branch `claude/keep-space-9190ca`.
 Owner decision (2026-11-28): "7 days; delete merged". Frames wait 7 days after the finished clip exists and then go to

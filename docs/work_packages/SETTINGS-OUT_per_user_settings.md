@@ -1,5 +1,7 @@
 # SETTINGS-OUT: app settings outside the checkout
 
+Status: closed
+
 Owner request 2026-11-28: move `settings.json` out of the repository, next to the PromptPacks, so changing a setting no
 longer leaves uncommitted changes that block automatic updates.
 

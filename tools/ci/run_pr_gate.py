@@ -45,6 +45,7 @@ GATE_STEPS = (
         "controller surface ratchet",
         (sys.executable, str(ROOT / "tools/ci/check_controller_surface.py")),
     ),
+    ("documentation budget", (sys.executable, str(ROOT / "tools/ci/doc_budget.py"))),
     ("Ruff", ("ruff", "check", ".")),
     ("mypy smoke", (sys.executable, str(ROOT / "tools/ci/run_mypy_smoke.py"))),
     ("mypy ratchet", (sys.executable, str(ROOT / "tools/ci/run_mypy_ratchet.py"))),

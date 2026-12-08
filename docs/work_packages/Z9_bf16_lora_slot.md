@@ -1,5 +1,7 @@
 # Z9: the full-precision Z-Image profile gets the FP8 line's LoRA slot
 
+Status: closed
+
 Audit item Z9 (`docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md`). The owner approved the code and the
 GPU check on 2026-12-07. Execution class: Standard. Controller Surface Assessment: no controller code is touched.
 Validation: focused Z-Image tests, then the PR gate; hosted CI is the full suite.

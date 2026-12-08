@@ -1,5 +1,7 @@
 # N1b: SDXL target evidence (warn for an unclassified checkpoint; observed runs outrank the registry)
 
+Status: closed
+
 Follow-up to `N1_warn_dont_block.md` ("Not done (follow-up N1b)").
 
 ## Outcome

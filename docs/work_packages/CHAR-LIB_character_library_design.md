@@ -1,5 +1,7 @@
 # CHAR-LIB: a Character library of consistent stills and short clips for longer scenes (design)
 
+Status: open
+
 Status: **APPROVED 2026-12-06 (owner decisions recorded in section 10). Nothing in this document is built or run; no
 GPU run is authorized by it.** The owner's decision on 2026-12-05 (relayed): add Z-Image pose control through ComfyUI as a
 phase (section 6, phase CL-Z). On 2026-12-06 the owner decided L3 to L7, L10 and L13 (verbatim in section 10) and the

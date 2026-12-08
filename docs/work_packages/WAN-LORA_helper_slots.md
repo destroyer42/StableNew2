@@ -1,5 +1,7 @@
 # WAN-LORA: pinned helper LoRA slots for the Wan 2.2 I2V A14B 4-step workflow
 
+Status: open
+
 Status (2026-11-30): implemented, tested, and mechanics-checked on the GPU (section 8). **Quality is not judged.**
 
 ## Goal

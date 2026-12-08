@@ -1,5 +1,7 @@
 # SVI-TEST: long-clip head-to-head (plain A14B, SVI 2.0, LTX-2.5)
 
+Status: closed
+
 Status: **run and rated 2026-11-28: SVI ranked last (section 7).** Docs only: no source, schema, test or catalog change. The owner asked "Are long
 clip adapters being used?"; the experimental SVI workflow had run once and had never been rated.
 

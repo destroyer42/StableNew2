@@ -1,5 +1,7 @@
 # N11: failures explain themselves, logs are trustworthy
 
+Status: closed
+
 ## Objective
 
 - Outcome: after a walk-away batch, the owner can read why each failed job failed (in the job's error and History),

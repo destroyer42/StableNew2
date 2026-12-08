@@ -1,5 +1,7 @@
 # VID-FINISH: optional loop, trim and SeedVR2 upscale for finished clips
 
+Status: open
+
 Status: built 2026-11-28 with deterministic tests. GPU trial the same day in two runs: upscale pairs completed at 33 and 81
 frames; the 121-frame upscale was cancelled by the old 3 GiB host-RAM stop rule, not by an error (sections 7 and 8).
 Under the 2026-11-28 record-don't-stop rule (`docs/Subsystems/Testing/TESTING_AND_CI.md` section 11d) a re-run of it is

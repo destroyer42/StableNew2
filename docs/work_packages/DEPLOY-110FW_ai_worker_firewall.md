@@ -1,5 +1,7 @@
 # DEPLOY-110FW — Firewall for the AI worker (CT 110): owner-run steps
 
+Status: open
+
 Status: **approved, not run.** Decision 9 of [DEPLOY-PROXMOX](DEPLOY-PROXMOX_containers.md) (PR #453) (owner, 2026-11-26: "All
 others approved"). Finding F6 there: CT 110 has no `110.fw`, so its firewall is off and everything it listens on is open
 to the whole home LAN. This package turns it on and allows SSH from the PC only. Every step below is run by the owner on

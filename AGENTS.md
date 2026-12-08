@@ -194,6 +194,7 @@ exact SHA/diff and applicable validation/CI, decide whether canonical truth
 changed, and update only affected authorities (`STATUS.md`, architecture,
 roadmap, code map, testing guidance, or this file). Do not update docs merely
 to narrate a commit.
+Live documents have CI-enforced byte budgets; at a trigger, condense as [docs/DOC_BUDGET.md](docs/DOC_BUDGET.md) says.
 
 ## 7. Agent operating-model pointer
 

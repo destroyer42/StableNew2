@@ -1,5 +1,7 @@
 # RG-100 — Phone Review Gateway: decisions and contract (RG-110 to RG-150)
 
+Status: closed
+
 Status: **approved design, not built.** Owner decisions D1–D9 recorded 2026-11-25. This package is docs only: the decision
 record, the architecture contract for the slices that follow, and the versioned sync schema
 [`docs/schemas/stablenew.review-gateway-sync.v1.json`](../schemas/stablenew.review-gateway-sync.v1.json). Each later

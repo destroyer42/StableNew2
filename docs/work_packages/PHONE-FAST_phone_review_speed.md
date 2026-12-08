@@ -1,5 +1,7 @@
 # PHONE-FAST — Fast, unblocked phone review
 
+Status: open
+
 Status: in progress (2026-11-26). Extends the [review gateway](../Subsystems/ReviewGateway/REVIEW_GATEWAY.md) delivered
 by RG-100 to RG-140. Not deployed or qualified until the living document says so.
 

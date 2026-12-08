@@ -1,5 +1,7 @@
 # N1: warn, don't block
 
+Status: closed
+
 ## Objective
 
 - Outcome: a governance, qualification or recognition status on something the operator can select is a visible

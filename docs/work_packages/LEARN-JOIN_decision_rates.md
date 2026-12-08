@@ -1,5 +1,7 @@
 # LEARN-JOIN: keep and favourite rates by recipe
 
+Status: closed
+
 Status: implemented, awaiting merge (2026-11-27). Package 7 of the 2026-11-27 Value Assessment, formerly Way Forward item N10.
 Builds on N5 (batch identity), N12 (canonical checkpoint key) and RG-100..140 (phone decisions as review evidence).
 

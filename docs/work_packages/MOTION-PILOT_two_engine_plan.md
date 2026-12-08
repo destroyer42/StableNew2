@@ -1,5 +1,7 @@
 # MOTION-PILOT: two-engine motion-driven pilot, input selection and plan for owner approval
 
+Status: closed
+
 Status: **run headless 2026-12-05: 10 of 10 jobs completed and rated blind on the phone (Animate-2 preferred overall 5 of 5; section "Run record 2026-12-05" at the end). GPU-1204 (2026-12-04) had not run it: the pilot could only be queued from the StableNew GUI then, so inputs were bound and steps written instead (section "Run record 2026-12-04").** Date: 2026-12-04. Docs-only package: one plan and one offline-validated draft suite
 (`docs/runbooks/examples/video_eval_motion_pilot_two_engine.suite.json`). No GPU run, no ComfyUI contact, no copy or change of any owner file (paths below are
 references). Executed on Claude Code Sonnet 5.5 (Medium, matrix row: doc change / evaluation planning).
