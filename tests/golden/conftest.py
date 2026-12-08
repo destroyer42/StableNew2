@@ -15,9 +15,16 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.pipeline import reprocess_builder
+from src.pipeline import njr_compiler, reprocess_builder
 
 ASSETS = Path(__file__).resolve().parent / "assets"
+
+
+@pytest.fixture(autouse=True)
+def unstamped_app_version(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``provenance.app_version`` moves with every commit, so golden records are compiled without it."""
+
+    monkeypatch.setattr(njr_compiler, "app_version", lambda: None)
 
 
 @pytest.fixture
