@@ -19,6 +19,7 @@ const HELD = {
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
   update: "Waiting for the PC to update.",
   closing: "StableNew is closing on the PC.",
+  runtime: "The PC's image runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
 };
 
 let open = null; // the view the tab is drawn for
@@ -204,6 +205,7 @@ function queueNodes(kept) {
   return [
     queue.paused ? el("p", { class: "warning-title", text: "The queue is paused." }) : null,
     HELD[queue.held] ? el("p", { class: "warning-title", text: HELD[queue.held] }) : null,
+    queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
     runningRow(queue.running),
     pause,
     ...waiting(queue),

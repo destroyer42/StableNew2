@@ -77,6 +77,8 @@ PAGE_LIMIT = 500
 #: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
 #: ``queue_batch`` (PHONE-BATCH PB-5): ``queue_op`` may target ``{batch}`` (cancel the waiting jobs of a batch), its
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
+#: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
+#: be ``runtime`` and carry ``held_reason``.
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
 #: picture), its ``result.use_frame``, and the ``review_lists`` section may say the PC takes it.
 #: ``clip_groups`` (CLIP-REVIEW CR-3): the manifest's ``clip_group`` (a clip's place in a group of variants), the same on
@@ -114,6 +116,7 @@ FEATURES = (
     "phone_batch",
     "batch_tweak",
     "queue_batch",
+    "queue_runtime_hold",
     "use_frame",
     "clip_groups",
     "learning_open",

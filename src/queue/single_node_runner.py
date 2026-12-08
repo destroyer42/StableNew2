@@ -176,7 +176,9 @@ class SingleNodeJobRunner:
         # ``_lifecycle_lock`` so a thread's decision to retire and a concurrent
         # request for continuous dispatch can never miss each other.
         self._lifecycle_lock = threading.RLock()
-        self._worker_mode: str | None = None  # "once" | "continuous"
+        self._worker_mode: str | None = (
+            None  # "once" | "prepare_once" | "recheck_once" | "continuous"
+        )
         self._worker_retiring = False
         self._continue_after_once = False
 
@@ -205,7 +207,9 @@ class SingleNodeJobRunner:
         try:
             observer.assess_failure(job, result=result, exc=exc)
         except Exception:  # noqa: BLE001 - containment must never break the worker
-            logger.exception("GPU device-loss assessment failed; the job result is published unchanged")
+            logger.exception(
+                "GPU device-loss assessment failed; the job result is published unchanged"
+            )
 
     def _observe_failure(
         self, job: Job, *, result: dict | None = None, exc: BaseException | None = None
@@ -219,7 +223,9 @@ class SingleNodeJobRunner:
         try:
             return observer.assess(job, result=result, exc=exc)
         except Exception:  # noqa: BLE001 - containment must never break the worker
-            logger.exception("WebUI outage assessment failed; the job result is published unchanged")
+            logger.exception(
+                "WebUI outage assessment failed; the job result is published unchanged"
+            )
             return None
 
     def _after_failure(self, decision: Any | None) -> None:
@@ -270,16 +276,20 @@ class SingleNodeJobRunner:
         try:
             return str(prepare(force=force, allow_launch=allow_launch))
         except Exception:  # noqa: BLE001 - containment must never break the worker
-            logger.exception("Queue-driven runtime preparation failed; the claim proceeds unchanged")
+            logger.exception(
+                "Queue-driven runtime preparation failed; the claim proceeds unchanged"
+            )
             return None
 
     def _idle_wait(self) -> None:
-        """Wait for work; when only held work remains (WebUI hold or GPU quarantine), wait longer (no hot spin)."""
+        """Wait for work; when only held work remains (a hold or the GPU quarantine), wait longer (no hot spin)."""
         try:
-            gpu_quarantined = getattr(self.job_queue, "is_gpu_quarantined", None)
             held_only = False
             # The full summary is O(queue): only build it while a hold or quarantine can be the reason for idling.
-            if self.job_queue.is_webui_held() or (callable(gpu_quarantined) and gpu_quarantined()):
+            if self.job_queue.is_webui_held() or any(
+                getattr(self.job_queue, name, lambda: False)()
+                for name in ("is_gpu_quarantined", "is_admission_held")
+            ):
                 summary = self.job_queue.dispatch_summary()
                 held_only = summary["held"] > 0 and summary["eligible"] == 0
         except Exception:  # noqa: BLE001
@@ -347,7 +357,10 @@ class SingleNodeJobRunner:
         try:
             return assess_dispatch(job, result=result, exc=exc)[0]
         except Exception:  # noqa: BLE001 - fail closed: an unassessable attempt is never requeued
-            logger.exception("Dispatch assessment failed for job %s; it will not be returned to the queue", job.job_id)
+            logger.exception(
+                "Dispatch assessment failed for job %s; it will not be returned to the queue",
+                job.job_id,
+            )
             return NO_EVIDENCE
 
     def _settle_cancel(
@@ -362,11 +375,17 @@ class SingleNodeJobRunner:
         operator Cancel was committed before that, so its job is no longer RUNNING and stays cancelled.
         """
         if self._shutting_down:
-            closed = self.job_queue.requeue_for_app_close(job.job_id) or self.job_queue.get_job(job.job_id) or job
+            closed = (
+                self.job_queue.requeue_for_app_close(job.job_id)
+                or self.job_queue.get_job(job.job_id)
+                or job
+            )
             self._notify(closed, closed.status)
             return closed
         evidence = (
-            self._return_evidence(job, result=result, exc=exc) if self._cancel_return_to_queue else None
+            self._return_evidence(job, result=result, exc=exc)
+            if self._cancel_return_to_queue
+            else None
         )
         settled = self.job_queue.cancel_running_job(
             return_to_queue=self._cancel_return_to_queue, job_id=job.job_id, assessment=evidence
@@ -414,7 +433,7 @@ class SingleNodeJobRunner:
                 return
             worker = self._worker
             if worker and worker.is_alive() and not self._worker_retiring:
-                if self._worker_mode == "once":
+                if self._worker_mode != "continuous":
                     self._continue_after_once = True
                 return
             self._launch_worker("continuous")
@@ -424,7 +443,7 @@ class SingleNodeJobRunner:
         self.start()
 
     def run_next_once(self) -> bool:
-        """Dispatch exactly the next queued job on a worker thread."""
+        """Dispatch exactly the next queued job on a worker thread; False when nothing can run right now."""
         with self._lifecycle_lock:
             if self._shutting_down or self.is_running() or self.job_queue.is_paused():
                 return False
@@ -433,6 +452,11 @@ class SingleNodeJobRunner:
                     return False
                 self._manual_dispatch_pending = True
             try:
+                if getattr(self.job_queue, "is_admission_held", lambda: False)() is True:
+                    # The runtime re-check takes seconds (process scan, connection, readiness) and this caller can be
+                    # the GUI thread: run it on the one-shot worker, which claims if the check releases the hold.
+                    runnable = self.job_queue.peek_next_dispatch_candidate() is not None
+                    return self._launch_worker("recheck_once") and runnable
                 # With auto-run off there is no worker checking readiness.
                 self._maybe_release_hold(force=True)
                 if self._prepare_runtime(force=True, allow_launch=False) == "launch_needed":
@@ -444,6 +468,9 @@ class SingleNodeJobRunner:
                     self._manual_dispatch_pending = False
 
     def _worker_main(self, mode: str, job: Job | None) -> None:
+        if mode == "recheck_once":
+            self._maybe_release_hold(force=True)
+            mode = "prepare_once"
         if mode == "prepare_once":
             # Manual Run Next whose runtime needs a managed launch: prepare on this worker (bounded, single flight),
             # then claim exactly like any other one-shot dispatch. A held or failed launch claims nothing.
@@ -527,7 +554,9 @@ class SingleNodeJobRunner:
             with self._lifecycle_lock:
                 if self._shutting_down or not self._can_continue_dispatching():
                     self._worker_retiring = True
-                    logger.debug("SingleNodeJobRunner retiring (auto-run disabled or shutting down)")
+                    logger.debug(
+                        "SingleNodeJobRunner retiring (auto-run disabled or shutting down)"
+                    )
                     break
             self._cancel_current.clear()
             self._cancel_return_to_queue = False
@@ -867,7 +896,9 @@ class SingleNodeJobRunner:
                 self._on_status_change(job, status)
             except Exception:
                 logger.warning(
-                    "Job status handler raised for job %s (%s)", job.job_id, status.value,
+                    "Job status handler raised for job %s (%s)",
+                    job.job_id,
+                    status.value,
                     exc_info=True,
                 )
 

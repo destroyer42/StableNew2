@@ -2258,6 +2258,7 @@
                 "idle",
                 "running",
                 "paused",
+                "held",
                 "unknown"
               ]
             },
@@ -6766,7 +6767,7 @@
       }
     },
     "section_body_queue": {
-      "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused. phone marks a job the phone queued. No path and no prompt text.",
+      "description": "P8 (design 5.1, W9): the PC's queue. running is the job on the GPU (stopping: cancelled, not yet let go); queued is the first 50 waiting jobs in claim order and queued_total counts them all; finished is the last 20 finished or failed. held says why waiting jobs are not starting, beside paused; held_reason is the PC's own words for held=runtime. phone marks a job the phone queued. No path and no prompt text.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -6787,8 +6788,14 @@
             "closing",
             "gpu",
             "backend",
-            "update"
+            "update",
+            "runtime"
           ]
+        },
+        "held_reason": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
         },
         "running": {
           "oneOf": [

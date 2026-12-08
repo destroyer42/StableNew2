@@ -29,6 +29,8 @@ FINISHED_SHOWN = 20
 BUILD_EVERY = 4.0
 #: PHONE-BATCH PB-5: the gateway part that takes ``batch_cancel`` in the queue section (its health feature).
 BATCH_CANCEL_FEATURE = "queue_batch"
+#: POISON-HOLD: the gateway part that takes ``held: "runtime"`` and ``held_reason`` (and ``pc_status`` state "held").
+RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -36,6 +38,7 @@ _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _LABEL_LIMIT = 120
 _DETAIL_LIMIT = 160
 _STAGE_LIMIT = 60
+_REASON_LIMIT = 300
 _STAGE_NAMES = {
     "txt2img": "New image",
     "img2img": "Rework",
@@ -130,13 +133,17 @@ def _running_entry(app: Any, job: Job, stopping: bool) -> dict[str, Any]:
     return entry
 
 
-def _held(queue: Any) -> str:
+def _held(queue: Any, *, runtime: bool = False) -> str:
     """Why waiting jobs are not starting, beside the owner's own pause."""
 
     if queue.is_dispatch_fenced():
         return "closing"
     if queue.is_gpu_quarantined():
         return "gpu"
+    # Only while a waiting job is held by it: a WebUI-only runtime hold lets video run, as the WebUI hold does.
+    if queue.is_admission_held() and queue.dispatch_summary().get("held_admission", 0) > 0:
+        # An older gateway knows no runtime hold; "stopped after a fault, look at it there" is its nearest line.
+        return "runtime" if runtime else "gpu"
     # BUG-FORGE-WAIT: only while a waiting job needs Forge. Video and Comfy jobs run through the hold, and an empty
     # queue waits for nothing.
     if queue.is_webui_held() and queue.dispatch_summary().get("held_webui", 0) > 0:
@@ -146,10 +153,11 @@ def _held(queue: Any) -> str:
     return ""
 
 
-def queue_section(app: Any, *, batch: bool = False) -> Section | None:
+def queue_section(app: Any, *, batch: bool = False, runtime: bool = False) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
-    ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch."""
+    ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch.
+    ``runtime``: the gateway shows a runtime admission hold and its reason."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -186,7 +194,7 @@ def queue_section(app: Any, *, batch: bool = False) -> Section | None:
     finished.sort(key=lambda entry: entry["at"], reverse=True)
     body: dict[str, Any] = {
         "paused": bool(queue.is_paused()),
-        "held": _held(queue),
+        "held": _held(queue, runtime=runtime),
         "running": None,
         "queued": queued,
         "queued_total": len(waiting),
@@ -196,6 +204,9 @@ def queue_section(app: Any, *, batch: bool = False) -> Section | None:
         body["running"] = _running_entry(app, running, stopping)
     if batch:
         body["batch_cancel"] = True
+    if body["held"] == "runtime":
+        hold = queue.admission_hold_info() or {}
+        body["held_reason"] = _words(str(hold.get("reason") or ""), _REASON_LIMIT)
     return Section("queue", body, len(waiting) > len(queued))
 
 
@@ -208,9 +219,11 @@ class QueueSectionSource:
         clock: Callable[[], datetime] = utc_now,
         *,
         batch: bool = False,
+        runtime: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
+        self._runtime = runtime
         self._clock = clock
         self._built: datetime | None = None
 
@@ -229,7 +242,7 @@ class QueueSectionSource:
             and not self._phone_about(now)
         ):
             return ()
-        section = queue_section(self._context.app, batch=self._batch)
+        section = queue_section(self._context.app, batch=self._batch, runtime=self._runtime)
         if section is None:
             return ()
         self._built = now
@@ -238,6 +251,7 @@ class QueueSectionSource:
 
 __all__ = [
     "BATCH_CANCEL_FEATURE",
+    "RUNTIME_HOLD_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",
     "QueueSectionSource",

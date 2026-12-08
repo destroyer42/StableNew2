@@ -245,6 +245,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `prompt_pack_preflight.py`: Wire fresh PromptPack preflight to the existing GUI dispatcher, never the runner
 - `reprocess_admission.py`: Reprocess admission preflight (PR-IMG-MODELS-158): refuse an exact profile's unsupported operation before que…
 - `review_batch_service.py`: Transient Review compilation/preflight; JobService remains the admission authority
+- `runtime_admission_hold.py`: A refusal that is the runtime's fault holds the queue instead of failing every queued job one after another
 - `runtime_state.py`: Controller-owned runtime state primitives
 - `storyboard_submission_service.py`: Storyboard submission service: create roots, preview, submit and reconcile takes (PR-VID-STORY-380, spec 7.5)
 - `submission_policy_v26.py`: Typed policy for submitting an already compiled NJR to the queue

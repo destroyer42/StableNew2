@@ -256,6 +256,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "phone_batch",
             "batch_tweak",
             "queue_batch",
+            "queue_runtime_hold",
             "use_frame",
             "clip_groups",
             "learning_open",
