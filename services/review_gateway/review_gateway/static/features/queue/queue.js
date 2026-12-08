@@ -19,7 +19,7 @@ const HELD = {
   gpu: "The PC has stopped GPU work after a fault. Look at it there.",
   update: "Waiting for the PC to update.",
   closing: "StableNew is closing on the PC.",
-  runtime: "The PC's image runtime is not healthy, so jobs are waiting. They resume by themselves.",
+  runtime: "The PC's image runtime is not healthy, so jobs are waiting for a check on the PC to pass. With auto-run off, press Send Job there.",
 };
 
 let open = null; // the view the tab is drawn for

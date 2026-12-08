@@ -15,7 +15,9 @@ logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
-ADMISSION_HINT = "checked again automatically"
+ADMISSION_HINT = (
+    "released once a fresh check passes: by itself with auto-run on, otherwise on Send Job"
+)
 
 
 def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:

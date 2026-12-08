@@ -55,7 +55,8 @@ def test_a_refused_runtime_admission_gives_its_reason() -> None:
 
     assert text.startswith("Dispatch is held")
     assert "3 held because the image runtime refused new work" in text
-    assert "more than one WebUI is running" in text and "checked again automatically" in text
+    assert "more than one WebUI is running" in text
+    assert "by itself with auto-run on, otherwise on Send Job" in text
 
 
 def test_both_holds_are_listed() -> None:

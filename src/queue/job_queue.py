@@ -113,8 +113,8 @@ class JobQueue:
         # running job finishes before a live-update restart. Never persisted, so the restarted process resumes the
         # queue under the normal startup policy; distinct from ``_paused`` and from the shutdown fence (releasable).
         self._update_hold: dict[str, Any] | None = None
-        # Process-lifetime, in-memory runtime admission hold (POISON-HOLD): the runtime itself refused work, so every
-        # QUEUED job waits in place until a fresh admission check passes. A restart checks again on the first job.
+        # Process-lifetime, in-memory runtime admission hold (POISON-HOLD): the runtime itself refused work, so QUEUED
+        # jobs wait in place until a fresh admission check passes. A restart checks again on the first job.
         self._admission_hold: dict[str, Any] | None = None
         # GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180). Unlike the WebUI hold it IS persisted through the
         # repository's settings, so a reboot cannot silently authorize execution; it is still not a lifecycle
@@ -260,14 +260,15 @@ class JobQueue:
         with self._lock:
             return self._update_hold is not None
 
-    def hold_admission_dispatch(self, *, reason: str) -> bool:
-        """Stop every new claim while runtime admission refuses work (POISON-HOLD); cancelling still works.
+    def hold_admission_dispatch(self, *, reason: str, webui_only: bool = False) -> bool:
+        """Stop new claims while runtime admission refuses work (POISON-HOLD); cancelling still works.
 
-        Returns whether the hold was newly applied; a later call only refreshes the reason. Applied under the claim
-        lock, so no claim decided before it can commit after it.
+        ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video) still run. Returns
+        whether the hold was newly applied; a later call only refreshes it. Applied under the claim lock, so no claim
+        decided before it can commit after it.
         """
 
-        record = {"reason": str(reason or "")}
+        record = {"reason": str(reason or ""), "webui_only": bool(webui_only)}
         with self._transition_lock, self._lock:
             previous = self._admission_hold
             self._admission_hold = record
@@ -377,10 +378,16 @@ class JobQueue:
     def _held_by_gpu_loss_locked(self, job: Job) -> bool:
         return self._gpu_quarantine is not None and self._assessment_locked(job).held_by_gpu_loss
 
+    def _held_by_admission_locked(self, job: Job) -> bool:
+        hold = self._admission_hold
+        if hold is None:
+            return False
+        return not hold["webui_only"] or self._assessment_locked(job).held_by_webui_outage
+
     def _is_held_locked(self, job: Job) -> bool:
         return (
             self._update_hold is not None
-            or self._admission_hold is not None
+            or self._held_by_admission_locked(job)
             or self._held_by_gpu_loss_locked(job)
             or self._held_by_webui_locked(job)
         )
@@ -413,7 +420,7 @@ class JobQueue:
                 "held_webui": sum(1 for job in queued if self._held_by_webui_locked(job)),
                 "held_gpu_loss": sum(1 for job in queued if self._held_by_gpu_loss_locked(job)),
                 "held_update": len(queued) if self._update_hold is not None else 0,
-                "held_admission": len(queued) if self._admission_hold is not None else 0,
+                "held_admission": sum(1 for job in queued if self._held_by_admission_locked(job)),
                 "admission_hold": dict(self._admission_hold)
                 if self._admission_hold is not None
                 else None,
@@ -474,14 +481,14 @@ class JobQueue:
         """
 
         with self._lock:
-            held = self._update_hold is not None or self._admission_hold is not None
-            if self._paused or self._dispatch_fenced.is_set() or held:
+            if self._paused or self._dispatch_fenced.is_set() or self._update_hold is not None:
                 return None
             for item in sorted(self._queue):
                 job = self._jobs.get(item[2])
                 if (
                     job is None
                     or job.status != JobStatus.QUEUED
+                    or self._held_by_admission_locked(job)
                     or self._held_by_gpu_loss_locked(job)
                 ):
                     continue

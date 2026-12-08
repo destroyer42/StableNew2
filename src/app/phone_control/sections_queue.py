@@ -140,7 +140,8 @@ def _held(queue: Any, *, runtime: bool = False) -> str:
         return "closing"
     if queue.is_gpu_quarantined():
         return "gpu"
-    if queue.is_admission_held():
+    # Only while a waiting job is held by it: a WebUI-only runtime hold lets video run, as the WebUI hold does.
+    if queue.is_admission_held() and queue.dispatch_summary().get("held_admission", 0) > 0:
         # An older gateway knows no runtime hold; "stopped after a fault, look at it there" is its nearest line.
         return "runtime" if runtime else "gpu"
     # BUG-FORGE-WAIT: only while a waiting job needs Forge. Video and Comfy jobs run through the hold, and an empty

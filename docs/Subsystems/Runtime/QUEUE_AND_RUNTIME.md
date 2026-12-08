@@ -170,10 +170,11 @@ Comfy video work releases the owned Comfy runtime and, via `RuntimeTransitionCoo
 
 A refusal by runtime admission (`recovery_classification = runtime_admission_refused`: duplicate process, poisoned runtime) is the runtime's fault, not the job's. Before this hold one refusal failed every queued job in turn (2026-12-03: 27 jobs in 1 s). [V]
 
-- The coordinator takes its one fresh probe. Probe ready: `JobQueue.hold_admission_dispatch(reason)`, which holds **every** queued job. Probe not ready: the ordinary outage hold above (no requeue cap for a refusal).
-- The refused job returns to `queued` under the same rule as item 2 above. If an earlier stage already produced output it fails (no replay), and the hold is still placed.
-- Release: `RuntimeAdmissionHold` (`src/controller/runtime_admission_hold.py`), run from `maybe_release` on the same `release_interval_s`, asks `RuntimeAdmission.assess_runtime_state` again and releases when no poisoned cause remains. A check that raises keeps the hold. Detection itself is unchanged.
-- In memory only, like the WebUI hold: after a restart the first refused job places it again. Cancel works while held. With auto-run off there is no worker, so the re-check runs on Run Next or a WebUI ready event.
+- The coordinator takes its one fresh probe. Probe ready: `JobQueue.hold_admission_dispatch(reason, webui_only)`. Probe not ready: the ordinary outage hold above (no requeue cap for a refusal).
+- Scope: when every poisoned cause concerns the WebUI (`connection_dead`, `startup_backoff`, `stale_progress`, or a duplicate WebUI with at most one StableNew tree), only the jobs the WebUI outage hold would also hold wait; video jobs still run. A second StableNew tree, or a cause that cannot be read, holds **every** queued job.
+- The refused job returns to `queued` under the same rule as item 2 above. If an earlier stage already produced output it fails (no replay), and the hold is still placed. On the probe-ready path the third refusal of the same job fails it (the re-check and the executor disagree), and the hold is still placed.
+- Release: `RuntimeAdmissionHold` (`src/controller/runtime_admission_hold.py`), run from `maybe_release` on the same `release_interval_s`, asks `RuntimeAdmission.assess_runtime_state` again and releases when no poisoned cause remains. A check that raises keeps the hold. Detection itself is unchanged. `stale_progress` has no automatic remedy: the operator restarts the WebUI.
+- In memory only, like the WebUI hold: after a restart the first refused job places it again. Cancel works while held. With auto-run off there is no worker, so the re-check runs on Run Next (on the one-shot worker, never on the caller's thread) or a WebUI ready event.
 - The reason is shown by `dispatch_summary` (`held_admission`, `admission_hold`) on the desktop queue status, and on the phone (`pc_status.queue.state = held`, queue section `held = runtime` with `held_reason`) once the gateway lists `queue_runtime_hold`; an older gateway is sent `paused` and `held = gpu`.
 - Tests: `tests/queue/test_runtime_admission_hold.py`.
 

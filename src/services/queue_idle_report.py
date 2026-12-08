@@ -31,7 +31,7 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
     if update_hold is not None:
         return f"held for an app update ({update_hold.get('reason') or 'no reason given'})"
     admission_hold = getattr(queue, "admission_hold_info", lambda: None)()
-    if admission_hold is not None:
+    if admission_hold is not None and queue.dispatch_summary()["eligible"] == 0:
         reason = admission_hold.get("reason") or "no reason given"
         return f"held because the image runtime refused new work ({reason})"
     if queue.is_paused():

@@ -184,9 +184,9 @@ class WebUIOutageCoordinator:
         probe = self._fresh_probe()
         if probe.ready:
             if refused:
-                # No requeue cap: the hold stops the next claim until admission passes.
-                self._admission.place(job.job_id)
-                return OutageDecision(assessment, requeue=assessment.safe_to_requeue)
+                # The hold stops the next claim; place() caps how often one job comes back.
+                may_return = self._admission.place(job.job_id)
+                return OutageDecision(assessment, requeue=may_return and assessment.safe_to_requeue)
             # The runtime answers: the failure was not an outage (a definitive HTTP rejection, a model error, ...).
             return OutageDecision(assessment)
         incident_id = self._begin_incident(job, assessment, probe)

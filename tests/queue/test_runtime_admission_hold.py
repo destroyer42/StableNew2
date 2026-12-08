@@ -23,7 +23,7 @@ from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.single_node_runner import SingleNodeJobRunner
-from tests.helpers.njr_factory import make_queue_job
+from tests.helpers.njr_factory import make_queue_job, make_stage_config
 
 URL = "http://127.0.0.1:7871"
 DEADLINE = 8.0
@@ -42,11 +42,16 @@ class Runtime:
         self.extra_process = True
         self.up = True
         self.rechecks = 0
+        self.stablenew_trees = 1
+        self.recheck_blind = False  # the re-check passes although the executor refuses
+        self.recheck_gate = threading.Event()  # cleared: the re-check is slow
+        self.recheck_gate.set()
+        self.recheck_threads: list[threading.Thread] = []
 
     def risk(self) -> dict[str, Any]:
         return {
             "status": "critical" if self.extra_process else "normal",
-            "significant_main_tree_count": 1,
+            "significant_main_tree_count": self.stablenew_trees,
             "webui_runtime_tree_count": 2 if self.extra_process else 1,
             "suspicious_processes": [],
         }
@@ -68,6 +73,10 @@ class Runtime:
 
     def recheck(self, *, runtime_up: bool) -> dict[str, Any]:
         self.rechecks += 1
+        self.recheck_threads.append(threading.current_thread())
+        self.recheck_gate.wait(DEADLINE)
+        if self.recheck_blind:
+            return {"runtime_causes": []}
         return self.admission().assess_runtime_state(stage_name="queue_recheck")
 
     def generate(self, job: Any) -> dict[str, Any]:
@@ -234,6 +243,77 @@ def test_a_refusal_after_completed_work_fails_that_job_but_still_holds_the_rest(
     settle()
 
     assert stack.calls == ["job-1"]  # finished output is never replayed
+    finished = {job.job_id: job.status for job in stack.queue.repository.list_recent_jobs(limit=20)}
+    assert finished["job-1"] is JobStatus.FAILED
+
+
+@pytest.mark.parametrize("auto_run_on_meanwhile", [False, True], ids=["one-shot", "auto-run-on"])
+def test_run_next_never_waits_for_the_recheck_on_the_callers_thread(
+    make_stack, auto_run_on_meanwhile: bool
+) -> None:
+    stack = make_stack()
+    stack.runtime.extra_process = False
+    stack.submit("job-1", "job-2")
+    stack.queue.hold_admission_dispatch(reason="was refused")
+    stack.runtime.recheck_gate.clear()
+
+    started = time.monotonic()
+    assert stack.runner.run_next_once() is False  # held: nothing can run yet
+    assert stack.runner.run_next_once() is False  # single flight while the check runs
+    assert time.monotonic() - started < DEADLINE / 4
+    wait_for(lambda: stack.runtime.rechecks == 1)
+    assert stack.runtime.recheck_threads != [threading.current_thread()] and stack.calls == []
+
+    if auto_run_on_meanwhile:
+        stack.runner.start()
+    stack.runtime.recheck_gate.set()
+    expected = ["job-1", "job-2"] if auto_run_on_meanwhile else ["job-1"]
+    wait_for(lambda: stack.calls == expected)
+    settle()
+
+    assert stack.calls == expected and not stack.queue.is_admission_held()
+
+
+@pytest.mark.parametrize("stablenew_trees", [1, 2], ids=["duplicate-webui", "second-stablenew"])
+def test_video_runs_through_a_hold_that_only_concerns_the_webui(
+    make_stack, stablenew_trees: int
+) -> None:
+    def image_only_admission(runtime: Runtime, job: Any) -> dict[str, Any]:
+        return {"success": True} if job.job_id == "video" else runtime.generate(job)
+
+    stack = make_stack(image_only_admission)
+    stack.runtime.stablenew_trees = stablenew_trees
+    stack.submit("job-1")
+    stack.queue.submit(
+        make_queue_job(
+            "video",
+            stage_chain=[make_stage_config("video_workflow")],
+            config={"video_workflow": {"video_execution": {"backend_id": "comfy"}}},
+        )
+    )
+    stack.runner.start()
+    runs = ["job-1", "video"] if stablenew_trees == 1 else ["job-1"]
+    wait_for(lambda: stack.queue.is_admission_held() and stack.calls == runs)
+    settle()
+
+    assert stack.calls == runs
+    summary = stack.queue.dispatch_summary()
+    assert summary["held_admission"] == (1 if stablenew_trees == 1 else 2)
+    assert summary["eligible"] == 0
+
+
+def test_a_job_the_executor_keeps_refusing_fails_after_three_tries(make_stack) -> None:
+    def disagreeing(runtime: Runtime, job: Any) -> dict[str, Any]:
+        runtime.recheck_blind = len(stack.calls) < 3  # the third refusal stays held
+        return runtime.generate(job)
+
+    stack = make_stack(disagreeing)
+    stack.submit("job-1", "job-2")
+    stack.runner.start()
+    wait_for(lambda: stack.queued_order() == ["job-2"] and stack.queue.is_admission_held())
+    settle()
+
+    assert stack.calls == ["job-1"] * 3
     finished = {job.job_id: job.status for job in stack.queue.repository.list_recent_jobs(limit=20)}
     assert finished["job-1"] is JobStatus.FAILED
 

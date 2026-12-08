@@ -176,7 +176,9 @@ class SingleNodeJobRunner:
         # ``_lifecycle_lock`` so a thread's decision to retire and a concurrent
         # request for continuous dispatch can never miss each other.
         self._lifecycle_lock = threading.RLock()
-        self._worker_mode: str | None = None  # "once" | "continuous"
+        self._worker_mode: str | None = (
+            None  # "once" | "prepare_once" | "recheck_once" | "continuous"
+        )
         self._worker_retiring = False
         self._continue_after_once = False
 
@@ -431,7 +433,7 @@ class SingleNodeJobRunner:
                 return
             worker = self._worker
             if worker and worker.is_alive() and not self._worker_retiring:
-                if self._worker_mode == "once":
+                if self._worker_mode != "continuous":
                     self._continue_after_once = True
                 return
             self._launch_worker("continuous")
@@ -441,7 +443,7 @@ class SingleNodeJobRunner:
         self.start()
 
     def run_next_once(self) -> bool:
-        """Dispatch exactly the next queued job on a worker thread."""
+        """Dispatch exactly the next queued job on a worker thread; False when nothing can run right now."""
         with self._lifecycle_lock:
             if self._shutting_down or self.is_running() or self.job_queue.is_paused():
                 return False
@@ -450,6 +452,11 @@ class SingleNodeJobRunner:
                     return False
                 self._manual_dispatch_pending = True
             try:
+                if getattr(self.job_queue, "is_admission_held", lambda: False)() is True:
+                    # The runtime re-check takes seconds (process scan, connection, readiness) and this caller can be
+                    # the GUI thread: run it on the one-shot worker, which claims if the check releases the hold.
+                    runnable = self.job_queue.peek_next_dispatch_candidate() is not None
+                    return self._launch_worker("recheck_once") and runnable
                 # With auto-run off there is no worker checking readiness.
                 self._maybe_release_hold(force=True)
                 if self._prepare_runtime(force=True, allow_launch=False) == "launch_needed":
@@ -461,6 +468,9 @@ class SingleNodeJobRunner:
                     self._manual_dispatch_pending = False
 
     def _worker_main(self, mode: str, job: Job | None) -> None:
+        if mode == "recheck_once":
+            self._maybe_release_hold(force=True)
+            mode = "prepare_once"
         if mode == "prepare_once":
             # Manual Run Next whose runtime needs a managed launch: prepare on this worker (bounded, single flight),
             # then claim exactly like any other one-shot dispatch. A held or failed launch claims nothing.

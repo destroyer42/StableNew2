@@ -576,3 +576,12 @@ def test_a_refused_runtime_admission_is_shown_with_its_reason(env):
     assert older["held"] == "gpu" and "held_reason" not in older
 
     assert env.do("cancel", "image") and body_of(env)["queued"] == []
+
+
+def test_a_webui_only_runtime_hold_is_not_shown_while_only_video_waits(env):
+    env.jobs.job_queue.hold_admission_dispatch(reason="two WebUI trees", webui_only=True)
+    env.jobs.submit_njrs([_comfy_clip("clip")], SubmissionPolicy())
+    assert body_of(env)["held"] == ""
+
+    env.add("image")
+    assert body_of(env)["held"] == "gpu"  # the older gateway's wording, see above
