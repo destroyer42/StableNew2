@@ -42,6 +42,12 @@ from src.video.comfy_process_manager import (
     build_default_comfy_process_config,
     get_global_comfy_process_manager,
 )
+from src.video.comfy_progress import (
+    ComfyPhase,
+    ComfyPromptProgress,
+    progress_socket,
+    prompt_progress,
+)
 from src.video.container_metadata import write_video_container_metadata
 from src.video.depth_map_resolver import DepthMapResolver
 from src.video.frames_out import (
@@ -1058,21 +1064,23 @@ class ComfyWorkflowVideoBackend:
             seed=int(upscale["seed"]),
             filename_prefix=f"stablenew/upscale_{request.job_id or 'clip'}",
         )
-        _raise_if_cancelled(token, "before the upscale was queued")
-        # Not retried, like the workflow's own prompt: an unknown dispatch may already be running.
-        response = client.queue_prompt(
-            {"prompt": graph, "client_id": str(request.job_id or f"stablenew-{uuid.uuid4().hex}")}
-        )
-        prompt_id = str(response.get("prompt_id") or "").strip()
-        if not prompt_id:
-            raise RuntimeError("Comfy queue response for the upscale did not include prompt_id")
-        history = self._wait_for_history_entry(
-            client,
-            prompt_id=prompt_id,
-            report_liveness=self._liveness_reporter(pipeline, request),
-            timeout=max(self._history_timeout, UPSCALE_HISTORY_TIMEOUT_SECONDS),
-            cancel_token=token,
-        )
+        client_id = str(request.job_id or f"stablenew-{uuid.uuid4().hex}")
+        report = self._liveness_reporter(pipeline, request)
+        with progress_socket(client, client_id, report) as stream:
+            _raise_if_cancelled(token, "before the upscale was queued")
+            # Not retried, like the workflow's own prompt: an unknown dispatch may already be running.
+            response = client.queue_prompt({"prompt": graph, "client_id": client_id})
+            prompt_id = str(response.get("prompt_id") or "").strip()
+            if not prompt_id:
+                raise RuntimeError("Comfy queue response for the upscale did not include prompt_id")
+            history = self._wait_for_history_entry(
+                client,
+                prompt_id=prompt_id,
+                report_liveness=report,
+                progress=prompt_progress(stream, prompt_id, graph),
+                timeout=max(self._history_timeout, UPSCALE_HISTORY_TIMEOUT_SECONDS),
+                cancel_token=token,
+            )
         output_dir = work_dir / "output"
         history = self._localize_comfy_outputs(client, history, output_dir, cancel_token=token)
         outputs = self._resolve_output_paths(
@@ -1151,6 +1159,7 @@ class ComfyWorkflowVideoBackend:
         # before Comfy starts/serves; never touches an external runtime.  See PR-RUNTIME-100.
         token = request.cancel_token
         _raise_if_cancelled(token, "before the runtime transition")
+        self._emit_phase(pipeline, request, "starting runtime")
         transition = self._transition.prepare_for(RUNTIME_COMFY)
         _raise_if_cancelled(token, "during the runtime transition")
         if not transition.ready:
@@ -1173,6 +1182,7 @@ class ComfyWorkflowVideoBackend:
         else:
             client = self._client or ComfyApiClient(base_url=runtime_base_url)
 
+        self._emit_phase(pipeline, request, "probing")
         object_info = client.get_object_info()
         _raise_if_cancelled(token, "during the dependency request")
         probe = self._dependency_probe or ComfyDependencyProbe(client)
@@ -1269,30 +1279,34 @@ class ComfyWorkflowVideoBackend:
             client=client,
             object_info=object_info,
         )
-        # A job cancelled while it was still preparing must not dispatch anything.
-        _raise_if_cancelled(request.cancel_token, "before the workflow was queued")
-        if attention_manager is not None:
-            if attention_evidence is None or self._owned_running_pid() != attention_evidence["pid"]:
-                raise ComfyStartupError("The verified attention-profile ComfyUI process changed before dispatch.")
-            attention_manager.verified_a14b_endpoint(runtime_base_url)
-        # Not retried: a DispatchOutcomeUnknown here means Comfy may already be running this prompt.
-        try:
-            queue_response = client.queue_prompt(queue_payload)
-        except DispatchOutcomeUnknown:
-            if _is_cancelled(token):
-                logger.warning("Comfy dispatch outcome is unknown during cancellation; no prompt ID was acknowledged")
-            raise
-        prompt_id = str(queue_response.get("prompt_id") or "").strip()
-        if not prompt_id:
-            raise RuntimeError("Comfy queue response did not include prompt_id")
+        report = self._liveness_reporter(pipeline, request)
+        # Opened before the prompt is queued so that no event is missed; display only (PR-VID-UX-315).
+        with progress_socket(client, queue_payload.get("client_id"), report) as stream:
+            # A job cancelled while it was still preparing must not dispatch anything.
+            _raise_if_cancelled(request.cancel_token, "before the workflow was queued")
+            if attention_manager is not None:
+                if attention_evidence is None or self._owned_running_pid() != attention_evidence["pid"]:
+                    raise ComfyStartupError("The verified attention-profile ComfyUI process changed before dispatch.")
+                attention_manager.verified_a14b_endpoint(runtime_base_url)
+            # Not retried: a DispatchOutcomeUnknown here means Comfy may already be running this prompt.
+            try:
+                queue_response = client.queue_prompt(queue_payload)
+            except DispatchOutcomeUnknown:
+                if _is_cancelled(token):
+                    logger.warning("Comfy dispatch outcome is unknown during cancellation; no prompt ID was acknowledged")
+                raise
+            prompt_id = str(queue_response.get("prompt_id") or "").strip()
+            if not prompt_id:
+                raise RuntimeError("Comfy queue response did not include prompt_id")
 
-        history_entry = self._wait_for_history_entry(
-            client,
-            prompt_id=prompt_id,
-            report_liveness=self._liveness_reporter(pipeline, request),
-            timeout=self._history_timeout_for(spec),
-            cancel_token=request.cancel_token,
-        )
+            history_entry = self._wait_for_history_entry(
+                client,
+                prompt_id=prompt_id,
+                report_liveness=report,
+                progress=prompt_progress(stream, prompt_id, queue_payload.get("prompt") or {}),
+                timeout=self._history_timeout_for(spec),
+                cancel_token=request.cancel_token,
+            )
         if str(spec.backend_defaults.get("output_transport") or "") == "comfy_view":
             history_entry = self._localize_comfy_outputs(
                 client, history_entry, Path(request.output_dir), cancel_token=token,
@@ -2048,14 +2062,36 @@ class ComfyWorkflowVideoBackend:
             logger.debug("Could not show the low-memory warning on the status line", exc_info=True)
 
     @staticmethod
+    def _emit_phase(pipeline: Any, request: VideoExecutionRequest, phase: str) -> None:
+        """Name a preparation phase on the job's status line (best effort)."""
+
+        emit = getattr(pipeline, "_emit_status_update", None)
+        job_id = str(getattr(request, "job_id", "") or "").strip()
+        if not callable(emit) or not job_id:
+            return
+        try:
+            emit(
+                {
+                    "job_id": job_id,
+                    "current_stage": request.stage_name,
+                    "stage_detail": phase,
+                    "current_step": 0,
+                    "total_steps": 0,
+                    "eta_seconds": None,
+                }
+            )
+        except Exception:  # noqa: BLE001 - observability must never stop the job
+            logger.debug("Could not show the '%s' phase", phase, exc_info=True)
+
+    @staticmethod
     def _liveness_reporter(
         pipeline: Any, request: VideoExecutionRequest
-    ) -> Callable[[float], None] | None:
+    ) -> Callable[..., None] | None:
         """Bind execution liveness to the runner-owned job through the existing runtime-status path.
 
-        This is *not* generation progress: no percentage or step count is invented (the status
-        merge keeps whatever was last real).  Only the elapsed time of a prompt the Comfy server
-        confirms is still running is reported, as a change in the job's ``stage_detail``.
+        Only the elapsed time of a prompt the Comfy server confirms is still running is reported, as
+        a change in the job's ``stage_detail``.  No percentage is invented.  When the progress socket
+        is open its phase, sampling step and ETA are reported with it (PR-VID-UX-315).
         """
 
         emit = getattr(pipeline, "_emit_status_update", None)
@@ -2065,17 +2101,24 @@ class ComfyWorkflowVideoBackend:
 
         report_failure_logged = False
 
-        def _report(elapsed_s: float) -> None:
+        def _report(elapsed_s: float, phase: ComfyPhase | None = None) -> None:
             nonlocal report_failure_logged
+            label = phase.label if phase is not None else None
+            status: dict[str, Any] = {
+                "job_id": job_id,
+                "current_stage": request.stage_name,
+                "stage_detail": f"{label or 'comfy executing'} ({int(elapsed_s)}s)",
+            }
+            if phase is not None:
+                # Sent even when empty, so a dropped socket does not leave its step and ETA behind.
+                status.update(
+                    current_step=phase.step,
+                    total_steps=phase.total,
+                    eta_seconds=phase.eta_seconds,
+                )
             # Best-effort observability: a failed status emit must never abort the generation wait.
             try:
-                emit(
-                    {
-                        "job_id": job_id,
-                        "current_stage": request.stage_name,
-                        "stage_detail": f"comfy executing ({int(elapsed_s)}s)",
-                    }
-                )
+                emit(status)
             except Exception:
                 if not report_failure_logged:
                     report_failure_logged = True
@@ -2101,7 +2144,8 @@ class ComfyWorkflowVideoBackend:
         client: ComfyApiClient,
         *,
         prompt_id: str,
-        report_liveness: Callable[[float], None] | None = None,
+        report_liveness: Callable[..., None] | None = None,
+        progress: ComfyPromptProgress | None = None,
         timeout: float | None = None,
         cancel_token: Any = None,
     ) -> dict[str, Any]:
@@ -2109,6 +2153,7 @@ class ComfyWorkflowVideoBackend:
         bound = timeout if timeout is not None else self._history_timeout
         deadline = started + bound
         last_report: float | None = None
+        phase_shown = False
         retry = HistoryPollRetry("Comfy workflow", prompt_id)
 
         def check_cancelled() -> None:
@@ -2150,7 +2195,11 @@ class ComfyWorkflowVideoBackend:
                     + (f": {detail}" if detail else "")
                 )
             if entry and _history_ready(entry):
+                if phase_shown:  # the outputs are fetched next; drop the sampling ETA
+                    report_liveness(time.monotonic() - started, ComfyPhase("saving"))
                 return entry
+            # Drained on every poll; only what is shown: history above stays the authority.
+            phase = progress.poll() if progress is not None else None
             now = time.monotonic()
             if (
                 report_liveness is not None
@@ -2161,7 +2210,8 @@ class ComfyWorkflowVideoBackend:
                 )
             ):
                 last_report = now
-                report_liveness(now - started)
+                phase_shown = phase_shown or bool(phase and phase.label)
+                report_liveness(now - started, phase)
             pause(self._history_poll_interval)
             check_cancelled()
         raise TimeoutError(

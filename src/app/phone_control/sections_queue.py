@@ -20,6 +20,7 @@ from src.app.site_phone_queue import PHONE_SUBMISSION
 from src.pipeline.job_models_v2 import NormalizedJobRecord, SourceKind, WorkloadKind
 from src.queue.job_model import Job, JobPriority, JobStatus
 from src.utils.snapshot_builder_v2 import normalized_job_from_snapshot
+from src.video.comfy_progress import phase_of_detail
 
 #: Design 5.1: the section holds this many of each; the counts say how many there are.
 QUEUED_SHOWN = 50
@@ -124,13 +125,23 @@ def _running_entry(app: Any, job: Job, stopping: bool) -> dict[str, Any]:
         entry["started_at"] = _moment(job.started_at)
     status = getattr(getattr(app, "app_state", None), "runtime_status", None)
     if status is not None and getattr(status, "job_id", None) == job.job_id and not stopping:
-        # Only for a chain: the one stage of a single-stage job is already in its detail.
-        if status.current_stage and status.total_stages > 1:
-            stage = (
-                f"{status.current_stage} · stage {status.stage_index + 1} of {status.total_stages}"
-            )
+        if stage := _running_stage(status):
             entry["stage"] = _words(stage, _STAGE_LIMIT)
     return entry
+
+
+def _running_stage(status: Any) -> str:
+    """The running job's one line: a video job's phase, step and ETA, and a chain's stage."""
+
+    chain = status.total_stages > 1
+    position = f"stage {status.stage_index + 1} of {status.total_stages}" if chain else ""
+    phase = phase_of_detail(getattr(status, "stage_detail", None))
+    if phase is None:
+        # Only for a chain: the one stage of a single-stage job is already in its detail.
+        return f"{status.current_stage} · {position}" if status.current_stage and chain else ""
+    eta = getattr(status, "eta_seconds", None)
+    left = f"~{status.get_eta_display()} left" if eta is not None and eta >= 0 else ""
+    return " · ".join(part for part in (phase.replace("/", " of "), left, position) if part)
 
 
 def _held(queue: Any, *, runtime: bool = False) -> str:
