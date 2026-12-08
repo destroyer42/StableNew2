@@ -123,7 +123,7 @@ Numbers are kept because other documents cite them.
 
 ## Holds and safety constraints
 
-- GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Each physical qualification run needs fresh owner authorization of its exact plan
+- GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Physical runs need no per-plan go-ahead under the idle-GPU authority (2026-12-07): start only on an empty app queue, phone submissions first, never beside a live job.
   (`docs/runbooks/qual_system_840.md` section 2).
 - Character Training is on HOLD pending a real trainer decision; LoRA consumption stays supported.
 - Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
