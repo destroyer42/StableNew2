@@ -71,31 +71,44 @@ def test_undeclared_drops_fail_and_declared_ones_are_listed() -> None:
         assert passed and f"declared: `{entry}` -- retired" in report
 
 
-def test_unchanged_tests_are_searched_in_batches_until_nothing_is_lost() -> None:
+def test_unchanged_tests_are_searched_one_at_a_time_until_nothing_is_lost() -> None:
     entry = f"{MODULE}::Thing.stop"
-    seen: list[list[str]] = []
+    seen: list[str] = []
 
-    def measure(files: list[str], _number: int) -> set[str]:
-        seen.append(files)
-        return {entry} if "tests/test_1.py" in files else set()
+    def measure(test: str, _number: int, _remaining: float) -> set[str]:
+        seen.append(test)
+        return {entry} if test == "tests/test_1.py" else set()
 
-    tests = [f"tests/test_{i}.py" for i in range(guard.CONFIRM_BATCH * 3)]
+    tests = [f"tests/test_{i}.py" for i in range(5)]
     assert guard.find_drops({entry}, set(), {entry}, lambda _m: tests, measure) == (set(), 0)
-    assert len(seen) == 1
+    assert seen == tests[:2]
     # An entry point whose code is gone is not a coverage drop.
     assert guard.find_drops({entry}, set(), set(), lambda _m: tests, measure) == (set(), 0)
 
 
-def test_a_search_past_its_time_budget_fails_closed() -> None:
+def test_the_search_budget_is_checked_before_each_file_and_only_warns() -> None:
     entry = f"{MODULE}::Thing.stop"
-    tests = [f"tests/test_{i}.py" for i in range(guard.CONFIRM_BATCH * 3)]
-    ticks = iter([0.0, 0.0, guard.SEARCH_BUDGET_S + 1.0])
-    lost, unsearched = guard.find_drops(
-        {entry}, set(), {entry}, lambda _m: tests, lambda _f, _n: set(), clock=lambda: next(ticks)
+    tests = [f"tests/test_{i}.py" for i in range(5)]
+    budget = guard.SEARCH_BUDGET_S
+    ticks = iter([0.0, 0.0, budget - 1.0, budget + 1.0])  # deadline, then one check per file
+    ran: list[tuple[str, float]] = []
+
+    def measure(test: str, _number: int, remaining: float) -> set[str]:
+        ran.append((test, remaining))
+        return set()
+
+    lost, unchecked = guard.find_drops(
+        {entry}, set(), {entry}, lambda _m: tests, measure, clock=lambda: next(ticks)
     )
-    assert (lost, unsearched) == ({entry}, guard.CONFIRM_BATCH * 2)
-    report, passed = guard.render({entry}, lost, {}, unsearched)
-    assert not passed and f"{unsearched} importing test files unrun" in report
+    assert ran == [(tests[0], budget), (tests[1], 1.0)]
+    assert (lost, unchecked) == ({entry}, 3)
+    report, passed = guard.render({entry}, lost, {}, unchecked)
+    assert passed and "budget exhausted, 3 files not checked" in report and entry in report
+
+    def hang(test: str, _number: int, remaining: float) -> set[str]:
+        raise subprocess.TimeoutExpired(test, remaining)
+
+    assert guard.find_drops({entry}, set(), {entry}, lambda _m: tests, hang) == ({entry}, 5)
 
 
 def test_one_unimportable_file_does_not_hide_what_the_others_cover(

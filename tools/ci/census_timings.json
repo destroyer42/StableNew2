@@ -1405,7 +1405,6 @@
   "tests/tools/test_gui_seam_743.py": 1910,
   "tests/tools/test_image_model_smoke.py": 932,
   "tests/tools/test_image_model_smoke_model_fix.py": 741,
-  "tests/tools/test_img110r_qualification.py": 1341,
   "tests/tools/test_img115_harness.py": 3323,
   "tests/tools/test_img151_feasibility.py": 1434,
   "tests/tools/test_img153_feasibility.py": 1244,
@@ -1758,5 +1757,5 @@
   "tests/video/test_workflow_tasks.py": 1305,
   "tests/video/test_workflow_warnings_image_size.py": 1037
  },
- "digest": "94bb368ef3dfa2a5f4dcdb8418977662ca1ee867a65401cdf5b4bd25e0608cc8"
+ "digest": "8cb1376e31feaa0a442dcaec6654d8d20cadb5f184626225bfe6824b5448b0ed"
 }

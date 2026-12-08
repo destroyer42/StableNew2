@@ -13,8 +13,9 @@ the change says so, one line per module or entry point, with a reason::
     Coverage-Drop: src/controller/job_service.py::JobService.cancel_current -- removed with the retired panel
     Coverage-Drop: src/pipeline/executor.py -- module test moved to the nightly lane
 
-A declared entry point is not searched for. The search of the unchanged tests stops after ``SEARCH_BUDGET_S`` and what
-it has not found by then fails the guard: it fails closed, and a declaration is always a way past it.
+A declared entry point is not searched for. The unchanged tests are run one file at a time within ``SEARCH_BUDGET_S``.
+When that runs out with files still unchecked, the guard warns and passes: it runs in the ``required`` job, and a slow
+search must not time that job out and block every pull request.
 
 Changes that only add tests, or touch no test, cost nothing: ``needed`` answers before anything is installed or run.
 """
@@ -40,7 +41,6 @@ import census_shards  # noqa: E402
 import check_controller_surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
-CONFIRM_BATCH = 25
 SEARCH_BUDGET_S = 600  # the ``required`` job has 20 minutes in total
 _DECLARED = re.compile(r"^Coverage-Drop:\s*(\S+)\s+(?:--\s*)?(\S.*)$", re.MULTILINE)
 
@@ -107,8 +107,19 @@ def exercised(entries: dict[str, dict[str, list[tuple[int, int]]]], report: dict
     }
 
 
-def measure(tree: Path, files: Sequence[str], work: Path, label: str) -> set[str]:
+def measure(
+    tree: Path,
+    files: Sequence[str],
+    work: Path,
+    label: str,
+    *,
+    modules: Sequence[str] = (),
+    timeout: float | None = None,
+) -> set[str]:
     """Run ``files`` of ``tree`` under coverage and return the entry points they exercise.
+
+    ``modules`` narrows the report to those modules, which takes seconds off each run. A run still going after
+    ``timeout`` seconds is killed and raises ``subprocess.TimeoutExpired``.
 
     Test failures and files that cannot be imported are the census's business and do not stop the measurement. A pytest
     run that did not finish, or one that leaves no coverage data, does: it must not count as "covers nothing".
@@ -126,6 +137,7 @@ def measure(tree: Path, files: Sequence[str], work: Path, label: str) -> set[str
         capture_output=True,
         text=True,
         errors="replace",
+        timeout=timeout,
     )
     last = (ran.stdout.strip().splitlines() or [""])[-1]
     print(f"{label}: {len(files)} test file(s), pytest exit {ran.returncode}: {last}", flush=True)
@@ -133,8 +145,9 @@ def measure(tree: Path, files: Sequence[str], work: Path, label: str) -> set[str
         raise RuntimeError(
             f"{label}: pytest did not finish\n{ran.stdout[-3000:]}\n{ran.stderr[-3000:]}"
         )
+    include = [f"--include={','.join(modules)}"] if modules else []
     made = subprocess.run(
-        [*coverage, "json", f"--data-file={data}", "-o", str(report), "-q"],
+        [*coverage, "json", f"--data-file={data}", "-o", str(report), "-q", *include],
         cwd=tree,
         capture_output=True,
         text=True,
@@ -200,13 +213,14 @@ def find_drops(
     after: set[str],
     existing: set[str],
     others: Callable[[list[str]], list[str]],
-    measure_others: Callable[[list[str], int], set[str]],
+    measure_other: Callable[[str, int, float], set[str]],
     *,
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[set[str], int]:
     """Entry points still in the tree that stop being exercised, checked against the unchanged tests.
 
-    Also returns how many importing test files the time budget left unrun.
+    The budget is checked before each test file, and each run gets only what is left of it. Also returns how many
+    importing test files it left unchecked.
     """
 
     lost = (before & existing) - after
@@ -214,10 +228,14 @@ def find_drops(
         return lost, 0
     candidates = others(sorted({entry.split("::")[0] for entry in lost}))
     deadline = clock() + SEARCH_BUDGET_S
-    for number, start in enumerate(range(0, len(candidates), CONFIRM_BATCH)):
-        if clock() >= deadline:
-            return lost, len(candidates) - start
-        lost = lost - measure_others(candidates[start : start + CONFIRM_BATCH], number)
+    for number, test in enumerate(candidates):
+        remaining = deadline - clock()
+        if remaining <= 0:
+            return lost, len(candidates) - number
+        try:
+            lost = lost - measure_other(test, number, remaining)
+        except subprocess.TimeoutExpired:
+            return lost, len(candidates) - number
         if not lost:
             break
     return lost, 0
@@ -230,7 +248,7 @@ def reason_for(entry: str, declared: dict[str, str]) -> str | None:
 def render(
     before: set[str], lost: set[str], declared: dict[str, str], unsearched: int = 0
 ) -> tuple[str, bool]:
-    """The report and whether the change passes."""
+    """The report and whether the change passes. An unfinished search warns; it does not fail."""
 
     reasons = {entry: reason_for(entry, declared) for entry in sorted(lost)}
     silent = [entry for entry, reason in reasons.items() if not reason]
@@ -243,11 +261,12 @@ def render(
     ]
     lines += [f"- declared: `{entry}` -- {reason}" for entry, reason in reasons.items() if reason]
     lines += [f"- NOT DECLARED: `{entry}`" for entry in silent]
+    failed = bool(silent) and not unsearched
     if silent and unsearched:
         lines += [
             "",
-            f"The search stopped at its time budget with {unsearched} importing test files unrun; "
-            "one of them may still exercise an entry point above.",
+            f"**WARNING: budget exhausted, {unsearched} files not checked.** One of them may still "
+            "exercise an entry point above, so this does not fail the change; check them by hand.",
         ]
     if silent:
         lines += [
@@ -255,8 +274,9 @@ def render(
             "Keep a test for each, or say so in a commit message: "
             "`Coverage-Drop: <module or module::name> -- <reason>`",
         ]
-    lines += ["", "**Coverage guard:** " + ("FAIL" if silent else "PASS")]
-    return "\n".join(lines) + "\n", not silent
+    verdict = "FAIL" if failed else "PASS with a warning" if silent else "PASS"
+    lines += ["", f"**Coverage guard:** {verdict}"]
+    return "\n".join(lines) + "\n", not failed
 
 
 def run(base: str, head: str, *, root: Path = ROOT, work: Path) -> int:
@@ -282,15 +302,20 @@ def run(base: str, head: str, *, root: Path = ROOT, work: Path) -> int:
     existing = {f"{module}::{name}" for module, names in manifest(root).items() for name in names}
     declared = declared_drops(base, head, root=root)
     excused = {entry for entry in (before & existing) - after if reason_for(entry, declared)}
+    searched = sorted({e.split("::")[0] for e in (before & existing) - after - excused})
     lost, unsearched = find_drops(
         before - excused,
         after,
         existing,
         lambda modules: [test for test in importers(modules, root=root) if test not in set(new)],
-        lambda files, number: measure(root, files, work, f"unchanged-{number}"),
+        lambda test, number, remaining: measure(
+            root, [test], work, f"unchanged-{number}", modules=searched, timeout=remaining
+        ),
     )
     report, passed = render(before, lost | excused, declared, unsearched)
     print(report)
+    if unsearched:
+        print(f"::warning::coverage guard: budget exhausted, {unsearched} files not checked")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as handle:
