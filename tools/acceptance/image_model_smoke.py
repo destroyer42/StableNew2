@@ -484,11 +484,12 @@ def freeze_njr(
     seed: int = SEED,
     negative_prompt: str = "",
     run_name: str = "",
+    adetailer: dict[str, Any] | None = None,
 ) -> Any:
     """The immutable NJR for one smoke job, built by the same ``build_cli_njr`` the Forge acceptances use.
 
     The smoke's own teapot prompt, seed and empty negative are the defaults; a caller with its own prompt (IMG-BAKEOFF)
-    passes them here instead of building a second freezer.
+    passes them here instead of building a second freezer. ``adetailer`` is that stage's section; it adds the stage.
     """
 
     from dataclasses import replace
@@ -496,7 +497,7 @@ def freeze_njr(
     from src.pipeline.cli_njr_builder import build_cli_njr
     from tools.acceptance.img_forge_100_acceptance import _frozen_policy
 
-    policy = _frozen_policy({})
+    policy = _frozen_policy({}, adetailer_enabled=adetailer is not None)
     section: dict[str, Any] = {
         "model": job.model,
         "steps": job.steps,
@@ -527,7 +528,11 @@ def freeze_njr(
         )
     njr = build_cli_njr(
         prompt=prompt,
-        config={"txt2img": section, "pipeline": policy["pipeline"]},
+        config={
+            "txt2img": section,
+            "pipeline": policy["pipeline"],
+            **({"adetailer": adetailer} if adetailer is not None else {}),
+        },
         batch_size=1,
         run_name=(run_name or f"smoke-{job.label}-{int(time.time())}")[:96],
     )

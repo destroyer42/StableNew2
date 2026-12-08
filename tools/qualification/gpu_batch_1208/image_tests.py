@@ -77,42 +77,14 @@ def freeze(job: smoke.ModelJob, prompt: str, output_dir: Path, *, adetailer: boo
         return smoke.freeze_njr(job, output_dir, prompt=prompt)
 
     from src.image_backends.forge_zimage_profile import zimage_rework_adetailer_defaults
-    from src.pipeline.cli_njr_builder import build_cli_njr
-    from tools.acceptance.img_forge_100_acceptance import _frozen_policy
 
-    policy = _frozen_policy({}, adetailer_enabled=True)
     section = {
-        "model": job.model,
-        "steps": job.steps,
-        "seed": smoke.SEED,
-        "width": job.width,
-        "height": job.height,
-        "negative_prompt": "",
-        "batch_size": 1,
-        "n_iter": 1,
-        "enable_hr": False,
-        "prompt_optimizer": {"enabled": False},
-        **{
-            k: policy[k]
-            for k in (
-                "global_positive_prompt",
-                "global_negative_prompt",
-                "global_prompt_policy_source",
-            )
-        },
+        "adetailer_model": "face_yolov8n.pt",
+        **zimage_rework_adetailer_defaults(job.model)["adetailer"],
     }
-    config = {
-        "txt2img": section,
-        "pipeline": policy["pipeline"],
-        "adetailer": {
-            "adetailer_model": "face_yolov8n.pt",
-            **zimage_rework_adetailer_defaults(job.model)["adetailer"],
-        },
-    }
-    njr = build_cli_njr(
-        prompt=prompt, config=config, batch_size=1, run_name=f"gpu-batch-{job.label}"
+    return smoke.freeze_njr(
+        job, output_dir, prompt=prompt, run_name=f"gpu-batch-{job.label}", adetailer=section
     )
-    return replace(njr, output_plan=replace(njr.output_plan, base_output_dir=str(output_dir)))
 
 
 def _write_njr(njr: Any, path: Path) -> None:
