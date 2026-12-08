@@ -1,6 +1,6 @@
 # StableNew current state
 
-Updated: 2026-12-07
+Updated: 2026-12-08
 
 Current state only: baseline, capabilities, decisions, next steps, holds and debt. Capped and checked by `tools/ci/ci_truth.py` and `docs/DOC_BUDGET.md`. It does not narrate pull requests; detail lives in `docs/Subsystems/` and
 `docs/work_packages/`. The text before the 2026-12-07 condensation: `git show 68d10d53:STATUS.md`.
@@ -11,16 +11,18 @@ Current state only: baseline, capabilities, decisions, next steps, holds and deb
 - Canonical path: `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`. Fresh work is queued, the NJR is immutable, lifecycle belongs to the SQLite repository,
   replay makes a new NJR with lineage, and nothing creates a second runner. Authority: `AGENTS.md`, `docs/ARCHITECTURE_v2.6.md`.
 - CPython 3.14 standard-GIL only. Windows pins: `constraints/windows-py314-cu130.txt`; dev/CI tools: `requirements-dev.txt`. Managed Forge Neo and managed Comfy are pinned separately and never share the application environment.
+- Version is 1.1 plus the commits since `.stableNew_version.txt` changed, shown in the title bar and About box and recorded in each job's provenance.
 - Single-node, same-process execution. App settings are per-user in `%LOCALAPPDATA%\StableNew\Settings`.
 - Approved (production) video: native SVD XT, Wan2.2 I2V-A14B 4-step and its full-picture workflows, TI2V-5B 1.2.0 and 1.3.0, TI2V-5B 720p. Every other workflow is experimental: Queue warns and records the job's own opt-in.
 - Warn, don't block: no VRAM or RAM number refuses or stops a production job; a real out-of-memory failure names the warning. Only unreadable figures, no CUDA device and `not_qualified` refuse
-  (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4.4; `not_qualified` is to become a warning, below). Unqualified checkpoints run with a warning; SDXL-only features refuse a positively identified other family.
+  (`docs/Subsystems/Video/VIDEO_PIPELINE.md` section 4.4). Unqualified checkpoints run with a warning; SDXL-only features refuse a positively identified other family.
 
 ## What `main` enforces (all PRs)
 
 - `main` is protected: a PR is required; no force push or deletion. Required checks: `required`, `full-suite`, `windows`. Docs-only changes take a cheap path. Local run: `python tools/ci/run_pr_gate.py` (`--parity`, `--full`).
 - Ratchets only allow recorded debt to shrink (baselines under `tools/ci/`; `python tools/ci/ci_truth.py --ratchets` prints the current figures).
 - Live documents have byte budgets with no skip: `docs/DOC_BUDGET.md`.
+- A PR skips the harness tests its change cannot reach (pushes to `main` run everything); changing or deleting tests runs a coverage guard (`docs/Subsystems/Testing/TESTING_AND_CI.md`).
 - Workflows are SHA-pinned, the token is read-only, no workflow runs fork code with secrets. Flaky tests are repaired or quarantined with an owner and expiry (`tests/quarantine/README.md`).
 
 ## Capabilities
@@ -33,6 +35,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Profiles: SDXL, FLUX.2 Klein 4B, Z-Image-Turbo (FP8 and bf16, locked recipe, up to two pinned LoRAs), Qwen-Image, FLUX.1 dev/schnell, Ideogram 4. Physical qualification is mostly absent.
 - Z-Image defaults: img2img denoise 0.6; re-work face and hand 0.5; the owner's packs run face 0.2 with the hand pass off.
 - Not re-run on the GPU since MODEL-FIX: Klein 9B (`NO_GO_RESOURCE_RISK`, runs with a warning), juggernautZ fp8, FLUX.1 GGUF. flux3Klein int8 is an unsupported layout.
+- Approved image limits warn instead of refusing: Z-Image masked edits and outpaint, other FLUX.1, Ideogram 4 and Qwen-Image sizes, other FLUX.1 steps and guidance, Diffusers low VRAM. Not run on the GPU.
 - Default upscaler `4xUltrasharp_4xUltrasharpV10`; the host-RAM unsafe band starts at 4.3 MP.
 - SDXL ControlNet (OpenPose, Canny, Depth; real-model output unqualified). New ADetailer jobs change only detected regions and need the Forge companion extension (`-SyncOwnedExtensions`).
 - Review workspace: Retain / Discard / Re-work, lanes, mask editing and outpaint; Discard is reversible (`output/_archive`). Smart Review is opt-in, suggestions only, unqualified (`docs/Subsystems/GUI/PHOTO_REVIEW_REPROCESS.md`).
@@ -44,6 +47,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb` (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
   retire.
 - Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota.
+- The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take.
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 
@@ -56,28 +60,28 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - LTX-2.5 (silent) is an option, never the default; each Queue asks to confirm the content is not sexually explicit (licence). HunyuanVideo 1.5 is retired. SVI stays experimental (ranked last).
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
-- Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion, conditioning preview and Align Motion (opt-in; its effect on motion is unverified): `docs/runbooks/motion_alignment.md`.
+- Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion and conditioning preview.
+- Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
 - The eval kit (`docs/runbooks/video_eval_kit.md`, headless: `tools/acceptance/eval_suite_acceptance.py`) gives review evidence, never a promotion.
 
 **Runtime and AI** (`docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`, `docs/Subsystems/AiAssist/AI_ASSIST.md`)
 
 - Single-flight endpoint lifecycle, backend-scoped outage containment, GPU-loss quarantine, shutdown fence, crash-safe writes.
 - External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
+- A runtime-fault admission refusal returns the job to the queue and holds claims until a fresh check passes, instead of failing every queued job.
 - AI Assist is advisory: it applies only on a press and saves or queues nothing. Model quality is unverified.
 
 ## Owner decisions of 2026-12-07
 
-Decisions 2–10 and the retire walk are approved. Except for the document budget, none of this is built.
+Decisions 2–10 and the retire walk are approved. Built (recorded above): document budget, usable bar, versioning, test overhaul W0 and W1, image limits, Align default, phone storyboards.
 
 - Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
   sent from the phone that's waiting to be queued, run that first"
-- Idle-GPU runner: design first. RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
-- Ledger "usable" bar: one canonical-path run with VRAM and RAM peaks, plus one owner PASS or keep recording rated_by and the sitting id. Tools write the ledger; this file takes its count from the ledger tool.
-- Limits: lift, warn or settle each per the 2026-11-30 limits audit; the Diffusers VRAM refusal and the video not_qualified block become warnings.
-- Documents have byte budgets (`docs/DOC_BUDGET.md`). Versioning: a MAJOR.MINOR file starting at 1.1, plus the commit count. Test overhaul: W0 and W1; qualification-harness tests may skip PRs that do not touch them.
+- Idle-GPU runner: design merged, awaiting the owner's approval (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
+  (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
+- Limits still to do: lift, warn or settle each per the 2026-11-30 audit; the video not_qualified block becomes a warning.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
-- Align Motion becomes the default where supported; "Queue without lining up" turns it off.
-- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; SMART-REVIEW-200 design pending.
+- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; the SMART-REVIEW-200 design is merged, not built.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
 
 Retire walk:
@@ -95,14 +99,15 @@ Retire walk:
 - GPU checks: Ideogram automatic caption v2; Klein 9B re-smoke; Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
-- Qualification: the 55-capability ledger (`tools/qualification/system840/ledger.v1.json`) has no QUALIFIED entry; it is being reconciled to the new usable bar.
+- Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
+  tools.qualification.system840 usable`.
 - Roadmaps: `docs/audits/2026-10-26_product_capability_roadmap.md`, `docs/audits/2026-10-20_video_experience_roadmap.md`. Structural phases 4 and 5 remain candidates; each needs a contract check and an owner decision.
 
 ## Open owner decisions
 
 Numbers are kept because other documents cite them.
 
-1. Closed: version from `.stableNew_version.txt`; no LICENSE (all rights reserved).
+1. Closed: version 1.1 plus a commit count; no LICENSE (all rights reserved).
 2. Further retirement of the retained qualification harnesses, at the conditions in `tools/qualification/README.md`.
 3. Closed: [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes the device-loss diagnosis.
 4. Closed: the fallback path honours batch size and batch runs.

@@ -9,7 +9,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 
 | Task | Start here |
 |---|---|
-| Queue submission | `src/controller/app_controller.py` → `src/controller/job_service.py` → `src/queue/job_queue.py`, `src/queue/job_repository.py` |
+| Queue submission | `src/controller/app_controller.py` → `src/controller/job_service.py` → `src/queue/job_queue.py`, `src/queue/job_repository.py`; [idle batches (design)](work_packages/IDLE-GPU-100_idle_batch_inbox.md) |
 | NJR and compilers | `src/pipeline/njr_compiler.py` (`compile_njr` / `derive_njr` only), `src/pipeline/njr_core_v26.py` |
 | Running a job | `src/pipeline/pipeline_runner.py` → `src/pipeline/executor.py` → `src/api/client.py` |
 | Operator Site, Output Library | `src/app/site_queue_bridge.py`; [Site](runbooks/stablenew_operator_site.md), [Library](runbooks/stablenew_output_library.md) |

@@ -1,6 +1,8 @@
 # IDLE-GPU-100 — Idle batch inbox: idle-time GPU batches through the app's own queue (design for owner approval)
 
-Status: open. The owner approved the direction on 2026-12-07 (decision 8: an idle-GPU runner, `LOW` priority, a local
+Status: open
+
+The owner approved the direction on 2026-12-07 (decision 8: an idle-GPU runner, `LOW` priority, a local
 intent inbox). This doc is the design; building waits for the owner's approval of it. It contains no code, tests or GPU
 runs and edits no authority document; the slices in section 9 do that.
 

@@ -181,7 +181,7 @@ PR-IMG-FLUX-130 names the layout: a FLUX transformer is classified into `flux1_d
 - "Latest" is used only when constructing new work: `latest_klein_profile()` feeds `apply_klein_compile_policy`, `model_profile_for_model` (which `normalize_image_backend_options` uses when `model_name` is given and no profile is present), `klein_edit_config`, `prepare_klein_edit_item`, the Review readiness adapter and `resolve_model_policy(model_name)`. `_LATEST_PROFILE` is v2. Per its comment it moves to a newer version only after that version's physical qualification succeeds [V].
 - Persisted work resolves its own version everywhere that matters: backend `_profile_for(backend_options)`, `policy_for_njr` / `policy_for_model_profile_reference` in operation compatibility, and Learning's frozen `policy_context`. So a v1 NJR still refuses LoRA after v2 exists.
 - Replay and reprocess keep an explicit `model_profile` untouched (`normalize_image_backend_options` never overwrites it). Replaying a profile NJR on the A1111 backend is refused by `WebUIFamilyImageBackend._reject_foreign_model_profile` (`KleinProfileError`, also for Z-Image).
-- The reprocess path only builds Klein edits through `prepare_klein_edit_item`; Z-Image has no reprocess mode, so operation compatibility refuses any non-txt2img chain for it.
+- `prepare_klein_edit_item` builds only Klein edits. Z-Image re-works (img2img, ADetailer alone; from v7 and bf16 v6 masks and outpaint, warned untested): section 2.2g.
 
 ## 4. ModelPolicy and the capability registry
 
