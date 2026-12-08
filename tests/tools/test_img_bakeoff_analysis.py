@@ -163,6 +163,7 @@ def test_the_bootstrap_is_the_same_for_the_same_seed_and_not_for_another() -> No
 
 
 def test_blocked_cards_count_as_refusals_and_are_left_out_of_variety(tmp_path: Path) -> None:
+    pytest.importorskip("cv2")  # the colour histogram needs OpenCV
     run_dir = synthetic_run(tmp_path)
     run = analyze.read_run(run_dir)
     refusals = analyze.refusal_table(run, analyze.metrics_rows(run_dir))
@@ -192,6 +193,7 @@ def test_blocked_cards_count_as_refusals_and_are_left_out_of_variety(tmp_path: P
 
 
 def test_variety_uses_the_embedder_when_there_is_one(tmp_path: Path) -> None:
+    pytest.importorskip("cv2")  # the colour histogram needs OpenCV
     run_dir = synthetic_run(tmp_path)
 
     def embed(paths):
@@ -205,6 +207,7 @@ def test_variety_uses_the_embedder_when_there_is_one(tmp_path: Path) -> None:
 def test_the_report_is_written_without_clip_and_holds_no_prompt_text_or_notes(
     tmp_path: Path,
 ) -> None:
+    pytest.importorskip("cv2")  # the colour histogram needs OpenCV
     run_dir = synthetic_run(tmp_path)
 
     def absent():
