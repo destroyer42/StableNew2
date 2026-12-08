@@ -174,7 +174,7 @@ def run_review_handler(source: Path, service: Any, output_dir: Path) -> list[Any
 
 
 def _fault_events(start: datetime) -> list[dict[str, Any]]:
-    from tools.qualification.img110r.orchestrate import fault_events_since
+    from tools.qualification.img115.probes import fault_events_since
 
     return fault_events_since(start)
 

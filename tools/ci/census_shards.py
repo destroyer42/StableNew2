@@ -17,6 +17,9 @@ Subcommands::
     check-timings                                       validate the committed timing manifest and report its coverage
     refresh-timings --shards N --results-dir DIR --source TEXT [--out FILE]
                                                         rewrite the manifest from a clean, complete census run
+
+``run-shard`` and ``verify`` take ``--skip-harness PLAN_JSON`` (TEST-OVERHAUL W1): the harness test files the
+validation plan lists are left out of the partition and reported as ``skipped_by_policy``.
 """
 
 from __future__ import annotations
@@ -196,12 +199,22 @@ def run_shard(
     *,
     root: Path = ROOT,
     extra_pytest_args: Sequence[str] = (),
+    skip: Sequence[str] = (),
 ) -> int:
-    """Run ordinary pytest for one shard's whole files; always write xml, manifest and a result record."""
+    """Run ordinary pytest for one shard's whole files; always write xml, manifest and a result record.
+
+    ``skip`` are the harness test files the validation plan leaves out: they are not partitioned, and every manifest
+    lists all of them as ``skipped_by_policy``.
+    """
 
     check_index(shard_count, index)
     out_dir.mkdir(parents=True, exist_ok=True)
-    plan = build_plan(shard_count, root=root)
+    skipped = sorted(set(skip))
+    active = [f for f in active_test_files(root) if f not in set(skipped)]
+    if skipped:
+        sys.stdout.write(f"{len(skipped)} harness test files skipped_by_policy\n")
+        sys.stdout.flush()
+    plan = build_plan(shard_count, root=root, active=active)
     files = plan.shards[index]
     argsfile = out_dir / f"census-shard-{index}.args"
     argsfile.write_text("\n".join(files) + "\n", encoding="utf-8")
@@ -216,6 +229,7 @@ def run_shard(
                 "weights_source": plan.weights_source,
                 "timing_digest": plan.timing_digest,
                 "predicted_seconds": round(plan.predicted_ms[index] / 1000, 1),
+                "skipped_by_policy": skipped,
             },
             indent=1,
         ),
@@ -257,6 +271,15 @@ def run_shard(
 
 
 EMPTY_JUNIT = '<?xml version="1.0" encoding="utf-8"?><testsuites><testsuite name="pytest" tests="0" time="0"/></testsuites>\n'
+
+
+def skip_list(plan_path: Path | None) -> list[str]:
+    """``harness_skip`` of a ``validation_plan.py`` plan; no plan means nothing is skipped."""
+
+    if plan_path is None:
+        return []
+    data = json.loads(plan_path.read_text(encoding="utf-8"))
+    return sorted(normalize_path(path) for path in data["harness_skip"])
 
 
 def check_index(shard_count: int, index: int) -> None:
@@ -303,15 +326,28 @@ def verify_results(
     root: Path = ROOT,
     active: Iterable[str] | None = None,
     timings: Any = _LOAD,
+    skip: Sequence[str] = (),
 ) -> tuple[list[str], dict[str, Any]]:
-    """Aggregate gate. Returns (problems, evidence). ``problems`` empty means the census is complete and consistent."""
+    """Aggregate gate. Returns (problems, evidence). ``problems`` empty means the census is complete and consistent.
 
-    active_files = sorted(active) if active is not None else active_test_files(root)
+    ``skip`` is the validation plan's harness skip list. Every shard must report exactly it, and it may name only files
+    the harness policy is allowed to skip.
+    """
+
+    all_files = sorted(active) if active is not None else active_test_files(root)
     problems: list[str] = []
+    skipped = sorted(set(skip))
+    if skipped:
+        import harness_policy  # imports this module, so not at the top
+
+        refused = sorted(set(skipped) - set(harness_policy.skippable(all_files, root=root)))
+        if refused:
+            problems.append(f"skipped_by_policy names files the policy may not skip: {refused[:5]}")
+    active_files = [f for f in all_files if f not in set(skipped)]
     try:
         plan = build_plan(shard_count, root=root, active=active_files, timings=timings)
     except (TimingsError, ValueError) as exc:
-        return [f"cannot derive the shard plan: {exc}"], {
+        return [*problems, f"cannot derive the shard plan: {exc}"], {
             "shards": shard_count,
             "active_files": len(active_files),
             "shard_results": [],
@@ -350,6 +386,8 @@ def verify_results(
             )
         if result.get("exit_code") != 0:
             problems.append(f"shard {index}: pytest exited with {result.get('exit_code')}")
+        if manifest.get("skipped_by_policy", []) != skipped:
+            problems.append(f"shard {index}: skipped_by_policy differs from the validation plan")
         stray = sorted(junit_files(xml_path) - set(manifest["files"]))
         if stray:
             problems.append(
@@ -365,7 +403,8 @@ def verify_results(
         "weights_source": plan.weights_source,
         "timing_digest": plan.timing_digest,
         "unmeasured_files": list(plan.unmeasured),
-        "stale_timing_records": list(plan.stale),
+        "stale_timing_records": [f for f in plan.stale if f not in set(skipped)],
+        "skipped_by_policy": skipped,
         "predicted_seconds": [round(ms / 1000, 1) for ms in plan.predicted_ms],
     }
     if xmls:
@@ -427,6 +466,17 @@ def render_aggregate(problems: Sequence[str], evidence: dict[str, Any]) -> str:
                 "",
                 f"Active files with no JUnit record (zero collected tests): {len(none_recorded)}",
             ]
+    skipped = evidence.get("skipped_by_policy") or []
+    if skipped:
+        lines += [
+            "",
+            f"<details><summary>skipped_by_policy: {len(skipped)} harness test files this change cannot reach "
+            "(a push to main runs them)</summary>",
+            "",
+            *(f"- {path}" for path in skipped),
+            "",
+            "</details>",
+        ]
     lines += ["", "**Census completeness gate:** " + ("PASS" if not problems else "FAIL")]
     lines += [f"- {p}" for p in problems]
     if summary:
@@ -481,6 +531,10 @@ def refresh_timings(
         if result.get("exit_code") != 0:
             problems.append(
                 f"shard {index}: pytest exited with {result.get('exit_code')}; timings come only from green runs"
+            )
+        if manifest.get("skipped_by_policy"):
+            problems.append(
+                f"shard {index}: harness tests were skipped_by_policy; use a run of the whole census (a push to main)"
             )
         in_a_manifest.update(normalize_path(f) for f in manifest.get("files", ()))
         for file, millis in file_milliseconds(xml_path).items():
@@ -561,6 +615,14 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--shards", type=int, required=True)
     verify.add_argument("--results-dir", type=Path, required=True)
     verify.add_argument("--json", type=Path, default=None)
+    for command in (run, verify):
+        command.add_argument(
+            "--skip-harness",
+            type=Path,
+            default=None,
+            metavar="PLAN_JSON",
+            help="validation plan whose harness_skip files are left out (skipped_by_policy)",
+        )
 
     sim = sub.add_parser("simulate")
     sim.add_argument("--max-shards", type=int, default=8)
@@ -596,7 +658,13 @@ def _dispatch(args: argparse.Namespace) -> int:
             sys.stdout.write(text)
         return 0
     if args.command == "run-shard":
-        return run_shard(args.shards, args.index, args.out_dir, extra_pytest_args=args.pytest_args)
+        return run_shard(
+            args.shards,
+            args.index,
+            args.out_dir,
+            extra_pytest_args=args.pytest_args,
+            skip=skip_list(args.skip_harness),
+        )
     if args.command == "simulate":
         sys.stdout.write(render_simulation(simulate(args.max_shards)))
         return 0
@@ -622,7 +690,9 @@ def _dispatch(args: argparse.Namespace) -> int:
             f"wrote {out} ({len(manifest['files'])} files, digest {str(manifest['digest'])[:12]})\n"
         )  # type: ignore[arg-type]
         return 0
-    problems, evidence = verify_results(args.shards, args.results_dir)
+    problems, evidence = verify_results(
+        args.shards, args.results_dir, skip=skip_list(args.skip_harness)
+    )
     sys.stdout.write(render_aggregate(problems, evidence))
     if args.json:
         args.json.write_text(

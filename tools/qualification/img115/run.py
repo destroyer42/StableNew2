@@ -232,7 +232,7 @@ class _TreeSampler:
 
 
 def _fault_events(start: datetime) -> list[dict[str, Any]]:
-    from tools.qualification.img110r.orchestrate import fault_events_since
+    from tools.qualification.img115.probes import fault_events_since
 
     return fault_events_since(start)
 
@@ -340,7 +340,7 @@ def _classify_response(response: Any, case: dict[str, Any], case_dir: Path, outp
 def run_case(case_id: str, root: Path, install: Path, *, http: Any = None, forge: OwnedForge | None = None, events: Any = None) -> dict[str, Any]:
     import requests
 
-    from tools.qualification.img110r.common import Telemetry
+    from tools.qualification.img115.probes import Telemetry
 
     http = http or requests
     events = events or _fault_events

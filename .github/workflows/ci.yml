@@ -8,7 +8,8 @@ name: StableNew CI
 #   docs-only         -> cheap checks, no Python environment, no tests
 #   executable change -> `required` (repository quality + cross-boundary contract gate), then ONE blocking full census
 #                        (five independent file-level shards plus the aggregate `full-suite` verdict)
-# There is no per-lane routing: every active test file runs for every executable change.
+# There is no per-lane routing: every active test file runs for every executable change, with one exception: a pull
+# request skips the qualification/acceptance harness tests it cannot reach, listed as `skipped_by_policy`.
 # Docs-only pushes to main use cheap checks; scheduled and manual runs always run the census.
 on:
   pull_request:
@@ -113,6 +114,17 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         pip install -r requirements-dev.txt
 
+    # Rewrites plan.json with the harness tests this pull request cannot reach (tools/ci/harness_policy.py). It runs
+    # after setup-python because the rule parses the tree. Pushes and scheduled runs keep the empty list.
+    - name: Select the harness tests this change can reach
+      if: steps.plan.outputs.cheap_path != 'true' && github.event_name == 'pull_request'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        python tools/ci/validation_plan.py --harness --base "$BASE_SHA" --head "$HEAD_SHA" > "$RUNNER_TEMP/plan.json"
+
     - name: Verify repository completeness
       if: steps.plan.outputs.cheap_path != 'true'
       run: |
@@ -169,6 +181,30 @@ jobs:
         git diff --exit-code
         test -z "$(git status --porcelain --untracked-files=all)"
 
+    # TEST-OVERHAUL W0: only a pull request that modifies or deletes test files pays for the coverage guard.
+    - name: Does this change modify or delete tests?
+      id: guard
+      if: steps.plan.outputs.cheap_path != 'true' && github.event_name == 'pull_request'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        python tools/ci/coverage_guard.py needed --base "$BASE_SHA" --head "$HEAD_SHA" --github-output "$GITHUB_OUTPUT"
+
+    - name: Coverage guard for modified or deleted tests
+      if: steps.guard.outputs.needed == 'true'
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: |
+        set -euo pipefail
+        for attempt in 1 2 3; do
+          if sudo apt-get update && sudo apt-get install -y python3-tk xvfb; then break; fi
+          if [ "$attempt" = 3 ]; then exit 1; fi
+          sleep 20
+        done
+        xvfb-run -a python tools/ci/coverage_guard.py run --base "$BASE_SHA" --head "$HEAD_SHA" --work "$RUNNER_TEMP/coverage-guard"
+
     - name: Upload validation plan
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
       if: always()
@@ -219,11 +255,17 @@ jobs:
         if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
         pip install -r requirements-dev.txt
 
+    - name: Fetch the validation plan (harness tests to skip)
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+      with:
+        name: validation-plan
+        path: ${{ runner.temp }}/validation-plan
+
     - name: Run census shard ${{ matrix.shard }} of 5 (Xvfb)
       uses: GabrielBB/xvfb-action@86d97bde4a65fe9b290c0b3fb92c2c4ed0e5302d  # v1
       with:
         run: |
-          python tools/ci/census_shards.py run-shard --shards 5 --index ${{ matrix.shard }} --out-dir census-shard-results
+          python tools/ci/census_shards.py run-shard --shards 5 --index ${{ matrix.shard }} --out-dir census-shard-results --skip-harness ${{ runner.temp }}/validation-plan/plan.json
 
     - name: Upload shard results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
@@ -254,10 +296,16 @@ jobs:
         merge-multiple: true
         path: census-results
 
+    - name: Fetch the validation plan (harness tests to skip)
+      uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093  # v4
+      with:
+        name: validation-plan
+        path: ${{ runner.temp }}/validation-plan
+
     - name: Verify census completeness and summarize
       run: |
         set -o pipefail
-        python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json | tee -a "$GITHUB_STEP_SUMMARY"
+        python tools/ci/census_shards.py verify --shards 5 --results-dir census-results --json census-summary.json --skip-harness "$RUNNER_TEMP/validation-plan/plan.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
     - name: Upload full test results
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4

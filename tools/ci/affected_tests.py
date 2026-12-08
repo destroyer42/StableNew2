@@ -86,6 +86,12 @@ def imported_names(path: Path, module: str) -> set[str]:
         tree = ast.parse(path.read_text(encoding="utf-8-sig"))
     except (OSError, SyntaxError, UnicodeDecodeError):
         return set()  # the collection gate reports a file that does not parse
+    return names_in(tree, module)
+
+
+def names_in(tree: ast.Module, module: str) -> set[str]:
+    """``imported_names`` for an already parsed module."""
+
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
