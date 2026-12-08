@@ -41,6 +41,10 @@ def idle_reason(job_service: Any, job_controller: Any = None) -> str:
         return "held after a GPU device loss until the operator confirms recovery"
     if summary["eligible"] == 0 and summary["hold"] is not None:
         return f"held while the WebUI is unavailable ({summary['hold'].get('reason') or 'no reason given'})"
+    if summary["eligible"] == 0 and summary.get("deferred_low"):
+        return f"idle-batch work is waiting for the owner's work first ({summary['deferred_low_reason']})"
+    if summary["eligible"] == 0 and summary.get("held_batch"):
+        return "only held batches are waiting"
     if getattr(job_controller, "_deferred_autostart", False) is True:
         return "waiting for the WebUI to become ready after start-up"
     if not getattr(job_service, "auto_run_enabled", True):
