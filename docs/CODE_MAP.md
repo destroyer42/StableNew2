@@ -1110,6 +1110,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Utilities module with lazy exports to avoid heavy imports at package load
 - `api_failure_store_v2.py`: Central store for recent API failure records
+- `app_version.py`: The full product version: ``MAJOR.MINOR`` from ``.stableNew_version.txt`` plus a patch number from git
 - `atomic_io.py`: Crash-safe small-file writes (temp file in the same directory, fsync, atomic replace)
 - `cgroup_v2.py`: Manage a Linux cgroup v2 process container with enforced limits and teardown
 - `checkpoint_identity.py`: N12: the one canonical checkpoint key, derived at read time from any stored or displayed spelling

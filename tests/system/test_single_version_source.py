@@ -18,7 +18,7 @@ def _version() -> str:
 
 def test_version_file_is_a_plain_version_without_byte_order_mark() -> None:
     assert not VERSION_FILE.read_bytes().startswith(b"\xef\xbb\xbf")
-    assert re.fullmatch(r"\d+\.\d+\.\d+", _version())
+    assert re.fullmatch(r"\d+\.\d+", _version())
 
 
 def test_package_reports_the_version_file() -> None:

@@ -82,6 +82,7 @@ from src.services.operator_readiness_service import (
 from src.services.ui_state_store import get_ui_state_store
 from src.state.content_visibility import ContentVisibilitySettings
 from src.utils import InMemoryLogHandler
+from src.utils.app_version import app_version
 from src.utils.config import ConfigManager
 
 logger = logging.getLogger(__name__)
@@ -99,6 +100,7 @@ class HeaderZone(ttk.Frame):
         self.help_button = ttk.Button(self, text="Help Mode: Off", style="Secondary.TButton")
         self.debug_button = ttk.Button(self, text="Debug", style="Secondary.TButton")
         self.readiness_button = ttk.Button(self, text="Readiness", style="Secondary.TButton")
+        self.about_button = ttk.Button(self, text="About", style="Secondary.TButton")
 
         for idx, btn in enumerate(
             [
@@ -109,6 +111,7 @@ class HeaderZone(ttk.Frame):
                 self.help_button,
                 self.debug_button,
                 self.readiness_button,
+                self.about_button,
             ]
         ):
             btn.grid(row=0, column=idx, padx=4, pady=4)
@@ -306,7 +309,7 @@ class MainWindowV2:
         self._structured_error_modal: Any | None = None
         self.app_state.set_invoker(self._invoker)
 
-        self.root.title("StableNew")
+        self.root.title(f"StableNew {app_version()}")
         self._window_layout = self._current_window_layout()
         self._ensure_window_geometry()
 
@@ -493,7 +496,9 @@ class MainWindowV2:
                 parent,
                 app_state=self.app_state,
                 app_controller=self.app_controller,
-                sidebar_provider=lambda: getattr(getattr(self, "pipeline_tab", None), "sidebar", None),
+                sidebar_provider=lambda: getattr(
+                    getattr(self, "pipeline_tab", None), "sidebar", None
+                ),
             )
 
         self.generate_tab = self.add_tab("generate", "Generate", _make_generate)
@@ -620,7 +625,9 @@ class MainWindowV2:
         self.after = self.root.after  # type: ignore[attr-defined]
 
         if self.app_controller is not None:
-            self.app_controller.presentation_actions = self.attach_controller_actions(self.app_controller)
+            self.app_controller.presentation_actions = self.attach_controller_actions(
+                self.app_controller
+            )
         self._wire_toolbar_callbacks()
         self._wire_status_bar()
 
@@ -741,7 +748,9 @@ class MainWindowV2:
             prompt_tab.on_model_projection(projection.last_projection)
             from src.gui.zimage_optional_control_projection import ZImageOptionalControlProjection
 
-            optional = ZImageOptionalControlProjection(self.pipeline_tab, prompt_tab, self.sidebar_panel_v2)
+            optional = ZImageOptionalControlProjection(
+                self.pipeline_tab, prompt_tab, self.sidebar_panel_v2
+            )
             projection.add_listener(optional.apply)
             optional.apply(projection.last_projection)
             from src.gui.sampling_lock_stage_projection import SamplingLockStageProjection
@@ -1005,7 +1014,9 @@ class MainWindowV2:
                 on_mode_change=self.set_workspace_mode,
             )
         except tk.TclError:
-            logger.exception("Task navigation could not be built; the notebook's own tabs stay visible")
+            logger.exception(
+                "Task navigation could not be built; the notebook's own tabs stay visible"
+            )
             return
         bar.grid(**get_root_zone_config("nav"))
         self.task_navigation = bar
@@ -1013,7 +1024,9 @@ class MainWindowV2:
         # Ctrl+Tab / Ctrl+Shift+Tab / Ctrl+PageUp/Down cycle the notebook even with its tab strip hidden.
         self.center_notebook.enable_traversal()
         if not hide_notebook_tab_strip(self.center_notebook):
-            logger.warning("Native notebook tabs could not be hidden; both navigation surfaces are visible")
+            logger.warning(
+                "Native notebook tabs could not be hidden; both navigation surfaces are visible"
+            )
 
     def select_tab(self, tab_id: str) -> bool:
         """Show the registered tab ``tab_id`` in the notebook; False when it is unknown or cannot be selected."""
@@ -1077,7 +1090,9 @@ class MainWindowV2:
         self._apply_workspace_mode_to_tabs()
         store = get_ui_state_store()
         existing = (store.load_state() or {}).get(WORKSPACE_STATE_KEY)
-        store.update_state({WORKSPACE_STATE_KEY: workspace_state_payload(existing, self.workspace_mode)})
+        store.update_state(
+            {WORKSPACE_STATE_KEY: workspace_state_payload(existing, self.workspace_mode)}
+        )
         current = self._current_tab_id()
         if current not in visible_tab_ids(self.workspace_mode):
             self.select_tab(default_tab_for_mode(self.workspace_mode))
@@ -1131,15 +1146,19 @@ class MainWindowV2:
 
     def attach_controller_actions(self, controller: Any) -> PresentationActions | None:
         """Attach selected commands before connect_controller's existing toolbar wiring."""
-        if self._disposed or self._close_in_progress or any(
-            not hasattr(self, zone) for zone in ("header_zone", "left_zone", "bottom_zone")
+        if (
+            self._disposed
+            or self._close_in_progress
+            or any(not hasattr(self, zone) for zone in ("header_zone", "left_zone", "bottom_zone"))
         ):
             return None
         actions = self._presentation_actions
         if actions is None or not actions.is_attached_to(controller):
             if actions is not None:
                 actions.detach()
-            actions = self._presentation_actions = TkPresentationActions(self, controller, self._invoker)
+            actions = self._presentation_actions = TkPresentationActions(
+                self, controller, self._invoker
+            )
         actions.bind_commands()
         return actions
 
@@ -1170,7 +1189,9 @@ class MainWindowV2:
         if hasattr(self, "pipeline_tab") and hasattr(self.pipeline_tab, "sidebar"):
             try:
                 self.pipeline_tab.sidebar.controller = controller
-                sync_override = getattr(self.pipeline_tab.sidebar, "sync_override_to_controller", None)
+                sync_override = getattr(
+                    self.pipeline_tab.sidebar, "sync_override_to_controller", None
+                )
                 if callable(sync_override):
                     sync_override()
                 base_generation_panel = getattr(
@@ -1284,7 +1305,9 @@ class MainWindowV2:
                     normalized_geometry = normalize_saved_geometry(
                         str(saved_geometry), self._layout()
                     )
-                    if normalized_geometry and self._is_window_geometry_visible(normalized_geometry):
+                    if normalized_geometry and self._is_window_geometry_visible(
+                        normalized_geometry
+                    ):
                         self.root.geometry(normalized_geometry)
                         restored = True
                         logger.debug(
@@ -1492,6 +1515,7 @@ class MainWindowV2:
                     header.stop_button.configure(command=stop_cb)
             header.help_button.configure(command=self._toggle_help_mode)
 
+        header.about_button.configure(command=self.show_about)
         try:
             header.readiness_button.configure(command=self.open_operator_readiness)
         except Exception:
@@ -1537,6 +1561,9 @@ class MainWindowV2:
             button.state(["!disabled"])
         else:
             button.state(["disabled"])
+
+    def show_about(self) -> None:
+        messagebox.showinfo("About StableNew", f"StableNew {app_version()}", parent=self.root)
 
     def _toggle_help_mode(self) -> None:
         app_state = getattr(self, "app_state", None)
@@ -1866,12 +1893,16 @@ class MainWindowV2:
 
         status = getattr(self.app_state, "webui_state", None)
         # What is actually running (the active manager's identity); the dialog compares the selection to it.
-        running_identity = getattr(getattr(self, "webui_process_manager", None), "runtime_identity", None)
+        running_identity = getattr(
+            getattr(self, "webui_process_manager", None), "runtime_identity", None
+        )
         panel = EngineSettingsDialog(
             dialog,
             config_manager=config_manager,
             status_text=status,
-            running_runtime_identity=running_identity if isinstance(running_identity, str) else None,
+            running_runtime_identity=running_identity
+            if isinstance(running_identity, str)
+            else None,
             content_visibility_mode=str(
                 getattr(getattr(self, "app_state", None), "content_visibility_mode", "nsfw")
                 or "nsfw"
@@ -1905,7 +1936,9 @@ class MainWindowV2:
     def _handle_settings_saved(self, values: dict[str, Any], dialog: tk.Toplevel) -> None:
         controller = getattr(self.app_state, "controller", None)
         if controller and hasattr(controller, "on_settings_saved"):
-            controller.on_settings_saved(values)  # a failure propagates: the dialog stays open and says so
+            controller.on_settings_saved(
+                values
+            )  # a failure propagates: the dialog stays open and says so
         try:
             dialog.destroy()
         except Exception:

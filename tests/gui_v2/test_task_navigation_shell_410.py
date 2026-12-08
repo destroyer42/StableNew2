@@ -28,6 +28,7 @@ from src.gui.widgets.task_navigation_bar_v2 import (
 )
 from src.queue.job_history_store import JobHistoryEntry, JobStatus
 from src.services.ui_state_store import get_ui_state_store
+from src.utils.app_version import app_version
 from tests.helpers.gui_harness_v2 import GuiV2Harness
 from tests.helpers.make_video_313 import ANIMATE2_ID, RECOMMENDED_ID, make_image
 
@@ -99,7 +100,7 @@ def test_all_ten_tabs_keep_their_ids_attributes_and_notebook_order(build) -> Non
 def test_visible_names_are_corrected_and_character_training_is_marked_hold(build) -> None:
     harness = build()
     window = harness.window
-    assert window.root.title() == "StableNew"
+    assert window.root.title() == f"StableNew {app_version()}"
     texts = [window.center_notebook.tab(widget, "text") for widget in window.center_notebook.tabs()]
     assert "Photo Optimize - Adv" in texts
     assert not any("Optomize" in text for text in texts)

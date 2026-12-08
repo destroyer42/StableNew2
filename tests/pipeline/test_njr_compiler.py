@@ -41,6 +41,7 @@ from src.pipeline.njr_compiler import (
     reprocess_source_kind,
 )
 from src.pipeline.replay_njr_compiler import ReplayIntent, compile_replay_intent
+from src.utils.app_version import app_version
 
 REPO = Path(__file__).resolve().parents[2]
 STEPS = (
@@ -128,7 +129,7 @@ def test_an_effective_draft_runs_no_shared_step_and_is_assembled_as_given(
         draft.workload,
         draft.stages,
     )
-    assert record.provenance == draft.provenance
+    assert record.provenance == replace(draft.provenance, app_version=app_version())
 
 
 def test_a_frozen_draft_is_not_transformed(step_calls: list[str]) -> None:
@@ -449,3 +450,14 @@ def test_replay_run_directives_replace_inherited_ones_on_the_named_stage() -> No
 
 # The repository-wide ownership guard (no construction, no re-identification outside the core, no model family in the
 # core) is `tests/system/test_njr_construction_guard.py` (P4-2F); it replaced the per-file ratchet that lived here.
+
+
+def test_compiled_and_derived_records_state_the_app_version_that_built_them() -> None:
+    draft = _image_draft(PolicyState.EFFECTIVE, provenance=NJRProvenance(app_version="0.9.1"))
+
+    record = compile_njr(draft)
+    older = replace(record, provenance=replace(record.provenance, app_version=None))
+    derived = derive_njr(older, NjrDerivation(job_id="job-2"))
+
+    assert record.provenance.app_version == app_version()
+    assert derived.provenance.app_version == app_version()
