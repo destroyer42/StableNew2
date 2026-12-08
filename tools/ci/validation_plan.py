@@ -10,6 +10,9 @@ installed).
 
     python tools/ci/validation_plan.py --base <sha> --head <sha> [--event pull_request] [--github-output $GITHUB_OUTPUT]
     python tools/ci/validation_plan.py --files a.py b.md        # classify an explicit list (tests/local use)
+
+TEST-OVERHAUL W1 adds one exception to "every test runs": with ``--harness`` a pull request's plan also lists the
+qualification/acceptance harness tests its files cannot reach (``harness_policy``).
 """
 
 from __future__ import annotations
@@ -54,6 +57,14 @@ class ValidationPlan:
     #: re-earned. The base-to-head classification above is deliberately left untouched (a docs commit never
     #: downgrades it); only what this run executes changes.
     reuse_previous_evidence: bool = False
+    #: Harness test files this change cannot reach (``harness_policy``); the census reports them ``skipped_by_policy``.
+    harness_skip: tuple[str, ...] = ()
+
+    @property
+    def harness_tests(self) -> bool:
+        """Every harness test runs."""
+
+        return not self.harness_skip
 
     @property
     def cheap_path(self) -> bool:
@@ -69,6 +80,8 @@ class ValidationPlan:
             "full_census": self.full_census,
             "full_census_reasons": list(self.full_census_reasons),
             "changed_files": list(self.changed_files),
+            "harness_tests": self.harness_tests,
+            "harness_skip": list(self.harness_skip),
         }
 
 
@@ -92,7 +105,19 @@ def is_documentation(path: str) -> bool:
     return True
 
 
-def classify(changed_files: list[str]) -> ValidationPlan:
+def _harness_skip(changed: list[str], root: Path) -> tuple[str, ...]:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import census_shards
+    import harness_policy
+
+    active = census_shards.active_test_files(root)
+    return tuple(harness_policy.skipped_tests(changed, active, root=root))
+
+
+def classify(changed_files: list[str], *, harness_root: Path | None = None) -> ValidationPlan:
+    """The plan for a change set. With ``harness_root`` (the checked-out pull request) the harness-path rule also
+    names the harness tests the change cannot reach; without it nothing is skipped."""
+
     files = tuple(sorted({_norm(f) for f in changed_files if f}))
     executable = [path for path in files if not is_documentation(path)]
     if not executable:
@@ -100,7 +125,11 @@ def classify(changed_files: list[str]) -> ValidationPlan:
             docs_only=True, full_census=False, full_census_reasons=(), changed_files=files
         )
     return ValidationPlan(
-        docs_only=False, full_census=True, full_census_reasons=(CENSUS_REASON,), changed_files=files
+        docs_only=False,
+        full_census=True,
+        full_census_reasons=(CENSUS_REASON,),
+        changed_files=files,
+        harness_skip=_harness_skip(executable, harness_root) if harness_root else (),
     )
 
 
@@ -184,6 +213,11 @@ def main(argv: list[str] | None = None) -> int:
         help="the --before head's required gate and census succeeded",
     )
     parser.add_argument("--github-output", default="")
+    parser.add_argument(
+        "--harness",
+        action="store_true",
+        help="pull requests only: name the harness tests this change cannot reach (needs the project's Python)",
+    )
     args = parser.parse_args(argv)
 
     if args.files is not None:
@@ -202,7 +236,9 @@ def main(argv: list[str] | None = None) -> int:
         files = changed_files_between(args.base, args.head)
     else:
         parser.error("give --base/--head or --files")
-    plan = classify(files)
+    # A push to main and the scheduled or manual runs never skip a test.
+    harness = args.harness and args.event == "pull_request"
+    plan = classify(files, harness_root=ROOT if harness else None)
     if args.event in {"schedule", "workflow_dispatch"} and plan.docs_only:
         # Explicit periodic/manual verification covers the entire executable tree.
         plan = dataclasses.replace(
