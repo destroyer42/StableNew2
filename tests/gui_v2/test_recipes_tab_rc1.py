@@ -261,8 +261,11 @@ def test_edit_writes_the_next_revision_and_a_value_out_of_bounds_is_moved_and_sa
     tab.save()
     env.settle()
     latest = env.library.load(made.recipe_id)
-    assert latest.revision == 2 and latest.values["duration_seconds"] == 7.6
-    assert tab.field_text("duration_seconds") == "7.6"
+    # The bound is whatever the published form says (the widened workflow limits move it), not a number here.
+    bound = {spec.key: spec for spec in tab._specs}["duration_seconds"].maximum  # noqa: SLF001
+    assert bound is not None and bound < 99
+    assert latest.revision == 2 and latest.values["duration_seconds"] == bound
+    assert float(tab.field_text("duration_seconds")) == bound
     assert "Moved to a bound" in tab.message_var.get()
 
 
