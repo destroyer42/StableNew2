@@ -64,10 +64,13 @@ PHONE_ACTIONS = frozenset(
         "prompt_edit",
         "rerun_clip",
         "follow_motion",
+        "storyboard_from_image",
+        "storyboard_from_clip",
+        "branch_take",
     }
 )
 #: The actions on a video; every other one takes an image.
-VIDEO_ACTIONS = frozenset({"continue_clip", "rerun_clip"})
+VIDEO_ACTIONS = frozenset({"continue_clip", "rerun_clip", "storyboard_from_clip", "branch_take"})
 #: PHONE-MOTION PM-3: an action on an image or on a video (the PC checks which it can follow).
 EITHER_KIND_ACTIONS = frozenset({"follow_motion"})
 #: PHONE-CONTROL: the item-less requests, as the schema lists them (``control_name``).

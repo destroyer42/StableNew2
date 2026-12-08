@@ -181,6 +181,7 @@ export function renderItem() {
 
   const media = mediaElement(item);
   const [info] = slots.render("item.info", { item });
+  info?.prepend(...slots.render("item.tools", { item, place: "storyboard" })); // PHONE-STORYBOARD
   const stage = el("div", { class: "stage" }, [media, info]);
   attachSwipe(stage, media, info, item);
 

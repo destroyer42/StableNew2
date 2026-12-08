@@ -26,7 +26,7 @@ import {
 const OFFER_AFTER_MS = 10000;
 const NOT_READY = new Set(["adetailer_unavailable", "model_unavailable"]);
 // V1-6: never left waiting for an away PC; the PC refuses a `queue` step for these.
-const NOT_DEFERRABLE = new Set(["continue_clip"]);
+const NOT_DEFERRABLE = new Set(["continue_clip", "storyboard_from_image", "storyboard_from_clip", "branch_take"]);
 const AWAY_SAVE = "The PC checks this when it is back and queues it with any warnings.";
 
 let asked = {}; // what the open online request was made with

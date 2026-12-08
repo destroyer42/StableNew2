@@ -2815,3 +2815,46 @@ hermetic: temporary stores and folders, no GPU, no network.
 The tile size and the half-second hold are first guesses to be set after the first sitting. The gateway deploys first (the
 schema and the store), then the app on the PC, then the phone page reloads; a PC that registers a per-picture sitting for an
 older gateway is refused by that gateway's schema.
+
+## 51. PHONE-STORYBOARD: make a Storyboard from a picture or a clip, and branch a take
+
+The owner approved this on 2026-12-07 (phone order, second item). Before it, the phone could continue a Storyboard but
+not start one. Three item actions go through the existing prepare, summary and confirm steps, and through
+`StoryboardSubmissionService`; there is no second queue or submit path.
+
+| Action (label) | Takes | On confirm |
+|---|---|---|
+| `storyboard_from_image` ("Storyboard from this") | an image | `create_from_image` with the Make video workflow. Saved on the PC, nothing queued, no takes yet: the first take is made at the desktop. |
+| `storyboard_from_clip` ("Storyboard from this clip") | a video | `create_from_clip` with the job that made the clip, which becomes the root. Saved, nothing queued. A clip already in a Storyboard gets a second one, and the summary says so. |
+| `branch_take` ("Branch take") | a video that is a take | One more take of the same shot: the same parent and handoff frame, a new seed, queued last through `submit`. |
+
+**Words** are optional, one line of at most 200 characters. For a new Storyboard they are its name; left empty, the name
+is the start (48 characters) of the picture's prompt or the clip's motion words, else the file name. For a branch they
+replace the clip's motion words; left empty, the take's own prompt runs again with a new seed.
+
+**Once only.** A new Storyboard's id comes from the confirming receipt, so a repeated confirm, or one answered again
+after a restart, finds the saved Storyboard and makes no second one. A branch is admitted like a continuation.
+
+**Refusals** (closed detail codes): `not_a_take` (new: a root clip or a video outside a Storyboard cannot be branched),
+`operation_unsupported` (the wrong kind of file, or a clip or workflow that cannot be built on), `video_unavailable`
+(no workflow for Make video), `prompt_required` (a take with no words to run again), and the existing clip codes.
+
+**The phone.** The three are first in the item screen's More panel (the picture screen's "More info", the clip screen's
+"⋯ More"), so they need no lane decision and cost the picture or clip no height. They are also on the Make clip and
+Continue sheets. A creation's summary button says **Create**, not Queue, and the answer names the saved Storyboard. None
+of the three is offered while the PC is away (no `queue` step).
+
+**The wire** (additive, no new feature flag): the three action names, the detail `not_a_take`, and a creation's
+`receipt.result.<action>` of `{storyboard_id, title}` with `job_count` 0 and `queue_position` `none`. The gateway needs a
+deploy (page, store and schema). Either order with the PC is safe: an older gateway offers nothing new, and an older PC
+refuses the new actions.
+
+**Not changed.** `StoryboardSubmissionService`, the Storyboard store, the compiler, the queue and Continue clip.
+
+**Tests.** `tests/app/test_phone_storyboards.py` (the branched take, each action through prepare and confirm with a real
+`JobService`, one Storyboard per receipt, refusals, protocol), `tests/review_gateway_service/test_actions.py` and
+`test_offline_queue.py` (item kinds, no deferred request) and `tests/phone_e2e/test_phone_storyboard.py` (both screens at
+375 x 812 and 412 x 915 keep at least 75% of the height for the picture or clip, then Create or Queue). All are hermetic.
+
+**Not verified.** Nothing was tried on the owner's phone or against the live gateway, no take was run on a GPU, and a
+Storyboard made from the phone was not opened in the desktop app.

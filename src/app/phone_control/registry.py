@@ -21,6 +21,7 @@ from src.app.phone_control import (
     queue_ops,
     recipes,
     run_pack,
+    storyboards,
 )
 from src.app.phone_control.plan import ControlHandler
 
@@ -52,6 +53,9 @@ ACTIONS: Mapping[str, ControlHandler] = MappingProxyType(
         "make_video": clips.HANDLER,
         "continue_clip": clips.HANDLER,
         "follow_motion": follow.HANDLER,
+        "storyboard_from_image": storyboards.HANDLER,  # PHONE-STORYBOARD
+        "storyboard_from_clip": storyboards.HANDLER,
+        "branch_take": storyboards.HANDLER,
     }
 )
 

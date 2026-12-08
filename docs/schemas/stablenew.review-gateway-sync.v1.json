@@ -582,11 +582,14 @@
         "rerun_clip",
         "continue_clip",
         "prompt_edit",
-        "follow_motion"
+        "follow_motion",
+        "storyboard_from_image",
+        "storyboard_from_clip",
+        "branch_take"
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own. PHONE-STORYBOARD: storyboard_from_image (an image item), storyboard_from_clip and branch_take (video items) take an optional text (a title; for branch_take what happens next instead), in prepare and confirm only, and are sent by a page whose gateway knows them. The two storyboard_from actions queue nothing: their receipt carries result with the saved Storyboard. branch_take queues one sibling of the take that made the clip, and is refused not_a_take for any other clip.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -628,7 +631,7 @@
               "$ref": "#/$defs/choice_id"
             },
             "text": {
-              "description": "prompt_tweak (required: words added to the prompt), make_video (optional: the motion prompt) and continue_clip (optional: what happens next) only, on prepare or queue. One line of plain text; the PC scrubs anything it shows back.",
+              "description": "prompt_tweak (required: words added to the prompt), make_video (optional: the motion prompt) continue_clip (optional: what happens next), storyboard_from_image and storyboard_from_clip (optional: a title) and branch_take (optional: what happens instead) only, on prepare or queue. One line of plain text; the PC scrubs anything it shows back.",
               "type": "string",
               "minLength": 1,
               "maxLength": 200,
@@ -793,7 +796,10 @@
                   "enum": [
                     "prompt_tweak",
                     "make_video",
-                    "continue_clip"
+                    "continue_clip",
+                    "storyboard_from_image",
+                    "storyboard_from_clip",
+                    "branch_take"
                   ]
                 }
               }
@@ -871,7 +877,12 @@
           "if": {
             "properties": {
               "action": {
-                "const": "continue_clip"
+                "enum": [
+                  "continue_clip",
+                  "storyboard_from_image",
+                  "storyboard_from_clip",
+                  "branch_take"
+                ]
               }
             }
           },
@@ -1649,6 +1660,7 @@
                 "adetailer_unavailable",
                 "detector_unavailable",
                 "operation_unsupported",
+                "not_a_take",
                 "choice_unavailable",
                 "no_change",
                 "prompt_required",
@@ -1713,6 +1725,12 @@
                 },
                 "follow_motion": {
                   "$ref": "#/$defs/control_result_follow_motion"
+                },
+                "storyboard_from_image": {
+                  "$ref": "#/$defs/control_result_storyboard"
+                },
+                "storyboard_from_clip": {
+                  "$ref": "#/$defs/control_result_storyboard"
                 },
                 "clip_batch": {
                   "$ref": "#/$defs/control_result_clip_batch"
@@ -4562,6 +4580,26 @@
           "type": "string",
           "maxLength": 300,
           "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "control_result_storyboard": {
+      "description": "PHONE-STORYBOARD: the Storyboard a confirmed storyboard_from_image or storyboard_from_clip saved on the PC.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "storyboard_id",
+        "title"
+      ],
+      "properties": {
+        "storyboard_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
         }
       }
     },

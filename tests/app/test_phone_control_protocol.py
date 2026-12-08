@@ -138,9 +138,12 @@ def test_the_lists_of_the_pc_and_the_schema_are_the_same():
     assert receipt["job_ids"]["maxItems"] == protocol.MAX_RECEIPT_JOBS
     # PHONE-MOTION PM-3: an item action that refuses with a closed code is the one result that is not a control's.
     # PB-3a: and the fixes, which answer how many queued jobs they run before; PB-3b: and a batched Tweak prompt, which
-    # answers what an edit could not do to the picture's prompt.
+    # answers what an edit could not do to the picture's prompt. PHONE-STORYBOARD: and the two actions that save a
+    # Storyboard, which answer which one.
     assert set(receipt["result"]["properties"]) == set(CONTROLS) | {
         "follow_motion",
+        "storyboard_from_image",
+        "storyboard_from_clip",
         *protocol.BATCH_ACTIONS,
         *protocol.TWEAK_BATCH_ACTIONS,
     }

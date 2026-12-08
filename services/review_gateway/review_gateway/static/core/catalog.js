@@ -17,9 +17,14 @@ export const ACTIONS = [
   ["aspect_ratio", "Aspect ratio"],
   ["prompt_tweak", "Tweak prompt"],
   ["make_video", "Make video"],
+  ["storyboard_from_image", "Storyboard from this"],
 ];
 // V1-6: what a video offers instead.
-export const CLIP_ACTIONS = [["continue_clip", "Continue clip"]];
+export const CLIP_ACTIONS = [
+  ["continue_clip", "Continue clip"],
+  ["storyboard_from_clip", "Storyboard from this clip"],
+  ["branch_take", "Branch take"],
+];
 // Slice 2. A picker action first asks the PC for its options; a words action asks the owner first.
 export const PICKERS = {
   another_model: "Choose a checkpoint on the PC. The image is run through it with img2img.",
@@ -29,13 +34,20 @@ export const WORDS = {
   prompt_tweak: { required: true, hint: "Words added to this image's prompt, then img2img of the image.", placeholder: "smiling, golden hour" },
   make_video: { required: false, hint: "What should move? Leave it empty to use the image's own prompt.", placeholder: "she turns towards the window" },
   continue_clip: { required: false, hint: "What happens next? Your words replace the clip's motion words and the scene stays. Leave it empty to keep the clip's own prompt.", placeholder: "she sits down" },
+  storyboard_from_image: { required: false, hint: "A name for the Storyboard. Leave it empty to name it from the picture's prompt.", placeholder: "the harbour at dusk" },
+  storyboard_from_clip: { required: false, hint: "A name for the Storyboard. Leave it empty to name it from the clip's words.", placeholder: "the harbour at dusk" },
+  branch_take: { required: false, hint: "What should move this time? Leave it empty to keep this take's prompt, with a new seed.", placeholder: "she looks back" },
 };
 // PHONE-FAST: actions that replace the image (the gateway holds the same list). The original then counts as reviewed
 // until the result arrives and one of the two is kept.
 export const REWORK = new Set(["fix_face", "fix_hands", "fix_both", "another_model", "aspect_ratio"]);
-const SLICE_TWO = new Set(["another_model", "aspect_ratio", "prompt_tweak", "make_video", "continue_clip"]);
+const SLICE_TWO = new Set([
+  "another_model", "aspect_ratio", "prompt_tweak", "make_video", "continue_clip",
+  "storyboard_from_image", "storyboard_from_clip", "branch_take",
+]);
 const DETAILS = {
   not_an_image: "only images can be fixed",
+  not_a_take: "this video is not a take in a Storyboard",
   source_changed: "the image changed on the PC",
   provenance_unverified: "the PC cannot find the job that made this",
   recipe_not_variable: "this image cannot be re-run with new seeds (it was made from another image, such as a face or hands fix)",
@@ -121,14 +133,22 @@ export function followRefusal(answer) {
   return FOLLOW_REFUSALS[code] || "";
 }
 
-// What these details mean for Continue clip, which is about a video and the job that made it.
-const CLIP_DETAILS = {
-  clip_job_unfinished: "The job that made this video did not finish on the PC, so there is nothing to continue from.",
-  clip_job_unknown: "This video is from a run that is not in the PC's job history (an evaluation or test run), so it cannot be continued.",
-  clip_not_generated: "No StableNew job made this video (it is an input or evaluation file, or was added by hand), so it cannot be continued.",
-  provenance_unverified: "The PC cannot match this video to what its job saved (it may have been edited or renamed), so it cannot be continued.",
+// What these details mean for the actions on a video, which are about the video and the job that made it.
+const clipDetails = (done, nothing) => ({
+  clip_job_unfinished: `The job that made this video did not finish on the PC, so there is nothing to ${nothing}.`,
+  clip_job_unknown: `This video is from a run that is not in the PC's job history (an evaluation or test run), so it cannot be ${done}.`,
+  clip_not_generated: `No StableNew job made this video (it is an input or evaluation file, or was added by hand), so it cannot be ${done}.`,
+  provenance_unverified: `The PC cannot match this video to what its job saved (it may have been edited or renamed), so it cannot be ${done}.`,
   source_changed: "The video changed on the PC.",
-  operation_unsupported: "This video cannot be continued: it is not from a video workflow that can be, or its job's saved clip is missing on the PC.",
+  operation_unsupported: `This video cannot be ${done}: it is not from a video workflow that can be, or its job's saved clip is missing on the PC.`,
+});
+const CLIP_DETAILS = {
+  continue_clip: clipDetails("continued", "continue from"),
+  storyboard_from_clip: clipDetails("made into a Storyboard", "build on"),
+  branch_take: {
+    ...clipDetails("branched", "branch"),
+    not_a_take: "This video is not a take in a Storyboard, so there is no shot to branch. Use Storyboard from this clip, or Continue clip.",
+  },
 };
 
 export const actionLabel = (action) => ({ ...Object.fromEntries([...ACTIONS, ...CLIP_ACTIONS]), ...OTHER_LABELS })[action];
@@ -150,7 +170,7 @@ export function refusalText(answer) {
   const code = answer.receipt && answer.receipt.detail;
   const harvest = answer.control === "motion_harvest" && harvestRefusal(answer);
   if (harvest) return harvest;
-  if (answer.action === "continue_clip" && CLIP_DETAILS[code]) return CLIP_DETAILS[code];
+  if (CLIP_DETAILS[answer.action]?.[code]) return CLIP_DETAILS[answer.action][code];
   const why = answer.receipt?.result?.[answer.control]?.why; // LOOP-3: the PC's own words
   if (why) return why;
   // PHONE-HELPERS: a refused setting may say why in the PC's words.

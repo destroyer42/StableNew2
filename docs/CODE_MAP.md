@@ -149,6 +149,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `sections_packs.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``packs`` and ``pack/<id>[/<page>]`` catalog sections (design 5.1)
 - `sections_queue.py`: PHONE-CONTROL P8 (CTL-QUEUE): the ``queue`` catalog section (design 5.1 and W9)
 - `sections_recipes.py`: The ``recipes`` catalog section (PHONE-CONTROL P5, design 5.1 and 6): the PC's saved recipes, for the phone
+- `storyboards.py`: PHONE-STORYBOARD: make a Storyboard from a picture or a clip, and branch a take, from the phone
 - `validate.py`: The one check of what a phone asks to change (design 5.4 and section 9)
 
 ## src/assets/
