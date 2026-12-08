@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import stat
+import sys
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -39,7 +40,7 @@ def _refused(detail: str) -> BatchRejected:
 def _is_remote_drive(path: str) -> bool:
     """A drive letter mapped to a network share."""
 
-    if os.name != "nt":
+    if sys.platform != "win32":  # spelled so that a Linux type check skips ``windll``
         return False
     import ctypes
 
