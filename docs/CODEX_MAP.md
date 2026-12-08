@@ -20,7 +20,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 | Prompt adaptation | `src/prompting/`, `docs/Subsystems/Prompting/` |
 | Image backends, model profiles | `docs/Subsystems/Image/IMAGE_PIPELINE.md`, `docs/Subsystems/Image/MODEL_PROFILES.md`; `src/image_backends/model_policy.py` |
 | Assets | `src/assets/registry.py`, `src/assets/resource_readiness.py` |
-| ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py` |
+| ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py`; identity: [screen](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `src/api/webui_process_manager.py`, `src/controller/gpu_loss_coordinator.py` |
 | Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
 | Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`; `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |

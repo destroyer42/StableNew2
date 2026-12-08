@@ -703,9 +703,9 @@ pictures cannot be joined; decided after CL-3a shows the join rate.
 
 ## 5. Identity for Klein, Qwen and the rest, as later options
 
-A Klein reference mode in the Character (method `klein_reference`) is a screen arm now; if A4 wins, a PromptPack path for
-Klein reference edits (today only Review-initiated) is a further package, not part of this design. Qwen-Image 2.1
-multi-reference is noted in section 3.5 and not planned.
+Klein reference (`klein_reference`) was CL-S1 arm A4, second to InstantID; a PromptPack path for it would be a further
+package. Qwen 2.1 multi-reference (3.5) is not planned; edit models are screened in
+[IDENT-SCREEN](IDENT-SCREEN_qwen_klein_identity_screen.md).
 
 ## 6. Z-Image pose control through ComfyUI (CL-Z; owner decision 2026-12-05: "Yes, add")
 
