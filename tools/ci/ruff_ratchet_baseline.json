@@ -28,6 +28,7 @@
       "src/controller/pipeline_controller.py",
       "src/controller/review_batch_service.py",
       "src/controller/webui_connection_controller.py",
+      "src/controller/webui_outage_coordinator.py",
       "src/gui/app_state_projection_sink.py",
       "src/gui/app_state_v2.py",
       "src/gui/base_generation_panel_v2.py",

@@ -75,9 +75,7 @@ class OutageDecision:
     incident_id: str | None = None
 
 
-NO_ACTION = OutageDecision(
-    assessment=FailureAssessment(FailureCategory.NOT_WEBUI, DispatchCertainty.NOT_APPLICABLE)
-)
+NO_ACTION = OutageDecision(assessment=FailureAssessment(FailureCategory.NOT_WEBUI, DispatchCertainty.NOT_APPLICABLE))
 
 
 def default_webui_probe() -> ProbeResult:
@@ -109,11 +107,7 @@ class WebUIOutageCoordinator:
         self._queue = job_queue
         self._probe = probe or default_webui_probe
         self._admission = RuntimeAdmissionHold(
-            job_queue,
-            probe=self._probe,
-            assess=admission_assess,
-            clock=clock,
-            interval_s=release_interval_s,
+            job_queue, probe=self._probe, assess=admission_assess, clock=clock, interval_s=release_interval_s
         )
         self._manager_getter = manager_getter or _default_manager
         self._clock = clock
@@ -144,14 +138,7 @@ class WebUIOutageCoordinator:
         try:
             return dict(self._queue.dispatch_summary())
         except Exception:
-            return {
-                "queued": 0,
-                "held_webui": 0,
-                "eligible": 0,
-                "independent": 0,
-                "unresolved": 0,
-                "hold": None,
-            }
+            return {"queued": 0, "held_webui": 0, "eligible": 0, "independent": 0, "unresolved": 0, "hold": None}
 
     def _fenced(self) -> bool:
         try:
@@ -220,9 +207,7 @@ class WebUIOutageCoordinator:
         )
 
     @staticmethod
-    def _failure_evidence(
-        exc: BaseException | None, result: dict[str, Any] | None
-    ) -> dict[str, Any]:
+    def _failure_evidence(exc: BaseException | None, result: dict[str, Any] | None) -> dict[str, Any]:
         evidence: Any = None
         if exc is not None:
             from src.api.webui_failure_evidence import build_failure_evidence
@@ -259,9 +244,7 @@ class WebUIOutageCoordinator:
             if self._health is not WebUIHealth.RECOVERING:
                 self._health = WebUIHealth.UNAVAILABLE
             incident_id = self._incident_id
-        self._queue.hold_webui_dispatch(
-            reason=f"webui_{assessment.category.value}", incident_id=incident_id
-        )
+        self._queue.hold_webui_dispatch(reason=f"webui_{assessment.category.value}", incident_id=incident_id)
         self._record_incident(
             "outage_confirmed",
             job_id=job.job_id,
@@ -289,9 +272,7 @@ class WebUIOutageCoordinator:
             "incident_id": incident_id,
             "job_id": job_id,
             "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-            "runtime_identity": getattr(manager, "runtime_identity", None)
-            if manager is not None
-            else None,
+            "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
             "owned": owned,
             "pid": pid if isinstance(pid, int) else None,
             "process_running": self._process_running(manager),
@@ -353,14 +334,8 @@ class WebUIOutageCoordinator:
             self._listen_to(manager)
             owned = bool(manager is not None and getattr(manager, "owns_process", False))
             if not decision.recover or self._attempts >= self._budget:
-                why = (
-                    "budget_exhausted"
-                    if decision.recover
-                    else (
-                        self._last_recovery
-                        if self._last_recovery != "none"
-                        else "recovery_already_attempted"
-                    )
+                why = "budget_exhausted" if decision.recover else (
+                    self._last_recovery if self._last_recovery != "none" else "recovery_already_attempted"
                 )
                 self._set_unavailable(decision, why)
                 return
@@ -422,9 +397,7 @@ class WebUIOutageCoordinator:
         with self._lock:
             self._health = WebUIHealth.ACTION_REQUIRED
             self._last_recovery = why
-        self._record_incident(
-            "recovery_skipped", incident_id=decision.incident_id, extra={"why": why}
-        )
+        self._record_incident("recovery_skipped", incident_id=decision.incident_id, extra={"why": why})
 
     # -- release ----------------------------------------------------------------------------------------------------
 
@@ -451,10 +424,7 @@ class WebUIOutageCoordinator:
         """
 
         # ``is True``: a queue double without the hold API must not read as held.
-        if (
-            getattr(self._queue, "is_admission_held", lambda: False)() is True
-            and not self._fenced()
-        ):
+        if getattr(self._queue, "is_admission_held", lambda: False)() is True and not self._fenced():
             self._admission.maybe_release(force=force)
         if not self._queue.is_webui_held() or self._fenced():
             return False
@@ -513,15 +483,9 @@ class WebUIOutageCoordinator:
         """Ready the runtime the next queued workload needs (or hold WebUI work) before the worker claims it."""
 
         gate = self._gate
-        return (
-            gate.prepare(force=force, allow_launch=allow_launch)
-            if gate is not None
-            else "not_applicable"
-        )
+        return gate.prepare(force=force, allow_launch=allow_launch) if gate is not None else "not_applicable"
 
-    def _set_handoff_status(
-        self, health: str, incident_id: str | None, last_recovery: str | None
-    ) -> None:
+    def _set_handoff_status(self, health: str, incident_id: str | None, last_recovery: str | None) -> None:
         with self._lock:
             self._health = WebUIHealth(health)
             self._incident_id = incident_id
@@ -573,22 +537,15 @@ class WebUIOutageCoordinator:
             if int(summary.get("held_gpu_loss") or 0):
                 # PR-QUEUE-GPU-180: a GPU quarantine holds video jobs too, so nothing "continues" meanwhile.
                 message = message.replace(
-                    "independent video jobs continue",
-                    "video jobs are also held by the GPU quarantine",
+                    "independent video jobs continue", "video jobs are also held by the GPU quarantine"
                 )
             return {
                 "status": health.value,
                 "message": message,
                 "endpoint": (probe.endpoint if probe else "") or self._endpoint(manager),
-                "runtime_identity": getattr(manager, "runtime_identity", None)
-                if manager is not None
-                else None,
-                "owned_runtime": bool(getattr(manager, "owns_process", False))
-                if manager is not None
-                else False,
-                "owned_pid": getattr(manager, "pid", None)
-                if manager is not None and manager.owns_process
-                else None,
+                "runtime_identity": getattr(manager, "runtime_identity", None) if manager is not None else None,
+                "owned_runtime": bool(getattr(manager, "owns_process", False)) if manager is not None else False,
+                "owned_pid": getattr(manager, "pid", None) if manager is not None and manager.owns_process else None,
                 "process_running": self._process_running(manager),
                 "held_webui_jobs": held,
                 "running_webui_jobs": running,
@@ -596,15 +553,9 @@ class WebUIOutageCoordinator:
                 "recovery_attempts": self._attempts,
                 "last_recovery_result": self._last_recovery,
                 "first_failure_category": self._first_failure,
-                "first_failure_code": self._first_assessment.error_code
-                if self._first_assessment
-                else None,
-                "dispatch_certainty": self._first_assessment.certainty.value
-                if self._first_assessment
-                else None,
-                "identity_gap": self._first_assessment.identity_gap
-                if self._first_assessment
-                else None,
+                "first_failure_code": self._first_assessment.error_code if self._first_assessment else None,
+                "dispatch_certainty": self._first_assessment.certainty.value if self._first_assessment else None,
+                "identity_gap": self._first_assessment.identity_gap if self._first_assessment else None,
                 "incident_id": self._incident_id,
                 "held_jobs_remain_queued": True,
                 "last_probe_reason": probe.reason if probe else None,
