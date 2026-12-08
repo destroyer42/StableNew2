@@ -14,12 +14,15 @@ Nothing here locks, persists or claims: the queue calls these under its own proj
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from src.queue.batch_membership import resolve_batch_membership
 from src.queue.job_model import Job, JobPriority
+
+logger = logging.getLogger(__name__)
 
 #: Repository setting holding the sorted list of held batch tokens.
 HELD_BATCHES_SETTING = "held_batches"
@@ -51,8 +54,26 @@ def batch_token_of(job: Job) -> str | None:
 
 
 def held_batches_from_setting(stored: Any) -> frozenset[str]:
-    if not isinstance(stored, list):
+    """Fails open: a damaged setting holds nothing (or only its good tokens), and says so in the log."""
+
+    if stored is None:
         return frozenset()
+    if not isinstance(stored, list):
+        logger.warning(
+            "Setting %s is a %s, not a list; no batch is held from it",
+            HELD_BATCHES_SETTING,
+            type(stored).__name__,
+        )
+        return frozenset()
+    bad = sorted(
+        {type(token).__name__ for token in stored if not isinstance(token, str) or not token}
+    )
+    if bad:
+        logger.warning(
+            "Setting %s has entries that are not batch tokens (%s); they hold nothing",
+            HELD_BATCHES_SETTING,
+            ", ".join(bad),
+        )
     return frozenset(token for token in stored if isinstance(token, str) and token)
 
 

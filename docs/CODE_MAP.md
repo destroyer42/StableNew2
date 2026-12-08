@@ -109,6 +109,16 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `site_rating_sync.py`: Idempotent edits carried by the existing Site rating transports
 - `site_video_playback.py`: Bounded video snapshots for range playback over the existing Site relay
 
+## src/app/batch_inbox/
+
+- `__init__.py`: Idle-batch inbox: the batch file format and its pickup (IDLE-GPU-100 slice IG-2)
+- `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
+- `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
+- `reasons.py`: The closed set of reasons a batch file is refused, and the exception that carries one
+- `schema.py`: The ``stablenew.batch-inbox.v1`` format: its bounds, key sets and the typed result of a valid file
+- `store.py`: The inbox folders and the one record per batch
+- `validator.py`: Bytes of one batch file to a ``BatchFile``, or ``BatchRejected``
+
 ## src/app/phone_control/
 
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…

@@ -1438,7 +1438,10 @@ class JobRepository(JobHistoryStore):
             row = self._connection.execute(
                 "SELECT value FROM repository_metadata WHERE key = ?", (key,)
             ).fetchone()
-        return _json_loads(row["value"], default, column="value", row=row) if row is not None else default
+        if row is None:
+            return default
+        # The corruption log names the setting, so a lost hold or pause can be traced.
+        return _json_loads(row["value"], default, column=f"setting:{key}", row=row)
 
     def set_setting(self, key: str, value: Any) -> None:
         with self.transaction() as connection:
