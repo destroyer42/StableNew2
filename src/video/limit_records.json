@@ -30,7 +30,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_ti2v_5b_i2v_v1",
-      "version": "1.3.0",
+      "version": "1.6.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -41,7 +41,41 @@
       },
       "measured_on": {"comfyui_version": "0.3.65", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
       "limits": [
-        {"id": "V2", "limit": "Length 17 to 81 frames at 24 fps (the longest tried in PR-VID-190).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V2",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames at 480x832 took 152 s.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208: 1.5.0 completed 121 frames at 480x832 in 152 s on the 48 GB host."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V2c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
         {
           "id": "V1g",
           "limit": "Frame count must be 4n+1 (the VAE compresses time by 4).",
@@ -51,7 +85,13 @@
         },
         {"id": "V9", "limit": "Two sizes (the qualification size and its transpose), before the runtime upgrade.", "origin": "qualification", "behaviour": "refusal"},
         {"id": "V35", "limit": "The owned runtime is released after every job: TI2V-5B has no keep-warm and reloads each time; launches with --disable-pinned-memory.", "origin": "resource", "behaviour": "none"},
-        {"id": "V36", "limit": "History timeout 600 s.", "origin": "resource", "behaviour": "none", "note": "A timeout fails the job after it ran; it is not an admission refusal."}
+        {
+          "id": "V36",
+          "limit": "History timeout 1800 s.",
+          "origin": "resource",
+          "behaviour": "none",
+          "note": "A timeout fails the job after it ran; it is not an admission refusal."
+        }
       ]
     },
     {
@@ -109,7 +149,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_ti2v_5b_i2v_720p_v1",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
@@ -121,7 +161,34 @@
       },
       "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
       "limits": [
-        {"id": "V2", "limit": "Length 17 to 81 frames at 24 fps.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V2",
+          "limit": "Length 17 to 241 frames; longer than 81 frames has not been run and warns. Nothing over 81 frames has run at 720p.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
+        {
+          "id": "V2c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
         {
           "id": "V10",
           "limit": "720p sizes: 704x1280 or 1280x704.",
@@ -129,13 +196,19 @@
           "behaviour": "refusal",
           "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "vendor_card", "note": "The Wan2.2 TI2V-5B card's 720p design point (audit V10: keep)."}
         },
-        {"id": "V36", "limit": "History timeout 1,200 s.", "origin": "resource", "behaviour": "none", "note": "A timeout fails the job after it ran; it is not an admission refusal."}
+        {
+          "id": "V36",
+          "limit": "History timeout 3600 s.",
+          "origin": "resource",
+          "behaviour": "none",
+          "note": "A timeout fails the job after it ran; it is not an admission refusal."
+        }
       ]
     },
     {
       "kind": "video_workflow",
       "id": "wan_animate2_prompt_i2v_v1",
-      "version": "1.2.0",
+      "version": "1.3.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -146,7 +219,34 @@
       },
       "measured_on": {"comfyui_version": "0.37.0", "comfy_torch": "unknown", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
       "limits": [
-        {"id": "V3", "limit": "Length 17 to 81 frames at 24 fps.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V3",
+          "limit": "Length 17 to 121 frames at 24 fps; longer than 81 frames has not been run on this graph and warns.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "The driven 1.4.0 graph completed 121 frames at 480x832 in 553 s; this graph was not run."
+          }
+        },
+        {
+          "id": "V3c",
+          "limit": "More than 121 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "The decision named 121 frames for Animate-2; the driven workflow sizes driver segments by it.",
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
         {
           "id": "V1g",
           "limit": "Frame count must be 4n+1.",
@@ -316,7 +416,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_4step_v1",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
@@ -324,18 +424,44 @@
         "ref": "docs/work_packages/VID-FRAME_full_picture_clips.md",
         "date": "2026-11-26",
         "kind": "physical_run",
-        "note": "The same weights completed seven sizes in the full-picture workflow; 81 frames peaked 10.3 GiB VRAM at 480p-class, 32 GB host. The newest id of this workflow (a speed arm) keeps the 1.0.0 envelope."
+        "note": "The same weights completed seven sizes in the full-picture workflow; 81 frames peaked 10.3 GiB VRAM at 480p-class, 32 GB host. 1.4.0 (LIMITS-VIDEO) is the approved 1.0.0 graph with the wider length and size envelope; not run as 1.4.0."
       },
       "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_32gb"},
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host, VRAM 8.9 to 9.2 GiB (audit V1); drift risk past 121 is untested."},
-          "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
         },
         {
           "id": "V1g",
@@ -344,8 +470,37 @@
           "behaviour": "refusal",
           "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         },
-        {"id": "V7", "limit": "Sizes 480x832 or 832x480 only; a square source becomes portrait (inherited from the first size; the full-picture ids took the seven sizes).", "origin": "qualification", "behaviour": "refusal"},
-        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p (the vendor lists 480p and 720p).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V7",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The same weights completed all seven sizes in the full-picture workflow (VID-FRAME)."
+          }
+        },
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
         {
           "id": "V14",
           "limit": "No control for steps, CFG, sampler, shift or fps: distilled 4-step graph with a speed LoRA, pinned.",
@@ -372,7 +527,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_4step_full_picture_v1",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
@@ -386,12 +541,38 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1)."},
-          "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
         },
         {
           "id": "V1g",
@@ -400,7 +581,25 @@
           "behaviour": "refusal",
           "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         },
-        {"id": "V8", "limit": "At most about 399,360 pixels at the seven sizes; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
         {
           "id": "V14",
           "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
@@ -413,7 +612,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_4step_full_picture_standard_v1",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
@@ -427,12 +626,38 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1)."},
-          "measured_on": {"ram": "ram_48gb"},
-          "requalify": null
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
         },
         {
           "id": "V1g",
@@ -441,7 +666,25 @@
           "behaviour": "refusal",
           "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         },
-        {"id": "V8", "limit": "At most about 399,360 pixels at the seven sizes; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
         {
           "id": "V14",
           "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
@@ -454,7 +697,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_flf_v1",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -466,12 +709,38 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
-          "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
-          "requalify": null
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
         },
         {
           "id": "V1g",
@@ -481,7 +750,25 @@
           "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         },
         {"id": "V7r", "limit": "Sizes outside the two physically run (480x832, 832x480) warn with the figure and run; the end image is prepared to the start image's size.", "origin": "qualification", "behaviour": "warning"},
-        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
         {
           "id": "V14",
           "limit": "No control for steps, CFG, sampler, shift or fps (distilled 4-step graph, pinned).",
@@ -494,7 +781,7 @@
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_4step_ck_v1",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "pins_basis": "inferred: evidence is after the managed-runtime adoption of 2026-10-03",
@@ -508,21 +795,76 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
           "origin": "qualification",
-          "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
-          "measured_on": {"ram": "ram_48gb"},
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
           "requalify": null
         },
-        {"id": "V7", "limit": "Sizes 480x832 or 832x480 only; the CK id was not changed to the seven sizes.", "origin": "qualification", "behaviour": "refusal"},
-        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"}
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
+        {
+          "id": "V7",
+          "limit": "Seven sizes from the start image's shape; a size other than 480x832 and 832x480 warns and runs.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The same weights completed all seven sizes in the full-picture workflow (VID-FRAME)."
+          }
+        },
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        }
       ]
     },
     {
       "kind": "video_workflow",
       "id": "wan22_i2v_a14b_svi",
-      "version": "1.3.0",
+      "version": "1.4.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -534,12 +876,38 @@
       "limits": [
         {
           "id": "V1",
-          "limit": "Length 17 to 121 frames (the cap came from an owner request); advisory above 81.",
+          "limit": "Length 17 to 241 frames; longer than 121 frames has not been run and warns. 121 frames left 11.1 to 16.7 GiB RAM free.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
+        {
+          "id": "V1c",
+          "limit": "More than 241 frames refuses.",
           "origin": "qualification",
           "behaviour": "refusal",
-          "evidence": {"ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md", "date": "2026-11-30", "kind": "owner_decision", "note": "121 frames left 11.1 to 16.7 GiB RAM free on the 48 GB host (audit V1, measured on the base A14B graph)."},
-          "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
-          "requalify": null
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
         },
         {
           "id": "V1g",
@@ -549,7 +917,25 @@
           "evidence": {"ref": "src/video/workflow_catalog.py", "date": "2026-11-30", "kind": "code_reading", "note": "Comment above WAN22_FRAME_COUNT_POLICY."}
         },
         {"id": "V7r", "limit": "Sizes outside the two physically run warn with the figure and run.", "origin": "qualification", "behaviour": "warning"},
-        {"id": "V8", "limit": "At most about 399,360 pixels; no 720p.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V8",
+          "limit": "No size above about 399,360 pixels is offered: the size follows the source's shape and there is no size control. 832x832 (81 frames, 267 s) and 720x1280 (81 frames, 398 s) completed through batch-only candidate workflows, peak VRAM 11.7 GB or less.",
+          "origin": "qualification",
+          "behaviour": "not_offered",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-08",
+            "kind": "physical_run",
+            "note": "GPU-BATCH-1208; offering a 720p size needs its own workflow version."
+          },
+          "measured_on": {
+            "comfyui_version": "0.38.0",
+            "comfy_torch": "2.14.0+cu130",
+            "gpu": "rtx_4070_ti_12gb",
+            "ram": "ram_48gb"
+          },
+          "requalify": null
+        },
         {
           "id": "V14",
           "limit": "No control for steps, CFG, sampler, shift or fps (SVI 2.0 recipe pinned).",
@@ -562,7 +948,7 @@
     {
       "kind": "video_workflow",
       "id": "ltx25_distilled_i2v_v1",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtime": "comfyui",
       "pins_basis": "ComfyUI 0.38.0 and torch 2.14.0+cu130 as the record states; 48 GB host",
       "evidence": {
@@ -573,7 +959,34 @@
       },
       "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
       "limits": [
-        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified (the card is gated; one third-party summary says 121 for the open weights).", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5",
+          "limit": "Length 25 to 241 frames; longer than 121 frames has not been run and warns. The grid stays 8n+1.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
+        {
+          "id": "V5c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
         {
           "id": "V5g",
           "limit": "Frame count must be 8n+1.",
@@ -594,7 +1007,7 @@
     {
       "kind": "video_workflow",
       "id": "ltx25_distilled_i2v_audio_v1",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "runtime": "comfyui",
       "requalify": "audit-2026-11-30",
       "evidence": {
@@ -604,7 +1017,34 @@
         "note": "The audio graph has never run."
       },
       "limits": [
-        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5",
+          "limit": "Length 25 to 241 frames; longer than 121 frames has not been run and warns. The grid stays 8n+1.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
+        {
+          "id": "V5c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
         {
           "id": "V5g",
           "limit": "Frame count must be 8n+1.",
@@ -626,7 +1066,7 @@
     {
       "kind": "video_workflow",
       "id": "ltx25_distilled_flf_v1",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "runtime": "comfyui",
       "pins_basis": "ComfyUI 0.38.0 and torch 2.14.0+cu130 as the LTX candidate record states; 48 GB host",
       "evidence": {
@@ -637,7 +1077,34 @@
       },
       "measured_on": {"comfyui_version": "0.38.0", "comfy_torch": "2.14.0+cu130", "gpu": "rtx_4070_ti_12gb", "ram": "ram_48gb"},
       "limits": [
-        {"id": "V5", "limit": "Length 25 to 121 frames at 24 fps; the vendor limit is unverified.", "origin": "qualification", "behaviour": "refusal"},
+        {
+          "id": "V5",
+          "limit": "Length 25 to 241 frames; longer than 121 frames has not been run and warns. The grid stays 8n+1.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07: qualification ceilings warn instead of refusing."
+          }
+        },
+        {
+          "id": "V5c",
+          "limit": "More than 241 frames refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A ceiling against a mistyped count: nothing near it has run and a wrong one would hold the GPU.",
+            "ref": "src/video/workflow_catalog_limit_revisions.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "The decision made the video ceilings advisory; 241 is the guard LIMITS-VIDEO chose."
+          }
+        },
         {
           "id": "V5g",
           "limit": "Frame count must be 8n+1.",
@@ -727,7 +1194,53 @@
         "note": "Policy counts chosen at the first batch package."
       },
       "limits": [
-        {"id": "V29", "limit": "Batch 25 sources; experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs.", "origin": "qualification", "behaviour": "refusal", "depends_on": []}
+        {
+          "id": "V29",
+          "limit": "A video batch above 25 sources warns and queues one job per source.",
+          "origin": "qualification",
+          "behaviour": "warning",
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Owner decision 4 of 2026-12-07 (audit V29)."
+          },
+          "depends_on": []
+        },
+        {
+          "id": "V29c",
+          "limit": "More than 1000 sources in one batch refuses.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "A guard against queueing a whole library by mistake: each source is its own job.",
+            "ref": "src/video/video_workflow_batch.py"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Guard chosen by LIMITS-VIDEO."
+          },
+          "depends_on": []
+        },
+        {
+          "id": "V29o",
+          "limit": "Experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs.",
+          "origin": "qualification",
+          "behaviour": "refusal",
+          "refusal_reason": {
+            "reason": "These size a comparison, a phone choice and an eval run; the decision named only the batch of 25.",
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md"
+          },
+          "evidence": {
+            "ref": "docs/assessments/2026-11-30_LIMITS-AUDIT_self_imposed_limits.md",
+            "date": "2026-12-07",
+            "kind": "owner_decision",
+            "note": "Kept by LIMITS-VIDEO."
+          },
+          "depends_on": []
+        }
       ]
     },
     {

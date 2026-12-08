@@ -51,7 +51,7 @@ FUN_TRIAL_RESOURCE_READINESS = {
 def build_fun_control_trial_spec(published: WorkflowSpec) -> WorkflowSpec:
     """1.1.0: the identical 1.0.0 graph, admitted for owner testing under an enforced VRAM floor.
 
-    1.0.0 stays pinned byte for byte (``not_qualified``, never admitted). This version only replaces the
+    1.0.0 stays pinned byte for byte (``not_qualified``: it warns since LIMITS-VIDEO). This version only replaces the
     hard admission refusal with the standard readiness policy so the workflow can be queued, evaluated
     and measured. It is still EXPERIMENTAL (per-job opt-in) and is not a qualification or promotion."""
 

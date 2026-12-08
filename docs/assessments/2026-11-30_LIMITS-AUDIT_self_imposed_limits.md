@@ -151,61 +151,61 @@ under `src/video/`.
 
 | ID | Limit and where | Origin; evidence | Still applies? | Value; cost |
 |---|---|---|---|---|
-| V1 | A14B (and SVI): 17 to 121 frames, 4n+1 (`workflow_catalog_wan_a14b.py`) | (a) grid; (c) cap from an owner request | 121 frames left 11.1 to 16.7 GiB RAM free on 48 GB; VRAM 8.9 to 9.2 GiB | Medium (drift risk past 121); G+S |
-| V2 | TI2V-5B: 17 to 81 frames at 24 fps (`workflow_catalog.py`) | (c) longest tried in PR-VID-190 | **No**: ComfyUI 0.3.65, 32 GB. VRAM was nearly flat with length | High (3.4 s clips); G+S |
-| V3 | Animate-2: 17 to 81 frames (`workflow_catalog_wan_animate2.py`) | (c) PR-VID-190 part 2 | **No**: 0.37.0, 32 GB | Medium to high; G+S |
-| V4 | Fun Control: 17 to 49 | (c) VID-FUN-352; upstream template uses 121 | 49 frames peaked 11.0 to 11.9 GB | Low (trial engine); G+S |
-| V5 | LTX-2.5: 25 to 121, 8n+1 (`workflow_catalog_ltx25.py`) | (a) grid; (c) matched the comparison clips. VID-CAND-LTX25: "the model's 10-15 s" is a later version | Vendor limit **unverified**: card is gated; one third-party summary says 121 for open weights | High if the model does more; C research, then G+S |
-| V6 | Sequences: 1 to 12 segments, 972 requested frames (`sequence_plan.py`) | (c) SEQ-330, "change if you want longer" | Policy only | Medium; C |
-| V7 | **A14B start/end image, SVI, base and CK ids: 480x832 or 832x480 only**; a square source becomes portrait | (c) inherited from the first size | The same weights completed seven sizes in the full-picture workflow (VID-FRAME) | **High, cheap**; C+G |
-| V8 | A14B: at most about 399,360 pixels; no 720p | (c) VID-FRAME "same pixel count". Vendor: 480p **and 720p** | 81 frames peaked 10.3 GiB at 480p-class | High if it fits 12 GB, uncertain; G+S |
-| V9 | Animate, Fun Control, TI2V-480p: two sizes each | (c) qualification size | Pre-upgrade | Medium; G+S |
-| V10 | TI2V 720p: 704x1280 or 1280x704 | (a) card | Yes | Keep |
-| V11 | LTX: seven sizes near 1 MP, multiples of 64 | (a) grid; (c) pixel class | VRAM already 11.8 to 11.9 GB | Low |
-| V12 | SVD: 25 or 14 frames; seven sizes near 0.6 MP | (a) not re-checked here; (c) | | Low |
-| V13 | Smaller caps: RIFE x2/x4 and 400 frames; crossfade 2 s; export 60 s; movie assembly 4096 px, 10,000 frames; storyboard panel 6 rows | (c)/(e)/? | No current clip reaches them | Low; revisit if clips lengthen |
+| V1 | A14B (and SVI): 17 to 121 frames, 4n+1 (`workflow_catalog_wan_a14b.py`) | (a) grid; (c) cap from an owner request | 121 frames left 11.1 to 16.7 GiB RAM free on 48 GB; VRAM 8.9 to 9.2 GiB | Medium (drift risk past 121); G+S **2026-12-08 (LIMITS-VIDEO):** lifted. New A14B and SVI versions take 17 to 241 frames (4n+1); above 121 warns and runs. 241 is a typo guard; off-grid counts still refuse. |
+| V2 | TI2V-5B: 17 to 81 frames at 24 fps (`workflow_catalog.py`) | (c) longest tried in PR-VID-190 | **No**: ComfyUI 0.3.65, 32 GB. VRAM was nearly flat with length | High (3.4 s clips); G+S **2026-12-08 (LIMITS-VIDEO):** lifted. TI2V-5B 1.6.0 and 720p 1.1.0 take up to 241 frames; above 81 warns. Longer than any run (121 at 480x832, 152 s, 2026-12-08; 81 at 720p) says so. |
+| V3 | Animate-2: 17 to 81 frames (`workflow_catalog_wan_animate2.py`) | (c) PR-VID-190 part 2 | **No**: 0.37.0, 32 GB | Medium to high; G+S **2026-12-08 (LIMITS-VIDEO):** lifted to 121 with a warning above 81: driven 1.4.0 and continuation already did (121 ran 2026-12-08, 553 s); prompt 1.3.0 now does. Above 121 still refuses (it sets driver clip length and segmenting). |
+| V4 | Fun Control: 17 to 49 | (c) VID-FUN-352; upstream template uses 121 | 49 frames peaked 11.0 to 11.9 GB | Low (trial engine); G+S **2026-12-08 (LIMITS-VIDEO):** GPU test pending. Fun Control 1.0.0's `not_qualified` block is now a warning; 1.1.0 stays the picker's. |
+| V5 | LTX-2.5: 25 to 121, 8n+1 (`workflow_catalog_ltx25.py`) | (a) grid; (c) matched the comparison clips. VID-CAND-LTX25: "the model's 10-15 s" is a later version | Vendor limit **unverified**: card is gated; one third-party summary says 121 for open weights | High if the model does more; C research, then G+S **2026-12-08 (LIMITS-VIDEO):** lifted. New LTX-2.5 versions take 25 to 241 frames (8n+1); above 121 warns and runs. The vendor limit is still unread. |
+| V6 | Sequences: 1 to 12 segments, 972 requested frames (`sequence_plan.py`) | (c) SEQ-330, "change if you want longer" | Policy only | Medium; C **2026-12-08 (LIMITS-VIDEO):** kept. Not in the owner's lift list. |
+| V7 | **A14B start/end image, SVI, base and CK ids: 480x832 or 832x480 only**; a square source becomes portrait | (c) inherited from the first size | The same weights completed seven sizes in the full-picture workflow (VID-FRAME) | **High, cheap**; C+G **2026-12-08 (LIMITS-VIDEO):** lifted for the base (1.4.0) and CK (1.1.0) ids: the seven full-picture sizes; a size not run there warns. 832x832 at 81 frames ran 2026-12-08 (267 s, batch-only candidate). |
+| V8 | A14B: at most about 399,360 pixels; no 720p | (c) VID-FRAME "same pixel count". Vendor: 480p **and 720p** | 81 frames peaked 10.3 GiB at 480p-class | High if it fits 12 GB, uncertain; G+S **2026-12-08 (LIMITS-VIDEO):** not changed. No video size is user-chosen, so no request is refused here; 720x1280 at 81 frames ran 2026-12-08 (398 s). Offering 720p needs a version that declares the size: follow-up. |
+| V9 | Animate, Fun Control, TI2V-480p: two sizes each | (c) qualification size | Pre-upgrade | Medium; G+S **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
+| V10 | TI2V 720p: 704x1280 or 1280x704 | (a) card | Yes | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V11 | LTX: seven sizes near 1 MP, multiples of 64 | (a) grid; (c) pixel class | VRAM already 11.8 to 11.9 GB | Low **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V12 | SVD: 25 or 14 frames; seven sizes near 0.6 MP | (a) not re-checked here; (c) | | Low **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V13 | Smaller caps: RIFE x2/x4 and 400 frames; crossfade 2 s; export 60 s; movie assembly 4096 px, 10,000 frames; storyboard panel 6 rows | (c)/(e)/? | No current clip reaches them | Low; revisit if clips lengthen **2026-12-08 (LIMITS-VIDEO):** kept. 241 frames stays under every cap listed. |
 
 ### 5.2 Sampling and controls
 
 | ID | Limit | Origin | Value; cost |
 |---|---|---|---|
-| V14 | No engine exposes steps, CFG, sampler, shift or fps (catalog graphs) | (a) distilled models and speed LoRA (Lightning: 4 steps, no CFG); (c) pinned graph | A14B at 5 or 6 steps is a plausible trial; new version, G+S |
-| V15 | No non-distilled A14B engine | ? | Unknown; G+S |
-| V16 | Negative prompt is inert at CFG 1 | (a) | Keep; say so in the form |
-| V17 | Animate controls limited to pose and reference strength and window; others expose none | (b) node ranges | Leave |
-| V18 | No ControlNet, camera control, mid anchors or depth for video; precomputed edge or pose maps refused | (b)/(c) | Large work, no recorded demand |
-| V19 | LTX audio graph behind **Show experimental**, never run; LTX control LoRA has no catalog workflow | (c) | Audio: one G run |
+| V14 | No engine exposes steps, CFG, sampler, shift or fps (catalog graphs) | (a) distilled models and speed LoRA (Lightning: 4 steps, no CFG); (c) pinned graph | A14B at 5 or 6 steps is a plausible trial; new version, G+S **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
+| V15 | No non-distilled A14B engine | ? | Unknown; G+S **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
+| V16 | Negative prompt is inert at CFG 1 | (a) | Keep; say so in the form **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V17 | Animate controls limited to pose and reference strength and window; others expose none | (b) node ranges | Leave **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V18 | No ControlNet, camera control, mid anchors or depth for video; precomputed edge or pose maps refused | (b)/(c) | Large work, no recorded demand **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V19 | LTX audio graph behind **Show experimental**, never run; LTX control LoRA has no catalog workflow | (c) | Audio: one G run **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (audio run; the audio id also got the V5 length lift). |
 
 ### 5.3 Helper LoRAs, sequences, finishing
 
 | ID | Limit and where | Origin | Value; cost |
 |---|---|---|---|
-| V20 | **Helper LoRAs: single clips only** (`video_workflow_njr_builder.py`; WAN-LORA section 7) | (c) | **High**; C + one G |
-| V21 | Helpers: two slots, 0.2 to 1.0, combined 1.5; three pinned files; six A14B ids (`wan_helper_loras.py`) | (c)/(d) "No author states a stacking limit" | Medium; C to change, S to judge |
-| V22 | Phone cannot choose helpers | (c) | A sibling session is working on this; not re-planned |
-| V23 | Sequences and storyboards refuse end images (`sequence_admission.py`) | (c) SEQ-330 | High for chained shots; C+G |
-| V24 | Sequences refuse loop, trim, upscale | (c) VID-FINISH; no reason recorded | Medium (apply to the assembled cut); C |
-| V25 | Sequences: one frame size and backend; limited driver, operator and per-shot controls | (c) | Medium to low |
-| V26 | Two-shot: only driven then prompt (Animate then TI2V-5B); driving-video clips cannot be continued | (c); the VUX-9d spike found a no-new-weights route | Medium; C+G+S |
-| V27 | SeedVR2: 2x only, 5-frame chunks | (b)/(c) | Low: owner rated 8 of 8 "same" |
-| V28 | SeedVR2 399,360 px and 121 frames: **now a warning only**; the 121-frame pass completed on 48 GB | (e) paper estimate | Done; only the "never run" text is stale |
-| V29 | Batch 25 sources; experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs | (c) | Batch 25 may bite a walk-away queue; C |
+| V20 | **Helper LoRAs: single clips only** (`video_workflow_njr_builder.py`; WAN-LORA section 7) | (c) | **High**; C + one G **2026-12-08 (LIMITS-VIDEO):** already done by LIM-SEQ (package 4 below); not changed here. |
+| V21 | Helpers: two slots, 0.2 to 1.0, combined 1.5; three pinned files; six A14B ids (`wan_helper_loras.py`) | (c)/(d) "No author states a stacking limit" | Medium; C to change, S to judge **2026-12-08 (LIMITS-VIDEO):** kept. Not in the owner's lift list; the new A14B versions take the same helpers. |
+| V22 | Phone cannot choose helpers | (c) | A sibling session is working on this; not re-planned **2026-12-08 (LIMITS-VIDEO):** not changed here (separate phone work). |
+| V23 | Sequences and storyboards refuse end images (`sequence_admission.py`) | (c) SEQ-330 | High for chained shots; C+G **2026-12-08 (LIMITS-VIDEO):** not done. A segment has no end-image field and the sequence runner binds none, so this is plan and runner work, not an admission rule: follow-up. |
+| V24 | Sequences refuse loop, trim, upscale | (c) VID-FINISH; no reason recorded | Medium (apply to the assembled cut); C **2026-12-08 (LIMITS-VIDEO):** not done. Finishing the assembled cut is a new assembly step, not an admission rule: follow-up. |
+| V25 | Sequences: one frame size and backend; limited driver, operator and per-shot controls | (c) | Medium to low **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V26 | Two-shot: only driven then prompt (Animate then TI2V-5B); driving-video clips cannot be continued | (c); the VUX-9d spike found a no-new-weights route | Medium; C+G+S **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
+| V27 | SeedVR2: 2x only, 5-frame chunks | (b)/(c) | Low: owner rated 8 of 8 "same" **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V28 | SeedVR2 399,360 px and 121 frames: **now a warning only**; the 121-frame pass completed on 48 GB | (e) paper estimate | Done; only the "never run" text is stale **2026-12-08 (LIMITS-VIDEO):** stale "never run" wording replaced. |
+| V29 | Batch 25 sources; experiment 3 candidates; phone 2 to 4 variants; eval 64 jobs | (c) | Batch 25 may bite a walk-away queue; C **2026-12-08 (LIMITS-VIDEO):** lifted. A video batch above 25 sources warns and queues all (1,000 is a mis-selection guard). Experiment 3, phone 2 to 4 and eval 64 kept. |
 
 ### 5.4 Policy, licence and resources
 
 | ID | Limit | Origin | Verdict |
 |---|---|---|---|
-| V30 | LTX per-job non-explicit attestation; never default | (d) licence and owner; stability floor missed in the rematch | Keep |
-| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted |
-| V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep |
-| V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged |
-| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** |
-| V35 | `--disable-pinned-memory`; owned runtime released after jobs; **TI2V-5B has no keep-warm** (reloads every job) | (b)/(e) PR-VID-184R and 190, 32 GB | Re-test; speed value; G |
-| V36 | History timeouts 600 to 3,600 s | (e) measured | Revisit with any longer or larger package |
-| V37 | Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP | (b)/(e)/? | Low |
-| V38 | No CUDA device or unreadable `nvidia-smi` refuses | (b) | Keep |
-| V39 | One video stage per job | (c) architecture | Keep |
-| V40 | Retired: Animate prompt mode (31 of 31 failed), HunyuanVideo (owner), SVD face restore and secondary motion | evidence; owner | Leave |
+| V30 | LTX per-job non-explicit attestation; never default | (d) licence and owner; stability floor missed in the rematch | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). |
+| V35 | `--disable-pinned-memory`; owned runtime released after jobs; **TI2V-5B has no keep-warm** (reloads every job) | (b)/(e) PR-VID-184R and 190, 32 GB | Re-test; speed value; G **2026-12-08 (LIMITS-VIDEO):** GPU test pending. |
+| V36 | History timeouts 600 to 3,600 s | (e) measured | Revisit with any longer or larger package **2026-12-08 (LIMITS-VIDEO):** raised with the new versions: TI2V 1,800 s and 3,600 s (720p), A14B 2,400 s, LTX 3,600 s, Animate prompt 1,800 s. |
+| V37 | Driver preparation: 512 frames, 256 MiB, 40 MP, upload about 99 MiB, Fun input long edge 832; Align 96 frames, 9 MP | (b)/(e)/? | Low **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V38 | No CUDA device or unreadable `nvidia-smi` refuses | (b) | Keep **2026-12-08 (LIMITS-VIDEO):** kept. Still refuses. |
+| V39 | One video stage per job | (c) architecture | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V40 | Retired: Animate prompt mode (31 of 31 failed), HunyuanVideo (owner), SVD face restore and secondary motion | evidence; owner | Leave **2026-12-08 (LIMITS-VIDEO):** kept. |
 
 ## 6. Ranked re-qualification packages (value per cost)
 

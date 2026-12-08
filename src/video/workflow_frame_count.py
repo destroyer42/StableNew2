@@ -11,6 +11,7 @@ on a workflow or model name, and FPS is reported, not chosen.
 
 A policy may also declare ``advisory_above`` (VID-A14B-SPEED-374): legal lengths above it stay selectable, but
 the form shows :func:`frame_count_advisory` for them (longer run, more memory, motion may loop back).
+``run_up_to`` (LIMITS-VIDEO) is the longest length anyone has run: a longer legal one is warned about and run.
 """
 
 from __future__ import annotations
@@ -37,10 +38,11 @@ def frame_count_policy(spec: Any) -> dict[str, int] | None:
         return None
     if policy["step"] < 1 or policy["fps"] < 1 or policy["minimum"] > policy["maximum"]:
         return None
-    advisory_above = raw.get("advisory_above")
-    if isinstance(advisory_above, int) and not isinstance(advisory_above, bool):
-        if policy["minimum"] <= advisory_above < policy["maximum"]:
-            policy["advisory_above"] = advisory_above
+    for key in ("advisory_above", "run_up_to"):
+        above = raw.get(key)
+        if isinstance(above, int) and not isinstance(above, bool):
+            if policy["minimum"] <= above < policy["maximum"]:
+                policy[key] = above
     return policy
 
 
@@ -73,16 +75,38 @@ def frame_count_projection(spec: Any) -> dict[str, Any] | None:
             for count in legal_frame_counts(spec)
         ],
     }
-    if "advisory_above" in policy:
-        projection["advisory_above"] = policy["advisory_above"]
+    for key in ("advisory_above", "run_up_to"):
+        if key in policy:
+            projection[key] = policy[key]
     return projection
 
 
+def length_not_run(projection: Any, frame_count: Any) -> int | None:
+    """The policy's ``run_up_to`` when ``frame_count`` is longer than it, else None."""
+
+    if not isinstance(projection, Mapping):
+        return None
+    run_up_to = projection.get("run_up_to")
+    try:
+        frames = int(frame_count)
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(run_up_to, int) or isinstance(run_up_to, bool) or frames <= run_up_to:
+        return None
+    return run_up_to
+
+
 def frame_count_advisory(projection: Any, frame_count: Any) -> str:
-    """Inline advisory for a legal length above the policy's ``advisory_above`` (else an empty string)."""
+    """Inline advisory for a legal length above ``advisory_above`` or ``run_up_to`` (else an empty string)."""
 
     if not isinstance(projection, Mapping):
         return ""
+    run_up_to = length_not_run(projection, frame_count)
+    if run_up_to is not None:
+        return (
+            f"No clip longer than {run_up_to} frames has been run here. It runs anyway; expect a much longer run "
+            "and more memory, and the motion may drift or loop back toward the starting pose."
+        )
     above = projection.get("advisory_above")
     try:
         frames = int(frame_count)
@@ -165,5 +189,6 @@ __all__ = [
     "interpolation_requested",
     "interpolation_source_fps",
     "legal_frame_counts",
+    "length_not_run",
     "parse_frame_count",
 ]

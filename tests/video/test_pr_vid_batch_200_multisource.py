@@ -24,9 +24,11 @@ from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
 from src.queue.single_node_runner import SingleNodeJobRunner
+from src.video import video_workflow_batch
 from src.video.video_workflow_batch import (
     BATCH_KIND,
     BATCH_SCHEMA,
+    BATCH_WARN_ABOVE,
     MAX_BATCH_SOURCES,
     BatchRefused,
     VideoWorkflowBatchService,
@@ -131,11 +133,12 @@ def test_baseline_single_source_submission_is_one_job_per_call(tmp_path):
 # ------------------------------------------------------------------ source-count boundaries
 
 
-@pytest.mark.parametrize("count", [1, 10, MAX_BATCH_SOURCES])
+@pytest.mark.parametrize("count", [1, 10, BATCH_WARN_ABOVE])
 def test_one_to_twenty_five_accepted_sources_build_independent_jobs(tmp_path, count):
     controller, service, paths, plan = _preview(tmp_path, count)
 
     assert plan.eligible, plan.assessment.problems
+    assert not any("separate jobs" in text for text in plan.assessment.warnings)
     assert len(plan.njrs) == count
     assert len({njr.job_id for njr in plan.njrs}) == count
     assert plan.job_ids == tuple(njr.job_id for njr in plan.njrs)
@@ -148,17 +151,29 @@ def test_one_to_twenty_five_accepted_sources_build_independent_jobs(tmp_path, co
     assert result.batch_id == plan.batch_id and len(result.job_ids) == count
 
 
-def test_twenty_six_sources_are_refused_not_truncated(tmp_path):
+def test_above_twenty_five_sources_warns_and_queues_every_one(tmp_path):
+    """LIMITS-VIDEO (audit V29): the count of a first batch is a warning, not a refusal."""
+
+    controller, service, _paths, plan = _preview(tmp_path, BATCH_WARN_ABOVE + 1)
+
+    assert plan.eligible, plan.assessment.problems
+    assert any("26 sources make 26 separate jobs" in text for text in plan.assessment.warnings)
+    controller.submit_batch(plan)
+    assert len(service.calls) == 1 and len(service.calls[0]) == 26
+
+
+def test_the_batch_guard_still_refuses_and_never_truncates(tmp_path, monkeypatch):
+    assert MAX_BATCH_SOURCES == 1000
+    monkeypatch.setattr(video_workflow_batch, "MAX_BATCH_SOURCES", 3)
     controller, service = _stack(tmp_path)
-    paths = _images(tmp_path, MAX_BATCH_SOURCES + 1)
-    selection = controller.select_batch_sources([str(p) for p in paths])
-    assert len(selection.sources) == 26  # the selection itself is never silently cut
+    selection = controller.select_batch_sources([str(p) for p in _images(tmp_path, 4)])
+    assert len(selection.sources) == 4  # the selection itself is never silently cut
 
     plan = controller.preview_batch(sources=selection.sources, form_data=_form())
 
     assert not plan.eligible and plan.njrs == ()
-    assert len(plan.assessment.rows) == 26
-    assert any("26 sources" in text and "1 to 25" in text for text in plan.assessment.batch_errors)
+    assert len(plan.assessment.rows) == 4
+    assert any("4 sources" in text and "1 to 3" in text for text in plan.assessment.batch_errors)
     assert not (tmp_path / "output" / "prepared_video_sources").exists()  # nothing was prepared
     with pytest.raises(BatchRefused, match="not eligible"):
         controller.submit_batch(plan)
@@ -169,7 +184,7 @@ def test_empty_selection_is_refused(tmp_path):
     controller, service = _stack(tmp_path)
     plan = controller.preview_batch(sources=(), form_data=_form())
     assert not plan.eligible
-    assert any("1 to 25" in text for text in plan.assessment.batch_errors)
+    assert "Select at least one source image." in plan.assessment.batch_errors
     assert service.calls == []
 
 
@@ -269,7 +284,7 @@ def test_unchecked_experimental_opt_in_blocks_the_whole_batch(tmp_path):
 
 def test_one_bad_source_among_twenty_five_blocks_all_and_is_named(tmp_path):
     controller, service = _stack(tmp_path)
-    paths = _images(tmp_path, MAX_BATCH_SOURCES)
+    paths = _images(tmp_path, BATCH_WARN_ABOVE)
     paths[12].write_bytes(b"this is not a png")  # corrupt, still named .png
     selection = controller.select_batch_sources([str(p) for p in paths])
 

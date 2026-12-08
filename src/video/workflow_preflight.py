@@ -35,7 +35,11 @@ from src.video.managed_comfy_runtime import (
 from src.video.runtime_version_check import qualified_comfyui_version, runtime_version_warning
 from src.video.workflow_asset_integrity import configured_asset_issues
 from src.video.workflow_launch_attention import launch_attention
-from src.video.workflow_readiness import WorkflowResourceReadiness, required_launch_flags
+from src.video.workflow_readiness import (
+    WorkflowResourceReadiness,
+    not_qualified_warning,
+    required_launch_flags,
+)
 
 GATE_OK = "ok"
 GATE_BLOCKED = "blocked"
@@ -415,10 +419,13 @@ def _resource_gates(spec: Any, probes: PreflightProbes, state: str) -> tuple[Pre
     policy = readiness.policy_for(spec)
     if policy is None:
         return ()
-    if policy.get("qualification_status") == "not_qualified":
+    unqualified = not_qualified_warning(policy)
+    if (
+        unqualified
+    ):  # LIMITS-VIDEO: a warning; no threshold is declared, so there is nothing to measure here
         return (
             PreflightGate(
-                "resource_qualification", "Hardware readiness", GATE_BLOCKED, str(policy["reason"])
+                "resource_qualification", "Hardware readiness", GATE_ADVISORY, unqualified
             ),
         )
     stats: Mapping[str, Any] | None = None

@@ -1,6 +1,6 @@
 """Multi-source Video Workflow batch: assess, freeze and atomically admit (PR-VID-BATCH-200).
 
-"Turn these 1-25 images into independent video jobs with one workflow and one set of settings."
+"Turn these images into independent video jobs with one workflow and one set of settings."
 The service sits beside ``VideoWorkflowNjrBuilder`` and adds no scheduler, runner, queue, history or
 backend:
 
@@ -63,11 +63,16 @@ from src.video.workflow_source_preparation import (
 )
 from src.video.workflow_warnings import source_crop_warning, source_size_warning
 
-MAX_BATCH_SOURCES = 25
+#: LIMITS-VIDEO (audit V29): above this a batch is warned about and queued; it was the refusal line before.
+BATCH_WARN_ABOVE = 25
+#: A guard against choosing the wrong folder, not a batch size anyone qualified.
+MAX_BATCH_SOURCES = 1000
 BATCH_SCHEMA = "stablenew.batch.v1"
 BATCH_KIND = "video_workflow"
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")
-FOLDER_SCAN_LIMIT = 1000  # bounds a scan; more than MAX_BATCH_SOURCES is refused anyway
+FOLDER_SCAN_LIMIT = (
+    MAX_BATCH_SOURCES + 1
+)  # bounds a scan; more than MAX_BATCH_SOURCES is refused anyway
 FOLDER_VISIT_LIMIT = 20000  # bounds the directory walk itself (entries visited, matched or not)
 LOW_FREE_SPACE_WARNING_BYTES = 10 * 1024**3
 _RGB_BYTES_PER_PIXEL = 3  # upper bound for a prepared PNG; the real file is smaller
@@ -393,7 +398,7 @@ def _format_bytes(value: int) -> str:
 
 
 class VideoWorkflowBatchService:
-    """Assess, freeze and admit 1..25 sources as independent jobs of one Video Workflow."""
+    """Assess, freeze and admit the sources as independent jobs of one Video Workflow."""
 
     def __init__(
         self,
@@ -429,7 +434,7 @@ class VideoWorkflowBatchService:
 
         batch_errors: list[str] = []
         if not sources:
-            batch_errors.append("Select 1 to 25 source images.")
+            batch_errors.append("Select at least one source image.")
         elif len(sources) > MAX_BATCH_SOURCES:
             extra = len(sources) - MAX_BATCH_SOURCES
             batch_errors.append(
@@ -448,6 +453,11 @@ class VideoWorkflowBatchService:
         rows_t = tuple(rows)
 
         warnings: list[str] = []
+        if BATCH_WARN_ABOVE < len(sources) <= MAX_BATCH_SOURCES:
+            warnings.append(
+                f"{len(sources)} sources make {len(sources)} separate jobs, more than the {BATCH_WARN_ABOVE} a batch "
+                "was first used with: the queue will be busy for a long time. Queue adds every one."
+            )
         notes: list[str] = []
         hashes: dict[str, list[int]] = {}
         for row in rows_t:
@@ -877,6 +887,7 @@ __all__ = [
     "BATCH_SCHEMA",
     "FOLDER_SCAN_LIMIT",
     "IMAGE_SUFFIXES",
+    "BATCH_WARN_ABOVE",
     "MAX_BATCH_SOURCES",
     "BatchAdmissionResult",
     "BatchAssessment",

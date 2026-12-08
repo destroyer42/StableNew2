@@ -2,9 +2,10 @@
 
 This is deliberately **not** a scheduler, allocator, lease manager or process controller.  It
 only *observes* the reachable Comfy runtime and the host before dispatch. Only facts that are not a
-number block: no CUDA device, unreadable driver figures, or a ``not_qualified`` policy. GPU memory and
-host RAM below the qualification-derived thresholds are warnings (owner decision 2026-11-28, "warn and
-run anyway"): the job runs, and a real out-of-memory error is the failure, with the warning added to it.
+number block: no CUDA device or unreadable driver figures. GPU memory and host RAM below the
+qualification-derived thresholds are warnings (owner decision 2026-11-28, "warn and run anyway"), and so
+is a ``not_qualified`` policy (owner decision 2026-12-07, LIMITS-VIDEO): the job runs, and a real
+out-of-memory error is the failure, with the warning added to it.
 It never terminates, adopts, restarts or reconfigures any process (A1111, Comfy, or otherwise) and
 never retries or replays a job.
 
@@ -53,6 +54,21 @@ def required_launch_flags(spec: Any) -> tuple[str, ...]:
     return tuple(str(flag) for flag in policy.get("required_launch_flags") or () if str(flag))
 
 
+def not_qualified_warning(policy: Any) -> str:
+    """The warning for a ``not_qualified`` resource policy, or ``""`` for any other policy.
+
+    Only the declared reason's first sentence is quoted: the pinned Fun Control 1.0.0 reason goes on to say
+    qualification is required before queueing, which is no longer true."""
+
+    if not isinstance(policy, Mapping) or policy.get("qualification_status") != "not_qualified":
+        return ""
+    head = str(policy.get("reason") or "").strip().split(". ", 1)[0].rstrip(".")
+    return (
+        f"{head or 'This version is NOT QUALIFIED on this hardware'}. It runs anyway; if it fails, "
+        "it fails with the real error."
+    )
+
+
 def _host_available_ram_gb() -> float:
     import psutil
 
@@ -90,6 +106,8 @@ class ResourceReadinessResult:
     advisories: tuple[str, ...] = ()
     #: GPU memory below the policy's threshold: a warning, never a refusal (the job runs anyway).
     vram_advisories: tuple[str, ...] = ()
+    #: A ``not_qualified`` policy: a warning, never a refusal.
+    qualification_advisories: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -98,6 +116,7 @@ class ResourceReadinessResult:
             "observations": dict(self.observations),
             "advisories": list(self.advisories),
             "vram_advisories": list(self.vram_advisories),
+            "qualification_advisories": list(self.qualification_advisories),
         }
 
     @property
@@ -106,10 +125,10 @@ class ResourceReadinessResult:
 
     @property
     def memory_warnings(self) -> tuple[str, ...]:
-        """Every low-memory warning (GPU first, then host RAM) the job runs anyway with."""
+        """Every warning the job runs anyway with: not qualified, then low GPU memory, then low host RAM."""
 
         low_ram = self.advisories if self.observations.get("ram_below_floor") else ()
-        return (*self.vram_advisories, *low_ram)
+        return (*self.qualification_advisories, *self.vram_advisories, *low_ram)
 
 
 class WorkflowResourceReadiness:
@@ -144,19 +163,13 @@ class WorkflowResourceReadiness:
         policy = self.policy_for(spec)
         if policy is None:
             return ResourceReadinessResult(ready=True, observations={"policy": None})
-        if policy.get("qualification_status") == "not_qualified":
-            return ResourceReadinessResult(
-                ready=False,
-                blocking=(str(policy["reason"]),),
-                observations={
-                    "policy": policy.get("policy"),
-                    "qualification_status": "not_qualified",
-                },
-            )
+        unqualified = not_qualified_warning(policy)
         blocking: list[str] = []
         advisories: list[str] = []
         vram_advisories: list[str] = []
         observations: dict[str, Any] = {"policy": policy.get("policy")}
+        if unqualified:
+            observations["qualification_status"] = "not_qualified"
 
         vram_floor = float(policy.get("min_available_to_comfy_vram_mib") or 0)
         if vram_floor and owned_warm_reuse:
@@ -164,7 +177,7 @@ class WorkflowResourceReadiness:
                 vram_floor_mib=round(vram_floor),
                 vram_check="skipped_owned_warm_reuse",
             )
-        elif vram_floor:
+        elif vram_floor or unqualified:  # an unqualified policy still needs a readable CUDA device
             devices = [
                 device
                 for device in (system_stats.get("devices") or [])
@@ -195,8 +208,9 @@ class WorkflowResourceReadiness:
                     vram_held_by_comfy_mib=round(held_by_comfy),
                     vram_available_to_comfy_mib=round(available),
                     comfy_reported_free_mib=round(comfy_reported_free),
-                    vram_floor_mib=round(vram_floor),
                 )
+                if vram_floor:
+                    observations["vram_floor_mib"] = round(vram_floor)
                 if driver is not None and available < vram_floor:
                     # Warn, don't block (owner, 2026-11-28): the floor is a qualification figure, not a
                     # measurement of this job, so the job runs and a real out-of-memory error is the failure.
@@ -233,7 +247,13 @@ class WorkflowResourceReadiness:
             observations=observations,
             advisories=tuple(advisories),
             vram_advisories=tuple(vram_advisories),
+            qualification_advisories=(unqualified,) if unqualified else (),
         )
 
 
-__all__ = ["ResourceReadinessResult", "WorkflowResourceReadiness", "required_launch_flags"]
+__all__ = [
+    "ResourceReadinessResult",
+    "WorkflowResourceReadiness",
+    "not_qualified_warning",
+    "required_launch_flags",
+]
