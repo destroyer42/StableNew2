@@ -6,7 +6,8 @@ next smallest admissible test and the provenance of every claim.  The rules belo
 the campaign forbids: a status is derived from recorded evidence (never from merged source, green CI or a decodable
 artifact) and evidence for a different model/workflow/runtime identity does not count (a patch-version bump is the same
 identity).  USABLE is the owner's one bar: a canonical-path run with VRAM and host-RAM peaks, from a verified source,
-plus the owner's PASS or keep with who rated it and the sitting id.  Runs and ratings are written by ``record.py``.
+plus the owner's PASS or keep with who rated it and the sitting id (the newest rating decides).  Runs and ratings are
+written by ``record.py``.
 """
 
 from __future__ import annotations
@@ -182,11 +183,22 @@ def is_owner_pass(item: Mapping[str, Any]) -> bool:
     )
 
 
+def latest_rating_passes(evidence: list[Mapping[str, Any]]) -> bool:
+    """The newest owner rating by date decides; a FAIL on that date beats a PASS or keep on it."""
+
+    ratings = [e for e in evidence if evidence_kind(e) == EvidenceKind.OWNER_RATING]
+    if not ratings:
+        return False
+    newest = max(str(e.get("date", "")) for e in ratings)
+    deciding = [e for e in ratings if str(e.get("date", "")) == newest]
+    return all(e.get("verdict") != "FAIL" for e in deciding) and any(map(is_owner_pass, deciding))
+
+
 def usable_bar(entry: Entry) -> tuple[bool, bool]:
-    """(a canonical run with peaks is on record, an owner PASS or keep is on record), for the row's identity."""
+    """(a canonical run with peaks is on record, the latest owner rating is a PASS or keep), for the row's identity."""
 
     applicable = [e for e in entry.evidence if evidence_applies(e, entry.identity)]
-    return any(map(is_canonical_run, applicable)), any(map(is_owner_pass, applicable))
+    return any(map(is_canonical_run, applicable)), latest_rating_passes(applicable)
 
 
 def derive_status(entry: Entry) -> Status:

@@ -75,6 +75,18 @@ _STANDALONE = {**_OFFLINE, "kind": "standalone_feasibility", "exact_source": SHA
         ((_run(), _rating(rated_by="")), Status.PARTIALLY_QUALIFIED),
         ((_run(), _rating()), Status.USABLE),
         ((_run(surface="driver"), _rating("PASS")), Status.USABLE),
+        # the newest rating decides, whatever order the items were appended in
+        (
+            (_run(), _rating("PASS"), _rating("FAIL", date="2026-12-03")),
+            Status.PARTIALLY_QUALIFIED,
+        ),
+        (
+            (_run(), _rating("FAIL", date="2026-12-03"), _rating("PASS")),
+            Status.PARTIALLY_QUALIFIED,
+        ),
+        ((_run(), _rating("FAIL"), _rating("PASS", date="2026-12-03")), Status.USABLE),
+        ((_run(), _rating("PASS"), _rating("FAIL")), Status.PARTIALLY_QUALIFIED),  # tie: FAIL wins
+        ((_run(), _rating("FAIL"), _rating("PASS")), Status.PARTIALLY_QUALIFIED),
     ],
 )
 def test_status_transitions(evidence, expected) -> None:
@@ -131,6 +143,11 @@ def test_a_run_then_a_keep_makes_a_row_usable_and_repeats_change_nothing(
     assert not again.changed and again.evidence_id == second.evidence_id
     assert copy_of_ledger.read_bytes() == before
     assert before.endswith(newline) and (newline == b"\n") == (b"\r\n" not in before)
+    revoked = record.add_evidence(
+        capability, _rating("FAIL", date="2026-12-03"), ledger_path=copy_of_ledger
+    )
+    assert revoked.status == Status.PARTIALLY_QUALIFIED and not revoked.has_pass
+    assert _row(copy_of_ledger, capability).status == Status.PARTIALLY_QUALIFIED
 
 
 def test_a_held_row_keeps_its_hold_when_the_bar_is_met(copy_of_ledger: Path) -> None:

@@ -19,7 +19,8 @@ class Status(StrEnum):
 STATUS_DEFINITIONS: dict[Status, str] = {
     Status.USABLE: (
         "The owner's bar (2026-12-07, decision 3): one canonical-path run that recorded its VRAM and host-RAM peaks, "
-        "and one owner PASS or keep that names who rated it and the rating sitting. A patch-version bump does not reset it."
+        "and one owner PASS or keep that names who rated it and the rating sitting, not overtaken by a later FAIL. "
+        "A patch-version bump does not reset it."
     ),
     Status.PARTIALLY_QUALIFIED: (
         "One half of the usable bar is on record (the canonical run with peaks, or the owner's PASS/keep), or a "

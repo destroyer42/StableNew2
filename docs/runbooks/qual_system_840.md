@@ -30,6 +30,9 @@ NO-GO, UNSUPPORTED.
    host-RAM figure (peak, or the minimum free);
 2. one owner PASS or keep (`owner_rating`) with `rated_by` and the rating sitting id.
 
+The newest owner rating decides (by its recorded date): a later FAIL revokes an earlier PASS or keep, a later PASS or
+keep restores the row, and on the same date FAIL wins.
+
 The bar carries forward across patch versions: evidence for `workflow@1.3.0` still applies at `1.3.1`. A different minor
 version, profile or model hash does not inherit it. A row with one of the two is PARTIALLY QUALIFIED. The older
 resource / quality / integration fields are notes; they do not decide USABLE, and neither does the operator GUI.
