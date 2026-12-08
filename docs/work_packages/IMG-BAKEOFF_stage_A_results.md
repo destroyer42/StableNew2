@@ -51,7 +51,7 @@ Lowest free host RAM seen was 0.02 GB (`zimage-bf16`) and 6.0 GB (`zimage-fp8`).
 - **Z-Image FP8 and BF16 look the same:** equal mean places, adjacent places on 18 of 20 screens, and the owner noted on 12
   screens that the two looked identical. FP8 is faster and left more host RAM free. Their near-duplicate also takes two places
   on every screen, which shifts the mean places of the others.
-- **Follows:** stage B (seeds 2 and 3), started 2026-12-08. The 11:36 start stopped before any job because the app did not
-  close; the driver was restarted at 11:43. Extra ranking screens only where the fit leaves the order unresolved (OD-B2).
+- **Follows:** stage B (seeds 2 and 3) is **pending; no chunk has run**. On 2026-12-08 the GPU dropped out before B1a, so it
+  waits for a reboot; the driver (`run_stage_b.ps1`, in the private run folder) is ready. Extra ranking screens only where the fit leaves the order unresolved (OD-B2).
 - **Shown:** one rater, one seed, 10 prompts per class, these files and recipes. **Not shown:** any ranking among overlapping
   ranges, variety, first-try rate, the Plackett-Luce fit, versatility, or anything about a family beyond these files.

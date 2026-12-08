@@ -99,7 +99,7 @@ Retire walk:
 
 ## Next
 
-- IMG-BAKEOFF stage B, then its rankings ([stage A](docs/work_packages/IMG-BAKEOFF_stage_A_results.md); started 2026-12-08). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); [CONT-3](docs/work_packages/CONT-3_svi_identity_reference_screen.md) not shown.
+- IMG-BAKEOFF stage B, then its rankings ([stage A](docs/work_packages/IMG-BAKEOFF_stage_A_results.md); B pending: no chunk ran, needs a reboot after a GPU loss 2026-12-08). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); [CONT-3](docs/work_packages/CONT-3_svi_identity_reference_screen.md) not shown.
 - CL-1 character record on InstantID; InstantID colour check; helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Ideogram automatic caption v2; Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
