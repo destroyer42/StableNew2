@@ -759,6 +759,7 @@ Per-PR records stay in `docs/Subsystems/Video/` as historical evidence. They may
 
 | Record | Why it matters |
 |---|---|
+| `docs/research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md` | Open research: Wan camera control for the dormant `camera_preset` field, evaluation plan and download list |
 | `docs/Subsystems/Video/PR-VID-CAND-382_HunyuanVideo15_Candidate_Eval.md` | HunyuanVideo 1.5 candidate (retired 2026-11-28): retirement record, pinned files, graph, frozen evaluation design and owner gates |
 | `docs/work_packages/VID-CAND-LTX25_ltx25_candidate.md` | LTX-2.5 candidate: licence restriction, pinned files, graphs, physical runs; three-arm comparison run and blind screening verdict 2026-11-28 |
 | `docs/Subsystems/Video/PR-VID-MOTION-410_Motion_Fidelity_and_Transfer_Evaluation.md` | Controlled-motion evaluation: case contract, comparison integrity, evidence applicability, transfer summaries, unexecuted campaign plan |
