@@ -75,6 +75,8 @@ PAGE_LIMIT = 500
 #: ``phone_batch`` (PHONE-BATCH PB-3a): ``params.batch`` on ``fix_face``, ``fix_hands`` and ``fix_both`` (prepare or
 #: queue), their ``result.<fix>.runs_before`` and the ``settings`` section's ``batch`` member.
 #: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
+#: ``batch_clips`` (BATCH-CONTINUE): ``continue_clip`` and ``rerun_clip`` among those actions (Continue and Again with
+#: changes for many clips).
 #: ``queue_batch`` (PHONE-BATCH PB-5): ``queue_op`` may target ``{batch}`` (cancel the waiting jobs of a batch), its
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
@@ -117,6 +119,7 @@ FEATURES = (
     "clip_batch",
     "phone_batch",
     "batch_tweak",
+    "batch_clips",
     "queue_batch",
     "queue_runtime_hold",
     "use_frame",

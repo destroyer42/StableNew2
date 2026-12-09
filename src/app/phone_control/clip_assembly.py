@@ -154,6 +154,12 @@ def group_descriptor(name: str, position: int, count: int, batch_id: str) -> dic
     }
 
 
+def again_group_name(count: int) -> str:
+    """BATCH-CONTINUE: the name of the Review batch that Again with changes makes of many selected clips."""
+
+    return f"Clips again · {count} {'clip' if count == 1 else 'clips'}"
+
+
 def batch_descriptor(vary: str, position: int, count: int, batch_id: str) -> dict[str, Any] | None:
     if not vary:
         return None
@@ -177,6 +183,7 @@ def distinct(clips: Sequence[Clip]) -> None:
 __all__ = [
     "GROUP_NAME",
     "Clip",
+    "again_group_name",
     "assemble",
     "attested",
     "batch_descriptor",

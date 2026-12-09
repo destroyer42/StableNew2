@@ -20,6 +20,8 @@ let listening = false;
 export const selecting = (scope) => current?.scope === scope;
 export const isChosen = (key) => Boolean(current?.keys.has(key));
 export const chosenCount = () => current?.keys.size || 0;
+// BATCH-CONTINUE: every one of ``items`` is a clip, so the actions only a picture takes are left out of Do ▾ (not greyed).
+export const allClips = (items) => items.length > 0 && items.every((item) => item.kind === "video");
 
 // The selection is drawn again where it stands; an item that was in focus keeps it.
 function draw() {

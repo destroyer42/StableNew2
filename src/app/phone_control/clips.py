@@ -30,10 +30,12 @@ from src.app.phone_control import clip_helpers
 from src.app.phone_control.clip_assembly import (
     GROUP_NAME,
     Clip,
+    again_group_name,
     assemble,
     attested,
     batch_descriptor,
     distinct,
+    group_descriptor,
     short,
 )
 from src.app.phone_control.clip_sets import (
@@ -458,7 +460,12 @@ def _rerun_clip(
         raise ActionRefused("video_unavailable") from missing
     policy = length_policy(frame_count_policy(spec))
     vary, wanted_arms = arms("rerun_clip", options)
-    batch_id = str(uuid.uuid4())
+    group = (
+        options.batch
+    )  # BATCH-CONTINUE: this clip is one of the many a phone selection asked to make again
+    if group is not None and vary:
+        raise ActionRefused("operation_unsupported")  # variants across many clips: not offered
+    batch_id = group[0] if group else str(uuid.uuid4())
     clips: list[Clip] = []
     for position, asked in enumerate(wanted_arms):
         rest = {key: value for key, value in asked.items() if key != "seed"}
@@ -511,7 +518,11 @@ def _rerun_clip(
             None,
             spec,
             form,
-            batch=batch_descriptor(vary, position, len(wanted_arms), batch_id),
+            batch=(
+                group_descriptor(again_group_name(group[2]), group[1], group[2], group[0])
+                if group
+                else batch_descriptor(vary, position, len(wanted_arms), batch_id)
+            ),
         )
         record, sentence, version = attested(built.njr, parent.workflow_id)
         if negative:

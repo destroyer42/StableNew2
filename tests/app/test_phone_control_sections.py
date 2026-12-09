@@ -159,7 +159,9 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     extra = SectionSource(lambda: ())
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
-    assert len(sources) == 4 and sources[3] is extra  # plain, batched, tweaked, then the package's
+    assert (
+        len(sources) == 5 and sources[4] is extra
+    )  # plain, batched, tweaked, clipped, then the package's
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():
@@ -249,6 +251,10 @@ def test_the_settings_section_names_the_batch_fixes_only_when_asked():
             ["catalog_sections", "phone_batch", "batch_tweak"],
             ["fix_both", "fix_face", "fix_hands", "prompt_edit"],
         ),
+        (
+            ["catalog_sections", "phone_batch", "batch_tweak", "batch_clips"],
+            ["continue_clip", "fix_both", "fix_face", "fix_hands", "prompt_edit", "rerun_clip"],
+        ),
     ],
 )
 def test_each_gateway_gets_the_settings_section_it_can_take(features, batch):
@@ -262,6 +268,26 @@ def test_each_gateway_gets_the_settings_section_it_can_take(features, batch):
     assert name == "settings"
     assert (payload["body"].get("batch") or {}).get("actions") == batch
     _valid(payload["body"], "section_body_settings")
+
+
+def test_the_settings_section_names_continue_and_again_only_when_asked():
+    tweaked = settings_section(
+        ControlContext(), lambda: SAMPLERS, handlers=(), batch=True, tweak=True
+    )
+    clipped = settings_section(
+        ControlContext(), lambda: SAMPLERS, handlers=(), batch=True, tweak=True, clips=True
+    )
+
+    assert "continue_clip" not in tweaked.body["batch"]["actions"]
+    assert clipped.body["batch"]["actions"] == [
+        "continue_clip",
+        "fix_both",
+        "fix_face",
+        "fix_hands",
+        "prompt_edit",
+        "rerun_clip",
+    ]
+    _valid(envelope(clipped, utc_now())["body"], "section_body_settings")
 
 
 def test_the_settings_section_names_tweak_prompt_only_when_asked():

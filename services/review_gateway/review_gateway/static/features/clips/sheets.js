@@ -6,9 +6,12 @@ import { recipesEditable, settingsFor } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { slots } from "../../core/slots.js";
 import { againSheet } from "./again.js";
+import { againBatchSheet } from "./again_batch.js";
 import { askClip } from "./ask.js";
 import { askBatch } from "./batch.js";
+import { queueClips } from "./clipbatch.js";
 import { continueSheet } from "./continue.js";
+import { continueBatchSheet } from "./continue_batch.js";
 import {
   chipRow, cleanLine, confirmation, count, engines, field, helperCatalog, negativeBox, presets, put, ready, seedControl, selectBox, tickBox,
   variantPicker, wordsInput,
@@ -287,3 +290,15 @@ const SHEETS = { make_video: makeSheet, rerun_clip: (item) => againSheet(item, f
 
 export const openClipSheet = (item, action) => SHEETS[action](item);
 export const openBatchSheet = (items, done) => makeSheet(null, items, done);
+
+// BATCH-CONTINUE: Do ▾ → Continue / Again with changes on clips. The sheet's request is handed to the batch loop.
+const CLIP_BATCH = {
+  continue_clip: [continueBatchSheet, "Continue", "Each new clip appears in the inbox once it is published."],
+  rerun_clip: [againBatchSheet, "Again with changes", "They arrive as one group."],
+};
+export function openClipBatch(items, action, done) {
+  const [open, name, arrival] = CLIP_BATCH[action];
+  const ask = (params, back) =>
+    queueClips({ items, action, done, back, name, arrival, found: { settings: params.settings, version: params.settings_version, recipe: params.recipe } });
+  open(items, frame, ask);
+}

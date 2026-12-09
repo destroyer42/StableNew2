@@ -2935,7 +2935,7 @@
       }
     },
     "action_batch_ref": {
-      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with the word edits of Tweak prompt in params.settings (replace_from, replace_to, remove, add, negative_add: text, applied by the PC to each picture's own prompt); the PC then records the group the results arrive in (phone_batch: schema stablenew.phone-batch.v1, batch_id, name) and sends it as the item's batch. Sent only to a gateway whose health lists batch_tweak.",
+      "description": "PHONE-BATCH PB-3a: the phone batch a fix_face, fix_hands or fix_both belongs to, on prepare or queue only. id is a lower-case UUID the phone made for the whole selection; index is this picture's zero-based place in it and count how many pictures were selected. The PC compiles the fixes of one id as one Review batch (History shows one) and records the reference in each job's phone_control provenance. Sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with the word edits of Tweak prompt in params.settings (replace_from, replace_to, remove, add, negative_add: text, applied by the PC to each picture's own prompt); the PC then records the group the results arrive in (phone_batch: schema stablenew.phone-batch.v1, batch_id, name) and sends it as the item's batch. Sent only to a gateway whose health lists batch_tweak. BATCH-CONTINUE: continue_clip and rerun_clip (a clip's Continue and Again with changes) may carry it too, one request per clip with the sheet's settings in params.settings; an Again batch is queued as one named Review batch, and a Continue batch records the reference only in each job's phone provenance. Sent only to a gateway whose health lists batch_clips.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -5272,14 +5272,16 @@
             "actions": {
               "type": "array",
               "minItems": 1,
-              "maxItems": 4,
-              "description": "fix_face, fix_hands and fix_both; PHONE-BATCH PB-3b adds prompt_edit (Tweak prompt for many pictures), named only to a gateway whose health lists batch_tweak.",
+              "maxItems": 6,
+              "description": "fix_face, fix_hands and fix_both; PHONE-BATCH PB-3b adds prompt_edit (Tweak prompt for many pictures), named only to a gateway whose health lists batch_tweak; BATCH-CONTINUE adds continue_clip and rerun_clip (Continue and Again with changes for many clips), named only to a gateway whose health lists batch_clips.",
               "items": {
                 "enum": [
                   "fix_face",
                   "fix_hands",
                   "fix_both",
-                  "prompt_edit"
+                  "prompt_edit",
+                  "continue_clip",
+                  "rerun_clip"
                 ]
               }
             }
