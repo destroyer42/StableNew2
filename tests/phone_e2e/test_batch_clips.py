@@ -14,6 +14,7 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
 from tests.phone_e2e.test_clip_lab import FULL, engine
+from tests.phone_e2e.test_recipe_editor import clip, publish_editor
 from tests.phone_e2e.test_review_lanes_triage import long_press
 
 QUEUE = ("review", "queue")
@@ -179,6 +180,49 @@ def test_make_clips_for_three_pictures_is_one_summary_one_queue_and_one_receipt(
     expect(phone.locator(".select-tools")).to_have_count(0)  # queued: the selection ends
     phone.get_by_role("button", name="Open Queue").click()
     expect(phone.locator("#title")).to_have_text("Queue")
+
+
+def test_a_make_a_clip_recipe_fills_the_batch_sheet_and_is_named_in_the_request(
+    phone, gateway
+) -> None:
+    publish_editor(
+        gateway,
+        [
+            clip(1, "Wave", motion="waves", prompt="a harbour", seed=7),
+            clip(2, "Carry on", "continue_clip", prompt="a quay"),
+        ],
+    )
+    refs, tiles = start(phone, gateway)
+    wait_for(
+        lambda: phone.evaluate("localStorage.getItem('rg.section.recipes') !== null"),
+        what="the recipes on the phone",
+        page=phone,
+    )
+    ids = select(phone, tiles, 3)
+    open_sheet(phone, 3)
+
+    phone.get_by_role("button", name="Recipes (2) ▾").click()
+    expect(phone.get_by_role("heading", name="Other clip recipes")).to_be_visible()
+    expect(phone.get_by_role("button", name="Save as recipe")).to_be_visible()
+    phone.locator(".recipe-pick", has_text="Wave").click()
+    expect(phone.locator(".recipe-note")).to_contain_text("Filled from “Wave”")
+    expect(phone.locator(".recipe-lines li[data-key=seed]")).to_have_text(
+        "Seed: 7; the same for all 3 clips"
+    )
+    expect(phone.get_by_text("The same prompt for all 3 pictures.")).to_be_visible()
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+
+    [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
+    assert prepared["control_request"] == {
+        "control": "clip_batch",
+        "target": {"items": [refs[library_id] for library_id in ids]},
+        "params": {
+            "step": "prepare",
+            "settings": {"motion": "waves", "prompt": "a harbour", "seed": 7},
+            "settings_version": 1,
+            "recipe": {"id": "clip-000000000001", "revision": 3},
+        },
+    }
 
 
 def test_with_no_estimate_the_summary_says_so_and_asks_for_no_second_confirmation(
