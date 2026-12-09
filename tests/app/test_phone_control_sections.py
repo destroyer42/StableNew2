@@ -159,7 +159,9 @@ def test_the_sources_are_the_settings_and_each_packages_own():
     extra = SectionSource(lambda: ())
     sources = section_sources(ControlContext(), lambda: (), handlers=(Package(sources=(extra,)),))
 
-    assert len(sources) == 4 and sources[3] is extra  # plain, batched, tweaked, then the package's
+    assert (
+        len(sources) == 5 and sources[4] is extra
+    )  # plain, batched, tweaked, clipped, then the package's
 
 
 def test_the_client_sends_a_section_to_its_name_and_refuses_another():
