@@ -1139,6 +1139,15 @@ def test_build_sittings_through_the_command(
 # ------------------------------------------------------------------------------------------------------- analysis
 
 
+def no_clip() -> cli.Inputs:
+    """The machine's cached CLIP is never loaded by a test."""
+
+    def absent() -> None:
+        raise OSError("no cached CLIP")
+
+    return cli.Inputs(clip_loader=absent)
+
+
 def test_speed_summary_keeps_x8_rows_out_and_splits_cold_from_warm(tmp_path: Path) -> None:
     def row(
         checkpoint: str, cold: str, seconds: float, width: str = "16", status: str = "done"
@@ -1162,7 +1171,7 @@ def test_analyze_writes_the_speed_table_and_metrics_for_a_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     plan, run_dir, _prompts = finished_run(tmp_path)
-    assert cli.main(["--analyze", "--run-dir", str(run_dir)]) == cli.EXIT_OK
+    assert cli.main(["--analyze", "--run-dir", str(run_dir)], inputs=no_clip()) == cli.EXIT_OK
     summary = list(csv.DictReader((run_dir / "speed_summary.csv").open(encoding="utf-8")))
     assert {r["checkpoint"] for r in summary} >= {
         "sdxl-hades",
