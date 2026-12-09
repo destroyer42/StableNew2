@@ -226,6 +226,7 @@ function makeSheet(item, batch = null, done = () => {}) {
         report.fill(key, "", note);
       }
     }
+    showPromptNote();
     // RECIPES-3 G8: a recipe that does not name smoothing leaves the toggle as the operator set it.
     if (typeof wanted.smooth === "boolean") {
       smooth.input.checked = wanted.smooth;
@@ -233,7 +234,8 @@ function makeSheet(item, batch = null, done = () => {}) {
     } else if (wanted.smooth !== undefined) report.skip("smooth", "not on or off");
     const given = seed.set(wanted.seed);
     if (given?.why) report.skip("seed", given.why);
-    else if (given) report.fill("seed", given.shown);
+    // A batch keeps its own rule: a number is that seed for every clip, so a recipe's number is said to be.
+    else if (given) report.fill("seed", given.shown, batch && seed.read() !== undefined ? `the same for all ${many} clips` : "");
     for (const key of ["frame", "more_motion", "less_motion"]) {
       if (wanted[key] !== undefined) report.skip(key, key === "frame" ? "this form has no start frame" : "only Again with changes moves the movement by a step");
     }
@@ -268,7 +270,10 @@ function makeSheet(item, batch = null, done = () => {}) {
     },
     preset: (value) => choose(preset, value),
     motion: (value) => (motion.value = value),
-    prompt: (value) => (prompt.value = value),
+    prompt: (value) => {
+      prompt.value = value;
+      showPromptNote();
+    },
     smooth: (value) => (smooth.input.checked = value === true),
   };
   if (batch) {

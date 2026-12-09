@@ -2,9 +2,10 @@
 // in place, inside the form, so the sheet the form is in stays as it is: nothing covers or shrinks a picture.
 
 import { bus } from "../../core/bus.js";
+import { settingsFor } from "../../core/catalog.js";
 import { canQueue } from "../../core/session.js";
 import { el, toast } from "../../core/dom.js";
-import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, otherClipRecipes, recipesFor, sameName, saveable, sync, valuesLine } from "./book.js";
+import { FORMS, allRecipes, askPc, editable, isClipForm, isRecipeList, otherClipRecipes, recipeForm, recipesFor, sameName, saveable, sync, valuesLine } from "./book.js";
 import { details, summary } from "../../core/applied.js";
 
 const MAX_NAME = 60;
@@ -13,10 +14,10 @@ const cleanName = (value) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").repla
 
 // Fill the form from one recipe; the form marks what it filled and names the recipe when it is sent. A clip sheet
 // answers with "form:applied" (what it set and what it could not), which ``note`` and ``why`` then show.
-function useRecipe(target, recipe, note) {
+function useRecipe(sheet, recipe, note) {
   note.textContent = `Filled from “${recipe.name}”. Check the values, then ask the PC as usual.`;
   bus.emit("form:apply", {
-    target,
+    target: sheet,
     values: saveable(recipe.values),
     note: "from_recipe",
     name: recipe.name,
@@ -25,21 +26,22 @@ function useRecipe(target, recipe, note) {
   toast(`Filled from “${recipe.name}”`);
 }
 
-const pick = (target, descriptors, note) => (recipe) =>
-  el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(target, recipe, note) }, [
+const pick = (sheet, target, descriptors, note) => (recipe) =>
+  el("button", { type: "button", class: "recipe-pick", onclick: () => useRecipe(sheet, recipe, note) }, [
     el("span", { class: "recipe-name", text: recipe.name }),
     el("span", { class: "muted recipe-values", text: valuesLine(target, recipe.values, descriptors) || "No values" }),
   ]);
 
 // ``shown``: the list starts open (it was open when it was drawn again). A clip form also lists the other clip
 // recipes under a second heading (RECIPES-3 RC-4): what fits is filled and the rest is said.
-function picker(target, item, descriptors, note, shown = false) {
+function picker(sheet, item, descriptors, note, shown = false) {
+  const target = recipeForm(sheet);
   const found = recipesFor(target, item);
   const others = otherClipRecipes(target, found);
   if (!found.length && !others.length) return null;
   const list = el("div", { class: "recipe-picks", role: "group", "aria-label": "Recipes" });
   list.hidden = !shown;
-  const draw = pick(target, descriptors, note);
+  const draw = pick(sheet, target, descriptors, note);
   list.append(
     ...found.map(draw),
     ...(others.length ? [el("h3", { class: "recipe-heading", text: "Other clip recipes" }), ...others.map(draw)] : []),
@@ -143,10 +145,12 @@ function saver(target, item, descriptors, read) {
 // The slot's contribution: {target, descriptors, read, item?, action?}. Nothing for a phone that may not queue. The
 // Recipes list is drawn again whenever the PC's recipes change on this phone, so a recipe just saved is listed without
 // leaving the sheet; a list that was open stays open.
-export function formTools({ target, descriptors, read, item }) {
+export function formTools({ target: sheet, descriptors: drawn, read, item }) {
+  const target = recipeForm(sheet);
   if (!target || !FORMS[target] || !canQueue()) return null;
+  const descriptors = target === sheet ? drawn : settingsFor(target) || { target };
   const note = el("p", { class: "muted recipe-note" });
-  let pick = picker(target, item, descriptors, note);
+  let pick = picker(sheet, item, descriptors, note);
   const save = target === "txt2img" ? null : saver(target, item, descriptors, read);
   const row = el("div", { class: "recipe-tools" }, [pick?.open, save?.open]);
   const why = el("ul", { class: "recipe-lines" });
@@ -163,7 +167,7 @@ export function formTools({ target, descriptors, read, item }) {
   // RC-4: the sheet's answer to a recipe: one line, and one line per value for Details.
   const said = (report) => {
     if (!node.isConnected) return bus.off("form:applied", said);
-    if (report.target !== target) return;
+    if (report.target !== sheet) return;
     note.textContent = summary(report);
     why.replaceChildren(
       ...details(report).map((line) => el("li", { text: line.text, "data-key": line.key, "data-state": line.state })),
@@ -182,7 +186,7 @@ export function formTools({ target, descriptors, read, item }) {
     const shown = Boolean(pick && !pick.list.hidden);
     pick?.open.remove();
     pick?.list.remove();
-    pick = picker(target, item, descriptors, note, shown);
+    pick = picker(sheet, item, descriptors, note, shown);
     if (pick) {
       row.prepend(pick.open);
       row.after(pick.list);
