@@ -2851,3 +2851,51 @@ The sheet of section 42 has Make a clip's **Recipes** list and **Save as recipe*
 an apply fills it as in section 45. A recipe's number seed is that seed for all N clips, and the report says so. Every
 job records the recipe; a changed or deleted one is said in the summary, never refused. Page change only (deploy the
 gateway). Browser test in CI; not tried on a real phone.
+
+## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
+
+Selected clips (the Continue lane, clip groups, anywhere batch select works) are continued or made again as a batch.
+Before this, **Do ▾** greyed every action for a clip ("2 are clips"): batch actions were picture-only (PHONE-BATCH).
+
+**What the owner sees.** With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting how
+many of the selection it applies to ("2 of 2"; a mixed selection says "2 of 5" and "3 are pictures"). When every item is a
+clip the picture-only entries (Make clips, Fix face, Fix hands, Fix both, Tweak prompt) are hidden, not greyed;
+a mixed selection shows both kinds with their own counts. Each action opens one sheet and one summary:
+
+- **Continue**: the single sheet's fields (motion words, scene and negative prompts, start frame, length, helper LoRAs,
+  recipe). A box left empty keeps each clip's own words; a typed one applies to all. "Start from" offers the sharpest
+  frame near the end or the last frame (not "a moment on screen": there is no one player). Length defaults to each
+  clip's own. A recipe fills every field as BATCH-RECIPES (section 53) does for Make clips.
+- **Again with changes**: the single sheet without variants and without the licence tick. A seed is New (each clip its
+  own), Same (each keeps its own) or a number (that seed for all). Recipes work the same way.
+
+Submit sends one request per clip through the loop of section 43 (prepare four at a time, one combined summary, one
+confirm each). A clip the PC cannot do is named with its reason (for example "has no prompt of its own: type the scene
+words to use for all") and the rest go on; **Back** returns to the sheet. The receipt has **Open Queue**. Again's jobs
+are one inbox group, `Clips again · N clips`, so the receipt also has Cancel waiting jobs; a continuation is a take of
+its own and joins no group, so Continue's receipt has neither it nor Check.
+
+**The wire** (additive, no version change): `params.batch` is accepted on `continue_clip` and `rerun_clip` (prepare
+only: neither has a `queue` step, so the PC must be there); the settings section's `batch.actions` lists the two when
+the PC sends it to a gateway whose health `features` has the new `batch_clips`; the schema's `batch.actions` enum and
+maximum are extended. An older PC lacks the actions and the phone offers no clip batch entries; an older gateway never
+receives them (the PC's section source for `batch_tweak` now stops short of `batch_clips`). `rerun_clip` with variants
+and a batch is refused (`operation_unsupported`).
+
+**Deploy.** Page, gateway (feature and schema) and PC. Any order is safe; the clip actions appear only when all three
+agree.
+
+**Not changed.** How a single clip is continued or made again, the engines, the queue and the compiler.
+
+**Limits.** The batch Again sheet has no licence tick: a clip whose engine needs one is refused alone with "do this clip
+on its own". The phone cannot tell which clips are continuable (unlike a picture's `unavailable`), so each action counts
+every clip and the PC refuses per clip. A recipe saved from the batch sheet has no clip to take notes from (motion ideas
+and Assist are off).
+
+**Tests.** `tests/app/test_phone_batch_continue.py` (protocol, the Again group descriptor and provenance, variants
+refused, a Continue prepare per clip, the licence refusal), `tests/app/test_phone_control_sections.py` and
+`tests/review_gateway_service/` (the feature, the section for each gateway), and
+`tests/phone_e2e/test_batch_continue.py` (entries and counts, hidden picture actions, a mixed selection, an older PC,
+Continue and Again journeys, a refused clip, Open Queue). Hermetic. **Not verified:** the Continue confirm
+(it builds from the clip's last frame with FFmpeg, not run in a test), anything on the owner's phone, the live gateway or
+a GPU.

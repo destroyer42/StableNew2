@@ -5,6 +5,7 @@
 import { actionLabel, settingsFor } from "../../core/catalog.js";
 import { remember, remembered, settingFields } from "../../core/controls.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { allClips } from "../../core/select.js";
 import { batchOffer, queuedAlready, runFixes } from "./loop.js";
 
 const UNSET = "As each picture has it";
@@ -70,7 +71,7 @@ export function openFixSheet(action, items, done, batch) {
 // The select.actions contribution: one entry for each fix this PC takes a batch of.
 export function fixEntries({ items }) {
   const offer = batchOffer();
-  if (!offer) return [];
+  if (!offer || allClips(items)) return []; // only pictures are fixed: a selection of clips is not offered them
   return ORDER.filter((action) => offer.actions.includes(action)).map((action) => {
     const found = sort(items, action);
     return {

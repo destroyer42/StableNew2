@@ -76,6 +76,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
 - A runtime-fault admission refusal returns the job to the queue and holds claims until a fresh check passes, instead of failing every queued job.
 - A lost GPU now holds queued ComfyUI video jobs too: the job in flight fails, the rest stay queued (GPU-LOSS-HOLD); tested with fakes, not on a real GPU loss.
+- The phone's Do ▾ now offers Continue and Again with changes for a selection of clips, one sheet and one job per clip (BATCH-CONTINUE, REVIEW_GATEWAY section 54); tested with fakes and in a headless browser, not on the owner's phone or the live gateway, and needs the gateway, the page and the PC deployed together.
 - AI Assist is advisory: it applies only on a press and saves or queues nothing. Model quality is unverified.
 
 ## Owner decisions of 2026-12-07

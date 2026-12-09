@@ -7,9 +7,11 @@ import { refreshSection, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { laneOffered } from "../../core/lists.js";
 import { canQueue, loadScopes } from "../../core/session.js";
+import { allClips } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { showClipLab } from "./picker.js";
-import { openBatchSheet, openClipSheet } from "./sheets.js";
+import { clipEntries } from "./clipbatch.js";
+import { openBatchSheet, openClipBatch, openClipSheet } from "./sheets.js";
 import { claimVariants } from "./variants.js";
 
 const offered = () => Boolean(section("engines")?.body?.engines?.length);
@@ -45,7 +47,7 @@ function again(item, place) {
 
 // Do ▾ → Make clips on a selection of pictures; a clip in it is not a picture and is left out (and said so).
 function makeClips({ items }) {
-  if (!batchOffered()) return null;
+  if (!batchOffered() || allClips(items)) return null; // a selection of only clips has no picture to make one of
   const pictures = items.filter((item) => item.kind === "image");
   const left = items.length - pictures.length;
   return {
@@ -73,6 +75,7 @@ export default {
     hooks.contribute("item.tools", ({ item, place }) => again(item, place));
     hooks.contribute("item.view", claimVariants);
     hooks.contribute("select.actions", makeClips);
+    hooks.contribute("select.actions", clipEntries(openClipBatch)); // BATCH-CONTINUE: Continue / Again on a selection of clips
     // Home is the first screen after pairing, when app:started has already passed. Nothing waits for the answer.
     hooks.contribute("home.prepare", () => void sync());
     bus.on("app:started", sync);

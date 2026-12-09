@@ -25,6 +25,10 @@ const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? wor
 const notSent = (error) => (error.status === 429 ? "Too many requests from this phone for now." : `Not sent: ${error.code || "no connection"}.`);
 const button = (text, onclick, primary = false) => el("button", { type: "button", text, onclick, ...(primary ? { class: "primary" } : {}) });
 const actions = (...buttons) => el("div", { class: "sheet-actions" }, buttons);
+const openQueue = () => {
+  closeSheet();
+  location.hash = "#/queue";
+};
 
 // What the PC says about fixing many pictures at once (the settings section's "batch" member, sent only to a gateway
 // that takes it); null for an older PC or gateway, whose phone then sends no batch reference and offers no Do ▾ fixes.
@@ -61,7 +65,9 @@ export const queuedAlready = (item, action) => (item.waiting || []).includes(act
 // batch? ({id, offset, count}: the reference of a step-through, shared by its fixes, so they are one Review batch),
 // review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
 // refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
-// waiting twice (words differ), unit? is the noun of a saved request}
+// waiting twice (words differ), unit? is the noun of a saved request, version? the settings_version the sheet was drawn
+// from; BATCH-CONTINUE (clips): revise? adds Back to the summary, cannot? words "cannot be fixed now", and receipt?
+// ({check: false, cancel: false, queue: true}) leaves out Check ▸ and Cancel waiting jobs and adds Open Queue}
 export async function runFixes(job) {
   const chosen = job.entries.slice(0, Math.min(MAX_ACTION, batchOffer()?.max_items || MAX_ACTION));
   const shared = job.batch;
@@ -76,7 +82,8 @@ export async function runFixes(job) {
 
   const request = (flow, step) => {
     const settings = job.settings(flow.action);
-    const extra = { ...(Object.keys(settings).length ? { settings } : {}), ...(job.recipe ? { recipe: job.recipe } : {}), ...(flow.batch ? { batch: flow.batch } : {}) };
+    const used = Object.keys(settings).length > 0;
+    const extra = { ...(used ? { settings, ...(job.version ? { settings_version: job.version } : {}) } : {}), ...(job.recipe ? { recipe: job.recipe } : {}), ...(flow.batch ? { batch: flow.batch } : {}) };
     return body(flow, { step, ...extra });
   };
   const ask = async (payload, alive) => {
@@ -145,9 +152,9 @@ export async function runFixes(job) {
       changes.length ? el("p", { class: "muted", text: "Changed settings:" }) : null,
       ...[...new Set(changes.map(changeLine))].map((text) => el("p", { class: "change", text })),
       ...[...warnings.values()].map(warningBlock),
-      failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} cannot be fixed now:` }) : null,
+      failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} ${job.cannot || "cannot be fixed now"}:` }) : null,
       ...failed.map((found) => itemLine(found)),
-      actions(button("Cancel", closeSheet), go),
+      actions(...(job.revise && job.back ? [button("Back", () => job.back())] : []), button("Cancel", closeSheet), go),
     );
   }
 
@@ -164,6 +171,7 @@ export async function runFixes(job) {
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
     const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
+    const receipt = job.receipt || {};
     const check = (found) =>
       button("Check ▸", () => {
         closeSheet();
@@ -173,10 +181,14 @@ export async function runFixes(job) {
       el("h2", { text: `${job.name}: ${queued.length} queued` }),
       el("p", { text: `${plural(jobs, "job")} admitted on the PC. ${job.arrival || "When the results arrive, compare each and keep one."}` }),
       changed.length ? el("p", { class: "error", text: `The PC's summary changed for ${plural(changed.length, "item")}, so ${changed.length === 1 ? "it was" : "they were"} not queued:` }) : null,
-      ...changed.map((found) => itemLine(found, job.review ? null : check(found))), // a reviewed batch asks again as a whole
+      ...changed.map((found) => itemLine(found, job.review || receipt.check === false ? null : check(found))), // a reviewed batch asks again as a whole
       refused.length ? el("p", { class: "error", text: `${plural(refused.length, "item")} not queued:` }) : null,
       ...refused.map((found) => itemLine(found)),
-      actions(cancelBatchButton(queued.length ? batchId : ""), button("Close", closeSheet, true)),
+      actions(
+        receipt.cancel === false ? null : cancelBatchButton(queued.length ? batchId : ""),
+        receipt.queue ? button("Open Queue", openQueue) : null,
+        button("Close", closeSheet, true),
+      ),
     );
   }
 

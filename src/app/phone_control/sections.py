@@ -19,6 +19,7 @@ from src.app.phone_control import registry
 from src.app.phone_control.plan import ControlContext, ControlHandler, Section, SectionSource
 from src.app.review_gateway_protocol import (
     BATCH_ACTIONS,
+    CLIP_BATCH_ACTIONS,
     MAX_LANE_ITEMS,
     SCHEMA_VERSION,
     SECTION_NAME,
@@ -36,6 +37,8 @@ log = logging.getLogger(__name__)
 BATCH_FEATURE = "phone_batch"
 #: PHONE-BATCH PB-3b: the gateway part that also takes ``prompt_edit`` in the ``batch`` member's actions.
 TWEAK_FEATURE = "batch_tweak"
+#: BATCH-CONTINUE: the gateway part that also takes ``continue_clip`` and ``rerun_clip`` in the ``batch`` member's actions.
+CLIPS_FEATURE = "batch_clips"
 #: A transport bound per document (the gateway's JSON limit is 64 KiB).
 MAX_SECTION_BYTES = 60 * 1024
 RESEND_SECONDS = 600.0
@@ -98,12 +101,14 @@ def settings_section(
     handlers: Sequence[ControlHandler] | None = None,
     batch: bool = False,
     tweak: bool = False,
+    clips: bool = False,
 ) -> Section:
     """Every descriptor set, without values: what a setting is now depends on the item, which only the PC reads.
 
     ``batch`` (PHONE-BATCH PB-3a, ``phone_batch``): for a gateway that takes ``params.batch``; the section then says
     which actions this PC fixes many pictures with, and how many at once. ``tweak`` (PB-3b, ``batch_tweak``): it also
-    names ``prompt_edit``, Tweak prompt for many pictures.
+    names ``prompt_edit``, Tweak prompt for many pictures. ``clips`` (BATCH-CONTINUE, ``batch_clips``): it also names
+    ``continue_clip`` and ``rerun_clip``, Continue and Again with changes for many clips.
     """
 
     listed = tuple(samplers())
@@ -125,7 +130,11 @@ def settings_section(
         **fitted.body,
         "batch": {
             "max_items": MAX_LANE_ITEMS,
-            "actions": sorted(BATCH_ACTIONS | (TWEAK_BATCH_ACTIONS if tweak else frozenset())),
+            "actions": sorted(
+                BATCH_ACTIONS
+                | (TWEAK_BATCH_ACTIONS if tweak else frozenset())
+                | (CLIP_BATCH_ACTIONS if clips else frozenset())
+            ),
         },
     }
     return Section("settings", body, fitted.truncated)
@@ -150,11 +159,23 @@ def section_sources(
     tweaked = SectionSource(  # PB-3b: a gateway that also lists ``batch_tweak`` takes ``prompt_edit`` in it
         lambda: (settings_section(context, samplers, handlers=found, batch=True, tweak=True),),
         feature=TWEAK_FEATURE,
+        without=CLIPS_FEATURE,
+    )
+    clipped = (
+        SectionSource(  # BATCH-CONTINUE: ``batch_clips`` adds ``continue_clip`` and ``rerun_clip``
+            lambda: (
+                settings_section(
+                    context, samplers, handlers=found, batch=True, tweak=True, clips=True
+                ),
+            ),
+            feature=CLIPS_FEATURE,
+        )
     )
     return (
         plain,
         batched,
         tweaked,
+        clipped,
         *(source for handler in found for source in handler.section_sources(context)),
     )
 

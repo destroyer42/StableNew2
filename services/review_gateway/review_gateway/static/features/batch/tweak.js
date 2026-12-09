@@ -6,6 +6,7 @@
 import { actionLabel, refusalText } from "../../core/catalog.js";
 import { closeSheet, el, sheet } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
+import { allClips } from "../../core/select.js";
 import { batchOffer, runFixes } from "./loop.js";
 
 const ACTION = "prompt_edit";
@@ -180,7 +181,7 @@ function review({ ready, failed, queue }, edit) {
 
 // The select.actions contribution: Tweak prompt, once this PC says it takes it.
 export function tweakEntries({ items }) {
-  if (!batchOffer()?.actions?.includes(ACTION)) return [];
+  if (!batchOffer()?.actions?.includes(ACTION) || allClips(items)) return [];
   const pictures = items.filter((item) => item.kind === "image");
   return [{ label: actionLabel("prompt_tweak"), applies: pictures.length, note: note(items), run: ({ done }) => openTweakSheet(pictures, done) }];
 }

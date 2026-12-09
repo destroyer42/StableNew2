@@ -43,7 +43,7 @@ def put_settings(rig, body) -> object:
 
 def test_health_lists_the_feature(rig) -> None:
     features = rig.sync.get("/sync/v1/health").json()["features"]
-    assert "phone_batch" in features and "batch_tweak" in features
+    assert {"phone_batch", "batch_tweak", "batch_clips"} <= set(features)
 
 
 @pytest.mark.parametrize("action", ["fix_face", "fix_hands", "fix_both"])

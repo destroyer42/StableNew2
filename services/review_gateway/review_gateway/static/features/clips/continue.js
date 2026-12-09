@@ -14,12 +14,12 @@ import { helperPicker } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
 const ONE_BOX = 200; // an older PC takes the words only as the request's text, at most this long
-const MOTION_MAX = 1000;
-const WORDS_MAX = 4000;
-const SHARPEST = "sharpest";
+export const MOTION_MAX = 1000;
+export const WORDS_MAX = 4000;
+export const SHARPEST = "sharpest";
 const CUT = "Too long to edit here; leaving it keeps all of it.";
 // What a recipe may hold that this sheet has no control for (the desktop's Continue form has some of them).
-const SKIPPED = [
+export const SKIPPED = [
   ["workflow_id", "a continuation keeps the clip's own engine"],
   ["preset", "this sheet has no motion preset"],
   ["seed", "a continuation always uses a new seed"],
@@ -29,7 +29,7 @@ const SKIPPED = [
 ];
 
 // A multi-line box that grows with its text, so none of it scrolls out of sight inside the box.
-function growing(label, heading, placeholder, max, counted = false) {
+export function growing(label, heading, placeholder, max, counted = false) {
   const input = el("textarea", {
     "aria-label": label,
     class: "clip-words",
