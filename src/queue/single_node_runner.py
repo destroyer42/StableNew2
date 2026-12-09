@@ -228,7 +228,7 @@ class SingleNodeJobRunner:
             )
             return None
 
-    def _observe_result(self, job: Job, success: bool, result: dict) -> Any | None:
+    def _observe_result(self, job: Job, success: bool, result: dict[str, Any]) -> Any | None:
         if not success:
             return self._observe_failure(job, result=result)
         note = getattr(self._outage_observer, "observe_success", None)
