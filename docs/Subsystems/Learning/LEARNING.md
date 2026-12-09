@@ -455,11 +455,11 @@ the byte identity are frozen at Preview and re-verified per NJR. Admission is
 are experiment-local (`LOCAL_ONLY_STUDIES`; `RecommendationEngine` excludes the
 study). "Your usual settings" (MEC-905, `recipe_from_history`, at least 3 agreeing
 completed runs) is offered as an explicit recipe, never applied silently.
-**Review Probe Result…** (MEC-902, `src/learning/probe_verdict.py`) stores an
-advisory verdict per SHA-256 under the operator catalog root. **Apply
-Classification…** is a separate confirmed step that creates a `.civitai.info`
-sidecar (a `baseModel` label plus StableNew provenance) only when none exists. Family
-therefore still comes only from registry evidence (invariant 4). **Civitai Lookup…**
+**Review Probe Result…** (MEC-902, `probe_verdict.py`; phone: REVIEW_GATEWAY 49.2)
+stores an advisory verdict per SHA-256, which counts as the probe's rating. **Apply
+Classification…**, confirmed separately, creates a `.civitai.info` sidecar (`baseModel`
+plus StableNew provenance) only when none exists, so family still comes only from
+registry evidence (invariant 4). **Civitai Lookup…**
 (MEC-903, `src/generation_profiles/civitai_lookups.py`) sends the listed verified
 hashes after disclosure, rate-limited and cancellable, and keeps only sanitized
 identification facts (base model, names, type) as unreviewed display and recipe-order
