@@ -232,7 +232,10 @@ def _names(items: Sequence[work.OpenItem]) -> list[str]:
 
 
 def _one(
-    found: Parts, experiment_id: str, revision: str, lookup: Callable[..., Any] = work.item_of
+    found: Parts,
+    experiment_id: str,
+    revision: str,
+    lookup: Callable[..., work.OpenItem | None] = work.item_of,
 ) -> work.OpenItem:
     item = lookup(found.store, found.records, experiment_id)
     if item is None:
