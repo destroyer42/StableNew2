@@ -146,6 +146,5 @@ Numbers are kept because other documents cite them.
 - Two Tcl callback-noise messages appear after an otherwise clean shutdown.
 
 ## Keeping this file true
-
 Update it only when direction, active work, a hold, an owner decision or a verified baseline changes, and edit the existing line instead of adding one. No per-PR bullets, "local" status labels or test counts. When the budget check
 fails, condense the whole file as `docs/DOC_BUDGET.md` says.
