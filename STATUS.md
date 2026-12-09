@@ -50,7 +50,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb` (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
   retire.
 - Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota.
-- The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take.
+- The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips, a job each (BATCH-CONTINUE, REVIEW_GATEWAY 54); not tried on a phone.
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 
@@ -76,7 +76,6 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
 - A runtime-fault admission refusal returns the job to the queue and holds claims until a fresh check passes, instead of failing every queued job.
 - A lost GPU now holds queued ComfyUI video jobs too: the job in flight fails, the rest stay queued (GPU-LOSS-HOLD); tested with fakes, not on a real GPU loss.
-- The phone's Do ▾ now offers Continue and Again with changes for a selection of clips, one sheet and one job per clip (BATCH-CONTINUE, REVIEW_GATEWAY section 54); tested with fakes and in a headless browser, not on the owner's phone or the live gateway, and needs the gateway, the page and the PC deployed together.
 - AI Assist is advisory: it applies only on a press and saves or queues nothing. Model quality is unverified.
 
 ## Owner decisions of 2026-12-07
