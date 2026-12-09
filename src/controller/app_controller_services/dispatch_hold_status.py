@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 GPU_HINT = "open Readiness and use 'Confirm GPU recovered...'"
 WEBUI_HINT = "waiting for the WebUI to prove ready again"
+VIDEO_HINT = "once it is fixed, close and reopen StableNew"
 ADMISSION_HINT = (
     "released once a fresh check passes: by itself with auto-run on, otherwise on Send Job"
 )
@@ -35,10 +36,16 @@ def format_dispatch_hold(summary: Mapping[str, Any] | None) -> str:
     if held_gpu > 0:
         parts.append(f"{held_gpu} held by the GPU device-loss quarantine - {GPU_HINT}")
     if held_admission > 0:
-        reason = (summary.get("admission_hold") or {}).get("reason") or "no reason given"
-        parts.append(
-            f"{held_admission} held because the image runtime refused new work - {reason} ({ADMISSION_HINT})"
-        )
+        hold = summary.get("admission_hold") or {}
+        reason = hold.get("reason") or "no reason given"
+        if hold.get("until_restart"):
+            parts.append(
+                f"{held_admission} held because the video backend is failing - {reason} ({VIDEO_HINT})"
+            )
+        else:
+            parts.append(
+                f"{held_admission} held because the image runtime refused new work - {reason} ({ADMISSION_HINT})"
+            )
     if held_webui > 0:
         parts.append(f"{held_webui} held by a WebUI outage - {WEBUI_HINT}")
     lead = "Dispatch is held" if eligible <= 0 else f"{eligible} can still run; some jobs are held"

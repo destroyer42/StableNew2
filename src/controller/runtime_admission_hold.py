@@ -161,7 +161,8 @@ class RuntimeAdmissionHold:
         return False
 
     def maybe_release(self, *, force: bool = False) -> bool:
-        if not self._queue.is_admission_held():
+        hold = self._queue.admission_hold_info()
+        if hold is None or hold.get("until_restart"):
             return False
         if not force and self._clock() - self._last_check_at < self._interval_s:
             return False

@@ -262,6 +262,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `svd_controller.py`: Controller surface for native SVD selected-image jobs
 - `svd_submission_service.py`: Thin form-data bridge for SVD submissions owned by AppController
 - `two_shot_clip.py`: Build one two-shot driven clip job from a VUX-9a plan (VIDEO-UX section 7.1, VUX-9b)
+- `video_backend_hold.py`: What happens to a ComfyUI video job whose backend never started
 - `video_eval_controller.py`: Video eval suites on the Video Workflow controller (PR-VID-EVAL-320)
 - `video_motion_alignment_controller.py`: Spatial-alignment support on the Video Workflow controller (PR-VID-MOTION-420)
 - `video_motion_conversion_controller.py`: Motion asset conversion on the Video Workflow controller (PR-VID-MOTION-354)
@@ -1027,6 +1028,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
 - `stub_runner.py`: Test stub runner that satisfies SingleNodeJobRunner interface without execution
+- `video_backend_failure.py`: A ComfyUI video job whose backend would not start, or stopped answering, is not an ordinary job failure
 
 ## src/randomizer/
 

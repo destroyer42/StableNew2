@@ -36,7 +36,9 @@ from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
+    ComfyLaunchFailed,
     ComfyProcessConfig,
+    ComfyProcessExited,
     ComfyProcessManager,
     ComfyStartupError,
     build_default_comfy_process_config,
@@ -1833,7 +1835,9 @@ class ComfyWorkflowVideoBackend:
                 except CancellationError:
                     raise
                 except Exception as exc:
-                    raise RuntimeError(_build_missing_runtime_message(self._base_url, exc)) from exc
+                    raise ComfyLaunchFailed(
+                        _build_missing_runtime_message(self._base_url, exc)
+                    ) from exc
         if manager is not None:
             config = getattr(manager, "config", None)
             base_url = str(getattr(config or getattr(manager, "_config", None), "base_url", "") or "").strip()
@@ -1849,7 +1853,7 @@ class ComfyWorkflowVideoBackend:
                 launch_options["attention_profile"] = attention_profile
             ready = manager.ensure_running(**launch_options)
             if not ready:
-                raise RuntimeError("Managed ComfyUI process failed to become healthy")
+                raise ComfyLaunchFailed("Managed ComfyUI process failed to become healthy")
             return base_url or self._base_url
         wait_for_comfy_ready(self._base_url, timeout=15.0, poll_interval=0.5, **options)
         return self._base_url
@@ -2175,7 +2179,7 @@ class ComfyWorkflowVideoBackend:
             except DispatchOutcomeUnknown as exc:
                 check_cancelled()
                 if _owned_comfy_exited(self._resolve_process_manager()):
-                    raise RuntimeError(
+                    raise ComfyProcessExited(
                         f"ComfyUI exited while running prompt_id '{prompt_id}'"
                     ) from exc
                 pause(retry.record(exc, time.monotonic()))

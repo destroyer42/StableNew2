@@ -65,6 +65,14 @@ class ComfyStartupError(RuntimeError):
     """Raised when the managed Comfy process fails to start."""
 
 
+class ComfyLaunchFailed(ComfyStartupError):
+    """ComfyUI could not be started or never became ready; not a refusal to run one job."""
+
+
+class ComfyProcessExited(RuntimeError):
+    """The owned ComfyUI exited under a submitted prompt (typed for the queue's backend containment)."""
+
+
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same
@@ -316,7 +324,7 @@ class ComfyProcessManager:
             process = managed.start()
         except Exception as exc:  # noqa: BLE001
             managed.stop(grace_seconds=0.0)
-            raise ComfyStartupError(str(exc)) from exc
+            raise ComfyLaunchFailed(str(exc)) from exc
 
         self._managed = managed
         self._running_command = command
@@ -384,7 +392,7 @@ class ComfyProcessManager:
             raise
         except Exception as exc:
             if self.owns_process:
-                raise ComfyStartupError(self._startup_failure_detail(base_url, exc)) from exc
+                raise ComfyLaunchFailed(self._startup_failure_detail(base_url, exc)) from exc
             raise
 
     def ensure_running(

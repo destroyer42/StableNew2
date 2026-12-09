@@ -38,6 +38,7 @@ from src.api.webui_failure_evidence import (
     FailureCategory,
 )
 from src.controller.runtime_admission_hold import AdmissionAssess, RuntimeAdmissionHold
+from src.controller.video_backend_hold import VideoBackendHold
 from src.controller.webui_runtime_probe import ProbeResult, probe_webui_runtime
 from src.queue.dispatch_evidence import assess_dispatch
 from src.queue.job_queue import JobQueue
@@ -109,6 +110,7 @@ class WebUIOutageCoordinator:
         self._admission = RuntimeAdmissionHold(
             job_queue, probe=self._probe, assess=admission_assess, clock=clock, interval_s=release_interval_s
         )
+        self._video = VideoBackendHold(job_queue)
         self._manager_getter = manager_getter or _default_manager
         self._clock = clock
         self._release_interval_s = max(0.0, float(release_interval_s))
@@ -163,6 +165,9 @@ class WebUIOutageCoordinator:
 
     # -- assessment -------------------------------------------------------------------------------------------------
 
+    def observe_success(self, job: Any) -> None:
+        self._video.observe_success(job)
+
     def assess(
         self,
         job: Any,
@@ -174,8 +179,14 @@ class WebUIOutageCoordinator:
 
         # The same dispatch-certainty verdict the operator's Cancel and Return is held to (src/queue/dispatch_evidence).
         assessment, runs_webui = assess_dispatch(job, result=result, exc=exc)
-        if not runs_webui or self._fenced():
+        if self._fenced():
             return OutageDecision(assessment)
+        if not runs_webui:
+            # GPU-LOSS-HOLD: a ComfyUI that never started dispatched nothing.
+            returned = self._video.assess(job, result=result, exc=exc)
+            if returned is None:
+                return OutageDecision(assessment)
+            return OutageDecision(returned, requeue=True)
         evidence = self._failure_evidence(exc, result)
         # POISON-HOLD: runtime admission refused. That is the runtime's fault, not this job's.
         refused = evidence.get("recovery_classification") == "runtime_admission_refused"

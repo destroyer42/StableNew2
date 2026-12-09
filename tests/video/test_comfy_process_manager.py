@@ -10,6 +10,7 @@ import pytest
 from src.utils.config import ConfigManager
 from src.video.comfy_healthcheck import ComfyHealthCheckTimeout
 from src.video.comfy_process_manager import (
+    ComfyLaunchFailed,
     ComfyProcessConfig,
     ComfyProcessManager,
     ComfyStartupError,
@@ -366,7 +367,7 @@ def test_owned_comfy_startup_failure_reports_bounded_process_diagnostics(
 
     monkeypatch.setattr("src.video.comfy_process_manager.wait_for_comfy_ready", timeout)
 
-    with pytest.raises(ComfyStartupError) as caught:
+    with pytest.raises(ComfyLaunchFailed) as caught:  # the type the queue's hold reads
         manager.check_health()
 
     message = str(caught.value)
@@ -403,7 +404,7 @@ def test_a_failed_launch_is_reported_as_a_startup_error_and_leaves_no_owner() ->
     manager = ComfyProcessManager(
         ComfyProcessConfig(command=[str(Path("definitely") / "missing" / "comfy.exe")])
     )
-    with pytest.raises(ComfyStartupError):
+    with pytest.raises(ComfyLaunchFailed):
         manager.start()
     assert manager.owns_process is False
 

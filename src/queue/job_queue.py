@@ -283,7 +283,9 @@ class JobQueue:
         with self._lock:
             return self._update_hold is not None
 
-    def hold_admission_dispatch(self, *, reason: str, webui_only: bool = False) -> bool:
+    def hold_admission_dispatch(
+        self, *, reason: str, webui_only: bool = False, until_restart: bool = False
+    ) -> bool:
         """Stop new claims while runtime admission refuses work (POISON-HOLD); cancelling still works.
 
         ``webui_only``: every cause concerns the WebUI, so jobs proven independent of it (video) still run. Returns
@@ -292,8 +294,12 @@ class JobQueue:
         """
 
         record = {"reason": str(reason or ""), "webui_only": bool(webui_only)}
+        if until_restart:  # no re-check proves this cause gone (GPU-LOSS-HOLD, the video backend)
+            record["until_restart"] = True
         with self._transition_lock, self._lock:
             previous = self._admission_hold
+            if previous and previous.get("until_restart") and not until_restart:
+                return False
             self._admission_hold = record
         if previous != record:
             self._notify_state_listeners()
@@ -301,7 +307,7 @@ class JobQueue:
 
     def release_admission_dispatch(self) -> bool:
         with self._lock:
-            if self._admission_hold is None:
+            if self._admission_hold is None or self._admission_hold.get("until_restart"):
                 return False
             self._admission_hold = None
         self._notify_state_listeners()

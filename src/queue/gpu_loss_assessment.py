@@ -32,6 +32,7 @@ from src.api.webui_failure_evidence import (
     completed_work,
 )
 from src.queue.backend_dependency import BackendDependency, classify_job
+from src.queue.video_backend_failure import video_backend_fault
 from src.utils.gpu_device_health import (
     AcceleratorFault,
     HostGpuEvidence,
@@ -81,6 +82,8 @@ class GpuFailureFacts:
     stage: str | None = None
     #: The job already produced output; used only to keep the projection honest, never to replay anything.
     completed_work: bool = False
+    #: A ComfyUI video job found its backend failed (``video_backend_failure``): a reason to ask the host.
+    backend_failed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +154,7 @@ def facts_from_failure(
         suspects_outage=assessment.suspects_outage,
         stage=assessment.stage,
         completed_work=done,
+        backend_failed=video_backend_fault(job, result=result, exc=exc) is not None,
     )
 
 
@@ -163,13 +167,17 @@ def needs_host_evidence(facts: GpuFailureFacts) -> bool:
         return True
     if facts.fault is not None:
         return False  # allocation/numeric failures prove the device answered
-    return facts.suspects_outage
+    return facts.suspects_outage or facts.backend_failed
 
 
-def assess_gpu_loss(facts: GpuFailureFacts, host: HostGpuEvidence | None = None) -> GpuLossAssessment:
+def assess_gpu_loss(
+    facts: GpuFailureFacts, host: HostGpuEvidence | None = None
+) -> GpuLossAssessment:
     """Pure decision table; ``host`` is only consulted when :func:`needs_host_evidence` holds."""
 
-    def done(evidence_class: GpuLossEvidenceClass, consulted: HostGpuEvidence | None = None) -> GpuLossAssessment:
+    def done(
+        evidence_class: GpuLossEvidenceClass, consulted: HostGpuEvidence | None = None
+    ) -> GpuLossAssessment:
         return GpuLossAssessment(evidence_class, facts, consulted)
 
     if not facts.gpu_dependent:
@@ -186,7 +194,7 @@ def assess_gpu_loss(facts: GpuFailureFacts, host: HostGpuEvidence | None = None)
         return done(GpuLossEvidenceClass.CONFIRMED_DEVICE_LOSS, host)
     if facts.fault is AcceleratorFault.DEVICE_FAULT:
         return done(GpuLossEvidenceClass.SUSPECTED_DEVICE_LOSS, host)
-    if facts.category in _TRANSPORT_CATEGORIES:
+    if facts.category in _TRANSPORT_CATEGORIES or facts.backend_failed:
         return done(GpuLossEvidenceClass.TRANSPORT_FAILURE, host)
     return done(GpuLossEvidenceClass.NOT_GPU_FAILURE, host)
 
