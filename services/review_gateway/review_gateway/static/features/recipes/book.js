@@ -26,6 +26,9 @@ export const FORMS = {
 };
 const CLIP_FORMS = new Set(["make_video", "rerun_clip", "continue_clip"]);
 export const isClipForm = (target) => CLIP_FORMS.has(target);
+// The recipe form behind a sheet. "Make N clips" (PB-2) has Make a clip's fields, so it takes and saves that form's
+// recipes; the sheet keeps its own name for "form:apply".
+export const recipeForm = (sheet) => (sheet === "clip_batch" ? "make_video" : sheet);
 // Never saved: a tick is given for one ask, and a moment belongs to one clip.
 const NEVER = new Set(["licence_attestation", "attestation_version", "frame_s"]);
 

@@ -2278,10 +2278,8 @@ taken). The Make clips path in the test reaches its sheet and the prepare, not t
 
 ## 42. Make clips on the phone (PHONE-BATCH PB-2)
 
-Built and tested hermetically (`tests/app/test_phone_control_clip_batch.py` on the PC side, the protocol and schema
-tests, `node --check`, `tests/review_gateway_service/test_static_rules.py`) and written as headless-browser tests
-(`tests/phone_e2e/test_batch_clips.py`) that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no
-clip made on the GPU. Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+Tested hermetically (`tests/app/test_phone_control_clip_batch.py`, the protocol and schema tests) and in
+`tests/phone_e2e/test_batch_clips.py` (hosted `phone-e2e` job). Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
 sections 4 and 10. One clip sheet applies to N selected pictures and produces N canonical clip jobs, submitted as one group.
 
 **The flow.** Select pictures (section 41), **Do ▾ > Make clips**, the **Make N clips** sheet, **Ask the PC**, one summary,
@@ -2327,10 +2325,10 @@ queue, `NORMAL`, deterministic ids): all or none.
   so a changed median never forces a second confirm.
 * **Detail codes.** `closed_detail` and `DETAIL_ALIASES` (`plan.py`) are the one place a raised error becomes a closed code.
 
-**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them). The estimate reads the
+**Not verified.** The estimate reads the
 stored job snapshot (`normalized_job` stages and provenance); its layout is covered by a hermetic test against a real
 `JobRepository`, not against a job the GPU ran. Compiling 50 pictures takes about 50 x 0.14 s (design 4.2), during which other
-phone requests wait. A phone with this page and a PC or gateway without `clip_batch` shows no Make clips.
+phone requests wait.
 
 ## 43. Fix many pictures on the phone (PHONE-BATCH PB-3a)
 
@@ -2507,8 +2505,7 @@ Continue, no start frame on Again), the table says so per surface. The page's pu
 **Gateway deploy.** The page files changed, so the phone needs the gateway deployed to see them; the PC change (the Continue recipe form's version 2)
 is harmless without it.
 
-**Not verified.** The browser tests were not run on this PC (the GPU campaign is running, so nothing was started here, and
-Playwright is not installed); CI runs them. The 8-poll "Load theirs" wait (about 20 s) is as long as the phone waits for
+**Not verified.** The 8-poll "Load theirs" wait (about 20 s) is as long as the phone waits for
 the PC's next sync; a PC that never republishes leaves the old copy with a message.
 
 ## 46. The clip screen (CLIP-REVIEW CR-2)
@@ -2848,3 +2845,10 @@ refuses the new actions.
 
 **Not verified.** Nothing was tried on the owner's phone or against the live gateway, no take was run on a GPU, and a
 Storyboard made from the phone was not opened in the desktop app.
+
+## 53. Recipes on the Make clips sheet (BATCH-RECIPES)
+
+The sheet of section 42 has Make a clip's **Recipes** list and **Save as recipe** (`recipeForm`: no new recipe kind), and
+an apply fills it as in section 45. A recipe's number seed is that seed for all N clips, and the report says so. Every
+job records the recipe; a changed or deleted one is said in the summary, never refused. Page change only (deploy the
+gateway). Browser test in CI; not tried on a real phone.

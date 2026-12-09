@@ -12,6 +12,7 @@ import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -23,6 +24,8 @@ from src.app.phone_control.sections_engines import engines_section
 from src.app.review_gateway_protocol import ControlRecord, ProtocolError, parse_record
 from src.app.review_gateway_publish import job_batch_reader
 from src.controller.app_controller_services.pack_model_batch_service import batch_identity
+from src.generation_profiles import GenerationProfileService, GenerationProfileStore
+from src.generation_profiles.identity import ModelIdentityResolver
 from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
 from src.pipeline.policy_warnings import accepted_warning_keys
 from src.queue.batch_membership import MembershipState, resolve_batch_membership
@@ -412,6 +415,65 @@ def test_the_phone_control_provenance_names_the_batch_not_the_pictures(env) -> N
     assert {block["kind"] for block in blocks} == {"control_request"}
     assert {block["name"] for block in blocks} == {"clip_batch"}
     assert all(block["settings"] == {"smooth": False} for block in blocks)
+
+
+# -- a recipe (BATCH-RECIPES) -----------------------------------------------------------------------------------------
+
+
+def _clip_recipe(env: BatchEnv, tmp_path: Path) -> tuple[Any, Any]:
+    """``(the recipe store, a saved Make a clip recipe)``, on the app as the PC has them."""
+
+    service = GenerationProfileService(
+        GenerationProfileStore(tmp_path / "profiles"), ModelIdentityResolver()
+    )
+    env.app.generation_profiles = SimpleNamespace(service=service)
+    saved = service.video_recipes.save("Walk", "make_video", {"prompt": "she walks", "seed": 7})
+    return service.video_recipes, saved
+
+
+@pytest.mark.parametrize("step", ["confirm", "queue"])
+def test_a_recipe_is_named_in_the_answer_and_recorded_on_every_job(env, tmp_path, step) -> None:
+    _store, saved = _clip_recipe(env, tmp_path)
+    named = {"id": saved.recipe_id, "revision": saved.revision}
+    sent = {"settings": {"prompt": "she walks", "seed": 7}, "settings_version": 1, "recipe": named}
+    items = env.pictures(3)
+
+    if step == "confirm":
+        summary, answer = env.make(items, **sent)
+    else:
+        _record, answer = env.prepare(items, step="queue", **sent)
+        summary = answer.receipt["action_summary"]
+
+    assert answer.outcome == "applied", answer.receipt
+    assert "From recipe “Walk”." in summary["lines"]
+    blocks = [job.provenance.metadata[PHONE_CONTROL_KEY] for job in env.queued()]
+    assert [block["recipe"] for block in blocks] == [named] * 3
+
+
+@pytest.mark.parametrize(
+    ("then", "line"),
+    [
+        ("changed", "From recipe “Walk”, as applied (it has been changed since)."),
+        ("deleted", "The recipe used is no longer on the PC; the values sent are used."),
+    ],
+)
+def test_a_stale_or_unknown_recipe_is_said_and_never_refused(env, tmp_path, then, line) -> None:
+    store, saved = _clip_recipe(env, tmp_path)
+    if then == "changed":
+        store.save("Walk", "make_video", {"prompt": "she runs"}, recipe_id=saved.recipe_id)
+    else:
+        store.delete(saved.recipe_id)
+    named = {"id": saved.recipe_id, "revision": saved.revision}
+
+    summary, answer = env.make(
+        env.pictures(2), settings={"prompt": "she walks"}, settings_version=1, recipe=named
+    )
+
+    assert answer.outcome == "applied", answer.receipt
+    assert line in summary["lines"]
+    assert [job.provenance.metadata[PHONE_CONTROL_KEY]["recipe"] for job in env.queued()] == [
+        named
+    ] * 2
 
 
 # -- warnings --------------------------------------------------------------------------------------------------------
