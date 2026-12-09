@@ -2790,17 +2790,14 @@ and `checklist`, and `clips` of `clip_id` A to L and `path` relative to the fold
 sitting like `pairs`, `scores` and `choice`: criteria `rank`, `reject`, `anatomy` and, only if some item has a checklist,
 `adherence`; result `ranking.csv` in the blind folder, no key. Registering the same folder again is a no-op.
 
-**Tests.** `tests/video/test_rating_ranking_grid.py` (validator limits, per-picture criteria, rank strings with rejects,
-`none`, a lone picture, duplicates and ties, the cells, idempotent re-apply, `already_rated`, the reveal),
-`tests/review_gateway_service/test_rating_grid.py` (schema, store rules, answers by unit, progress, Submit),
+**Tests.** `tests/video/test_rating_ranking_grid.py` (validator, rank strings, rejects, ties, re-apply, the reveal),
+`tests/review_gateway_service/test_rating_grid.py` (schema, store, answers by unit, Submit),
 `tests/tools/test_review_gateway_rating_ranking.py` (the builder and the key) and `tests/phone_e2e/test_rating_grid.py`
-(tap order, undo, reject, marks, reload resume, answers made offline, long press, Submit disabled until whole). All are
-hermetic: temporary stores and folders, no GPU, no network.
+(tap order, undo, reject, reload resume, offline answers, long press). All hermetic: no GPU, no network.
 
-**Not verified.** Nothing was tried on the owner's phone or against the live gateway, and no real sitting was registered.
-The tile size and the half-second hold are first guesses to be set after the first sitting. The gateway deploys first (the
-schema and the store), then the app on the PC, then the phone page reloads; a PC that registers a per-picture sitting for an
-older gateway is refused by that gateway's schema.
+**Not verified.** Nothing was tried on the owner's phone or the live gateway, and no real sitting was registered. The tile
+size and half-second hold are first guesses. Deploy the gateway first (schema, store), then the PC app, then reload
+the phone page; an older gateway's schema refuses a per-picture sitting.
 
 ## 51. PHONE-STORYBOARD: make a Storyboard from a picture or a clip, and branch a take
 
@@ -2818,32 +2815,22 @@ not start one. Three item actions go through the existing prepare, summary and c
 is the start (48 characters) of the picture's prompt or the clip's motion words, else the file name. For a branch they
 replace the clip's motion words; left empty, the take's own prompt runs again with a new seed.
 
-**Once only.** A new Storyboard's id comes from the confirming receipt, so a repeated confirm, or one answered again
-after a restart, finds the saved Storyboard and makes no second one. A branch is admitted like a continuation.
+**Once only.** A new Storyboard's id comes from the confirming receipt, so a repeated confirm finds the saved Storyboard
+and makes no second. A branch is admitted like a continuation.
 
-**Refusals** (closed detail codes): `not_a_take` (new: a root clip or a video outside a Storyboard cannot be branched),
-`operation_unsupported` (the wrong kind of file, or a clip or workflow that cannot be built on), `video_unavailable`
-(no workflow for Make video), `prompt_required` (a take with no words to run again), and the existing clip codes.
+**Refusals** (closed codes): `not_a_take` (new: a root clip or a video outside a Storyboard cannot be branched),
+`operation_unsupported`, `video_unavailable`, `prompt_required` (a take with no words), and the existing clip codes.
 
-**The phone.** The three are first in the item screen's More panel (the picture screen's "More info", the clip screen's
-"⋯ More"), so they need no lane decision and cost the picture or clip no height. They are also on the Make clip and
-Continue sheets. A creation's summary button says **Create**, not Queue, and the answer names the saved Storyboard. None
-of the three is offered while the PC is away (no `queue` step).
+**The phone.** The three are first in the More panel of the picture and clip screens and on the Make clip and Continue
+sheets. A creation's button says **Create** and the answer names the saved Storyboard. None is offered while the PC is
+away (no `queue` step).
 
-**The wire** (additive, no new feature flag): the three action names, the detail `not_a_take`, and a creation's
-`receipt.result.<action>` of `{storyboard_id, title}` with `job_count` 0 and `queue_position` `none`. The gateway needs a
-deploy (page, store and schema). Either order with the PC is safe: an older gateway offers nothing new, and an older PC
-refuses the new actions.
+**The wire** (additive, no flag): the three actions, `not_a_take`, and `receipt.result.<action>` of
+`{storyboard_id, title}`. Deploy the gateway (page, store, schema); either order with the PC is safe.
 
-**Not changed.** `StoryboardSubmissionService`, the Storyboard store, the compiler, the queue and Continue clip.
-
-**Tests.** `tests/app/test_phone_storyboards.py` (the branched take, each action through prepare and confirm with a real
-`JobService`, one Storyboard per receipt, refusals, protocol), `tests/review_gateway_service/test_actions.py` and
-`test_offline_queue.py` (item kinds, no deferred request) and `tests/phone_e2e/test_phone_storyboard.py` (both screens at
-375 x 812 and 412 x 915 keep at least 75% of the height for the picture or clip, then Create or Queue). All are hermetic.
-
-**Not verified.** Nothing was tried on the owner's phone or against the live gateway, no take was run on a GPU, and a
-Storyboard made from the phone was not opened in the desktop app.
+**Tests.** `test_phone_storyboards.py`, `test_actions.py`, `test_offline_queue.py` and
+`tests/phone_e2e/test_phone_storyboard.py`; hermetic. **Not verified:** the owner's phone, the live gateway, a take on a
+GPU, a phone-made Storyboard opened in the desktop app.
 
 ## 53. Recipes on the Make clips sheet (BATCH-RECIPES)
 
@@ -2854,48 +2841,14 @@ gateway). Browser test in CI; not tried on a real phone.
 
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
-Selected clips (the Continue lane, clip groups, anywhere batch select works) are continued or made again as a batch.
-Before this, **Do ▾** greyed every action for a clip ("2 are clips"): batch actions were picture-only (PHONE-BATCH).
+With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5",
+"3 are pictures"); when all are clips the picture-only entries are hidden, not greyed. One sheet with the single sheet's
+fields and recipes (an empty scene or negative box keeps each clip's own; a typed one applies to all), one request
+per clip (section 43's loop), one summary, one confirm each. A clip the PC refuses is named with its reason; the
+rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
 
-**What the owner sees.** With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting how
-many of the selection it applies to ("2 of 2"; a mixed selection says "2 of 5" and "3 are pictures"). When every item is a
-clip the picture-only entries (Make clips, Fix face, Fix hands, Fix both, Tweak prompt) are hidden, not greyed;
-a mixed selection shows both kinds with their own counts. Each action opens one sheet and one summary:
-
-- **Continue**: the single sheet's fields (motion words, scene and negative prompts, start frame, length, helper LoRAs,
-  recipe). A box left empty keeps each clip's own words; a typed one applies to all. "Start from" offers the sharpest
-  frame near the end or the last frame (not "a moment on screen": there is no one player). Length defaults to each
-  clip's own. A recipe fills every field as BATCH-RECIPES (section 53) does for Make clips.
-- **Again with changes**: the single sheet without variants and without the licence tick. A seed is New (each clip its
-  own), Same (each keeps its own) or a number (that seed for all). Recipes work the same way.
-
-Submit sends one request per clip through the loop of section 43 (prepare four at a time, one combined summary, one
-confirm each). A clip the PC cannot do is named with its reason (for example "has no prompt of its own: type the scene
-words to use for all") and the rest go on; **Back** returns to the sheet. The receipt has **Open Queue**. Again's jobs
-are one inbox group, `Clips again · N clips`, so the receipt also has Cancel waiting jobs; a continuation is a take of
-its own and joins no group, so Continue's receipt has neither it nor Check.
-
-**The wire** (additive, no version change): `params.batch` is accepted on `continue_clip` and `rerun_clip` (prepare
-only: neither has a `queue` step, so the PC must be there); the settings section's `batch.actions` lists the two when
-the PC sends it to a gateway whose health `features` has the new `batch_clips`; the schema's `batch.actions` enum and
-maximum are extended. An older PC lacks the actions and the phone offers no clip batch entries; an older gateway never
-receives them (the PC's section source for `batch_tweak` now stops short of `batch_clips`). `rerun_clip` with variants
-and a batch is refused (`operation_unsupported`).
-
-**Deploy.** Page, gateway (feature and schema) and PC. Any order is safe; the clip actions appear only when all three
-agree.
-
-**Not changed.** How a single clip is continued or made again, the engines, the queue and the compiler.
-
-**Limits.** The batch Again sheet has no licence tick: a clip whose engine needs one is refused alone with "do this clip
-on its own". The phone cannot tell which clips are continuable (unlike a picture's `unavailable`), so each action counts
-every clip and the PC refuses per clip. A recipe saved from the batch sheet has no clip to take notes from (motion ideas
-and Assist are off).
-
-**Tests.** `tests/app/test_phone_batch_continue.py` (protocol, the Again group descriptor and provenance, variants
-refused, a Continue prepare per clip, the licence refusal), `tests/app/test_phone_control_sections.py` and
-`tests/review_gateway_service/` (the feature, the section for each gateway), and
-`tests/phone_e2e/test_batch_continue.py` (entries and counts, hidden picture actions, a mixed selection, an older PC,
-Continue and Again journeys, a refused clip, Open Queue). Hermetic. **Not verified:** the Continue confirm
-(it builds from the clip's last frame with FFmpeg, not run in a test), anything on the owner's phone, the live gateway or
-a GPU.
+**Wire** (additive): `params.batch` on `continue_clip` and `rerun_clip` (prepare only, no `queue` step: the PC must be there); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants
+and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch
+Again sheet (that clip is refused alone); every clip counts as applicable and the PC refuses per clip. **Tests:**
+`tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** the Continue
+confirm (FFmpeg last frame), the owner's phone, the live gateway.
