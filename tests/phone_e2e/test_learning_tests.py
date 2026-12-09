@@ -11,6 +11,7 @@ from typing import Any
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, pair, ready, wait_for
+from tests.review_gateway_service.rating_samples import publish, score_task
 
 REVISION = "cd" * 32
 PROPOSAL = "evidence800-" + "1" * 32
@@ -313,4 +314,82 @@ def test_the_picture_view_is_unchanged_by_learning(phone, gateway) -> None:
     after = phone.locator(".stage").bounding_box()
 
     assert after["height"] == before["height"] and after["width"] == before["width"]
+    no_sideways_scroll(phone)
+
+
+FINISH = "prp-" + "4" * 16
+SITTING = "learn-" + "5" * 32
+
+
+def listed(number: int, state: str, **changes: Any) -> dict[str, Any]:
+    return {
+        "id": f"sweep-{number}",
+        "title": f"Steps on a lighthouse {number}",
+        "variable": "Steps",
+        "values": ["30", "50"],
+        "state": state,
+        "outcome": "Awaiting ratings",
+        "images": 9,
+        "rated": 0,
+        "phone": False,
+        "rate": "",
+        **changes,
+    }
+
+
+def test_a_row_without_a_sitting_is_sent_to_to_rate_and_then_rated(phone, gateway) -> None:
+    """LEARN-PHONE-RATE: the ``learned`` control's own ``rate`` act, then the row's ordinary Rate button."""
+
+    waiting = listed(1, "review", send="a" * 24)
+    publish_learning(gateway, body(finish=FINISH, experiments=[waiting]))
+    paired(phone, gateway)
+    phone.goto("/#/create/tests")
+    row = phone.locator(".learn-row[data-experiment='sweep-1']")
+    expect(row).to_contain_text("Ready to rate · 0 of 9 rated")
+    expect(row.get_by_role("button", name="Rate", exact=True)).to_have_count(0)
+    no_sideways_scroll(phone)
+
+    row.get_by_role("button", name="Send to To rate").click()
+
+    record = latest(gateway, "learned", "queue", phone)
+    assert record["control_request"] == {
+        "control": "learned",
+        "target": {"proposal": FINISH},
+        "params": {"step": "queue", "act": "rate", "experiment": "sweep-1", "revision": "a" * 24},
+    }
+    gateway.acknowledge(
+        record["record_id"],
+        receipt={"result": {"learned": {"act": "rate", "message": "Sent to To rate."}}},
+    )
+    publish_learning(gateway, body(finish=FINISH, experiments=[{**waiting, "send": "b" * 24}]))
+    publish(gateway, score_task(SITTING))
+    sent = listed(1, "review", rate=SITTING)
+    publish_learning(gateway, body(finish=FINISH, experiments=[sent]))
+
+    row.get_by_role("button", name="Rate", exact=True).click()
+    wait_for(
+        lambda: phone.url.endswith(f"#/rate/{SITTING}"), what="the sitting in To rate", page=phone
+    )
+
+
+def test_rows_say_closed_preparing_and_rated_only_on_the_pc(phone, gateway) -> None:
+    rows = [
+        listed(1, "closed", outcome="Needs execution review"),
+        listed(2, "review", pc="Rated only on the PC, in the Learning tab."),
+        listed(3, "review", rate=SITTING),
+    ]
+    publish_learning(gateway, body(finish=FINISH, experiments=rows))
+    paired(phone, gateway)
+    phone.goto("/#/create/tests")
+
+    def row(number: int):
+        return phone.locator(f".learn-row[data-experiment='sweep-{number}']")
+
+    expect(row(1)).to_contain_text("Closed · 0 of 9 rated")
+    expect(row(1)).not_to_contain_text("Ready to rate")
+    expect(row(1).get_by_role("button")).to_have_count(0)
+    expect(row(2)).to_contain_text("Rated only on the PC, in the Learning tab.")
+    expect(row(2).get_by_role("button")).to_have_count(0)
+    expect(row(3)).to_contain_text("Preparing the pictures for the phone")
+    expect(row(3).get_by_role("button")).to_have_count(0)
     no_sideways_scroll(phone)

@@ -137,6 +137,42 @@ def _item(
     )
 
 
+def rate_revision(payload: Mapping[str, Any], outcome: ExperimentOutcome) -> str:
+    """The revision a ``rate`` act names for this experiment ("" when no sitting may be made for it).
+
+    Any ended, open experiment of a study the sitting scores that still has unrated pictures, whatever its outcome:
+    the card's list is narrower (it leaves out envelope studies and offers only the ones awaiting ratings).
+    """
+
+    if phone.sitting_blocker(payload) or not int(outcome.unrated or 0):
+        return ""
+    return revision_of(outcome)
+
+
+def rate_item_of(store: Any, records_path: Path | None, experiment_id: str) -> OpenItem | None:
+    """One experiment as a ``rate`` act sees it: ``item_of``'s item, or one only the Learning tests list offers."""
+
+    payload = store.load_session(experiment_id)
+    if not isinstance(payload, dict) or not payload.get("current_experiment"):
+        return None
+    ratings = ratings_by_experiment(records_path).get(experiment_id, {})
+    outcome = derive_outcome(payload, ratings)
+    name = _name(store, experiment_id)
+    found = _item(experiment_id, name, payload, outcome)
+    if found is not None or not rate_revision(payload, outcome):
+        return found
+    return OpenItem(
+        experiment_id,
+        name,
+        STATE_AWAITING if outcome.code == OUTCOME_AWAITING_RATINGS else STATE_FINISHED,
+        outcome.label,
+        int(outcome.unrated or 0),
+        revision_of(outcome),
+        outcome.study,
+        rateable=True,
+    )
+
+
 def _order(item: OpenItem) -> tuple[Any, ...]:
     return (item.state != STATE_AWAITING, item.name.lower(), item.experiment_id)
 

@@ -104,6 +104,7 @@ Retire walk:
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (Qwen-Edit/Klein vs InstantID, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (no harness), LIM-IDEO part 2.
+- LEARN-PHONE-RATE (REVIEW_GATEWAY 49.1): needs gateway deploy and app restart; browser tests CI-only. Open: probe verdicts stay PC-only (owner: does a verdict count as rated?).
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
   tools.qualification.system840 usable`.
@@ -145,6 +146,5 @@ Numbers are kept because other documents cite them.
 - Two Tcl callback-noise messages appear after an otherwise clean shutdown.
 
 ## Keeping this file true
-
 Update it only when direction, active work, a hold, an owner decision or a verified baseline changes, and edit the existing line instead of adding one. No per-PR bullets, "local" status labels or test counts. When the budget check
 fails, condense the whole file as `docs/DOC_BUDGET.md` says.

@@ -9,6 +9,8 @@ import { canQueue, loadScopes } from "../../core/session.js";
 import { loadRun } from "../../core/store.js";
 import { askTest } from "./ask.js";
 import { openTest, pictureGrid, testSources } from "./builder.js";
+import { act } from "./learned.js";
+import { listedTasks } from "./open.js";
 
 const TITLE = "Learning tests";
 const PICTURES = 30;
@@ -19,6 +21,7 @@ const STATES = {
   running: "Running",
   review: "Ready to rate",
   complete: "Rated",
+  closed: "Closed",
   failed: "Failed",
   attention: "Needs a look on the PC",
 };
@@ -55,25 +58,56 @@ function proposalCard(proposal) {
   ]);
 }
 
-function experimentRow(experiment) {
+// ``send`` (LEARN-PHONE-RATE): a finished experiment with no sitting is sent to To rate with the "learned" control's
+// own ``rate`` act, as the Learned screen's "Finish or close" card does.
+function experimentRow(experiment, finish) {
   const state = STATES[experiment.state] || experiment.state;
   const rated = experiment.images ? ` · ${experiment.rated} of ${experiment.images} rated` : "";
-  const rate =
-    experiment.rate && experiment.rated < experiment.images
-      ? el("button", { type: "button", text: "Rate", onclick: () => (location.hash = `#/rate/${experiment.rate}`) })
-      : null;
-  return el("article", { class: "learn-row" }, [
+  const status = el("span", { class: "muted learn-row-rate", text: experiment.pc || "" });
+  const acts = el("div", { class: "learned-acts learn-row-acts" });
+  const rate = () =>
+    el("button", { type: "button", text: "Rate", onclick: () => (location.hash = `#/rate/${experiment.rate}`) });
+  const waiting = experiment.rate && experiment.rated < experiment.images;
+  if (finish && experiment.send) {
+    const request = { target: { proposal: finish }, params: { act: "rate", experiment: experiment.id, revision: experiment.send } };
+    const send = () => act("Send to To rate", request, true, true, "learning");
+    acts.append(el("button", { type: "button", class: "primary", text: "Send to To rate", onclick: send }));
+  } else if (waiting && !finish) {
+    acts.append(rate()); // an older PC: its sitting is offered as before
+  }
+  const node = el("article", { class: "learn-row", "data-experiment": experiment.id }, [
     el("div", { class: "learn-row-text" }, [
       el("strong", { text: experiment.title }),
       el("span", { class: "muted", text: `${state}${rated}${experiment.outcome ? ` · ${experiment.outcome}` : ""}` }),
+      status,
     ]),
-    rate,
+    acts,
   ]);
+  // The PC prepares a sitting's pictures for a few minutes before To rate has it.
+  const listed = (tasks) => {
+    if (!finish || !waiting) return;
+    const ready = tasks === null || tasks.has(experiment.rate);
+    status.textContent = ready ? "" : "Preparing the pictures for the phone…";
+    acts.replaceChildren(...(ready ? [rate()] : []));
+  };
+  return { node, listed };
 }
 
 export async function showTests(view) {
-  const body = await ready(view, TITLE);
-  if (!body) return;
+  if (await ready(view, TITLE)) draw();
+}
+
+// The PC's section moved while the list is open (a sitting was made or answered).
+export const redrawTests = () => {
+  if (location.hash === "#/create/tests" && section("learning")?.body?.variables?.length) draw();
+};
+
+function draw() {
+  const body = section("learning").body;
+  const rows = body.experiments.map((experiment) => experimentRow(experiment, body.finish));
+  if (body.finish && body.experiments.some((experiment) => experiment.rate)) {
+    listedTasks().then((tasks) => rows.forEach((row) => row.listed(tasks)));
+  }
   const start = el("button", {
     type: "button",
     class: "wide primary",
@@ -88,7 +122,7 @@ export async function showTests(view) {
     note(body.model ? `For ${body.model}, the checkpoint of the Learning baseline on the PC.` : "No checkpoint is set on the PC."),
     ...(body.proposals.length ? body.proposals.map(proposalCard) : [note("Nothing is proposed for it now.")]),
     el("h2", { text: "Recent tests" }),
-    ...(body.experiments.length ? body.experiments.map(experimentRow) : [note("No tests yet.")]),
+    ...(rows.length ? rows.map((row) => row.node) : [note("No tests yet.")]),
   );
 }
 

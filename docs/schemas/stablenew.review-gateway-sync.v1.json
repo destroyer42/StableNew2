@@ -6145,7 +6145,7 @@
       }
     },
     "section_body_learning": {
-      "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text.",
+      "description": "P6 (design 5.1, 7): what a phone Learning test may vary (Learning's qualification variables on txt2img, with Learning's bounds or the PC's current choices), the input bounds, up to 20 proposed next tests from EvidenceProposalPlanner for the Learning baseline's checkpoint (model), the 20 most recent experiments with their lifecycle state and derived outcome (rate names the RG-170 sitting of a phone test), and Learning's objectives. No path and no prompt text. LEARN-PHONE-RATE (learning_rate_rows gateways only): rate names only a sitting still to be rated; send is the revision the learned control's rate act takes for a row without one; pc marks a row rated only on the PC; state closed is a closed experiment; finish is that control's target.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -6157,6 +6157,10 @@
         "objectives"
       ],
       "properties": {
+        "finish": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+        },
         "model": {
           "type": "string",
           "maxLength": 120,
@@ -6373,7 +6377,8 @@
                   "queued",
                   "failed",
                   "complete",
-                  "review"
+                  "review",
+                  "closed"
                 ]
               },
               "outcome": {
@@ -6397,6 +6402,14 @@
               "rate": {
                 "type": "string",
                 "pattern": "^(|[a-z0-9][a-z0-9-]{2,63})$"
+              },
+              "send": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{24}$"
+              },
+              "pc": {
+                "type": "string",
+                "maxLength": 100
               }
             }
           }

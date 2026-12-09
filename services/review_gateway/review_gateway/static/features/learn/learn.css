@@ -36,3 +36,5 @@
 .open-row { flex-direction: column; align-items: stretch; }
 .open-row .learned-acts { flex-wrap: wrap; }
 .learned-closed p { margin-bottom: 0.4rem; }
+/* LEARN-PHONE-RATE: a Learning tests row keeps its button whole beside the text. */
+.learn-row-acts { flex: none; }
