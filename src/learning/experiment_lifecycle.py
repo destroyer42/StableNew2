@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from src.learning.probe_verdict import recorded_for
+
 
 def has_successful_admission(payload: Mapping[str, Any] | None) -> bool:
     """Return whether any immutable job was admitted to the queue."""
@@ -42,6 +44,7 @@ def classify_experiment_lifecycle(
     if statuses and statuses <= {"failed", "cancelled", "canceled"}:
         return "Failed"
     completed = sum(int(item.get("completed_images", 0) or 0) for item in plan)
-    if completed and saved_rating_count >= completed:
+    # A compatibility probe's rating is its recorded verdict, not a score per picture.
+    if completed and (saved_rating_count >= completed or recorded_for(payload) is not None):
         return "Complete"
     return "Review Needed"

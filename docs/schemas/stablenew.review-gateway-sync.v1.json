@@ -2348,9 +2348,10 @@
           ]
         },
         "options": {
+          "description": "At most 8, and 9 in a 'probe' form, which the gateway checks.",
           "type": "array",
           "minItems": 1,
-          "maxItems": 8,
+          "maxItems": 9,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -2430,9 +2431,9 @@
           }
         },
         "clips": {
-          "description": "At most 12 for a ranking (RG-RANK) and 6 for any other kind, which the gateway checks.",
+          "description": "At most 16 in a 'probe' form, else 12 for a ranking (RG-RANK) and 6 for any other kind, which the gateway checks.",
           "type": "array",
-          "maxItems": 12,
+          "maxItems": 16,
           "items": {
             "$ref": "#/$defs/rating_clip"
           }
@@ -2494,6 +2495,10 @@
         },
         "follow_up_of": {
           "$ref": "#/$defs/rating_id"
+        },
+        "form": {
+          "description": "LEARN-PHONE-PROBE: 'probe' is a choice sitting reviewing a compatibility probe, with the larger limits. Sent only to a gateway whose health lists 'probe_review'.",
+          "const": "probe"
         },
         "created_at": {
           "$ref": "#/$defs/timestamp"

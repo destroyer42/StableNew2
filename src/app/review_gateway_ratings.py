@@ -41,8 +41,10 @@ from src.app.review_gateway_client import (
 )
 from src.app.review_gateway_protocol import SCHEMA_VERSION, utc_now, utc_text
 from src.app.review_gateway_store import SyncLedger, _local_state_dir
+from src.learning import probe_rating
 from src.utils.atomic_io import atomic_write_bytes
 from src.video.video_eval_rating_task import (
+    PROBE_FORM,
     RatingConflict,
     RatingSpec,
     apply_answers,
@@ -258,8 +260,10 @@ class RatingTaskSync:
         for path, spec, _error in entries:
             if cancel.is_set():
                 return
-            if spec is None:
-                continue
+            if spec is None or (
+                spec.data.get("form") == PROBE_FORM and probe_rating.FEATURE not in client.features
+            ):
+                continue  # an older gateway would refuse the larger form: it waits for one that takes it
             try:
                 self._publish(client, path, spec, busy, cancel)
             except _Waiting:
@@ -439,6 +443,8 @@ class RatingTaskSync:
         }
         if spec.data.get("follow_up_of"):
             header["follow_up_of"] = spec.data["follow_up_of"]
+        if spec.data.get("form"):
+            header["form"] = spec.data["form"]
         return header
 
     def _publish(

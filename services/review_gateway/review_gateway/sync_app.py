@@ -123,6 +123,7 @@ FEATURES = (
     "clip_groups",
     "learning_open",
     "learning_rate_rows",
+    "probe_review",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

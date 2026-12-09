@@ -96,7 +96,7 @@ def test_a_gateway_without_the_feature_is_sent_the_rows_as_before(env, tmp_path)
     [entry] = body["experiments"]
     assert entry["state"] == "review" and entry["rate"] == ""
     assert "send" not in entry and "pc" not in entry
-    plain, rows = learning.HANDLER.section_sources(env.context)
+    plain, rows, _probes = learning.HANDLER.section_sources(env.context)
     assert plain.without == learning.ROWS_FEATURE == rows.feature
 
 

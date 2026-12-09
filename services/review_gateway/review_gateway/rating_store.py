@@ -35,6 +35,9 @@ _CLIP_VALUES = {
 #: Pictures per item: a ranking holds a screenful, every other kind the six it always had.
 _MOST_CLIPS = {"ranking": 12}
 _DEFAULT_MOST_CLIPS = 6
+_MOST_OPTIONS = 8
+#: LEARN-PHONE-PROBE: ``form: probe``, a choice sitting reviewing a compatibility probe: ``(pictures, options)``.
+_PROBE_LIMITS = (16, 9)
 _IDEMPOTENCY_KEY = re.compile(r"[A-Za-z0-9_-]{16,128}")
 
 _TABLES = """
@@ -110,12 +113,18 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
     if len(set(criteria)) != len(criteria) or len(set(items)) != len(items):
         raise GatewayError(422, "duplicate_id")
     scoped = _clip_scoped(manifest)
+    probe = manifest.get("form") == "probe"
+    if probe and kind != "choice":
+        raise GatewayError(422, "invalid_criterion")
+    most_clips, most_options = (
+        _PROBE_LIMITS if probe else (_MOST_CLIPS.get(kind, _DEFAULT_MOST_CLIPS), _MOST_OPTIONS)
+    )
     for item in manifest["items"]:
         clips = [clip["clip_id"] for clip in item.get("clips", [])]
         if len(set(clips)) != len(clips):
             raise GatewayError(422, "duplicate_id")
         wanted = {"pairs": len(clips) == 2, "scores": len(clips) >= 1, "ranking": len(clips) >= 2}
-        if not wanted.get(kind, True) or len(clips) > _MOST_CLIPS.get(kind, _DEFAULT_MOST_CLIPS):
+        if not wanted.get(kind, True) or len(clips) > most_clips:
             raise GatewayError(422, "invalid_clips")
         if "none" in clips and scoped:
             raise GatewayError(
@@ -129,6 +138,8 @@ def _check_manifest(manifest: dict[str, Any]) -> None:
     for criterion in manifest["criteria"]:
         kind_of = criterion["type"]
         if kind_of == "enum" and "options" not in criterion:
+            raise GatewayError(422, "invalid_criterion")
+        if len(criterion.get("options", ())) > most_options:
             raise GatewayError(422, "invalid_criterion")
         if criterion.get("scope") == "clip":
             allowed = _CLIP_VALUES.get(criterion["criterion_id"])

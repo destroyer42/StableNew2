@@ -49,6 +49,7 @@ from src.learning.evidence_autopilot import (
 from src.learning.evidence_proposals import ExperimentProposal
 from src.learning.experiment_execution import freeze_snapshot
 from src.learning.phone_source import Trace
+from src.learning.probe_verdict import probe_sha256
 from src.learning.qualification_batch import PreparedExperiment, QualificationBatchService
 from src.learning.variable_metadata import get_variable_by_internal_name
 from src.pipeline.job_models_v2 import NormalizedJobRecord, WorkloadKind
@@ -810,6 +811,17 @@ def sitting_blocker(payload: Mapping[str, Any]) -> str:
     if study_of(payload) not in sitting_studies():
         return "study scored by its own review"
     return finished_blocker(payload)
+
+
+def row_blocker(payload: Mapping[str, Any]) -> str:
+    """Why the Learning tests list cannot send this experiment to To rate ("" when it can): a blind sitting, or for a
+    compatibility probe its review (``probe_rating``)."""
+
+    if study_of(payload) == "compatibility_probe":
+        if not probe_sha256(payload):
+            return "a probe without a recorded checkpoint identity"
+        return finished_blocker(payload)
+    return sitting_blocker(payload)
 
 
 def sitting_pictures(

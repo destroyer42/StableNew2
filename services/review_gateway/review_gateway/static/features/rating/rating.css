@@ -26,6 +26,7 @@
   border-radius: 0.4rem;
 }
 .rt-clips.side { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.3rem; }
+.rt-clips.many { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.3rem; }
 .rt-scored { border-bottom: 1px solid var(--line); padding-bottom: 0.75rem; }
 
 .rt-criterion p { margin: 0.75rem 0 0.35rem; }

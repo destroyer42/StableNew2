@@ -24,7 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -140,11 +140,12 @@ def _item(
 def rate_revision(payload: Mapping[str, Any], outcome: ExperimentOutcome) -> str:
     """The revision a ``rate`` act names for this experiment ("" when no sitting may be made for it).
 
-    Any ended, open experiment of a study the sitting scores that still has unrated pictures, whatever its outcome:
-    the card's list is narrower (it leaves out envelope studies and offers only the ones awaiting ratings).
+    Any ended, open experiment of a study the sitting scores, or a compatibility probe, that still has unrated pictures,
+    whatever its outcome: the card's list is narrower (it leaves out envelope studies, offers only the ones awaiting
+    ratings and does not send a probe).
     """
 
-    if phone.sitting_blocker(payload) or not int(outcome.unrated or 0):
+    if phone.row_blocker(payload) or not int(outcome.unrated or 0):
         return ""
     return revision_of(outcome)
 
@@ -159,8 +160,10 @@ def rate_item_of(store: Any, records_path: Path | None, experiment_id: str) -> O
     outcome = derive_outcome(payload, ratings)
     name = _name(store, experiment_id)
     found = _item(experiment_id, name, payload, outcome)
-    if found is not None or not rate_revision(payload, outcome):
+    if not rate_revision(payload, outcome):
         return found
+    if found is not None:
+        return replace(found, rateable=True)  # a probe: the list sends it, the card does not
     return OpenItem(
         experiment_id,
         name,

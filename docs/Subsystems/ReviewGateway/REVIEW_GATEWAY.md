@@ -2677,50 +2677,49 @@ wire, the manifest, the gateway, the phone page, `admit_phone_records`, the cano
 
 ## 49. Rate and close the open Learning experiments from the phone (LEARN-PHONE-OPEN)
 
-The Learned screen's **Finish or close N open experiment(s)** card lists the experiments (supersedes the last row of
-section 31's table). Closure rules: `docs/Subsystems/Learning/LEARNING.md` and `src/learning/phone_open.py`. A tap per
-experiment, plus **Send all N to To rate**: sending everything unasked would ask for ratings the owner may not want.
+The Learned screen's **Finish or close N open experiment(s)** card lists them (supersedes the last row of section 31's
+table). Closure rules: `docs/Subsystems/Learning/LEARNING.md` and `src/learning/phone_open.py`. Nothing is sent unasked:
+a tap per experiment, or **Send all N to To rate**.
 
 | Case | Behaviour |
 |---|---|
-| The card | Counts, **Send all N to To rate**, **Close all M finished**, and a collapsed list of at most 60 rows. A finished experiment is only closed. |
-| Rate on phone | One tap (`queue`). The PC registers an RG-170 `scores` sitting over the **unrated** pictures, shuffled, the varied value kept off the phone. The row says **Preparing...** until the gateway lists it, then **Open in To rate**. |
+| The card | Counts, **Send all**, **Close all M finished**, at most 60 collapsed rows. A finished one is only closed. |
+| Rate on phone | One tap (`queue`): an RG-170 `scores` sitting over the **unrated** pictures, shuffled, the varied value kept off the phone. **Preparing...** until the gateway lists it, then **Open in To rate**. |
 | Answers | The `learning_rating` adapter, through `LearningController.record_rating`, all or nothing; it refuses a changed picture or a different score. There is no second rating path. |
-| Rounds | While a sitting is unanswered no second one is made. A longer experiment gets the next round (`id#n`, at most 8). |
-| Close | Per experiment, or all finished: the PC's summary, then Confirm (never a one-tap `queue`, never waits for an away PC). Only the `closure` block is written. An unrated one closes only by **Close without rating...** (insufficient evidence); **Close all** skips it. |
-| Undo | Closes made here (last 10) can be undone; a close made at the desk cannot. |
-| Stale | Each experiment carries a revision of its own evidence; a tap on an old list is refused and nothing changes. |
+| Rounds | No second sitting while one is unanswered. A longer experiment gets the next round (`id#n`, at most 8). |
+| Close | Per experiment or all finished: the PC's summary, then Confirm (no one-tap `queue`, no waiting for an away PC). Only the `closure` block is written. An unrated one closes only by **Close without rating...** (insufficient evidence); **Close all** skips it. |
+| Undo | The last 10 closes made here; one made at the desk cannot. |
+| Stale | A tap on an old list (each experiment carries a revision of its evidence) is refused; nothing changes. |
 
-**The wire** (additive). Gateway feature `learning_open`, with paired `feature`/`without` section sources. The finish
-card may carry `open {awaiting, finished, offer, rate_revision, close_revision, items[<=60], more}`, the body
-`closed[<=10]`. Control `learned` takes `act` `rate`, `rate_all`, `close`, `close_all` or `reopen`, with `experiment` and
-`revision` as the schema requires. The target is the finish card's proposal id; the answer is
-`receipt.result.learned.message` or `.why`.
+**Wire** (additive). Feature `learning_open`, paired `feature`/`without` section sources. The finish card may carry
+`open {awaiting, finished, offer, rate_revision, close_revision, items[<=60], more}`, the body `closed[<=10]`. Control
+`learned` takes `act` `rate`, `rate_all`, `close`, `close_all` or `reopen`, with `experiment` and `revision`; the target
+is the finish card's proposal id, the answer `receipt.result.learned.message` or `.why`.
 
-**Tests.** `test_phone_control_learning_open.py` (`tests/app`), `test_learning_open.py` (`tests/review_gateway_service`,
-`tests/phone_e2e`).
+**Tests.** `test_phone_control_learning_open.py` (`tests/app`), `test_learning_open.py` (gateway, `tests/phone_e2e`).
 
 ### 49.1 Every "Ready to rate" row can be acted on (LEARN-PHONE-RATE)
 
-The **Learning tests** list offered **Rate** only where a sitting already existed. Now each row says what it can do:
-
-| Row | Shows |
-|---|---|
-| Sitting unanswered | **Rate** once the gateway lists it, else **Preparing...** |
-| Ready to rate, no sitting (older than 7 days, a round left, a Model Comparison) | **Send to To rate**: the `learned` control's `rate` act above, no second registration path |
-| Compatibility Probe or another study with its own review | The PC's sentence saying where it is rated |
-| Closed | **Closed**, never "Ready to rate" |
-
-Automatic registration is unchanged (recent experiments only). A **Model Comparison** is never registered unasked; sent
-from its row it is a blind sitting of 16 a round, its ratings saved as `learning_model_comparison_rating` (not causal),
-the model files named only in the reveal. It is not on the finish card.
-
-Not on the phone: a probe's verdict. It needs a sitting of 8 pictures with 9 lineages (limits are 6 and 8) and owner
-decisions: whether a verdict counts as rated, and whether it may replace one with desk notes.
+Each **Learning tests** row says what it can do: **Rate** (sitting listed) or **Preparing...**; **Send to To rate**
+(none yet: the `rate` act above); the PC's sentence for a study rated only there; or **Closed**. Automatic registration
+stays recent-only. A **Model Comparison** or probe is never registered unasked and is not offered on the finish card. A
+comparison is a blind sitting of 16 a round, saved as `learning_model_comparison_rating` (not causal), the model files
+named only in the reveal.
 
 **Wire.** Feature `learning_rate_rows`: the `learning` section may carry `finish`, state `closed`, and per row `send`
-(the revision) or `pc` (the sentence). Without it the section is as before. **Deploy:** gateway, app restart, phone
-reload. Tests: `tests/app/test_phone_control_learning_rate_rows.py`, `tests/phone_e2e/test_learning_tests.py`.
+(the revision) or `pc` (the sentence). Tests: `test_phone_control_learning_rate_rows.py` (`tests/app`).
+
+### 49.2 A Compatibility Probe's review (LEARN-PHONE-PROBE)
+
+A finished probe's row sends one `choice` sitting: its pictures by recipe (at most 4 each, not blind) and the desk
+dialog's answers (works, lineage, best recipe, notes). The `probe_verdict` adapter saves them only through
+`src/learning/probe_verdict.py`. A recorded verdict counts as rated. One is kept per checkpoint: the phone's replaces an
+earlier one, desk notes included, which are copied to `verdicts/history/` (owner, 2026-12-08). Classifying the
+checkpoint stays on the PC.
+
+**Wire.** Feature `probe_review`: `rating_task.form: "probe"` allows 16 pictures and 9 options (others keep 6/12 and 8).
+Without it no probe row is sendable. **Deploy:** gateway, app restart, phone reload. Tests:
+`tests/app/test_phone_control_learning_probe.py`, `tests/review_gateway_service/test_rating_probe.py`.
 
 ## 50. Rank up to 12 pictures with per-picture answers (RG-RANK)
 

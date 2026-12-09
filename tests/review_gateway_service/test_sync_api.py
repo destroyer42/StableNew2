@@ -261,6 +261,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "clip_groups",
             "learning_open",
             "learning_rate_rows",
+            "probe_review",
         ],
     }
 

@@ -19,7 +19,7 @@ is shown as "changed since closure". Closing an experiment that still has unrate
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -34,6 +34,7 @@ from src.learning.intelligence_sources import (
     project_experiment,
     valid_rating,
 )
+from src.learning.probe_verdict import ProbeVerdict, recorded_for
 
 CLOSURE_KEY = "closure"
 CLOSURE_SCHEMA = "learning_closure/1"
@@ -326,13 +327,27 @@ def _by_class(
     )
 
 
+def _reviewed(outcome: ExperimentOutcome, verdict: ProbeVerdict) -> ExperimentOutcome:
+    """A probe with a verdict has nothing left to rate; an outcome that only waited for that says what it was."""
+    if outcome.code not in (OUTCOME_AWAITING_RATINGS, OUTCOME_INCONCLUSIVE):
+        return replace(outcome, unrated=0)
+    return replace(
+        outcome,
+        code=OUTCOME_INCONCLUSIVE,
+        detail=f"Reviewed: {verdict.describe()[0]}. This study is descriptive and chooses no winner.",
+        ratings_needed=0,
+        unrated=0,
+    )
+
+
 def derive_outcome(
     payload: Mapping[str, Any] | None,
     ratings: Mapping[str, Any] | None,
     *,
     closure: Mapping[str, Any] | None = _FROM_PAYLOAD,
 ) -> ExperimentOutcome:
-    """The outcome of one saved experiment: pure, deterministic and always re-derived.
+    """The outcome of one saved experiment: deterministic, always re-derived, and pure but for one read: a
+    compatibility probe's recorded verdict, which is its rating (it leaves the fingerprint alone).
 
     ``ratings`` maps an image path to its saved rating detail (``{"overall_rating": n}``) or to the number itself.
     ``closure`` defaults to the payload's own block; pass ``None`` to ignore it.
@@ -363,6 +378,9 @@ def derive_outcome(
     base: dict[str, Any] = {"study": study, "fingerprint": fingerprint}
     base["unrated"] = len(_unrated_images(view, overall))
     outcome = _derive_base(payload, view, study, descriptor, overall, base, ratings)
+    verdict = recorded_for(payload)
+    if verdict is not None:
+        outcome = _reviewed(outcome, verdict)
     if block is None:
         return outcome
     changed = block.get("evidence_fingerprint") != fingerprint
