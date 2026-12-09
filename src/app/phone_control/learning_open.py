@@ -32,7 +32,7 @@ from src.app.review_gateway_protocol import ControlRequest
 from src.learning import phone_experiment
 from src.learning import phone_open as work
 from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
-from src.video.video_eval_rating_task import RatingSpecError, validate_spec
+from src.video.video_eval_rating_task import RatingSpecError, is_rated, validate_spec
 
 log = logging.getLogger(__name__)
 
@@ -122,19 +122,20 @@ def open_task(found: Parts, experiment_id: str) -> str:
 def rate_state(item: work.OpenItem, task: str) -> str:
     if task:
         return RATE_SENT
-    if item.state == work.STATE_AWAITING:
-        return RATE_OFFER if item.rateable else RATE_PC
-    return RATE_NONE
+    if item.state != work.STATE_AWAITING:
+        return RATE_NONE
+    if item.rateable:
+        return RATE_OFFER
+    # A compatibility probe is sent from its Learning tests row, so the card does not say where it is rated.
+    return RATE_NONE if item.study == "compatibility_probe" else RATE_PC
 
 
 def _sitting_done(folder: Path, task_id: str, records: Path) -> bool:
-    """Every picture of the sitting has a saved Learning rating (the sitting is rated, at the desk or here)."""
-
-    from src.learning import learning_rating
+    """The sitting is rated, at the desk or here: every picture has a Learning rating, or a probe its verdict."""
 
     try:
         spec = validate_spec(json.loads((folder / f"{task_id}.json").read_bytes()))
-        return learning_rating.is_rated(spec)
+        return is_rated(spec)
     except (OSError, ValueError, RecursionError, RatingSpecError):
         return False
 
@@ -315,8 +316,15 @@ def _rate(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> Ope
         }
 
     lines = (
-        f"Sends {item.name} to To rate: a blind sitting over its pictures without a rating.",
-        "You are not told which value made which picture. Scores are saved as Learning ratings.",
+        (
+            f"Sends {item.name} to To rate: a review of its pictures, grouped by recipe.",
+            "Your answers are saved as the checkpoint's probe verdict and replace an earlier one.",
+        )
+        if item.study == "compatibility_probe"
+        else (
+            f"Sends {item.name} to To rate: a blind sitting over its pictures without a rating.",
+            "You are not told which value made which picture. Scores are saved as Learning ratings.",
+        )
     )
     return OpenPlan(
         "Rate on the phone", lines, (ACT_RATE, item.experiment_id, item.revision), apply

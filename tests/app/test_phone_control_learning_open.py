@@ -133,7 +133,10 @@ def test_the_card_lists_each_open_experiment_with_what_the_phone_can_do(env, tmp
     assert states == {
         "wait-1": ("awaiting", "offer"),
         "wait-2": ("awaiting", "offer"),
-        "probe-1": ("awaiting", "pc"),  # rated only by its own review on the PC
+        "probe-1": (
+            "awaiting",
+            "none",
+        ),  # its own review: sent from its Learning tests row, not the card
         "done-1": ("finished", "none"),
         "done-2": ("finished", "none"),
     }

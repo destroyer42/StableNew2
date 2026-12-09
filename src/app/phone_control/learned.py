@@ -56,6 +56,7 @@ from src.learning.learning_digest import (
 )
 from src.learning.learning_journal import local_date
 from src.learning.learning_paths import get_learning_experiments_root
+from src.learning.probe_verdict import VerdictStore
 from src.utils.checkpoint_identity import same_checkpoint
 
 log = logging.getLogger(__name__)
@@ -370,6 +371,7 @@ class LearnedSectionSource:
         root = loop.experiments_root
         if root is not None and root.is_dir():
             paths.extend(sorted(root.rglob("*.json")))
+        paths.extend(sorted(VerdictStore().root.glob("*.json")))  # a probe's rating
         if self._open:
             folder = learning.rating_folder(self._context)
             if folder is not None and folder.is_dir():

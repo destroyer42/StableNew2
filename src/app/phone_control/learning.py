@@ -51,10 +51,11 @@ from src.app.phone_control.plan import (
     SectionSource,
 )
 from src.app.review_gateway_protocol import ControlRequest
+from src.learning import learning_rating, lora_variant, probe_rating
 from src.learning import lora_composition as lc
-from src.learning import lora_variant
 from src.learning import phone_experiment as phone
 from src.learning.experiment_execution import thaw_snapshot
+from src.learning.probe_verdict import VerdictStore
 from src.video.video_eval_rating_task import SCHEMA, RatingSpecError, register_rating_task
 
 log = logging.getLogger(__name__)
@@ -73,6 +74,7 @@ INDEX_FOLDER = "learning_rating"
 TASK_PREFIX = "learn-"
 #: The gateway feature for the rows' ``send``/``pc`` members, the ``closed`` state and the body's ``finish``.
 ROWS_FEATURE = "learning_rate_rows"
+PROBE_STUDY = "compatibility_probe"
 #: Where a row the phone cannot send is rated instead.
 PC_ONLY = "Rated only on the PC, in the Learning tab."
 PC_ONLY_PROBE = "Reviewed only on the PC: Model Evidence Catalog, Review Probe Result."
@@ -457,9 +459,19 @@ class LearningHandler(ControlHandler):
         if context.app is None:
             return ()
         rows = LearningSectionSource(context, rows=True)
+        probes = LearningSectionSource(context, rows=True, probes=True)
         return (
             SectionSource(LearningSectionSource(context), BUILD_EVERY, without=ROWS_FEATURE),
-            SectionSource(rows, BUILD_EVERY, due=rows.sittings_changed, feature=ROWS_FEATURE),
+            SectionSource(
+                rows,
+                BUILD_EVERY,
+                due=rows.sittings_changed,
+                feature=ROWS_FEATURE,
+                without=probe_rating.FEATURE,
+            ),
+            SectionSource(
+                probes, BUILD_EVERY, due=probes.sittings_changed, feature=probe_rating.FEATURE
+            ),
         )
 
 
@@ -580,10 +592,14 @@ def rating_folder(context: ControlContext) -> Path | None:
 class LearningSectionSource:
     """Builds the ``learning`` section; on the way, registers the sitting of every finished experiment (LOOP-5a)."""
 
-    def __init__(self, context: ControlContext, *, rows: bool = False) -> None:
+    def __init__(
+        self, context: ControlContext, *, rows: bool = False, probes: bool = False
+    ) -> None:
         self._context = context
         #: LEARN-PHONE-RATE: also say what each row can do (a ``learning_rate_rows`` gateway).
         self._rows = rows
+        #: LEARN-PHONE-PROBE: the gateway takes a probe review, so a probe row can be sent too.
+        self._probes = probes
         #: The sitting folder as the last build left it; a sitting registered since (a ``rate`` act) is sent at once.
         self._seen: int | None = None
         #: The outcomes of the last build and what they were derived from (the rating log is read only on a change).
@@ -600,7 +616,7 @@ class LearningSectionSource:
         except OSError:
             log = None
         sessions = hashlib.sha256(json.dumps(payloads, sort_keys=True, default=str).encode())
-        key = (log, sessions.hexdigest())
+        key = (log, sessions.hexdigest(), VerdictStore().stamp())
         if self._outcomes[0] != key:
             self._outcomes = (key, dict(library_outcomes(payloads, records)))
         return self._outcomes[1]
@@ -695,9 +711,10 @@ class LearningSectionSource:
             if row["state"] != "review" or row["rate"] or row["rated"] >= row["images"]:
                 continue
             revision = phone_open.rate_revision(payload, outcome) if outcome is not None else ""
-            if revision:
+            probe = phone.study_of(payload) == PROBE_STUDY
+            if revision and (self._probes or not probe):
                 row["send"] = revision
-            elif phone.study_of(payload) == "compatibility_probe":
+            elif probe:
                 row["pc"] = PC_ONLY_PROBE
             else:
                 row["pc"] = PC_ONLY
@@ -732,8 +749,8 @@ class LearningSectionSource:
         LOOP-5a (OD-3): every finished, open, ordinary or controlled experiment gets one blind sitting, not only a
         phone test (``phone.sitting_blocker``). One the phone did not start gets a sitting only while it is recent
         (``phone.STALE_DAYS``): an older one is a bulk-close candidate (``tools/learning_close_finished.py``), and
-        asking for its ratings is what stopped the desktop rating in the first place. A Model Comparison is never
-        asked for unprompted: its row offers "Send to To rate" (LEARN-PHONE-RATE).
+        asking for its ratings is what stopped the desktop rating in the first place. A Model Comparison or a
+        compatibility probe is never asked for unprompted: its row offers "Send to To rate" (LEARN-PHONE-RATE).
         """
 
         folder = rating_folder(self._context)
@@ -749,7 +766,8 @@ class LearningSectionSource:
                 found[identity] = newest
                 continue
             own = phone.is_phone_test(payload)
-            if not own and phone.study_of(payload) == "model_comparison":
+            study = phone.study_of(payload)
+            if study == PROBE_STUDY or (not own and study == "model_comparison"):
                 continue
             if not own:
                 age = phone.age_days(saved.get(identity, ""), now)
@@ -796,11 +814,12 @@ class SittingBuilder:
         have a saved rating are left out, and an experiment with none left gets no sitting.
         """
 
-        from src.learning import learning_rating
         from src.review.review_evidence import file_sha256
 
-        if phone.sitting_blocker(payload):
+        if phone.row_blocker(payload):
             return False
+        if phone.study_of(payload) == PROBE_STUDY:
+            return self._register_probe(payload, task_id)
         experiment = payload.get("current_experiment") or {}
         arms = _lora_arms(experiment)
         label = (
@@ -881,6 +900,20 @@ class SittingBuilder:
                 }
             },
         )
+        register_rating_task(registration, self._folder)
+        return True
+
+    def _register_probe(self, payload: Mapping[str, Any], task_id: str) -> bool:
+        """A compatibility probe's review: one sitting over all its pictures (``probe_rating``)."""
+
+        root = self._folder / INDEX_FOLDER
+        built = probe_rating.registration(
+            payload, task_id, root, datetime.now(UTC).isoformat(timespec="seconds"), plain
+        )
+        if built is None:
+            return False
+        registration, index = built
+        learning_rating.write_json(root / registration["result"]["index"], index)
         register_rating_task(registration, self._folder)
         return True
 

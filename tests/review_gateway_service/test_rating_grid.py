@@ -44,12 +44,13 @@ def test_a_grid_task_of_twelve_pictures_is_part_of_the_contract(contract: Contra
     Draft202012Validator(json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))).validate(task)
 
 
-def test_a_thirteenth_picture_a_seventh_checklist_line_and_a_long_line_are_refused(
+def test_a_seventeenth_picture_a_seventh_checklist_line_and_a_long_line_are_refused(
     contract: Contract,
 ) -> None:
-    thirteen = samples.grid_task(counts=(12,))
-    thirteen["items"][0]["clips"].append(
-        {"clip_id": "M", "label": "M", "media": samples.media(b"m" * 12, "image/png")}
+    seventeen = samples.grid_task(counts=(12,))
+    seventeen["items"][0]["clips"].extend(
+        {"clip_id": clip, "label": clip, "media": samples.media(clip.encode() * 12, "image/png")}
+        for clip in "MNOPQ"
     )
     seven = samples.grid_task()
     seven["items"][0]["checklist"] = [f"line {n}" for n in range(7)]
@@ -57,7 +58,7 @@ def test_a_thirteenth_picture_a_seventh_checklist_line_and_a_long_line_are_refus
     long["items"][0]["checklist"] = ["x" * 121]
     empty = samples.grid_task()
     empty["items"][0]["checklist"] = [""]
-    for task in (thirteen, seven, long, empty):
+    for task in (seventeen, seven, long, empty):
         with pytest.raises(ContractError):
             contract.validate("rating_task", task)
 
@@ -299,3 +300,12 @@ def test_a_plain_ranking_keeps_its_rules_beside_a_grid_task(rig: Rig) -> None:
         assert answer(rig, "demo-ranking", "p01", {"motion": refused}).status_code == 422
     for accepted in ("B>A", "A=B", "tie"):
         assert answer(rig, "demo-ranking", "p01", {"motion": accepted}).status_code == 200
+
+
+def test_a_ranking_still_stops_at_twelve_pictures_on_the_gateway(rig: Rig) -> None:
+    task = samples.grid_task(counts=(12,))
+    task["items"][0]["clips"].append(
+        {"clip_id": "M", "label": "M", "media": samples.media(b"m" * 12, "image/png")}
+    )
+    reply = rig.sync.post("/sync/v1/rating-tasks", json=task)
+    assert reply.status_code == 422 and "invalid_clips" in reply.text

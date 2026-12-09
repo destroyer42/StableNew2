@@ -134,9 +134,10 @@ function itemNodes(item) {
     nodes.push(...gridNodes(current, item, { answerFor, save, source: (clip) => ratingMedia(clip.media), notes }));
     return nodes.filter(Boolean);
   }
-  const stage = el("div", { class: "rt-clips" });
-  const layout = !isScores() && clips.length > 1 ? el("button", { type: "button" }) : null;
-  if (clips.length > 1) {
+  const many = current.kind === "choice" && clips.length > 6; // only a probe review holds this many: two columns
+  const stage = el("div", { class: many ? "rt-clips many" : "rt-clips" });
+  const layout = !many && !isScores() && clips.length > 1 ? el("button", { type: "button" }) : null;
+  if (!many && clips.length > 1) {
     nodes.push(
       el("div", { class: "tools" }, [
         el("button", { type: "button", class: "grow", text: "Play all from the start", onclick: () => playAll(stage.querySelectorAll("video"), true) }),

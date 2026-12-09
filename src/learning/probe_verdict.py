@@ -4,6 +4,10 @@ A verdict records what the operator saw after reviewing a probe: whether the che
 looks like, and which recipe was best. It is **advisory** (owner decision D3): it is shown in the Model Evidence
 Catalog and never changes a model policy, family, recommendation, Apply or profile by itself.
 
+A recorded verdict is the probe's rating (owner, 2026-12-08): ``recorded_for`` says whether one covers an
+experiment. There is one verdict per checkpoint, from the desk or the phone (``probe_rating``), and the newer one
+replaces the older; replaced notes are kept under ``history/``.
+
 Classification is a separate explicit decision. ``classification_sidecar`` builds a ``.civitai.info``-style sidecar
 whose ``baseModel`` label the existing registry family evidence already reads. It is written only when the checkpoint
 has no sidecar at all (never overwriting Civitai's or anyone else's), after the operator confirms the exact path, and
@@ -12,6 +16,7 @@ it carries a provenance block saying StableNew wrote it at the operator's reques
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -20,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from src.learning.compatibility_probe import STUDY_TYPE
 from src.utils.atomic_io import atomic_write_text
 
 CONTRACT = "stablenew_probe_verdict/1"
@@ -105,7 +111,11 @@ def default_root() -> Path:
 
 
 class VerdictStore:
-    """One JSON per checkpoint SHA-256; the latest verdict replaces the earlier one (atomic write)."""
+    """One JSON per checkpoint SHA-256; the latest verdict replaces the earlier one (atomic write).
+
+    A replaced verdict whose notes the new one does not repeat is copied to ``history/`` first. ``load`` and
+    ``load_all`` never read that folder.
+    """
 
     def __init__(self, root: Path | None = None) -> None:
         self.root = Path(root) if root is not None else default_root()
@@ -125,10 +135,31 @@ class VerdictStore:
                 }
             )
         self.root.mkdir(parents=True, exist_ok=True)
+        self._keep_notes(verdict)
         atomic_write_text(
             self.path_for(verdict.sha256), json.dumps(verdict.to_dict(), indent=2, sort_keys=True)
         )
         return verdict
+
+    def _keep_notes(self, verdict: ProbeVerdict) -> None:
+        before = self.load(verdict.sha256)
+        if before is None or not before.notes or before.notes == verdict.notes:
+            return
+        document = json.dumps(before.to_dict(), indent=2, sort_keys=True)
+        digest = hashlib.sha256(document.encode("utf-8")).hexdigest()[:8]
+        folder = self.root / "history"
+        folder.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(folder / f"{before.sha256}-{digest}.json", document)
+
+    def stamp(self) -> tuple[tuple[str, int], ...]:
+        """The recorded verdicts' names and write times, for a cache of what is derived from them."""
+        found = []
+        for path in sorted(self.root.glob("*.json")) if self.root.is_dir() else ():
+            try:
+                found.append((path.name, path.stat().st_mtime_ns))
+            except OSError:
+                continue
+        return tuple(found)
 
     def load(self, sha256: str) -> ProbeVerdict | None:
         try:
@@ -148,6 +179,27 @@ class VerdictStore:
             if verdict is not None:
                 result[verdict.sha256] = verdict
         return result
+
+
+def probe_sha256(payload: Mapping[str, Any] | None) -> str:
+    """The checkpoint a saved compatibility probe is about ("" for any other experiment)."""
+    experiment = (payload or {}).get("current_experiment")
+    metadata = experiment.get("metadata") if isinstance(experiment, Mapping) else None
+    design = metadata.get(STUDY_TYPE) if isinstance(metadata, Mapping) else None
+    sha256 = str(design.get("sha256") or "") if isinstance(design, Mapping) else ""
+    return sha256 if _SHA.fullmatch(sha256) else ""
+
+
+def recorded_for(
+    payload: Mapping[str, Any] | None, store: VerdictStore | None = None
+) -> ProbeVerdict | None:
+    """The verdict that reviewed this probe experiment, else ``None``. A probe run after it is not covered."""
+    sha256 = probe_sha256(payload)
+    if not payload or not sha256:
+        return None
+    verdict = (store or VerdictStore()).load(sha256)
+    experiment_id = str((payload.get("current_experiment") or {}).get("experiment_id") or "")
+    return verdict if verdict is not None and experiment_id in verdict.probe_ids else None
 
 
 def existing_sidecars(model_path: Path) -> list[Path]:

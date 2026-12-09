@@ -52,6 +52,10 @@ _MAX_CLIPS = 6
 #: RG-RANK: a ranking item holds up to a screen of pictures; every other kind keeps ``_MAX_CLIPS``.
 _MAX_RANK_CLIPS = 12
 _MAX_CHECKLIST = 6
+#: LEARN-PHONE-PROBE: the one larger form, a ``choice`` sitting reviewing a compatibility probe: ``(clips, options)``.
+PROBE_FORM = "probe"
+_PROBE_LIMITS = (16, 9)
+_MAX_OPTIONS = 8
 _MAX_CRITERIA = 16
 _SPEC_FIELDS = frozenset(
     {
@@ -67,6 +71,7 @@ _SPEC_FIELDS = frozenset(
         "result",
         "follow_up",
         "follow_up_of",
+        "form",
     }
 )
 _ADAPTERS = {
@@ -80,10 +85,13 @@ _ADAPTERS = {
     "learning_rating": ({"scores"}, ("records", "index")),
     # ADETAILER-STUDY ADS-2: fix-strength verdicts and the severity classification (``src/learning/fix_strength_rating.py``).
     "fix_strength": ({"scores"}, ("records", "index")),
+    # LEARN-PHONE-PROBE: the sitting's index; the verdict store is the application's (``src/learning/probe_rating.py``).
+    "probe_verdict": ({"choice"}, ("index",)),
 }
 REVIEW_SCORES = "review_scores"
 LEARNING_RATING = "learning_rating"
 FIX_STRENGTH = "fix_strength"
+PROBE_VERDICT = "probe_verdict"
 _CRITERION_TYPES = {
     "pairs": {"choice"},
     "scores": {"score", "enum"},
@@ -193,10 +201,10 @@ def _key(value: Any, name: str) -> None:
     _need(isinstance(value, str) and _KEY.fullmatch(value), f"{name} {value!r} is not a short id")
 
 
-def _options(options: Any, least: int = 2) -> None:
+def _options(options: Any, least: int = 2, most: int = _MAX_OPTIONS) -> None:
     _need(
-        isinstance(options, list) and least <= len(options) <= 8,
-        f"a choice needs {least} to 8 options",
+        isinstance(options, list) and least <= len(options) <= most,
+        f"a choice needs {least} to {most} options",
     )
     for option in options:
         _need(
@@ -242,6 +250,16 @@ def validate_spec(data: Any) -> RatingSpec:
         isinstance(task_id, str) and _TASK_ID.fullmatch(task_id), "task_id: 3-64 of a-z, 0-9 and -"
     )
     _need(kind in KINDS, f"kind must be one of {', '.join(KINDS)}")
+    form = data.get("form")
+    _need(
+        "form" not in data or (form == PROBE_FORM and kind == "choice"),
+        "form is 'probe', for a choice sitting only",
+    )
+    most_clips, most_options = (
+        _PROBE_LIMITS
+        if form
+        else (_MAX_RANK_CLIPS if kind == "ranking" else _MAX_CLIPS, _MAX_OPTIONS)
+    )
     _text(data.get("title"), 120, "title")
     _text(data.get("instructions", ""), 2000, "instructions", required=False)
     try:
@@ -273,7 +291,7 @@ def validate_spec(data: Any) -> RatingSpec:
                 f"{kind} criteria are of type {sorted(_CRITERION_TYPES[kind])}",
             )
         if criterion["type"] == "enum":
-            _options(criterion.get("options"), 1 if clip_scope else 2)
+            _options(criterion.get("options"), 1 if clip_scope else 2, most_options)
         else:
             _need("options" not in criterion, "only an enum criterion has options")
     ids = [c["criterion_id"] for c in criteria]
@@ -310,8 +328,10 @@ def validate_spec(data: Any) -> RatingSpec:
                 "a checklist needs an adherence criterion and at least one line",
             )
         clips = item.get("clips", [])
-        most = _MAX_RANK_CLIPS if kind == "ranking" else _MAX_CLIPS
-        _need(isinstance(clips, list) and len(clips) <= most, f"up to {most} clips per item")
+        _need(
+            isinstance(clips, list) and len(clips) <= most_clips,
+            f"up to {most_clips} clips per item",
+        )
         for clip in clips:
             _need(
                 isinstance(clip, dict) and not clip.keys() - {"clip_id", "label", "path", "key"},
@@ -381,6 +401,10 @@ def _check_files(spec: RatingSpec) -> None:
         from src.learning import fix_strength_rating
 
         fix_strength_rating.check_registration(spec)
+    if spec.adapter == PROBE_VERDICT:
+        from src.learning import probe_rating
+
+        probe_rating.check_registration(spec)
     for item in spec.items:
         for value in [item.get("reference"), *(c["path"] for c in item.get("clips", []))]:
             _need(not value or spec.path(value).is_file(), f"missing file: {value}")
@@ -550,6 +574,11 @@ def check_clip_identity(spec: RatingSpec) -> None:
 
         fix_strength_rating.check_identity(spec)
         return
+    if spec.adapter == PROBE_VERDICT:
+        from src.learning import probe_rating
+
+        probe_rating.check_identity(spec)
+        return
     if spec.adapter != "ratings_csv":
         return
     try:
@@ -601,6 +630,10 @@ def is_rated(spec: RatingSpec) -> bool:
         from src.learning import fix_strength_rating
 
         return fix_strength_rating.is_rated(spec)
+    if spec.adapter == PROBE_VERDICT:
+        from src.learning import probe_rating
+
+        return probe_rating.is_rated(spec)
     try:
         if spec.adapter == "answer_file":
             return spec.result_path("path").is_file()
@@ -915,6 +948,10 @@ def apply_answers(spec: RatingSpec, answers: Any) -> list[dict[str, Any]]:
             from src.learning import fix_strength_rating
 
             fix_strength_rating.apply(spec, checked)
+        elif spec.adapter == PROBE_VERDICT:
+            from src.learning import probe_rating
+
+            probe_rating.apply(spec, checked)
         elif spec.adapter == "answer_file":
             _apply_file(spec, checked)
         else:
@@ -1122,7 +1159,7 @@ def _answered(spec: RatingSpec) -> tuple[dict[tuple[str, str], dict[str, str]], 
     """
 
     adapter = spec.adapter
-    if adapter in (REVIEW_SCORES, FIX_STRENGTH):
+    if adapter in (REVIEW_SCORES, FIX_STRENGTH, PROBE_VERDICT):
         raise OutcomeRefused(
             f"a {adapter} sitting writes its answers into their own record already; there is no outcome row for it"
         )
@@ -1381,6 +1418,8 @@ __all__ = [
     "sitting_outcome",
     "FIX_STRENGTH",
     "LEARNING_RATING",
+    "PROBE_FORM",
+    "PROBE_VERDICT",
     "REVIEW_SCORES",
     "SCHEMA",
     "RatingConflict",
