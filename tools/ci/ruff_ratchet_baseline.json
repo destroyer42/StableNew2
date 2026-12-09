@@ -99,7 +99,6 @@
       "src/queue/batch_membership.py",
       "src/queue/batch_projection.py",
       "src/queue/failure_triage.py",
-      "src/queue/gpu_loss_assessment.py",
       "src/queue/job_repository.py",
       "src/refinement/quality_metrics.py",
       "src/services/operator_readiness_service.py",
