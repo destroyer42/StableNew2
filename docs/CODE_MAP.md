@@ -846,6 +846,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `phone_source.py`: What a job's recorded result says about one of its pictures, for a phone Learning test
 - `preference_evidence.py`: Read-only preference summary from saved Learning ratings
 - `preview_summary.py`: Structured, read-only summary of what a frozen Preview would submit
+- `probe_rating.py`: LEARN-PHONE-PROBE: the RG-170 result adapter ``probe_verdict``, a compatibility probe's review from the phone
 - `probe_verdict.py`: Operator verdicts on compatibility probes (MEC-902) and the explicit classification they may lead to
 - `profile_publication.py`: Field-specific controlled evidence -> advisory profile; no execution or rating authority
 - `prompt_model_matrix.py`: Bounded Prompt x Model study: plan once, freeze every cell, materialize ordinary immutable NJRs
