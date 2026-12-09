@@ -36,6 +36,7 @@ from src.video.comfy_api_client import ComfyApiClient
 from src.video.comfy_dependency_probe import ComfyDependencyProbe
 from src.video.comfy_healthcheck import wait_for_comfy_ready
 from src.video.comfy_process_manager import (
+    ComfyLaunchFailed,
     ComfyProcessConfig,
     ComfyProcessExited,
     ComfyProcessManager,
@@ -1834,7 +1835,7 @@ class ComfyWorkflowVideoBackend:
                 except CancellationError:
                     raise
                 except Exception as exc:
-                    raise ComfyStartupError(
+                    raise ComfyLaunchFailed(
                         _build_missing_runtime_message(self._base_url, exc)
                     ) from exc
         if manager is not None:
@@ -1852,7 +1853,7 @@ class ComfyWorkflowVideoBackend:
                 launch_options["attention_profile"] = attention_profile
             ready = manager.ensure_running(**launch_options)
             if not ready:
-                raise ComfyStartupError("Managed ComfyUI process failed to become healthy")
+                raise ComfyLaunchFailed("Managed ComfyUI process failed to become healthy")
             return base_url or self._base_url
         wait_for_comfy_ready(self._base_url, timeout=15.0, poll_interval=0.5, **options)
         return self._base_url

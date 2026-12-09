@@ -5,6 +5,7 @@
 
 The pipeline records the exception's class name in its failure evidence, so no message is parsed. A GPU that dropped
 off the bus shows up exactly this way: the running prompt loses its server, and every later launch exits at start-up.
+A plain ``ComfyStartupError`` (launch flags, auto-start off, an unusable workflow) refuses one job and is not listed.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ class VideoBackendFault(str, Enum):
 
 
 _FAULTS = {
-    "ComfyStartupError": VideoBackendFault.START_FAILED,
+    "ComfyLaunchFailed": VideoBackendFault.START_FAILED,
     "ComfyHealthCheckTimeout": VideoBackendFault.START_FAILED,
     "ComfyProcessExited": VideoBackendFault.LOST,
     "EndpointUnavailable": VideoBackendFault.LOST,

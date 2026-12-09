@@ -23,7 +23,7 @@ from src.queue.job_model import JobStatus
 from src.services.queue_idle_report import idle_reason
 from src.utils.gpu_device_health import HostGpuState
 from src.video.comfy_healthcheck import ComfyHealthCheckTimeout
-from src.video.comfy_process_manager import ComfyProcessExited, ComfyStartupError
+from src.video.comfy_process_manager import ComfyLaunchFailed, ComfyProcessExited, ComfyStartupError
 from tests.queue.test_gpu_loss_containment_180 import HEALTHY, LOST, HostGpu
 from tests.queue.test_webui_outage_containment_171 import (
     Backend,
@@ -48,7 +48,7 @@ def lost_connection() -> BaseException:
 
 
 def not_ready() -> BaseException:
-    return ComfyStartupError(NOT_READY)
+    return ComfyLaunchFailed(NOT_READY)
 
 
 def failed_with(exc: BaseException, **metadata: Any) -> dict[str, Any]:
@@ -198,6 +198,16 @@ def test_repeated_prompt_crashes_alone_do_not_hold(videos) -> None:
     run.drain()
 
     assert run.with_status(JobStatus.FAILED) == JOBS[:2]
+    assert run.queue.admission_hold_info() is None
+
+
+def test_refusals_of_single_jobs_do_not_hold(videos) -> None:
+    refusal = lambda: ComfyStartupError("This workflow requires a StableNew-owned ComfyUI")  # noqa: E731
+    run = videos(HEALTHY, [refusal, refusal, refusal], jobs=JOBS[:3])
+
+    run.drain()
+
+    assert run.with_status(JobStatus.FAILED) == JOBS[:3]
     assert run.queue.admission_hold_info() is None
 
 
