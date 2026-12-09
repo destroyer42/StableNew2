@@ -65,6 +65,10 @@ class ComfyStartupError(RuntimeError):
     """Raised when the managed Comfy process fails to start."""
 
 
+class ComfyProcessExited(RuntimeError):
+    """The owned ComfyUI exited under a submitted prompt (typed for the queue's backend containment)."""
+
+
 _GLOBAL_COMFY_PROCESS_MANAGER: ComfyProcessManager | None = None
 # Evidence only: the launch configuration of the newest manager this process created. ``stop()`` unregisters a manager
 # (so a released runtime has no owner), but the manager the workflow backend keeps relaunches from this same

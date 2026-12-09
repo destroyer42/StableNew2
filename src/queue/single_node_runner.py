@@ -228,6 +228,17 @@ class SingleNodeJobRunner:
             )
             return None
 
+    def _observe_result(self, job: Job, success: bool, result: dict) -> Any | None:
+        if not success:
+            return self._observe_failure(job, result=result)
+        note = getattr(self._outage_observer, "observe_success", None)
+        if callable(note):
+            try:
+                note(job)
+            except Exception:  # noqa: BLE001 - containment must never break the worker
+                logger.exception("Backend success observation failed")
+        return None
+
     def _after_failure(self, decision: Any | None) -> None:
         observer = self._outage_observer
         if observer is None or decision is None or not getattr(decision, "outage_confirmed", False):
@@ -669,7 +680,7 @@ class SingleNodeJobRunner:
                 error_msg = (
                     None if success else (error_message or "Job failed without error message")
                 )
-                decision = None if success else self._observe_failure(job, result=canonical_result)
+                decision = self._observe_result(job, success, canonical_result)
                 if self._restore_if_undispatched(job, decision):
                     self._after_failure(decision)
                     continue
@@ -826,7 +837,7 @@ class SingleNodeJobRunner:
             )
             notify_status = JobStatus.COMPLETED if success else JobStatus.FAILED
             error_msg = None if success else error_message or "Job failed without error message"
-            decision = None if success else self._observe_failure(job, result=canonical_result)
+            decision = self._observe_result(job, success, canonical_result)
             if self._restore_if_undispatched(job, decision):
                 self._after_failure(decision)
                 return None

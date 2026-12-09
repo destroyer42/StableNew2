@@ -75,6 +75,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Single-flight endpoint lifecycle, backend-scoped outage containment, GPU-loss quarantine, shutdown fence, crash-safe writes.
 - External A1111/Comfy processes are never adopted or killed. Ambiguous dispatched POSTs are never replayed, except that a normal app close re-queues the running job.
 - A runtime-fault admission refusal returns the job to the queue and holds claims until a fresh check passes, instead of failing every queued job.
+- A lost GPU now holds queued ComfyUI video jobs too: the job in flight fails, the rest stay queued (GPU-LOSS-HOLD); tested with fakes, not on a real GPU loss.
 - AI Assist is advisory: it applies only on a press and saves or queues nothing. Model quality is unverified.
 
 ## Owner decisions of 2026-12-07
@@ -118,7 +119,6 @@ Numbers are kept because other documents cite them.
 2. Further retirement of the retained qualification harnesses, at the conditions in `tools/qualification/README.md`.
 3. Closed: [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes the device-loss diagnosis.
 4. Closed: the fallback path honours batch size and batch runs.
-
 6. Closed: Character Training on hold; AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
 7. Closed: Ideogram 4 (PR-IMG-120) authorized and licence accepted; not physically qualified.
 8. Product order after safety work: inpainting and ControlNet.
