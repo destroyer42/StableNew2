@@ -749,10 +749,11 @@ PHONE_SITTING_PICTURES = 60
 
 
 def sitting_studies() -> frozenset[str]:
-    """The studies whose pictures the ``learning_rating`` sitting scores: ordinary and controlled ones.
+    """The studies whose pictures the ``learning_rating`` sitting scores: ordinary, controlled and Model Comparison.
 
-    Their 1-5 Overall score is exactly what the desktop Save Rating writes (``learning_experiment_rating``). An
-    envelope or exploratory study, and Fix Strength, keep their own review: a score there would be a different claim.
+    The 1-5 Overall score is exactly what the desktop Save Rating writes for them: ``learning_experiment_rating``, or
+    for a Model Comparison its own ``learning_model_comparison_rating`` (both built by ``record_rating``). The other
+    envelope and exploratory studies, and Fix Strength, keep their own review: a score there would be a different claim.
     """
 
     from src.learning import study_catalog
@@ -760,8 +761,12 @@ def sitting_studies() -> frozenset[str]:
     return frozenset(
         descriptor.slug
         for descriptor in study_catalog.STUDIES
-        if descriptor.rating_record_kind == study_catalog.RATING_KIND_EXPERIMENT
-        and descriptor.evidence_class in (study_catalog.CLASS_CONTROLLED, study_catalog.CLASS_LOCAL)
+        if descriptor.slug == "model_comparison"
+        or (
+            descriptor.rating_record_kind == study_catalog.RATING_KIND_EXPERIMENT
+            and descriptor.evidence_class
+            in (study_catalog.CLASS_CONTROLLED, study_catalog.CLASS_LOCAL)
+        )
     )
 
 

@@ -40,6 +40,8 @@ RESULT_PATHS = ("records", "index")
 INDEX_SCHEMA = "stablenew.learning-rating-index.v1"
 OVERALL = "overall"
 RATING_KIND = "learning_experiment_rating"
+#: The record kinds a sitting writes and reads back (``model_comparison.RECORD_KIND`` is the second).
+RATING_KINDS = frozenset({RATING_KIND, "learning_model_comparison_rating"})
 _INDEX_LIMIT = 256 * 1024
 
 
@@ -133,7 +135,7 @@ def current_ratings(records: Path, experiment_id: str) -> dict[str, int]:
             metadata = row.get("metadata") if isinstance(row, dict) else None
             if not isinstance(metadata, dict) or metadata.get("experiment_id") != experiment_id:
                 continue
-            if metadata.get("record_kind", RATING_KIND) != RATING_KIND:
+            if metadata.get("record_kind", RATING_KIND) not in RATING_KINDS:
                 continue
             image = metadata.get("image_path")
             value = metadata.get("user_rating_raw", metadata.get("user_rating"))

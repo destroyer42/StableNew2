@@ -231,8 +231,10 @@ def _names(items: Sequence[work.OpenItem]) -> list[str]:
     return shown
 
 
-def _one(found: Parts, experiment_id: str, revision: str) -> work.OpenItem:
-    item = work.item_of(found.store, found.records, experiment_id)
+def _one(
+    found: Parts, experiment_id: str, revision: str, lookup: Callable[..., Any] = work.item_of
+) -> work.OpenItem:
+    item = lookup(found.store, found.records, experiment_id)
     if item is None:
         raise _refused(work.GONE)
     if item.revision != revision:
@@ -263,8 +265,9 @@ def plan(context: ControlContext, request: ControlRequest, written: Callable[[],
                 raise ActionRefused("setting_invalid")
             if act == ACT_CLOSE and _closed_here(found, experiment):
                 return _already_closed(experiment)
-            item = _one(found, experiment, revision)
-            return _rate(found, item, written) if act == ACT_RATE else _close(found, item, written)
+            if act == ACT_RATE:
+                return _rate(found, _one(found, experiment, revision, work.rate_item_of), written)
+            return _close(found, _one(found, experiment, revision), written)
         if act in (ACT_RATE_ALL, ACT_CLOSE_ALL):
             return _bulk(found, act, revision, written)
     except ActionRefused:
@@ -293,7 +296,7 @@ def _already_closed(experiment_id: str) -> OpenPlan:
 
 
 def _rate(found: Parts, item: work.OpenItem, written: Callable[[], None]) -> OpenPlan:
-    if item.state != work.STATE_AWAITING:
+    if not item.unrated:
         raise _refused("That experiment is not waiting for ratings.", "operation_unsupported")
     if not item.rateable:
         raise _refused(NOT_RATEABLE, "operation_unsupported")

@@ -37,7 +37,7 @@ export function openView(card, act) {
 }
 
 // The tasks the gateway already has (the PC prepares a sitting's pictures in a few minutes before it can).
-async function listedTasks() {
+export async function listedTasks() {
   try {
     const { tasks } = await api("/api/rating/tasks");
     return new Set(tasks.map((task) => task.task_id));

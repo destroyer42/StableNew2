@@ -20,6 +20,10 @@ finished experiment (``learning_rating``, ``src/learning/learning_rating.py``): 
 was made with revealed only after submit. LOOP-5a (owner answer OD-3): a phone test always gets one; any other open,
 ordinary or controlled experiment gets one of at most 16 unrated pictures while it is recent, and the stale ones are
 closed in bulk instead (``phone_experiment.bulk_close_plan``, run by ``tools/learning_close_finished.py``).
+
+LEARN-PHONE-RATE: a gateway that lists ``learning_rate_rows`` is also told what each row can do: ``rate`` names only a
+sitting still to be rated, ``send`` is the revision the ``learned`` control's ``rate`` act takes for a row that has
+none, ``pc`` marks a row rated only at the desk, and a closed experiment is ``closed``, never ``review``.
 """
 
 from __future__ import annotations
@@ -67,6 +71,11 @@ RATING_FOLDER = "rating_tasks"
 #: The item indexes and keys; ``RatingTaskSync`` reads only the folder's own ``*.json``.
 INDEX_FOLDER = "learning_rating"
 TASK_PREFIX = "learn-"
+#: The gateway feature for the rows' ``send``/``pc`` members, the ``closed`` state and the body's ``finish``.
+ROWS_FEATURE = "learning_rate_rows"
+#: Where a row the phone cannot send is rated instead.
+PC_ONLY = "Rated only on the PC, in the Learning tab."
+PC_ONLY_PROBE = "Reviewed only on the PC: Model Evidence Catalog, Review Probe Result."
 _SLASHES = re.compile(r"[\\/]+")
 _EXPERIMENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _INSTRUCTIONS = (
@@ -447,7 +456,11 @@ class LearningHandler(ControlHandler):
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         if context.app is None:
             return ()
-        return (SectionSource(LearningSectionSource(context), BUILD_EVERY),)
+        rows = LearningSectionSource(context, rows=True)
+        return (
+            SectionSource(LearningSectionSource(context), BUILD_EVERY, without=ROWS_FEATURE),
+            SectionSource(rows, BUILD_EVERY, due=rows.sittings_changed, feature=ROWS_FEATURE),
+        )
 
 
 # -- the section and the sittings ---------------------------------------------------------------------------------
@@ -528,6 +541,15 @@ def _arm(label: str, item: Mapping[str, Any], arms: Mapping[str, str] | None = N
     return plain(f"{label} variant {item.get('variant_id') or ''}", 120)
 
 
+def _model_arms(payload: Mapping[str, Any]) -> dict[str, str]:
+    """A Model Comparison's reveal names, ``value -> checkpoint file name`` (empty for any other study)."""
+
+    if phone.study_of(payload) != "model_comparison":
+        return {}
+    values = [item.get("param_value") for item in payload.get("plan") or []]
+    return {str(value): PureWindowsPath(str(value)).name for value in values}
+
+
 def task_id_for(experiment_id: str, round_number: int = 0) -> str:
     """The sitting's task id. Round 0 is the one every experiment always had; LEARN-PHONE-OPEN's later rounds are
     new sittings over what a finished one left unrated (``learning_open``)."""
@@ -558,8 +580,12 @@ def rating_folder(context: ControlContext) -> Path | None:
 class LearningSectionSource:
     """Builds the ``learning`` section; on the way, registers the sitting of every finished experiment (LOOP-5a)."""
 
-    def __init__(self, context: ControlContext) -> None:
+    def __init__(self, context: ControlContext, *, rows: bool = False) -> None:
         self._context = context
+        #: LEARN-PHONE-RATE: also say what each row can do (a ``learning_rate_rows`` gateway).
+        self._rows = rows
+        #: The sitting folder as the last build left it; a sitting registered since (a ``rate`` act) is sent at once.
+        self._seen: int | None = None
         #: The outcomes of the last build and what they were derived from (the rating log is read only on a change).
         self._outcomes: tuple[Any, dict[str, Any]] = (None, {})
 
@@ -579,8 +605,19 @@ class LearningSectionSource:
             self._outcomes = (key, dict(library_outcomes(payloads, records)))
         return self._outcomes[1]
 
+    def _sitting_stamp(self) -> int:
+        folder = rating_folder(self._context)
+        try:
+            return folder.stat().st_mtime_ns if folder is not None else 0
+        except OSError:
+            return 0
+
+    def sittings_changed(self) -> bool:
+        return self._sitting_stamp() != self._seen
+
     def __call__(self) -> tuple[Section, ...]:
         context = self._context
+        self._seen = self._sitting_stamp()
         try:
             tab = _tab(context)
         except ActionRefused:
@@ -618,7 +655,52 @@ class LearningSectionSource:
             ],
             "objectives": [{"id": item.key, "label": item.label} for item in OBJECTIVES],
         }
+        if self._rows:
+            self._row_actions(body, service.store, payloads, outcomes, records)
+        self._seen = self._sitting_stamp()
         return (Section("learning", body),)
+
+    def _row_actions(
+        self,
+        body: dict[str, Any],
+        store: Any,
+        payloads: Mapping[str, Mapping[str, Any]],
+        outcomes: Mapping[str, Any],
+        records: Path | None,
+    ) -> None:
+        """LEARN-PHONE-RATE: what each row can do now. Only a row that is ``review`` offers anything new."""
+
+        from src.app.phone_control import learning_open  # it imports this module
+        from src.learning import phone_open
+        from src.learning.experiment_outcome import closure_of
+        from src.learning.learning_digest import KIND_FINISH_OR_CLOSE, proposal_id_for
+
+        body["finish"] = proposal_id_for(KIND_FINISH_OR_CLOSE)
+        folder = rating_folder(self._context)
+        parts = (
+            learning_open.Parts(store, records, folder, self._context)
+            if folder is not None and records is not None
+            else None
+        )
+        for row in body["experiments"]:
+            payload, outcome = payloads[row["id"]], outcomes.get(row["id"])
+            if closure_of(payload) is not None:
+                row["rate"] = ""
+                if row["state"] != "complete":
+                    row["state"] = "closed"
+                continue
+            if parts is None:
+                continue
+            row["rate"] = learning_open.open_task(parts, row["id"])
+            if row["state"] != "review" or row["rate"] or row["rated"] >= row["images"]:
+                continue
+            revision = phone_open.rate_revision(payload, outcome) if outcome is not None else ""
+            if revision:
+                row["send"] = revision
+            elif phone.study_of(payload) == "compatibility_probe":
+                row["pc"] = PC_ONLY_PROBE
+            else:
+                row["pc"] = PC_ONLY
 
     @staticmethod
     def _recent(store: Any) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
@@ -650,7 +732,8 @@ class LearningSectionSource:
         LOOP-5a (OD-3): every finished, open, ordinary or controlled experiment gets one blind sitting, not only a
         phone test (``phone.sitting_blocker``). One the phone did not start gets a sitting only while it is recent
         (``phone.STALE_DAYS``): an older one is a bulk-close candidate (``tools/learning_close_finished.py``), and
-        asking for its ratings is what stopped the desktop rating in the first place.
+        asking for its ratings is what stopped the desktop rating in the first place. A Model Comparison is never
+        asked for unprompted: its row offers "Send to To rate" (LEARN-PHONE-RATE).
         """
 
         folder = rating_folder(self._context)
@@ -666,6 +749,8 @@ class LearningSectionSource:
                 found[identity] = newest
                 continue
             own = phone.is_phone_test(payload)
+            if not own and phone.study_of(payload) == "model_comparison":
+                continue
             if not own:
                 age = phone.age_days(saved.get(identity, ""), now)
                 if age is None or age > phone.STALE_DAYS:
@@ -723,6 +808,7 @@ class SittingBuilder:
             if arms
             else str(experiment.get("variable_under_test") or "Value")
         )
+        models = _model_arms(payload)
         rated = learning_rating.current_ratings(self._records, str(experiment.get("experiment_id")))
         chosen = phone.sitting_pictures(
             payload,
@@ -735,7 +821,7 @@ class SittingBuilder:
         for ref, item in chosen:
             digest = file_sha256(Path(ref))
             if digest:
-                pictures.append((ref, digest, _arm(label, item, arms)))
+                pictures.append((ref, digest, _arm(label, item, arms or models)))
         if not pictures:
             return False
         random.Random(task_id).shuffle(pictures)

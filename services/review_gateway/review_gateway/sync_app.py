@@ -85,6 +85,8 @@ PAGE_LIMIT = 500
 #: the item-sources route for an earlier member of a group, and the run ``clipgroup:<id>`` that lists a group's members.
 #: ``learning_open`` (LEARN-PHONE-OPEN): the ``learned`` section's ``cards[].open`` and ``closed`` members and the
 #: ``learned`` control's ``rate``, ``rate_all``, ``close``, ``close_all`` and ``reopen`` acts (with ``experiment``).
+#: ``learning_rate_rows`` (LEARN-PHONE-RATE): the ``learning`` section's ``finish``, ``experiments[].send`` and ``pc``
+#: members and the ``closed`` experiment state.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -120,6 +122,7 @@ FEATURES = (
     "use_frame",
     "clip_groups",
     "learning_open",
+    "learning_rate_rows",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

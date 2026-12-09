@@ -9,7 +9,7 @@ import { el } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { openTest } from "./builder.js";
 import { learnedRow, redrawLearned, showCardTest, showLearned } from "./learned.js";
-import { showPicker, showTests } from "./tests.js";
+import { redrawTests, showPicker, showTests } from "./tests.js";
 
 const offered = () => Boolean(section("learning")?.body?.variables?.length);
 
@@ -55,6 +55,7 @@ export default {
     slots.contribute("review.home", learnedRow);
     slots.contribute("more.rows", learnedRow);
     bus.on("catalog:changed", (name) => name === "learned" && redrawLearned());
+    bus.on("catalog:changed", (name) => name === "learning" && redrawTests());
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);
   },

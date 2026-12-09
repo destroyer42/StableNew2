@@ -42,10 +42,10 @@ export function learnedRow() {
   return el("button", { type: "button", class: "wide learned-row", text: label, onclick: () => (location.hash = "#/learned") });
 }
 
-async function follow(before) {
-  for (let tried = 0; tried < FOLLOW_TRIES && section("learned")?.revision === before; tried += 1) {
+async function follow(name, before) {
+  for (let tried = 0; tried < FOLLOW_TRIES && section(name)?.revision === before; tried += 1) {
     await new Promise((resolve) => setTimeout(resolve, FOLLOW_MS));
-    await refreshSection("learned", 0); // a change is "catalog:changed", which draws the screen again
+    await refreshSection(name, 0); // a change is "catalog:changed", which draws the screen again
   }
 }
 
@@ -73,9 +73,10 @@ const messageOf = (answer) => answer.receipt?.result?.learned?.message || "Done 
 
 // ``request``: {target, params}. ``oneTap`` sends the act at once; otherwise the PC's summary comes first.
 // ``canWait`` offers "Wait for the PC" when it cannot be reached (never for a close: the PC shows its summary first).
-async function act(title, request, oneTap, canWait = true) {
-  const before = section("learned")?.revision;
-  const refreshed = () => refreshSection("learned", 0);
+// ``watched`` is the section the asking screen is drawn from (Learning tests asks too, LEARN-PHONE-RATE).
+export async function act(title, request, oneTap, canWait = true, watched = "learned") {
+  const before = section(watched)?.revision;
+  const refreshed = () => refreshSection(watched, 0);
   const exchange = async (params, waiting) => {
     const node = say(title, waiting);
     const alive = () => document.getElementById("sheet") === node;
@@ -103,7 +104,7 @@ async function act(title, request, oneTap, canWait = true) {
       } else {
         say(`${title}: done`, messageOf(answer));
       }
-      return void follow(before);
+      return void follow(watched, before);
     }
     if (answer.state !== "applied" && !(answer.reason_code === "summary_changed" && summary)) {
       say(title, `Not done. ${refusalText(answer)}`);
