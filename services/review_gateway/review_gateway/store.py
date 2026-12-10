@@ -64,6 +64,7 @@ PHONE_ACTIONS = frozenset(
         "prompt_edit",
         "rerun_clip",
         "follow_motion",
+        "replay_job",
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",

@@ -2378,12 +2378,10 @@ wait (as section 42).
 
 ## 44. Tweak prompt for many pictures on the phone (PHONE-BATCH PB-3b)
 
-Built and tested hermetically (`tests/review/test_prompt_ops.py`, `tests/app/test_phone_batch_tweak.py`, the gateway,
-section and static-rule tests, `node --check`) and written as headless-browser tests (`tests/phone_e2e/test_batch_tweak.py`)
-that the hosted `phone-e2e` job runs; not deployed, not tried on a real phone, no tweaked picture made on the GPU. Design and
-owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.2 and 10 (OD-B4,
-OD-B10). One edit of words applies to N selected pictures whose prompts differ and produces N canonical jobs, as one group,
-over the same gateway, controller and JobService path as a single **Edit prompt**.
+Tested hermetically (`tests/review/test_prompt_ops.py`, `tests/app/test_phone_batch_tweak.py`) and in the browser
+(`tests/phone_e2e/test_batch_tweak.py`, the `phone-e2e` job); not deployed, not tried on a phone or the GPU. Design:
+[PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md) sections 5.2 and 10 (OD-B4, OD-B10). One edit
+of words applies to N selected pictures and makes N canonical jobs, as one group, through the single **Edit prompt**'s path.
 
 **The flow.** Select pictures (section 41), **Do ▾ > Tweak prompt** ("k of n": clips are counted out), a sheet "Tweak prompt: N
 pictures" with five fields (**Replace** / **with**, **Remove (whole terms)**, **Add at the end**, **Add to the negative prompt**)
@@ -2392,9 +2390,8 @@ section 43's loop), and one summary: "Tweak 9 prompts", "6 new pictures, same se
 with a tick, its thumbnail, the words it gains and loses ("+ sharp eyes  − blurry"), the PC's notes ("blurry" not found), and
 **▸ full prompt** (what its prompt becomes). A picture the edit does nothing to or cannot be made for is listed with its reason
 ("No change: the words are already there, or were not found.") and the rest go on. Unticking a row leaves it out; **Queue N**
-sends one confirm for each ticked row; **Edit words** returns to the sheet with what was typed. A row whose summary changed in the
-meantime is named and not queued. With the PC away, **Queue when the PC is back** saves one `queue` step per picture (a picture
-may wait for more than one tweak, since the words differ). The receipt says the results arrive as one inbox group.
+sends one confirm for each ticked row; **Edit words** returns to the sheet with what was typed. A row whose summary changed is named
+and not queued. With the PC away, **Queue when the PC is back** saves one `queue` step per picture. The results arrive as one inbox group.
 
 **The edits** (setting keys of `prompt_edit`, applied by `src/review/prompt_ops.py` through `phone_control/prompt_batch.py`; the phone
 never rewrites a prompt):
@@ -2407,17 +2404,16 @@ never rewrites a prompt):
 | `negative_add` | Terms added to the negative prompt | 1,000, at most 50 terms |
 
 Order: replace, remove, add. A prompt is read as comma-separated terms (a comma inside brackets does not split); matching ignores case
-and a term's weight wrapper, so `(blue eyes:1.2)` matches "blue eyes" and keeps its weight when a word in it is replaced. `<...>` tags
-are never matched or changed. "eyes" never cuts into "bright blue eyes": the note says "inside a longer phrase: left as it is". A value
+and a term's weight wrapper, so `(blue eyes:1.2)` matches "blue eyes" and keeps its weight. `<...>` tags are never matched or changed.
+"eyes" never cuts into "bright blue eyes" (the note: "inside a longer phrase: left as it is"). A value
 is refused, never cut, when it is over its bound or names a file (`setting_invalid`, the same tag rule as everywhere); a result over
 4,000 characters (2,000 for the negative) is `setting_invalid`; every word gone is `prompt_required`; nothing changed is `no_change`;
-`positive` or `negative` (a whole prompt) beside the edits is `setting_invalid`. A model that takes no negative prompt says "Negative
+`positive` or `negative` (a whole prompt) beside the edits is `setting_invalid`. A model with no negative prompt says "Negative
 prompt: set by this model" and the positive edit goes on.
 
-**Mode** (OD-B10). Unnamed, each picture takes **Regenerate** (same seed, so only the words differ) where its history allows and
-**Rework** (img2img of this picture) otherwise; a named mode applies to all and a picture that cannot is refused with its reason
-(`recipe_not_variable` for Regenerate). The builders are `prompt_edit`'s own `_regenerate` and `_rework`, one picture each; the edit
-only decides the words they are given.
+**Mode** (OD-B10). Unnamed, each picture takes **Regenerate** (same seed) where its history allows and **Rework** (img2img of
+this picture) otherwise; a named mode applies to all and a picture that cannot is refused with its reason (`recipe_not_variable`
+for Regenerate). The builders are `prompt_edit`'s own `_regenerate` and `_rework`; the edit only decides the words.
 
 **The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change).
 
@@ -2428,42 +2424,33 @@ only decides the words they are given.
 | `receipt.result.prompt_edit` | `{notes: [at most 3 strings]}`, beside the summary and not in its revision |
 | settings section `batch.actions` | `prompt_edit` is named in it (at most 4 members), only to a gateway that lists `batch_tweak`; a gateway that lists only `phone_batch` is sent today's section |
 
-**Inbox and History.** These results do not replace their originals (a prompt edit is not put into compare), so they would land in N run
-folders. Each job records `phone_batch: {schema: "stablenew.phone-batch.v1", batch_id, name}` in its metadata ("Tweaked prompts · N
-pictures", never the words), and the publisher's batch reader (`job_batch_reader`) uses it for the inbox group, ahead of any `batch` the
-source carried, only while it agrees with the job's own `phone_control.batch.id` (a job made from a batched picture inherits the block
-and is no member). The Rework-mode jobs also share one Review batch (`prepare_review_batch(batch=...)`, as the fixes), so History shows
-them as one **Review** batch; the regenerated ones are not a History batch (design 5.2). `metadata.batch` is never written.
+**Inbox and History.** These results do not replace their originals, so they would land in N run folders. Each job records
+`phone_batch: {schema: "stablenew.phone-batch.v1", batch_id, name}` in its metadata ("Tweaked prompts · N pictures", never the
+words); the publisher's batch reader (`job_batch_reader`) uses it for the inbox group, ahead of any `batch` the source carried, only
+while it agrees with the job's own `phone_control.batch.id` (a job made from a batched picture inherits the block and is no member).
+The Rework-mode jobs also share one Review batch (`prepare_review_batch(batch=...)`), so History shows them as one **Review** batch;
+the regenerated ones are not a History batch. `metadata.batch` is never written.
 
-**Not verified.** The browser tests have not run here (Playwright is not installed locally; CI runs them); the strings they assert were
-read from the page's code. No job has run on the GPU, so whether tweaked prompts of a real batch group in the inbox as intended is
-untried; the rules were tried on prompts written as comma-separated terms, not on prompts written as sentences (Replace works on
-phrases, and the preview shows every result before Queue). Compiling 50 pictures takes about 50 x 0.14 s (as sections 42 and 43), a
-Rework picture compiling its plain job once more to learn whether its model takes a negative prompt. An older PC answers
-`setting_unknown`; it is never sent a batch, because its settings section does not name `prompt_edit`.
+**Not verified.** The browser tests ran in CI only. No job ran on the GPU, so grouping of real tweaked batches is untried; the rules were tried on comma-separated prompts, not sentences (the preview shows every result before Queue). Compiling 50
+pictures takes about 50 x 0.14 s. An older PC answers `setting_unknown` and is never sent a batch.
 
 ### 44.1 Cancel a batch's waiting jobs (PHONE-BATCH PB-5)
 
-Built on the PC side and the gateway (tests: `tests/app/test_phone_batch_cancel.py`, the protocol, schema and sync API tests) and on the
-phone page (headless-browser tests `tests/phone_e2e/test_batch_cancel.py`, run locally against hosted Chromium and by the `phone-e2e`
-job); not deployed, not tried on a real phone, no job cancelled on a running queue. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
-section 7. **The gateway needs a redeploy** (the wire and the health feature are new), gateway first, then the PC; a PC that is newer
-than its gateway sends nothing new (the offer and the batch id are stripped).
+Tests: `tests/app/test_phone_batch_cancel.py`, the protocol, schema and sync API tests, `tests/phone_e2e/test_batch_cancel.py`;
+not deployed, not tried on a phone or a running queue. Design: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+section 7. **The gateway needs a redeploy**, gateway first, then the PC; a PC newer than its gateway sends nothing new.
 
 **The button.** **Cancel waiting jobs** is on the receipt of **Make clips** and of a batched fix (Fix face, hands, both), and on a
 batch's group in the inbox (`batch:` runs, Tweak and clip groups included). It is offered only while the PC's queue section says
 `batch_cancel` (the PC lists the feature `queue_batch`, and so does the gateway); the phone keeps that section without the Queue tab
 being opened. Without it there is no button and the receipts are as before. A run folder is no batch and has none.
 
-**One tap asks, a second confirms.** The tap sends `queue_op` with `target: {batch: <id>}` and `op: cancel` (prepare). The PC's own
-summary is always shown first ("4 waiting jobs are removed from the queue. Not touched: 1 running, 2 finished. A job that has started
+**One tap asks, a second confirms.** The tap sends `queue_op` (`target: {batch: <id>}`, `op: cancel`, prepare). The PC's summary is shown first ("4 waiting jobs are removed from the queue. Not touched: 1 running, 2 finished. A job that has started
 keeps running."); nothing is cut until **Cancel waiting jobs** on that sheet sends the confirm, which carries the summary's revision as
-every queue operation does. If a job started in between, the PC refuses the confirm with `summary_changed` and the new summary, which the
-sheet shows again. A batch with nothing waiting or running gives "That batch has nothing waiting or running any more."
+every queue operation does. If a job started in between, the PC refuses the confirm with `summary_changed` and the new summary. A batch with nothing waiting or running gives "That batch has nothing waiting or running any more."
 
-**On the PC.** The target is any of the batch's ids: the History batch (`resolve_batch_membership`) or the `phone_batch` id of the
-queued jobs, which is how a Tweak group or a phone-made fix batch is found. The jobs are removed with `remove_queued_jobs`, which never
-touches a started job (`BatchOperationsService` counts); the prepare reports `{batch: {waiting, running, done}}` (`done` is the count
+**On the PC.** The target is the History batch (`resolve_batch_membership`) or the `phone_batch` id of the queued jobs (how a Tweak group or a
+phone-made fix batch is found). `remove_queued_jobs` never touches a started job (`BatchOperationsService` counts); the prepare reports `{batch: {waiting, running, done}}` (`done` is the count
 History knows, best effort) and the confirm `{batch: {waiting, running, removed}}`. Only `cancel` takes a batch; there is no pause,
 move or priority for a batch.
 
@@ -2477,8 +2464,7 @@ move or priority for a batch.
 | queue section `batch_cancel` | `true` when this PC cancels a batch, sent only to a gateway that lists `queue_batch` |
 | health `features` | `queue_batch` |
 
-**Not verified.** A real queue: the counts were checked against test queues only, and a batch of 50 jobs was not cancelled. A cancelled
-job's picture stays marked as sent for rework (design section 7, known limit).
+**Not verified.** A real queue. A cancelled job's picture stays marked as sent for rework.
 
 ## 45. The phone catches up with the recipe library (RECIPES-3 RC-4)
 
@@ -2852,3 +2838,19 @@ and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Lim
 Again sheet (that clip is refused alone); every clip counts as applicable and the PC refuses per clip. **Tests:**
 `tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** the Continue
 confirm (FFmpeg last frame), the owner's phone, the live gateway.
+
+## 55. PHONE-RERUN: Run again for an image job
+
+**Run again** on the Rework sheet (image items; offered only when the PC publishes the `replay` section, which needs the
+gateway feature `replay_job`) runs the recorded recipe again through the desktop's replay path: a new job linked to the
+original (`compile_replay_intent`, `parent_job_id`). The sheet holds Steps, CFG and Seed; change one and the request is a
+**variation** (`compile_history_variation`, marked as the desktop's variations are), and the summary shows each change as
+"original → new". Only a single-stage txt2img recipe can vary; any other image recipe is replay-only (no form). The PC
+runs `require_execution_admission` at prepare, so a model or workflow version no longer registered is refused as
+`not_registered` with the reason in `result.replay_job.why`. There is no "run on the current version" fallback (owner
+decision pending). With the PC away the request waits like the other actions (`queue` step). Video replay is unchanged.
+
+**Wire** (additive): action `replay_job` (`EXTENSION_ACTIONS`), detail `not_registered`, receipt `result.replay_job`,
+section `replay`, settings set `replay_job` v1. Deploy page, gateway, PC together. **Tests:**
+`tests/app/test_phone_replay_job.py`, `tests/phone_e2e/test_phone_replay_job.py`. **Not verified:** the owner's phone,
+the live gateway, a real replay on the GPU.
