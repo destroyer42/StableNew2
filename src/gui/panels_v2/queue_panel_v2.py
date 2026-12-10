@@ -198,7 +198,7 @@ class QueuePanelV2(ttk.Frame):
             self,
             controller=self.controller,
             anchor=list_frame,
-            on_message=lambda message, level="info": self._emit_status_message(message, level),
+            on_message=self._emit_status_message,
         )
         self.batch_rows.start()
 

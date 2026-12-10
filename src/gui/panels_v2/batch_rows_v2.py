@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Callable
+from functools import partial
 from tkinter import messagebox, ttk
 from typing import Any
 
@@ -215,7 +216,7 @@ class BatchRowsSection(ttk.Frame):
                 text=label,
                 style=SECONDARY_BUTTON_STYLE,
                 width=8,
-                command=lambda a=action, b=row.batch_id: self._on_row_action(a, b),
+                command=partial(self._on_row_action, action, row.batch_id),
             )
             button.pack(side="left", padx=(0, 4))
             widgets[action] = button
