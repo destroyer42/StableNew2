@@ -8,6 +8,7 @@ from pathlib import Path
 from PIL import Image
 
 from src.utils.image_utils import generate_thumbnail
+from src.utils.lru_cache import LruCache
 
 MAX_SOURCE_PIXELS = 16_000_000  # refuse before allocating a source bitmap (~64 MB RGBA)
 PREVIEW_EDGE = 1536  # at most ~9 MB RGBA retained; rendered viewports capped separately
@@ -24,6 +25,22 @@ class InspectionImage:
         return bool(self.image.size == self.source_size)
 
 
+#: Review revisits the same few images (next/previous, compare, returning from another tab); a path decode is keyed on the
+#: file's identity (path, mtime, size) so an edited file is never served stale. ~9 MB RGBA each, so the bound is small.
+INSPECTION_CACHE_ITEMS = 6
+_inspection_cache: LruCache[tuple[str, int, int], InspectionImage] = LruCache(
+    INSPECTION_CACHE_ITEMS
+)
+
+
+def _cache_key(path: str) -> tuple[str, int, int] | None:
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return None
+    return (str(Path(path).resolve()), stat.st_mtime_ns, stat.st_size)
+
+
 def decode_inspection_image(
     path: str, cancel: threading.Event, *, source_bytes: bytes | None = None
 ) -> InspectionImage:
@@ -33,6 +50,11 @@ def decode_inspection_image(
         raise ValueError("Image load canceled")
     if source_bytes is None and not Path(path).is_file():
         raise ValueError("Media file is missing")
+    key = _cache_key(path) if source_bytes is None else None
+    if key is not None:
+        cached = _inspection_cache.get(key)
+        if cached is not None:  # a copy: callers own and may close what they are given
+            return InspectionImage(cached.image.copy(), cached.source_size)
     try:
         with Image.open(io.BytesIO(source_bytes) if source_bytes is not None else path) as source:
             size = source.size
@@ -49,6 +71,8 @@ def decode_inspection_image(
     if cancel.is_set():
         image.close()
         raise ValueError("Image load canceled")
+    if key is not None:
+        _inspection_cache.put(key, InspectionImage(image.copy(), size))
     return InspectionImage(image, size)
 
 

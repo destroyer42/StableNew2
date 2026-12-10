@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from pathlib import Path
 from tkinter import messagebox
@@ -10,6 +9,7 @@ from typing import Any, cast
 
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.photo_optimize.results import _recorded_baseline, list_candidates, validate_candidate
+from src.utils.bounded_work_pool import get_gui_work_pool
 
 from .photo_optimize_editors import review_dialog
 
@@ -145,9 +145,7 @@ class PhotoOptimizeResultsMixin:
             return pictures, errors
 
         if self._result_preview_executor is None:
-            self._result_preview_executor = ThreadPoolExecutor(
-                max_workers=1, thread_name_prefix="photo-result-preview"
-            )
+            self._result_preview_executor = get_gui_work_pool().executor("photo-result-preview")
         future = self._result_preview_future = self._result_preview_executor.submit(load)
 
         def poll():

@@ -20,9 +20,9 @@ from typing import Any
 from PIL import Image, ImageTk
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.view_contracts.video_preview_contract import STATE_PLAYING, VideoPreviewSession
-from src.utils.thread_registry import get_thread_registry
 from src.video.review_preview import PreviewResult, prepare_review_preview
 
 HIDDEN_POLL_MS = 250
@@ -88,11 +88,8 @@ class VideoPreviewWidget(ttk.Frame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Decode a bounded preview of a finished video without blocking Tk",
+                spawn=pooled_spawn(
+                    "Decode a bounded preview of a finished video without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )

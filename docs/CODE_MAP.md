@@ -485,6 +485,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/gui/view_contracts/
 
 - `__init__.py`: Toolkit-agnostic view contracts for GUI surfaces
+- `background_work.py`: The one background-work runner for view_contracts-style GUI code (P4-7)
 - `batch_operations_contract.py`: Toolkit-neutral session for the Queue/History "Batches" view (PR-BATCH-OPS-201)
 - `config_source_contract.py`: Truthful wording for the Pipeline's settings sources, actions and empty states (PR-GUI-UX-500, PR-GUI-UX-520,…
 - `edit_work_runner.py`: Keyed, latest-wins background work for the Edit workspaces (Review and Photo Optimize), PR-GUI-UX-580
@@ -1131,6 +1132,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `api_failure_store_v2.py`: Central store for recent API failure records
 - `app_version.py`: The full product version: ``MAJOR.MINOR`` from ``.stableNew_version.txt`` plus a patch number from git
 - `atomic_io.py`: Crash-safe small-file writes (temp file in the same directory, fsync, atomic replace)
+- `bounded_work_pool.py`: One bounded, tracked worker pool for GUI background work (P4-7, audit D6)
 - `cgroup_v2.py`: Manage a Linux cgroup v2 process container with enforced limits and teardown
 - `checkpoint_identity.py`: N12: the one canonical checkpoint key, derived at read time from any stored or displayed spelling
 - `config.py`: Configuration management utilities
@@ -1157,6 +1159,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `logging_helpers_v2.py`: Helpers for consistent process logging messages
 - `lora_keyword_detector.py`: LoRA keyword detection from metadata files
 - `lora_scanner.py`: Compatibility projection from AssetRegistry; it owns no scan or cache
+- `lru_cache.py`: A small thread-safe LRU cache with a count bound (P4-7: decoded images and thumbnails)
 - `managed_forge_runtime.py`: The single StableNew-owned authority for the managed Forge Neo launch profile (PR-IMG-FORGE-RUNTIME-100 / -12…
 - `managed_process.py`: Contained, bounded child processes (audit P3-3, findings B7/B8/E6; fail-closed containment)
 - `memory_warnings.py`: Warn, don't block, for VRAM and RAM numbers (owner decision 2026-11-28)

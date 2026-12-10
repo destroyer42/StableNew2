@@ -23,6 +23,7 @@ from src.gui.theme_v2 import (
     style_text_widget,
 )
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_eval_editor_dialog import VideoEvalEditorDialog
 from src.gui.views.video_eval_motion_review_window import open_motion_review
@@ -30,7 +31,6 @@ from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.state.eval_plans_paths import initialize_eval_plans
 from src.state.workspace_paths import workspace_paths
 from src.utils.os_shell import open_file
-from src.utils.thread_registry import get_thread_registry
 from src.video.video_eval_authoring import configured_tool_paths
 from src.video.video_eval_catalog import PlanEntry, RunEntry, list_plans, list_runs
 from src.video.video_eval_import import import_suite, is_private_suite
@@ -550,12 +550,7 @@ class VideoEvalPanel(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Build, queue or measure a video eval run without blocking Tk",
-                ),
+                spawn=pooled_spawn("Build, queue or measure a video eval run without blocking Tk"),
                 dispatch=dispatcher.invoke,
             )
         return self._runner

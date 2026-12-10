@@ -16,13 +16,16 @@ from src.controller.app_controller_services.background_task_coordinator import (
     BackgroundTaskCoordinator,
 )
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.utils.bounded_work_pool import get_gui_work_pool
 
 T = TypeVar("T")
 
 
 def _tk_coordinator(widget: tk.Misc) -> BackgroundTaskCoordinator:
     dispatcher = tk_dispatcher_for(widget)
-    return BackgroundTaskCoordinator(dispatcher=dispatcher.invoke)
+    return BackgroundTaskCoordinator(
+        dispatcher=dispatcher.invoke, thread_registry=get_gui_work_pool()
+    )
 
 
 #: Tests replace this with ``lambda widget: BackgroundTaskCoordinator(run_inline=True)`` (or a coordinator over a

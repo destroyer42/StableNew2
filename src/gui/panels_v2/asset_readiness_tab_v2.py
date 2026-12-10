@@ -13,9 +13,9 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui_v2.asset_readiness_view import ReadinessSession, headline, project_rows
-from src.utils.thread_registry import get_thread_registry
 
 
 def produce_report(refresh: bool, cancelled: Callable[[], bool]) -> dict[str, Any]:
@@ -65,9 +65,7 @@ class AssetReadinessTab(ttk.Frame):
         self._text = tk.Text(self, wrap=tk.WORD, state=tk.DISABLED)
         self._text.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
         self._runner = runner or BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target, name=name, daemon=False, purpose="Asset readiness check"
-            ),
+            spawn=pooled_spawn("Asset readiness check"),
             dispatch=tk_dispatcher_for(self).invoke,
         )
         self.session = ReadinessSession(

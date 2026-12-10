@@ -26,6 +26,7 @@ from PIL import Image, ImageTk
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.motion_library_contract import (
     LibraryDetail,
@@ -40,8 +41,8 @@ from src.gui.widgets.flow_row_v2 import FlowRow
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.motion_clip_grid_v2 import ClipGrid, ClipTile
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
+from src.utils.lru_cache import LruCache
 from src.utils.os_shell import open_file, reveal_in_file_manager
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_library.handoff import HandoffPlan
 from src.video.motion_library.harvest_service import HarvestSourceRef
 from src.video.motion_library.models import (
@@ -221,7 +222,7 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
         self._runner = runner
         self._media_decode = decode
         self._photos: list[tk.PhotoImage] = []
-        self._thumb_cache: dict[str, ImageTk.PhotoImage] = {}
+        self._thumb_cache: LruCache[str, ImageTk.PhotoImage] = LruCache(_MAX_CACHED_THUMBS)
         self._chip_tags: tuple[str, ...] = ()
         self._wide: bool | None = None
         self._previewed = ""
@@ -563,12 +564,7 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read or verify Motion Library files without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read or verify Motion Library files without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
         return self._runner
@@ -683,10 +679,8 @@ class WorkflowMotionLibraryPanel(ttk.LabelFrame):
 
     def _show_thumbnails(self, outcome: WorkOutcome) -> None:
         decoded = outcome.value or {}
-        if len(self._thumb_cache) + len(decoded) > _MAX_CACHED_THUMBS:
-            self._thumb_cache.clear()
         for path, image in decoded.items():
-            self._thumb_cache[path] = ImageTk.PhotoImage(image)
+            self._thumb_cache.put(path, ImageTk.PhotoImage(image))
         for row in self.session.view().rows:  # the tiles shown now, not the ones that asked
             photo = self._thumb(row.thumbnail_path)
             if photo is not None:

@@ -22,6 +22,7 @@ from src.controller.outpaint_edit_service import (
 from src.controller.review_batch_service import review_output_dir
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui_v2.outpaint_canvas_view import render_canvas_view
 from src.pipeline.image_edit_inputs import read_source
@@ -32,7 +33,6 @@ from src.pipeline.outpaint_canvas import (
     normalize_original,
     plan_geometry,
 )
-from src.utils.thread_registry import get_thread_registry
 
 _PROXY_EDGE = 1024
 _NOT_QUALIFIED = (
@@ -91,9 +91,7 @@ class OutpaintDialog(tk.Toplevel):
         self._build()
         dispatcher = tk_dispatcher_for(self)
         self._runner = runner or BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target, name=name, daemon=False, purpose="Review outpaint"
-            ),
+            spawn=pooled_spawn("Review outpaint"),
             dispatch=dispatcher.invoke,
         )
         for variable in (self.left, self.right, self.top, self.bottom, self.denoise, self.blur):

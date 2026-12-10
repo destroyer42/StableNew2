@@ -26,9 +26,9 @@ from typing import Any, Protocol
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts import recipe_library_contract as contract
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_layout_v2 import VIEW_CREATE
-from src.utils.thread_registry import get_thread_registry
 from src.video.clip_recipe_apply import (
     RECIPE_FIELD,
     TARGET_LABELS,
@@ -574,12 +574,7 @@ class ClipRecipeBar(ttk.Frame):
     def _work_runner(self) -> BackgroundWorkRunner:
         if self._runner is None:
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read or write clip recipes without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read or write clip recipes without blocking Tk"),
                 dispatch=lambda fn: self._dispatch(lambda: self._deliver(fn)),
             )
         return self._runner

@@ -32,6 +32,7 @@ from src.gui.theme_v2 import (
     TEXT_PRIMARY,
 )
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_library_contract import visibility_subject
 from src.gui.view_contracts.video_driver_card_contract import (
     CLAMP_RESTORE,
@@ -58,7 +59,6 @@ from src.gui.views.video_workflow_whole_driver_option_v2 import WholeDriverOptio
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_intent import choice_for_frames, duration_options
 from src.video.motion_library.handoff import binding_for_submission
 from src.video.motion_presets import INTENT_FOLLOW_DRIVER, preset_by_id
@@ -595,11 +595,8 @@ class DriverCard:
         if self.runner is None:
             dispatcher = tk_dispatcher_for(self._tab)
             self.runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Look up a Motion Library clip for the driving video card without blocking Tk",
+                spawn=pooled_spawn(
+                    "Look up a Motion Library clip for the driving video card without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

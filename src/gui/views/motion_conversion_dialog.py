@@ -17,6 +17,7 @@ from typing import Any
 from PIL import Image, ImageTk
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_conversion_contract import (
     ConditioningPreviewSession,
     ConversionView,
@@ -24,7 +25,6 @@ from src.gui.view_contracts.motion_conversion_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_conversion import conversion_plan as cp
 from src.video.motion_conversion.conditioning_preview import ConditioningPreview
 from src.video.motion_conversion.ports import ConversionPorts
@@ -131,12 +131,7 @@ class MotionConversionDialog(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Convert a motion asset with Blender without blocking Tk",
-                ),
+                spawn=pooled_spawn("Convert a motion asset with Blender without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
         return self._runner
@@ -438,12 +433,7 @@ class ConditioningPreviewWindow(tk.Toplevel):
     def _work_runner(self) -> BackgroundWorkRunner:
         dispatcher = tk_dispatcher_for(self)
         return BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target,
-                name=name,
-                daemon=False,
-                purpose="Build a conditioning preview without blocking Tk",
-            ),
+            spawn=pooled_spawn("Build a conditioning preview without blocking Tk"),
             dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
         )
 

@@ -13,8 +13,8 @@ from collections.abc import Callable
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_rerun import RerunOpening, open_rerun
 
 
@@ -43,11 +43,8 @@ class RerunHost:
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self._widget)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read a finished video job for Re-run with tweaks without blocking Tk",
+                spawn=pooled_spawn(
+                    "Read a finished video job for Re-run with tweaks without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
