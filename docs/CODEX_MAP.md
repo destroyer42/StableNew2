@@ -22,7 +22,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 | Assets | `src/assets/registry.py`, `src/assets/resource_readiness.py` |
 | ControlNet, ADetailer | `src/conditioning/`, `src/pipeline/controlnet_compile.py`, `src/pipeline/adetailer_contract.py`; identity: [screen](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | WebUI process, GPU loss | `docs/Subsystems/Runtime/QUEUE_AND_RUNTIME.md`; `src/api/webui_process_manager.py`, `src/controller/gpu_loss_coordinator.py` |
-| Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py`; camera control plan: [CAM-343](work_packages/CAM-343_camera_control_evaluation.md) |
+| Video workflows | `docs/Subsystems/Video/VIDEO_PIPELINE.md`; `src/video/workflow_catalog.py` (widened versions: `workflow_catalog_limit_revisions.py`) → `src/video/video_workflow_njr_builder.py`; phase/ETA: `src/video/comfy_progress.py` |
 | Storyboards, sequences | `docs/Subsystems/Video/STORYBOARDS.md`; `src/controller/video_sequence_controller.py`, `src/video/storyboard_tree.py` |
 | Video evaluation, clip recipes | `docs/runbooks/video_eval_kit.md`; `src/video/video_eval_catalog.py`, `src/app/clip_recipe_library.py` |
 | Motion Library, driving video | `docs/Subsystems/Video/MOTION_LIBRARY.md`; `src/video/motion_library/`, `src/video/motion_conversion/`, `src/video/motion_alignment.py` |

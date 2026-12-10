@@ -11,7 +11,7 @@
   "total_budget": 7902813,
   "records": {
     "STATUS.md": 14204,
-    "docs/CODEX_MAP.md": 5487,
+    "docs/CODEX_MAP.md": 4937,
     "docs/Subsystems/AiAssist/AI_ASSIST.md": 74633,
     "docs/Subsystems/AiAssist/INTELLIGENT_IMAGE_REVIEW_ROADMAP.md": 14722,
     "docs/Subsystems/AiAssist/PR-AI-111_Offline_Qualification.md": 11247,
@@ -180,7 +180,7 @@
     "docs/Subsystems/Video/PR-VID-UX-360_Task_First_Video_Workflow_Design.md": 20070,
     "docs/Subsystems/Video/PR-VID-WAN-321F_Feasibility.md": 17023,
     "docs/Subsystems/Video/STORYBOARDS.md": 13076,
-    "docs/Subsystems/Video/VIDEO_PIPELINE.md": 190304,
+    "docs/Subsystems/Video/VIDEO_PIPELINE.md": 190564,
     "docs/runbooks/TRACKED_RUNTIME_STATE_HYGIENE_v2.6.md": 1000,
     "docs/runbooks/ai_assist_preview_activation.md": 18850,
     "docs/runbooks/ai_qualification_etw_capture.md": 15274,
