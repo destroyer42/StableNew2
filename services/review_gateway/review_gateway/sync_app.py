@@ -77,6 +77,8 @@ PAGE_LIMIT = 500
 #: ``batch_tweak`` (PHONE-BATCH PB-3b): ``prompt_edit`` among those actions (Tweak prompt for many pictures).
 #: ``batch_clips`` (BATCH-CONTINUE): ``continue_clip`` and ``rerun_clip`` among those actions (Continue and Again with
 #: changes for many clips).
+#: ``replay_job`` (PHONE-RERUN): the ``replay_job`` item action (run a finished picture's job again, or as a variation),
+#: its ``result.replay_job``, the ``not_registered`` detail and the ``replay`` section.
 #: ``queue_batch`` (PHONE-BATCH PB-5): ``queue_op`` may target ``{batch}`` (cancel the waiting jobs of a batch), its
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
@@ -127,6 +129,7 @@ FEATURES = (
     "learning_open",
     "learning_rate_rows",
     "probe_review",
+    "replay_job",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

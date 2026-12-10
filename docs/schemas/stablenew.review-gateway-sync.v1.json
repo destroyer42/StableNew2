@@ -583,13 +583,14 @@
         "continue_clip",
         "prompt_edit",
         "follow_motion",
+        "replay_job",
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take"
       ]
     },
     "action_request": {
-      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own. PHONE-STORYBOARD: storyboard_from_image (an image item), storyboard_from_clip and branch_take (video items) take an optional text (a title; for branch_take what happens next instead), in prepare and confirm only, and are sent by a page whose gateway knows them. The two storyboard_from actions queue nothing: their receipt carries result with the saved Storyboard. branch_take queues one sibling of the take that made the clip, and is refused not_a_take for any other clip.",
+      "description": "RG-140: a phone action, in two steps. 'prepare' asks the PC to compile exactly what it would queue and answer with an action_summary, admitting nothing; 'confirm' names that prepare record and the summary revision the phone showed, and the PC admits only when its fresh compile has the same revision. Validated again on the PC against its closed lists; slice 1 implements fix_face, fix_hands, fix_both and more_like_this, slice 2 another_model, aspect_ratio, prompt_tweak and make_video. 'queue' (RG-160) is the one step made while the PC is away: the PC compiles and admits it when it arrives, with no summary first, and it never expires. It takes what a prepare takes, and the picker actions must name a choice. Sent only by a phone whose gateway has this PC's choice_catalog. rerun_clip stays reserved. continue_clip (V1-6) is for video items, with optional text (what happens next), in prepare and confirm only: it is never queued while the PC is away. PHONE-REWORK-KNOBS: the rework actions (fix_face, fix_hands, fix_both, another_model, aspect_ratio) may carry settings on prepare or queue: the values the owner changed, keyed as the PC's action_settings list them. Absent means the action as it always was. PHONE-CONTROL: any action may carry settings (up to 40 keys), settings_version, recipe, variants and assist on prepare or queue; the PC refuses what an action does not offer. prompt_edit and rerun_clip are reserved and answered action_unavailable/control_unavailable until their package lands. PHONE-MOTION PM-3: follow_motion is for an image or a video item, takes its settings (motion_asset, align, frame, frame_s, duration_seconds, prompt, preset, seed, smooth) and variants, may be queued while the PC is away, and is sent only to a gateway whose health lists follow_motion; its refusals carry result.follow_motion. PHONE-BATCH PB-3a: fix_face, fix_hands and fix_both may carry batch on prepare or queue (the phone's own one request per picture, with a reference shared by the whole selection); sent only to a gateway whose health lists phone_batch. PB-3b: prompt_edit may carry it too, with word edits in settings; sent only to a gateway whose health lists batch_tweak. A prompt_edit prepare's receipt.settings then carries, beside each of the positive and negative descriptors' recorded value, the preview: the prompt the edits make of this picture's own. PHONE-STORYBOARD: storyboard_from_image (an image item), storyboard_from_clip and branch_take (video items) take an optional text (a title; for branch_take what happens next instead), in prepare and confirm only, and are sent by a page whose gateway knows them. The two storyboard_from actions queue nothing: their receipt carries result with the saved Storyboard. branch_take queues one sibling of the take that made the clip, and is refused not_a_take for any other clip. PHONE-RERUN: replay_job is for a finished image item. With no settings it is a Replay, the stored recipe as a new linked job; with steps, cfg or seed it is a Variation. It may be queued while the PC is away, is sent only to a gateway whose health lists replay_job, and is refused not_registered, with result.replay_job.why, when the recorded model or workflow version is no longer registered.",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -1656,6 +1657,7 @@
                 "clip_not_generated",
                 "recipe_not_variable",
                 "model_unavailable",
+                "not_registered",
                 "model_family_refused",
                 "adetailer_unavailable",
                 "detector_unavailable",
@@ -1725,6 +1727,9 @@
                 },
                 "follow_motion": {
                   "$ref": "#/$defs/control_result_follow_motion"
+                },
+                "replay_job": {
+                  "$ref": "#/$defs/control_result_replay_job"
                 },
                 "storyboard_from_image": {
                   "$ref": "#/$defs/control_result_storyboard"
@@ -4632,6 +4637,49 @@
         }
       }
     },
+    "control_result_replay_job": {
+      "description": "PHONE-RERUN: why a replay_job could not be prepared. not_registered: the picture's recorded model, backend or workflow version is no longer registered on the PC, so the queue's own check refuses it; there is no run-on-the-current-version fallback. why is the PC's reason, with every path removed.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "why": {
+          "type": "string",
+          "maxLength": 300,
+          "pattern": "^[^\\\\/]*$"
+        }
+      }
+    },
+    "section_body_replay": {
+      "description": "PHONE-RERUN: said only when the PC can run a finished picture's job again (the replay_job feature). variation names the settings a variation may change. A phone offers Run again only where this section exists.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actions",
+        "variation"
+      ],
+      "properties": {
+        "actions": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "enum": [
+              "replay_job"
+            ]
+          }
+        },
+        "variation": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "enum": [
+              "steps",
+              "cfg",
+              "seed"
+            ]
+          }
+        }
+      }
+    },
     "control_result_motion_harvest": {
       "description": "PHONE-MOTION PM-1: what the PC says about a clip and a harvest. A prepare answers the clip's facts, and with marks the frames it would cut (end is exclusive; seconds is then the cut's length, else the clip's). A confirm or queue answers what was saved. A refusal carries only code, which the phone words itself: harvest messages can name PC paths and are never sent.",
       "type": "object",
@@ -7314,7 +7362,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"

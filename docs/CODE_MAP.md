@@ -150,6 +150,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `recipe_forms.py`: RECIPES-2: the form of each clip recipe: what ``recipe_save`` checks against and what the phone's editor draws
 - `recipes.py`: PHONE-CONTROL P5 (CTL-RECIPES): the ``recipe_save`` and ``recipe_delete`` controls and the ``recipes`` section
 - `registry.py`: Which module handles each control and extended action (design 5.3)
+- `replay_job.py`: PHONE-RERUN: the ``replay_job`` action, "Run again" for an image job (replay, or a variation of steps, cfg and seed)
 - `run_pack.py`: PHONE-CONTROL P3 (CTL-PACKS): the ``run_pack`` control, running rows of one of the PC's packs from the phone
 - `sections.py`: The catalog sections the PC publishes (design 5.1): what the phone may choose, one bounded document a part
 - `sections_engines.py`: PHONE-CONTROL P4: the video engines a phone may choose, and the ``engines`` catalog section (design 5.1)
