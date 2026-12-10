@@ -29,7 +29,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 from src.utils.thread_registry import ThreadRegistry
@@ -157,7 +157,7 @@ def runtime_program_path(
     manifest_path: Path | None = None,
     home_dir: Path | None = None,
 ) -> str | None:
-    """The production AI root's ``b11960-cpu-vision`` executable path, or ``None`` when the manifest does not pin it."""
+    """The production AI root's ``b11960-cpu-vision`` executable path (a Windows path on any host), or ``None``."""
 
     env = os.environ if environ is None else environ
     try:
@@ -170,10 +170,14 @@ def runtime_program_path(
         return None
     configured = env.get("STABLENEW_AI_DIR")
     if configured:
-        root = Path(configured)
+        root = PureWindowsPath(configured)
     else:
         local = env.get("LOCALAPPDATA")
-        base = Path(local) if local else (home_dir or Path.home()) / "AppData" / "Local"
+        base = (
+            PureWindowsPath(local)
+            if local
+            else PureWindowsPath(home_dir or Path.home()) / "AppData" / "Local"
+        )
         root = base / "StableNew" / "ManagedAi"
     return str(root / "runtimes" / RUNTIME_BUILD_ID / executable)
 

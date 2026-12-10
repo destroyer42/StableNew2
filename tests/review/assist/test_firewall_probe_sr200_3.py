@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import threading
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
@@ -185,7 +185,7 @@ def test_runtime_path_comes_from_the_manifest_and_the_ai_root(tmp_path: Path) ->
     assert fp.runtime_program_path(environ=ENV) == PROGRAM
     override = {"STABLENEW_AI_DIR": str(tmp_path)}
     assert fp.runtime_program_path(environ=override) == str(
-        tmp_path / "runtimes" / "b11960-cpu-vision" / "llama-mtmd-cli.exe"
+        PureWindowsPath(tmp_path) / "runtimes" / "b11960-cpu-vision" / "llama-mtmd-cli.exe"
     )
     missing = tmp_path / "none.json"
     assert fp.runtime_program_path(environ=ENV, manifest_path=missing) is None
