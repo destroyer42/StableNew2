@@ -28,8 +28,10 @@ def descriptors() -> dict:
     """The PC's ``replay_job`` set (``src/app/phone_control/replay_job.py``)."""
 
     return {
+        "target": "replay_job",
         "action": "replay_job",
         "settings_version": 1,
+        "hint": "Change a setting to make a variation. Leave all as they are to run it exactly again.",
         "settings": [
             {
                 "key": "steps",
@@ -37,7 +39,7 @@ def descriptors() -> dict:
                 "kind": "integer",
                 "min": 1,
                 "max": 150,
-                "value": 30,
+                "default": 30,
             },
             {
                 "key": "cfg",
@@ -46,7 +48,7 @@ def descriptors() -> dict:
                 "min": 0,
                 "max": 30,
                 "step": 0.5,
-                "value": 7.0,
+                "default": 7.0,
             },
             {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
         ],
