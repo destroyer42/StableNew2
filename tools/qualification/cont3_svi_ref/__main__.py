@@ -4,6 +4,11 @@
     python -m tools.qualification.cont3_svi_ref --run --plan-digest D [--without-c] [--workdir DIR]
     python -m tools.qualification.cont3_svi_ref --build-sittings --workdir DIR [--which first|bc|ac] [--register]
     python -m tools.qualification.cont3_svi_ref --verdict --workdir DIR
+    python -m tools.qualification.cont3_svi_ref --to-inbox parent|arms --plan-digest D --workdir DIR [--without-c]
+    python -m tools.qualification.cont3_svi_ref --collect parent|arms --workdir DIR --output-root DIR --jobs-db FILE
+
+``--to-inbox`` and ``--collect`` run the screen through the running app's idle-GPU batch inbox instead of ``--run``
+(IDLE-GPU-100 IG-8; ``inbox.py`` has the order). They need no GPU, no preflight and no closed app.
 
 ``--dry-run`` prints the plan, its digest (and the digest without arm C), the estimated GPU time, the source pictures and
 what each stage would queue, compiled offline by the headless runner's own preview (no GPU, no ComfyUI, no queue). The
@@ -24,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from tools.acceptance import eval_suite_acceptance as headless
+from tools.qualification.cont3_svi_ref import inbox as inbox_mod
 from tools.qualification.cont3_svi_ref import plan as plan_mod
 from tools.qualification.cont3_svi_ref import sittings, stages, verdict
 
@@ -163,6 +169,88 @@ def run_screen(args: argparse.Namespace, runner: Any = None) -> int:
     return max(codes.values(), default=EXIT_REFUSED)
 
 
+def to_inbox(args: argparse.Namespace) -> int:
+    """Write one phase of the screen as a batch for the running app. Plans and checks only."""
+
+    plan = _plan_for(args)
+    digest = plan_mod.plan_digest(plan)
+    print("\n".join(describe(plan)))
+    if args.plan_digest != digest:
+        print(
+            f"STOP: --plan-digest {args.plan_digest!r} is not the digest of this plan; nothing was written."
+        )
+        return EXIT_REFUSED
+    if not args.workdir:
+        print("STOP: --to-inbox needs --workdir (under a root the app allows for batch sources)")
+        return EXIT_REFUSED
+    phase = args.to_inbox
+    work = Path(args.workdir)
+    if phase == "parent" and work.exists() and any(work.iterdir()):
+        print(f"STOP: {work} is not empty; a run is never started over another's evidence.")
+        return EXIT_REFUSED
+    handoffs: dict[str, dict[str, Any]] = {}
+    if phase == "arms":
+        try:
+            recorded = json.loads((work / "handoff" / "handoff.json").read_text(encoding="utf-8"))
+            handoffs = recorded["handoffs"]
+        except (OSError, ValueError, KeyError):
+            print(
+                "STOP: no hand-off frames yet; run --collect parent after the parent batch finished."
+            )
+            return EXIT_REFUSED
+    prepared = _prepare(args, plan, work / "sources")
+    if prepared is None:
+        return EXIT_REFUSED
+    sources = {item.case_id: item for item in prepared}
+    suites = {}
+    try:
+        for stage in inbox_mod.phase_stages(plan, phase):
+            suites[stage] = stages.build_suite(plan, stage, sources, handoffs, work / "suites")
+            headless.validate_suite(suites[stage])
+        target, record = inbox_mod.write_phase(
+            plan,
+            phase,
+            suites,
+            work=work,
+            inbox_root=Path(args.inbox_root) if args.inbox_root else None,
+            source_roots=args.source_root,
+        )
+    except (ValueError, OSError, headless.SuiteRefused) as exc:
+        print(f"STOP: nothing was handed over: {exc}")
+        return EXIT_SUITE
+    print(f"batch {record['batch_id']} written: {target}")
+    return 0
+
+
+def collect(args: argparse.Namespace) -> int:
+    """Read a finished phase back by job id and write the same records ``--run`` writes."""
+
+    if not (args.workdir and args.output_root and args.jobs_db):
+        print("STOP: --collect needs --workdir, --output-root and --jobs-db")
+        return EXIT_REFUSED
+    plan = _plan_for(args)
+    try:
+        results = inbox_mod.collect_phase(
+            plan,
+            args.collect,
+            work=Path(args.workdir),
+            output_root=Path(args.output_root),
+            jobs_db=Path(args.jobs_db),
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        print(f"STOP: {exc}")
+        return EXIT_REFUSED
+    for stage, record in results.items():
+        if stage == "handoffs":
+            print(
+                f"hand-off frames chosen for {len(record['handoffs'])}; left out: {record['excluded']}"
+            )
+        else:
+            states = [job["status"] for job in record["jobs"]]
+            print(f"stage {stage}: {states.count('completed')} of {len(states)} completed")
+    return 0
+
+
 def _load_run(work: Path) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Path]]:
     plan = plan_mod.load_plan()
     records = {
@@ -258,6 +346,12 @@ def build_parser() -> argparse.ArgumentParser:
     mode = parser.add_mutually_exclusive_group(required=True)
     for flag in ("dry-run", "run", "build-sittings", "verdict"):
         mode.add_argument(f"--{flag}", action="store_true")
+    mode.add_argument("--to-inbox", choices=inbox_mod.PHASES, default="")
+    mode.add_argument("--collect", choices=inbox_mod.PHASES, default="")
+    parser.add_argument("--inbox-root", default="")
+    parser.add_argument("--source-root", action="append", default=[])
+    parser.add_argument("--output-root", default="")
+    parser.add_argument("--jobs-db", default="")
     parser.add_argument("--plan-digest", default="")
     parser.add_argument(
         "--without-c", action="store_true", help="plan without arm C (its own digest)"
@@ -281,6 +375,10 @@ def main(argv: list[str] | None = None) -> int:
         return dry_run(args)
     if args.run:
         return run_screen(args)
+    if args.to_inbox:
+        return to_inbox(args)
+    if args.collect:
+        return collect(args)
     if args.build_sittings:
         if not args.workdir:
             print("STOP: --build-sittings needs --workdir")
