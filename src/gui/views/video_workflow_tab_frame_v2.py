@@ -1705,7 +1705,8 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         else:
             self.pose_video_frame.grid_remove()
             self.pose_video_var.set("")
-        camera_declared = bool(visible.get("camera_intent", False))
+        # A spec without form_visibility (older or test fixtures) keeps the old show-everything behaviour.
+        camera_declared = bool(visible.get("camera_intent", False)) if visible else True
         for row_widget in getattr(self, "_camera_rows", ()):
             if camera_declared:
                 row_widget.grid()
@@ -3388,7 +3389,7 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         active: list[str] = []
         camera = self.camera_preset_var.get().strip() or "none"
         depth = self.depth_mode_var.get().strip() or "none"
-        if not visible.get("camera_intent", False):
+        if visible and not visible.get("camera_intent", False):
             # CAM-343: a hidden, undeclared camera field is not counted as active or edited.
             camera = "none"
             current.pop("camera_preset", None)
