@@ -88,7 +88,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
-- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; the SMART-REVIEW-200 design is merged, not built.
+- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; SR200-1 (`IMAGE_REVIEW` over the remote worker) is built; the rest of SMART-REVIEW-200 is not.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
 
 Retire walk:

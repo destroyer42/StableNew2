@@ -28,6 +28,7 @@ from src.ai_assist.contracts import (
     AssistRequest,
     OutcomeCode,
     RuntimeDetail,
+    SuggestionKind,
 )
 from src.ai_assist.events import EventLog
 from src.ai_assist.host import (
@@ -39,6 +40,7 @@ from src.ai_assist.host import (
     checked_memory,
     read_host_memory,
 )
+from src.ai_assist.image_review import parse_image_review, review_suggestion
 from src.ai_assist.manifests import (
     ModelRegistry,
     RuntimeManifest,
@@ -287,6 +289,7 @@ class AiAssistService:
         event_log: EventLog | None = None,
         remote: RemoteAssist | None = None,
         clock: Callable[[], float] = time.monotonic,
+        worker_busy: Callable[[], bool] | None = None,
     ) -> None:
         self._root = root
         self._manifest = runtime_manifest
@@ -300,6 +303,9 @@ class AiAssistService:
         self._events = event_log or EventLog(events_path(root))
         self.remote = remote
         self._clock = clock
+        #: Whether a touch-up holds the AI worker's GPU (RG-145: a touch-up always wins). Read before an image review is
+        #: sent to the worker; an error from it counts as busy. ``None`` until the touch-up lane reports one.
+        self._worker_busy = worker_busy
         self._lock = threading.Lock()
         self._active: tuple[str, AiCancelToken] | None = None
         self._worker: threading.Thread | None = None
@@ -464,10 +470,44 @@ class AiAssistService:
                         details={"provider": "remote"},
                     )
                 settings = replace(settings, selection=one_off.model)
+            if request.kind is SuggestionKind.IMAGE_REVIEW:
+                refusal = self._review_refusal(request, settings.preferred)
+                if refusal is not None:
+                    return refusal
             admitted = settings if settings.preferred else self._admit_local(request)
             if not isinstance(admitted, AssistOutcome):
                 self._active = (request.request_id, token)
             return admitted
+
+    @staticmethod
+    def _still_wanted(request: AssistRequest) -> bool:
+        if request.is_current is None:
+            return True
+        try:
+            return request.is_current() is True
+        except Exception:  # noqa: BLE001 - an unreadable epoch is not "still current"
+            logger.warning("AI Assist currency check failed; dropping the review")
+            return False
+
+    def _review_refusal(self, request: AssistRequest, remote: bool) -> AssistOutcome | None:
+        """Refusals that apply to an image review before anything is sent. The caller holds the service lock.
+
+        A stale request is dropped. Remote inference is independent of PC generation (D24), so a running job or a GPU
+        quarantine does not stop a review, but a touch-up on the worker's own GPU does (RG-145; it always wins)."""
+
+        if not self._still_wanted(request):
+            return AssistOutcome(OutcomeCode.CANCELLED, request.request_id, "stale_request")
+        if remote and self._worker_busy is not None:
+            try:
+                busy = self._worker_busy() is not False
+            except Exception:  # noqa: BLE001 - an unreadable state is treated as busy, never as idle
+                logger.warning("Worker touch-up state could not be read; yielding", exc_info=True)
+                busy = True
+            if busy:
+                return AssistOutcome(
+                    OutcomeCode.GENERATION_ACTIVE, request.request_id, "worker_touchup_running"
+                )
+        return None
 
     def _admit_local(self, request: AssistRequest) -> AssistOutcome | Verification:
         """Called with the service lock. Every local execution passes the same gates."""
@@ -580,6 +620,7 @@ class AiAssistService:
         }
         if one_off:
             details["one_off"] = True
+        review = request.kind is SuggestionKind.IMAGE_REVIEW
         try:
             attempts, elapsed_ms, first_reason = 0, 0, ""
             while True:
@@ -594,18 +635,31 @@ class AiAssistService:
                     one_off=one_off,
                 )
                 # Local fallback is for a connection that failed before anything was generated (D25).
-                if result.reason == "remote_disconnected" and attempts == 1 and not one_off:
+                # A picture never goes to the local runtime, so a review has nothing to fall back to.
+                if (
+                    result.reason == "remote_disconnected"
+                    and attempts == 1
+                    and not one_off
+                    and not review
+                ):
                     return self._fallback_local(request, token, settings)
                 elapsed_ms += result.elapsed_ms
                 code, reason = result.code, result.reason
                 suggestion = None
-                if code is None:
+                if code is None and review:
+                    # Closed response/2 enums only; anything else is "no suggestion" (SMART-REVIEW-200).
+                    parsed = parse_image_review(result.stdout)
+                    code, reason = parsed.code, parsed.reason
+                    if parsed.answer is not None:
+                        suggestion = review_suggestion(request.request_id, parsed.answer)
+                elif code is None:
                     validated = validate_output(result.stdout, request)
                     code, reason = validated.code, validated.reason
                     suggestion = validated.suggestion
                 # One retry, only for a received answer that failed validation (ASSIST-FIX). A refusal is surfaced,
-                # never retried (D5); a transport failure is never replayed (D25).
-                if code is OutcomeCode.MALFORMED and result.stdout and attempts == 1:
+                # never retried (D5); a transport failure is never replayed (D25). A review is never retried: its
+                # answer is a closed enum set with no instruction frame to tighten.
+                if code is OutcomeCode.MALFORMED and result.stdout and attempts == 1 and not review:
                     if not token.cancelled:
                         first_reason = reason
                         continue
@@ -613,6 +667,8 @@ class AiAssistService:
             details["attempts"] = attempts
             if first_reason:
                 details["first_reason"] = first_reason
+            # Read before taking the lock: the caller's currency check is outside code and must never run under it.
+            stale = review and not self._still_wanted(request)
             with self._lock:
                 if token.cancelled:
                     code, reason, suggestion = OutcomeCode.CANCELLED, "request_cancelled", None
@@ -622,6 +678,9 @@ class AiAssistService:
                         "remote_identity_mismatch",
                         None,
                     )
+                elif stale:
+                    # The ticket or epoch moved on while the worker answered: the answer is dropped, never delivered.
+                    code, reason, suggestion = OutcomeCode.CANCELLED, "stale_result", None
             # The remote path had no runtime detail, so "Show runtime detail" was always empty for it. A refusal or
             # malformed answer now keeps its bounded raw output in memory only (never recorded; see RuntimeDetail).
             detail = (

@@ -294,7 +294,7 @@ def verdict(document: dict[str, Any], kind: SuggestionKind) -> OutcomeCode:
     return validators.validate_output(json.dumps(document), REQUESTS[kind]).code
 
 
-@pytest.mark.parametrize("kind", list(SuggestionKind))
+@pytest.mark.parametrize("kind", list(REQUESTS))
 def test_the_two_field_document_is_rejected_by_the_schema_and_by_the_validator(
     kind: SuggestionKind,
 ) -> None:
@@ -306,7 +306,7 @@ def test_the_two_field_document_is_rejected_by_the_schema_and_by_the_validator(
     assert not conforms({**two_fields, "kind": kind.value}, schema)
 
 
-@pytest.mark.parametrize("kind", list(SuggestionKind))
+@pytest.mark.parametrize("kind", list(REQUESTS))
 def test_each_validator_accepted_document_satisfies_the_schema(kind: SuggestionKind) -> None:
     schema = framing.build_json_schema(REQUESTS[kind])
     assert verdict(ACCEPTED[kind], kind) is OutcomeCode.SUGGESTION
@@ -317,7 +317,7 @@ def test_each_validator_accepted_document_satisfies_the_schema(kind: SuggestionK
     assert not conforms(REFUSED, schema)
 
 
-@pytest.mark.parametrize("kind", list(SuggestionKind))
+@pytest.mark.parametrize("kind", list(REQUESTS))
 def test_the_schema_requires_what_the_validator_requires(kind: SuggestionKind) -> None:
     """Drift guard: the required fields are measured from the validator, not restated from the schema."""
 
@@ -354,7 +354,7 @@ def test_the_schema_requires_what_the_validator_requires(kind: SuggestionKind) -
         assert verdict(mixed, kind) is OutcomeCode.MALFORMED
 
 
-@pytest.mark.parametrize("kind", list(SuggestionKind))
+@pytest.mark.parametrize("kind", list(REQUESTS))
 def test_the_schema_has_the_decided_shape(kind: SuggestionKind) -> None:
     schema = framing.build_json_schema(REQUESTS[kind])
     ok_branch = schema
