@@ -22,6 +22,7 @@ third-party firewall that hides the policy store or any PowerShell error is ``un
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -32,6 +33,8 @@ from pathlib import Path
 from typing import Any
 
 from src.utils.thread_registry import ThreadRegistry
+
+logger = logging.getLogger(__name__)
 
 RUNTIME_BUILD_ID = "b11960-cpu-vision"
 MANIFEST_PATH = Path(__file__).resolve().parents[3] / "config" / "managed_ai_runtime.json"
@@ -436,4 +439,4 @@ class FirewallProbe:
             try:
                 on_result(result)
             except Exception:  # noqa: BLE001 - a UI callback must not kill the worker
-                pass
+                logger.warning("Smart Review firewall probe callback failed", exc_info=True)
