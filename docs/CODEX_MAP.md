@@ -37,6 +37,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 | Crash-safe state files | `src/utils/atomic_io.py` (every persisted store) |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
+| Identity screen (IDENT-SCREEN, operator-only) | `tools/qualification/ident_screen/` (plan, graphs, files, run, sittings, verdict, report), `tools/qualification/qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md) |
 | Limit records (never read by `src/`) | `tools/diagnostics/limit_records.py` |
 
 ## Controller decomposition
