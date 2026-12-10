@@ -55,6 +55,29 @@ def descriptors() -> dict:
     }
 
 
+def receipt_settings() -> dict:
+    """The same set in an acknowledgement's receipt, which carries no ``target`` (that is the section's)."""
+
+    return {key: value for key, value in descriptors().items() if key != "target"}
+
+
+def choice_catalog(gateway) -> dict:
+    """What the PC publishes besides its sections; the phone needs it to offer a request while the PC is away."""
+
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "type": "choice_catalog",
+        "published_at": gateway.clock.stamp(),
+        "models": [],
+        "warnings": [],
+        "ratios": [],
+        "video": {"available": False},
+        "models_as_of": gateway.clock.stamp(),
+        "image_backend_ready": True,
+        "truncated": False,
+    }
+
+
 def put_section(gateway, name: str, body: dict) -> None:
     canonical = json.dumps(body, sort_keys=True, separators=(",", ":"))
     response = gateway.sync.put(
@@ -77,6 +100,8 @@ def publish_replay(gateway) -> None:
         gateway, "replay", {"actions": ["replay_job"], "variation": ["steps", "cfg", "seed"]}
     )
     put_section(gateway, "settings", {"sets": [descriptors()]})
+    response = gateway.sync.put("/sync/v1/choice-catalog", json=choice_catalog(gateway))
+    assert response.status_code == 200, response.text
 
 
 def summary(gateway, revision: str, changes: list[dict] | None = None, *, title: str) -> dict:
@@ -152,7 +177,7 @@ def test_run_again_asks_for_the_exact_recipe_and_queues_it(phone, gateway) -> No
         first["record_id"],
         receipt={
             "action_summary": summary(gateway, REVISION, title="Run this again"),
-            "settings": descriptors(),
+            "settings": receipt_settings(),
         },
     )
     expect(phone.get_by_text("Run this again")).to_be_visible()
@@ -185,7 +210,7 @@ def test_a_changed_setting_is_a_variation_and_the_summary_shows_original_to_new(
         first["record_id"],
         receipt={
             "action_summary": summary(gateway, REVISION, title="Run this again"),
-            "settings": descriptors(),
+            "settings": receipt_settings(),
         },
     )
     phone.locator(".sheet details.adjust summary").click()
@@ -198,7 +223,7 @@ def test_a_changed_setting_is_a_variation_and_the_summary_shows_original_to_new(
         second["record_id"],
         receipt={
             "action_summary": summary(gateway, "e" * 64, CHANGES, title="Run a variation"),
-            "settings": descriptors(),
+            "settings": receipt_settings(),
         },
     )
     expect(phone.get_by_text("Run a variation")).to_be_visible()
