@@ -10,6 +10,9 @@ from PIL import Image
 from src.utils.image_utils import generate_thumbnail
 from src.utils.lru_cache import LruCache
 
+_BUDGET_MESSAGE = (
+    "Image exceeds the 16 megapixel inspection budget; use Open original where available"
+)
 MAX_SOURCE_PIXELS = 16_000_000  # refuse before allocating a source bitmap (~64 MB RGBA)
 PREVIEW_EDGE = 1536  # at most ~9 MB RGBA retained; rendered viewports capped separately
 VIEWPORT_EDGE = 2048  # at most 16 MB of PhotoImage input, regardless of zoom/pan
@@ -54,14 +57,14 @@ def decode_inspection_image(
     if key is not None:
         cached = _inspection_cache.get(key)
         if cached is not None:  # a copy: callers own and may close what they are given
+            if cached.source_size[0] * cached.source_size[1] > MAX_SOURCE_PIXELS:
+                raise ValueError(_BUDGET_MESSAGE)
             return InspectionImage(cached.image.copy(), cached.source_size)
     try:
         with Image.open(io.BytesIO(source_bytes) if source_bytes is not None else path) as source:
             size = source.size
             if source.width * source.height > MAX_SOURCE_PIXELS:
-                raise ValueError(
-                    "Image exceeds the 16 megapixel inspection budget; use Open original where available"
-                )
+                raise ValueError(_BUDGET_MESSAGE)
             if cancel.is_set():
                 raise ValueError("Image load canceled")
             image = generate_thumbnail(source, (PREVIEW_EDGE, PREVIEW_EDGE))
