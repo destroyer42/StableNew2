@@ -1,0 +1,1 @@
+{"rules":[{"Program":"%LOCALAPPDATA%\\stablenew\\managedai\\runtimes\\b11960-cpu-vision\\LLAMA-MTMD-CLI.EXE","Enabled":"True","Direction":"Outbound","Action":"Block","Profile":"Domain, Private"}],"profiles":[{"Name":"Domain","Enabled":"True"},{"Name":"Private","Enabled":"True"},{"Name":"Public","Enabled":"True"}],"active":"Private"}
