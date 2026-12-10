@@ -25,6 +25,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `framing.py`: The fixed instruction frame and the JSON Schema for one request
 - `host.py`: Read-only host seams: memory and generation activity
 - `image.py`: The one way a picture is prepared for a request: reduced, re-encoded and stripped of every metadata field
+- `image_review.py`: The ``IMAGE_REVIEW`` answer contract: ``stablenew.vl220.response/2`` with closed enums (SMART-REVIEW-200, D28)
 - `manifests.py`: Pinned runtime manifest, provenance-gated model registry, local import and integrity verification
 - `observe.py`: Consume only the read capability minted by run_bounded for this request (F2)
 - `paths.py`: Where the offline AI runtime, weights and records live
