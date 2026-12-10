@@ -1,6 +1,6 @@
-"""The ``IMAGE_REVIEW`` answer contract: ``stablenew.vl220.response/2`` with closed enums (SMART-REVIEW-200, D28).
+"""The ``IMAGE_REVIEW`` answer contract: ``stablenew.image_review.response/2`` with closed enums (SMART-REVIEW-200, D28).
 
-This is the product port of the image branch of ``tools/qualification/vl220/eval2.py`` (product code never imports
+This is the product port of the image branch of the qualification harness's eval2 module (product code never imports
 ``tools/``). The vocabularies are copied, and ``tests/ai_assist/test_image_review.py`` pins them to the qualification
 harness and to Review's own finding categories so they cannot drift.
 
@@ -23,7 +23,7 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 
-RESPONSE_SCHEMA = "stablenew.vl220.response/2"
+RESPONSE_SCHEMA = "stablenew.image_review.response/2"
 KIND = "image_review"
 
 #: Review's finding categories a model can judge from pixels alone (``Prompt adherence`` needs a prompt, which never leaves).

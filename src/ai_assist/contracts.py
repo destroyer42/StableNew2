@@ -127,7 +127,7 @@ class SuggestionKind(str, Enum):
     #: vision-model need as ``MOTION_PHRASE``. Nothing applies one until the operator picks it.
     MOTION_IDEAS = "motion_ideas"
     #: A look at one generated picture for visible defects (SMART-REVIEW-200, D28): a verdict and closed-enum findings in
-    #: ``stablenew.vl220.response/2``. Needs a vision model on the remote worker. An unverified suggestion that never
+    #: ``stablenew.image_review.response/2``. Needs a vision model on the remote worker. An unverified suggestion that never
     #: changes, moves or discards a file.
     IMAGE_REVIEW = "image_review"
 
@@ -696,7 +696,7 @@ class ImageReviewFinding:
 
 @dataclass(frozen=True, slots=True)
 class ImageReviewAnswer:
-    """A parsed ``stablenew.vl220.response/2`` image answer. Enum values only: no model text can reach the UI or a record."""
+    """A parsed ``stablenew.image_review.response/2`` image answer. Enum values only: no model text can reach the UI or a record."""
 
     verdict: str
     findings: tuple[ImageReviewFinding, ...]

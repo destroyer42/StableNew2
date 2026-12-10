@@ -1,5 +1,5 @@
 """SR200-1: the IMAGE_REVIEW task. A picture goes only to an approved vision model, reduced and without metadata, and the
-answer is closed ``stablenew.vl220.response/2`` enums or no suggestion at all."""
+answer is closed ``stablenew.image_review.response/2`` enums or no suggestion at all."""
 
 from __future__ import annotations
 
@@ -232,7 +232,8 @@ def test_the_port_matches_the_qualification_harness_and_reviews_own_categories()
     from src.review.findings import Category
     from tools.qualification.vl220 import eval2
 
-    assert image_review.RESPONSE_SCHEMA == eval2.RESPONSE_SCHEMA
+    # The product names its schema without the harness name (a guard forbids "vl220" in src/); same shape otherwise.
+    assert image_review.RESPONSE_SCHEMA == eval2.RESPONSE_SCHEMA.replace("vl220", "image_review")
     assert image_review.CATEGORIES == eval2.CATEGORIES
     assert set(image_review.CATEGORIES) == {c.value for c in Category} - {Category.PROMPT.value}
     assert image_review.REGIONS == eval2.REGIONS
@@ -242,7 +243,10 @@ def test_the_port_matches_the_qualification_harness_and_reviews_own_categories()
     assert image_review.MAX_ANSWER_FINDINGS == eval2.MAX_ANSWER_FINDINGS
     assert image_review.MAX_RESPONSE_BYTES == eval2.MAX_RESPONSE_BYTES
     assert image_review.IMAGE_REVIEW_PROMPT == eval2.IMAGE_PROMPT
-    assert image_review.build_response_schema() == eval2.build_response_schema(eval2.KIND_IMAGE)
+    harness = json.dumps(eval2.build_response_schema(eval2.KIND_IMAGE)).replace(
+        eval2.RESPONSE_SCHEMA, image_review.RESPONSE_SCHEMA
+    )
+    assert image_review.build_response_schema() == json.loads(harness)
 
 
 # ------------------------------------------------------------------------------------------ models and the worker
