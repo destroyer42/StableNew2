@@ -130,19 +130,11 @@ def _policy_entries(policy: Mapping[str, Any]) -> list[dict[str, Any]]:
 
     def words(label_key: str, source: str, help_text: str) -> dict[str, Any]:
         text = " ".join(str(policy.get(source) or "").split())
-        shown = {}
-        if text:
-            shown["default"] = (
-                text if len(text) <= _DEFAULT_SHOWN else text[: _DEFAULT_SHOWN - 1] + "…"
-            )
-        return entry(
-            label_key,
-            _LABELS[label_key],
-            "text",
-            max_length=POLICY_TEXT_MAX,
-            help=help_text,
-            **shown,
-        )
+        shown = text if len(text) <= _DEFAULT_SHOWN else text[: _DEFAULT_SHOWN - 1] + "…"
+        made = entry(label_key, _LABELS[label_key], "text", max_length=POLICY_TEXT_MAX, help=help_text)
+        if shown:
+            made["default"] = shown
+        return made
 
     return [
         words(
