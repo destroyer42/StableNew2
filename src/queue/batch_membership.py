@@ -11,6 +11,10 @@ A batch is *not* a persisted entity. It is a logical grouping recovered from the
   sources when an explicit ``batch_size > 1`` was requested, so job counts and source counts differ.
 * Versioned descriptor (PR-VID-BATCH-200, ``selected_retry``): ``batch = {schema: "stablenew.batch.v1",
   batch_kind, batch_id, source_index (zero-based), source_count}``.
+* Idle-batch inbox (IDLE-GPU-100 IG-3, ``inbox``): the same versioned descriptor, where ``source_index`` is the
+  intent's position in the batch file and ``source_count`` the file's intent count. One intent may plan several jobs
+  (an eval suite run), so job and source counts differ. The descriptor also freezes the batch header (label, reason,
+  review plan, authorization reference); membership reads only the identity keys.
 
 The logical identity is always the composite ``(kind, batch_id)``. Nothing here looks at pack names,
 timestamps, queue positions, output directories, prompts or GUI labels, and nothing is written: this module
@@ -41,13 +45,19 @@ class BatchKind(str, Enum):
     REVIEW = "review"
     VIDEO_WORKFLOW = "video_workflow"
     SELECTED_RETRY = "selected_retry"
+    INBOX = "inbox"
 
 
-_VERSIONED_KINDS = {BatchKind.VIDEO_WORKFLOW.value, BatchKind.SELECTED_RETRY.value}
+_VERSIONED_KINDS = {
+    BatchKind.VIDEO_WORKFLOW.value,
+    BatchKind.SELECTED_RETRY.value,
+    BatchKind.INBOX.value,
+}
 KIND_LABELS = {
     BatchKind.REVIEW: "Review",
     BatchKind.VIDEO_WORKFLOW: "Video Workflow",
     BatchKind.SELECTED_RETRY: "Retry",
+    BatchKind.INBOX: "Batch",
 }
 
 
@@ -259,6 +269,30 @@ def build_selected_retry_descriptor(
     }
 
 
+def build_inbox_descriptor(
+    batch_id: str,
+    *,
+    source_index: int,
+    source_count: int,
+    header: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """The ``stablenew.batch.v1`` descriptor for one job of an idle-batch inbox batch.
+
+    ``header`` (label, reason, review plan, authorization reference, digest) is frozen beside the identity keys so a
+    job explains itself in History; it can never replace one of them.
+    """
+
+    identity = {
+        "schema": BATCH_SCHEMA,
+        "batch_id": batch_id,
+        "batch_kind": BatchKind.INBOX.value,
+        "source_index": source_index,
+        "source_count": source_count,
+    }
+    extra = {key: value for key, value in dict(header or {}).items() if key not in identity}
+    return {**extra, **identity}
+
+
 __all__ = [
     "ACTIVE_BATCH_KEYS",
     "BATCH_SCHEMA",
@@ -271,6 +305,7 @@ __all__ = [
     "MembershipResolution",
     "MembershipState",
     "ReplayOrigin",
+    "build_inbox_descriptor",
     "build_replay_origin",
     "build_selected_retry_descriptor",
     "replay_origin_of",

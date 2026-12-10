@@ -26,7 +26,9 @@ ACCEPTED_WARNINGS_KEY = "accepted_warnings"
 PENDING_WARNINGS_KEY = "policy_warnings"
 SURFACE_DESKTOP = "desktop"
 SURFACE_PHONE = "phone"
-KNOWN_SURFACES = frozenset({SURFACE_DESKTOP, SURFACE_PHONE})
+#: IDLE-GPU-100 OD-5: a warning a batch file declared under an owner-approved plan, or the owner approved for that batch.
+SURFACE_BATCH_INBOX = "batch_inbox"
+KNOWN_SURFACES = frozenset({SURFACE_DESKTOP, SURFACE_PHONE, SURFACE_BATCH_INBOX})
 
 #: An experimental Comfy video workflow (not production-promoted). Its acceptance is the job's opt-in.
 CODE_VIDEO_EXPERIMENTAL = "video_experimental_workflow"
@@ -229,6 +231,7 @@ __all__ = [
     "CONTRACT",
     "KNOWN_SURFACES",
     "PENDING_WARNINGS_KEY",
+    "SURFACE_BATCH_INBOX",
     "SURFACE_DESKTOP",
     "SURFACE_PHONE",
     "PolicyWarning",

@@ -18,6 +18,7 @@ from src.pipeline.pipeline_runner import normalize_run_result
 from src.queue.dispatch_evidence import NEVER_INVOKED, NO_EVIDENCE, assess_dispatch
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
+from src.queue.resource_peaks import RESULT_KEY as RESOURCE_PEAKS_KEY
 from src.utils import LogContext, log_with_ctx
 from src.utils.error_envelope_v2 import get_attached_envelope, wrap_exception
 
@@ -171,6 +172,9 @@ class SingleNodeJobRunner:
         self._outage_observer = outage_observer
         # PR-QUEUE-GPU-180: confirmed GPU device loss applies the queue's dispatch quarantine before the next claim.
         self._gpu_loss_observer = gpu_loss_observer
+        # IDLE-GPU-100 IG-3: optional peak VRAM/RAM observation, written to the result metadata. None: no sampling.
+        self._resource_observer: Any | None = None
+        self._resource_peaks: tuple[str, dict[str, Any]] | None = None
         self._held_poll_interval = max(0.01, float(held_poll_interval))
         # Worker lifecycle handoff state. All transitions happen under
         # ``_lifecycle_lock`` so a thread's decision to retire and a concurrent
@@ -189,6 +193,10 @@ class SingleNodeJobRunner:
     def set_outage_observer(self, observer: Any | None) -> None:
         """Bind the service-owned WebUI outage coordinator (assessment + bounded owned recovery)."""
         self._outage_observer = observer
+
+    def set_resource_observer(self, observer: Any | None) -> None:
+        """Bind a peak VRAM/RAM observer (``ResourcePeakObserver``); its readings are recorded, never acted on."""
+        self._resource_observer = observer
 
     def check_webui_hold(self) -> None:
         """BUG-FORGE-WAIT: ask for the release proof now, worker or not (an idle queue has no worker to ask)."""
@@ -357,7 +365,24 @@ class SingleNodeJobRunner:
         if self.run_callable is None:
             return None
         self._invoked_job_id = job.job_id
-        return self.run_callable(job)
+        self._resource_peaks = None
+        observer = self._resource_observer
+        if observer is None:
+            return self.run_callable(job)
+        with observer.watch() as peaks:
+            try:
+                return self.run_callable(job)
+            finally:
+                self._resource_peaks = (job.job_id, peaks.to_dict())
+
+    def _record_resource_peaks(self, job: Job, canonical_result: dict[str, Any]) -> None:
+        """Observation only: the peaks of this job's run, if they were sampled, go into its result metadata."""
+        observed = self._resource_peaks
+        if observed is None or observed[0] != job.job_id:
+            return
+        metadata = canonical_result.get("metadata") or {}
+        metadata[RESOURCE_PEAKS_KEY] = observed[1]
+        canonical_result["metadata"] = metadata
 
     def _return_evidence(
         self, job: Job, *, result: dict[str, Any] | None, exc: BaseException | None
@@ -651,6 +676,7 @@ class SingleNodeJobRunner:
                 metadata = canonical_result.get("metadata") or {}
                 metadata["duration_ms"] = duration_ms
                 canonical_result["metadata"] = metadata
+                self._record_resource_peaks(job, canonical_result)
                 if self._cancel_current.is_set():
                     self._settle_cancel(job, result=canonical_result)
                     continue
@@ -824,6 +850,7 @@ class SingleNodeJobRunner:
             else:
                 result = None
             canonical_result = normalize_run_result(result, default_run_id=job.job_id)
+            self._record_resource_peaks(job, canonical_result)
             if self._cancel_current.is_set():
                 self._settle_cancel(job, result=canonical_result)
                 return canonical_result

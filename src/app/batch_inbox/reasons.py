@@ -35,6 +35,8 @@ class RejectReason(StrEnum):
     VALIDATION_FAILED = "validation_failed"
     #: Raised at planning (slice IG-3): a model, node or weights file is missing. Nothing is ever downloaded.
     MODEL_MISSING = "model_missing"
+    #: Raised at planning (slice IG-3): the surface's builder refused an intent (a changed suite, a bad recipe).
+    PLANNING_FAILED = "planning_failed"
 
 
 def printable(text: object, limit: int = MAX_DETAIL_CHARS) -> str:

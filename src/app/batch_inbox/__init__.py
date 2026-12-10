@@ -1,7 +1,9 @@
-"""Idle-batch inbox: the batch file format and its pickup (IDLE-GPU-100 slice IG-2).
+"""Idle-batch inbox: the batch file format, its pickup, planning and admission (IDLE-GPU-100 slices IG-2, IG-3).
 
-A batch file is a list of intents, never a built job. This package reads, checks and files those batches; it plans,
-compiles and admits nothing (slice IG-3 does, through ``JobService.submit_njrs``). Importing it has no side effects.
+A batch file is a list of intents, never a built job. This package reads, checks and files those batches. The
+``planning`` module turns intents into records through the existing builders (deterministic job ids); the ``service``
+module admits them in a window, only through ``JobService.submit_njrs``. Both are imported explicitly, not from here,
+so importing this package stays light and has no side effects.
 """
 
 from src.app.batch_inbox.pickup import InboxPickup, PickupOutcome, PickupResult
