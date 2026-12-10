@@ -262,6 +262,17 @@ Executor-path tests capture each segment's compiled payload. The GPU check is in
 and off, and consecutive-job RAM; replace advisory figures and "close other programs" text with measured ones and
 refresh stale hardware strings. *Accept:* a table of cold and warm times and RAM lows for A14B, TI2V-5B and LTX;
 each changed setting shows a gain or is left alone; no `nvlddmkm` event.
+*Status (2026-12-10): harness built; GPU run not run.* `python -m tools.qualification.limits_item5` (plan digest pinned in
+`plan.json`; fakes-only tests). Runbook: (1) write a bindings file (`recipes`: the operator's Custom-profile name and revision
+for ideogram4, qwen20, qwen21, qwen21_turbo; `sources.still`: one absolute picture path); (2) `--dry-run --bindings F` prints
+the digest, the arms, the register check and the validator's verdict on the batch; (3) `--emit-batch --plan-digest D
+--bindings F` writes one idle-GPU batch (A14B and TI2V cold and warm, Ideogram, three Qwen) into the inbox and its job-id map
+into `emitted.json`; (4) after the app has run it, `--report --bindings F --jobs-db state\jobs.sqlite3 --baseline-vram-mib N
+--baseline-ram-mib N [--nvlddmkm-events N]` reads the jobs back by id, read-only, and writes `report.md`/`report.json`: cold and
+warm times, peaks, free-memory lows, a verdict and a proposed value per limit. The inbox cannot carry three arms, which stay on
+the guarded `--run-direct` (live executor not wired): LTX-2.5 (per-job licence attestation), pinned memory on (the catalog and
+backend require `--disable-pinned-memory`) and the TI2V keep-warm trial (the policy is catalog data). No limit value is
+changed by the harness; the owner applies a proposal in a later change.
 
 **6. Qwen-Image 20B at its own envelope (Q2, Q3, Q4). C + G.** New profile version: the card's sizes, a real
 negative prompt wired into the graph, and optionally selectable steps. It is also the model's first physical run.
