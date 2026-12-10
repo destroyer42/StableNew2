@@ -65,6 +65,7 @@ ACTIONS = frozenset(
         "continue_clip",
         "prompt_edit",
         "follow_motion",
+        "replay_job",
         "storyboard_from_image",
         "storyboard_from_clip",
         "branch_take",
@@ -155,7 +156,7 @@ SLICE_TWO_ACTIONS = frozenset({"another_model", "aspect_ratio", "prompt_tweak", 
 #: V1-6: actions on a video item (all the others take an image). Never offline: no ``queue`` step (RG-160).
 CLIP_ACTIONS = frozenset({"continue_clip"})
 #: PHONE-CONTROL: compiled by their package's handler (``phone_control.registry``), refused until it lands.
-EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion"})
+EXTENSION_ACTIONS = frozenset({"prompt_edit", "rerun_clip", "follow_motion", "replay_job"})
 #: PHONE-STORYBOARD: make a Storyboard from a picture or a clip, or another take of a shot. Never offline either.
 STORYBOARD_ACTIONS = frozenset({"storyboard_from_image", "storyboard_from_clip", "branch_take"})
 PHONE_ACTIONS = (
@@ -243,7 +244,7 @@ CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {
 #: ``motion_prompts`` is MOTION-PROMPTS; ``learned`` is LEARN-LOOP LOOP-3; ``recipes/<n>`` and ``recipe_forms`` are
 #: RECIPES-2; ``motions`` is PHONE-MOTION PM-2.
 SECTION_NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay"
     r"|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}|recipes/[0-9]{1,3}|recipe_forms"
 )
@@ -261,33 +262,37 @@ MAX_SEEDS = 8
 #: an acknowledgement that names one, so it is sent ``provenance_unverified`` instead.
 CLIP_REFUSALS = frozenset({"clip_job_unfinished", "clip_job_unknown", "clip_not_generated"})
 #: Why an action could not be prepared or admitted (``receipt.detail``): closed codes, never compiler text.
-DETAILS = CLIP_REFUSALS | frozenset(
-    {
-        "not_an_image",
-        "source_changed",
-        "provenance_unverified",
-        "recipe_not_variable",
-        "model_unavailable",
-        "model_family_refused",
-        "adetailer_unavailable",
-        "detector_unavailable",
-        "operation_unsupported",
-        "not_a_take",
-        "choice_unavailable",
-        "no_change",
-        "prompt_required",
-        "setting_unknown",
-        "setting_invalid",
-        "attest_required",
-        "settings_stale",
-        "control_unavailable",
-        "assist_unavailable",
-        "size_unsupported",
-        "video_unavailable",
-        "app_busy",
-        "app_shutting_down",
-        "compile_failed",
-    }
+DETAILS = (
+    CLIP_REFUSALS
+    | frozenset(
+        {
+            "not_an_image",
+            "source_changed",
+            "provenance_unverified",
+            "recipe_not_variable",
+            "model_unavailable",
+            "not_registered",  # PHONE-RERUN: the recorded model or workflow version is no longer registered
+            "model_family_refused",
+            "adetailer_unavailable",
+            "detector_unavailable",
+            "operation_unsupported",
+            "not_a_take",
+            "choice_unavailable",
+            "no_change",
+            "prompt_required",
+            "setting_unknown",
+            "setting_invalid",
+            "attest_required",
+            "settings_stale",
+            "control_unavailable",
+            "assist_unavailable",
+            "size_unsupported",
+            "video_unavailable",
+            "app_busy",
+            "app_shutting_down",
+            "compile_failed",
+        }
+    )
 )
 #: ``none``: a control that queues nothing (saving a recipe, a queue operation).
 QUEUE_POSITIONS = frozenset({"next", "last", "none"})

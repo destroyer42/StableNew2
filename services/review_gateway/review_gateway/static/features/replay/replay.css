@@ -1,0 +1,3 @@
+/* PHONE-RERUN: the button on the Rework sheet. It adds nothing under the picture. */
+.replay-open { display: flex; justify-content: center; padding: 0.35rem 0.5rem 0; }
+.replay-open button { font-size: 0.85rem; padding: 0.35rem 0.7rem; }

@@ -134,6 +134,7 @@ _TITLES = {
     "storyboard_from_image": "Storyboard from this picture",
     "storyboard_from_clip": "Storyboard from this clip",
     "branch_take": "Branch this take",
+    "replay_job": "Run this again",
 }
 _PASSES = {"fix_face": (True, False), "fix_hands": (False, True), "fix_both": (True, True)}
 #: PHONE-FAST: actions that make one replacement of the image, so the phone compares the two and keeps one. The
