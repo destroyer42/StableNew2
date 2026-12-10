@@ -39,7 +39,7 @@ class ContinueRequest:
     frame_count: int | None = None
     #: V1-6: the provenance-only motion intent record of the takes (D5); admission never reads it.
     motion_intent: Mapping[str, Any] | None = None
-    #: CONT-1: the helper LoRA slots the takes run with (a continued clip's own); ``None`` or empty: none.
+    #: CONT-1: the helper LoRA slots the takes run with (a continued clip's own); empty: none; ``None``: left to the root's settings.
     helper_loras: tuple[Mapping[str, Any], ...] | None = None
     #: CONT-EDIT: the provenance record of how the hand-off frame was chosen (``handoff_frame.Handoff.record``).
     handoff: Mapping[str, Any] | None = None

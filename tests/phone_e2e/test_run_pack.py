@@ -31,7 +31,7 @@ ROWS = [
 #: The start of the PC's run_pack set (src/app/phone_control/run_pack.py descriptor_set), as the PC publishes it.
 RUN_SET = {
     "target": "run_pack",
-    "settings_version": 1,
+    "settings_version": 2,
     "hint": "Every row runs with these.",
     "settings": [
         {
@@ -62,6 +62,31 @@ RUN_SET = {
         },
         {"key": "seed", "label": "Seed", "kind": "seed", "default": "keep"},
         {"key": "adetailer", "label": "ADetailer", "kind": "toggle"},
+        {
+            "key": "global_positive_prompt",
+            "label": "Global positive prompt",
+            "kind": "text",
+            "max_length": 2000,
+        },
+        {
+            "key": "apply_global_positive_txt2img",
+            "label": "Add global positive",
+            "kind": "toggle",
+            "default": False,
+        },
+        {
+            "key": "global_negative_prompt",
+            "label": "Global negative prompt",
+            "kind": "text",
+            "max_length": 2000,
+            "default": "blurry, watermark",
+        },
+        {
+            "key": "apply_global_negative_txt2img",
+            "label": "Add global negative",
+            "kind": "toggle",
+            "default": True,
+        },
         {
             "key": "scheduler",
             "label": "Scheduler",
@@ -191,7 +216,7 @@ def test_a_pack_run_with_an_edited_row_and_settings_is_summarised_then_queued(
             "rows": [1, 2],
             "row_edits": {"2": {"positive": "old oak in the snow, low sun"}},
             "settings": {"loop_count": 2},
-            "settings_version": 1,
+            "settings_version": 2,
         },
     }
     summary = {
@@ -276,3 +301,32 @@ def test_with_the_pc_away_the_run_waits_in_the_outbox(phone, gateway) -> None:
     }
     phone.goto("/#/requests")
     expect(phone.get_by_role("heading", name="Run pack")).to_be_visible()
+
+
+def test_the_global_prompts_are_offered_with_the_desktops_values_and_sent_only_when_changed(
+    phone, gateway
+) -> None:
+    gateway.publish("one")
+    publish_pack(gateway)
+    gateway.outbox_page()
+    open_pack(phone, gateway)
+
+    phone.get_by_label("Row 1", exact=True).check()
+    phone.get_by_text("Adjust settings").click()
+    negative = phone.get_by_label("Global negative prompt")
+    expect(negative).to_have_attribute("placeholder", re.compile("blurry, watermark"))
+    expect(phone.get_by_label("Add global negative")).to_be_checked()  # the desktop's own
+    expect(phone.get_by_label("Add global positive")).not_to_be_checked()
+    assert fits_the_width(phone)
+
+    negative.fill("extra fingers")
+    phone.get_by_label("Add global positive").check()
+    phone.get_by_role("button", name="Check and queue").click()
+
+    [prepared] = wait_for(lambda: controls(gateway, "prepare"), what="the prepare", page=phone)
+    # Only what was changed is sent: the negative switch still matches the desktop's, so it says nothing.
+    assert prepared["control_request"]["params"]["settings"] == {
+        "global_negative_prompt": "extra fingers",
+        "apply_global_positive_txt2img": True,
+    }
+    assert prepared["control_request"]["params"]["settings_version"] == 2

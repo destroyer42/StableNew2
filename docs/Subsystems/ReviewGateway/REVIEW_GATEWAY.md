@@ -1324,24 +1324,23 @@ restart the app on the PC. An older PC answers `control_unavailable`, which the 
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 
-Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3 and W4, owner decisions Q2 and Q3.
-Tested hermetically and in a headless phone browser at 375x812; not deployed, not tried on a phone, nothing generated.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3, W4; owner decisions Q2, Q3.
+Tested hermetically and in a headless phone browser at 375x812; not tried on a phone.
 
 **Sections** (`src/app/phone_control/sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`). The packs are
 the Operator Site's: the JSON packs in the PC's pack folder (`SitePackCatalog`), at most 100, by name. `packs` lists
 each as `{id, label, digest, row_count, pages, rows}`, a row being `{index, label, positive, has_negative, cut?}` with
-the start of its words (at most 1,000 characters, shorter while the list does not fit, then fewer rows, then fewer
-packs, marked `truncated`). `pack/<id>`, then `pack/<id>/2` and on, hold the rows in full: `{index, positive (4,000),
+the start of its words (up to 1,000 characters, cut shorter, then to fewer rows and packs, to fit; marked `truncated`). `pack/<id>`, then `pack/<id>/2` and on, hold the rows in full: `{index, positive (4,000),
 negative (2,000), loras, embeddings, cut?}`. Rows are numbered from 1 and are the pack builder's own
 (`prompt_pack_rows`), at most 200 a pack. A row's words exclude its LoRA and embedding references, which are counted,
 never named; drive and share paths in a prompt are cut to their last part; labels hold no `/` or `\`. The id is the
 first 16 hex of the SHA-256 of the pack's name, the digest the file's SHA-256. The PC reads them once a minute and sends
-what changed (and everything every ten minutes). Every visible pack's pages are sent, not only those a phone asked for,
-so the pack screen also works while the PC is away; the gateway already holds prompt text (RG-170 Q1).
+what changed (everything every ten minutes), every visible pack's pages, so the pack screen works while the PC is away
+(the gateway already holds prompt text, RG-170 Q1).
 
 **`run_pack`** (`src/app/phone_control/run_pack.py`; prepare and confirm, or `queue` for an away PC). Target
 `{pack, digest}`; params `rows` (1 to 200, each once), `row_edits` (`{"<row>": {positive?, negative?}}`, only rows being
-run) and `settings` (set `run_pack`, `settings_version` 1):
+run) and `settings` (set `run_pack`, `settings_version` 2):
 
 | Key | Bounds | Applied as |
 |---|---|---|
@@ -1350,35 +1349,30 @@ run) and `settings` (set `run_pack`, `settings_version` 1):
 | `loop_count` (Batch runs) | 1 to 16 | the same: each row runs that many times |
 | `sampler`, `scheduler` | the backend's lists | the same |
 | `adetailer`, `upscale` | on or off | this run's stage flags over the desktop's |
+| `global_positive_prompt`, `global_negative_prompt`; `apply_global_positive_txt2img`, `apply_global_negative_txt2img` | text to 2,000; on or off | this run's global prompts over the desktop's (section 59) |
 
 The compile is `PhonePreviewHost.compile_pack`, the Site's: the desktop's current pack settings, the pack's saved
 config, the native Preview compiler. It now applies the request's typed overrides through `build_pack_config` (as the
 desktop Site dialog does), its stages, and its edited rows, which reach the pack builder as `PackJobEntry.row_override`:
 the row with the owner's words and its own LoRAs, embeddings and conditioning. Equal values give the Site's jobs
 (`tests/app/test_phone_control_packs.py`). **The pack file is never written** (Q2) and the desktop's settings and stages
-are never changed (Q3). A number outside its bounds is clamped and marked; a value the model's compile policy decides is
-shown "set by this model" (`policy_owned`). Refusals: `choice_unavailable` (no such pack or row), `source_changed` (the
+are never changed (Q3). A number outside its bounds is clamped and marked; a model-decided value shows "set by this model". Refusals: `choice_unavailable` (no such pack or row), `source_changed` (the
 file's digest differs, or it changed between steps), `setting_unknown`, `setting_invalid` (also a file tag with a path
 in the words), `prompt_required`, `operation_unsupported` (txt2img is off on the desktop), `size_unsupported` (more than
-250 jobs, one phone admission's bound), `app_busy` (a backend list not loaded yet; a waiting run waits for it). The
-summary lists the rows, the checkpoint and size, each changed setting `from → to` and each edited row's added and
-removed words, and says the pack file is not changed. Jobs are `promptpack` phone jobs admitted once through
-`admit_phone_records`; they record `phone_control` (`name: run_pack`, the settings).
+250 jobs, one admission's bound), `app_busy` (a backend list not loaded yet). The summary lists the rows, the checkpoint
+and size, each changed setting `from → to` and each edited row's added and removed words, and says the pack file is
+not changed. Jobs are `promptpack` phone jobs admitted once through `admit_phone_records`; they record `phone_control`
+(`name: run_pack`, the settings).
 
-**Phone** (`static/features/create/`). Create lists the packs (with a filter above eight); a pack's screen lists its
-rows with ticks, **All rows** and **No rows**, **Edit words** per row (a sheet with the prompt and negative prompt; the
-pack's own words are one tap away), the run's settings (the shared form, with "As the desktop has it"), the job count
-(`2 rows × 2 batch runs = 4 jobs`) and **Check and queue**, which shows the PC's summary before **Queue**. More than 250
-jobs is refused before asking. With the PC away the button is **Queue when the PC is back** and saves a `queue` step
-in the outbox, shown under Waiting for the PC. Edits and picks are kept while the app is open.
+**Phone** (`static/features/create/`). Create lists the packs (a filter above eight); a pack's screen lists its
+rows with ticks, **All rows**, **No rows**, **Edit words** per row (prompt and negative prompt; the pack's own words
+one tap away), the run's settings (the shared form, "As the desktop has it"), the job count
+(`2 rows × 2 batch runs = 4 jobs`) and **Check and queue**, which shows the PC's summary before **Queue** (250+
+jobs refused first). With the PC away it is **Queue when the PC is back**: a `queue` step in the outbox. Edits are kept while the app is open.
 
-**Rollout.** Gateway first (the schema and the page), then the PC. A gateway without these definitions refuses the
-sections and the PC tries again; until the PC sends `packs`, Create is as before. **Staging:** the seed publishes a
-six-row "Staging pack" and a `settings` section with the run's set beside the rework sets; staging has no PC, so a run
-asked for there waits unanswered.
+**Rollout.** Gateway first, then the PC. A gateway without these definitions refuses the sections; the PC retries. Until `packs` is sent, Create is as before. **Staging:** a six-row pack; no PC, so a run waits.
 
-**Not built.** "Save as a copy" of an edited pack (Q2's later slice); recipes on the pack screen arrive with P5 through
-the form's `form.tools` slot.
+**Not built.** "Save as a copy" of an edited pack (Q2); recipes on the pack screen (P5, `form.tools`).
 
 ## 22. Learning tests from the phone (PHONE-CONTROL P6)
 
@@ -2697,11 +2691,10 @@ named only in the reveal.
 
 ### 49.2 A Compatibility Probe's review (LEARN-PHONE-PROBE)
 
-A finished probe's row sends one `choice` sitting: its pictures by recipe (at most 4 each, not blind) and the desk
-dialog's answers (works, lineage, best recipe, notes). The `probe_verdict` adapter saves them only through
-`src/learning/probe_verdict.py`. A recorded verdict counts as rated. One is kept per checkpoint: the phone's replaces an
-earlier one, desk notes included, which are copied to `verdicts/history/` (owner, 2026-12-08). Classifying the
-checkpoint stays on the PC.
+A finished probe's row sends one `choice` sitting: its pictures by recipe (up to 4 each, not blind) and the desk
+dialog's answers (works, lineage, best recipe, notes), saved only through `src/learning/probe_verdict.py`. A recorded
+verdict counts as rated. One is kept per checkpoint: the phone's replaces an earlier one, desk notes included, copied to
+`verdicts/history/` (owner, 2026-12-08). Classifying the checkpoint stays on the PC.
 
 **Wire.** Feature `probe_review`: `rating_task.form: "probe"` allows 16 pictures and 9 options (others keep 6/12 and 8).
 Without it no probe row is sendable. **Deploy:** gateway, app restart, phone reload. Tests:
@@ -2710,10 +2703,9 @@ Without it no probe row is sendable. **Deploy:** gateway, app restart, phone rel
 ## 50. Rank up to 12 pictures with per-picture answers (RG-RANK)
 
 The `ranking` sitting (RG-170) held 2 to 6 clips and one required order. The image model comparison
-(`docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md` sections 6 and 7) shows 9 to 10 pictures per screen
-and wants, for each, a place, a reject, an anatomy flag and a mark against a checklist. This extends `ranking` and
-`ranking_csv`. There is no new kind, adapter or store, and no change to the queue, runner or compiler. A ranking without
-per-picture criteria behaves and stores exactly as before: the row of buttons, `B>A=C`, "All the same", `<criterion>_order`.
+(`docs/work_packages/IMG-BAKEOFF_cross_family_image_comparison.md` sections 6, 7) shows 9 to 10 pictures per screen
+and wants, for each, a place, a reject, an anatomy flag and a checklist mark. This extends `ranking` and `ranking_csv`;
+no new kind, adapter or store. A ranking without per-picture criteria behaves and stores as before (`B>A=C`, "All the same", `<criterion>_order`).
 
 **What a sitting may now hold** (the PC's `validate_spec`, the gateway's `_check_manifest`, and the sync schema agree).
 
@@ -2728,8 +2720,7 @@ per-picture criteria behaves and stores exactly as before: the row of buttons, `
 
 - The item answer `values.rank` is a strict order of the pictures that are **not rejected**, best first, joined by `>`, with
   no ties and no `=`. When none is left it is `none`; when one is left it is that picture's id. `tie` is not an answer.
-  (The design text says "`none` when fewer than two remain" and "a lone remaining clip is that id"; the second is the more
-  specific rule, so one left is its id and `none` means none left.)
+  (One left is its id; `none` means none left.)
 - Each picture has its own answer `values: {reject, anatomy, adherence}`; the keys the owner did not set are absent, and an
   empty answer clears itself. `reject` takes the picture out of the order (`blocked` is the refusal card), `anatomy` flags it
   whatever its place, `adherence` marks it against the checklist.
@@ -2757,12 +2748,12 @@ ranking (no outcome row; the harness scores it from `ranking.csv`).
 
 | Case | Now |
 |---|---|
-| The screen | A task whose criteria have a `scope: "clip"` one shows each item as: title, "What was asked", the checklist once above the grid, a 3-column grid of square tiles (the picture fits whole), a one-line status ("Ranked 5 of 8 - 1 rejected - 3 to mark against the checklist"), the item's notes, Previous/Next and Submit. There is no "Play all" or layout button for pictures. |
-| A tap | Gives the picture the next place (a badge); a second tap takes it back and the later places move up. When one picture is left it takes the last place itself. The order is saved only when whole (the existing per-answer queue); a half-made order is kept in this phone's storage (`rg.rating.order`) so a reload does not lose the taps. |
+| The screen | A task with a `scope: "clip"` criterion shows each item as: title, "What was asked", the checklist once above the grid, a 3-column grid of square tiles (the picture fits whole), a one-line status ("Ranked 5 of 8 - 1 rejected - 3 to mark against the checklist"), the item's notes, Previous/Next and Submit. No "Play all" or layout button. |
+| A tap | Gives the picture the next place (a badge); a second tap takes it back and the later places move up. When one picture is left it takes the last place itself. The order is saved only when whole; a half-made one is kept in this phone's storage (`rg.rating.order`) across a reload. |
 | The tile menu | The `...` on each tile opens the sheet: Reject (bad, blocked), Anatomy problem, and, when the item has a checklist and the picture is not rejected, Met / Partly / Missed. Each button is tapped again to clear. Rejecting removes the picture from the order and drops its mark; a rejected picture's own tap opens its menu (to undo). |
 | Hold | A hold of half a second on a tile shows the picture full size; a tap closes it. The hold is not also a tap. |
 | Submit | Disabled ("N of M answered") until every item is whole: its order is exactly the pictures not rejected, and each of those has its checklist mark. |
-| Pictures | Display copies are the existing ones: re-encoded without metadata at one size (a WebP of at most 1280 px, `encode_rating_image`), served by SHA-256 as before. |
+| Pictures | The existing display copies (WebP up to 1280 px, `encode_rating_image`), served by SHA-256. |
 
 **The wire** (additive, no new feature flag): `rating_criterion.scope`, `rating_item.checklist`, `rating_item.clips`
 maximum 12, `rating_criterion.options` minimum 1, and `rating_submission.answers` maximum 780 (60 items x 12 pictures + the item
@@ -2776,20 +2767,16 @@ and `checklist`, and `clips` of `clip_id` A to L and `path` relative to the fold
 sitting like `pairs`, `scores` and `choice`: criteria `rank`, `reject`, `anatomy` and, only if some item has a checklist,
 `adherence`; result `ranking.csv` in the blind folder, no key. Registering the same folder again is a no-op.
 
-**Tests.** `tests/video/test_rating_ranking_grid.py` (validator, rank strings, rejects, ties, re-apply, the reveal),
-`tests/review_gateway_service/test_rating_grid.py` (schema, store, answers by unit, Submit),
-`tests/tools/test_review_gateway_rating_ranking.py` (the builder and the key) and `tests/phone_e2e/test_rating_grid.py`
-(tap order, undo, reject, reload resume, offline answers, long press). All hermetic: no GPU, no network.
+**Tests** (hermetic): `tests/video/test_rating_ranking_grid.py`, `tests/review_gateway_service/test_rating_grid.py`,
+`tests/tools/test_review_gateway_rating_ranking.py`, `tests/phone_e2e/test_rating_grid.py`.
 
-**Not verified.** Nothing was tried on the owner's phone or the live gateway, and no real sitting was registered. The tile
-size and half-second hold are first guesses. Deploy the gateway first (schema, store), then the PC app, then reload
-the phone page; an older gateway's schema refuses a per-picture sitting.
+**Not verified.** The owner's phone, the live gateway, a real sitting; tile size and the hold are first guesses. Deploy the
+gateway first, then the PC app, then reload the phone; an older gateway's schema refuses a per-picture sitting.
 
 ## 51. PHONE-STORYBOARD: make a Storyboard from a picture or a clip, and branch a take
 
-The owner approved this on 2026-12-07 (phone order, second item). Before it, the phone could continue a Storyboard but
-not start one. Three item actions go through the existing prepare, summary and confirm steps, and through
-`StoryboardSubmissionService`; there is no second queue or submit path.
+Approved 2026-12-07. The phone could continue a Storyboard but not start one. Three item actions use the existing
+prepare, summary and confirm steps and `StoryboardSubmissionService`; no second queue or submit path.
 
 | Action (label) | Takes | On confirm |
 |---|---|---|
@@ -2797,26 +2784,23 @@ not start one. Three item actions go through the existing prepare, summary and c
 | `storyboard_from_clip` ("Storyboard from this clip") | a video | `create_from_clip` with the job that made the clip, which becomes the root. Saved, nothing queued. A clip already in a Storyboard gets a second one, and the summary says so. |
 | `branch_take` ("Branch take") | a video that is a take | One more take of the same shot: the same parent and handoff frame, a new seed, queued last through `submit`. |
 
-**Words** are optional, one line of at most 200 characters. For a new Storyboard they are its name; left empty, the name
-is the start (48 characters) of the picture's prompt or the clip's motion words, else the file name. For a branch they
-replace the clip's motion words; left empty, the take's own prompt runs again with a new seed.
+**Words** are optional, one line of up to 200 characters: a new Storyboard's name (empty: the first 48 characters of the
+picture's prompt or the clip's motion words, else the file name), or a branch's replacement motion words (empty: the
+take's own prompt, new seed).
 
-**Once only.** A new Storyboard's id comes from the confirming receipt, so a repeated confirm finds the saved Storyboard
-and makes no second. A branch is admitted like a continuation.
+**Once only.** A new Storyboard's id comes from the confirming receipt: a repeated confirm makes no second. A branch is admitted like a continuation.
 
 **Refusals** (closed codes): `not_a_take` (new: a root clip or a video outside a Storyboard cannot be branched),
 `operation_unsupported`, `video_unavailable`, `prompt_required` (a take with no words), and the existing clip codes.
 
 **The phone.** The three are first in the More panel of the picture and clip screens and on the Make clip and Continue
-sheets. A creation's button says **Create** and the answer names the saved Storyboard. None is offered while the PC is
-away (no `queue` step).
+sheets; a creation's button says **Create**. None is offered while the PC is away (no `queue` step).
 
 **The wire** (additive, no flag): the three actions, `not_a_take`, and `receipt.result.<action>` of
 `{storyboard_id, title}`. Deploy the gateway (page, store, schema); either order with the PC is safe.
 
-**Tests.** `test_phone_storyboards.py`, `test_actions.py`, `test_offline_queue.py` and
-`tests/phone_e2e/test_phone_storyboard.py`; hermetic. **Not verified:** the owner's phone, the live gateway, a take on a
-GPU, a phone-made Storyboard opened in the desktop app.
+**Tests.** `test_phone_storyboards.py`, `test_actions.py`, `test_offline_queue.py`, `tests/phone_e2e/test_phone_storyboard.py`.
+**Not verified:** phone, live gateway, a GPU take.
 
 ## 53. Recipes on the Make clips sheet (BATCH-RECIPES)
 
@@ -2828,12 +2812,12 @@ gateway). Browser test in CI; not tried on a real phone.
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
 With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5",
-"3 are pictures"); when all are clips the picture-only entries are hidden, not greyed. One sheet with the single sheet's
-fields and recipes (an empty scene or negative box keeps each clip's own; a typed one applies to all), one request
-per clip (section 43's loop), one summary, one confirm each. A clip the PC refuses is named with its reason; the
-rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
+"3 are pictures"); when all are clips the picture-only entries are hidden. One sheet with the single sheet's fields and
+recipes (an empty scene or negative box keeps each clip's own; a typed one applies to all), one request per clip
+(section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt
+has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
 
-**Wire** (additive): `params.batch` on `continue_clip` and `rerun_clip` (prepare only, no `queue` step: the PC must be there); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants
+**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants
 and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch
 Again sheet (that clip is refused alone); every clip counts as applicable and the PC refuses per clip. **Tests:**
 `tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** the Continue
@@ -2854,3 +2838,11 @@ decision pending). With the PC away the request waits like the other actions (`q
 section `replay`, settings set `replay_job` v1. Deploy page, gateway, PC together. **Tests:**
 `tests/app/test_phone_replay_job.py`, `tests/phone_e2e/test_phone_replay_job.py`. **Not verified:** the owner's phone,
 the live gateway, a real replay on the GPU.
+
+## 59. Helper LoRAs on Continue, and global prompts on a pack run (PHONE-HELPER-GLOBALS)
+
+**Continue's helpers.** The sheet offers each helper slot as "As it was", none, or a LoRA with strengths. An explicit **none** now means no helpers: `ContinueRequest.helper_loras` is `None` (the root clip's), `()` (none) or the slots, and the Storyboard form drops the root's helpers for `()`. Desktop Continue and Branch follow it. No wire change.
+
+**Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, each defaulting to the desktop's value (long text clipped to 80 characters). The run already reached `overlay_current_policy` via `compile_pack`, unchangeable. A sent value now applies to **this run only**: laid over the desktop's current policy and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, and a value equal to the published default is not sent, so it follows the desktop's at the PC.
+
+**Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. Gateway and phone render what the PC publishes, so an older one of either runs as before. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.

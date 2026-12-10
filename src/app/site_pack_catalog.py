@@ -35,6 +35,9 @@ class PreparePack:
     #: stages switched on or off over the desktop's (``adetailer``, ``upscale``). The pack file is never written.
     row_edits: tuple[tuple[int, str | None, str | None], ...] = ()
     stages: tuple[tuple[str, bool], ...] = ()
+    #: PHONE-HELPER-GLOBALS, for this run only: global-prompt policy kwargs laid over the desktop's current policy.
+    #: The desktop's saved or sidebar global prompt is never written.
+    global_policy: tuple[tuple[str, Any], ...] = ()
 
 
 class SitePackCatalog:

@@ -72,10 +72,15 @@ def overlay_config_in_place(config: dict[str, Any], policy: Mapping[str, Any]) -
     config.update(apply_global_prompt_policy(config, **policy))
 
 
-def overlay_current_policy(controller: Any, entries: list[Any]) -> list[Any]:
-    """Return pack entries whose snapshots carry the current run-level policy."""
+def overlay_current_policy(
+    controller: Any, entries: list[Any], overrides: Mapping[str, Any] | None = None
+) -> list[Any]:
+    """Return pack entries whose snapshots carry the current run-level policy.
 
-    policy = current_policy(controller)
+    ``overrides`` (policy kwargs) replace single parts of it for these entries only; the desktop's own is not touched.
+    """
+
+    policy = {**current_policy(controller), **(overrides or {})}
     return [
         replace(e, config_snapshot=apply_global_prompt_policy(e.config_snapshot, **policy))
         for e in entries

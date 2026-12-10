@@ -233,6 +233,22 @@ def test_continue_takes_a_helper_choice(env) -> None:
     assert "helpers" in [item["key"] for item in changes]
 
 
+def test_continue_can_take_every_helper_off_and_says_none(env) -> None:
+    """PHONE-HELPER-GLOBALS: an explicit "none" on Continue is asked as none (the take is built in
+    ``tests/controller/test_phone_helper_globals_explicit_none.py``), not left to the root clip's helpers."""
+
+    _parent, clip = finished(env, TWO)
+
+    _record, outcome = env.ask("continue_clip", path=clip, settings={"helper_1": "none"})
+
+    assert outcome.outcome == "applied", outcome.receipt
+    summary = outcome.receipt["action_summary"]
+    validate_def(summary, "action_summary")
+    assert "Helpers: none." in summary["lines"]
+    change = next(item for item in summary["changes"] if item["key"] == "helpers")
+    assert change["to"] == "none" and change["from"] != "none"
+
+
 # -- Again with changes -----------------------------------------------------------------------------------------------
 
 
