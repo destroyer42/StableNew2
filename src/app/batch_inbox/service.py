@@ -37,6 +37,7 @@ from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.batch_membership import BatchKey, BatchKind
 from src.queue.job_model import JobPriority, JobStatus
+from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
 
@@ -279,18 +280,29 @@ class BatchInboxService:
     # -- the background loop ---------------------------------------------------------------------
 
     def start(self, *, interval_s: float = 15.0) -> threading.Event:
-        """Tick on a daemon thread every ``interval_s`` until the returned event is set."""
+        """Tick on a tracked thread every ``interval_s`` until the returned event is set or the app shuts down."""
 
         stop = threading.Event()
+        registry = get_thread_registry()
+        remove_listener = registry.add_shutdown_listener(stop.set)
 
         def loop() -> None:
-            while not stop.wait(interval_s):
-                try:
-                    self.tick()
-                except Exception:  # noqa: BLE001 - one bad pass never ends the service
-                    logger.exception("The batch inbox pass failed")
+            try:
+                while not stop.wait(interval_s):
+                    try:
+                        self.tick()
+                    except Exception:  # noqa: BLE001 - one bad pass never ends the service
+                        logger.exception("The batch inbox pass failed")
+            finally:
+                remove_listener()
 
-        threading.Thread(target=loop, name="batch-inbox", daemon=True).start()
+        try:
+            registry.spawn(
+                target=loop, name="batch-inbox", purpose="Idle-batch inbox admission (IG-3)"
+            )
+        except RuntimeError:  # the app is already shutting down: nothing to admit
+            remove_listener()
+            stop.set()
         return stop
 
 

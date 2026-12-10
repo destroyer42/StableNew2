@@ -365,7 +365,7 @@ def test_the_window_must_hold_a_job(store, jobs, inbox) -> None:
         service(store, jobs, inbox, FakePlanner(), window=0)
 
 
-def test_start_returns_a_stop_event_and_ticks_on_a_daemon_thread(store, jobs, inbox) -> None:
+def test_start_returns_a_stop_event_and_ticks_on_a_tracked_thread(store, jobs, inbox) -> None:
     svc = service(store, jobs, inbox, FakePlanner())
     stop = svc.start(interval_s=0.01)
     try:
@@ -377,3 +377,44 @@ def test_start_returns_a_stop_event_and_ticks_on_a_daemon_thread(store, jobs, in
     finally:
         stop.set()
     assert len(jobs.submitted) == 1
+
+
+def test_app_shutdown_stops_the_loop_and_a_late_start_admits_nothing(
+    store, jobs, inbox, monkeypatch
+) -> None:
+    import threading
+
+    from src.app.batch_inbox import service as service_module
+
+    class Registry:
+        def __init__(self, shutting_down: bool = False) -> None:
+            self.listeners: list[Any] = []
+            self.threads: list[threading.Thread] = []
+            self.shutting_down = shutting_down
+
+        def add_shutdown_listener(self, listener: Any) -> Any:
+            self.listeners.append(listener)
+            return lambda: self.listeners.remove(listener) if listener in self.listeners else None
+
+        def spawn(self, *, target: Any, name: str, purpose: str) -> threading.Thread:
+            if self.shutting_down:
+                raise RuntimeError("Thread registry is shutting down")
+            thread = threading.Thread(target=target, name=name)
+            thread.start()
+            self.threads.append(thread)
+            return thread
+
+    registry = Registry()
+    monkeypatch.setattr(service_module, "get_thread_registry", lambda: registry)
+    stop = service(store, jobs, inbox, FakePlanner()).start(interval_s=0.01)
+    for listener in list(registry.listeners):
+        listener()  # what ThreadRegistry.begin_shutdown does
+    (thread,) = registry.threads
+    thread.join(timeout=2.0)
+    assert stop.is_set() and not thread.daemon and not thread.is_alive()
+    assert registry.listeners == []
+
+    late = Registry(shutting_down=True)
+    monkeypatch.setattr(service_module, "get_thread_registry", lambda: late)
+    assert service(store, jobs, inbox, FakePlanner()).start(interval_s=0.01).is_set()
+    assert late.listeners == [] and jobs.calls == []

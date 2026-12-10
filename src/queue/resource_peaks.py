@@ -3,7 +3,7 @@
 
 """Peak VRAM and RAM of a job, recorded on its result; never a decision input.
 
-``ResourcePeakObserver.watch()`` samples on a daemon thread while the runner's callable runs and yields a
+``ResourcePeakObserver.watch()`` samples on a tracked (non-daemon) thread while the runner's callable runs and yields a
 ``ResourcePeaks`` that holds the highest values seen. The runner writes them to the job's result metadata as
 ``resource_peaks``. Nothing reads them to admit, hold or refuse work: a failed reading is simply absent.
 
@@ -22,6 +22,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from shutil import which
 from typing import Any
+
+from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
 
@@ -122,19 +124,26 @@ class ResourcePeakObserver:
 
         peaks = ResourcePeaks()
         stop = threading.Event()
+        registry = get_thread_registry()
 
         def loop() -> None:
             while not stop.wait(self.interval_s):
                 self._sample(peaks)
 
         self._sample(peaks)
-        thread = threading.Thread(target=loop, name="resource-peaks", daemon=True)
-        thread.start()
+        remove_listener = registry.add_shutdown_listener(stop.set)
+        thread: threading.Thread | None = None
+        try:
+            thread = registry.spawn(target=loop, name="resource-peaks", purpose="Job peak VRAM/RAM")
+        except RuntimeError:  # shutting down: the start and end samples still record
+            pass
         try:
             yield peaks
         finally:
             stop.set()
-            thread.join(timeout=max(1.0, self.interval_s + _QUERY_TIMEOUT_S))
+            remove_listener()
+            if thread is not None:
+                thread.join(timeout=max(1.0, self.interval_s + _QUERY_TIMEOUT_S))
             self._sample(peaks)
 
 
