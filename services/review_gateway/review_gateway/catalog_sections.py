@@ -12,7 +12,7 @@ from typing import Any
 
 #: The same names the schema allows (``catalog_section.name``).
 NAME = re.compile(
-    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
+    r"settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|pack/[0-9a-f]{16}(?:/[0-9]{1,3})?"
     r"|review_lists|lanes|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3}"  # REVIEW-LANES
     r"|recipes/[0-9]{1,3}|recipe_forms"  # RECIPES-2
 )

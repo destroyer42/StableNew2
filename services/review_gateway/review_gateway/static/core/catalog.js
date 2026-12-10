@@ -70,6 +70,7 @@ const DETAILS = {
   attest_required: "a confirmation tick is required",
   settings_stale: "the settings changed on the PC; ask again",
   assist_unavailable: "the AI on the PC is not available",
+  not_registered: "the model or workflow version this was made with is not registered on the PC any more",
 };
 
 // PHONE-CONTROL: names a request may carry besides those on an item's action row (the lists above).
@@ -89,6 +90,7 @@ const OTHER_LABELS = {
   motion_harvest: "Harvest",
   use_frame: "Use a frame",
   follow_motion: "Follow a movement",
+  replay_job: "Run again", // PHONE-RERUN
 };
 
 // PHONE-MOTION: the PC sends only a code for a harvest it refuses, since its own words can name PC paths.
@@ -171,7 +173,7 @@ export function refusalText(answer) {
   const harvest = answer.control === "motion_harvest" && harvestRefusal(answer);
   if (harvest) return harvest;
   if (CLIP_DETAILS[answer.action]?.[code]) return CLIP_DETAILS[answer.action][code];
-  const why = answer.receipt?.result?.[answer.control]?.why; // LOOP-3: the PC's own words
+  const why = answer.receipt?.result?.[answer.control || answer.action]?.why; // LOOP-3: the PC's own words
   if (why) return why;
   // PHONE-HELPERS: a refused setting may say why in the PC's words.
   if (code === "setting_invalid" && answer.receipt.settings?.hint) return answer.receipt.settings.hint;
@@ -189,7 +191,7 @@ export function refusalText(answer) {
 const SECTION = "rg.section.";
 // The gateway's own names; anything else is not put into an address.
 const SECTION_NAME =
-  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
+  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|replay|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.
