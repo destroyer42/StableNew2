@@ -1705,7 +1705,13 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         else:
             self.pose_video_frame.grid_remove()
             self.pose_video_var.set("")
-        conditioning_on = enabled("camera_intent") or enabled("depth_conditioning")
+        camera_declared = bool(visible.get("camera_intent", False))
+        for row_widget in getattr(self, "_camera_rows", ()):
+            if camera_declared:
+                row_widget.grid()
+            else:
+                row_widget.grid_remove()
+        conditioning_on = camera_declared or enabled("depth_conditioning")
         for child in self.conditioning_frame.winfo_children():
             set_state(child, conditioning_on)
         if conditioning_on:
@@ -3382,6 +3388,11 @@ class VideoWorkflowTabFrameV2(ttk.Frame):
         active: list[str] = []
         camera = self.camera_preset_var.get().strip() or "none"
         depth = self.depth_mode_var.get().strip() or "none"
+        if not visible.get("camera_intent", False):
+            # CAM-343: a hidden, undeclared camera field is not counted as active or edited.
+            camera = "none"
+            current.pop("camera_preset", None)
+            current.pop("camera_strength", None)
         if camera != "none":
             active.append(f"camera={camera}")
         if depth != "none":
