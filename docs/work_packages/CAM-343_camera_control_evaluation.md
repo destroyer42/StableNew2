@@ -1,6 +1,8 @@
 # CAM-343: camera control evaluation plan
 
-Status: plan only (2026-12-10). Step 1 of PR-VID-CAM-343 (roadmap `docs/audits/2026-10-20_video_experience_roadmap.md`).
+Status: open
+
+Plan only (2026-12-10). Step 1 of PR-VID-CAM-343 (roadmap `docs/audits/2026-10-20_video_experience_roadmap.md`).
 No GPU run, no download and no camera feature is part of this step. Longer background and the exact
 download list are in `docs/research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md` section 3 and 5.2; this
 file is the short, decision-ready version.
