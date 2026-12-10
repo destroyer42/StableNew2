@@ -111,11 +111,13 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 ## src/app/batch_inbox/
 
-- `__init__.py`: Idle-batch inbox: the batch file format and its pickup (IDLE-GPU-100 slice IG-2)
+- `__init__.py`: Idle-batch inbox: the batch file format, its pickup, planning and admission (IDLE-GPU-100 slices IG-2, IG-3)
 - `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
 - `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
+- `planning.py`: Plan a received batch into compiled job records, one planner per intent kind (IDLE-GPU-100 slice IG-3)
 - `reasons.py`: The closed set of reasons a batch file is refused, and the exception that carries one
 - `schema.py`: The ``stablenew.batch-inbox.v1`` format: its bounds, key sets and the typed result of a valid file
+- `service.py`: Admit received batches to the queue in windows, at ``LOW`` priority (IDLE-GPU-100 slice IG-3)
 - `store.py`: The inbox folders and the one record per batch
 - `validator.py`: Bytes of one batch file to a ``BatchFile``, or ``BatchRejected``
 
@@ -1025,6 +1027,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_model.py`: Job model for single-node execution
 - `job_queue.py`: Thread-safe runnable projection with priority + FIFO behavior
 - `job_repository.py`: Transactional SQLite authority for StableNew job lifecycle state
+- `resource_peaks.py`: Peak VRAM and RAM of a job, recorded on its result; never a decision input
 - `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
 - `stub_runner.py`: Test stub runner that satisfies SingleNodeJobRunner interface without execution

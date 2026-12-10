@@ -751,6 +751,11 @@ def main() -> None:
 
     stop_frame_retention = schedule_frame_retention(root, app_controller, ask=ask_with_dialog(root))
 
+    # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
+    from src.app.runtime_stack import start_batch_inbox
+
+    start_batch_inbox(app_controller)
+
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
             app_controller,

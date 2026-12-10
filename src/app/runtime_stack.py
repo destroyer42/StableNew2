@@ -603,3 +603,161 @@ def build_remote_update(app: Any, service: Any, *, spawn: Callable[..., None] | 
         lu.subprocess_git(service.repo_root), git_lock=service.git_lock, spawn=spawn
     )
     return RemoteUpdate(service, checkout=probe, queue_state=queue_state, spawn=spawn)
+
+
+#: Per-user setting that turns the idle-batch inbox on (IDLE-GPU-100 IG-3). Off unless it is exactly ``True``.
+BATCH_INBOX_SETTING = "batch_inbox_enabled"
+#: Per-user setting: the absolute folders a batch may name sources in. Absent: the output root only.
+BATCH_INBOX_ROOTS_SETTING = "batch_inbox_source_roots"
+
+
+def _setting(manager: Any, key: str) -> Any:
+    getter = getattr(manager, "get_setting", None)
+    if not callable(getter):
+        return None
+    try:
+        return getter(key, None)
+    except Exception:  # noqa: BLE001 - an unreadable setting is an absent one
+        logging.getLogger(__name__).warning("Setting %s is unreadable", key, exc_info=True)
+        return None
+
+
+def batch_inbox_enabled(config_manager: Any) -> bool:
+    return _setting(config_manager, BATCH_INBOX_SETTING) is True
+
+
+def build_batch_inbox_service(
+    app: Any,
+    *,
+    config_manager: Any,
+    inbox_root: Path | None = None,
+) -> Any:
+    """Compose the idle-batch inbox service (IG-3) around the running application, or ``None``; nothing starts here.
+
+    With the per-user setting off (the default) this returns ``None`` before importing or building anything, so the
+    stack is exactly what it is without the inbox. When on, batches are planned by the surfaces' own builders and
+    admitted only through ``JobService.submit_njrs`` at ``LOW`` priority. Nothing here contacts a backend or downloads.
+    """
+
+    if not batch_inbox_enabled(config_manager):
+        return None
+    jobs = getattr(app, "job_service", None)
+    if jobs is None:
+        return None
+    from src.app.batch_inbox.planning import (
+        EvalSuiteRunPlanner,
+        ImageRecipePlanner,
+        VideoWorkflowPlanner,
+        workflow_asset_kinds,
+    )
+    from src.app.batch_inbox.schema import (
+        INTENT_EVAL_SUITE_RUN,
+        INTENT_IMAGE_RECIPE,
+        INTENT_VIDEO_WORKFLOW,
+    )
+    from src.app.batch_inbox.service import BatchInboxService
+    from src.app.batch_inbox.store import InboxStore, default_inbox_root
+    from src.controller.ports.default_runtime_ports import DefaultWorkflowRegistryPort
+    from src.generation_profiles.contract import KIND_CUSTOM, ProfileRef
+    from src.generation_profiles.startup import available_model_names
+    from src.review.archive import configured_output_root
+    from src.utils.atomic_io import atomic_write_json
+    from src.video.video_eval_run import EVAL_OUTPUT_FOLDER, RUN_MANIFEST_NAME, build_run_manifest
+    from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
+
+    output_root = configured_output_root(config_manager)
+    stored_roots = _setting(config_manager, BATCH_INBOX_ROOTS_SETTING)
+    if isinstance(stored_roots, list) and all(isinstance(item, str) for item in stored_roots):
+        source_roots: tuple[str, ...] = tuple(stored_roots)
+    else:
+        source_roots = (str(output_root),)
+
+    def model_folders(spec: Any) -> Any:
+        from src.video.comfy_process_manager import build_default_comfy_process_config
+        from src.video.workflow_asset_integrity import model_folders as comfy_model_folders
+
+        config = build_default_comfy_process_config(config_manager)
+        if config is None:
+            return None  # no local Comfy configured: the check cannot be made here
+        return comfy_model_folders(
+            tuple(config.command or ()), config.working_dir, extra_kinds=workflow_asset_kinds(spec)
+        )
+
+    def plan_suite(suite: Any) -> Any:
+        return app.get_video_workflow_controller().plan_eval_suite(suite)
+
+    def write_manifest(plan: Any, job_ids: tuple[str, ...]) -> None:
+        path = output_root / EVAL_OUTPUT_FOLDER / plan.run_id / RUN_MANIFEST_NAME
+        if path.exists():
+            return  # the same run id after a restart: the manifest is already written
+        manifest = build_run_manifest(plan)
+        for entry, job_id in zip(manifest["jobs"], job_ids, strict=True):
+            entry["job_id"] = job_id  # the inbox ids the jobs are admitted under
+        atomic_write_json(path, manifest, indent=2, sort_keys=True)
+
+    def find_profile(recipe: str, revision: int) -> Any:
+        return app.generation_profiles.service.store.load(ProfileRef(KIND_CUSTOM, recipe, revision))
+
+    def offered_models() -> Any:
+        return available_model_names(getattr(getattr(app, "app_state", None), "resources", None))
+
+    stats = getattr(app, "duration_stats_service", None)
+    estimate = None
+    if stats is not None:
+
+        def estimate(record: Any) -> Any:
+            return stats.get_estimate_for_chain(tuple(record.stage_chain_labels))
+
+    builder = VideoWorkflowNjrBuilder(
+        workflow_registry=DefaultWorkflowRegistryPort(),
+        output_dir_provider=lambda: str(output_root),
+    )
+    planners: dict[str, Any] = {
+        INTENT_VIDEO_WORKFLOW: VideoWorkflowPlanner(builder, model_folders=model_folders),
+        INTENT_EVAL_SUITE_RUN: EvalSuiteRunPlanner(plan_suite, manifest_sink=write_manifest),
+        INTENT_IMAGE_RECIPE: ImageRecipePlanner(
+            find_profile, offered_models, output_dir=lambda: str(output_root)
+        ),
+    }
+    return BatchInboxService(
+        InboxStore(inbox_root or default_inbox_root()),
+        jobs,
+        planners,
+        source_roots=source_roots,
+        estimate=estimate,
+    )
+
+
+def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
+    """Start the idle-batch inbox when its per-user setting is on; ``None`` (and nothing started) when it is off.
+
+    Called once at startup, after the stack is built. Failures are logged and leave the app running without it.
+    """
+
+    log = logging.getLogger(__name__)
+    try:
+        manager = (
+            config_manager
+            or getattr(app, "config_manager", None)
+            or getattr(app, "_config_manager", None)
+        )
+        if manager is None:
+            from src.utils.config import ConfigManager
+
+            manager = ConfigManager()
+        service = build_batch_inbox_service(app, config_manager=manager)
+        if service is None:
+            return None
+        from src.queue.resource_peaks import ResourcePeakObserver
+
+        runner = getattr(getattr(app, "job_service", None), "runner", None)
+        bind = getattr(runner, "set_resource_observer", None)
+        if callable(bind):
+            # Observation only: peak VRAM/RAM is recorded on each job's result, never acted on.
+            bind(ResourcePeakObserver())
+        service.start()
+        log.info("Idle-batch inbox started at %s", service.store.root)
+        return service
+    except Exception:  # noqa: BLE001 - the inbox is optional; the app must still start
+        log.exception("The idle-batch inbox is unavailable")
+        return None

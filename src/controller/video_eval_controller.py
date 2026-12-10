@@ -36,6 +36,7 @@ from src.video.video_eval_suite import (
     ARM_BACKEND_WORKFLOW,
     EvalArm,
     EvalCase,
+    EvalSuite,
     load_eval_suite,
 )
 from src.video.video_workflow_njr_builder import VideoWorkflowNjrBuilder
@@ -76,7 +77,12 @@ class VideoEvalControllerMixin:
         Driving-motion cases share one verified prepared derivative per identical workflow/version/length contract
         within this preview (``MotionPreparationCache``)."""
 
-        return self._eval_service(MotionPreparationCache()).plan(load_eval_suite(suite_path))
+        return self.plan_eval_suite(load_eval_suite(suite_path))
+
+    def plan_eval_suite(self, suite: EvalSuite) -> EvalRunPlan:
+        """Build every (case, arm) NJR of an already loaded suite; queues nothing (the idle-batch inbox, IG-3)."""
+
+        return self._eval_service(MotionPreparationCache()).plan(suite)
 
     def submit_eval_run(
         self, plan: EvalRunPlan, *, attestation: Mapping[str, Any] | None = None

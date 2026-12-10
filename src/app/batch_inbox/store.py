@@ -5,7 +5,7 @@
 record stays in ``state\\`` after its batch is done, so a re-sent file is still recognised.
 
 The queue and its jobs stay the repository's. A record says only what was received and whether the batch is finished.
-One caller at a time: the app's own inbox service (slice IG-3).
+One caller at a time: the app's own inbox service (slice IG-3), which also marks a batch "needs your OK" or stalled.
 """
 
 from __future__ import annotations
@@ -27,6 +27,10 @@ STATE_SCHEMA = "stablenew.batch-inbox.state.v1"
 REJECTED_SCHEMA = "stablenew.batch-inbox.rejected.v1"
 STATUS_RECEIVED = "received"
 STATUS_DONE = "done"
+#: Planning raised warnings the batch did not accept (OD-5): nothing is admitted until the owner accepts them.
+STATUS_NEEDS_OK = "needs_ok"
+#: Planning failed after some of the batch's jobs were already queued: the rest waits for the owner (slice IG-3).
+STATUS_STALLED = "stalled"
 _RECORD_SUFFIX = ".state.json"
 _REASON_SUFFIX = ".reason.json"
 #: A claimed file whose name was not a batch id. Not a valid id itself, so its content can never match it.
@@ -53,6 +57,10 @@ class BatchRecord:
     reason: str
     created_by: str
     intent_count: int
+    #: Why the batch waits (``needs_ok``: the codes; ``stalled``: the failure). Empty otherwise.
+    detail: str = ""
+    #: Warning codes the owner accepted for this batch (OD-5), beside the file's own ``accepted_warnings``.
+    approved_warnings: tuple[str, ...] = ()
 
 
 def read_bounded(path: Path) -> bytes:
@@ -103,6 +111,9 @@ class InboxStore:
             payload = json.loads(data.decode("utf-8"))
             if payload.pop("schema") != STATE_SCHEMA or payload["batch_id"] != batch_id:
                 raise ValueError("not this batch's record")
+            payload["approved_warnings"] = tuple(
+                str(code) for code in payload.get("approved_warnings") or ()
+            )
             return BatchRecord(**payload)
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             raise BatchRejected(
@@ -210,6 +221,33 @@ class InboxStore:
             self.done.mkdir(parents=True, exist_ok=True)
             atomic_replace(source, self.done_path(batch_id))
         return finished
+
+    def _update(self, batch_id: str, **changes: object) -> BatchRecord:
+        record = self.record(batch_id)
+        if record is None:
+            raise KeyError(batch_id)
+        updated = replace(record, **changes)  # type: ignore[arg-type]
+        self._write_record(updated)
+        return updated
+
+    def needs_ok(self, batch_id: str, codes: Iterable[str]) -> BatchRecord:
+        """Hold the batch until the owner accepts ``codes``; nothing of it is admitted meanwhile."""
+
+        return self._update(batch_id, status=STATUS_NEEDS_OK, detail=", ".join(sorted(set(codes))))
+
+    def approve_warnings(self, batch_id: str, codes: Iterable[str]) -> BatchRecord:
+        """The owner accepted ``codes`` for this batch: it is received again and planned with them allowed."""
+
+        record = self.record(batch_id)
+        if record is None:
+            raise KeyError(batch_id)
+        approved = tuple(sorted({*record.approved_warnings, *codes}))
+        return self._update(batch_id, status=STATUS_RECEIVED, detail="", approved_warnings=approved)
+
+    def stall(self, batch_id: str, detail: str) -> BatchRecord:
+        """Stop admitting a batch whose jobs are partly queued; those jobs run, the rest waits for the owner."""
+
+        return self._update(batch_id, status=STATUS_STALLED, detail=detail)
 
     def load_batch(
         self, batch_id: str, *, source_roots: Iterable[str | os.PathLike[str]]
