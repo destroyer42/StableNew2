@@ -756,6 +756,12 @@ def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
             # Observation only: peak VRAM/RAM is recorded on each job's result, never acted on.
             bind(ResourcePeakObserver())
         service.start()
+        from src.controller.app_controller_services.batch_inbox_actions import (
+            BatchInboxPanelCommands,
+        )
+
+        # The Queue panel's batch rows and commands (IG-4) find the inbox here; with the setting off there is none.
+        app.batch_inbox_panel = BatchInboxPanelCommands(app, service)
         log.info("Idle-batch inbox started at %s", service.store.root)
         return service
     except Exception:  # noqa: BLE001 - the inbox is optional; the app must still start
