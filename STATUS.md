@@ -97,8 +97,7 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
-  the LTX-2.5 candidate.
+- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (field hidden; evaluation plan written, run pending), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (Qwen-Image-Edit; design proposed). AUDIO-344 is folded into the LTX-2.5 candidate.
 
 ## Next
 
@@ -106,7 +105,7 @@ Retire walk:
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (IDENT-0 harness + files done, PR open; stage I run next, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.
-- LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): need gateway deploy, app restart, phone reload; browser tests CI-only.
+- LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): live since the 2026-12-11 deploy and restart; browser tests CI-only.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
   tools.qualification.system840 usable`.
