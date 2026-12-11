@@ -1725,6 +1725,9 @@
                 "use_frame": {
                   "$ref": "#/$defs/control_result_use_frame"
                 },
+                "item_settings": {
+                  "$ref": "#/$defs/control_result_item_settings"
+                },
                 "follow_motion": {
                   "$ref": "#/$defs/control_result_follow_motion"
                 },
@@ -3014,7 +3017,8 @@
         "learned",
         "motion_harvest",
         "clip_batch",
-        "use_frame"
+        "use_frame",
+        "item_settings"
       ]
     },
     "control_target": {
@@ -4287,6 +4291,234 @@
         }
       ]
     },
+    "control_params_item_settings": {
+      "description": "MORE-INFO-2: read the item's full prompt and settings. Prepare only; nothing is queued or changed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "step"
+      ],
+      "properties": {
+        "step": {
+          "enum": [
+            "prepare"
+          ]
+        }
+      }
+    },
+    "control_result_item_settings": {
+      "description": "MORE-INFO-2: the prompt and settings the job behind one picture or clip was made with, read by the PC from the job's NJR. Every field is bounded and absent when unknown. A clip: engine, workflow, version, prompt (the scene words), motion, negative, frames, fps, seconds, seed, helpers, source (the start picture's file name only, never a folder), steps and cfg (only where the engine has them), and shots (a sequence's or take's shot words, newest first). A picture: model, sampler, scheduler, steps, cfg, width, height, seed, denoise, loras, stages, prompt, negative, and global_prompt and global_negative when the job applied them. recipe is what Save as recipe would send as recipe_save's for and values; nothing is saved without the owner's tap. A refusal (choice_unavailable) carries only code: no_job (no job on this PC made the item) or no_settings.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "enum": [
+            "no_job",
+            "no_settings"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "clip",
+            "image"
+          ]
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "workflow": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "motion": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "negative": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000000
+        },
+        "fps": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "seconds": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "seed": {
+          "type": "string",
+          "pattern": "^[0-9]{1,19}$"
+        },
+        "helpers": {
+          "type": "array",
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "high": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "low": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              }
+            }
+          }
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "steps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "cfg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "shots": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "prompt"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000
+              },
+              "prompt": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            }
+          }
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "sampler": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "scheduler": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "width": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "height": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "denoise": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "loras": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "weight": {
+                "type": "number",
+                "minimum": -10,
+                "maximum": 10
+              }
+            }
+          }
+        },
+        "stages": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          }
+        },
+        "global_prompt": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "global_negative": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "recipe": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "for",
+            "values"
+          ],
+          "properties": {
+            "for": {
+              "enum": [
+                "make_video",
+                "prompt_edit"
+              ]
+            },
+            "values": {
+              "$ref": "#/$defs/settings_values"
+            }
+          }
+        }
+      }
+    },
     "control_result_use_frame": {
       "description": "CLIP-REVIEW CR-4: what the PC says about a frame of a clip. A prepare answers the frame it would keep (frame counts from 0; frames is the clip's length; source says whether the picture is the frame the job recorded or is decoded from the video; existing says it was already kept). A confirm or queue answers what was kept (status saved, or existing when the same frame was already there). A refusal carries only code, which the phone words itself: tool messages can name PC paths and are never sent.",
       "type": "object",
@@ -5429,6 +5661,32 @@
               },
               "params": {
                 "$ref": "#/$defs/control_params_use_frame"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "control": {
+                "const": "item_settings"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "target": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "item"
+                ],
+                "properties": {
+                  "item": {}
+                }
+              },
+              "params": {
+                "$ref": "#/$defs/control_params_item_settings"
               }
             }
           }
@@ -7541,6 +7799,10 @@
         },
         "use_frame": {
           "description": "CLIP-REVIEW CR-4: this PC takes the use_frame control (Frame). Sent only to a gateway whose health lists use_frame.",
+          "const": true
+        },
+        "item_settings": {
+          "description": "MORE-INFO-2: this PC takes the item_settings control (More info's full prompt and settings). Sent only to a gateway whose health lists item_settings.",
           "const": true
         },
         "rate_criteria": {

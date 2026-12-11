@@ -260,6 +260,26 @@ def test_a_frame_is_about_a_video_names_a_frame_and_waits_for_an_away_pc(queue_r
     assert frame(video, {"step": "prepare", "frame": "at", "time_s": -1}).status_code == 422
 
 
+def test_full_settings_are_asked_about_one_item_of_either_kind_and_only_prepared(queue_rig) -> None:
+    """MORE-INFO-2: More info asks the PC for an item's full prompt and settings; nothing is queued from it."""
+
+    video = queue_rig.publish("clip", kind="video")
+
+    def settings(target, params):
+        return control(queue_rig, "item_settings", target, params)
+
+    def about(item):
+        return {"item": {"library_id": item["library_id"], "sha256": item["sha256"]}}
+
+    asked = settings(about(video), {"step": "prepare"})
+    assert asked.status_code == 200, asked.text
+    assert read(queue_rig, asked.json()["record_id"])["params"] == {"step": "prepare"}
+    assert settings(about(queue_rig.item), {"step": "prepare"}).status_code == 200  # a picture
+    assert settings(about(video), {"step": "queue"}).status_code == 422  # read only
+    assert settings(PACK, {"step": "prepare"}).status_code == 422
+    assert settings(about(video), {"step": "prepare", "settings": {"steps": 4}}).status_code == 422
+
+
 def test_an_actions_new_members_travel_unchanged(queue_rig) -> None:
     params = {
         "settings": {"upscale": True},

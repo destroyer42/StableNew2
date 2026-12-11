@@ -195,3 +195,11 @@ export function formTools({ target: sheet, descriptors: drawn, read, item }) {
   bus.on("catalog:changed", changed);
   return node;
 }
+
+// MORE-INFO-2: "Save as recipe" under the settings More info read from the PC ("info.recipe"). The values are the
+// PC's own, already checked against the form; the owner names the recipe and confirms, as under any form.
+export function infoRecipe({ item, target, values }) {
+  if (!FORMS[target] || !canQueue() || !values) return null;
+  const save = saver(target, item, settingsFor(target) || { target }, () => values);
+  return el("div", { class: "recipes-tool" }, [el("div", { class: "recipe-tools" }, [save.open]), save.place]);
+}

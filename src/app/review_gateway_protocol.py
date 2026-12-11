@@ -210,6 +210,8 @@ CONTROL_PARAMS: Mapping[str, frozenset[str]] = {
     "use_frame": frozenset({"frame", "time_s"}),
     # PHONE-BATCH PB-2: Make clips. No ``variants``: a batch has one setting set for N pictures.
     "clip_batch": frozenset({"settings", "settings_version", "recipe"}),
+    # MORE-INFO-2: More info's full prompt and settings; read only, prepare only.
+    "item_settings": frozenset(),
 }
 CONTROLS = frozenset(CONTROL_PARAMS)
 #: What each control may be about (the member that names it; ``""`` is the empty target of a queue-wide op).
@@ -227,6 +229,7 @@ CONTROL_TARGETS: Mapping[str, frozenset[str]] = {
     "motion_harvest": frozenset({"item"}),
     "use_frame": frozenset({"item"}),
     "clip_batch": frozenset({"items"}),
+    "item_settings": frozenset({"item"}),
 }
 #: REVIEW-LANES: the most items one ``lane_op`` names; PHONE-BATCH OD-B1: the most one batch action takes.
 MAX_LANE_ITEMS = 50
@@ -234,6 +237,7 @@ MAX_LANE_ITEMS = 50
 CONTROL_STEPS: Mapping[str, frozenset[str]] = {
     "assist": frozenset({"prepare"}),
     "queue_op": frozenset({"prepare", "confirm"}),
+    "item_settings": frozenset({"prepare"}),
 }
 #: Members a confirm may repeat beside its prepare reference.
 CONTROL_CONFIRM_PARAMS: Mapping[str, frozenset[str]] = {

@@ -80,6 +80,8 @@ PAGE_LIMIT = 500
 #: ``replay_job`` (PHONE-RERUN): the ``replay_job`` item action (run a finished picture's job again, or as a variation),
 #: its ``result.replay_job``, the ``not_registered`` detail and the ``replay`` section.
 #: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
+#: ``item_settings`` (MORE-INFO-2): the ``item_settings`` control (More info's full prompt and settings, prepare
+#: only), its ``result.item_settings``, and the ``review_lists`` section may say the PC takes it.
 #: ``queue_batch`` (PHONE-BATCH PB-5): ``queue_op`` may target ``{batch}`` (cancel the waiting jobs of a batch), its
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
@@ -134,6 +136,7 @@ FEATURES = (
     "probe_review",
     "replay_job",
     "engine_info",
+    "item_settings",
     "queue_inbox",
 )
 _WRITE_BUFFER = 1024 * 1024

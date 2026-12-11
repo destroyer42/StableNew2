@@ -90,6 +90,7 @@ PHONE_CONTROLS = frozenset(
         "motion_harvest",
         "use_frame",
         "clip_batch",
+        "item_settings",
     }
 )
 #: PHONE-MOTION: controls about a video item (CLIP-REVIEW CR-4: and Frame).

@@ -10,6 +10,7 @@ const NAMES = Object.freeze([
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
   "item.info", // render ({item, other}): the "More info" panel
+  "info.recipe", // render ({item, target, values}): "Save as recipe" for the settings More info read (MORE-INFO-2)
   "item.tools", // render ({item, place?}): controls under the item; the triage asks for one place's ("rework", "clip"
   // or "continue") on that workflow's sheet, and a contribution with nothing for that place gives nothing
   "item.view", // claim ({item, ...triage controls}): show this item another way

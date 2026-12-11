@@ -30,6 +30,7 @@ CONTROLS = (
     "motion_harvest",
     "use_frame",
     "clip_batch",
+    "item_settings",
 )
 #: The design's own examples (5.3), and one for each control it gives none for.
 EXAMPLES = {
@@ -80,6 +81,8 @@ EXAMPLES = {
     ),
     # CLIP-REVIEW CR-4: Frame. The phone sends the paused time; the PC rounds it to a frame.
     "use_frame": ({"item": ITEM}, {"step": "prepare", "frame": "at", "time_s": 3}),
+    # MORE-INFO-2: More info's full prompt and settings; read only, so prepare only.
+    "item_settings": ({"item": ITEM}, {"step": "prepare"}),
     "clip_batch": (
         {"items": [ITEM, {"library_id": "d" * 32, "sha256": "e" * 64}]},
         {
@@ -209,6 +212,10 @@ def test_a_confirm_names_only_its_prepare_and_a_queue_op_may_repeat_its_op():
         ("use_frame", {"items": [ITEM]}, None),
         ("use_frame", None, {"step": "prepare", "frame": "last", "path": "x"}),
         ("use_frame", None, _confirm(frame="last")),
+        ("item_settings", PACK, None),
+        ("item_settings", {"items": [ITEM]}, None),
+        ("item_settings", None, {"step": "prepare", "path": "x"}),
+        ("item_settings", None, _confirm()),
         (
             "clip_batch",
             {"items": [{"library_id": str(n).zfill(32), "sha256": "e" * 64} for n in range(51)]},

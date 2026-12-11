@@ -448,6 +448,9 @@ def review_lists_section(features: frozenset[str] = frozenset()) -> dict[str, An
     if "use_frame" in features:
         # CLIP-REVIEW CR-4: as from a PC that can keep a frame of a clip; staging has no PC, so a request stays waiting.
         body["use_frame"] = True
+    if "item_settings" in features:
+        # MORE-INFO-2: as from a PC that reads an item's job; staging has no PC, so a request stays waiting.
+        body["item_settings"] = True
     return envelope(Section("review_lists", body, truncated), datetime.now(UTC))
 
 
