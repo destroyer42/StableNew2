@@ -208,6 +208,48 @@ def test_a_storyboard_take_says_so(world):
     assert info["stage_path"] == "storyboard take (A14B) from photoMomentum"
 
 
+def test_a_finished_take_and_its_smooth_file_read_the_first_segments_manifest(world):
+    """BATCH-HELPERS: only ``<take>_seg00`` has a manifest, yet the take and ``<take>_smooth`` name engine and helpers."""
+    slot = {"helper": "lightx2v", "high": 1.0, "low": 0.5}
+    world.repository.add(
+        make_pipeline_njr(
+            job_id="job-take",
+            input_image_paths=[str(world.original)],
+            stage_chain=[
+                make_stage_config(
+                    "video_workflow",
+                    extra={"sequence_metadata": {"storyboard": {"storyboard_id": "s"}}},
+                )
+            ],
+            extra_metadata={"video_workflow": {"helper_loras": [slot]}},
+        )
+    )
+    folder = world.root / "Reprocess" / "take"
+    folder.mkdir(parents=True)
+    manifest(
+        folder / "t_storyboard-A14B_job_seg00.mp4",
+        {
+            "workflow_id": "wan22_i2v_a14b_4step_v1",
+            "workflow_version": "1.2.0",
+            "source_image_path": str(world.original),
+            "artifact": {"job_id": "job-take_seg00"},
+        },
+    )
+    for name in ("t_storyboard-A14B_job.mp4", "t_storyboard-A14B_job_smooth.mp4"):
+        (folder / name).write_bytes(b"not read")
+        info = describe(world, folder / name, kind="video")
+        assert info["stage_path"] == "storyboard take (A14B) from photoMomentum"
+        assert info["model_name"] == "wan22_i2v_a14b_4step_v1 1.2.0"
+        assert info["helpers"] == [{"id": "lightx2v", "high": 1.0, "low": 0.5}]
+
+
+def test_a_clip_with_no_manifest_and_no_segment_manifest_stays_empty(world):
+    path = world.root / "Reprocess" / "bare" / "bare_smooth.mp4"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"not read")
+    assert "model_name" not in describe(world, path, kind="video")
+
+
 def test_a_sequence_segment_job_id_finds_its_job(world):
     video = clip(world)
     recorded = json.loads((video.parent / "manifests" / "clip.json").read_text(encoding="utf-8"))

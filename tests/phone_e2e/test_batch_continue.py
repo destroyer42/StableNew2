@@ -15,7 +15,9 @@ from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, png, sha, wait_for
 from tests.phone_e2e.test_batch_clips import select
-from tests.phone_e2e.test_clip_lab import publish_engines
+from tests.phone_e2e.test_clip_helpers import publish_engines as publish_engines_with_helpers
+from tests.phone_e2e.test_clip_lab import FULL, publish_engines
+from tests.phone_e2e.test_recipe_editor import publish_editor
 
 QUEUE = ("review", "queue")
 REVISION = "cd" * 32
@@ -24,7 +26,7 @@ FIXES = ["fix_both", "fix_face", "fix_hands"]
 CLIP_ACTIONS = ["continue_clip", "rerun_clip"]
 
 
-def publish_video(gateway, number: int) -> None:
+def publish_video(gateway, number: int, info: dict[str, Any] | None = None) -> None:
     """One clip. Its bytes are not a playable video: the journeys are about the actions."""
 
     blobs = {
@@ -48,6 +50,8 @@ def publish_video(gateway, number: int) -> None:
         "display": {"model": "wan", "prompt_excerpt": "a lighthouse", "seed": 7},
         "source": "pipeline",
     }
+    if info is not None:
+        manifest["info"] = info
     response = gateway.sync.post("/sync/v1/items", json=manifest)
     assert response.status_code == 200, response.text
     by_digest = {sha(data): data for data in blobs.values()}
@@ -71,16 +75,20 @@ def publish_settings(gateway, actions: list[str]) -> None:
     assert response.status_code == 200, response.text
 
 
-def start(phone, gateway, *, clips: int = 2, pictures: int = 0, actions=None):
+def start(
+    phone, gateway, *, clips: int = 2, pictures: int = 0, actions=None, infos=None, helpers=False
+):
     for index in range(pictures):
         gateway.publish(f"n{index}", colour=index)
     for number in range(clips):
-        publish_video(gateway, number)
+        publish_video(gateway, number, infos[number] if infos else None)
     publish_settings(gateway, actions if actions is not None else [*FIXES, *CLIP_ACTIONS])
-    publish_engines(gateway)
+    (publish_engines_with_helpers if helpers else publish_engines)(gateway)
+    if helpers:
+        publish_editor(gateway, [])  # Continue offers helpers only where recipes are editable
     gateway.outbox_page()  # the PC has just been there
     pair(phone, gateway, scopes=QUEUE)
-    for name in ("settings", "engines"):
+    for name in ("settings", "engines", *(("recipes",) if helpers else ())):
         wait_for(
             lambda name=name: phone.evaluate(f"localStorage.getItem('rg.section.{name}') !== null"),
             what=f"the {name} section on the phone",
@@ -301,3 +309,75 @@ def test_again_with_changes_for_two_clips_is_one_sheet_with_the_batch_reference(
         what="2 confirms",
         page=phone,
     )
+
+
+# -- BATCH-HELPERS: the helper picker on the batch sheets -----------------------------------------------------------------
+
+NON_HELPER = {"model_name": "ltx25_distilled_i2v_v1 1.0.0"}
+
+
+def open_batch_sheet(phone, gateway, entry: str, *, infos=None) -> None:
+    tiles = start(phone, gateway, helpers=True, infos=infos)
+    select(phone, tiles, 2)
+    phone.get_by_role("button", name="Do ▾").click()
+    do_entry(phone, entry).click()
+
+
+def prepares(phone, gateway, action: str) -> list[dict[str, Any]]:
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    return wait_for(
+        lambda: len(requests(gateway, action, "prepare")) == 2
+        and requests(gateway, action, "prepare"),
+        what="2 prepares",
+        page=phone,
+    )
+
+
+def test_continue_for_takes_that_name_no_engine_offers_helpers_and_sends_the_choice_for_each_clip(
+    phone, gateway
+) -> None:
+    """A finished Storyboard take from an older PC publishes no engine and no helpers: the picker still shows."""
+
+    open_batch_sheet(phone, gateway, "Continue")
+    expect(phone.get_by_role("heading", name="Continue 2 clips")).to_be_visible()
+    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("")
+    phone.get_by_label("Helper 1", exact=True).select_option("helper-a")
+
+    for record in prepares(phone, gateway, "continue_clip"):
+        assert record["action_request"]["params"]["settings"]["helper_1"] == "helper-a"
+
+
+def test_continue_helpers_are_offered_for_takes_that_carry_their_own_helpers(
+    phone, gateway
+) -> None:
+    carried = {
+        "model_name": f"{FULL} 1.1.0",
+        "helpers": [{"id": "helper-a", "high": 0.9, "low": 0.9}],
+    }
+    open_batch_sheet(phone, gateway, "Continue", infos=[carried, None])
+
+    expect(phone.get_by_label("Helper 1", exact=True)).to_have_value("")
+
+
+def test_continue_hides_helpers_when_a_clip_runs_an_engine_without_them(phone, gateway) -> None:
+    open_batch_sheet(phone, gateway, "Continue", infos=[None, NON_HELPER])
+    expect(phone.get_by_role("heading", name="Continue 2 clips")).to_be_visible()
+
+    expect(phone.get_by_label("Helper 1", exact=True)).to_have_count(0)
+
+
+def test_again_for_clips_that_name_no_engine_offers_helpers_and_sends_the_choice_for_each_clip(
+    phone, gateway
+) -> None:
+    open_batch_sheet(phone, gateway, "Again with changes")
+    expect(phone.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
+    phone.get_by_label("Helper 1", exact=True).select_option("helper-b")
+    for record in prepares(phone, gateway, "rerun_clip"):
+        assert record["action_request"]["params"]["settings"]["helper_1"] == "helper-b"
+
+
+def test_again_hides_helpers_when_a_clip_runs_an_engine_without_them(phone, gateway) -> None:
+    open_batch_sheet(phone, gateway, "Again with changes", infos=[NON_HELPER, None])
+    expect(phone.get_by_role("heading", name="Again with changes: 2 clips")).to_be_visible()
+
+    expect(phone.get_by_label("Helper 1", exact=True)).to_have_count(0)

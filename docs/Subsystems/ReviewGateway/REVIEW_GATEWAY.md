@@ -2774,16 +2774,16 @@ gateway). Browser test in CI; not tried on a real phone.
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
 With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5",
-"3 are pictures"); when all are clips the picture-only entries are hidden. One sheet with the single sheet's fields and
-recipes (an empty scene or negative box keeps each clip's own; a typed one applies to all), one request per clip
+"3 are pictures"); when all are clips picture-only entries hide. One sheet with the single sheet's fields and
+recipes (an empty box keeps each clip's own; a typed one applies to all), one request per clip
 (section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt
 has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
 
 **Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants
 and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch
-Again sheet (that clip is refused alone); every clip counts as applicable and the PC refuses per clip. **Tests:**
+Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:**
 `tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** the Continue
-confirm (FFmpeg last frame), the owner's phone, the live gateway.
+confirm (FFmpeg), the owner's phone, the live gateway.
 
 ## 55. PHONE-RERUN: Run again for an image job
 

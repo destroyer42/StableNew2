@@ -17,6 +17,12 @@ function strengths({ minimum, maximum, step }) {
   return found;
 }
 
+// BATCH-HELPERS: the picker is offered for a selection unless one clip is known to run an engine without helpers. A clip
+// that says nothing of its engine (a finished Storyboard take, from an older PC) stays in: the PC refuses a helper on
+// an engine that cannot take it, for that clip alone, in its own words.
+export const takesHelpers = (catalog) => (item) =>
+  Boolean(item.info?.helpers?.length || !item.info?.model_name || catalog?.workflows.includes(item.info.model_name));
+
 // ``keep``: "Again with changes". ``was`` is the source clip's [{id, high, low}] when the PC said it, else null (the
 // sheet then starts at "As it was" and sends nothing unless it is changed).
 export function helperPicker(catalog, { keep = false, was = null } = {}) {
