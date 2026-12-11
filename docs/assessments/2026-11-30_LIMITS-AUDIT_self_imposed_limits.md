@@ -262,6 +262,10 @@ Executor-path tests capture each segment's compiled payload. The GPU check is in
 and off, and consecutive-job RAM; replace advisory figures and "close other programs" text with measured ones and
 refresh stale hardware strings. *Accept:* a table of cold and warm times and RAM lows for A14B, TI2V-5B and LTX;
 each changed setting shows a gain or is left alone; no `nvlddmkm` event.
+*Status (2026-12-10): harness built; GPU run not run.* `python -m tools.qualification.limits_item5` with `--dry-run`,
+`--emit-batch --plan-digest D --bindings F` (recipes and one still), then `--report --jobs-db state/jobs.sqlite3
+--baseline-vram-mib N --baseline-ram-mib N`. LTX-2.5, pinned memory on and the TI2V keep-warm trial cannot use the inbox:
+`--run-direct` (live executor not wired). No limit value is changed.
 
 **6. Qwen-Image 20B at its own envelope (Q2, Q3, Q4). C + G.** New profile version: the card's sizes, a real
 negative prompt wired into the graph, and optionally selectable steps. It is also the model's first physical run.

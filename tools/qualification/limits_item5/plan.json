@@ -1,0 +1,187 @@
+{
+  "schema": "stablenew.limits-item5-plan.v1",
+  "item": "LIMITS-AUDIT item 5: re-baseline the 48 GB host (V34, V35, I8, Q8)",
+  "rules": {
+    "margin": 0.15,
+    "ram_step_gib": 1,
+    "vram_step_mib": 100,
+    "loose_fraction": 0.6,
+    "gain_min_fraction": 0.1
+  },
+  "limits": [
+    {
+      "id": "V34-ram",
+      "kind": "floors",
+      "record": "surface:comfy_workflow_readiness@-/V34",
+      "register_text": ["16 GB"],
+      "recorded": {"free_ram_gib": 16},
+      "arms": ["A14B-CW", "TI2V-CW"]
+    },
+    {
+      "id": "V34-ltx",
+      "kind": "floors",
+      "record": "surface:comfy_workflow_readiness@-/V34",
+      "register_text": ["LTX 24 GB"],
+      "recorded": {"free_ram_gib": 24},
+      "arms": ["LTX-CW"]
+    },
+    {
+      "id": "V35-keepwarm",
+      "kind": "setting",
+      "record": "video_workflow:wan22_ti2v_5b_i2v_v1@1.6.0/V35",
+      "register_text": ["no keep-warm"],
+      "recorded": {"setting": "keep_warm_between_jobs_seconds", "value": 0},
+      "baseline_arm": "TI2V-CW",
+      "trial_arm": "KEEPWARM-TI2V",
+      "proposal": "give TI2V-5B keep_warm_between_jobs_seconds 120 in a new catalog version"
+    },
+    {
+      "id": "V35-pinned",
+      "kind": "setting",
+      "record": "video_workflow:wan22_ti2v_5b_i2v_v1@1.6.0/V35",
+      "register_text": ["--disable-pinned-memory"],
+      "recorded": {"setting": "launch flag", "value": "--disable-pinned-memory"},
+      "baseline_arm": "A14B-CW",
+      "trial_arm": "PIN-A14B",
+      "proposal": "launch the managed ComfyUI without --disable-pinned-memory"
+    },
+    {
+      "id": "I8-ideogram",
+      "kind": "floors",
+      "record": "image_profile:ideogram4_nf4_diffusers@4/I8",
+      "register_text": ["10,700 MiB", "16 GiB"],
+      "recorded": {"free_vram_mib": 10700, "free_ram_gib": 16},
+      "arms": ["I8-IDEOGRAM"]
+    },
+    {
+      "id": "Q8-qwen20",
+      "kind": "floors",
+      "record": "image_profile:qwen_image_20b_fp8@4/Q8",
+      "register_text": ["11 GiB", "28 GiB"],
+      "recorded": {"free_vram_mib": 11264, "free_ram_gib": 28},
+      "arms": ["Q8-QWEN20"]
+    },
+    {
+      "id": "Q8-qwen21",
+      "kind": "floors",
+      "record": "image_profile:qwen_image_21_int8_comfy@2/Q8",
+      "register_text": ["10 GiB", "12 GiB"],
+      "recorded": {"free_vram_mib": 10240, "free_ram_gib": 12},
+      "arms": ["Q8-QWEN21"]
+    },
+    {
+      "id": "Q8-qwen21-turbo",
+      "kind": "floors",
+      "record": "image_profile:qwen_image_21_turbo_int8_comfy@2/Q8",
+      "register_text": ["10 GiB", "12 GiB"],
+      "recorded": {"free_vram_mib": 10240, "free_ram_gib": 12},
+      "arms": ["Q8-QWEN21T"]
+    }
+  ],
+  "arm_order": [
+    "A14B-CW",
+    "TI2V-CW",
+    "I8-IDEOGRAM",
+    "Q8-QWEN20",
+    "Q8-QWEN21",
+    "Q8-QWEN21T",
+    "LTX-CW",
+    "PIN-A14B",
+    "KEEPWARM-TI2V"
+  ],
+  "arms": {
+    "A14B-CW": {
+      "route": "inbox",
+      "intent": "video_workflow",
+      "workflow": "wan22_i2v_a14b_4step_full_picture_v1",
+      "version": "1.2.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
+      "runs": [
+        {"role": "cold", "seed": 381001},
+        {"role": "warm", "seed": 381001}
+      ],
+      "note": "Run one: nothing of this family warm. Run two follows at once, inside the 120 s keep-warm window."
+    },
+    "TI2V-CW": {
+      "route": "inbox",
+      "intent": "video_workflow",
+      "workflow": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.6.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
+      "runs": [
+        {"role": "cold", "seed": 381002},
+        {"role": "cold_again", "seed": 381002}
+      ],
+      "note": "TI2V-5B has no keep-warm (V35): both runs are expected to reload. The pair records the consecutive-job RAM."
+    },
+    "I8-IDEOGRAM": {
+      "route": "inbox",
+      "intent": "image_recipe",
+      "binding": "ideogram4",
+      "fields": {"prompt": "a lighthouse on a rocky coast at dusk, photograph", "width": 1024, "height": 1024},
+      "runs": [{"role": "cold", "seed": 381003}]
+    },
+    "Q8-QWEN20": {
+      "route": "inbox",
+      "intent": "image_recipe",
+      "binding": "qwen20",
+      "fields": {"prompt": "a lighthouse on a rocky coast at dusk, photograph", "width": 1328, "height": 1328},
+      "runs": [{"role": "cold", "seed": 381004}]
+    },
+    "Q8-QWEN21": {
+      "route": "inbox",
+      "intent": "image_recipe",
+      "binding": "qwen21",
+      "fields": {"prompt": "a lighthouse on a rocky coast at dusk, photograph", "width": 1328, "height": 1328},
+      "runs": [{"role": "cold", "seed": 381005}]
+    },
+    "Q8-QWEN21T": {
+      "route": "inbox",
+      "intent": "image_recipe",
+      "binding": "qwen21_turbo",
+      "fields": {"prompt": "a lighthouse on a rocky coast at dusk, photograph", "width": 1328, "height": 1328},
+      "runs": [{"role": "cold", "seed": 381006}]
+    },
+    "LTX-CW": {
+      "route": "direct",
+      "why_direct": "LTX-2.5 needs the operator's per-job licence attestation; the batch inbox refuses it by design",
+      "requires_attestation": true,
+      "workflow": "ltx25_distilled_i2v_v1",
+      "version": "1.2.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 121},
+      "runs": [
+        {"role": "cold", "seed": 381007},
+        {"role": "warm", "seed": 381007}
+      ]
+    },
+    "PIN-A14B": {
+      "route": "direct",
+      "why_direct": "the catalog requires --disable-pinned-memory and the backend refuses a launch without it, so the app cannot run a pinned-memory arm",
+      "launch": {"remove_flags": ["--disable-pinned-memory"]},
+      "workflow": "wan22_i2v_a14b_4step_full_picture_v1",
+      "version": "1.2.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
+      "runs": [
+        {"role": "cold", "seed": 381001},
+        {"role": "warm", "seed": 381001}
+      ]
+    },
+    "KEEPWARM-TI2V": {
+      "route": "direct",
+      "why_direct": "TI2V-5B 1.6.0 declares no keep-warm; the trial needs the policy set for one run, which the inbox cannot do",
+      "runtime_policy": {"keep_warm_between_jobs_seconds": 120},
+      "workflow": "wan22_ti2v_5b_i2v_v1",
+      "version": "1.6.0",
+      "source": "still",
+      "fields": {"prompt": "a slow push in on the subject, soft window light", "frames": 81},
+      "runs": [
+        {"role": "cold", "seed": 381002},
+        {"role": "warm", "seed": 381002}
+      ]
+    }
+  }
+}
