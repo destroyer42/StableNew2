@@ -403,6 +403,13 @@ def _engine(record: Mapping[str, Any]) -> ModeEngine:
     )
 
 
+def mode_engine(record: Mapping[str, Any]) -> ModeEngine:
+    """One record as the pickers show it (approved or experimental, and whether Show experimental is needed): the one
+    reading the desktop and the phone share."""
+
+    return _engine(record)
+
+
 def engines_for(task_id: str, records: Iterable[Mapping[str, Any]]) -> tuple[ModeEngine, ...]:
     """The catalog engines the mode allows, in catalog order.  Offering is not authorization: an experimental engine
     still needs the job's own opt-in."""
@@ -549,6 +556,7 @@ __all__ = [
     "build_mode_catalog",
     "cards_for",
     "engines_for",
+    "mode_engine",
     "excluded_engines",
     "length_options",
     "mode_for_phone_token",

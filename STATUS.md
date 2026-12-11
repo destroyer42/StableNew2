@@ -51,6 +51,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
   retire.
 - Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota.
 - The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips (BATCH-CONTINUE, REVIEW_GATEWAY 54). Run again replays or varies an image job (PHONE-RERUN, 55). Not tried on a phone.
+- Make a clip's About this engine sheet shows each engine's state, warnings, length, last 10 results and ratings, and offers Align on the Follow engine (PHONE-ENGINE, REVIEW_GATEWAY 60). It needs a gateway redeploy; not tried on a phone.
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 

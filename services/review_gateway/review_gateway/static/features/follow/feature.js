@@ -44,6 +44,8 @@ export default {
     slots.contribute("movement.tools", follow);
     slots.contribute("clip.modes", modes);
     slots.contribute("home.prepare", () => void sync());
+    // PHONE-ENGINE: Align to my picture, from an engine's sheet; the sheet it was asked from is under the Make a clip sheet.
+    bus.on("follow:open", ({ item }) => offered() && item?.kind === "image" && (closeSheet(), openFollow({ item })));
     bus.on("app:started", sync);
     bus.on("app:refresh", sync);
   },

@@ -264,6 +264,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "learning_rate_rows",
             "probe_review",
             "replay_job",
+            "engine_info",
         ],
     }
 

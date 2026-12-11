@@ -79,6 +79,7 @@ PAGE_LIMIT = 500
 #: changes for many clips).
 #: ``replay_job`` (PHONE-RERUN): the ``replay_job`` item action (run a finished picture's job again, or as a variation),
 #: its ``result.replay_job``, the ``not_registered`` detail and the ``replay`` section.
+#: ``engine_info`` (PHONE-ENGINE): the ``engine_info`` section (what the phone's engine sheet says about each engine).
 #: ``queue_batch`` (PHONE-BATCH PB-5): ``queue_op`` may target ``{batch}`` (cancel the waiting jobs of a batch), its
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
@@ -130,6 +131,7 @@ FEATURES = (
     "learning_rate_rows",
     "probe_review",
     "replay_job",
+    "engine_info",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
