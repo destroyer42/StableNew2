@@ -1,176 +1,89 @@
 Character_Embedding_Workflow_v2.6.md
 
-Status: Active subsystem reference; post-MVP release scope
-Updated: 2026-09-07
+Status: Active subsystem reference; StableNew cannot train yet
+Updated: 2026-12-11
 
-## 0. Purpose
+## 0. Status
 
-This document describes the shipped character training surface in StableNew
-v2.6.
+Asked "Lift the Character Training hold and start the TRAIN-0 assessment?", the owner answered "Yes." (2026-12-11). The
+hold is lifted **for assessment only**; TRAIN-0 (this document) is the current step. **StableNew still cannot train
+anything**, so the tab keeps its HOLD label. No trainer, pilot or download is approved and nothing here was measured.
 
-The current scope is deliberately narrow:
+**LoRA consumption stays supported** and does not depend on training: `LoRAManager`, its manifest and `StyleLoRAManager`.
+Historical training records must stay readable.
 
-- queue-backed `train_lora` submission
-- runner-owned subprocess execution of an external trainer command
-- manifest registration of produced weights plus prompt-side lookup metadata
-- a thin Tk Character Training tab for operator submission
+## 1. What ships today
 
-This feature does not create a second runtime architecture. Its target contract
-is:
+`TrainingIntent -> compile_training_intent -> training NJR -> JobService -> Queue -> PipelineRunner.run_njr ->
+CharacterEmbedder -> LoRAManager manifest`. `train_lora` must be the only enabled stage; `validate_train_lora_execution_config` checks the
+payload. `LoRAManager` records weight path, trigger phrase and LoRA name for PromptPack actors. Why it cannot train:
 
-`Character Training Intent -> Training Compiler -> training NJR -> JobService -> Queue/JobRepository -> PipelineRunner.run_njr -> Training Handler -> CharacterEmbedder subprocess -> LoRAManager manifest`
+- It passes StableNew-only flags to `trainer_command` or `STABLENEW_TRAIN_LORA_COMMAND`; no known trainer accepts them.
+- Cancel reaches only the immediate process, and no progress is parsed.
+- `_resolve_weight_path` trusts an unchecked path hint and can fall back to an older weight file.
+- The runner does not free ComfyUI's or Forge's VRAM first.
+- A weight in `data/embeddings` is not in Forge's LoRA folder, so the `<lora:...>` that actor resolution writes may not load.
+- Tests are mock-level.
 
-The current implementation uses the explicit `TrainingIntent`/
-`compile_training_intent` compiler and submits the resulting training NJR
-through `JobService.submit_njrs`. It does not require or fabricate PromptPack
-identity. Training productization is not an MVP release gate.
+## 2. Recommendation
 
-## 0.1 Status: on hold pending a trainer decision
+1. **Re-anchoring (CONT-4) first.** Today's Continue kept the person in 0 of 8 (CONT-3). Stills identity is mostly met
+   untrained (CL-S1 Yes: InstantID 10 of 12, Klein 8). Re-anchoring suits any picture; a LoRA serves one character.
+2. **If re-anchoring scores under 6 of 8 "Yes", fund one pilot: Wan2.2 A14B, low-noise expert only.** It acts inside a
+   Continue. A stills LoRA only improves the starting picture; SDXL with `sd-scripts` is the second choice.
+3. **Trainer: `kohya-ss/musubi-tuner`**: Apache-2.0, native Windows, CLI plus TOML; also does Klein 4B and Z-Image.
+4. **Write no contract code unless the pilot passes.**
 
-Character Training is **on hold**. Nothing here is removed or changed. It is held for productization: no new training
-features, no promotion out of the advanced/unverified tabs, and no retirement, until there is a concrete training
-requirement and a chosen trainer contract (owner decision).
+Fit on 12 GB (user report, RTX 4070, not ours): low-noise I2V, fp8_scaled, swap 35, rank 20, 40 stills, 960 steps: 9-10 GB,
+1 h 28 min; resolution not given. Published guidance is 12 GB for images, 24 GB for video, 64 GB RAM (this PC: 48).
 
-What stays supported and independent of training [V]: **LoRA consumption**. `LoRAManager`, its manifests and
-`StyleLoRAManager` are used by PromptPack actor resolution and the Prompt tab whether or not any LoRA was trained in
-StableNew. If training is ever retired, retire submission and execution separately from these consumption paths and keep
-historical training records readable.
+Main risks: in that report the 4-step speed LoRA hid the face until removed, and our workflow always uses it. In I2V
+training a still is also its own conditioning image, so the LoRA may learn little (inference from the trainer's source).
 
-Why it is held (read from `src/training/character_embedder.py`, not run) [V]:
+## 3. Trainer contract (not built)
 
-- **No trainer contract.** The wrapper appends StableNew-specific flags (`--character_name`, `--image_dir`,
-  `--output_dir`, `--epochs`, `--learning_rate`, then optional `--base_model`, `--trigger_phrase`, `--rank`,
-  `--network_alpha`) to an arbitrary configured command and does no trainer-specific translation. A compatible custom
-  wrapper could implement that contract; an arbitrary trainer executable cannot be presumed compatible, and no accepted
-  training recipe ships.
-- **Cancellation reaches only the immediate process.** `cancel()` calls `terminate()` then `kill()` on the process it
-  started. Descendant trainer processes may survive. This is a static inference, not a reproduced incident.
-- **Weight discovery can pick the wrong file.** `_resolve_weight_path` takes weights written since the session started,
-  but falls back to any pre-existing weight file in the output directory when none is recent
-  (`recent_candidates or candidates`), so a successful process exit could register an older artifact.
-- **Tests are mock-level.** They cover mocked subprocess success and a missing command, compiler identity, GUI
-  submission, runner artifact registration and mixed-stage rejection. They do not establish real trainer compatibility,
-  descendant cleanup or training quality.
+| Part | Contract |
+|---|---|
+| Inputs | Character, trigger, dataset folder and hash, family and expert, base file SHA-256, pinned trainer commit, preset, seed |
+| Dataset | One folder: pictures plus same-name `.txt` captions; frozen manifest of SHA-256s; refuse missing, empty or changed |
+| Config | Adapter writes dataset TOML and arguments to the job folder; runs cache latents, cache text, train; no free command |
+| Runtime | Own venv. Through the queue, alone on the GPU; stop managed ComfyUI/Forge first; refuse if an external one is up |
+| Progress | Parse `steps: n/total` and `avr_loss`; an unparsed line is only logged; a stall warns, never kills |
+| Output | Exactly `<job>/<output_name>.safetensors`: new, readable header, SHA-256. Never "newest file" |
+| Cancel | `ManagedProcess` job object ends the whole tree; partial checkpoints are kept but never registered |
+| Failures | Preflight refused, cache failed, out of memory, trainer exit, cancelled, output missing or invalid, admission failed |
+| Provenance | All inputs, config text, versions, steps, final loss, times, output SHA-256, on the job and in the manifest |
+| Use | Wan: operator-local pin (one half, size, SHA-256) beside `WAN_HELPER_LORAS`. Stills: copy to Forge's folder, then manifest |
 
-Do not extend this surface before those are addressed by a decision, and do not read the tab's presence as a supported
-training capability.
+**Keep** the compiler, NJR kind, queue path, manifest and consumption. **Replace** `CharacterEmbedder`'s `Popen`, flag
+builder and `_resolve_weight_path`. **Remove** `trainer_command`, `trainer_args`, the environment variable and path hints
+from new jobs; old records stay readable.
 
-## 1. Prerequisites
+## 4. One-character pilot (not approved)
 
-StableNew does not ship a trainer backend. A training job requires one of the
-following:
+- **Dataset:** 40 owner-approved stills of `dalinar` (generated; best CL-S1 scores), made with Klein 4B from the reference:
+  varied angle, distance, light, clothes. Caption the trigger and what varies, not the face. Hold out 10 start pictures.
+- **Settings:** the reported ones above; 512 px, batch 1, timesteps 0-900, LR 1e-4. Out of memory: swap 39, then stop.
+- **Download:** 40 GB (low-noise I2V fp16 28.6, T5 11.4) plus about 10 GB of trainer packages (estimate).
+- **GPU time, app closed (estimates):** dataset 1 h, training 1.5-3 h, clips 2.5-3.5 h: about 5-8 h.
+- **Gate:** two held-out pictures, real 4-step workflow, strengths 0.6/0.8/1.0. No likeness: retrain once on the T2V
+  low-noise expert (+28.6 GB, +2-4 h). Still none: fail. Otherwise freeze file and strength.
+- **Blind test:** the other 8 pictures, two Continues each from the same hand-off frame, same seeds. R = re-anchoring on the
+  original picture, L = LoRA. CONT-3 section 5 questions: A / B / Same pairs, then single clips Yes / Partly / No.
 
-- a `trainer_command` provided in the Character Training form
-- the `STABLENEW_TRAIN_LORA_COMMAND` environment variable
+**Pass, fixed now; `w` = pairs won. All must hold:** same person `w(L) >= 5` and `w(L) - w(R) >= 4`; `w(R) - w(L)` at most 1
+on artifacts and 2 each on anatomy and motion; keep `w(L) >= w(R)`; L has at least 6 of 8 "Yes" and no more "No" than R.
+Anything else, or fewer than 7 complete pairs, is **not a pass**: training stops and re-anchoring stays. No reruns.
 
-If neither is set, submission still succeeds as a queued NJR, but runtime
-execution fails fast with a clear configuration error instead of hanging the
-GUI or inventing a fallback path.
+## 5. Owner decisions
 
-## 2. Submission Surface
+1. Order: re-anchoring first, pilot only if it scores under 6 of 8? **Yes.**
+2. Family: Wan low-noise, SDXL stills or both? **Wan low-noise only.**
+3. Trainer: **musubi-tuner**, at a pinned commit in its own folder.
+4. Character: **generated `dalinar`**; no real person's photos.
+5. Downloads: **about 50 GB, up to 79 GB with the retrain**; approve only when the pilot starts.
+6. GPU time: **5-8 h with the app closed, at most 12 h with the retrain.**
+7. A pilot-only pin so the 4-step workflow accepts the test LoRA (small code change)? **Yes, with the pilot.**
+8. Contract code: **only after a pass.**
 
-The Character Training tab captures these fields:
-
-- `character_name`
-- `image_dir`
-- `output_dir`
-- `epochs`
-- `learning_rate`
-- optional `base_model`
-- optional `trigger_phrase`
-- optional `rank`
-- optional `network_alpha`
-- optional `trainer_command`
-
-Validation rules enforced before queue submission:
-
-- character name is required
-- image directory must exist
-- output directory is required
-- epochs must be a positive integer
-- learning rate must be a positive number
-- rank and network alpha must be positive integers when present
-
-## 3. Canonical Execution Contract
-
-The execution config carries a standalone `train_lora` block and the matching
-`pipeline.train_lora_enabled` flag.
-
-Rules:
-
-- `train_lora` is a valid standalone stage type
-- `train_lora` must be the only enabled stage in the NJR
-- `train_lora` does not produce image artifacts
-- the runner records a weight artifact and manifest registration instead
-
-The current validated payload includes:
-
-- `character_name`
-- `image_dir`
-- `output_dir`
-- `epochs`
-- `learning_rate` / `lr`
-- optional `base_model`
-- optional `trigger_phrase`
-- optional `rank`
-- optional `network_alpha`
-- optional `trainer_command`
-- optional `trainer_args`
-- optional `trainer_working_dir`
-- optional explicit produced-weight hints for deterministic wrappers/tests
-
-## 4. Runtime Behavior
-
-`CharacterEmbedder` owns the external process seam.
-
-Current behavior:
-
-- builds a trainer command from the payload or environment
-- launches the trainer as a subprocess
-- captures a bounded log tail
-- polls until completion
-- supports cooperative cancellation via the existing cancel token path
-- resolves the produced weight path from an explicit hint or the output folder
-
-`LoRAManager` owns the lightweight character-weight manifest under
-`data/embeddings/manifest.json`.
-
-Each registered entry stores:
-
-- character name
-- resolved weight path
-- resolved `trigger_phrase` when supplied
-- resolved LoRA name metadata used for prompt-side resolution
-- registration timestamp
-- lightweight metadata such as job identity
-
-This metadata is stored so follow-on PromptPack and `plan_origin` actor
-resolution can reuse the character-training manifest as the canonical
-actor-to-LoRA lookup surface. The current shipped scope is still manifest-
-backed runtime plumbing, not richer GUI multi-character authoring.
-
-## 5. Dataset And Output Guidance
-
-Current operator guidance:
-
-- keep one character per image directory
-- use a stable output directory such as `data/embeddings`
-- keep trainer-specific dataset preparation outside StableNew for now
-- treat the manifest as the canonical lookup surface for produced weights
-
-## 6. Current Limits
-
-What this PR ships:
-
-- queue-safe training submission
-- subprocess-based execution
-- manifest registration and lookup by character name
-- persistence of `trigger_phrase` and LoRA naming metadata for follow-on
-  prompt-side actor resolution
-
-What remains follow-on work:
-
-- richer GUI prompt-side application of character assets in authoring surfaces
-- richer multi-character orchestration in scene and prompt planning
-- style-LoRA specialization beyond the generic manifest surface
-- dataset preparation helpers and trainer-specific presets
+Trainer comparison, VRAM table and sources: the TRAIN-0 pull request.
