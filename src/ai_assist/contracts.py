@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -125,11 +126,15 @@ class SuggestionKind(str, Enum):
     #: 1 to 3 different motion phrases for one picture (MOTION-PROMPTS), offered as options; same inputs and the same
     #: vision-model need as ``MOTION_PHRASE``. Nothing applies one until the operator picks it.
     MOTION_IDEAS = "motion_ideas"
+    #: A look at one generated picture for visible defects (SMART-REVIEW-200, D28): a verdict and closed-enum findings in
+    #: ``stablenew.image_review.response/2``. Needs a vision model on the remote worker. An unverified suggestion that never
+    #: changes, moves or discards a file.
+    IMAGE_REVIEW = "image_review"
 
 
 #: The kinds that carry one reduced picture (and need a vision model on the remote worker).
 PICTURE_KINDS: frozenset[SuggestionKind] = frozenset(
-    {SuggestionKind.MOTION_PHRASE, SuggestionKind.MOTION_IDEAS}
+    {SuggestionKind.MOTION_PHRASE, SuggestionKind.MOTION_IDEAS, SuggestionKind.IMAGE_REVIEW}
 )
 
 
@@ -232,6 +237,10 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: the settings the model may name, as ``(key, description)``. The description is code-made
     #: (label, kind, bounds or choices, what the picture used and what was tried); ``goal_text`` is the operator's words.
     setting_lines: tuple[tuple[str, str], ...] = ()
+    #: ``IMAGE_REVIEW`` only: whether the caller's answer is still wanted (the Smart Review ticket and epoch still current).
+    #: Read before anything is sent and again when the answer arrives; ``False`` drops the request or the result. The
+    #: caller owns the epoch, so no review code is imported here. An error from it counts as "no longer wanted".
+    is_current: Callable[[], bool] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         if not isinstance(self.request_id, str) or not _REQUEST_ID.match(self.request_id):
@@ -271,6 +280,8 @@ class AssistRequest:
             self._check_proposal()
         elif self.kind is SuggestionKind.PHRASE_SLOT:
             self._check_phrase()
+        elif self.kind is SuggestionKind.IMAGE_REVIEW:
+            self._check_image_review()
         elif self.kind in PICTURE_KINDS:
             self._check_motion()
         elif self.kind is SuggestionKind.REWORK_ADVICE:
@@ -279,7 +290,11 @@ class AssistRequest:
             raise ValueError("goal_text and allowed_stages belong to plan requests only")
         self._check_current_target()
         if self.image_jpeg and self.kind not in PICTURE_KINDS:
-            raise ValueError("an image belongs to motion-phrase requests only")
+            raise ValueError("an image belongs to motion-phrase and image-review requests only")
+        if self.is_current is not None and (
+            self.kind is not SuggestionKind.IMAGE_REVIEW or not callable(self.is_current)
+        ):
+            raise ValueError("is_current is a callable for image-review requests only")
         if self.kind is not SuggestionKind.SLOT_VARIETY and (
             self.variety_per_slot != DEFAULT_VARIETY_PER_SLOT
             or self.variety_focus != VARIETY_FOCUS_DIRECT
@@ -490,6 +505,26 @@ class AssistRequest:
         ):
             raise ValueError("a motion-phrase request needs one reduced JPEG picture")
 
+    def _check_image_review(self) -> None:
+        # The picture is the whole request: no prompt text, because the owner's prompts never go to a model here.
+        if (
+            self.positive_text
+            or self.negative_text
+            or self.target_policy_id
+            or self.goal_text
+            or self.allowed_targets
+            or self.allowed_workflows
+            or self.allowed_stages
+        ):
+            raise ValueError("an image-review request carries only the picture")
+        image = self.image_jpeg
+        if (
+            not isinstance(image, bytes)
+            or not image.startswith(b"\xff\xd8")
+            or len(image) > MAX_IMAGE_BYTES
+        ):
+            raise ValueError("an image-review request needs one reduced JPEG picture")
+
     def _check_advice(self) -> None:
         if (
             self.target_policy_id
@@ -652,6 +687,23 @@ class SettingAdvice:
 
 
 @dataclass(frozen=True, slots=True)
+class ImageReviewFinding:
+    """One finding of an image review: a category and a region, both from closed lists (``image_review.py``)."""
+
+    category: str
+    region: str
+
+
+@dataclass(frozen=True, slots=True)
+class ImageReviewAnswer:
+    """A parsed ``stablenew.image_review.response/2`` image answer. Enum values only: no model text can reach the UI or a record."""
+
+    verdict: str
+    findings: tuple[ImageReviewFinding, ...]
+    subject_count: str
+
+
+@dataclass(frozen=True, slots=True)
 class AssistSuggestion:
     """A validated suggestion. Text fields are proposals for an editing buffer, not payloads."""
 
@@ -677,6 +729,8 @@ class AssistSuggestion:
     setting_advice: tuple[SettingAdvice, ...] = ()
     #: ``MOTION_IDEAS`` only: different single-line motion phrases, each at most ``MAX_MOTION_PHRASE_CHARS``.
     motion_ideas: tuple[str, ...] = ()
+    #: ``IMAGE_REVIEW`` only.
+    image_review: ImageReviewAnswer | None = None
 
     def to_diagnostics(self) -> dict[str, Any]:
         """Content-free view (kind, counts, codes) safe for logs and the event record."""
@@ -696,6 +750,9 @@ class AssistSuggestion:
             "phrase_slot_count": len(self.phrase_slots),
             "advice_count": len(self.setting_advice),
             "idea_count": len(self.motion_ideas),
+            "review_findings": None
+            if self.image_review is None
+            else len(self.image_review.findings),
         }
 
 
@@ -802,6 +859,8 @@ __all__ = [
     "AssistOutcome",
     "AssistRequest",
     "AssistSuggestion",
+    "ImageReviewAnswer",
+    "ImageReviewFinding",
     "OutcomeCode",
     "PICTURE_KINDS",
     "PlanStep",

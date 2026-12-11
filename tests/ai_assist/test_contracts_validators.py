@@ -101,6 +101,8 @@ def test_suggestion_has_no_executable_field_and_diagnostics_hold_no_text() -> No
         "setting_advice",
         # MOTION-PROMPTS: motion phrases offered as options; one fills the Motion field only when picked.
         "motion_ideas",
+        # SR200-1: closed-enum Smart Review answer (verdict, categories, regions); no free text.
+        "image_review",
     }
     from src.ai_assist.contracts import SettingAdvice
 
