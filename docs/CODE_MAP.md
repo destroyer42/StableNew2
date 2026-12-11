@@ -140,6 +140,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `follow.py`: PHONE-MOTION PM-3: ``follow_motion``, "Follow a movement" for a picture or a clip (design section 5)
 - `frame_still.py`: CLIP-REVIEW CR-4: ``use_frame``, the clip screen's **Frame** (design sections 6 and 9)
 - `item_files.py`: The PC file of an item a control names, re-hashed now (shared by ``lane_op`` and ``clip_batch``)
+- `item_settings.py`: MORE-INFO-2: the full prompt and settings behind a picture or clip
 - `lane_ops.py`: REVIEW-LANES (LANES-F): the ``lane_op`` control
 - `learned.py`: LEARN-LOOP LOOP-3: Learning's proposals on the phone - the ``learned`` control and section (design 6.2 and 6.…
 - `learning.py`: PHONE-CONTROL P6 (CTL-LEARN): Learning tests from the phone (design section 7, W7)

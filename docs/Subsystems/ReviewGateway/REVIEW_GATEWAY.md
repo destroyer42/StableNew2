@@ -1062,9 +1062,9 @@ gateway and tries again; nothing else changes.
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, Q1). Tested hermetically and in a headless browser.
 
 **Modes.** `params.settings.mode` is `regenerate` or `rework`; without it the PC takes the first the picture allows.
-**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the recorded final seed when the recipe's was random); offered only for what that compiler can vary and what History proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace, and is not put into compare. Regenerate where not offered refuses `recipe_not_variable`.
+**Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the recorded final seed when the recipe's was random); offered only for what that compiler can vary and what History proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace, not put into compare. Regenerate where not offered refuses `recipe_not_variable`.
 
-**Settings.** `positive` (at most 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150), `cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt equal to the recorded one (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses `prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this model". File tags: section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
+**Settings.** `positive` (≤ 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150), `cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt equal to the recorded one (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses `prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this model". File tags: section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
 
 **What the editor starts from.** A prepare's `receipt.settings` carries the recorded prompts (longer than a descriptor's `default` may be) as extra descriptor members (no schema change): `mode.default`, `mode.choices`, `mode.help` (why Regenerate is not one), `positive.value`, `negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are cut to their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values: `prompt_edit` (Regenerate) and `prompt_edit_rework`.
 
@@ -2823,9 +2823,8 @@ The Queue tab shows **Idle-GPU batches (N)** above Waiting: label, "Why: <reason
 
 ## 62. Full settings on More info (MORE-INFO-2)
 
-More info asks the PC once, on opening, for the prompts and settings that made the item: `item_settings` (target
-`{item}`, prepare only, read-only; health feature and `review_lists.body.item_settings`), read from the job's NJR,
-every field bounded. Each prompt has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's values,
-saved only on **Save**. PC away: a line says they appear when it is back. An older PC or gateway, or no `queue` grant:
-the old panel. **Needs a gateway redeploy and an app restart.** Design, fields and bounds: the
-`src/app/phone_control/item_settings.py` docstring.
+More info asks the PC once, on opening, how the item was made: `item_settings` (target `{item}`, prepare only,
+read-only; health feature and `review_lists.body.item_settings`), read from the job's NJR, fields bounded. Each prompt
+has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's values; only **Save** saves. PC away: a
+line says they appear when it is back. An older PC or gateway, or no `queue` grant: the old panel. **Needs a gateway
+redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_control/item_settings.py` docstring.

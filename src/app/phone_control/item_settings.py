@@ -1,10 +1,10 @@
-"""MORE-INFO-2: ``item_settings``, the full prompt and settings behind one picture or clip, for the phone's More info.
+"""MORE-INFO-2: the full prompt and settings behind a picture or clip.
 
-A prepare-only, read-only control about one item, whose file is re-hashed first. The PC finds the job that made the
-item (a clip through its published record or run manifest, a picture through its embedded metadata or run manifest),
-reads that job's NJR snapshot from the job repository, and answers ``result.item_settings``: the prompts and the
-settings, each field bounded, plus a recipe proposal the phone may offer to save with ``recipe_save``. Nothing is
-queued, written or changed; no GPU, no backend.
+``item_settings`` is a prepare-only, read-only control for the phone's More info about one item, whose file is
+re-hashed first. The PC finds the job that made the item (a clip through its published record or run manifest, a
+picture through its embedded metadata or run manifest), reads that job's NJR snapshot from the job repository, and
+answers ``result.item_settings``: the prompts and the settings, each field bounded, plus a recipe proposal the phone
+may offer to save with ``recipe_save``. Nothing is queued, written or changed; no GPU, no backend.
 
 A clip answers its engine, scene and motion words, negative prompt, length, seed, helper LoRAs, start picture (the
 file name only) and, for a sequence or storyboard take, each shot's words, newest first. A picture answers its
