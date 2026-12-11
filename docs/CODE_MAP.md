@@ -117,6 +117,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
 - `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
 - `planning.py`: Plan a received batch into compiled job records, one planner per intent kind (IDLE-GPU-100 slice IG-3)
+- `rating_sitting.py`: The To Rate sitting a finished idle-GPU batch registers (IG-5)
 - `reasons.py`: The closed set of reasons a batch file is refused, and the exception that carries one
 - `schema.py`: The ``stablenew.batch-inbox.v1`` format: its bounds, key sets and the typed result of a valid file
 - `service.py`: Admit received batches to the queue in windows, at ``LOW`` priority (IDLE-GPU-100 slice IG-3)

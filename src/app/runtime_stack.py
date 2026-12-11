@@ -631,6 +631,7 @@ def build_batch_inbox_service(
     *,
     config_manager: Any,
     inbox_root: Path | None = None,
+    rating_folder: Path | None = None,
 ) -> Any:
     """Compose the idle-batch inbox service (IG-3) around the running application, or ``None``; nothing starts here.
 
@@ -725,7 +726,27 @@ def build_batch_inbox_service(
         planners,
         source_roots=source_roots,
         estimate=estimate,
+        on_done=_batch_sittings(app, rating_folder),
     )
+
+
+def _batch_sittings(app: Any, rating_folder: Path | None) -> Any:
+    """IG-5: the hook that registers a finished batch's To Rate sitting beside the sync ledger (``rating_tasks``)."""
+
+    from src.app.batch_inbox.rating_sitting import BatchRatingSittings
+    from src.app.review_gateway_lanes import job_outputs_reader
+    from src.review.review_lanes import default_index_path
+    from src.review.review_lineage import repository_of
+
+    def folder() -> Path | None:
+        if rating_folder is not None:
+            return rating_folder
+        try:
+            return default_index_path().parent / "rating_tasks"
+        except OSError:
+            return None  # no local application data: no sitting is registered
+
+    return BatchRatingSittings(folder, job_outputs_reader(lambda: repository_of(app)))
 
 
 def start_batch_inbox(app: Any, *, config_manager: Any = None) -> Any:
