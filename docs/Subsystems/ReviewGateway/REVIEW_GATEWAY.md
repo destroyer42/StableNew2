@@ -2846,5 +2846,5 @@ read-only; health feature and `review_lists.body.item_settings`), read from the 
 clip: engine, words, a take's shots, length, seed, helpers, start picture. A picture: checkpoint, sampler, steps, CFG,
 size, seed, LoRAs, stages, prompts. Each prompt has **Copy**; **Save as recipe** is section 23's `recipe_save` with the
 PC's values, saved only on **Save**. PC away: a line says they appear when it is back. An older PC or gateway, or no
-`queue` grant: the old panel. **Needs a gateway redeploy and an app restart.** Details:
-`docs/work_packages/MORE-INFO-2_full_settings.md`.
+`queue` grant: the old panel. **Needs a gateway redeploy and an app restart.** Design:
+`src/app/phone_control/item_settings.py` (docstring).

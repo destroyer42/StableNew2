@@ -11,6 +11,18 @@ file name only) and, for a sequence or storyboard take, each shot's words, newes
 checkpoint, sampler, scheduler, steps, CFG, size, seed, denoise, LoRAs, stages, prompts and the global prompt parts
 the job applied. Refusals are ``choice_unavailable`` with ``result.item_settings = {code}`` (``no_job``: no job on
 this PC made it; ``no_settings``: the job records none) and the phone shows the shorter panel it always had.
+
+Why on demand, not published with every item: prompts run to thousands of characters and a take has several shots, so
+publishing them would grow every item record and review list for a panel opened on few items; and the NJR in the job
+repository stays the one record of how an item was made (a published copy would be a second, stale one).
+
+Bounds: prompts 4,000 characters, negatives 2,000, motion words 300, each shot 2,000 (at most 8 shots), names 120,
+sources 200; at most 4 helpers, 8 LoRAs and 8 stages; numbers are range-checked and a value out of range is left out;
+paths are reduced to their file name. The schema's ``control_result_item_settings`` holds the same bounds.
+
+Compatibility: the gateway lists the health feature ``item_settings``; the PC then sets
+``review_lists.body.item_settings`` (only where it can also read frames); the phone asks only when that flag is set and
+the device has the ``queue`` grant. An older PC or gateway, or a read-only device, shows More info unchanged.
 """
 
 from __future__ import annotations
