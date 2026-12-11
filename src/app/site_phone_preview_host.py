@@ -157,7 +157,9 @@ class PhonePreviewHost:
         require_current()
         jobs = tuple(
             compiler.get_preview_jobs_for_request(
-                PreviewRequest(tuple(entries), use_state_fallback=False)
+                PreviewRequest(
+                    tuple(entries), use_state_fallback=False, global_policy=command.global_policy
+                )
             )
         )
         if {job.prompt_pack_row_index for job in jobs} != set(command.slots) or any(
@@ -324,6 +326,13 @@ class PhonePreviewHost:
             return lists
 
         return self._capture(read)
+
+    def global_prompt_policy(self) -> dict[str, Any]:
+        """PHONE-HELPER-GLOBALS: the desktop's global prompt policy as a new pack compile would freeze it now
+        (``positive_text``, ``positive_enabled``, ``negative_text``, ``negative_enabled``), read on the Tk thread."""
+
+        app = self._app
+        return self._capture(lambda: dict(app.get_current_global_prompt_policy()))
 
     def gateway_detectors(self) -> tuple[str, ...]:
         """The ADetailer detectors the connected image backend lists (read on the Tk thread)."""

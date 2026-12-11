@@ -67,6 +67,9 @@ class PreviewRequest:
     preview_revision: int | None = None
     #: The frozen ``HistoryVariationDraft`` captured with this request; when set it is the only compile input.
     history_variation: Any | None = None
+    #: PHONE-HELPER-GLOBALS: ``(key, value)`` global-prompt policy kwargs (``positive_text``, ``positive_enabled``,
+    #: ``negative_text``, ``negative_enabled``) laid over the desktop's current policy for this compile only.
+    global_policy: tuple[tuple[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)

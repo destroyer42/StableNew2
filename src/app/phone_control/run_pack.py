@@ -38,6 +38,7 @@ from src.app.site_media_files import SiteOutputError
 from src.app.site_pack_catalog import PreparePack
 from src.app.site_phone_queue import MAX_PHONE_JOBS
 from src.assets.hidden_checkpoints import is_hidden
+from src.pipeline.global_prompt_policy import frozen_global_positive_policy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.pipeline.site_create_settings import NUMBERS, option_names
 from src.pipeline.site_create_settings import validate_settings as site_settings
@@ -45,7 +46,7 @@ from src.pipeline.site_create_settings import validate_settings as site_settings
 log = logging.getLogger(__name__)
 
 CONTROL = "run_pack"
-SETTINGS_VERSION = 1
+SETTINGS_VERSION = 2  # 2: the run's global prompts (PHONE-HELPER-GLOBALS)
 MAX_RUN_ROWS = 200
 #: The image stages a run may switch on or off over the desktop's (txt2img always runs).
 STAGES = {"adetailer": "ADetailer", "upscale": "Upscale"}
@@ -63,7 +64,21 @@ _LABELS = {
     "subseed": "Variation seed",
     "subseed_strength": "Variation strength",
     **STAGES,
+    "global_positive_prompt": "Global positive prompt",
+    "apply_global_positive_txt2img": "Add global positive",
+    "global_negative_prompt": "Global negative prompt",
+    "apply_global_negative_txt2img": "Add global negative",
 }
+#: PHONE-HELPER-GLOBALS: the run's global prompts, phone key -> the desktop policy's own name for it
+#: (``global_prompt_policy_service.read_current_policy``). They change this run only; the desktop's are never written.
+POLICY = {
+    "global_positive_prompt": "positive_text",
+    "apply_global_positive_txt2img": "positive_enabled",
+    "global_negative_prompt": "negative_text",
+    "apply_global_negative_txt2img": "negative_enabled",
+}
+POLICY_TEXT_MAX = 2000
+_DEFAULT_SHOWN = 80  # the descriptor's ``default`` is at most this long on the wire
 _SIZE = ("width", "height")
 _CHOICES = ("model", "sampler", "scheduler", "vae")
 _MAX_CHANGES = 40
@@ -110,8 +125,50 @@ def _number(
     )
 
 
-def descriptor_set(resources: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """The run's settings: the Operator Site's Create settings (F4) plus batch runs and two stages."""
+def _policy_entries(policy: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """The run's global prompts, each with what the desktop has now as its default."""
+
+    def words(label_key: str, source: str, help_text: str) -> dict[str, Any]:
+        text = " ".join(str(policy.get(source) or "").split())
+        shown = text if len(text) <= _DEFAULT_SHOWN else text[: _DEFAULT_SHOWN - 1] + "…"
+        made = entry(
+            label_key, _LABELS[label_key], "text", max_length=POLICY_TEXT_MAX, help=help_text
+        )
+        if shown:
+            made["default"] = shown
+        return made
+
+    return [
+        words(
+            "global_positive_prompt",
+            "positive_text",
+            "Blank keeps the desktop's. This run only.",
+        ),
+        entry(
+            "apply_global_positive_txt2img",
+            _LABELS["apply_global_positive_txt2img"],
+            "toggle",
+            default=bool(policy.get("positive_enabled", False)),
+        ),
+        words(
+            "global_negative_prompt",
+            "negative_text",
+            "Blank keeps the desktop's. This run only.",
+        ),
+        entry(
+            "apply_global_negative_txt2img",
+            _LABELS["apply_global_negative_txt2img"],
+            "toggle",
+            default=bool(policy.get("negative_enabled", True)),
+        ),
+    ]
+
+
+def descriptor_set(
+    resources: Mapping[str, Any] | None = None, policy: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """The run's settings: the Operator Site's Create settings (F4) plus batch runs, two stages and, when the PC can
+    read its global prompts (``policy``: the desktop's now), the run's global prompts (PHONE-HELPER-GLOBALS)."""
 
     found = resources or {}
 
@@ -141,6 +198,7 @@ def descriptor_set(resources: Mapping[str, Any] | None = None) -> dict[str, Any]
         entry("sampler", "Sampler", "choice", choices=choices("sampler")),
         entry("adetailer", "ADetailer", "toggle", help="The face pass after each picture."),
         entry("upscale", "Upscale", "toggle", help="Upscale each picture."),
+        *(_policy_entries(policy) if policy is not None else ()),
         entry("scheduler", "Scheduler", "choice", choices=choices("scheduler"), group="advanced"),
         entry("vae", "VAE", "choice", choices=choices("vae"), group="advanced"),
         _number("subseed", "Variation seed", "integer", "-1: random.", group="advanced"),
@@ -240,6 +298,22 @@ def _values(record: NormalizedJobRecord) -> dict[str, Any]:
         ),
         "adetailer": "adetailer" in labels,
         "upscale": "upscale" in labels,
+        **_policy_values(record),
+    }
+
+
+def _policy_values(record: NormalizedJobRecord) -> dict[str, Any]:
+    """The global prompts a job froze (a model that cannot take the positive terms freezes none), as plain words."""
+
+    config = dict(record.config or {})
+    positive, positive_on = frozen_global_positive_policy(config)
+    pipeline = config.get("pipeline")
+    pipeline = pipeline if isinstance(pipeline, Mapping) else {}
+    return {
+        "global_positive_prompt": " ".join(positive.split()),
+        "apply_global_positive_txt2img": positive_on,
+        "global_negative_prompt": " ".join(str(config.get("global_negative_prompt") or "").split()),
+        "apply_global_negative_txt2img": bool(pipeline.get("apply_global_negative_txt2img", True)),
     }
 
 
@@ -323,7 +397,7 @@ class RunPackHandler(ControlHandler):
         except Exception as error:  # noqa: BLE001 - without the backend's lists the form has no choices
             log.debug("No backend lists for the pack form (%s)", type(error).__name__)
             resources = {}
-        return [descriptor_set(resources)]
+        return [descriptor_set(resources, _policy(context))]
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
         return (packs_source(context),) if context.host is not None else ()
@@ -342,7 +416,7 @@ class RunPackHandler(ControlHandler):
         rows = _rows(request.params.get("rows"), pack)
         edits = _edits(request.params.get("row_edits"), rows, pack)
         resources = context.host.gateway_resources()
-        form = descriptor_set(resources)
+        form = descriptor_set(resources, _policy(context))
         requested = dict(request.settings)
         for key in _CHOICES:
             if key in requested and not _named(resources, key):
@@ -351,13 +425,21 @@ class RunPackHandler(ControlHandler):
             outcome = validate_settings(form, requested, request.settings_version)
         except SettingError as error:
             raise ActionRefused(error.code, settings=form) from error
-        values = dict(outcome.values)
+        # Blank global words keep the desktop's; leaving a global prompt out is its switch.
+        values = {
+            key: value
+            for key, value in outcome.values.items()
+            if not (key in POLICY and value == "")
+        }
         clamped = set(outcome.clamped)
         overrides: dict[str, Any] = {}
         stages: dict[str, bool] = {}
+        words: dict[str, Any] = {}
         for key, value in values.items():
             if key in STAGES:
                 stages[key] = value
+            elif key in POLICY:
+                words[POLICY[key]] = value
             elif key in ("model", "vae"):
                 overrides[key] = _named(resources, key)[value]
             elif key == "seed":
@@ -383,6 +465,7 @@ class RunPackHandler(ControlHandler):
                 (number - 1, words[0], words[1]) for number, words in sorted(edits.items())
             ),
             stages=tuple(sorted(stages.items())),
+            global_policy=tuple(sorted(words.items())),
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -391,7 +474,7 @@ class RunPackHandler(ControlHandler):
                 "size_unsupported"
             )  # one phone admission takes at most this many jobs
         before = _values(records[0])
-        if values or stages:
+        if values or stages or words:
             plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
             before = _values(self._compiled(context, plain_run).records[0])
         return self._summary(
@@ -507,6 +590,21 @@ class RunPackHandler(ControlHandler):
             adjustable=_with_defaults(form, before),
             resolved=resolved,
         )
+
+
+def _policy(context: ControlContext) -> dict[str, Any] | None:
+    """The desktop's global prompt policy now, or ``None`` when this host cannot read it (then the run offers no
+    global prompt settings and refuses any: nothing is dropped silently)."""
+
+    read = getattr(context.host, "global_prompt_policy", None)
+    if not callable(read):
+        return None
+    try:
+        found = read()
+    except Exception as error:  # noqa: BLE001 - without it the form simply has no global prompts
+        log.debug("No global prompt policy for the pack form (%s)", type(error).__name__)
+        return None
+    return dict(found) if isinstance(found, Mapping) else None
 
 
 def _table(form: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:

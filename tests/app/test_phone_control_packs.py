@@ -79,7 +79,7 @@ def request(
         target or site.target,
         {"rows": list(rows), **params},
         settings=tuple(sorted((settings or {}).items())),
-        settings_version=1 if settings else None,
+        settings_version=run_pack.SETTINGS_VERSION if settings else None,
     )
 
 

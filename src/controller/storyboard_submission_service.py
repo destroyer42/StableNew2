@@ -397,7 +397,7 @@ class StoryboardSubmissionService:
             form[MOTION_INTENT_FIELD] = dict(request.motion_intent)
         if request.recipe is not None:
             form[RECIPE_FIELD] = dict(request.recipe)  # provenance only
-        if request.helper_loras:  # CONT-1: each Continue says its own; never saved
+        if request.helper_loras is not None:  # CONT-1: each Continue says its own, even none
             form[HELPER_LORAS_KEY] = [dict(slot) for slot in request.helper_loras]
         return form
 

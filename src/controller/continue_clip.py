@@ -355,7 +355,7 @@ def continue_clip(
             experimental_opt_in=experimental_opt_in,
             frame_count=frame_count,
             motion_intent=motion_intent,
-            helper_loras=helpers or None,
+            helper_loras=helpers,  # () is an explicit none; only None leaves it to the root
             licence_attestation=licence_attestation,
             handoff=None if handoff is None else handoff.record(),
             smooth=smooth,
@@ -422,7 +422,7 @@ def branch_take(
             experimental_opt_in=experimental_opt_in,
             frame_count=clip.frame_count if clip.policy is not None and clip.frame_count else None,
             motion_intent=_said(clip, phrase or clip.motion_phrase, "branched"),
-            helper_loras=clip.helper_loras or None,
+            helper_loras=clip.helper_loras,
             licence_attestation=licence_attestation,
         ),
         admit=admit,

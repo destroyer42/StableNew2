@@ -65,7 +65,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Multi-shot sequences, Storyboard takes and two-shot clips: `docs/Subsystems/Video/STORYBOARDS.md`.
 - Smoothing (RIFE) is on by default for every job; an explicit off wins. Trim, loop and SeedVR2 upscale are off by default.
 - Limits warn (LIMITS-VIDEO): TI2V-5B, A14B, SVI and LTX-2.5 take up to 241 frames, Animate-2 121, and a batch over 25 sources queues.
-- Up to two helper LoRAs on A14B single clips. Motion Library, Harvest Motion and conditioning preview.
+- Up to two helper LoRAs on A14B single clips; the phone's Continue can change or clear them (none means none), and a phone pack run can set the global prompts for that run only. Motion Library, Harvest Motion and conditioning preview.
 - Align Motion is on by default where supported; "Queue without lining up" turns it off, and a failed line-up warns and queues unaligned. Its effect on motion is unverified: `docs/runbooks/motion_alignment.md`.
 - Video jobs show the ComfyUI phase, sampling step and ETA on the desktop and phone (UX-315); fake-socket tested, not yet seen on a live ComfyUI.
 - The eval kit (`docs/runbooks/video_eval_kit.md`, headless: `tools/acceptance/eval_suite_acceptance.py`) gives review evidence, never a promotion.
