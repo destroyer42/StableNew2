@@ -89,6 +89,7 @@ const OTHER_LABELS = {
   learned: "Learned",
   motion_harvest: "Harvest",
   use_frame: "Use a frame",
+  item_settings: "Full settings", // MORE-INFO-2
   follow_motion: "Follow a movement",
   replay_job: "Run again", // PHONE-RERUN
 };

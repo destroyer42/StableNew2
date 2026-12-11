@@ -13,6 +13,7 @@ from src.app.phone_control import (
     clips,
     follow,
     frame_still,
+    item_settings,
     lane_ops,
     learned,
     learning,
@@ -41,6 +42,7 @@ CONTROLS: Mapping[str, ControlHandler] = MappingProxyType(
         "motion_harvest": motion_harvest.HANDLER,
         "use_frame": frame_still.HANDLER,  # CLIP-REVIEW CR-4
         "clip_batch": clip_batch.HANDLER,  # PHONE-BATCH PB-2
+        "item_settings": item_settings.HANDLER,  # MORE-INFO-2
     }
 )
 #: Actions a package compiles when they carry settings or variants; the new ones (``EXTENSION_ACTIONS``) and

@@ -156,6 +156,22 @@ def test_the_seed_offers_frame_and_the_again_lane_only_as_the_pc_would() -> None
     )
 
 
+def test_the_seed_offers_full_settings_only_for_a_gateway_that_takes_them() -> None:
+    """MORE-INFO-2: staging shows More info's full settings block; with no PC there, its ask stays waiting."""
+
+    from tools.review_gateway_stage import seed
+
+    def published(features: set[str]) -> bool:
+        client = _Client(features)
+        seed(client)  # type: ignore[arg-type]
+        body = dict(client.sections)["review_lists"]["body"]
+        Contract(SCHEMA_PATH).validate("section_body_review_lists", body)
+        return body.get("item_settings", False)
+
+    assert published({"catalog_sections", "review_lanes"}) is False
+    assert published({"catalog_sections", "review_lanes", "item_settings"}) is True
+
+
 def test_the_seed_has_two_stage_groups_only_for_a_gateway_that_groups() -> None:
     """LANES-I: the owner's staging check needs a two-stage and a three-stage group, each labelled as LANES-H does."""
 
