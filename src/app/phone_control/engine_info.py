@@ -203,8 +203,8 @@ def engine_info_body(
             shown[found["id"]] = found
     results = recent_results(entries, shown)
     engines = list(shown.values())[:MAX_ENGINES]
-    for engine in engines:
-        engine["results"] = _results(results[engine["id"]], rated, engine["id"])
+    for entry in engines:
+        entry["results"] = _results(results[entry["id"]], rated, entry["id"])
     return {"engines": engines}
 
 
