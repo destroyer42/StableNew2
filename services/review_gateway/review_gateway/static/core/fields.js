@@ -82,6 +82,7 @@ function textField(spec, chosen) {
   const length = spec.max_length || LONG_TEXT;
   const input = el(length > LONG_TEXT ? "textarea" : "input", { maxlength: String(length), autocomplete: "off" });
   if (length > LONG_TEXT) input.rows = 4;
+  if (known(spec.default)) input.placeholder = String(spec.default); // what the PC has now, shown until you type
   const set = (value) => (input.value = typeof value === "string" ? value : "");
   set(chosen);
   return {
