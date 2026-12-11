@@ -1060,35 +1060,35 @@ gateway and tries again; nothing else changes.
 ## 16. Prompt editing from the phone (PHONE-CONTROL P2)
 
 Design: `docs/work_packages/PHONE-CONTROL_phone_control_layer.md` (W2, owner decision Q1). Tested hermetically and in a
-headless phone browser; not deployed, not tried on a phone, nothing generated.
+headless phone browser only.
 
 **Modes.** `params.settings.mode` is `regenerate` or `rework`; without it the PC takes the first the picture allows.
 **Regenerate** compiles the recorded txt2img recipe through the History variation compiler with the same seed (the
-recorded final seed when the recipe's was random), and is offered only for what that compiler can vary and what History
-proves made the file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace. Asking for
-Regenerate where it is not offered refuses `recipe_not_variable`. A rework made this way is not put into compare.
+recorded final seed if the recipe's was random), offered only where that compiler can vary it and History proves the
+file. **Rework** is Review's img2img of this exact picture with `prompt_mode` replace. Regenerate
+where not offered refuses `recipe_not_variable`. Such a rework is not put into compare.
 
-**Settings.** `positive` (at most 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150),
-`cfg` (0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt that says
-what was recorded (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses
-`prompt_required`; an empty `negative` leaves none; a negative prompt the model does not take is shown "set by this
-model". File tags are held to section 12's rule. Settings on `prompt_tweak` and `more_like_this` are still refused.
+**Settings.** `positive` (≤ 4,000 characters), `negative` (2,000), and per mode: regenerate `steps` (1-150), `cfg`
+(0-30), `seed`; rework `denoise`, `cfg`, `steps`, `sampler`, `seed` with section 12's bounds. A prompt equal to the
+recorded one (spacing aside) is no change; an edited one is made one line. An empty `positive` refuses
+`prompt_required`; an empty `negative` leaves none; a negative the model does not take shows "set by this model". File
+tags are held to section 12's rule. Settings on `prompt_tweak` and `more_like_this` are refused.
 
-**What the editor starts from.** The recorded prompts are longer than a descriptor's `default` may be, so a prepare's
-`receipt.settings` carries them as extra descriptor members (no schema change): `mode.default` (the mode answered),
-`mode.choices` (the modes the picture allows), `mode.help` (why Regenerate is not one), `positive.value` and
-`negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths are reduced to
-their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values:
+**What the editor starts from.** Recorded prompts may exceed a descriptor's `default`, so a prepare's
+`receipt.settings` carries them as extra descriptor members (no schema change): `mode.default` (answered),
+`mode.choices` (those the picture allows), `mode.help` (why Regenerate is not one), `positive.value` and
+`negative.value`, `cut: true` when only the start fits, `negative.editable: false`. Drive and share paths keep
+only their last part; a prompt's `\(` escapes stay. The `settings` catalog section has the same sets without values:
 `prompt_edit` (Regenerate) and `prompt_edit_rework`.
 
 **Summary and provenance.** `changes` shows the prompt diff by comma-separated terms ("Prompt: + in the snow",
 "Prompt golden hour → removed") and each changed setting. The job records `phone_settings` and `phone_control` with the
-mode and the new prompts, replacing what an earlier phone job left on the source.
+mode and new prompts, replacing an earlier phone job's on the source.
 
 **Phone** (`features/prompt/`). **Edit prompt** under a picture, for a phone that may queue. "Check the changes" shows
 the PC's summary; only **Queue** admits. With the PC away the editor opens from the `settings` section and the prompts
-last read for that picture (kept for 30 pictures, dropped when the phone is revoked), or with empty boxes that keep the
-picture's own, and saves a `queue` step in the same outbox.
+last read for that picture (kept for 30 pictures, dropped on revoke), or empty boxes that keep the picture's own, and
+saves a `queue` step in the same outbox.
 
 ## 17. Reasons, lanes and their sections (REVIEW-LANES LANES-A)
 
@@ -1442,68 +1442,66 @@ opens the seeded sitting.
 
 ## 23. Recipes (PHONE-CONTROL P5)
 
-Built and tested hermetically and in a headless phone browser; not deployed, not tried on a phone. Design:
+Tested hermetically and in a headless phone browser only. Design:
 [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W6 and section 6, owner decision Q4.
 
 **One store.** A phone recipe is a generation profile. An **image recipe** is a Custom profile
-(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`), bound to the model of the picture it was
-saved from, so the desktop's model picker lists it too. Its Base Generation values (sampler, scheduler, steps, CFG,
-size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) are the same revision's
-`phone_values`, an additive key of profile schema 1 that older readers ignore and a desktop profile never writes. A
+(`GenerationProfileService.save_custom`, `profiles/custom/<id>/rNNNN.json`) bound to its source picture's model, so
+the desktop's model picker lists it too. Its Base Generation values (sampler, scheduler, steps, CFG,
+size, VAE) are profile settings; the rest (denoise, an ADetailer pass's values) are the revision's
+`phone_values`, an additive profile schema 1 key that older readers ignore and desktop profiles never write. A
 **clip recipe** (engine, length, motion preset, motion words, prompt, seed, smoothing) is a record beside them in the
 same store and layout, `profiles/video/<id>/rNNNN.json` (`src/generation_profiles/video_recipes.py`), immutable per
-revision. Saving from the phone never changes what the desktop has selected. Clip recipes have no desktop picker yet.
-Another feature uses the same shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`, `save`,
-`delete`); a saved motion prompt is a clip recipe for `make_video` (or `rerun_clip`) whose values are `motion` and,
-optionally, `preset`, with its origin in its own `provenance` keys (`surface` sets the section's `source`).
+revision. A phone save never changes the desktop's selection. Clip recipes have no desktop picker yet.
+A saved motion prompt (section 26) shares the shelf (`GenerationProfileService.video_recipes`: `list_latest`, `load`,
+`save`, `delete`): a clip recipe for `make_video` (or `rerun_clip`) with values `motion` and optional `preset`, its
+origin in its own `provenance` keys (`surface` sets the section's `source`).
 
 **`recipes` section** (`src/app/phone_control/sections_recipes.py`, `$defs/section_body_recipes`): up to 200,
 newest first, each `{id, revision, name, kind: image|clip, target, applies, values, settings_version, updated_at,
-source: phone|desktop, model_label?}`. `values` use the keys of the `target` form; `applies` lists the forms that share
+source: phone|desktop, model_label?}`. `values` use the `target` form's keys; `applies` lists the forms sharing
 them (Rework, Aspect ratio and Edit prompt's rework; each fix alone; New pictures, Edit prompt and Run a pack; Make a
 clip and Again with changes; Continue clip). A profile saved in the desktop picker is target `txt2img`. `model_label`
-is the last part of the checkpoint name. Rebuilt every 30 s and sent when it changes, and on the next sync cycle after
-a `recipe_save` or `recipe_delete` wrote the store (`SectionSource.due`), so the phone that asked lists it at once.
+is the checkpoint name's last part. Rebuilt every 30 s, sent on change and on the next sync cycle after a
+`recipe_save` or `recipe_delete` writes the store (`SectionSource.due`), so the asking phone lists it at once.
 
 **`recipe_save`** (target `{recipe: null}` for a new one, `{recipe: id}` for its next revision; prepare, confirm or
-queue): `name` (1 to 60 characters of plain text, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
-new and optional, `item`: the picture or clip whose own settings are saved, with `values` laid over them. The picture
-is re-hashed (`source_changed`); its recorded values for that form are read from its metadata (never its seed), and
-its checkpoint binds the recipe. A clip's own engine, length, preset and motion words come from its job. Every value
-is checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
-confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported`
-(it needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed.
-A new save under the name of a recipe already saved for that form (and, for a picture, that model), whatever its case
-and spacing, is that recipe's next revision ("Updates “…”", title "Update recipe"), never a second recipe of the same
-name; the same name for another form is another recipe. Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
+queue): `name` (1-60 plain-text characters, no `/` or `\`), `for` (a form), `values`, `settings_version` and,
+optionally, `item`: the picture or clip whose own settings are saved, with `values` laid over them. The picture is
+re-hashed (`source_changed`); its recorded values for the form come from its metadata (never its seed), and its
+checkpoint binds the recipe. A clip's own engine, length, preset and motion words come from its job. Every value is
+checked against the PC's current set for the form (`setting_unknown`, `setting_invalid`, clamped and said); a
+confirmation tick is never saved. An image recipe with no picture and no earlier revision is `operation_unsupported` (it
+needs a model); a recipe keeps its form (`setting_invalid`) and its model; a desktop profile may only be renamed. Saving
+under the name of a recipe already saved for that form (and, for a picture, that model), any case or spacing, makes its
+next revision ("Updates “…”", title "Update recipe"), never a second one; the same name for another form is another
+recipe. Nothing is queued: the confirm applies it, once per receipt id, and answers `result.recipe_save` `{recipe {id,
 revision}, name}`.
 
-**`recipe_delete`** (`{recipe: id}`) removes one Custom profile or clip recipe and answers `result.recipe_delete`
+**`recipe_delete`** (`{recipe: id}`) removes a Custom profile or clip recipe and answers `result.recipe_delete`
 `{recipe, deleted}`. A Learning or Research profile is `operation_unsupported`; one that is gone is
-`choice_unavailable`. What was made with a recipe keeps its own settings.
+`choice_unavailable`. What a recipe made keeps its own settings.
 
 **Used on an action.** A form filled from a recipe sends `recipe {id, revision}` (section 13). The PC resolves it
-again: the summary says "From recipe “…”.", or that it changed since (the values sent, from the revision applied, are
-used), or that it is gone; the changed settings it holds are marked `from_recipe`. The job's `phone_control`
+again; the summary says "From recipe “…”.", that it changed since (the sent revision's values are used), or that it is
+gone; its changed settings are marked `from_recipe`. The job's `phone_control`
 provenance records the reference.
 
-**Phone** (`static/features/recipes/`): More › **Recipes** lists pictures and clips, and each recipe's screen has
-**Rename** and **Delete** (both shown as the PC's summary first). Under every settings form (`form.tools`), and in
-the clip lab's three sheets, **Recipes (N) ▾** lists the recipes for that form and, for a picture, its model; a tap
-fills the form, marks what it filled ("from recipe") and names the recipe in the request. **Save as recipe** opens in
-place, so the sheet stays as it is, and sends the values the form holds when it is sent, with the picture or clip.
-After a save (or a refusal) the same button opens a new form, so one sheet saves one recipe after another; it closes
-the form only while that form is unsent. After a save the phone looks at the `recipes` section again every 2.5 s, up
-to 40 s, until it lists the saved revision, and every Recipes list on screen is drawn again when the section changes
-(owner report, 2026-11-29). With no answer it can be left for the PC (a `queue` step in the outbox). A phone without the `queue` grant shows none of it.
-`core/controls.js` passes `recipe` on `form:apply` and returns it from the form (`recipe()`); the rework and prompt
+**Phone** (`static/features/recipes/`): More › **Recipes** lists pictures and clips; each recipe's screen has **Rename**
+and **Delete** (each shows the PC's summary first). Under every settings form (`form.tools`) and in the clip lab's three
+sheets, **Recipes (N) ▾** lists that form's recipes (for a picture, its model's); a tap fills the form, marks it ("from
+recipe") and names it in the request. **Save as recipe** opens in place (the sheet stays) and sends the form's values at
+send time, with the picture or clip. After a save or refusal the same button opens a new form, so one sheet saves recipe
+after recipe; it closes the form only while it is unsent. After a save the phone rereads the `recipes` section every 2.5
+s, up to 40 s, until it lists the saved revision; every Recipes list on screen is redrawn when the section changes
+(owner report, 2026-11-29). With no answer it can wait for the PC (a `queue` step). Without the `queue` grant none of it
+shows. `core/controls.js` passes `recipe` on `form:apply` and the form returns it (`recipe()`); the rework and prompt
 sheets send it.
 
-**Rollout.** Gateway first (it carries the page and the schema), then restart the PC app. Until then the phone shows
-Save as recipe only, and its requests wait for the PC.
+**Rollout.** Gateway first (page and schema), then restart the PC app; until then Save as recipe's requests wait.
 
 **Staging.** `python -m tools.review_gateway_stage seed` also publishes five sample recipes (three for the fixtures'
-model, one of them from the desktop, and two clip recipes).
+model, one from the desktop; two clip recipes).
 
 ## 24. Stage pairs on the phone (REVIEW-LANES LANES-I)
 
@@ -1606,38 +1604,37 @@ for an answer there.
 
 ## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
 
-Built and tested hermetically (a fake AI Assist service, a fake recipe shelf) and in a headless browser; not deployed,
-not tried on a phone, no model loaded. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md)
-section 8.1.
+Tested hermetically (fake AI Assist service and recipe shelf) and in a headless browser; no model loaded. Design:
+[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
 
 **One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
-phone and by the desktop Video Workflow tab's **Motion ideas ▾**:
+phone and the desktop Video Workflow tab's **Motion ideas ▾**:
 
-- **Saved**: the clip recipes (PHONE-CONTROL P5's store) that hold motion words. A star saves the words as a
-  `make_video` clip recipe holding only `motion`; words already saved are not saved again.
+- **Saved**: P5's clip recipes that hold motion words. A star saves the words as a `make_video` clip recipe holding
+  only `motion`; saved words are not saved again.
 - **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
   clip's frozen NJR (`video_workflow.motion_intent.motion_phrase`). Ranked by clips that worked, then
-  `(worked + 1) / (tried + 2)`, then the newest verdict; at most 30.
-- **Suggested**: the new AI Assist kind `motion_ideas` (1 to 3 single-line phrases of at most 160 characters for one
-  reduced picture; it needs the remote worker's vision model, like `motion_phrase`).
+  `(worked + 1) / (tried + 2)`, then the newest verdict; ≤ 30.
+- **Suggested**: the AI Assist kind `motion_ideas` (1-3 one-line phrases of ≤ 160 characters for one reduced
+  picture; needs the remote worker's vision model, like `motion_phrase`).
 
-**The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤ 50),
-kept: [{text, kept, tried, rating?}] (≤ 30)}`, at most 60 KiB, built every 60 s and published by the `assist` handler.
+**The section** `motion_prompts` (`section_body_motion_prompts`): `{can_save, saved: [{text, name, id, revision}] (≤
+50), kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, built every 60 s, published by the `assist` handler.
 `can_save` is false on a PC without P5's store.
 
 **The AI ask** is P7's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`, `continue_clip`,
-target `{item}`. The PC reads the item's picture, or a clip's last frame (a recorded frame, else decoded into a
-temporary folder that is removed), and its prompt. The answer is P7's shape, each suggestion `{values: {motion}, label,
-why}`, the words checked again like a phone request; refusals are P7's (`assist_unavailable` with its reason). Nothing
+target `{item}`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded into a removed
+temporary folder), and its prompt. The answer is P7's shape, each suggestion `{values: {motion}, label,
+why}`, the words rechecked like a phone request; refusals are P7's (`assist_unavailable` with its reason). Nothing
 is queued.
 
 **The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
-on Continue, which has no motion words). The list opens inside the sheet with Saved, Suggested and From kept clips;
-picking fills the motion words (Continue: what happens next) and asks for nothing. ☆ sends P5's `recipe_save`
-(`target {recipe: null}`, `for: make_video`, `values {motion}`, the name the words cut near 60 characters) and saves
-after the PC's summary. The review screen gets nothing.
+on Continue: no motion words). The list opens in the sheet (Saved, Suggested, From kept clips); picking
+fills the motion words (Continue: what happens next) and asks for nothing. ☆ sends P5's `recipe_save`
+(`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters) and
+saves after the PC's summary. The review screen gets nothing.
 
-**Rollout.** Gateway first (the page, the schema's section name and `motion_ideas` in the assist enums), then the PC.
+**Rollout.** Gateway first (page, schema section name, `motion_ideas` in the assist enums), then the PC.
 An older PC publishes no section ("The PC has not sent its motion prompts yet.") and answers the ask
 `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
 
@@ -2841,3 +2838,13 @@ On Make a clip, **About this engine ▸** opens a sheet over it (what was typed 
 **Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own reading (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results are the latest 500 completed or failed jobs from `JobRepository.list_recent_jobs`, matched to an engine by `job_facts(...).workflow`; ratings are the Clip Review records (`read_clip_reviews`), joined by job id and tallied by `build_clip_review_report`. An unreadable source gives empty results.
 
 **Align.** Only the Follow engine offers it (`FollowEngine.aligns`). **Align to my picture ▸** (needs a picture) opens Follow a movement through `follow:open`, where Align Motion is already on; no new line-up path. Without the section nothing shows. **Needs a gateway redeploy** (new section name and feature). **Tests:** `test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.
+
+## 62. Full settings on More info (MORE-INFO-2)
+
+More info asks the PC once, on opening, how the item was made: `item_settings` (target `{item}`, prepare only,
+read-only; health feature and `review_lists.body.item_settings`), read from the job's NJR, every field bounded. A
+clip: engine, words, a take's shots, length, seed, helpers, start picture. A picture: checkpoint, sampler, steps, CFG,
+size, seed, LoRAs, stages, prompts. Each prompt has **Copy**; **Save as recipe** is section 23's `recipe_save` with the
+PC's values, saved only on **Save**. PC away: a line says they appear when it is back. An older PC or gateway, or no
+`queue` grant: the old panel. **Needs a gateway redeploy and an app restart.** Details:
+`docs/work_packages/MORE-INFO-2_full_settings.md`.
