@@ -28,6 +28,7 @@ from PIL import Image, ImageTk
 
 from src.gui import theme_v2
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_review_contract import (
     PLAYBACK_TICK_MS,
@@ -41,7 +42,6 @@ from src.gui.view_contracts.video_review_contract import (
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
 from src.learning.video_quality_review import DIMENSIONS
 from src.learning.video_review_service import VideoReviewService
-from src.utils.thread_registry import get_thread_registry
 from src.video.review_preview import prepare_review_preview
 
 logger = logging.getLogger(__name__)
@@ -325,11 +325,8 @@ class VideoExperimentReviewWindow(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Load, decode and save a Video Experiment Review without blocking Tk",
+                spawn=pooled_spawn(
+                    "Load, decode and save a Video Experiment Review without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

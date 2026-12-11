@@ -18,6 +18,7 @@ from PIL import Image, ImageTk
 
 from src.gui.theme_v2 import BACKGROUND_DARK
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_library_contract import (
     LibraryView,
     MotionLibraryPorts,
@@ -25,11 +26,12 @@ from src.gui.view_contracts.motion_library_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
+from src.utils.lru_cache import LruCache
 from src.video.motion_library.handoff import HandoffPlan
 from src.video.motion_library.search import SearchQuery
 
 _THUMB = (72, 48)
+_MAX_CACHED_THUMBS = 400
 _ROW_HEIGHT = 54
 _STYLE = "DriverPicker.Treeview"
 
@@ -58,7 +60,7 @@ class DriverLibraryPicker(tk.Toplevel):
         self._on_handoff = on_handoff
         self._on_open_library = on_open_library
         self._runner = runner
-        self._thumbs: dict[str, ImageTk.PhotoImage] = {}
+        self._thumbs: LruCache[str, ImageTk.PhotoImage] = LruCache(_MAX_CACHED_THUMBS)
         self._thumbs_pending: set[str] = set()
         self.session = MotionLibrarySession(
             ports=ports,
@@ -239,7 +241,7 @@ class DriverLibraryPicker(tk.Toplevel):
                 if not self.winfo_exists():
                     return
                 for path, image in outcome.value.items():
-                    self._thumbs[path] = ImageTk.PhotoImage(image, master=self)
+                    self._thumbs.put(path, ImageTk.PhotoImage(image, master=self))
                 self._render_rows(self.session.view())
             except tk.TclError:
                 pass
@@ -252,11 +254,8 @@ class DriverLibraryPicker(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read the Motion Library for the driving video picker without blocking Tk",
+                spawn=pooled_spawn(
+                    "Read the Motion Library for the driving video picker without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

@@ -1,0 +1,1 @@
+{"rules":[{"Program":"C:\\Users\\tester\\AppData\\Local\\StableNew\\ManagedAi\\runtimes\\b11960-cpu-vision\\llama-mtmd-cli.exe","Enabled":"True","Direction":"Outbound","Action":"Block","Profile":"Any"}],"profiles":[{"Name":"Domain","Enabled":"True"},{"Name":"Private","Enabled":"False"},{"Name":"Public","Enabled":"True"}],"active":["Private"]}

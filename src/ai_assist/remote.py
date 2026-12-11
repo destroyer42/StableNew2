@@ -18,8 +18,10 @@ from src.ai_assist.contracts import (
     AssistOutcome,
     AssistRequest,
     OutcomeCode,
+    SuggestionKind,
 )
 from src.ai_assist.framing import FramingError, build_json_schema, render_prompt
+from src.ai_assist.image_review import IMAGE_REVIEW_PROMPT, build_response_schema
 from src.ai_assist.remote_preview import (
     VISION_MODELS,
     DuplicateRemoteKeyError,
@@ -319,16 +321,22 @@ class RemoteAssist:
             if request.image_jpeg
             else {}
         )
+        review = request.kind is SuggestionKind.IMAGE_REVIEW
         try:
-            schema = build_json_schema(request)
+            # An image review has its own closed response/2 answer and no authored text (``image_review.py``).
+            schema = build_response_schema() if review else build_json_schema(request)
             body = json.dumps(
                 {
                     "model": identity.model_reference,
-                    "prompt": render_prompt(request, retry_reason=retry_reason),
+                    "prompt": IMAGE_REVIEW_PROMPT
+                    if review
+                    else render_prompt(request, retry_reason=retry_reason),
                     **pictures,
                     "format": schema,
                     "stream": False,
                     "think": False,
+                    # A touch-up shares the worker's GPU (RG-145): drop the model from VRAM as soon as this answer is out.
+                    **({"keep_alive": 0} if review else {}),
                     "options": {
                         "num_ctx": limits.context_tokens,
                         "num_predict": limits.max_new_tokens,
@@ -372,7 +380,8 @@ class RemoteAssist:
             if response.get("done") is not True or not isinstance(output, str):
                 raise TransportFailure("invalid_response")
             raw_output = output.encode("utf-8")
-            problem = _wire_problem(output, schema)
+            # The image answer is checked in full by ``parse_image_review``; its schema has no flat envelope.
+            problem = "" if review else _wire_problem(output, schema)
             if response.get("done_reason") == "length" and not _complete_json(output):
                 problem = "remote_truncated"
             if problem:

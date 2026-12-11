@@ -25,6 +25,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `framing.py`: The fixed instruction frame and the JSON Schema for one request
 - `host.py`: Read-only host seams: memory and generation activity
 - `image.py`: The one way a picture is prepared for a request: reduced, re-encoded and stripped of every metadata field
+- `image_review.py`: The ``IMAGE_REVIEW`` answer contract: ``stablenew.image_review.response/2`` with closed enums (SMART-REVIEW-2…
 - `manifests.py`: Pinned runtime manifest, provenance-gated model registry, local import and integrity verification
 - `observe.py`: Consume only the read capability minted by run_bounded for this request (F2)
 - `paths.py`: Where the offline AI runtime, weights and records live
@@ -112,6 +113,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/app/batch_inbox/
 
 - `__init__.py`: Idle-batch inbox: the batch file format, its pickup, planning and admission (IDLE-GPU-100 slices IG-2, IG-3)
+- `controls.py`: One row per admitted inbox batch, and the owner's commands on it: Hold, Resume, Cancel, OK, Hold all batches
 - `paths.py`: Source-path rules: absolute local files under an allowed root, with links resolved before the root check
 - `pickup.py`: Take each batch file from ``incoming\`` once, check it, and file it as received, duplicate or rejected
 - `planning.py`: Plan a received batch into compiled job records, one planner per intent kind (IDLE-GPU-100 slice IG-3)
@@ -288,6 +290,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `ai_assist_integration.py`: Application-scoped AI Assist composition; read generation truth, never own it
 - `application_runtime_coordinator.py`: Coordinate GUI and WebUI readiness, queue projection, and deferred queue autostart
 - `background_task_coordinator.py`: Coordinate keyed background tasks with latest-wins submission, tracked threads, and shutdown accounting
+- `batch_inbox_actions.py`: Run the batch row's snapshot and commands on the controller's tracked worker; Tk only shows the result
 - `diagnostics_coordinator.py`: Install and restore process, thread, and Tk exception hooks that forward failures to diagnostics
 - `diagnostics_read_model.py`: Diagnostics read model: job explanations, diagnostics snapshots and the heavy cache
 - `dispatch_hold_status.py`: Operator-facing reason a non-empty queue is not dispatching
@@ -454,6 +457,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: Namespace for V2 panel re-exports
 - `api_failure_visualizer_v2.py`: API Failure Visualizer for the Debug Hub
 - `asset_readiness_tab_v2.py`: Read-only asset readiness tab for the Debug Hub (PR-ASSET-130)
+- `batch_rows_v2.py`: One row per idle-GPU inbox batch (IDLE-GPU-100 section 4), above the job list of the Queue panel
 - `debug_hub_panel_v2.py`: Unified Debug Hub panel for StableNew V2
 - `history_variation_panel.py`: Pipeline-tab editor for a "Regenerate with Changes" variation (PR-HISTORY-610A)
 - `job_explanation_panel_v2.py`: Job Explanation panel for the Debug Hub
@@ -486,6 +490,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/gui/view_contracts/
 
 - `__init__.py`: Toolkit-agnostic view contracts for GUI surfaces
+- `background_work.py`: The one background-work runner for view_contracts-style GUI code (P4-7)
 - `batch_operations_contract.py`: Toolkit-neutral session for the Queue/History "Batches" view (PR-BATCH-OPS-201)
 - `config_source_contract.py`: Truthful wording for the Pipeline's settings sources, actions and empty states (PR-GUI-UX-500, PR-GUI-UX-520,…
 - `edit_work_runner.py`: Keyed, latest-wins background work for the Edit workspaces (Review and Photo Optimize), PR-GUI-UX-580
@@ -1091,6 +1096,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: Opt-in, local Smart Review assistance: proposals only, never authority (PR-IMG-REVIEW-320)
 - `captions.py`: Caption suggestions as untrusted, bounded, visibility-aware text (PR-IMG-REVIEW-320)
 - `contracts.py`: Typed contracts and hard caps for Smart Review assistance (PR-IMG-REVIEW-320)
+- `firewall_probe.py`: Read-only probe for the local vision model's outbound-block firewall rule (SMART-REVIEW-200 section 4.2, SR20…
 - `geometry.py`: Pointer-to-pixel mapping, prompt validation and overlay composition; no Tk, files or models (PR-IMG-REVIEW-32…
 - `identity.py`: Reading the operator's source image once and binding every request to its exact bytes (PR-IMG-REVIEW-320)
 - `loading.py`: Pure checkpoint-key accounting for the two Smart Review models; no model library is imported (PR-IMG-REVIEW-3…
@@ -1132,6 +1138,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `api_failure_store_v2.py`: Central store for recent API failure records
 - `app_version.py`: The full product version: ``MAJOR.MINOR`` from ``.stableNew_version.txt`` plus a patch number from git
 - `atomic_io.py`: Crash-safe small-file writes (temp file in the same directory, fsync, atomic replace)
+- `bounded_work_pool.py`: One bounded, tracked worker pool for GUI background work (P4-7, audit D6)
 - `cgroup_v2.py`: Manage a Linux cgroup v2 process container with enforced limits and teardown
 - `checkpoint_identity.py`: N12: the one canonical checkpoint key, derived at read time from any stored or displayed spelling
 - `config.py`: Configuration management utilities
@@ -1158,6 +1165,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `logging_helpers_v2.py`: Helpers for consistent process logging messages
 - `lora_keyword_detector.py`: LoRA keyword detection from metadata files
 - `lora_scanner.py`: Compatibility projection from AssetRegistry; it owns no scan or cache
+- `lru_cache.py`: A small thread-safe LRU cache with a count bound (P4-7: decoded images and thumbnails)
 - `managed_forge_runtime.py`: The single StableNew-owned authority for the managed Forge Neo launch profile (PR-IMG-FORGE-RUNTIME-100 / -12…
 - `managed_process.py`: Contained, bounded child processes (audit P3-3, findings B7/B8/E6; fail-closed containment)
 - `memory_warnings.py`: Warn, don't block, for VRAM and RAM numbers (owner decision 2026-11-28)

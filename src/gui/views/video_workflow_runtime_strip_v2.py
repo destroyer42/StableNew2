@@ -17,6 +17,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_runtime_readiness_contract import (
     RuntimeReadinessSession,
@@ -24,7 +25,6 @@ from src.gui.view_contracts.video_runtime_readiness_contract import (
     RuntimeReadinessWork,
 )
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 
 _STATE_TAG = {"ok": "OK", "blocked": "BLOCKED", "unknown": "LATER", "advisory": "ADVISORY"}
 
@@ -105,12 +105,7 @@ class WorkflowRuntimeReadinessStrip(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Check Video Workflow runtime readiness without blocking Tk",
-                ),
+                spawn=pooled_spawn("Check Video Workflow runtime readiness without blocking Tk"),
                 dispatch=dispatcher.invoke,
             )
         return self._runner

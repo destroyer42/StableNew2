@@ -49,7 +49,7 @@ def last_event(installation) -> dict[str, Any]:
     return EventLog(events_path(installation.root)).tail(1)[0]
 
 
-@pytest.mark.parametrize("kind", list(SuggestionKind))
+@pytest.mark.parametrize("kind", list(REQUESTS))
 def test_neither_schema_nor_instructions_offer_a_refusal(kind: SuggestionKind) -> None:
     request = REQUESTS[kind]
     schema = framing.build_json_schema(request)

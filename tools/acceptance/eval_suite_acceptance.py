@@ -13,6 +13,13 @@ not launch, or a running StableNew app, refuses the run at preflight.
 
     python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> --dry-run
     python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> [--reports-dir DIR]
+    python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> --to-inbox [--source-root DIR ...]
+    python -m tools.acceptance.eval_suite_acceptance --suite <suite.json> --read-results BATCH_ID [--jobs-db PATH]
+
+``--to-inbox`` (IDLE-GPU-100 IG-8) writes one ``eval_suite_run`` batch into the running app's batch inbox instead of
+driving a stack of its own: no GPU, no backend, no preflight, and it works with the app open.  The file is checked by the
+app's own validator before it is written, and the job ids are the app's deterministic ids.  ``--read-results`` reads those
+jobs back by id from the repository, read-only.  The inbox setting is the owner's; while it is off the file waits.
 
 ``--dry-run`` prints the confirmation the GUI would show and the per-job plan; it uses no GPU, no preflight and no
 ComfyUI.  A run stops dispatching on device loss, a resource refusal, two consecutive failed jobs, a job past
@@ -29,8 +36,10 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import Callable
@@ -500,7 +509,31 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("--suite", required=True, help="path of the eval suite JSON")
+    parser.add_argument("--suite", default="", help="path of the eval suite JSON")
+    parser.add_argument(
+        "--to-inbox",
+        action="store_true",
+        help="write a batch for the running app's idle-GPU inbox instead of running (IG-8)",
+    )
+    parser.add_argument(
+        "--batch-id", default="", help="inbox batch id (default from the suite id and time)"
+    )
+    parser.add_argument("--inbox-root", default="", help="inbox folder (default: the app's)")
+    parser.add_argument(
+        "--source-root",
+        action="append",
+        default=[],
+        help="allowed root for the pre-write path check (repeatable; default the suite's folder). "
+        "The app's own configured roots decide at pickup",
+    )
+    parser.add_argument(
+        "--read-results", default="", metavar="BATCH_ID", help="print the batch's jobs by id"
+    )
+    parser.add_argument(
+        "--jobs-db",
+        default="",
+        help="repository for --read-results (default state/jobs.sqlite3)",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -533,6 +566,86 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _batch_id(args: argparse.Namespace, suite: Any) -> str:
+    if args.batch_id:
+        return str(args.batch_id)
+    stem = re.sub(r"[^a-z0-9]+", "-", f"eval-{suite.suite_id}".lower()).strip("-")[:50]
+    return f"{stem}-{datetime.now():%Y%m%d-%H%M%S}"
+
+
+def _job_count(suite_path: str) -> tuple[int, Any]:
+    with tempfile.TemporaryDirectory() as scratch:
+        output = Path(scratch) / "output"
+        output.mkdir()
+        plan = make_controller(None, output).preview_eval_run(suite_path)
+    return len(plan.jobs), plan
+
+
+def to_inbox(args: argparse.Namespace, suite: Any) -> int:
+    """Write the suite as one ``eval_suite_run`` batch. Plans only (no GPU); refuses what the app would refuse."""
+
+    from tools.acceptance import inbox_batch
+
+    count, plan = _job_count(args.suite)
+    if not plan.eligible:
+        print("STOP: the suite is not queueable:\n" + dry_run_text(plan))
+        return EXIT_SUITE
+    if needing := licence_confirmations_needed(plan):
+        print(
+            f"STOP: {needing} job(s) need the per-job licence confirmation; queue this suite from the GUI."
+        )
+        return EXIT_SUITE
+    suite_path = Path(args.suite).resolve()
+    batch = inbox_batch.build_batch(
+        batch_id=_batch_id(args, suite),
+        label=f"Eval suite {suite.suite_id}"[:120],
+        reason=f"idle-GPU eval suite run of {count} job(s)",
+        created_by="tools.acceptance.eval_suite_acceptance",
+        intents=[
+            {
+                "kind": "eval_suite_run",
+                "suite": str(suite_path),
+                "suite_digest": "sha256:" + str(suite.sha256).removeprefix("sha256:"),
+            }
+        ],
+    )
+    try:
+        target, checked = inbox_batch.write_batch(
+            batch,
+            source_roots=args.source_root or [str(suite_path.parent)],
+            inbox_root=args.inbox_root or None,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"STOP: the batch was not written: {exc}")
+        return EXIT_SUITE
+    print(f"batch {checked.batch_id} written: {target}")
+    print(f"{count} job(s); read them back with --suite ... --read-results {checked.batch_id}")
+    return EXIT_OK
+
+
+def read_back(args: argparse.Namespace) -> int:
+    """Read the batch's jobs by their deterministic ids from the repository, read-only."""
+
+    from src.app.batch_inbox.validator import parse_batch_bytes
+    from tools.acceptance import inbox_batch
+
+    path = inbox_batch.find_batch(args.read_results, inbox_root=args.inbox_root or None)
+    if path is None:
+        print(f"STOP: batch {args.read_results} is not in the inbox")
+        return EXIT_SUITE
+    suite_path = Path(args.suite).resolve()
+    batch = parse_batch_bytes(
+        path.read_bytes(), source_roots=args.source_root or [str(suite_path.parent)]
+    )
+    count, _plan = _job_count(args.suite)
+    rows = inbox_batch.read_results(
+        args.jobs_db or "state/jobs.sqlite3", inbox_batch.job_ids_for(batch, [count])
+    )
+    summary = {"batch_id": batch.batch_id, "counts": inbox_batch.summarize(rows), "jobs": rows}
+    print(json.dumps(summary, indent=2))
+    return EXIT_OK if rows and all(r["status"] == "completed" for r in rows) else EXIT_JOB_FAILED
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (
         sys.stdout,
@@ -542,12 +655,19 @@ def main(argv: list[str] | None = None) -> int:
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
+    if not args.suite:
+        print("STOP: --suite is required")
+        return EXIT_SUITE
     try:
         suite = validate_suite(args.suite)
     except SuiteRefused as exc:
         print("STOP: the suite did not validate:")
         print("\n".join(f"  - {problem}" for problem in exc.problems))
         return EXIT_SUITE
+    if args.read_results:
+        return read_back(args)
+    if args.to_inbox:
+        return to_inbox(args, suite)
     if not args.reports_dir:
         args.reports_dir = f"{REPORTS_ROOT}/{suite.suite_id}_{datetime.now():%Y%m%d_%H%M%S}"
     harness.REPORTS = Path(args.reports_dir)

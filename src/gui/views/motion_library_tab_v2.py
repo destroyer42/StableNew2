@@ -22,6 +22,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_motion_library_panel_v2 import (
     ImportOptionsAsker,
@@ -29,7 +30,6 @@ from src.gui.views.video_workflow_motion_library_panel_v2 import (
     prompt_add_details,
 )
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_library.handoff import HandoffPlan
 from src.video.motion_library.harvest_service import HarvestSourceRef
 
@@ -236,11 +236,8 @@ class MotionLibraryTabFrameV2(ttk.Frame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read History or add a clip to the Motion Library without blocking Tk",
+                spawn=pooled_spawn(
+                    "Read History or add a clip to the Motion Library without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )

@@ -348,7 +348,8 @@ def test_operation_runs_on_worker_and_result_waits_for_gui_poll(tmp_path):
     operation = Mock(return_value=3)
     completed = Mock()
     with patch(
-        "src.gui.views.photo_optimize_tab_frame_v2.ThreadPoolExecutor", return_value=executor
+        "src.gui.views.photo_optimize_tab_frame_v2.get_gui_work_pool",
+        return_value=Mock(executor=Mock(return_value=executor)),
     ):
         PhotoOptimizeTabFrameV2._run_photo_operation(tab, operation, completed)
     executor.submit.assert_called_once_with(operation)

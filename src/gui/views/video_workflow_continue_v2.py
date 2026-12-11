@@ -29,9 +29,9 @@ from src.controller.continue_clip import (
 )
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_licence_attestation
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.clip_recipe_apply import RECIPE_FIELD
 from src.video.handoff_frame import DEFAULT_PICK, PICK_AT, PICK_LAST, PICK_SHARPEST, Handoff
 from src.video.motion_intent import MOTION_INTENT_FIELD
@@ -333,12 +333,7 @@ class ContinueClipHost:
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self._widget)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read or queue a clip continuation without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read or queue a clip continuation without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
         return self._runner

@@ -591,8 +591,7 @@
         "BLE001": 3
       },
       "src/gui/view_contracts/video_experiment_contract.py": {
-        "BLE001": 4,
-        "S110": 1
+        "BLE001": 2
       },
       "src/gui/view_contracts/video_motion_readiness_contract.py": {
         "BLE001": 2

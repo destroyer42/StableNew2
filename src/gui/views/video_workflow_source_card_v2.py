@@ -28,6 +28,7 @@ from typing import Any, Final
 from src.gui.help_text.stage_setting_help_v2 import VIDEO_WORKFLOW_SETTING_HELP
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_batch_panel_v2 import WorkflowBatchPanel, thumbnail_pngs
 from src.gui.views.video_workflow_continue_v2 import ContinueClipPanel
@@ -37,7 +38,6 @@ from src.gui.views.video_workflow_run_summary_v2 import (
     ROUTE_SEQUENCE,
 )
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.workflow_source_preparation import discarded_fraction, resolve_declared_target
 from src.video.workflow_tasks import TASK_ANIMATE, TASK_BATCH, TASK_BETWEEN, TASK_FOLLOW_CLIP
 from src.video.workflow_warnings import image_size
@@ -246,11 +246,8 @@ class SourceThumbnail(ttk.Label):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Decode the Video Workflow source thumbnail without blocking Tk",
+                spawn=pooled_spawn(
+                    "Decode the Video Workflow source thumbnail without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

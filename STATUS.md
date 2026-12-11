@@ -84,11 +84,11 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
 
 - Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
   sent from the phone that's waiting to be queued, run that first"
-- Idle-GPU runner: approved 2026-12-08 as recommended; IG-2, IG-3 built (inbox setting off), IG-4 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
+- Idle-GPU runner: approved 2026-12-08 as recommended; IG-2, IG-3 built (inbox setting off), IG-4 built (Queue panel batch rows and controls), IG-5 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
-- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; the SMART-REVIEW-200 design is merged, not built.
+- Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; SR200-1 (`IMAGE_REVIEW` over the remote worker) is built; the rest of SMART-REVIEW-200 is not.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
 
 Retire walk:
@@ -96,7 +96,7 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: P4-7 (finish as a chore), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
+- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
   the LTX-2.5 candidate.
 
 ## Next
