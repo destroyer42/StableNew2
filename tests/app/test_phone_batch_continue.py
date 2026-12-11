@@ -176,3 +176,29 @@ def test_a_clip_that_needs_the_licence_tick_is_refused_alone(env) -> None:
 
     assert outcome.outcome == "refused"
     assert outcome.receipt["detail"] == "attest_required"
+
+
+@pytest.mark.parametrize("action", ["continue_clip", "rerun_clip"])
+def test_a_helper_chosen_for_a_clip_whose_engine_takes_none_is_refused_for_that_clip_alone(
+    env, action
+) -> None:
+    """BATCH-HELPERS: the phone offers the picker for clips whose engine it does not know; the PC says no to the one
+    that cannot take helpers, in its own words, and the clip beside it goes on."""
+
+    from tests.app.test_phone_control_clips import LTX_ID, TICK
+    from tests.app.test_phone_helpers import DR, refusal
+
+    env.queue("make_video", settings={"seed": 5, "workflow_id": LTX_ID, **TICK})
+    parent = env.submitted[-1][0]
+    ltx = env.finish(parent, name="ltx.mp4")
+    env.complete(parent, ltx)
+    plain = finished(env, "plain.mp4")
+    env.submitted.clear()
+
+    words = {"motion": "walks on"} if action == "continue_clip" else {}
+    extra = words if action == "continue_clip" else TICK
+    _record, refused = env.ask(action, path=ltx, settings={"helper_1": DR, **extra}, batch=ref(0))
+    _record, taken = env.ask(action, path=plain, settings={"helper_1": DR, **words}, batch=ref(1))
+
+    assert "does not take helper LoRAs" in refusal(refused)
+    assert taken.outcome == "applied", taken.receipt

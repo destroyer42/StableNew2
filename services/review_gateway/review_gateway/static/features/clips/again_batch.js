@@ -5,7 +5,7 @@
 import { recipesEditable } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { chipRow, cleanLine, engines, field, helperCatalog, negativeBox, presets, put, seedControl, selectBox, SETTINGS_VERSION, SHORT, wordsInput } from "./form.js";
-import { helperPicker } from "./helpers.js";
+import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
 const TEXT_LIMITS = { motion: 300, prompt: 2000, negative: 2000 };
@@ -24,8 +24,7 @@ export function againBatchSheet(items, frame, ask) {
   const negative = negativeBox(EACH);
   const seed = seedControl("Seed", true, () => {});
   const catalog = helperCatalog();
-  const takes = (item) => Boolean(item.info?.helpers?.length || catalog?.workflows.includes(item.info?.model_name));
-  const helpers = helperPicker(catalog && items.every(takes) ? catalog : null, { keep: true, was: null });
+  const helpers = helperPicker(catalog && items.every(takesHelpers(catalog)) ? catalog : null, { keep: true, was: null });
   const total = el("p", { class: "muted", text: `${many} clips · one group · runs after queued work` });
 
   const values = () => {

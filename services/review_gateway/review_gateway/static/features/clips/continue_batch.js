@@ -7,7 +7,7 @@ import { recipesEditable, section } from "../../core/catalog.js";
 import { el } from "../../core/dom.js";
 import { SHARPEST, SKIPPED, MOTION_MAX, WORDS_MAX, growing } from "./continue.js";
 import { chipRow, cleanLine, field, SETTINGS_VERSION, SHORT } from "./form.js";
-import { helperPicker } from "./helpers.js";
+import { helperPicker, takesHelpers } from "./helpers.js";
 import { cut, seconds } from "../../core/applied.js";
 
 const OWN = "Empty: each clip's own";
@@ -27,10 +27,9 @@ export function continueBatchSheet(items, frame, ask) {
   ]);
   const length = chipRow("Length", () => {});
   length.fill([["", "Each clip's own"], ...SHORT]);
-  // Helpers only where every clip ran a workflow that takes them; "As it was" keeps each clip's own.
+  // Helpers unless a clip is known to run a workflow without them; "As it was" keeps each clip's own.
   const catalog = recipesEditable() ? section("engines")?.body?.helper_loras : null;
-  const takes = (item) => Boolean(item.info?.helpers?.length || catalog?.workflows.includes(item.info?.model_name));
-  const helpers = helperPicker(catalog && items.every(takes) ? catalog : null, { keep: true, was: null });
+  const helpers = helperPicker(catalog && items.every(takesHelpers(catalog)) ? catalog : null, { keep: true, was: null });
   const note = el("p", { class: "muted", role: "status" });
   const showNote = () => {
     const typed = Object.values(words).some((box) => cleanLine(box.input.value));

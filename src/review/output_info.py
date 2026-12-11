@@ -50,6 +50,8 @@ _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 #: How far back a reprocess or clip looks for the job that had the prompt pack.
 MAX_HOPS = 4
 _SEGMENT_SUFFIX = re.compile(r"_seg\d+$")
+#: What the clip finishers append to a file's stem (``video_interpolation``, ``comfy_workflow_backend``).
+_DERIVED_SUFFIX = re.compile(r"(?:_(?:smooth|upscaled|finished))+$")
 
 #: The fields of an output's info, in the order they are shown.
 INFO_FIELDS = (
@@ -89,17 +91,27 @@ def _image_payload(path: Path) -> Mapping[str, Any]:
     return _mapping(read.payload) if read.status == "ok" else {}
 
 
-def _run_manifest(path: Path) -> Mapping[str, Any]:
-    """``<run folder>/manifests/<file stem>.json``; the run folder is the file's folder or the one above it."""
-
+def _manifest_named(path: Path, stem: str) -> Mapping[str, Any]:
     for folder in (path.parent, path.parent.parent):
         try:
-            candidate = folder / "manifests" / f"{path.stem}.json"
+            candidate = folder / "manifests" / f"{stem}.json"
             if candidate.is_file() and candidate.stat().st_size <= _MANIFEST_LIMIT:
                 return _mapping(json.loads(candidate.read_bytes()))
         except _UNREADABLE:
             log.debug("Output info could not read a run manifest")
     return {}
+
+
+def _run_manifest(path: Path) -> Mapping[str, Any]:
+    """``<run folder>/manifests/<file stem>.json``; the run folder is the file's folder or the one above it.
+
+    A finished Storyboard take (and its derived ``_smooth`` / ``_upscaled`` / ``_finished`` files) has no manifest
+    of its own: only its segments do, so it reads the first segment's (``<take stem>_seg00.json``)."""
+
+    if found := _manifest_named(path, path.stem):
+        return found
+    take = _DERIVED_SUFFIX.sub("", path.stem)
+    return _manifest_named(path, f"{take}_seg00") if _SEGMENT_SUFFIX.search(take) is None else {}
 
 
 def _recorded_job_id(value: Any, depth: int = 0) -> str:
