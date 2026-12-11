@@ -326,6 +326,7 @@ def _inbox_batch(controls: Any, op: str, batch_id: str) -> CompiledAction:
             )
 
     label = _words(row.label, 120) or batch_id
+    lines: tuple[str, ...]
     if holding:
         title = "Hold this batch"
         lines = (
