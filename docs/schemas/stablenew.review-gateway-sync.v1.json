@@ -3108,9 +3108,16 @@
           ],
           "properties": {
             "batch": {
-              "description": "PHONE-BATCH PB-5: the id of a batch the phone made (the reference of a batched fix or Tweak prompt, or the batch_id of a Make clips receipt or batch group).",
+              "description": "PHONE-BATCH PB-5: the id of a batch the phone made (the reference of a batched fix or Tweak prompt, or the batch_id of a Make clips receipt or batch group). IG-5: for queue_op hold and resume, the id of an idle-GPU inbox batch (lower-case letters, digits, dot, underscore, dash); the PC holds cancel to the first form.",
               "type": "string",
-              "pattern": "^[A-Za-z0-9-]{8,64}$"
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9-]{8,64}$"
+                },
+                {
+                  "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+                }
+              ]
             }
           }
         },
@@ -3780,7 +3787,8 @@
             "run_next",
             "retry",
             "pause",
-            "resume"
+            "resume",
+            "hold"
           ]
         }
       },
@@ -7173,6 +7181,123 @@
         "batch_cancel": {
           "description": "PHONE-BATCH PB-5: true when this PC cancels the waiting jobs of a batch (queue_op with a batch target); sent only to a gateway that lists queue_batch.",
           "type": "boolean"
+        },
+        "hold_all_batches": {
+          "description": "IG-5: the PC's Hold all batches switch is on, so no inbox batch can be resumed from here; sent with batches, only to a gateway that lists queue_inbox.",
+          "type": "boolean"
+        },
+        "batches": {
+          "description": "IG-5 (idle-GPU inbox batches): the batches the PC's Queue panel shows, in the panel's order, from the same snapshot. Sent only while the PC's inbox is on and only to a gateway that lists queue_inbox; absent otherwise (an older PC sends none). label and reason are the batch file's own text. hold and resume are queue_op with target {batch: id}. No path and no prompt text.",
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "reason",
+              "state",
+              "held",
+              "can_hold",
+              "can_resume",
+              "intents"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 300,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "state": {
+                "enum": [
+                  "running",
+                  "waiting for your work",
+                  "held",
+                  "deferred",
+                  "needs your OK",
+                  "stalled",
+                  "cancelled",
+                  "done"
+                ]
+              },
+              "detail": {
+                "description": "Why a deferred, stalled or needs-your-OK batch is not running, in the PC's words.",
+                "type": "string",
+                "maxLength": 160,
+                "pattern": "^[^\\\\/]*$"
+              },
+              "held": {
+                "type": "boolean"
+              },
+              "can_hold": {
+                "type": "boolean"
+              },
+              "can_resume": {
+                "type": "boolean"
+              },
+              "intents": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "counts": {
+                "description": "Job counts once the PC has planned the batch; absent before.",
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "waiting",
+                  "running",
+                  "done",
+                  "failed",
+                  "cancelled",
+                  "not_admitted"
+                ],
+                "properties": {
+                  "waiting": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "running": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "done": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "cancelled": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "not_admitted": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  }
+                }
+              }
+            }
+          }
         },
         "finished": {
           "type": "array",

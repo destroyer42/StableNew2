@@ -130,6 +130,7 @@ class BatchInboxService:
         window: int = DEFAULT_WINDOW,
         estimate: Callable[[NormalizedJobRecord], float | None] | None = None,
         submit_reprocess: Callable[..., Any] | None = None,
+        on_done: Callable[[Any, Sequence[str]], Any] | None = None,
     ) -> None:
         if window < 1:
             raise ValueError("the admission window is at least one job")
@@ -141,6 +142,8 @@ class BatchInboxService:
         self._window = window
         self._estimate = estimate
         self._submit_reprocess = submit_reprocess
+        #: IG-5: called once with the batch file and its job ids as the batch finishes (the To Rate sitting).
+        self._on_done = on_done
         self._policy = SubmissionPolicy(priority=JobPriority.LOW)
         self._plans: dict[tuple[str, str, tuple[str, ...]], BatchPlan] = {}
         #: Job ids of each batch this process has planned, for the Queue panel's counts (read-only elsewhere).
@@ -184,6 +187,7 @@ class BatchInboxService:
         pending = [job for job in plan.jobs if job.job_id not in existing]
         if not pending:
             if all(status in TERMINAL_STATUSES for status in statuses.values()):
+                self._finished(record, plan.job_ids)
                 self.store.mark_done(batch_id)
                 return TickResult("done", batch_id)
             return TickResult("waiting", batch_id)
@@ -200,6 +204,17 @@ class BatchInboxService:
             return TickResult("fenced", batch_id)
         admitted = self._admit(pending[:room])
         return TickResult("admitted", batch_id, admitted=admitted)
+
+    def _finished(self, record: BatchRecord, job_ids: Sequence[str]) -> None:
+        """Tell the finish hook before the batch file moves to ``done``; its failure never keeps a batch from finishing."""
+
+        if self._on_done is None:
+            return
+        try:
+            batch = self.store.load_batch(record.batch_id, source_roots=self.source_roots)
+            self._on_done(batch, tuple(job_ids))
+        except Exception:  # noqa: BLE001 - the sitting is a convenience; a batch still finishes without it
+            logger.warning("Inbox batch %s: its finish hook failed", record.batch_id, exc_info=True)
 
     def _plan(self, record: BatchRecord) -> BatchPlan:
         key = (record.batch_id, record.digest, record.approved_warnings)

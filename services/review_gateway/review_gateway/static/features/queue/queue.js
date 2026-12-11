@@ -92,7 +92,7 @@ function tick() {
   if (clock) clock.textContent = elapsed(clock.dataset.since);
 }
 
-function ask(op, job) {
+function ask(op, job, batch) {
   const view = open;
   const mark = (value) => {
     if (open !== view) return;
@@ -104,6 +104,7 @@ function ask(op, job) {
   run({
     op,
     job,
+    batch,
     alive: () => open === view && view.alive(),
     asking: () => mark(true),
     settled: () => mark(false),
@@ -117,6 +118,15 @@ const button = (text, op, job, options = {}) =>
     ...(busy || away() ? { disabled: "" } : {}),
     onclick: () => ask(op, job),
     ...options,
+  });
+
+// IG-5: Hold or Resume of one idle-GPU inbox batch; ``id`` is the inbox's batch id.
+const batchButton = (text, op, id) =>
+  el("button", {
+    type: "button",
+    text,
+    ...(busy || away() ? { disabled: "" } : {}),
+    onclick: () => ask(op, null, id),
   });
 
 const note = (parts) => el("p", { class: "muted", text: parts.filter(Boolean).join(" · ") });
@@ -153,6 +163,43 @@ function waitingRows(jobs) {
       button("Cancel", "cancel", job.job),
     ].filter(Boolean));
   });
+}
+
+// IG-5: the PC's idle-GPU inbox batches (queue.batches, from the same rows its Queue panel draws). Absent from an older
+// PC or while its inbox is off: nothing is drawn. Cancel and Approve stay on the PC.
+function countsLine(counts) {
+  if (!counts) return "";
+  const parts = [`${counts.waiting} waiting`, `${counts.running} running`, `${counts.done} done`];
+  if (counts.failed) parts.push(`${counts.failed} failed`);
+  if (counts.cancelled) parts.push(`${counts.cancelled} cancelled`);
+  if (counts.not_admitted) parts.push(`${counts.not_admitted} not yet queued`);
+  return parts.join(", ");
+}
+
+function batchRow(batch) {
+  const state = batch.detail ? `${batch.state}: ${batch.detail}` : batch.state;
+  const buttons = [
+    batch.can_hold ? batchButton("Hold", "hold", batch.id) : null,
+    batch.can_resume ? batchButton("Resume", "resume", batch.id) : null,
+  ].filter(Boolean);
+  return el("section", { class: "run queue-row queue-batch", "data-batch": batch.id }, [
+    el("h2", { text: batch.label }),
+    batch.reason ? el("p", { class: "muted", text: `Why: ${batch.reason}` }) : null,
+    note([state, countsLine(batch.counts)]),
+    buttons.length ? el("div", { class: "tools" }, buttons) : null,
+  ]);
+}
+
+function inboxBatches(queue) {
+  const batches = queue.batches;
+  if (!Array.isArray(batches) || !batches.length) return [];
+  return [
+    el("h2", { class: "queue-heading", text: `Idle-GPU batches (${batches.length})` }),
+    queue.hold_all_batches
+      ? el("p", { class: "warning-title", text: "Hold all batches is on at the PC. They wait until it is turned off there." })
+      : null,
+    ...batches.map(batchRow),
+  ];
 }
 
 function waiting(queue) {
@@ -208,6 +255,7 @@ function queueNodes(kept) {
     queue.held_reason ? el("p", { class: "muted", text: `Reason: ${queue.held_reason}.` }) : null,
     runningRow(queue.running),
     pause,
+    ...inboxBatches(queue),
     ...waiting(queue),
     ...finished(queue.finished),
   ];

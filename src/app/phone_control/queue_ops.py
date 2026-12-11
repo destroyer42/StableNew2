@@ -12,7 +12,10 @@ One operation on the one queue, each through the call the desktop already uses; 
   job, through ``admit_phone_records`` into ``JobService.submit_njrs``;
 * ``pause`` and ``resume``: ``AppController.on_pause_queue_v2`` and ``on_resume_queue_v2``;
 * ``cancel`` of a batch (PHONE-BATCH PB-5, ``target.batch``): every job of that batch that is still waiting, through
-  the same ``remove_queued_jobs``. A job that has started is never touched.
+  the same ``remove_queued_jobs``. A job that has started is never touched;
+* ``hold`` and ``resume`` of an idle-GPU inbox batch (IG-5, ``target.batch`` is the inbox batch id):
+  ``BatchInboxControls.run``, the call the desktop Queue panel's Hold and Resume buttons make. Cancel and Approve of an
+  inbox batch are not offered here (IG-9).
 
 Prepare and confirm only (there is no offline queue step). The summary's identity holds the state the operation
 depends on, so a job that started between the two steps gives a new summary instead of being stopped unasked. An
@@ -35,9 +38,12 @@ from src.app.phone_control.plan import (
 from src.app.phone_control.sections_queue import (
     BATCH_CANCEL_FEATURE,
     BUILD_EVERY,
+    INBOX_FEATURE,
     RUNTIME_HOLD_FEATURE,
     QueueSectionSource,
+    _words,
     describe,
+    inbox_controls,
     record_of,
     running_job,
 )
@@ -58,6 +64,8 @@ from src.queue.job_model import Job, JobStatus
 #: Operations on one job (``target.job``) and on the whole queue (an empty target).
 JOB_OPS = frozenset({"cancel", "run_next", "retry"})
 QUEUE_OPS = frozenset({"pause", "resume"})
+#: IG-5: operations on one idle-GPU inbox batch (``target.batch``); ``resume`` with no target stays the queue's own.
+INBOX_OPS = frozenset({"hold", "resume"})
 #: How long the sync thread waits for the window to take an operation.
 UI_TIMEOUT_SECONDS = 8.0
 REMOVE_REASON = "removed from the phone"
@@ -281,6 +289,56 @@ def _cancel_batch(service: Any, batch_id: str) -> CompiledAction:
     )
 
 
+def _inbox_row(controls: Any, batch_id: str) -> Any:
+    try:
+        rows = controls.snapshot().rows
+    except Exception:  # noqa: BLE001 - an unreadable inbox is "no such batch" to the phone
+        rows = ()
+    return next((row for row in rows if row.batch_id == batch_id), None)
+
+
+def _inbox_batch(controls: Any, op: str, batch_id: str) -> CompiledAction:
+    """IG-5: Hold or Resume of one inbox batch, refused as the Queue panel's own buttons are not offered it.
+
+    The summary's identity holds whether the batch is held now, so a batch held or resumed between the two steps
+    gives a new summary instead of being flipped back unasked."""
+
+    if (
+        controls is None
+    ):  # no inbox on this PC (older, or the setting is off): nothing to hold or resume
+        raise ActionRefused("operation_unsupported")
+    row = _inbox_row(controls, batch_id)
+    if row is None:
+        raise ActionRefused("choice_unavailable")
+    holding = op == "hold"
+    if not (row.can_hold if holding else row.can_resume):
+        # Held already, or resumed already: nothing to do. Anything else (Hold all batches is on, the batch is
+        # waiting for an OK) is not offered from the phone.
+        raise ActionRefused("no_change" if bool(row.held) == holding else "operation_unsupported")
+
+    def apply() -> None:
+        outcome = controls.run(op, batch_id)
+        if not outcome.ok:
+            raise ActionRefused(
+                "operation_unsupported"
+                if _inbox_row(controls, batch_id) is not None
+                else "choice_unavailable"
+            )
+
+    label = _words(row.label, 120) or batch_id
+    if holding:
+        title = "Hold this batch"
+        lines = (
+            label,
+            "Its waiting jobs stay in the queue but do not start until you resume it.",
+            "A job that has started finishes.",
+        )
+    else:
+        title = "Resume this batch"
+        lines = (label, "Its waiting jobs can start again, when the PC has nothing else to do.")
+    return _change(op, title, lines, ("inbox", batch_id, str(bool(row.held))), apply)
+
+
 def _run_next(app: Any, service: Any, job_id: str) -> CompiledAction:
     def level_front() -> bool:
         waiting = _waiting(service)
@@ -344,16 +402,20 @@ class QueueOpHandler(ControlHandler):
         op = request.params.get("op")
         job_id = request.target.get("job", "")
         batch_id = request.target.get("batch", "")
-        if (
-            not isinstance(op, str)
-            or op not in JOB_OPS | QUEUE_OPS
-            or (op != "cancel" if batch_id else (op in JOB_OPS) != bool(job_id))
-        ):
+        if not isinstance(op, str) or op not in JOB_OPS | QUEUE_OPS | INBOX_OPS:
+            raise ActionRefused("operation_unsupported")
+        if batch_id:
+            offered = job_id == "" and (op == "cancel" or op in INBOX_OPS)
+        else:
+            offered = op != "hold" and (op in JOB_OPS) == bool(job_id)
+        if not offered:
             raise ActionRefused("operation_unsupported")
         app = context.app
         service = getattr(app, "job_service", None)  # read through: it may be replaced
         if service is None:
             raise ActionRefused("app_busy")
+        if batch_id and op in INBOX_OPS:
+            return _inbox_batch(inbox_controls(app), op, str(batch_id))
         if op in QUEUE_OPS:
             return _pause(app, service, op)
         if batch_id:
@@ -381,10 +443,17 @@ class QueueOpHandler(ControlHandler):
                 QueueSectionSource(context, batch=True, runtime=True),
                 BUILD_EVERY,
                 feature=RUNTIME_HOLD_FEATURE,
+                without=INBOX_FEATURE,
+            ),
+            # IG-5: ``batches`` (and Hold and Resume of one) only for a gateway that lists ``queue_inbox``.
+            SectionSource(
+                QueueSectionSource(context, batch=True, runtime=True, inbox=True),
+                BUILD_EVERY,
+                feature=INBOX_FEATURE,
             ),
         )
 
 
 HANDLER = QueueOpHandler()
 
-__all__ = ["HANDLER", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]
+__all__ = ["HANDLER", "INBOX_OPS", "JOB_OPS", "QUEUE_OPS", "QueueOpHandler"]

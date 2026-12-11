@@ -32,6 +32,9 @@ BUILD_EVERY = 4.0
 BATCH_CANCEL_FEATURE = "queue_batch"
 #: POISON-HOLD: the gateway part that takes ``held: "runtime"`` and ``held_reason`` (and ``pc_status`` state "held").
 RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
+#: IG-5: the gateway part that takes ``batches`` and ``hold_all_batches`` in the queue section and ``hold`` and
+#: ``resume`` on a ``{"batch": id}`` target of ``queue_op``.
+INBOX_FEATURE = "queue_inbox"
 PHONE_SEEN_WITHIN = timedelta(minutes=10)
 QUIET_EVERY = timedelta(seconds=60)
 
@@ -40,6 +43,9 @@ _LABEL_LIMIT = 120
 _DETAIL_LIMIT = 160
 _STAGE_LIMIT = 60
 _REASON_LIMIT = 300
+#: Idle-GPU inbox batches shown on the phone; more than this many waiting for one idle PC is not a normal day.
+BATCHES_SHOWN = 20
+_INBOX_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
 _STAGE_NAMES = {
     "txt2img": "New image",
     "img2img": "Rework",
@@ -167,11 +173,55 @@ def _held(queue: Any, *, runtime: bool = False) -> str:
     return ""
 
 
-def queue_section(app: Any, *, batch: bool = False, runtime: bool = False) -> Section | None:
+def inbox_controls(app: Any) -> Any:
+    """The idle-batch inbox's rows and commands (IG-4), or ``None`` while the inbox is off (the default)."""
+
+    return getattr(getattr(app, "batch_inbox_panel", None), "controls", None)
+
+
+def inbox_batches(controls: Any) -> tuple[list[dict[str, Any]], bool] | None:
+    """``(batches, hold_all)`` from the same snapshot the desktop Queue panel draws, or ``None`` when it cannot be read.
+
+    No path, prompt or file name crosses: a batch is its id, label and reason (from the batch file's own text), its
+    state and the job counts."""
+
+    try:
+        snapshot = controls.snapshot()
+    except Exception:  # noqa: BLE001 - an unreadable inbox must not hide the queue
+        return None
+    shown: list[dict[str, Any]] = []
+    for row in snapshot.rows:
+        if not _INBOX_ID.fullmatch(row.batch_id) or len(shown) >= BATCHES_SHOWN:
+            continue
+        entry: dict[str, Any] = {
+            "id": row.batch_id,
+            "label": _words(row.label, _LABEL_LIMIT) or row.batch_id,
+            "reason": _words(row.reason, _REASON_LIMIT),
+            "state": row.state,
+            "held": bool(row.held),
+            "can_hold": bool(row.can_hold),
+            "can_resume": bool(row.can_resume),
+            "intents": int(row.intent_count),
+        }
+        if row.detail:
+            entry["detail"] = _words(row.detail, _DETAIL_LIMIT)
+        if row.waiting is not None:
+            entry["counts"] = {
+                name: int(getattr(row, name) or 0)
+                for name in ("waiting", "running", "done", "failed", "cancelled", "not_admitted")
+            }
+        shown.append(entry)
+    return shown, bool(snapshot.hold_all)
+
+
+def queue_section(
+    app: Any, *, batch: bool = False, runtime: bool = False, inbox: bool = False
+) -> Section | None:
     """The snapshot now, or ``None`` when the application has no job service.
 
     ``batch`` (PB-5): the gateway takes ``batch_cancel``, which says this PC cancels the waiting jobs of a batch.
-    ``runtime``: the gateway shows a runtime admission hold and its reason."""
+    ``runtime``: the gateway shows a runtime admission hold and its reason.
+    ``inbox`` (IG-5): the gateway takes ``batches``; added only while the idle-batch inbox is on."""
 
     service = getattr(app, "job_service", None)  # read through: it may be replaced
     if service is None:
@@ -221,6 +271,10 @@ def queue_section(app: Any, *, batch: bool = False, runtime: bool = False) -> Se
     if body["held"] == "runtime":
         hold = queue.admission_hold_info() or {}
         body["held_reason"] = _words(str(hold.get("reason") or ""), _REASON_LIMIT)
+    if inbox and (controls := inbox_controls(app)) is not None:
+        found = inbox_batches(controls)
+        if found is not None:
+            body["batches"], body["hold_all_batches"] = found
     return Section("queue", body, len(waiting) > len(queued))
 
 
@@ -234,10 +288,12 @@ class QueueSectionSource:
         *,
         batch: bool = False,
         runtime: bool = False,
+        inbox: bool = False,
     ) -> None:
         self._context = context
         self._batch = batch
         self._runtime = runtime
+        self._inbox = inbox
         self._clock = clock
         self._built: datetime | None = None
 
@@ -256,7 +312,9 @@ class QueueSectionSource:
             and not self._phone_about(now)
         ):
             return ()
-        section = queue_section(self._context.app, batch=self._batch, runtime=self._runtime)
+        section = queue_section(
+            self._context.app, batch=self._batch, runtime=self._runtime, inbox=self._inbox
+        )
         if section is None:
             return ()
         self._built = now
@@ -265,12 +323,16 @@ class QueueSectionSource:
 
 __all__ = [
     "BATCH_CANCEL_FEATURE",
+    "BATCHES_SHOWN",
+    "INBOX_FEATURE",
     "RUNTIME_HOLD_FEATURE",
     "BUILD_EVERY",
     "QUEUED_SHOWN",
     "QueueSectionSource",
     "describe",
     "from_phone",
+    "inbox_batches",
+    "inbox_controls",
     "queue_section",
     "record_of",
     "running_job",
