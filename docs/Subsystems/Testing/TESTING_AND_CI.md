@@ -23,7 +23,8 @@ One workflow, `.github/workflows/ci.yml`, named "StableNew CI" [V]. Triggers: `p
 | `required` | ubuntu, 20 min | always | Plans the change set, then either the cheap docs path or the full quality gate (section 4). Its name is the branch-protection identity. |
 | `full-suite-shard` (matrix 0 to 4) | ubuntu + Xvfb, 30 min each | executable change, after `required` succeeds | One fifth of the census (section 5). `fail-fast: false`. |
 | `full-suite` | ubuntu, 10 min | executable change, `always()` once `required` succeeded | Aggregate census verdict (completeness and exit codes of all shards). Branch-protection identity. |
-| `windows` | windows-latest, 30 min | executable change, after `required` succeeds | OS-dependent platform contract (section 6). |
+| `windows-shard` (0 to 2) | windows-latest, 20 min each | executable change, after `required` succeeds | A third of the platform contract (section 6). |
+| `windows` | ubuntu, 5 min | as `full-suite` | Aggregate: every shard green. Branch-protection identity. |
 
 Required status checks on `main`: `required`, `full-suite`, `windows`; PR required, force-push and deletion blocked, owner may bypass [A: `STATUS.md`]. A docs-only run skips the shard, `full-suite` and `windows` jobs; a skipped job is treated as satisfied by GitHub [A].
 
@@ -98,7 +99,7 @@ Desktop pixel/DPI containment is a Windows support contract. The lane also runs
 `tests/gui_v2/test_workspace_layout_resilience_v2.py`, including the Video Workflow laptop and
 100%/150% Recent Outputs inspection cases. Those three cases run only on Windows. The module's other tests and media lifecycle/functional coverage continue in the Linux census.
 
-`python tools/ci/run_windows_lane.py` (job `windows`, bash shell, `pip install -r requirements.txt -r requirements-dev.txt`). It runs `WINDOWS_LANE_TARGETS`, an explicit positive list: process ownership/containment (`tests/utils/test_job_object_isolation.py`, `test_process_container_v2.py`, `test_process_containment_failsafe.py`, `test_managed_process.py`), all of `tests/api` and `tests/safety`, atomic replace and sharing violations (`tests/utils/test_atomic_io.py`), `tests/state`, `tests/assets`, `tests/photo_optimize`, the SQLite repository and `tests/migrations` on NTFS, the production startup gate, `tests/app`, and one Tk construction smoke (`tests/gui_v2/test_p0_6_silent_failure_regressions.py`). It uses the same isolated, pollution-detecting runner as the required smoke, with `--timeout=300`. A new test never joins by accident; `tests/tools/test_ci_windows_lane.py` checks every entry still exists. It is a platform contract, not hardware qualification.
+`python tools/ci/run_windows_lane.py` runs `WINDOWS_LANE_TARGETS`, an explicit positive list (process containment, atomic IO, `tests/api`, `tests/safety`, `tests/state`, `tests/assets`, `tests/photo_optimize`, SQLite and `tests/migrations`, the startup gate, `tests/app`, Tk smokes). Same isolated, pollution-detecting runner as the required smoke, `--timeout=300 --durations=15`. CI runs three `windows-shard` jobs (`--shards 3 --index I`, `pip install -r requirements.txt -r requirements-dev.txt`): targets expand to files, partitioned by the census timing manifest, one pytest process each; job `windows` aggregates them. No arguments runs the whole lane. `tests/tools/test_ci_windows_lane.py` checks every entry exists, shards are disjoint and complete, and the matrix matches `--shards`. Platform contract, not hardware qualification.
 
 ## 7. Ratchets and how baselines change
 

@@ -52,7 +52,7 @@ def test_the_suite_only_runs_when_asked() -> None:
 
 def test_full_suite_waits_for_phone_e2e_and_fails_when_it_failed() -> None:
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    full_suite = workflow[workflow.index("  full-suite:") : workflow.index("  windows:")]
+    full_suite = workflow[workflow.index("  full-suite:") : workflow.index("  windows-shard:")]
     job = workflow[workflow.index("  phone-e2e:") :]
     assert "needs: [required, full-suite-shard, phone-e2e]" in full_suite
     assert 'test "$PHONE_E2E" = "success"' in full_suite
