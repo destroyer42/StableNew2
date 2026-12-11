@@ -126,12 +126,14 @@ def _ci_section(start: str, end: str | None = None) -> str:
 def test_ci_is_python_312_only_with_no_version_matrix() -> None:
     workflow = _read(".github/workflows/ci.yml")
 
-    # The only matrix is the census shard index (PR-DEVEX-CENSUS-140); there is never an interpreter matrix.
-    assert workflow.count("matrix:") == 1 and "shard: [0, 1, 2, 3, 4]" in workflow
+    # The only matrices are the census shard index (PR-DEVEX-CENSUS-140) and the Windows lane shard index (CI-SPEED);
+    # there is never an interpreter matrix.
+    assert workflow.count("matrix:") == 2 and "shard: [0, 1, 2, 3, 4]" in workflow
+    assert "shard: [0, 1, 2]" in workflow
     assert "python-version: [" not in workflow
     assert "3.11" not in workflow
     assert "3.12" not in workflow and "3.13" not in workflow
-    assert workflow.count('python-version: "3.14"') == 5  # required + full-suite-shard + full-suite + windows + phone-e2e
+    assert workflow.count('python-version: "3.14"') == 5  # required + full-suite-shard + full-suite + windows-shard + phone-e2e
 
 
 def test_census_shard_count_is_consistent_between_the_matrix_and_every_command() -> None:
@@ -166,6 +168,7 @@ def test_ci_has_one_required_job_a_sharded_blocking_census_a_windows_lane_and_ph
         "required",
         "full-suite-shard",
         "full-suite",
+        "windows-shard",
         "windows",
         "phone-e2e",
     ]

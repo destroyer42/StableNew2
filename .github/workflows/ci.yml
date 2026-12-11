@@ -328,13 +328,19 @@ jobs:
 
   # Windows platform contract (audit P1-3). StableNew is a Windows desktop application but the census runs on Linux, so
   # process containment, os.replace sharing violations, Windows paths, NTFS SQLite and a Tk construction smoke are
-  # exercised here (tools/ci/run_windows_lane.py owns the target list). It is a separate job name, so branch protection
-  # decides when it becomes a required check; it never masks a failure and is not a substitute for GPU qualification.
-  windows:
+  # exercised here (tools/ci/run_windows_lane.py owns the target list). It never masks a failure and is not a substitute
+  # for GPU qualification. CI-SPEED: the lane runs as THREE timing-weighted shards (the census partition code, whole files,
+  # one isolated pytest process each) so its wall time is the slowest shard, not the whole lane; the `windows` job below
+  # is the aggregate that keeps the required check name.
+  windows-shard:
     needs: required
     if: needs.required.outputs.full_census == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
 
     steps:
     - name: Checkout repository
@@ -351,9 +357,25 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt -r requirements-dev.txt
 
-    - name: Run the Windows platform-contract lane
+    - name: Run the Windows platform-contract lane (shard ${{ matrix.shard }} of 3)
       shell: bash
-      run: python tools/ci/run_windows_lane.py
+      run: python tools/ci/run_windows_lane.py --shards 3 --index ${{ matrix.shard }}
+
+  # The required `windows` check: succeeds only when every shard succeeded; a failed, cancelled or timed-out shard fails it.
+  # Skipped on docs-only runs (full_census false) exactly like the shards, and a skipped required check passes.
+  windows:
+    needs: [required, windows-shard]
+    if: ${{ always() && needs.required.result == 'success' && needs.required.outputs.full_census == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+    - name: Windows lane verdict
+      env:
+        WINDOWS_SHARDS: ${{ needs.windows-shard.result }}
+      run: |
+        echo "windows-shard: $WINDOWS_SHARDS"
+        test "$WINDOWS_SHARDS" = "success"
 
   # The phone review page in a real browser (PHONE-CORE PC-0): headless Chromium with a phone's viewport and touch drives
   # the real page against a real gateway on loopback, with the PC played through the real sync API. Its own hash-pinned
