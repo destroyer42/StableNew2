@@ -20,6 +20,7 @@ from typing import Any
 from PIL import Image
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_driver_card_contract import (
     DriverLengthInputs,
     DriverLengthView,
@@ -30,7 +31,6 @@ from src.gui.view_contracts.video_driver_card_contract import (
     window_seconds,
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
-from src.utils.thread_registry import get_thread_registry
 from src.video.driver_intent import DriverPlan, driver_seconds, plan_driver_clip, working_cover
 from src.video.motion_intent import length_policy
 from src.video.motion_source_plan import LENGTH_FIT_DRIVER, LENGTH_LEAD_IN
@@ -443,11 +443,8 @@ class DriverClipHost:
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self._widget)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read a driving video for the Video Workflow tab without blocking Tk",
+                spawn=pooled_spawn(
+                    "Read a driving video for the Video Workflow tab without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )

@@ -15,6 +15,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+from src.gui.view_contracts.background_work import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_control_copy import control_name, plain_message, to_shown
 
 MAX_CANDIDATES = 3  # mirrors the service limit; the service remains the authority
@@ -47,48 +48,6 @@ class PreviewWork:
 @dataclass(frozen=True)
 class QueueWork:
     plan: Any
-
-
-@dataclass(frozen=True)
-class WorkOutcome:
-    value: Any = None
-    error: str = ""
-
-
-class BackgroundWorkRunner:
-    """Runs one unit of work off the UI thread and delivers its outcome back ON the UI thread.
-
-    ``spawn`` starts an owned worker (the Tk panel injects ``ThreadRegistry.spawn``) and
-    ``dispatch`` marshals a callable onto the UI thread (``TkUiDispatcher.invoke``); this class has
-    no scheduler, queue or lifecycle of its own.
-    """
-
-    def __init__(
-        self,
-        *,
-        spawn: Callable[[str, Callable[[], None]], Any],
-        dispatch: Callable[[Callable[[], None]], None],
-    ) -> None:
-        self._spawn = spawn
-        self._dispatch = dispatch
-
-    def start(
-        self,
-        name: str,
-        work: Callable[[], WorkOutcome],
-        on_done: Callable[[WorkOutcome], None],
-    ) -> None:
-        def worker() -> None:
-            try:
-                outcome = work()
-            except BaseException as exc:  # a worker must always report back
-                outcome = WorkOutcome(error=str(exc) or type(exc).__name__)
-            try:
-                self._dispatch(lambda: on_done(outcome))
-            except Exception:
-                pass  # the UI is gone; nothing to render
-
-        self._spawn(name, worker)
 
 
 def format_value(value: Any) -> str:

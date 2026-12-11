@@ -18,6 +18,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_driver_card_contract import (
     POSE_CACHE_NOTE,
     WHOLE_DRIVER_NOTE,
@@ -26,7 +27,6 @@ from src.gui.view_contracts.video_driver_card_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_alignment_lineup import ALIGNED_MAX_PART_FRAMES
 from src.video.whole_driver_plan import MAX_JOIN_BLEND_FRAMES
 
@@ -124,11 +124,8 @@ class WholeDriverOption(ttk.Frame):
         if self.runner is None:
             dispatcher = tk_dispatcher_for(self)
             self.runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Prepare the parts of a whole-driver clip with FFmpeg without blocking Tk",
+                spawn=pooled_spawn(
+                    "Prepare the parts of a whole-driver clip with FFmpeg without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

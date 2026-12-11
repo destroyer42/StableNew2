@@ -22,6 +22,7 @@ from PIL import Image, ImageTk
 
 from src.gui import theme_v2
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_eval_motion_review_contract import (
     SLOT_DRIVER,
     SLOT_LEFT,
@@ -34,7 +35,6 @@ from src.gui.view_contracts.video_eval_motion_review_contract import (
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_review_contract import PLAYBACK_TICK_MS
 from src.utils.os_shell import ShellResult, open_file, reveal_in_file_manager
-from src.utils.thread_registry import get_thread_registry
 from src.video.review_preview import prepare_review_preview
 from src.video.video_eval_motion_review import load_motion_review
 
@@ -195,12 +195,7 @@ class VideoEvalMotionReviewWindow(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Load and decode motion review media without blocking Tk",
-                ),
+                spawn=pooled_spawn("Load and decode motion review media without blocking Tk"),
                 dispatch=dispatcher.invoke,
             )
         return self._runner

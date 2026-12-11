@@ -23,13 +23,13 @@ from src.controller.masked_edit_service import (
 from src.controller.review_batch_service import review_output_dir
 from src.gui.theme_v2 import apply_toplevel_theme
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui_v2.mask_editor_state import MaskDocument, MaskViewport
 from src.pipeline.image_edit_inputs import read_source
 from src.pipeline.njr_core_v26 import thaw_json
 from src.pipeline.policy_warnings import pending_warnings
 from src.review.correction_advice import GuidedReprocess
-from src.utils.thread_registry import get_thread_registry
 
 
 class MaskEditorDialog(tk.Toplevel):
@@ -83,9 +83,7 @@ class MaskEditorDialog(tk.Toplevel):
         self._build()
         dispatcher = tk_dispatcher_for(self)
         self._runner = runner or BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target, name=name, daemon=False, purpose="Review masked edit"
-            ),
+            spawn=pooled_spawn("Review masked edit"),
             dispatch=dispatcher.invoke,
         )
         for variable in (self.denoise, self.blur, self.padding, self.only_masked):

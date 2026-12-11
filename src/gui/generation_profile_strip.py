@@ -20,9 +20,9 @@ from src.generation_profiles.contract import ProfileRef
 from src.gui.theme_v2 import MUTED_LABEL_STYLE
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui_v2.generation_profile_projection import NO_MODEL_TEXT, StripView
-from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
 
@@ -177,12 +177,7 @@ class GenerationProfileStrip(ttk.Frame):
     def _work_runner(self) -> BackgroundWorkRunner:
         if self._runner is None:
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read generation profiles without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read generation profiles without blocking Tk"),
                 dispatch=tk_dispatcher_for(self).invoke,
             )
         return self._runner

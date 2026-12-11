@@ -339,7 +339,8 @@ def test_gui_retry_uses_worker_and_only_gui_poll_updates_warning(legacy, tmp_pat
     future = Future()
     executor.submit.return_value = future
     with patch(
-        "src.gui.views.photo_optimize_tab_frame_v2.ThreadPoolExecutor", return_value=executor
+        "src.gui.views.photo_optimize_tab_frame_v2.get_gui_work_pool",
+        return_value=Mock(executor=Mock(return_value=executor)),
     ):
         tab._retry_legacy_migration()
     executor.submit.assert_called_once_with(tab.store.retry_migration)

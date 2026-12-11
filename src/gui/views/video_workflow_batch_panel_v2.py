@@ -32,6 +32,7 @@ from PIL import Image, ImageOps
 from src.gui.licence_attestation_dialog import NOT_CONFIRMED, ask_for_jobs
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_batch_contract import (
     MAX_BATCH_SOURCES,
     BatchPreviewWork,
@@ -41,7 +42,6 @@ from src.gui.view_contracts.video_batch_contract import (
 )
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 
 _IMAGE_FILETYPES = [
     ("Image files", "*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.tif"),
@@ -455,11 +455,8 @@ class WorkflowBatchPanel(ttk.Frame):
         if self._thumb_runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._thumb_runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Decode small thumbnails of the Video Workflow image list without blocking Tk",
+                spawn=pooled_spawn(
+                    "Decode small thumbnails of the Video Workflow image list without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )
@@ -530,12 +527,9 @@ class WorkflowBatchPanel(ttk.Frame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Prepare, hash and build a multi-source Video Workflow batch "
-                    "without blocking Tk",
+                spawn=pooled_spawn(
+                    "Prepare, hash and build a multi-source Video Workflow batch "
+                    "without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

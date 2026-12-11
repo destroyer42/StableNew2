@@ -35,6 +35,7 @@ Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier 
 | AI Assist (advisory) | `docs/Subsystems/AiAssist/AI_ASSIST.md`; `src/ai_assist/` |
 | GUI views and state | `src/gui/views/`, `src/gui/app_state_v2.py`; `docs/Subsystems/GUI/GUI_STYLE_GUIDE.md` |
 | Crash-safe state files | `src/utils/atomic_io.py` (every persisted store) |
+| GUI background work (one bounded pool, LRU) | `src/utils/bounded_work_pool.py`, `src/gui/view_contracts/background_work.py`, `src/utils/lru_cache.py` |
 | Tests, CI, ratchets | `docs/Subsystems/Testing/TESTING_AND_CI.md`; `tools/ci/run_pr_gate.py`, `.github/workflows/ci.yml` |
 | Qualification (operator-only) | `tools/qualification/`, `tools/acceptance/`, [campaign](runbooks/qual_system_840.md) |
 | Identity screen (IDENT-SCREEN, operator-only) | `tools/qualification/ident_screen/` (plan, graphs, files, run, sittings, verdict, report), `tools/qualification/qwen_edit_graph.py`; [design](work_packages/IDENT-SCREEN_qwen_klein_identity_screen.md); edit screen (proposed): [MODEL-EDIT-800](work_packages/MODEL-EDIT-800_qwen_image_edit_evaluation.md) |

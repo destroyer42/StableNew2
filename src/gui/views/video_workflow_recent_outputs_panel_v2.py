@@ -16,12 +16,12 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.media_inspector_contract import ViewerNavigator
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.view_contracts.video_recent_outputs_contract import RecentOutputsSession
 from src.gui.views.video_workflow_motion_library_panel_v2 import prompt_add_details
 from src.gui.widgets.media_inspector import MediaInspector as VideoPreviewWidget
-from src.utils.thread_registry import get_thread_registry
 from src.video.recent_video_outputs import RecentVideoOutput
 
 _COLUMNS = ("completed", "workflow", "length", "file")
@@ -173,12 +173,7 @@ class WorkflowRecentOutputsPanel(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read recent finished video outputs without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read recent finished video outputs without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
         return self._runner

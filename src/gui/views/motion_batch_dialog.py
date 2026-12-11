@@ -13,10 +13,10 @@ from tkinter import filedialog, ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_batch_contract import BatchView, MotionBatchSession
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_conversion import batch as bt
 from src.video.motion_conversion import conversion_plan as cp
 from src.video.motion_conversion.ports import BatchPorts
@@ -95,11 +95,8 @@ class MotionBatchDialog(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Convert a folder of motion assets with Blender without blocking Tk",
+                spawn=pooled_spawn(
+                    "Convert a folder of motion assets with Blender without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
