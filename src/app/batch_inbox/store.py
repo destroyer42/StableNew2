@@ -31,6 +31,8 @@ STATUS_DONE = "done"
 STATUS_NEEDS_OK = "needs_ok"
 #: Planning failed after some of the batch's jobs were already queued: the rest waits for the owner (slice IG-3).
 STATUS_STALLED = "stalled"
+#: The owner cancelled the batch (IG-4): its waiting jobs were removed and no further intent is admitted.
+STATUS_CANCELLED = "cancelled"
 _RECORD_SUFFIX = ".state.json"
 _REASON_SUFFIX = ".reason.json"
 #: A claimed file whose name was not a batch id. Not a valid id itself, so its content can never match it.
@@ -243,6 +245,11 @@ class InboxStore:
             raise KeyError(batch_id)
         approved = tuple(sorted({*record.approved_warnings, *codes}))
         return self._update(batch_id, status=STATUS_RECEIVED, detail="", approved_warnings=approved)
+
+    def cancel(self, batch_id: str) -> BatchRecord:
+        """The owner cancelled the batch: nothing more is admitted. The record stays so the Queue panel can show it."""
+
+        return self._update(batch_id, status=STATUS_CANCELLED, detail="cancelled")
 
     def stall(self, batch_id: str, detail: str) -> BatchRecord:
         """Stop admitting a batch whose jobs are partly queued; those jobs run, the rest waits for the owner."""

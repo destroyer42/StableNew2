@@ -32,7 +32,12 @@ from src.app.batch_inbox.planning import (
     plan_batch,
 )
 from src.app.batch_inbox.reasons import BatchRejected, RejectReason
-from src.app.batch_inbox.store import STATUS_RECEIVED, BatchRecord, InboxStore
+from src.app.batch_inbox.store import (
+    STATUS_NEEDS_OK,
+    STATUS_RECEIVED,
+    BatchRecord,
+    InboxStore,
+)
 from src.controller.submission_policy_v26 import SubmissionPolicy
 from src.pipeline.job_models_v2 import NormalizedJobRecord
 from src.queue.batch_membership import BatchKey, BatchKind
@@ -48,6 +53,9 @@ LONG_JOB_SECONDS = 20 * 60
 LONG_JOB_WARNING = "long_job_over_20_min"
 #: Per-user setting (``ConfigManager``) that turns the inbox service on. Off unless it is exactly ``True``.
 SETTING_KEY = "batch_inbox_enabled"
+#: Repository setting (beside ``queue_paused`` and the held batches): while ``True`` every inbox batch is held as the
+#: service reaches it, so batches that arrive after "Hold all batches" start held (IG-4).
+HOLD_ALL_SETTING = "hold_all_inbox_batches"
 TERMINAL_STATUSES = frozenset({JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED})
 
 
@@ -135,6 +143,8 @@ class BatchInboxService:
         self._submit_reprocess = submit_reprocess
         self._policy = SubmissionPolicy(priority=JobPriority.LOW)
         self._plans: dict[tuple[str, str, tuple[str, ...]], BatchPlan] = {}
+        #: Job ids of each batch this process has planned, for the Queue panel's counts (read-only elsewhere).
+        self._job_ids: dict[str, tuple[str, ...]] = {}
         self._lock = threading.Lock()
 
     # -- one pass --------------------------------------------------------------------------------
@@ -161,6 +171,7 @@ class BatchInboxService:
     def _advance(self, record: BatchRecord) -> TickResult:
         batch_id = record.batch_id
         plan = self._plan(record)
+        self._job_ids[batch_id] = plan.job_ids
         if plan.needs_ok:
             if self._existing(plan.job_ids):
                 # Planned and partly queued before (an older build, or approvals cleared): the rest waits.
@@ -176,7 +187,10 @@ class BatchInboxService:
                 self.store.mark_done(batch_id)
                 return TickResult("done", batch_id)
             return TickResult("waiting", batch_id)
-        if batch_token(batch_id) in self._held():
+        token = batch_token(batch_id)
+        if self.hold_all_enabled():
+            self._hold(token)
+        if token in self._held():
             return TickResult("held", batch_id)
         active = sum(1 for status in statuses.values() if status not in TERMINAL_STATUSES)
         room = self._window - active
@@ -238,6 +252,84 @@ class BatchInboxService:
         except Exception:  # noqa: BLE001 - a damaged hold set never stops the service
             logger.warning("Held batches are unreadable; none is treated as held", exc_info=True)
             return frozenset()
+
+    def _hold(self, token: str) -> None:
+        try:
+            self._jobs.queue.hold_batch(token)
+        except Exception:  # noqa: BLE001 - a hold that cannot be saved is retried next pass
+            logger.warning("Inbox batch %s could not be held", token, exc_info=True)
+
+    def hold_all_enabled(self) -> bool:
+        """The persisted "Hold all batches" switch; an unreadable setting reads as off, like the held set."""
+
+        try:
+            return self._jobs.history_store.get_setting(HOLD_ALL_SETTING, False) is True
+        except Exception:  # noqa: BLE001 - a damaged switch never stops the service
+            logger.warning(
+                "The hold-all switch is unreadable; batches are not held from it", exc_info=True
+            )
+            return False
+
+    def job_ids_of(self, batch_id: str) -> tuple[str, ...] | None:
+        """The job ids of a batch this process has planned (a restart plans the active batch again), else ``None``."""
+
+        return self._job_ids.get(batch_id)
+
+    # -- owner commands (IG-4): the Queue panel's Cancel and OK, through the same lock as a pass --------
+
+    def cancel_batch(self, batch_id: str) -> tuple[int, int]:
+        """Cancel one batch: stop admitting it, then remove its waiting jobs. Returns ``(removed, still_running)``.
+
+        The record is marked first and under the pass lock, so no pass admits another job meanwhile. The running job
+        continues (the owner stops it separately); a held batch is released, so no stale hold stays behind.
+        """
+
+        from src.controller.job_service_queue_batch import remove_queued_jobs
+        from src.queue.idle_batch_eligibility import batch_token_of
+
+        token = batch_token(batch_id)
+        with self._lock:
+            self.store.cancel(batch_id)
+            self._plans.clear()
+            waiting = [
+                job.job_id
+                for job in self._jobs.queue.list_jobs(JobStatus.QUEUED)
+                if batch_token_of(job) == token
+            ]
+            running = [
+                job
+                for job in self._jobs.queue.list_jobs(JobStatus.RUNNING)
+                if batch_token_of(job) == token
+            ]
+            outcome = (
+                remove_queued_jobs(self._jobs, waiting, "inbox batch cancelled")
+                if waiting
+                else None
+            )
+            try:
+                self._jobs.queue.release_batch(token)
+            except Exception:  # noqa: BLE001 - the batch is cancelled either way
+                logger.warning(
+                    "The hold of cancelled batch %s could not be cleared", batch_id, exc_info=True
+                )
+        removed = len(outcome.removed) if outcome is not None else 0
+        still = len(running) + (len(outcome.running) if outcome is not None else 0)
+        return removed, still
+
+    def approve_batch(self, batch_id: str) -> bool:
+        """The owner's one tap for a batch that "needs your OK": its own warnings are accepted and it is planned again.
+
+        Returns whether the batch was waiting for that tap. The warnings are the ones the last plan raised.
+        """
+
+        with self._lock:
+            record = self.store.record(batch_id)
+            if record is None or record.status != STATUS_NEEDS_OK:
+                return False
+            codes = tuple(code.strip() for code in record.detail.split(",") if code.strip())
+            self.store.approve_warnings(batch_id, codes)
+            self._plans.clear()
+        return True
 
     def _fenced(self) -> bool:
         try:
