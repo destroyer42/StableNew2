@@ -152,6 +152,8 @@ def collect_stage(
     sequence: bool,
     status_of: Callable[[str], str],
     frames_of: Callable[[str], Sequence[str]] | None = None,
+    manifest_path: Path | None = None,
+    output_root: Path | None = None,
 ) -> dict[str, Any]:
     """Record what a finished stage produced: per job its status and, for a completed one, its frames or ledger.
 
@@ -161,9 +163,9 @@ def collect_stage(
 
     from src.video.sequence_locator import locate_ledger
 
-    manifest_path = find_run_manifest(stage_dir)
+    manifest_path = manifest_path or find_run_manifest(stage_dir)
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    output_root = stage_dir / "workspace" / "output"
+    output_root = output_root or stage_dir / "workspace" / "output"
     jobs: list[dict[str, Any]] = []
     for job in manifest["jobs"]:
         record: dict[str, Any] = {
@@ -189,9 +191,18 @@ def repository_readers(
     """``status_of`` and ``frames_of`` over the stage's own SQLite file (opened, read, then closed by the caller)."""
 
     from src.queue.job_repository import JobRepository
-    from src.video.storyboard_root import decode_job_frames, recorded_clip_frames
 
     repository = JobRepository(stage_dir / "workspace" / "jobs.sqlite3")
+    status_of, frames_of = readers_over(repository, stage_dir / "decoded")
+    return status_of, frames_of, repository
+
+
+def readers_over(
+    repository: Any, decoded_dir: Path
+) -> tuple[Callable[[str], str], Callable[[str], list[str]]]:
+    """``status_of`` and ``frames_of`` over any repository (the stage's own, or a snapshot of the app's)."""
+
+    from src.video.storyboard_root import decode_job_frames, recorded_clip_frames
 
     def status_of(job_id: str) -> str:
         job = repository.get_job(job_id)
@@ -200,10 +211,10 @@ def repository_readers(
     def frames_of(job_id: str) -> list[str]:
         frames = recorded_clip_frames(repository, job_id)
         if not frames:  # an engine that keeps only its video: decode the un-smoothed clip (the product's fallback)
-            frames = decode_job_frames(repository, job_id, stage_dir / "decoded" / job_id[:12])
+            frames = decode_job_frames(repository, job_id, decoded_dir / job_id[:12])
         return [str(frame) for frame in frames]
 
-    return status_of, frames_of, repository
+    return status_of, frames_of
 
 
 # ------------------------------------------------------------------ hand-off frames
