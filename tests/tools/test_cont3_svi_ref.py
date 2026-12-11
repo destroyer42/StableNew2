@@ -818,3 +818,124 @@ def test_the_separate_reference_matters_only_with_a_net_three_and_few_ghosts() -
         bc((6, 2), (1, 3))
     )  # C has two more ghosts-free wins than B
     assert re.fullmatch(r"[0-9a-f]{64}", FULL_DIGEST)
+
+
+# ------------------------------------------------------------------ through the idle-GPU inbox (IG-8)
+
+
+def _inbox_args(world: World, phase: str, inbox: Path, *extra: str) -> list[str]:
+    return [
+        "--to-inbox",
+        phase,
+        "--plan-digest",
+        world.digest,
+        "--workdir",
+        str(world.tmp / "work"),
+        "--source-dir",
+        str(world.tmp / "originals"),
+        "--inbox-root",
+        str(inbox),
+        *extra,
+    ]
+
+
+def test_the_parent_stage_goes_to_the_inbox_as_one_valid_batch_without_a_stack(
+    world: World, monkeypatch, capsys
+) -> None:
+    from src.app.batch_inbox.validator import parse_batch_bytes
+
+    def forbidden(*_a, **_k):
+        raise AssertionError("--to-inbox must not build a stack, preflight or probe the GPU")
+
+    for name in ("_build_stack", "preflight", "_driver_gpu"):
+        monkeypatch.setattr(headless.harness, name, forbidden)
+    monkeypatch.setattr(plan_mod, "load_plan", lambda *_a: copy.deepcopy(world.plan))
+    inbox = world.tmp / "inbox"
+
+    assert cli.main(_inbox_args(world, "parent", inbox)) == 0
+
+    (written,) = (inbox / "incoming").glob("*.batch.json")
+    batch = parse_batch_bytes(written.read_bytes(), source_roots=[world.tmp / "work"])
+    assert batch.batch_id == f"cont3-{world.digest[:12]}-parent"
+    assert batch.plan_digest == "sha256:" + world.digest
+    assert batch.review.kind == "outputs"
+    (intent,) = batch.intents
+    assert intent.kind == "eval_suite_run" and Path(intent.suite).name == "parent.suite.json"
+
+
+def test_to_inbox_refuses_a_wrong_digest_and_arms_before_the_parents_were_collected(
+    world: World, monkeypatch, capsys
+) -> None:
+    monkeypatch.setattr(plan_mod, "load_plan", lambda *_a: copy.deepcopy(world.plan))
+    inbox = world.tmp / "inbox"
+    wrong = _inbox_args(world, "parent", inbox)
+    wrong[wrong.index("--plan-digest") + 1] = "0" * 64
+    assert cli.main(wrong) == cli.EXIT_REFUSED
+    assert cli.main(_inbox_args(world, "arms", inbox)) == cli.EXIT_REFUSED
+    assert not (inbox / "incoming").exists()
+    assert "no hand-off frames yet" in capsys.readouterr().out
+
+
+def test_parents_are_collected_by_id_then_the_arms_go_as_one_rated_batch(
+    world: World, monkeypatch, capsys
+) -> None:
+    from src.app.batch_inbox.planning import eval_run_id
+    from src.app.batch_inbox.validator import parse_batch_bytes
+    from tools.acceptance import inbox_batch
+    from tools.qualification.cont3_svi_ref import inbox as inbox_mod
+
+    monkeypatch.setattr(plan_mod, "load_plan", lambda *_a: copy.deepcopy(world.plan))
+    inbox = world.tmp / "inbox"
+    output = world.tmp / "app_output"
+    assert cli.main(_inbox_args(world, "parent", inbox)) == 0
+    batch_id = f"cont3-{world.digest[:12]}-parent"
+    run = output / "video_eval" / eval_run_id(batch_id, 0)
+    run.mkdir(parents=True)
+    jobs = [
+        {"case_id": name, "arm_id": "parent", "job_id": f"job-{name}"} for name in world.sources
+    ]
+    (run / "run.json").write_text(json.dumps({"jobs": jobs}), encoding="utf-8")
+    db = world.tmp / "jobs.sqlite3"
+    db.write_bytes(b"")
+    state = {"value": "queued"}
+    monkeypatch.setattr(
+        inbox_batch,
+        "snapshot_repository",
+        lambda _db, dest: Path(dest).parent.mkdir(parents=True, exist_ok=True) or Path(dest),
+    )
+    monkeypatch.setattr(
+        stages,
+        "readers_over",
+        lambda _repo, _dir: (lambda _job: state["value"], lambda _job: world.parent_frames()),
+    )
+    collect_args = [
+        "--collect",
+        "parent",
+        "--workdir",
+        str(world.tmp / "work"),
+        "--output-root",
+        str(output),
+        "--jobs-db",
+        str(db),
+    ]
+
+    assert cli.main(collect_args) == cli.EXIT_REFUSED  # still queued: nothing is read as done
+    assert "not finished yet" in capsys.readouterr().out
+    state["value"] = "completed"
+    assert cli.main(collect_args) == 0
+    assert (world.tmp / "work" / "handoff" / "handoff.json").is_file()
+    record = json.loads(
+        (world.tmp / "work" / "stages" / "parent" / "stage.json").read_text("utf-8")
+    )
+    assert [job["job_id"] for job in record["jobs"]] == [job["job_id"] for job in jobs]
+
+    assert cli.main(_inbox_args(world, "arms", inbox)) == 0
+    written = inbox / "incoming" / f"cont3-{world.digest[:12]}-arms.batch.json"
+    batch = parse_batch_bytes(written.read_bytes(), source_roots=[world.tmp / "work"])
+    assert [Path(i.suite).name for i in batch.intents] == [
+        "A.suite.json",
+        "B.suite.json",
+        "C.suite.json",
+    ]
+    assert (batch.review.kind, batch.review.sitting) == ("rating", "pairs")
+    assert inbox_mod.phase_stages(world.plan, "arms") == ("A", "B", "C")

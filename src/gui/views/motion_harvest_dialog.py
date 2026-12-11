@@ -21,6 +21,7 @@ from PIL import Image
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.motion_harvest_contract import (
     CADENCE_LABELS,
     HarvestPorts,
@@ -33,7 +34,6 @@ from src.gui.views.video_workflow_motion_library_panel_v2 import EDIT_FIELDS, TR
 from src.gui.widgets.media_inspector import MediaInspector
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_library.harvest_service import FramePreview, HarvestSourceRef
 from src.video.motion_library.models import CADENCES
 
@@ -104,12 +104,7 @@ class MotionHarvestDialog(tk.Toplevel):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Harvest a motion window without blocking Tk",
-                ),
+                spawn=pooled_spawn("Harvest a motion window without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._deliver(fn)),
             )
         return self._runner

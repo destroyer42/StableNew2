@@ -22,6 +22,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_prep_contract import (
     PREPARED_FIELD,
@@ -32,7 +33,6 @@ from src.gui.view_contracts.video_motion_prep_contract import (
     PrepInputs,
 )
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_source_preparation import PreparationOutcome
 
 # What reading the tab's form can raise (a destroyed widget, a malformed snapshot).
@@ -345,12 +345,7 @@ class WorkflowMotionPreparationPanel(ttk.Frame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Prepare a driving video with FFmpeg without blocking Tk",
-                ),
+                spawn=pooled_spawn("Prepare a driving video with FFmpeg without blocking Tk"),
                 dispatch=dispatcher.invoke,
             )
         return self._runner

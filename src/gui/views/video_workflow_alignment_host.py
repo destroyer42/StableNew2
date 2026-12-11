@@ -17,6 +17,7 @@ from tkinter import ttk
 from typing import Any
 
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_alignment_contract import (
     BLOCKED_FIELD,
@@ -28,7 +29,6 @@ from src.gui.view_contracts.video_motion_alignment_contract import (
 )
 from src.gui.views.motion_alignment_dialog import MotionAlignmentDialog
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_alignment import AlignmentIntent
 from src.video.motion_alignment_lineup import LineUpCancelled, line_up
 from src.video.motion_alignment_preparation import is_aligned_record
@@ -52,12 +52,7 @@ class AlignmentHost:
         self._closed = False
         dispatcher = tk_dispatcher_for(owner)
         runner = BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target,
-                name=name,
-                daemon=False,
-                purpose="Align driving motion without blocking Tk",
-            ),
+            spawn=pooled_spawn("Align driving motion without blocking Tk"),
             dispatch=lambda fn: dispatcher.invoke(lambda: None if self._closed else fn()),
         )
         self._runner = runner

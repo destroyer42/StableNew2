@@ -21,11 +21,11 @@ from src.ai_assist.contracts import AssistOutcome
 from src.ai_assist.remote_preview import VISION_MODELS
 from src.gui.theme_v2 import BACKGROUND_DARK, style_listbox_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.views.video_workflow_motion_ai_host import NEEDS_REMOTE
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
 from src.gui_v2.ai_suggestion_view import provider_outcome_text
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_prompt_ideas import (
     MotionIdea,
     MotionIdeaError,
@@ -291,12 +291,7 @@ class MotionIdeasHost:
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self._widget)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read or save motion ideas without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read or save motion ideas without blocking Tk"),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._alive(fn)),
             )
         return self._runner

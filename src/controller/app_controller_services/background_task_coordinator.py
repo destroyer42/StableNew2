@@ -6,11 +6,26 @@ import logging
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import Any, Protocol, TypeVar
 
-from src.utils.thread_registry import ThreadRegistry, get_thread_registry
+from src.utils.thread_registry import get_thread_registry
 
 T = TypeVar("T")
+
+
+class ThreadSpawner(Protocol):
+    """What the coordinator needs to start a worker: ``ThreadRegistry`` or the bounded GUI work pool."""
+
+    def spawn(
+        self,
+        target: Callable[..., Any],
+        args: tuple[Any, ...] = ...,
+        kwargs: dict[str, Any] | None = ...,
+        name: str | None = ...,
+        daemon: bool = ...,
+        purpose: str | None = ...,
+        suppress_daemon_warning: bool = ...,
+    ) -> Any: ...
 
 
 @dataclass
@@ -32,7 +47,7 @@ class BackgroundTaskCoordinator:
         self,
         *,
         dispatcher: Callable[[Callable[[], None]], None] | None = None,
-        thread_registry: ThreadRegistry | None = None,
+        thread_registry: ThreadSpawner | None = None,
         run_inline: bool = False,
         logger: logging.Logger | None = None,
     ) -> None:

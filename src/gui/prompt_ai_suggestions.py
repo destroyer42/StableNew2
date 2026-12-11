@@ -26,6 +26,7 @@ from src.gui.ai_suggestion_dialog import AiSuggestionDialog
 from src.gui.prompt_ai_plan_sources import PlanSnapshot
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui_v2.ai_changes import (
     ApplyJournal,
@@ -121,7 +122,6 @@ from src.gui_v2.ai_suggestion_view import (
 )
 from src.gui_v2.prompt_adaptation_preview import build_adaptation_preview
 from src.prompting.prompt_adaptation import adapt_prompt_for_target
-from src.utils.thread_registry import get_thread_registry
 
 
 class ContextUnavailable(ValueError):
@@ -255,12 +255,7 @@ class PromptAiSuggestions:
         try:
             if self._status_runner is None:
                 self._status_runner = BackgroundWorkRunner(
-                    spawn=lambda name, target: get_thread_registry().spawn(
-                        target=target,
-                        name=name,
-                        daemon=False,
-                        purpose="Read AI Assist status without blocking Tk",
-                    ),
+                    spawn=pooled_spawn("Read AI Assist status without blocking Tk"),
                     dispatch=tk_dispatcher_for(self.tab).invoke,
                 )
             self._status_reading = True

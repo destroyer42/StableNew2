@@ -17,9 +17,9 @@ from src.ai_assist.contracts import AssistOutcome, AssistRequest, OutcomeCode, S
 from src.ai_assist.image import prepare_image
 from src.ai_assist.remote_preview import VISION_MODELS
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui_v2.ai_suggestion_view import provider_outcome_text, result_provider_label
-from src.utils.thread_registry import get_thread_registry
 from src.video.motion_presets import FIELD_MOTION_PHRASE
 
 NEEDS_REMOTE = "Motion suggestions need the remote AI worker with a vision model (Qwen3.5-4B). Select it in AI Preview."
@@ -113,11 +113,8 @@ class MotionAiHost:
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self._widget)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Reduce a source image for a motion suggestion without blocking Tk",
+                spawn=pooled_spawn(
+                    "Reduce a source image for a motion suggestion without blocking Tk"
                 ),
                 dispatch=lambda fn: dispatcher.invoke(lambda: self._alive(fn)),
             )

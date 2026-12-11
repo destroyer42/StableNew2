@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import tkinter as tk
 from collections.abc import Callable, Iterable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import Future
 from functools import partial
 from tkinter import messagebox, ttk
 from typing import Any
@@ -50,6 +50,7 @@ from src.pipeline.adetailer_profiles import (
     suggested_profile,
 )
 from src.services.ui_state_store import UIStateStore
+from src.utils.bounded_work_pool import PoolExecutor, get_gui_work_pool
 
 _MODE_LABELS = {
     "single": "Single Face",
@@ -105,7 +106,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         self._resource_refreshing = False
         self._draft_store: UIStateStore | None = None
         self._draft_after: str | None = None
-        self._draft_worker: ThreadPoolExecutor | None = None
+        self._draft_worker: PoolExecutor | None = None
         self._draft_write: tuple[Future[bool], dict[str, Any]] | None = None
         self._draft_pending: dict[str, Any] | None = None
         self._draft_saved: dict[str, Any] | None = None
@@ -1046,9 +1047,7 @@ class ADetailerStageCardV2(BaseStageCardV2):
         if store is None or snapshot is None:
             return
         if self._draft_worker is None:
-            self._draft_worker = ThreadPoolExecutor(
-                max_workers=1, thread_name_prefix="adetailer-draft"
-            )
+            self._draft_worker = get_gui_work_pool().executor("adetailer-draft")
         future = self._draft_worker.submit(store.update_state, {_DRAFT_KEY: snapshot})
         self._draft_write = (future, snapshot)
         self._draft_after = self.after(50, self._poll_draft_write)

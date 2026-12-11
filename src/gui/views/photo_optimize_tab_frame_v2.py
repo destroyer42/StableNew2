@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import tkinter as tk
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from dataclasses import dataclass
 from tkinter import filedialog, messagebox, ttk
@@ -24,6 +23,7 @@ from src.photo_optimize.settings import (
     resolve_geometry,
 )
 from src.review.workflow_adapter import ReviewWorkflowAdapter
+from src.utils.bounded_work_pool import get_gui_work_pool
 
 from .photo_optimize_handoff import PhotoOptimizeHandoffMixin
 from .photo_optimize_layout import PhotoOptimizeLayoutMixin
@@ -221,7 +221,7 @@ class PhotoOptimizeTabFrameV2(
         self._render_migration_report()
         if self.store is None:
             self.submission_summary_var.set("Loading and verifying Photo Optimize workspace…")
-            self._workspace_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo-workspace")
+            self._workspace_executor = get_gui_work_pool().executor("photo-workspace")
             self._workspace_future = self._workspace_executor.submit(get_photo_optimize_store, output_root=output_root)
             self._workspace_poll_id = self.after(50, self._poll_workspace)
 
@@ -275,7 +275,7 @@ class PhotoOptimizeTabFrameV2(
         if self._operation_future is not None:
             messagebox.showwarning("Photo operation pending", "Wait for the current photo operation to finish.")
             return
-        self._operation_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="photo-intent")
+        self._operation_executor = get_gui_work_pool().executor("photo-intent")
         self._operation_future = self._operation_executor.submit(operation)
         future = self._operation_future
         executor = self._operation_executor

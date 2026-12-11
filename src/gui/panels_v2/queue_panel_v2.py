@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any
 
+from src.gui.panels_v2.batch_rows_v2 import BatchRowsSection
 from src.gui.theme_v2 import (
     SECONDARY_BUTTON_STYLE,
     STATUS_LABEL_STYLE,
@@ -191,6 +192,15 @@ class QueuePanelV2(ttk.Frame):
         # Job listbox with scrollbar
         list_frame = ttk.Frame(self, style=SURFACE_FRAME_STYLE)
         list_frame.pack(fill="both", expand=True, pady=(4, 8))
+
+        # IDLE-GPU-100 IG-4: one row per idle batch above the job list; hidden unless the inbox is running.
+        self.batch_rows = BatchRowsSection(
+            self,
+            controller=self.controller,
+            anchor=list_frame,
+            on_message=self._emit_status_message,
+        )
+        self.batch_rows.start()
 
         self.job_listbox = tk.Listbox(
             list_frame,

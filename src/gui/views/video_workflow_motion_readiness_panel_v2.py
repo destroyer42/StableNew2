@@ -18,6 +18,7 @@ from typing import Any
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunner, WorkOutcome
 from src.gui.view_contracts.video_motion_readiness_contract import (
     STATE_ERROR,
@@ -28,7 +29,6 @@ from src.gui.view_contracts.video_motion_readiness_contract import (
 )
 from src.gui.widgets.disclosure_section_v2 import DisclosureSection
 from src.gui.widgets.responsive_wrap_v2 import bind_wraplength
-from src.utils.thread_registry import get_thread_registry
 
 DEBOUNCE_MS = 300
 _THUMB_CELL_WIDTH = 176  # a 160 px preview plus its gutter
@@ -169,13 +169,8 @@ class WorkflowMotionReadinessPanel(ttk.LabelFrame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Preview the prepared source or probe a driving video without "
-                    "blocking Tk",
-                ),
+                spawn=pooled_spawn("Preview the prepared source or probe a driving video without "
+                    "blocking Tk"),
                 dispatch=dispatcher.invoke,
             )
         return self._runner

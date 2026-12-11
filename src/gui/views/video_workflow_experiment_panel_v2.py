@@ -18,6 +18,7 @@ from typing import Any
 
 from src.gui.theme_v2 import style_text_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.video_control_copy import control_name, to_engine, to_shown
 from src.gui.view_contracts.video_experiment_contract import (
     MAX_CANDIDATES,
@@ -27,7 +28,6 @@ from src.gui.view_contracts.video_experiment_contract import (
     VideoExperimentSession,
     WorkOutcome,
 )
-from src.utils.thread_registry import get_thread_registry
 
 VARY_NOTHING = "Nothing"
 NO_CONTROLS_TEXT = (
@@ -323,12 +323,8 @@ class WorkflowExperimentPanel(ttk.Frame):
         if self._runner is None:
             dispatcher = tk_dispatcher_for(self)
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Hash, prepare and build a Video Workflow experiment without "
-                    "blocking Tk",
+                spawn=pooled_spawn(
+                    "Hash, prepare and build a Video Workflow experiment without blocking Tk"
                 ),
                 dispatch=dispatcher.invoke,
             )

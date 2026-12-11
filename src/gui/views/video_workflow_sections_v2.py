@@ -307,6 +307,12 @@ def build_keyframes_section(tab: Any, body: tk.Misc) -> None:
         variable=tab.camera_strength_var,
         help_key="camera_strength",
     )
+    # CAM-343: no shipped workflow declares camera_intent, so these rows have no effect; the tab shows them
+    # only for a workflow that declares it.  The stored key stays readable (old jobs and replays still load).
+    tab._camera_rows = [
+        *conditioning_frame.grid_slaves(row=0),
+        *conditioning_frame.grid_slaves(row=1),
+    ]
     tab._add_labeled_entry(
         conditioning_frame,
         2,

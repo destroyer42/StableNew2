@@ -17,6 +17,7 @@ from typing import Any
 from src.gui.batch_retry_dialog import BatchRetryDialog
 from src.gui.tooltip import attach_tooltip
 from src.gui.ui_dispatcher import tk_dispatcher_for
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.batch_operations_contract import (
     SFW_OUTPUTS_REASON,
     BatchOperationsSession,
@@ -27,7 +28,6 @@ from src.gui.widgets.flow_row_v2 import FlowRow
 from src.queue.batch_membership import BatchKey
 from src.queue.failure_triage import CATEGORY_LABELS
 from src.queue.job_model import JobStatus
-from src.utils.thread_registry import get_thread_registry
 
 ALL_STATUSES = "All statuses"
 ALL_CATEGORIES = "All failure categories"
@@ -99,8 +99,7 @@ class BatchOperationsPanelV2(ttk.Frame):
     def _default_runner(self) -> BackgroundWorkRunner:
         dispatcher = tk_dispatcher_for(self)
         return BackgroundWorkRunner(
-            spawn=lambda name, target: get_thread_registry().spawn(
-                target=target, name=name, daemon=False, purpose="batch operations"),
+            spawn=pooled_spawn("batch operations"),
             dispatch=dispatcher.invoke,
         )
 

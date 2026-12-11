@@ -34,6 +34,7 @@ from typing import Any
 from src.controller.content_visibility_resolver import ContentVisibilityResolver
 from src.gui.ui_dispatcher import tk_dispatcher_for
 from src.gui.view_contracts import recipe_library_contract as contract
+from src.gui.view_contracts.background_work import pooled_spawn
 from src.gui.view_contracts.recipe_library_contract import (
     FILTER_ALL,
     GROUPS,
@@ -48,7 +49,6 @@ from src.gui.view_contracts.video_experiment_contract import BackgroundWorkRunne
 from src.gui.views import recipes_tab_transfer_v2 as transfer_ui
 from src.gui.views.recipes_tab_dialogs_v2 import DeletedDialog, HistoryDialog
 from src.gui.widgets.scrollable_frame_v2 import ScrollableFrame
-from src.utils.thread_registry import get_thread_registry
 
 logger = logging.getLogger(__name__)
 
@@ -396,12 +396,7 @@ class RecipesTabFrameV2(ttk.Frame):
     def _work_runner(self) -> BackgroundWorkRunner:
         if self._runner is None:
             self._runner = BackgroundWorkRunner(
-                spawn=lambda name, target: get_thread_registry().spawn(
-                    target=target,
-                    name=name,
-                    daemon=False,
-                    purpose="Read or write clip recipes without blocking Tk",
-                ),
+                spawn=pooled_spawn("Read or write clip recipes without blocking Tk"),
                 dispatch=lambda fn: self._dispatch(lambda: self._deliver(fn)),
             )
         return self._runner
