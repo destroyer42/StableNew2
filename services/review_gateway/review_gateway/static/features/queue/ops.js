@@ -2,6 +2,8 @@
 // Cancelling the running job, and anything with a warning, is shown and waits for the owner; the rest confirms itself.
 // PHONE-BATCH PB-5: ``batch`` in place of ``job`` cancels the waiting jobs of a batch; the PC's summary (how many wait,
 // run and are done) is always shown first.
+// IG-5: ``batch`` with op "hold" or "resume" is an idle-GPU inbox batch (its id is the inbox's): not destructive, so
+// like Pause it confirms itself, and its refusals are worded for the inbox.
 // A queue operation is never saved for later (the state it acts on would be stale), so it does not use the outbox.
 
 import { idempotencyKey } from "../../core/api.js";
@@ -15,9 +17,10 @@ const DONE = {
   retry: "Queued again",
   pause: "Paused",
   resume: "Resumed",
+  hold: "Held",
 };
 // The button of a summary that waits for the owner.
-const GO = { cancel: "Cancel the job", run_next: "Run next", retry: "Retry", pause: "Pause", resume: "Resume" };
+const GO = { cancel: "Cancel the job", run_next: "Run next", retry: "Retry", pause: "Pause", resume: "Resume", hold: "Hold" };
 // The PC's detail codes, as they read for the queue.
 const REFUSED = {
   choice_unavailable: "That job is not there any more.",
@@ -35,12 +38,21 @@ const REFUSED_BATCH = {
   operation_unsupported: "That batch has changed. Look again.",
 };
 
-const refusal = (answer, batch = false) =>
-  (batch && REFUSED_BATCH[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
+// What the PC's codes mean for an inbox batch's Hold and Resume.
+const REFUSED_INBOX = {
+  choice_unavailable: "That batch is not in the inbox any more.",
+  no_change: "It already is that way.",
+  operation_unsupported: "The PC will not do that now. Look again; Hold all batches may be on there.",
+};
+
+const refusal = (answer, table = null) =>
+  (table && table[answer.receipt && answer.receipt.detail]) || REFUSED[answer.receipt && answer.receipt.detail] || refusalText(answer);
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 // run: {op, job | batch, alive(), asking(), settled()}; "settled" once nothing is being asked, "asking" when it is again.
 export async function run({ op, job, batch, alive, asking, settled }) {
+  const cancelling = Boolean(batch) && op === "cancel"; // PB-5: the waiting jobs of a batch
+  const table = cancelling ? REFUSED_BATCH : batch ? REFUSED_INBOX : null;
   const request = (params) => ({
     control: "queue_op",
     target: batch ? { batch } : job ? { job } : {},
@@ -77,8 +89,8 @@ export async function run({ op, job, batch, alive, asking, settled }) {
       // The job moved on in between: the PC says what it would do now, and the owner is asked. A cancel changes this
       // way when the waiting job has started, so it is the running one's now.
       if (answer.reason_code === "summary_changed" && changed) return review(found.recordId, changed, op === "cancel" && !batch);
-      if (answer.state === "refused") return fail(refusal(answer, Boolean(batch)));
-      if (batch) toast(`Cancelled ${plural(answer.receipt.result?.queue_op?.batch?.removed || 0, "waiting job")}`);
+      if (answer.state === "refused") return fail(refusal(answer, table));
+      if (cancelling) toast(`Cancelled ${plural(answer.receipt.result?.queue_op?.batch?.removed || 0, "waiting job")}`);
       else toast(stops ? "Stopping…" : DONE[op]);
       return settled();
     });
@@ -88,7 +100,7 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     const go = el("button", {
       type: "button",
       class: "primary",
-      text: batch ? "Cancel waiting jobs" : GO[op],
+      text: cancelling ? "Cancel waiting jobs" : GO[op],
       onclick: () => {
         closeSheet();
         asking();
@@ -110,9 +122,9 @@ export async function run({ op, job, batch, alive, asking, settled }) {
     if (!found) return settled();
     const { answer, recordId } = found;
     const summary = answer.receipt && answer.receipt.action_summary;
-    if (answer.state === "refused" || !summary) return fail(refusal(answer, Boolean(batch)));
+    if (answer.state === "refused" || !summary) return fail(refusal(answer, table));
     const stops = Boolean(answer.receipt.result?.queue_op?.ask);
-    if (stops || batch || summary.warnings.length) return review(recordId, summary, stops);
+    if (stops || cancelling || summary.warnings.length) return review(recordId, summary, stops);
     return confirm(recordId, summary, false);
   });
 }

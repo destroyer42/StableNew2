@@ -251,6 +251,9 @@ SECTION_NAME = re.compile(
 _PACK_ID = re.compile(r"[0-9a-f]{16}")
 _JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _BATCH_ID = re.compile(r"[A-Za-z0-9-]{8,64}")
+#: IG-5: an idle-GPU inbox batch's own id (``[a-z0-9][a-z0-9._-]{0,63}``), the target of ``queue_op`` ``hold`` and ``resume`` only.
+_INBOX_BATCH_ID = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+INBOX_QUEUE_OPS = frozenset({"hold", "resume"})
 _MAX_ITEMS = 200
 _MAX_DEPTH = 3
 #: ``queue`` (RG-160) is the one step of a request made while the PC was away: compiled and admitted on arrival.
@@ -741,7 +744,10 @@ def _control_target(control: str, value: Any) -> tuple[dict[str, Any], ItemRef |
         return body, None  # many items: the control's handler resolves them
     if kind == "batch":  # PB-5: a batch's id, as the phone has it (a uuid, or the hex of one)
         body = _object(value, {"batch"})
-        return {"batch": _text(body["batch"], _BATCH_ID)}, None
+        # ``_control_request`` holds every op but IG-5's hold and resume to ``_BATCH_ID`` once it has the op.
+        return {
+            "batch": _text(body["batch"], _BATCH_ID if control != "queue_op" else _INBOX_BATCH_ID)
+        }, None
     if kind == "pack":
         body = _object(value, {"pack", "digest"})
         _text(body["pack"], _PACK_ID)
@@ -774,6 +780,10 @@ def _control_request(value: Any) -> tuple[ControlRequest, ItemRef | None]:
     references = _references(params)
     typed = {"step", "settings", "settings_version", "recipe", "assist", *named}
     own = {key: _plain(item_value) for key, item_value in params.items() if key not in typed}
+    if control == "queue_op" and "batch" in target and own.get("op") not in INBOX_QUEUE_OPS:
+        _text(
+            target["batch"], _BATCH_ID
+        )  # a batch cancel keeps the id the phone has: a uuid, or the hex of one
     if step == "confirm":
         references.update(
             prepared_record=parse_uuid(params["prepared_record"]),

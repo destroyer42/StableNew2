@@ -84,6 +84,8 @@ PAGE_LIMIT = 500
 #: ``result.queue_op.batch``, the ``queue`` section's ``batch_cancel`` and ``result.clip_batch.batch_id``.
 #: ``queue_runtime_hold`` (POISON-HOLD): ``pc_status.queue.state`` may be ``held``, the ``queue`` section's ``held`` may
 #: be ``runtime`` and carry ``held_reason``.
+#: ``queue_inbox`` (IG-5): the ``queue`` section's ``batches`` and ``hold_all_batches`` (idle-GPU inbox batches the PC
+#: shows in its Queue panel) and ``queue_op`` ``hold`` and ``resume`` with a ``{batch}`` target (an inbox batch id).
 #: ``use_frame`` (CLIP-REVIEW CR-4): the ``use_frame`` control (Frame: a clip's last or paused frame kept as a new
 #: picture), its ``result.use_frame``, and the ``review_lists`` section may say the PC takes it.
 #: ``clip_groups`` (CLIP-REVIEW CR-3): the manifest's ``clip_group`` (a clip's place in a group of variants), the same on
@@ -132,6 +134,7 @@ FEATURES = (
     "probe_review",
     "replay_job",
     "engine_info",
+    "queue_inbox",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

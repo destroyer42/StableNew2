@@ -30,6 +30,12 @@ class BatchInboxPanelCommands:
         self._controls = BatchInboxControls(service, controller.job_service)
         self._serial = 0
 
+    @property
+    def controls(self) -> BatchInboxControls:
+        """The same rows and commands, for the phone's queue section (IG-5); it calls them off the Tk thread."""
+
+        return self._controls
+
     def available(self) -> bool:
         return True
 
