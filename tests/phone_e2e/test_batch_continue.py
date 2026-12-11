@@ -17,6 +17,7 @@ from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, png, sha, wait_fo
 from tests.phone_e2e.test_batch_clips import select
 from tests.phone_e2e.test_clip_helpers import publish_engines as publish_engines_with_helpers
 from tests.phone_e2e.test_clip_lab import FULL, publish_engines
+from tests.phone_e2e.test_recipe_editor import publish_editor
 
 QUEUE = ("review", "queue")
 REVISION = "cd" * 32
@@ -83,9 +84,11 @@ def start(
         publish_video(gateway, number, infos[number] if infos else None)
     publish_settings(gateway, actions if actions is not None else [*FIXES, *CLIP_ACTIONS])
     (publish_engines_with_helpers if helpers else publish_engines)(gateway)
+    if helpers:
+        publish_editor(gateway, [])  # Continue offers helpers only where recipes are editable
     gateway.outbox_page()  # the PC has just been there
     pair(phone, gateway, scopes=QUEUE)
-    for name in ("settings", "engines"):
+    for name in ("settings", "engines", *(("recipes",) if helpers else ())):
         wait_for(
             lambda name=name: phone.evaluate(f"localStorage.getItem('rg.section.{name}') !== null"),
             what=f"the {name} section on the phone",
