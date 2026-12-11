@@ -189,14 +189,14 @@ def _shots(plan: Mapping[str, Any]) -> list[dict[str, Any]]:
     ]
     if len(segments) < 2 and not plan.get("storyboard"):
         return []
-    shots = []
+    numbered: list[tuple[int, str]] = []
     for position, segment in enumerate(segments):
         index = _int(segment.get("index"), 0, 10_000)
         words = _text(segment.get("prompt"), SHOT_MAX)
         if words:
-            shots.append({"index": position if index is None else index, "prompt": words})
-    shots.sort(key=lambda shot: shot["index"], reverse=True)  # newest first
-    return shots[:MAX_SHOTS]
+            numbered.append((position if index is None else index, words))
+    numbered.sort(key=lambda shot: shot[0], reverse=True)  # newest first
+    return [{"index": index, "prompt": words} for index, words in numbered[:MAX_SHOTS]]
 
 
 def clip_settings(job: Mapping[str, Any]) -> dict[str, Any]:
