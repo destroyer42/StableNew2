@@ -135,6 +135,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clips.py`: PHONE-CONTROL P4 (CTL-CLIPS): the clip lab
 - `continue_sets.py`: CONT-EDIT: the Continue sheet's settings (``docs/work_packages/CONT-EDIT_continue_sheet_design.md``)
 - `descriptors.py`: Settings descriptors (design 5.2): the one shape every phone form is drawn from and checked against
+- `engine_info.py`: PHONE-ENGINE: the ``engine_info`` catalog section, what the phone's engine sheet says about each video engine
 - `follow.py`: PHONE-MOTION PM-3: ``follow_motion``, "Follow a movement" for a picture or a clip (design section 5)
 - `frame_still.py`: CLIP-REVIEW CR-4: ``use_frame``, the clip screen's **Frame** (design sections 6 and 9)
 - `item_files.py`: The PC file of an item a control names, re-hashed now (shared by ``lane_op`` and ``clip_batch``)

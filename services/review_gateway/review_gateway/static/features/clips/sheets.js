@@ -248,6 +248,7 @@ function makeSheet(item, batch = null, done = () => {}) {
   const fields = [
     ...(batch ? [] : slots.render("clip.modes", { item })), // PM-3: From words | Follow a movement
     field("Engine", picker),
+    ...slots.render("clip.engine", { item, engineId: () => chosen().id }), // PHONE-ENGINE: About this engine
     showAll.node,
     warnings,
     field("Length", length.node, line),

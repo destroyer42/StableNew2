@@ -51,6 +51,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
   retire.
 - Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota.
 - The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips (BATCH-CONTINUE, REVIEW_GATEWAY 54). Run again replays or varies an image job (PHONE-RERUN, 55). Not tried on a phone.
+- Make a clip's About this engine sheet shows an engine's state, warnings, length, last 10 results and ratings, and offers Align on the Follow engine (PHONE-ENGINE, REVIEW_GATEWAY 60; needs a gateway redeploy).
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
 
@@ -87,7 +88,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
 - Idle-GPU runner: approved 2026-12-08 as recommended; IG-2, IG-3 built (inbox setting off), IG-4 built (Queue panel batch rows and controls), IG-5 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
-- Phone order: rating loop and batch visibility, storyboards, run-again, engine info and Align offers, matrix, RG-145, then ControlNet after a desktop qualification.
+- Phone order: rating loop and batch visibility, storyboards, matrix, RG-145, then ControlNet after a desktop qualification.
 - Smart Review hold lifted: connect LFM3-VL and a Qwen vision model at the Preview tier, owner-enabled; a Windows Firewall block rule replaces the ETW canary; SR200-1 (`IMAGE_REVIEW` over the remote worker) is built; the rest of SMART-REVIEW-200 is not.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
 
@@ -96,8 +97,7 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (hide the dead field, then evaluate), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (evaluate Qwen-Image-Edit). AUDIO-344 is folded into
-  the LTX-2.5 candidate.
+- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (field hidden; evaluation plan written, run pending), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (Qwen-Image-Edit; design proposed). AUDIO-344 is folded into the LTX-2.5 candidate.
 
 ## Next
 
@@ -105,7 +105,7 @@ Retire walk:
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (IDENT-0 harness + files done, PR open; stage I run next, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.
-- LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): need gateway deploy, app restart, phone reload; browser tests CI-only.
+- LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): live since the 2026-12-11 deploy and restart; browser tests CI-only.
 - Limit register: 87 listed of 165 records (`python -m tools.diagnostics.limit_records`).
 - Qualification ledger (`tools/qualification/system840/ledger.v1.json`): 4 of 59 capabilities USABLE (a canonical-path run with VRAM and RAM peaks plus an owner PASS or keep). Tools write it; count with `python -m
   tools.qualification.system840 usable`.

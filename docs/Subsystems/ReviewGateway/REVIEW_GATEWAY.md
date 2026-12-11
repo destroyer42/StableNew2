@@ -1643,81 +1643,68 @@ An older PC publishes no section ("The PC has not sent its motion prompts yet.")
 
 ## 27. Fast answers (PHONE-LATENCY)
 
-**Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. Measured on
-2026-11-29 (a 10-minute read-only sample of the live PC ledger while the owner queued clips): the PC read the outbox
-every 1.2 s at the median but 8.4 s at p90 and 39.5 s at worst, because the read happened inside the sync cycle, after
-publishing, catalog sections and status. A request arriving at a random moment waited 8.2 s on average. The PC's own
-compile is not the problem: a prepare's compile and summary took a median 0.14 s (Make video) and 0.16 s (Continue clip)
-that day. The phone then read its answer once a second.
+**Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. On
+2026-11-29 (a 10-minute ledger sample) the PC read the outbox every 1.2 s at the median but 8.4 s
+at p90 and 39.5 s at worst, because the read ran inside the sync cycle after publishing: a random request waited 8.2 s on
+average. Compile was fast (median 0.15 s). The phone read its answer once a second.
 
 **Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (at most 25; a gateway listing `outbox_wait`) holds the
 first page until a pending record the PC has not read yet is there, then answers with the ordinary page. A record the
 PC has read but not answered (an RG-160 request waiting for the image backend, an update under way) does not end the
-wait, so it never becomes a busy loop; it is on every page. Pages after the first never wait. At most four reads are
-held at once; one more is answered at once. Same route, same secret, same TLS: the gateway still never connects to the
-PC. Code: `wakeups.py` (a generation-numbered signal the store notifies after a commit; a reader takes the number before
-it looks, so a record committed in between is never missed), `store.outbox_undelivered`, `sync_app.outbox`.
+wait, so there is no busy loop; it is on every page. Later pages never wait. At most four reads are held; one more is
+answered at once. Same route, secret and TLS: the gateway never connects to the PC. Code: `wakeups.py` (a
+generation-numbered signal notified after a commit; a reader takes the number before it looks, so nothing is missed),
+`store.outbox_undelivered`, `sync_app.outbox`.
 
 **Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (at most 20) holds a pending request's read until
-the PC answers it or the phone cancels it, then answers as before. Another request's answer only makes it look again.
-At most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then sees a quick reply and asks again
-a second later, as before. A held read that comes back after its wait is followed at once.
+it is answered or cancelled. Another request's answer only makes it look again.
+At most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later. A held
+read that comes back after its wait is followed at once.
 
 **A reader of its own on the PC.** `ReviewGatewaySync.start` runs a second worker, "Review gateway outbox"
-(`read_outbox`), that settles owed acknowledgements, reads, applies and answers the outbox and nothing else; the
-"Review gateway sync" worker keeps health, offers, revocations, Immich receipts, status, catalog, sections,
-publishing and ratings, and no longer reads records while the reader runs. One lock (`_apply_lock`) keeps a single
-worker applying: records apply in page order, once, through the same `RecordApplier`, ledger and acknowledgement rules.
-Against an `outbox_wait` gateway the read asks for 25 s (5 s while a record waits for the PC) and the next follows at
-once; an empty reply that came back within a second did not wait, so the next read is a second later. Against an older
-gateway it polls every 5 s, every second for a minute after an answered phone action, as the cycle did. A stop cuts a
-held read short (`PinnedHttpsTransport.abort`). The full cycle reads the outbox itself only when no reader runs (the
-hermetic tests' `run_cycle`).
+(`read_outbox`), that settles owed acknowledgements and reads, applies and answers the outbox; the "Review gateway
+sync" worker keeps everything else and no longer reads records while the reader runs. One lock (`_apply_lock`) keeps a
+single worker applying, in page order, once, through the same `RecordApplier` rules. Against an `outbox_wait` gateway
+the read asks for 25 s (5 s while a record waits for the PC) and the next follows at once; an empty reply within a
+second did not wait, so the next read is a second later. Against an older gateway it polls every 5 s, every second for a
+minute after an answered phone action. A stop cuts a held read short (`PinnedHttpsTransport.abort`). The full cycle
+reads the outbox only when no reader runs (the hermetic tests' `run_cycle`).
 
-**Measured each time.** The PC logs one line per answered phone request: kind, step, outcome, how long after reaching
-the gateway it was read (the gateway's `created_at` to then, so it includes any clock difference) and how long the
-answer took. No id, name, path or prompt.
+**Measured each time.** One PC log line per answered phone request: kind, step, outcome, how long after reaching the
+gateway it was read (`created_at`, so it includes clock difference) and how long the answer took. No id, name, path or
+prompt.
 
-**Why a refusal was refused (PHONE-REFUSAL-REASON).** A refused answer's line ends with `reason=<code>, detail=<code>`: the
-acknowledgement's `reason_code` (one of `REASON_CODES`) and the receipt's `detail` (one of `DETAILS`, else `none`); a value outside
-those lists is written `other`/`none`. Every refused record is logged, also a decision, an admin request, and a request whose
-time cannot be read (those lines have no timing: `(record, refused)`). `python -m tools.diagnostics.refusal_tally` counts them by
-record kind, step, reason and detail; lines written before this change count as `not_logged`. Which requests are refused is unchanged.
+**Why a refusal was refused (PHONE-REFUSAL-REASON).** A refused answer's line ends with `reason=<code>, detail=<code>`
+(`REASON_CODES`, `DETAILS` else `none`; anything else is `other`/`none`). Every refused record is logged, including
+ones whose time cannot be read (`(record, refused)`).
+`python -m tools.diagnostics.refusal_tally` counts them; older lines count as `not_logged`. Which requests are refused is unchanged.
 
-**Order of deployment.** Either side may go first. A new gateway answers an older PC and an older phone at once, as
-before; a new PC polls an older gateway; a new phone paces itself against an older gateway.
+Either side may deploy first: a new gateway answers an older PC and phone as before; a new PC polls an older gateway.
 
 ## 28. Smoothing on by default (SMOOTH-DEFAULT)
 
 Owner rule, 2026-11-29: RIFE smoothing is on by default for every clip and derived clip.
 
-- **Make a clip.** *Smooth playback* is ticked when the sheet opens. Only an unticked box is sent
-  (`smooth: false`); a missing `smooth` means on, for the sheet, a clip set, a recipe without the key and an older
-  phone page. The PC records the resolved value in the job.
-- **Continue clip and the gateway's Make Video** (`gateway_make_video`, Storyboard takes) always smooth.
-- **Again with changes** keeps what the finished clip recorded; this change does not turn smoothing on for it.
-- **Without RIFE** on the PC the job is queued with the warning *This clip will not be smoothed* and runs.
-  The video side is in `VIDEO_PIPELINE.md` (Smoothing on by default).
+- **Make a clip.** *Smooth playback* is ticked on open. Only an unticked box is sent (`smooth: false`); a missing
+  `smooth` means on (sheet, clip set, recipe, older phone page). The job records the value.
+- **Continue clip and `gateway_make_video`** (Storyboard takes) always smooth. **Again with changes** keeps what the
+  clip recorded.
+- **Without RIFE** the job is queued with *This clip will not be smoothed* and runs (`VIDEO_PIPELINE.md`).
 
-**Order of deployment.** Either side may go first. An older phone page omits `smooth` when unticked, so against a
-newer PC it gets smoothing until the gateway is updated.
+Either side may deploy first; an older page omits `smooth` when unticked, so a newer PC smooths until the gateway updates.
 
 ## 29. Answered requests are not waiting (PHONE-STUCK)
 
-**Why.** On 2026-11-29 four **Make clip** requests made while the PC was away were reported as never reaching it. The PC
-had taken all four, made the clips and published them. The phone showed them under **Waiting for the PC**, each reading
-"Queued, 1 job", beside a header reading "4 from PC": an answered request stays listed for 7 days or until dismissed
-(section 10), and nothing set it apart from one that waits.
+**Why.** On 2026-11-29 four **Make clip** requests made while the PC was away looked lost, but the PC had made the
+clips. The phone listed them under **Waiting for the PC** ("Queued, 1 job"): an answered request stays listed for 7 days
+or until dismissed (section 10), and nothing set it apart.
 
-- The header reads **N waiting for PC** while anything waits, otherwise **N answered**. The Queue tab's row follows it.
-- `#/requests` lists what waits first. What the PC has answered (applied, refused or cancelled) follows under
-  **Answered by the PC (N)**. With nothing waiting the page is titled **Answered by the PC** and says so.
+- The header reads **N waiting for PC**, otherwise **N answered**; the Queue tab's row follows it.
+- `#/requests` lists what waits first, then **Answered by the PC (N)** (applied, refused or cancelled). With nothing
+  waiting the page is titled **Answered by the PC**.
 - An applied request reads **The PC queued N job(s)**, or **Done on the PC** when it queues nothing.
 
-Phone page only: no wire, gateway store or PC change.
-
-**The reader's log.** "Review gateway outbox read paused: offline" was written at every close of the app, because the
-stop cuts the held read. It is no longer written for a stop.
+Phone page only. The "outbox read paused: offline" log line is no longer written at app stop.
 
 ## 30. Every Rework picture opens the Rework sheet (REWORK-ACTIONS)
 
@@ -2846,3 +2833,11 @@ the live gateway, a real replay on the GPU.
 **Global prompts.** `run_pack` settings are `settings_version` 2: the four global prompt keys above, each defaulting to the desktop's value (long text clipped to 80 characters). The run already reached `overlay_current_policy` via `compile_pack`. A sent value now applies to **this run only**: laid over the desktop's current policy and frozen into each job; the desktop's sidebar and saved prompt are never written. Blank words keep the desktop's, and a value equal to the published default is not sent, so it follows the desktop's at the PC.
 
 **Compatibility.** The PC publishes the fields only if its host can read the policy (`PhonePreviewHost.global_prompt_policy`), else a request for them is `setting_unknown`. Gateway and phone render what the PC publishes, so an older one of either runs as before; an older page shows no text default. **Tests:** `test_phone_control_pack_globals.py`, `test_phone_helper_globals_explicit_none.py`, `phone_e2e/test_run_pack.py`.
+
+## 60. About this engine, and Align offers (PHONE-ENGINE)
+
+On Make a clip, **About this engine ▸** opens a sheet over it (what was typed is kept) with a chip per engine, plus the Follow engine: Approved, Experimental or Not approved, the warnings, the length, and the last 10 finished or failed clips. Ratings are each category as good of rated (partly); none reads "No ratings yet." No single score, no images.
+
+**Source (`engine_info.py`, section `engine_info`, feature `engine_info`, refreshed every 300 s).** Approved and warnings are the pickers' own reading (`make_modes.mode_engine`, `sections_follow.engine_warnings`). Results are the latest 500 completed or failed jobs from `JobRepository.list_recent_jobs`, matched to an engine by `job_facts(...).workflow`; ratings are the Clip Review records (`read_clip_reviews`), joined by job id and tallied by `build_clip_review_report`. An unreadable source gives empty results.
+
+**Align.** Only the Follow engine offers it (`FollowEngine.aligns`). **Align to my picture ▸** (needs a picture) opens Follow a movement through `follow:open`, where Align Motion is already on; no new line-up path. Without the section nothing shows. **Needs a gateway redeploy** (new section name and feature). **Tests:** `test_phone_engine_info.py`, `test_engine_info_schema.py`, `phone_e2e/test_engine_info.py`.

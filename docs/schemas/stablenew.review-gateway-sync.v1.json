@@ -4649,6 +4649,215 @@
         }
       }
     },
+    "section_body_engine_info": {
+      "description": "PHONE-ENGINE: what the phone's engine sheet says about each video engine it can make a clip with, and the Follow a movement engine. approved and experimental are the desktop pickers' own reading; warnings are the titles of the engine's own warnings. results are the engine's last ten finished clips from the PC's job history (time, finished or failed, rated or not) with the Clip Review tally of those that were rated: good out of rated per category, never one score. An engine with no rated clip has an empty ratings list. align.supported says the engine takes Align Motion; align.offer is true only for the Follow engine (follow) when it does, and the phone then opens its Follow a movement screen on it. No prompt, path, seed or picture.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "engines"
+      ],
+      "properties": {
+        "engines": {
+          "type": "array",
+          "maxItems": 17,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "approved",
+              "experimental",
+              "warnings",
+              "length",
+              "follow",
+              "align",
+              "results"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,120}$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "approved": {
+                "type": "boolean"
+              },
+              "experimental": {
+                "type": "boolean"
+              },
+              "warnings": {
+                "type": "array",
+                "maxItems": 6,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "length": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "min_s",
+                  "max_s",
+                  "default_s",
+                  "fps"
+                ],
+                "properties": {
+                  "min_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                  },
+                  "max_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                  },
+                  "default_s": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 86400
+                  },
+                  "fps": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 240
+                  }
+                }
+              },
+              "follow": {
+                "type": "boolean"
+              },
+              "align": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "supported",
+                  "offer"
+                ],
+                "properties": {
+                  "supported": {
+                    "type": "boolean"
+                  },
+                  "offer": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "results": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "count",
+                  "ok",
+                  "failed",
+                  "rated",
+                  "recent",
+                  "ratings"
+                ],
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "ok": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "failed": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "rated": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10
+                  },
+                  "recent": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "at",
+                        "ok",
+                        "rated"
+                      ],
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "maxLength": 24
+                        },
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "rated": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  },
+                  "ratings": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "label",
+                        "rated",
+                        "good",
+                        "partly"
+                      ],
+                      "properties": {
+                        "id": {
+                          "enum": [
+                            "motion",
+                            "action",
+                            "prompt",
+                            "identity"
+                          ]
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 24
+                        },
+                        "rated": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10
+                        },
+                        "good": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10
+                        },
+                        "partly": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 10
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "section_body_replay": {
       "description": "PHONE-RERUN: said only when the PC can run a finished picture's job again (the replay_job feature). variation names the settings a variation may change. A phone offers Run again only where this section exists.",
       "type": "object",
@@ -7362,7 +7571,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"

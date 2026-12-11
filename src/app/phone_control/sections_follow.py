@@ -141,7 +141,7 @@ def follow_set(engine: FollowEngine) -> dict[str, Any]:
     return setting_set(ACTION, settings, version=SETTINGS_VERSION, action=ACTION)
 
 
-def _length(engine: FollowEngine) -> dict[str, Any]:
+def engine_length(engine: FollowEngine) -> dict[str, Any]:
     policy = engine.policy
     return {
         "min_s": policy.seconds(policy.minimum),
@@ -151,7 +151,7 @@ def _length(engine: FollowEngine) -> dict[str, Any]:
     }
 
 
-def _warnings(engine: FollowEngine) -> list[str]:
+def engine_warnings(engine: FollowEngine) -> list[str]:
     titles = (
         " ".join(str(item.get("title") or "").split())[:200]
         for item in engine.record.get("policy_warnings") or ()
@@ -172,8 +172,8 @@ def follow_engine_section(engine: FollowEngine | None) -> Section:
                 "version": engine.workflow_version,
                 "label": " ".join(engine.label.replace("\\", " ").replace("/", " ").split())[:80],
                 "experimental": bool(engine.record.get("experimental")),
-                "warnings": _warnings(engine),
-                "length": _length(engine),
+                "warnings": engine_warnings(engine),
+                "length": engine_length(engine),
                 "align_supported": engine.aligns,
                 "default_prompt": DEFAULT_DRIVER_PROMPT,
                 "motion_presets": [
@@ -197,6 +197,8 @@ __all__ = [
     "KEY_WHOLE_DRIVER",
     "SETTINGS_VERSION",
     "VARY",
+    "engine_length",
+    "engine_warnings",
     "follow_engine_section",
     "follow_set",
 ]

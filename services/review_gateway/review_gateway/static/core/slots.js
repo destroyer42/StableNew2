@@ -26,6 +26,7 @@ const NAMES = Object.freeze([
   // PHONE-MOTION.
   "movement.tools", // render ({movement}): buttons in the row under a movement's preview (Follow this ▸)
   "clip.modes", // render ({item}): the chips at the top of the Make a clip sheet (From words, Follow a movement; PM-3)
+  "clip.engine", // render ({item, engineId()}): under the Make a clip engine picker (About this engine); item is null for a batch
   // REVIEW-LANES.
   "review.home", // render ({status, sections}): the Review home's rows after the folders (the Lanes row, Review clips)
   // PHONE-BATCH.

@@ -25,6 +25,8 @@ const TOPICS = Object.freeze([
   // PHONE-BATCH.
   "fixes:run", // ({name, heading, entries, settings, finished, ...}) fix many pictures: ask, one summary, confirm
   "batch:cancel", // ({batch}) cancel the waiting jobs of a batch: the PC's summary first (PB-5)
+  // PHONE-ENGINE.
+  "follow:open", // ({item}) open Follow a movement on this picture (Align to my picture, from the engine sheet)
 ]);
 
 export function createBus() {

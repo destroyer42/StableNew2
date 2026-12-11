@@ -33,8 +33,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Final
 
-from src.app.phone_control import motion_harvest
+from src.app.phone_control import engine_info, motion_harvest
 from src.app.phone_control.clip_assembly import Clip, assemble, batch_descriptor, distinct, short
+from src.app.phone_control.engine_info import engine_info_section
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -43,6 +44,7 @@ from src.app.phone_control.plan import (
     SectionSource,
 )
 from src.app.phone_control.prep_worker import PrepWorker
+from src.app.phone_control.sections_engines import engine_catalog
 from src.app.phone_control.sections_follow import (
     ACTION,
     ALIGN_LABELS,
@@ -294,6 +296,19 @@ class FollowHandler(ControlHandler):
                 lambda: (follow_engine_section(self._engine(context)),),
                 build_every=60.0,
                 feature=FEATURE,
+            ),
+            # PHONE-ENGINE: what the engine sheet says about each engine (a gateway that lists ``engine_info``).
+            SectionSource(
+                lambda: (
+                    engine_info_section(
+                        engine_catalog(),
+                        self._engine(context),
+                        repository=context.repository,
+                        records_path=context.records_path,
+                    ),
+                ),
+                build_every=300.0,
+                feature=engine_info.FEATURE,
             ),
         )
 

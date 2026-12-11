@@ -191,7 +191,7 @@ export function refusalText(answer) {
 const SECTION = "rg.section.";
 // The gateway's own names; anything else is not put into an address.
 const SECTION_NAME =
-  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|replay|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
+  /^(settings|engines|packs|recipes|recipes\/[0-9]{1,3}|recipe_forms|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|review_lists|lanes|pack\/[0-9a-f]{16}(\/[0-9]{1,3})?|lanes\/[a-z][a-z0-9_]{1,31}\/[0-9]{1,3})$/;
 const asked = new Map(); // name -> when the gateway was last asked for it
 
 // The copy kept on this phone, or null.
