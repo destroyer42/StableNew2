@@ -3780,6 +3780,12 @@
         },
         "settings": {
           "$ref": "#/$defs/settings_values"
+        },
+        "retry": {
+          "description": "PHONE-AI-RETRY: the same ask as one the model refused, for the uncensored model. The PC sends it only while it holds that refused ask; the phone never names a model.",
+          "enum": [
+            "uncensored"
+          ]
         }
       },
       "allOf": [
@@ -4706,7 +4712,7 @@
       }
     },
     "control_result_assist": {
-      "description": "P7: the AI's suggestions for one form, each as that form's own setting keys and values, already checked by the PC like a phone request. Nothing is queued: the phone fills the form and the owner asks for it. On a refusal (assist_unavailable) only ask, for and unavailable, the closed reason.",
+      "description": "P7: the AI's suggestions for one form, each as that form's own setting keys and values, already checked by the PC like a phone request. Nothing is queued: the phone fills the form and the owner asks for it. On a refusal (assist_unavailable) only ask, for, unavailable (the closed reason) and retry.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -4809,6 +4815,12 @@
         "preview": {
           "type": "boolean"
         },
+        "retry": {
+          "description": "PHONE-AI-RETRY: the model refused and this ask may be sent again, with params.retry, to the uncensored model.",
+          "enum": [
+            "uncensored"
+          ]
+        },
         "unavailable": {
           "enum": [
             "not_set_up",
@@ -4819,7 +4831,8 @@
             "no_answer",
             "refused",
             "nothing_usable",
-            "worker_away"
+            "worker_away",
+            "retry_gone"
           ]
         }
       }
