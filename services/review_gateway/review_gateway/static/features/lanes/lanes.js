@@ -6,9 +6,10 @@ import { bus } from "../../core/bus.js";
 import { actionLabel } from "../../core/catalog.js";
 import { el, show, toast } from "../../core/dom.js";
 import { mediaUrl } from "../../core/media.js";
-import { begin, chosenCount, doButton, isChosen, pressable, selecting, selectTools, stepButton, stop } from "../../core/select.js";
+import { begin, chosenCount, doButton, isChosen, narrow, pressable, selecting, selectTools, stepButton, stop } from "../../core/select.js";
 import { slots } from "../../core/slots.js";
 import { key } from "../../core/store.js";
+import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { fixAll, fixable, rateThese, ratableIn } from "./fix.js";
 import { decideMany, deleteSheet, moveSheet } from "./item.js";
 import { DONE, laneModel, refreshLanes, suggestion } from "./model.js";
@@ -101,12 +102,14 @@ function itemText(model, lane, item, here) {
   return [what.join(", "), doing, held, state].filter(Boolean).join(" · ") || (item.media === "clip" ? "Clip" : "Picture");
 }
 
+// PHONE-MOTION: a clip in the Harvest lane is harvested from its row, where the PC takes that.
+const harvestOf = (lane, item) => (lane.id === "harvest" && item.laneState !== "done" ? slots.render("item.tools", { item, place: "harvest" })[0] : null);
+
 function itemRow(model, lane, item) {
   // Every picture in Rework has Fix ▸ (its whole sheet); the other lanes ask their one suggested action.
   const reworkable = lane.id === "rework" && item.media === "image" && item.laneState !== "done";
   const action = !reworkable && item.laneState === "waiting" ? suggestion(lane, item) : "";
-  // PHONE-MOTION: a clip in the Harvest lane is harvested from its row, where the PC takes that.
-  const harvest = lane.id === "harvest" && item.laneState !== "done" ? slots.render("item.tools", { item, place: "harvest" })[0] : null;
+  const harvest = harvestOf(lane, item);
   harvest?.classList.add("lane-fix");
   const fix = reworkable || action
     ? el("button", {
@@ -137,21 +140,50 @@ function itemRow(model, lane, item) {
   return node;
 }
 
-function group(title, rows) {
+// GALLERY-VIEW: the Grid view of an item. It has no Fix / Make video / Continue button of its own (that is the item
+// screen's, and the List view's); the row's text is its accessible name, a clip has the play badge and a moved item its mark.
+function itemTile(model, lane, item, view) {
+  const choosing = selecting(scope(lane));
+  const chosen = choosing && isChosen(key(item));
+  const clip = item.media === "clip";
+  const text = itemText(model, lane, item, Boolean(harvestOf(lane, item)));
+  const what = clip ? "Clip" : "Picture";
+  const node = el(
+    "button",
+    {
+      type: "button",
+      class: `tile${chosen ? " selected" : ""}${item.mark ? " moved" : ""}`,
+      "data-anchor": item.library_id,
+      "aria-label": `${text === what ? what : `${what}, ${text}`}${chosen ? ", selected" : ""}`,
+      ...(choosing ? { "aria-pressed": String(Boolean(chosen)) } : {}),
+    },
+    [
+      chosen ? el("span", { class: "badge chosen", text: "✓" }) : null,
+      el("img", { src: thumbUrl(item, view), loading: "lazy", decoding: "async", alt: "" }),
+      clip ? el("span", { class: "badge play", text: "▶" }) : null,
+      item.mark ? el("span", { class: "badge state moved", text: "↪" }) : null,
+    ],
+  );
+  pressable(node, { scope: scope(lane), key: key(item), open: () => (location.hash = `#/lanes/${lane.id}/${encodeURIComponent(item.library_id)}`), redraw });
+  return node;
+}
+
+function group(title, rows, view) {
   if (!rows.length) return null;
-  return el("section", { class: "lane-group" }, [el("h2", { class: "section-title", text: title }), ...rows]);
+  return el("section", { class: "lane-group" }, [el("h2", { class: "section-title", text: title }), gallery(rows, view)]);
 }
 
 // Folded until it is opened, then open until it is closed: drawing the screen again never closes it.
-function foldedGroup(title, rows, id) {
+function foldedGroup(title, rows, id, view) {
   if (!rows.length) return null;
   const ontoggle = ({ target }) => (target.open ? unfolded.add(id) : unfolded.delete(id));
   const open = unfolded.has(id) ? { open: "" } : {};
-  return el("details", { class: "lane-group", ontoggle, ...open }, [el("summary", { text: title }), ...rows]);
+  return el("details", { class: "lane-group", ontoggle, ...open }, [el("summary", { text: title }), gallery(rows, view)]);
 }
 
-// The rows as the screen lists them, which is the order Do ▾ takes them in.
-const onScreen = (lane) => (lane.system ? ["done"] : ["waiting", "started", "done"]).flatMap((state) => lane.items.filter((item) => item.laneState === state));
+// What the type filter leaves of the lane, and those rows as the screen lists them, which is the order Do ▾ takes them in.
+const shownOf = (lane) => typed(lane.items, lane.items, viewState());
+const onScreen = (lane) => (lane.system ? ["done"] : ["waiting", "started", "done"]).flatMap((state) => shownOf(lane).filter((item) => item.laneState === state));
 
 function laneTools(model, lane) {
   if (selecting(scope(lane))) {
@@ -194,34 +226,56 @@ function selectBar(model, lane) {
 
 function laneOp(model, lane) {
   if (selecting(scope(lane))) return null;
-  const ready = lane.items.filter(fixable);
+  const ready = shownOf(lane).filter(fixable); // what the type filter shows, as for every other button
   if (lane.id === "rework" && ready.length) {
     return el("button", { type: "button", class: "primary wide", text: `Fix all ${Math.min(ready.length, 50)} ▸`, onclick: () => fixAll(ready, redraw) });
   }
-  const rate = lane.actions.includes("rate_sitting") ? ratableIn(lane.items) : [];
+  const rate = lane.actions.includes("rate_sitting") ? ratableIn(shownOf(lane)) : [];
   if (rate.length) return el("button", { type: "button", class: "primary wide", text: `Rate these ${Math.min(rate.length, 50)}`, onclick: () => rateThese(lane, rate) });
   return null;
 }
 
+// Everything the lane screen is drawn from. A timed refresh that finds the same leaves the screen's nodes alone, so
+// pictures do not reload under a finger (GALLERY-VIEW); a change in any of it (the PC's copy, a move, a choice of view)
+// draws the screen again, as before.
+const stamp = (model, lane) => JSON.stringify([model?.lists.revision, model?.unsent, model?.sent, lane, viewState()]);
+let seen = ""; // what the lane screen on show was drawn from
+
 export async function showLane(id, view, again = false) {
   await refreshLanes(again ? 15000 : 0, id);
   if (!view.alive()) return;
+  if (again && drawn) {
+    const model = laneModel();
+    if (seen === stamp(model, model?.lanes.find((entry) => entry.id === id))) return false;
+  }
   drawn = () => {
     const model = laneModel();
     const lane = model?.lanes.find((entry) => entry.id === id);
+    seen = stamp(model, lane);
     if (!lane) return show("Lanes", true, el("p", { class: "muted", text: "This lane is not on the PC's list." }));
-    const rows = (state) => lane.items.filter((item) => item.laneState === state).map((item) => itemRow(model, lane, item));
+    const look = viewState();
+    // A choice of view draws the screen again; one that changes what is shown narrows a selection to it.
+    const change = () => {
+      const y = window.scrollY; // the screen stays where it was
+      if (selecting(scope(lane))) narrow(onScreen(lane).map(key));
+      else redraw();
+      window.scrollTo(0, y);
+    };
+    const shown = shownOf(lane);
+    const rows = (state) => shown.filter((item) => item.laneState === state).map((item) => (look.mode === "grid" ? itemTile : itemRow)(model, lane, item, look));
     show(
       `${lane.label} (${countText(lane)})`,
       true,
       laneTools(model, lane),
+      lane.items.length ? viewBar(lane.items, { change }) : null,
       unsentLine(model),
       laneOp(model, lane),
-      group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting")),
-      lane.system ? null : group("Started", rows("started")),
-      lane.system ? null : foldedGroup(`Finished this week (${lane.done})`, rows("done"), id),
+      group(lane.system ? "Finished this week" : "Waiting", rows(lane.system ? "done" : "waiting"), look),
+      lane.system ? null : group("Started", rows("started"), look),
+      lane.system ? null : foldedGroup(`Finished this week (${lane.done})`, rows("done"), id, look),
       lane.away ? el("p", { class: "muted", text: `${lane.away} more on the desk only.` }) : null,
       lane.items.length ? null : el("p", { class: "muted", text: "Nothing here." }),
+      lane.items.length && !shown.length ? noMatch(look, change) : null,
       selecting(scope(lane)) ? selectBar(model, lane) : null,
     );
   };

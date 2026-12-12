@@ -1554,42 +1554,24 @@ the existing action sheet (RG-140 prepare, KNOBS Adjust, confirm) through `item:
 `features/actions` listens to. **Select**
 turns the rows into a selection, with **Select all**, then **Move to…**, **Mark done** and **Delete** for up to 500.
 
-- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item with Fix face, Fix hands or Fix both, each with
-  the settings last used for that fix. Then **one** combined summary ("9 jobs · Fix hands 5, Fix face 4 · runs after
-  queued work", the changed settings and the warnings once each), and **Queue N** sends N `confirm`s, each naming its own
-  prepared record and summary revision. One the PC refuses with `summary_changed` is not queued: the result names it,
-  and its **Check ▸** asks for it alone. Items the PC cannot fix are listed with the PC's reason. Pickers (Another
-  model, Aspect ratio) are left to each item's own sheet. Since PB-3a (section 43) the loop is shared with Do ▾ > Fix
-  face / Fix hands / Fix both.
-- **Rate these N** (Rate, at most 50): `control_request` `lane_op` with `op: rate_sitting` and the waiting items, then
-  the PC's summary and **Make the sitting**; the sitting appears in the Rate tab (LANES-F).
+- **Fix all N ▸** (Rework, at most 50): one `prepare` per waiting item (Fix face, Fix hands or Fix both, with the settings last used for it), then **one** combined summary (job counts, changed settings, each warning once); **Queue N** sends N `confirm`s, each naming its prepared record and summary revision. One refused with `summary_changed` is not queued; its **Check ▸** asks for it alone. Items the PC cannot fix are listed with its reason; pickers are left to each item's sheet. Shared with Do ▾ > Fix face / Fix hands / Fix both (section 43).
 
 **An item** (`#/lanes/{id}/{library_id}`): the picture fills at least 75% of the screen below the header (owner,
 2026-11-29; checked at 375 x 812 and 412 x 915), then one row of choices at the bottom: the lane's suggested action
 (**Fix hands ▸**, which opens its sheet), **Move to…**, **Mark done** and **Delete**. Per-item actions are not shown on
 this screen; they live in their sheets. Undo stays in its strip under the choices.
 
-**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete
-with the reason chips (and the `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, so a
-move never loses why it was rescued. Each is one `decideUndoably` call, so Undo takes back a whole selection.
+**The decisions.** A move is a Keep with the new lane; Mark done is a Keep into `done`; Delete is an ordinary Delete with the reason chips (and `delete.warn` warnings). Each keeps the item's reasons unless new ones were chosen, and is one `decideUndoably` call, so Undo takes back a whole selection.
 
-**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over
-the cached section: the item is shown in its new lane and the counts follow, with "N moves not yet sent" while they are
-in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass).
-Undo forgets a move; a refused one is dropped.
+**Offline and not yet published** (design 3.8). The phone remembers its own moves (`rg.lane-moves`) and lays them over the cached section: the item shows in its new lane and the counts follow, with "N moves not yet sent" in the outbox and "N moves waiting for the PC" once sent, until the PC's next `lanes` shows them (or 15 minutes pass). Undo forgets a move; a refused one is dropped.
 
 **Not built:** a lane's own "Make clip all" or "Continue all"; a desk-only item is counted, never listed.
 
-**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run
-`20260101_150000_stage_lanes`) and a `lanes` section built by the PC's own `lane_documents`: Rework with three waiting
-(Fix hands, Fix face, on the desk), one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1.
-They are also undecided items in the review stream, as fixtures. Staging has no PC, so Fix all and Rate these N wait
-for an answer there.
+**Staging.** `python -m tools.review_gateway_stage seed` also publishes nine lane images (`stage-lane-01` to `-09`, run `20260101_150000_stage_lanes`) and a `lanes` section built by the PC's `lane_documents`: Rework with three waiting, one started, one finished and one on the desk only; Make clip 1, Rate 2 and Later 1. They are also undecided review items. Staging has no PC, so Fix all and Rate these N wait for an answer there.
 
 ## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
 
-Tested hermetically (fake AI Assist and recipe shelf) and in a headless browser; no model loaded. Design:
-[PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
+Tested with a fake AI Assist and recipe shelf, in a headless browser. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
 
 **One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
 phone and the desktop Video Workflow tab's **Motion ideas ▾**:
@@ -1617,28 +1599,15 @@ seen (section 20). ☆ sends P5's `recipe_save`
 (`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters) and
 saves after the PC's summary. The review screen gets nothing.
 
-An older PC publishes no section ("The PC has not sent its motion prompts yet.") and answers the ask
-`operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
+An older PC publishes no section and answers the ask `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
 
 ## 27. Fast answers (PHONE-LATENCY)
 
-**Why.** A phone request is two waits: until the PC reads the outbox, and until the phone reads the answer. On
-2026-11-29 (a 10-minute ledger sample) the PC read the outbox every 1.2 s at the median but 8.4 s
-at p90 and 39.5 s at worst, because the read ran inside the sync cycle after publishing: a random request waited 8.2 s on
-average. Compile was fast (median 0.15 s). The phone read its answer once a second.
+**Why.** A request waited on the PC's outbox read (2026-11-29: p90 8.4 s, worst 39.5 s, because the read ran inside the sync cycle; 8.2 s on average) and on the phone's once-a-second answer read.
 
-**Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (at most 25; a gateway listing `outbox_wait`) holds the
-first page until a pending record the PC has not read yet is there, then answers with the ordinary page. A record the
-PC has read but not answered (an RG-160 request waiting for the image backend, an update under way) does not end the
-wait, so there is no busy loop; it is on every page. Later pages never wait. At most four reads are held; one more is
-answered at once. Same route, secret and TLS: the gateway never connects to the PC. Code: `wakeups.py` (a
-generation-numbered signal notified after a commit; a reader takes the number before it looks, so nothing is missed),
-`store.outbox_undelivered`, `sync_app.outbox`.
+**Outbox read held.** `GET /sync/v1/outbox?wait=<seconds>` (at most 25; a gateway listing `outbox_wait`) holds the first page until a pending record the PC has not read yet is there, then answers with the ordinary page. A record the PC has read but not answered (an RG-160 request waiting for the image backend, an update under way) does not end the wait, so there is no busy loop; it is on every page. Later pages never wait; at most four reads are held, one more is answered at once. Same route and secret; the gateway never connects to the PC. Code: `wakeups.py` (a generation-numbered signal after each commit; a reader takes the number before it looks, so nothing is missed), `store.outbox_undelivered`, `sync_app.outbox`.
 
-**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (at most 20) holds a pending request's read until
-it is answered or cancelled. Another request's answer only makes it look again.
-At most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later. A held
-read that comes back after its wait is followed at once.
+**Answer read held.** `GET /api/actions/{record_id}?wait=<seconds>` (at most 20) holds a pending request's read until it is answered or cancelled (another request's answer only makes it look again); at most 32 are held. An older gateway ignores `wait`; the phone (`core/ask.js`) then asks again a second later. A held read that returns is followed at once.
 
 **A reader of its own on the PC.** `ReviewGatewaySync.start` runs a second worker, "Review gateway outbox"
 (`read_outbox`), that settles owed acknowledgements and reads, applies and answers the outbox; the "Review gateway
@@ -2770,28 +2739,13 @@ gateway). Browser test in CI; not tried on a real phone.
 
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
-With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5",
-"3 are pictures"); when all are clips picture-only entries hide. One sheet with the single sheet's fields and
-recipes (an empty box keeps each clip's own; a typed one applies to all), one request per clip
-(section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt
-has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
+With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5", "3 are pictures"); picture-only entries hide when all are clips. One sheet with the single sheet's fields and recipes (an empty box keeps each clip's own; a typed one applies to all), one request per clip (section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
 
-**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants
-and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch
-Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:**
-`tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** the Continue
-confirm (FFmpeg), the owner's phone, the live gateway.
+**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:** `tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** Continue's confirm (FFmpeg), a phone, the live gateway.
 
 ## 55. PHONE-RERUN: Run again for an image job
 
-**Run again** on the Rework sheet (image items; offered only when the PC publishes the `replay` section, which needs the
-gateway feature `replay_job`) runs the recorded recipe again through the desktop's replay path: a new job linked to the
-original (`compile_replay_intent`, `parent_job_id`). The sheet holds Steps, CFG and Seed; change one and the request is a
-**variation** (`compile_history_variation`, marked as the desktop's variations are), and the summary shows each change as
-"original → new". Only a single-stage txt2img recipe can vary; any other image recipe is replay-only (no form). The PC
-runs `require_execution_admission` at prepare, so a model or workflow version no longer registered is refused as
-`not_registered` with the reason in `result.replay_job.why`. There is no "run on the current version" fallback (owner
-decision pending). With the PC away the request waits like the other actions (`queue` step). Video replay is unchanged.
+**Run again** on the Rework sheet (image items; offered only when the PC publishes the `replay` section, which needs the gateway feature `replay_job`) runs the recorded recipe again through the desktop's replay path: a new job linked to the original (`compile_replay_intent`, `parent_job_id`). Steps, CFG and Seed can change; then the request is a **variation** (`compile_history_variation`) and the summary shows each change as "original → new". Only a single-stage txt2img recipe can vary; any other image recipe is replay-only. The PC runs `require_execution_admission` at prepare: a model or workflow version no longer registered is refused as `not_registered`, reason in `result.replay_job.why`; there is no "run on the current version" fallback (owner decision pending). PC away: the request waits (`queue` step). Video replay is unchanged.
 
 **Wire** (additive): action `replay_job` (`EXTENSION_ACTIONS`), detail `not_registered`, receipt `result.replay_job`,
 section `replay`, settings set `replay_job` v1. Deploy page, gateway, PC together. **Tests:**
@@ -2829,3 +2783,7 @@ read-only; health feature and `review_lists.body.item_settings`), read from the 
 has **Copy**; **Save as recipe** is section 23's `recipe_save` with the PC's values; only **Save** saves. PC away: a
 line says they appear when it is back. An older PC or gateway, or no `queue` grant: the old panel. **Needs a gateway
 redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_control/item_settings.py` docstring.
+
+## 63. Viewing options (GALLERY-VIEW)
+
+One line of controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps; the second is today's) and **All / Pictures / Clips**, only where the list holds both types; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run; a bad stored value is the default. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all and counts the hidden); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A timed refresh with nothing new leaves the nodes alone. No PC or gateway change. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.

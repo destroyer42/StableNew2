@@ -184,7 +184,12 @@ def test_the_finished_list_stays_open_while_items_are_selected_and_the_screen_re
     expect(picture).to_be_visible()
 
     phone.evaluate("document.querySelector('details.lane-group').dataset.old = 'yes'")
-    expect(phone.locator("details[data-old]")).to_have_count(0, timeout=20_000)  # the timed refresh
+    phone.wait_for_timeout(
+        22_000
+    )  # the timed refresh (20 s) finds nothing new and leaves the screen's nodes alone
+    expect(phone.locator("details[data-old]")).to_have_count(
+        1
+    )  # GALLERY-VIEW; a changed list draws again, see test_gallery_view
     expect(picture).to_be_visible()
     expect(phone.locator(".select-tools")).to_contain_text("2 selected")
 

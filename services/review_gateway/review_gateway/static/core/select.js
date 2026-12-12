@@ -75,6 +75,16 @@ export function choose(keys) {
   draw();
 }
 
+// A filter changed what the screen shows: what is no longer shown is no longer chosen, so nothing hidden is acted on.
+// ``shown`` is the keys on screen now; the screen is drawn again, and the selection ends if none of it is left.
+export function narrow(shown) {
+  if (!current) return;
+  const keep = new Set(shown);
+  current.keys = new Set([...current.keys].filter((one) => keep.has(one)));
+  if (current.keys.size) draw();
+  else leave();
+}
+
 function escape(event) {
   if (event.key !== "Escape" || !current) return;
   if (document.getElementById("sheet")) closeSheet(); // a sheet closes first; the selection stays
