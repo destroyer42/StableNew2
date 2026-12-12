@@ -1044,6 +1044,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `job_model.py`: Job model for single-node execution
 - `job_queue.py`: Thread-safe runnable projection with priority + FIFO behavior
 - `job_repository.py`: Transactional SQLite authority for StableNew job lifecycle state
+- `reliability_report.py`: Read-only reliability report for the job repository: how often jobs finish, fail or are cancelled, and why
 - `resource_peaks.py`: Peak VRAM and RAM of a job, recorded on its result; never a decision input
 - `result_blocks.py`: Store each prompt-optimizer record of a job result once, by hash (KEEP-SPACE, forward only)
 - `single_node_runner.py`: Single-node job runner that executes jobs from an in-memory queue
