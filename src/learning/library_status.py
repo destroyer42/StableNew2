@@ -22,10 +22,18 @@ from typing import Any
 from src.learning.experiment_lifecycle import classify_experiment_lifecycle
 from src.learning.experiment_outcome import ExperimentOutcome, derive_outcome
 from src.learning.experiment_reconciliation import read_job_evidence
-from src.learning.intelligence_sources import rating_identity, read_rating_log, valid_rating
+from src.learning.intelligence_sources import (
+    RatingLog,
+    rating_identity,
+    read_rating_log,
+    valid_rating,
+)
+from src.utils.file_cache import FileCache
 
 #: Saved variant statuses whose job may have moved on since the session was saved.
 OPEN_STATUSES = frozenset({"pending", "queued", "running"})
+
+_RATINGS = FileCache()
 
 
 @dataclass(frozen=True)
@@ -98,8 +106,24 @@ def library_status(
 
 
 def ratings_by_experiment(records_path: Path | None) -> dict[str, dict[str, Any]]:
-    """``experiment id -> {image path: saved rating}`` from one read of the rating log (read-only)."""
-    log = read_rating_log(records_path)
+    """``experiment id -> {image path: saved rating}`` from one read of the rating log (read-only).
+
+    The log is read again only when it changed.
+    """
+    if records_path is None:
+        return {}
+
+    def load() -> dict[str, dict[str, Any]] | None:
+        log = read_rating_log(records_path)
+        found = _ratings_of(log)
+        # No ratings and a problem may be a failed read: it is not kept, so it is tried again.
+        return None if log.problems and not found else found
+
+    ratings = _RATINGS.read(records_path, load)
+    return copy.deepcopy(ratings or {})
+
+
+def _ratings_of(log: RatingLog) -> dict[str, dict[str, Any]]:
     ratings: dict[str, dict[str, Any]] = {}
     for row in (*log.rows, *log.study_rows):
         identity = rating_identity(row)
