@@ -8,6 +8,9 @@
 # file, pyproject.toml, .pre-commit-config.yaml and the workflows from drifting apart.
 
 pytest==9.1.1
+# pytest-cov brings `coverage`, which tools/ci/coverage_guard.py runs.
+pytest-cov==7.1.0
+requests-mock==1.12.1
 pytest-timeout==2.4.0
 pytest-xvfb==3.1.1; sys_platform == "linux"
 ruff==0.14.9
