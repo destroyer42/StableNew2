@@ -18,17 +18,17 @@
 </head>
 <body>
   <header id="bar">
-    <button id="back" type="button" aria-label="Back" hidden>&#8249;</button>
+    <button id="back" type="button" aria-label="Back" data-hook="core.back" hidden>&#8249;</button>
     <div id="heading">
-      <h1 id="title">Review</h1>
-      <p id="pc-line" role="status" hidden></p>
+      <h1 id="title" data-hook="core.title">Review</h1>
+      <p id="pc-line" role="status" data-hook="core.pc-line" hidden></p>
     </div>
     {{ENVIRONMENT}}
-    <span id="unsent" role="status" hidden></span>
-    <button id="rejected" type="button" hidden></button>
+    <span id="unsent" role="status" data-hook="core.unsent" hidden></span>
+    <button id="rejected" type="button" data-hook="core.rejected" hidden></button>
   </header>
   <div id="update" role="status" hidden></div>
   <main id="view"><p class="muted">Loading. If this stays, close the app fully and open it again.</p></main>
-  <div id="toast" role="status" hidden></div>
+  <div id="toast" data-hook="core.toast" role="status" hidden></div>
 </body>
 </html>

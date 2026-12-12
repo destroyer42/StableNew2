@@ -2,20 +2,21 @@
 
 import { api } from "./api.js";
 import { el, show } from "./dom.js";
+import { t } from "./labels.js";
 import { mediaStats } from "./media-cache.js";
 import { describe, repair } from "./sw-client.js";
 
 const pageVersion = () => document.querySelector('meta[name="rg-version"]').content;
 
 export const settingsLink = () =>
-  el("button", { type: "button", class: "settings-link", text: "Settings", onclick: () => (location.hash = "#/settings") });
+  el("button", { type: "button", class: "settings-link", text: t("core.settings"), hook: "core.settings", onclick: () => (location.hash = "#/settings") });
 
 // The commit of the copy that is running; without a worker, the gateway's own.
 async function commit() {
   const saved = await describe(navigator.serviceWorker?.controller);
   if (saved?.commit) return saved.commit;
   const session = await api("/api/session").catch(() => null);
-  return session?.commit?.slice(0, 12) || "unknown";
+  return session?.commit?.slice(0, 12) || t("core.unknown");
 }
 
 async function repairAsked(button) {
@@ -24,9 +25,7 @@ async function repairAsked(button) {
     (response) => response.ok,
     () => false,
   );
-  const question =
-    "The gateway cannot be reached. Repair removes the saved app, so it will not open until the gateway is back. Continue?";
-  if (!reachable && !window.confirm(question)) return;
+  if (!reachable && !window.confirm(t("core.repair_confirm"))) return;
   button.disabled = true;
   await repair();
 }
@@ -37,9 +36,12 @@ const pictureLine = (found) =>
   el("p", {
     class: "muted",
     id: "about-pictures",
-    text:
-      `Pictures saved on this phone: ${found.count} (${(found.bytes / 1e6).toFixed(1)} MB). ` +
-      `Kept up to ${found.days} days, at most ${Math.round(found.capBytes / 1e6)} MB.`,
+    text: t("core.pictures_saved", {
+      count: found.count,
+      mb: (found.bytes / 1e6).toFixed(1),
+      days: found.days,
+      cap: Math.round(found.capBytes / 1e6),
+    }),
   });
 
 export async function showSettings(view) {
@@ -48,30 +50,28 @@ export async function showSettings(view) {
   const kept = await navigator.storage?.persisted?.();
   const running = await commit();
   if (!view.alive()) return;
-  const button = el("button", { type: "button", class: "wide", text: "Repair this app" });
+  const button = el("button", { type: "button", class: "wide", text: t("core.repair_app"), hook: "core.repair" });
   button.addEventListener("click", () => repairAsked(button));
   show(
-    "Settings",
+    t("core.settings"),
     true,
-    el("h2", { class: "section-title", text: "About" }),
-    el("p", { id: "about-version", text: `Version ${pageVersion()} · commit ${running.slice(0, 7)}` }),
+    el("h2", { class: "section-title", text: t("core.about") }),
+    el("p", { id: "about-version", text: t("core.version", { version: pageVersion(), commit: running.slice(0, 7) }) }),
     el("p", {
       class: "muted",
-      text: saved
-        ? "Saved on this phone: it opens without the gateway."
-        : "Not saved on this phone yet: it needs the gateway to open.",
+      text: t(saved ? "core.saved" : "core.not_saved_yet"),
     }),
     pictureLine(pictures),
     kept
       ? null
       : el("p", {
           class: "muted",
-          text: "This phone may clear saved work under storage pressure. Install the app in Chrome to keep it.",
+          text: t("core.may_clear"),
         }),
-    el("h2", { class: "section-title", text: "Repair" }),
+    el("h2", { class: "section-title", text: t("core.repair") }),
     el("p", {
       class: "muted",
-      text: "Removes the saved copy of the app and fetches it again. Pairing, unsent work and settings stay.",
+      text: t("core.repair_explained"),
     }),
     button,
   );

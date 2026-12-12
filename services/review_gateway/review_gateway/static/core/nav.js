@@ -4,6 +4,7 @@
 import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
 import { el, show } from "./dom.js";
+import { LABELS, t } from "./labels.js";
 import { register, tabOf } from "./router.js";
 import { loadScopes } from "./session.js";
 import { slots } from "./slots.js";
@@ -11,23 +12,23 @@ import { slots } from "./slots.js";
 // The tabs the core holds; Review and Lanes are contributed by their own features. Rate is a row under More (owner,
 // 2026-11-29: Lanes took its place).
 const OWN = [
-  { id: "create", label: "Create", order: 20, hash: "#/create" },
-  { id: "queue", label: "Queue", order: 30, hash: "#/queue" },
-  { id: "more", label: "More", order: 50, hash: "#/more" },
+  { id: "create", label: LABELS.core.tab.create, order: 20, hash: "#/create" },
+  { id: "queue", label: LABELS.core.tab.queue, order: 30, hash: "#/queue" },
+  { id: "more", label: LABELS.core.tab.more, order: 50, hash: "#/more" },
 ];
 
-const soon = (text) => el("p", { class: "muted", text });
+const soon = (text, hook) => el("p", { class: "muted", text, hook });
 
 function showCreate() {
   const cards = slots.render("create.cards");
-  const none = soon("Running packs, clips and tests from here is coming soon.");
-  show("Create", false, ...(cards.length ? cards : [none]));
+  const none = soon(t("core.create_soon"), "core.create-soon");
+  show(t("core.tab.create"), false, ...(cards.length ? cards : [none]));
 }
 
 async function showQueue(params, view) {
   await loadScopes(); // what a row offers depends on what this phone may do
   if (!view.alive()) return;
-  show("Queue", false, soon("Seeing and steering the PC's queue is coming soon."), ...slots.render("queue.rows"));
+  show(t("core.tab.queue"), false, soon(t("core.queue_soon"), "core.queue-soon"), ...slots.render("queue.rows"));
 }
 
 async function showMore(params, view) {
@@ -35,7 +36,7 @@ async function showMore(params, view) {
   if (!view.alive()) return;
   const settings = settingsLink();
   settings.className = "wide";
-  show("More", false, ...slots.render("more.rows"), settings); // Settings stays last, as on the home screen
+  show(t("core.tab.more"), false, ...slots.render("more.rows"), settings); // Settings stays last, as on the home screen
 }
 
 // Before the features register, so that a feature's own screen replaces the one here.
@@ -66,7 +67,7 @@ export function setTabCount(id, count) {
 export function buildTabs() {
   slots.contribute("nav.tabs", () => OWN);
   const tabs = slots.render("nav.tabs").sort((a, b) => a.order - b.order);
-  const links = tabs.map(({ id, label, hash }) => el("a", { href: hash, "data-tab": id, text: label }));
-  document.body.append(el("nav", { id: "tabs", "aria-label": "Sections" }, links));
+  const links = tabs.map(({ id, label, hash }) => el("a", { href: hash, "data-tab": id, text: label, hook: `tabs.${id}` }));
+  document.body.append(el("nav", { id: "tabs", "aria-label": t("core.tabs"), hook: "core.tabs" }, links));
   bus.on("route:start", () => mark(tabOf(location.hash)));
 }
