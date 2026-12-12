@@ -70,13 +70,15 @@ result (a join that merely returned is not quiescence).
 
 If the worker cannot quiesce (a backend that ignores cancellation), shutdown continues honestly: an ERROR names the abnormal
 condition, no "Job repository closed" success line is logged, SQLite is **not** closed under the worker, and the queued
-backlog stays durable. The existing shutdown watchdog and opt-in hard-exit are unchanged.
+backlog stays durable. Since AUDIT-14 the shutdown watchdog then ends the process (see below).
 
 ## Not changed / limits
 
 * Startup queue policy, automatic resume on launch, pause-by-default, schema, NJR, backend/model/runtime selection: unchanged.
-* A job that is already RUNNING and ignores cancellation still holds the worker until the bounded wait expires; the process
-  then exits without closing SQLite (a persisted RUNNING row follows the existing interrupted-job recovery policy).
+* A job that is already RUNNING and ignores cancellation holds its worker to the watchdog deadline (16 s; the delay
+  variable can only lengthen it). The watchdog then logs stacks, puts that job back to RUNNING so the next start records
+  it interrupted as after a crash, closes SQLite, stops what StableNew launched and ends the process.
+  `STABLENEW_HARD_EXIT_ON_SHUTDOWN_HANG=0` only logs. The process is not ended while the repository cannot be closed.
 * `AppController.stop_all_background_work` still does not stop the queue by itself; shutdown relies on the fence taken at the
   start of `shutdown_app`.
 * The quiescence set is the queue runner's worker threads (the only threads that call queue/repository lifecycle methods).
