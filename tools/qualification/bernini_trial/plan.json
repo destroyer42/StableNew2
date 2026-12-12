@@ -1,0 +1,153 @@
+{
+ "schema": "stablenew.bernini-trial-plan.v1",
+ "purpose": "BERNINI-TRIAL: can Bernini-R repair a drifted CONT-3 arm A hop 2 clip (rv2v) and make a new clip of the same person (r2v) on the 12 GB card. A trial, not product work: nothing becomes qualified from it.",
+ "frozen": "2026-12-11, committed before the first GPU clip",
+ "size": [480, 832],
+ "frames": 81,
+ "fps": 16,
+ "smoke": {"case": "kaladin_full", "task": "rv2v", "frames": 17, "note": "one short clip to prove the graph (names, sizes, a real VRAM figure); not one of the 8, not rated"},
+ "models": {
+  "high_noise": {"role": "diffusion_models", "filename": "wan2.2_bernini_r_high_noise_fp8_scaled.safetensors", "size": 15574833216, "sha256": "9ff3d7369da98f8eaf71045f7d0e99d5e344eea5e7dc934a930608786fe73f52"},
+  "low_noise": {"role": "diffusion_models", "filename": "wan2.2_bernini_r_low_noise_fp8_scaled.safetensors", "size": 15574833216, "sha256": "ce35c070f345c91abe43d6bf29b0eccb8687e4026fadc0e0a70a73c9afb7bbb3"},
+  "lora": {"role": "loras", "filename": "lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank64_bf16.safetensors", "size": 630697104, "sha256": "37d49218544b9e0bfb8e831d1399f451fbc5068aff6474f42a90c928363c3573"},
+  "text_encoder": {"role": "text_encoders", "filename": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "size": 6735906897, "sha256": "c3355d30191f1f066b26d93fba017ae9809dce6c627dda5f6a66eaa651204f68"},
+  "vae": {"role": "vae", "filename": "Wan2_1_VAE_bf16.safetensors", "size": 253806278, "sha256": "1ab9a32cc2c740f6e39d80d367ce5dcc28db8c71b79b28670546b8973e9d75f9"}
+ },
+ "recipe": {
+  "source": "ComfyUI's own template video_bernini_r_video_editing (Video Edit (Bernini-R) subgraph), turbo switch on, rebuilt as an API graph; the template's wiring and numbers are kept",
+  "clip_type": "wan",
+  "steps": 6,
+  "split_step": 3,
+  "scheduler": "simple",
+  "sampler": "res_multistep",
+  "cfg": 1.0,
+  "lora_strength_high": 3.0,
+  "lora_strength_low": 1.5,
+  "scheduler_model": "the raw low-noise model (as the template)",
+  "low_pass": {"add_noise": false, "noise_seed": 0},
+  "ref_max_size": 848,
+  "batch_size": 1,
+  "shift": "no shift node in the template, so none is added",
+  "reference_images": "one: the case's original picture, wired as reference_images.reference_image_0",
+  "fps_note": "CreateVideo fps 16 (the template takes the source clip's fps; the CONT-3 clips are 16 fps too)",
+  "negative": "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走"
+ },
+ "prompt": {
+  "motion": "The person turns around to face the camera again and steps closer.",
+  "motion_note": "the CONT-3 hop 2 motion for both tasks: it is what the drifted clip shows, so the repair keeps its motion and the new clip is asked for the same thing",
+  "system_lines": {
+   "rv2v": "You are a helpful assistant specialized in video editing with reference.",
+   "r2v": "You are a helpful assistant specialized in subject-to-video generation."
+  },
+  "join": "the system line and the user text are joined with no separator, as the template's StringConcatenate does",
+  "part_1": {
+   "rv2v": "Replace the person in the video with the person from image0, matching the position, pose and motion of the person in the video.",
+   "r2v": "Create a video of the person from image0."
+  },
+  "part_2": {
+   "rv2v": "Generate a video where {scene} {detail} {motion} The camera framing, the background and the motion stay the same as in the source video.",
+   "r2v": "Generate a video where {scene} {detail} {motion} The camera stays fixed."
+  },
+  "descriptions_note": "scene is the CONT-3 scene; detail is a description of the reference picture written by hand from the picture, sent to no outside service"
+ },
+ "cases": [
+  {
+   "case": "kaladin_full",
+   "seed": 3303,
+   "scene": "A person with long dark hair in silver armor and a blue cape holds a sword on rocks beside a cold mountain stream.",
+   "detail": "The person has long dark wavy hair, tan skin and a short dark beard, and wears silver shoulder plates and a silver breastplate over a deep blue tunic, a long blue cape, a brown belt with pouches and dark boots. Snowy cliffs and a pale stormy sky are behind them.",
+   "picture": {"path": "sources/kaladin_full.png", "sha256": "c8c8da118034ec57f65fef9b56bf4413babc834016fa8d567758d1cb1a1877ba"},
+   "drifted": {"path": "stages/A/workspace/output/Reprocess/20261205_202036_A14B_b0b361a1/20261205-2020_clip-A14B_b0b361a1_seg01.mp4", "sha256": "40b92804f55ebf7dc56c24155ba7297e28d63e214dd14506275a1ba36d08b00e"}
+  },
+  {
+   "case": "jasnah_portrait",
+   "seed": 3305,
+   "scene": "A person with a long black braid in a purple ribbed top stands by a curtain and a rain streaked window.",
+   "detail": "The person has dark brown skin, dark eyes and black hair in a long braid over one shoulder, and wears a purple ribbed turtleneck top. The framing is head and shoulders, with a gold curtain on the left and a window with rain streaks on the right.",
+   "picture": {"path": "sources/jasnah_portrait.png", "sha256": "078896aa2b935775784666e7473b18aef9929737a6ab605ca7b8eac204a0757c"},
+   "drifted": {"path": "stages/A/workspace/output/Reprocess/20261205_202802_A14B_87ffb283/20261205-2028_clip-A14B_87ffb283_seg01.mp4", "sha256": "9c1df7762192747f240ccf72f1a8a5ad2b85a76f9b4053f31d17ad3370f19c8a"}
+  },
+  {
+   "case": "adolin_half",
+   "seed": 3306,
+   "scene": "A person with swept blond hair in a blue uniform with gold trim stands in a warm doorway.",
+   "detail": "The person has swept blond hair and blue eyes, and wears a navy blue military style jacket with gold buttons, gold trim on the collar and cuffs, a gold shoulder epaulette, a brown leather belt with a gold buckle and dark trousers. A warm lit doorway with a white frame is behind them.",
+   "picture": {"path": "sources/adolin_half.png", "sha256": "0251252b4ba1e30c168ef3f3d95e24def4e9a41b191270f79d43208a4e9d3546"},
+   "drifted": {"path": "stages/A/workspace/output/Reprocess/20261205_203244_A14B_88868bd6/20261205-2032_clip-A14B_88868bd6_seg01.mp4", "sha256": "872c961f5bd1a296719342e031e781f63ab39757aa778c6fae30996dcecff79c"}
+  },
+  {
+   "case": "staff_bearer",
+   "seed": 3308,
+   "scene": "A person with long black hair in blue and silver armor holds a tall glowing staff under a stormy sky.",
+   "detail": "The person has long black hair blowing in the wind and brown skin, and wears a bright blue coat with silver shoulder armor and a silver forearm guard, a brown leather belt, and a blue glove on the hand that holds a tall dark wooden staff topped with a crackling blue flame. Rain falls under dark clouds above a grassy plain with distant dark cliffs.",
+   "picture": {"path": "sources/staff_bearer.png", "sha256": "d6dc0759c62bd4c4c3de4dc5f06683c01cc961b1c5c12ee21a3f85604b51862a"},
+   "drifted": {"path": "stages/A/workspace/output/Reprocess/20261205_204039_A14B_6c9435b2/20261205-2040_clip-A14B_6c9435b2_seg01.mp4", "sha256": "d369ed1f91257239b1549253fe3c53c7387efbfb66000e93e618055cf133672d"}
+  }
+ ],
+ "seed_rule": "each case uses its CONT-3 hop 2 seed for both tasks; frozen here; no seed is changed or rerun to get a nicer clip",
+ "order": [
+  "kaladin_full__rv2v",
+  "kaladin_full__r2v",
+  "jasnah_portrait__rv2v",
+  "jasnah_portrait__r2v",
+  "adolin_half__rv2v",
+  "adolin_half__r2v",
+  "staff_bearer__rv2v",
+  "staff_bearer__r2v"
+ ],
+ "run": {
+  "queue_check": "before the smoke clip and before every clip: the count of the app's jobs not completed, failed or cancelled must be 0; otherwise this harness stops its own ComfyUI, waits for 0, then starts it again",
+  "clip_limit_minutes": 75,
+  "stop_report_minutes": 60,
+  "stop_report_note": "if the first full clip takes more than 60 minutes the run stops and is reported",
+  "oom_retry": "one retry of an out-of-memory clip after the models are unloaded; then it is recorded failed and the run goes on",
+  "other_failures": "recorded, not retried by the harness; a rerun needs a technical reason written in the README",
+  "cold_warm": "a clip is cold when it is the first job after ComfyUI started and warm otherwise; the smoke clip is the cold figure",
+  "hold": "the first repair and the first new clip are looked at (contact sheet) before the other six start"
+ },
+ "sitting": {
+  "seed": 4701,
+  "pairs": {
+   "task_id": "bernini-trial-pairs",
+   "title": "Bernini trial: pairs",
+   "baseline": "the drifted clip",
+   "candidate": "the repaired clip",
+   "questions": {
+    "same_person": "Which is still the same person as the picture?",
+    "motion": "Which has the more natural motion?",
+    "artifacts": "Which has fewer faults (ghosting, flicker, broken hands)?",
+    "keep": "Which one would you keep?"
+   },
+   "instructions": "The picture shows the person to look for. Play both clips, then answer each question: A, B or Same (no difference you can see)."
+  },
+  "singles": {
+   "task_id": "bernini-trial-singles",
+   "title": "Bernini trial: single clips",
+   "questions": {
+    "same_person": "By the end, is this still the person in the picture?",
+    "natural": "Does it look natural?"
+   },
+   "instructions": "Play the clip and compare the person at the end with the picture. Answer both questions: Yes, Partly or No."
+  },
+  "clips": "every sitting clip is re-encoded the same way with its metadata removed, so the file itself says nothing about where it came from",
+  "key": "the keys stay on this PC and are not opened until every answer is in"
+ },
+ "reading": {
+  "repair": {
+   "of": 4,
+   "same_person_yes_min": 3,
+   "repair_wins_same_person_min": 3,
+   "original_wins_motion_max": 2,
+   "rule": "repairs look promising if at least 3 of 4 are yes on same person, AND the repair wins same person in at least 3 of 4 pairs (Same does not count as a win), AND the drifted clip wins motion in at most 2 of 4 pairs"
+  },
+  "new": {
+   "of": 4,
+   "same_person_yes_min": 3,
+   "natural_no_max": 0,
+   "rule": "new clips look promising if at least 3 of 4 are yes on same person AND none is no on natural"
+  },
+  "otherwise": "not shown",
+  "missing_clip": "a clip that did not finish counts as not yes and gives no pair",
+  "qualified": "nothing becomes qualified from this trial"
+ }
+}
