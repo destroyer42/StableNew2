@@ -127,6 +127,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/app/phone_control/
 
 - `__init__.py`: PHONE-CONTROL: the PC side of the phone app's control layer (docs/work_packages/PHONE-CONTROL_phone_control_l…
+- `ai_looks.py`: AI-AUTO-LOOK (SR200-7): the ``ai_looks`` section - what the PC's AI said about the pictures sent lately
 - `assist.py`: PHONE-CONTROL P7 (CTL-ASSIST): the ``assist`` control (design section 8, W8; owner decision Q7)
 - `clip_assembly.py`: PHONE-CONTROL P4: compiled clips as one ``CompiledAction``: the summary, each clip's record of what was set,…
 - `clip_batch.py`: PHONE-BATCH PB-2: the ``clip_batch`` control, Make clips
