@@ -148,6 +148,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `learning_source.py`: The picture a phone Learning test starts from: the txt2img job under it, looked up by job id in History
 - `motion_harvest.py`: PHONE-MOTION PM-1: ``motion_harvest``, Harvest from the phone's Harvest lane (design section 3)
 - `motion_prompts.py`: MOTION-PROMPTS on the phone: the ``motion_prompts`` section and the ``assist`` ask ``motion_ideas``
+- `pack_ask.py`: PHONE-PACK-VARIATIONS: the ``slot_proposal`` ask about one row of a pack (``assist``; design 8)
+- `pack_variations.py`: PHONE-PACK-VARIATIONS: variations the owner adds to a pack run from the phone, for that run only
 - `plan.py`: What a phone request compiles to, and the handler a package writes for its controls (design 5.3 to 5.5)
 - `prep_worker.py`: PHONE-MOTION PM-1: one background slot for a phone request whose answer takes work
 - `prompt_batch.py`: PHONE-BATCH PB-3b: the word edits of Tweak prompt for many pictures (settings of ``prompt_edit``)
