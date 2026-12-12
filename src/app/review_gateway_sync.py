@@ -105,6 +105,8 @@ LANES_FEATURE = "review_lanes"
 QUEUE_BATCH_FEATURE = "queue_batch"
 #: POISON-HOLD: without it, a held queue is reported as paused.
 QUEUE_RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
+#: Only such a gateway takes ``worker_away`` as the reason the AI gave no answer (and the ``assist`` section).
+ASSIST_READY_FEATURE = "assist_ready"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -159,6 +161,20 @@ def _without_batch_id(receipt: Any) -> Any:
         return receipt
     kept = {name: value for name, value in found.items() if name != "batch_id"}
     return {**receipt, "result": {**result, "clip_batch": kept}}
+
+
+def _without_worker_away(receipt: Any) -> Any:
+    """``receipt`` saying ``timed_out`` where the AI worker was away, for a gateway without ``assist_ready``."""
+
+    result = receipt.get("result") if isinstance(receipt, dict) else None
+    found = result.get("assist") if isinstance(result, dict) else None
+    if (
+        not isinstance(result, dict)
+        or not isinstance(found, dict)
+        or found.get("unavailable") != "worker_away"
+    ):
+        return receipt
+    return {**receipt, "result": {**result, "assist": {**found, "unavailable": "timed_out"}}}
 
 
 def _refusal_words(outcome: str, reason: str, receipt: Any) -> str:
@@ -810,6 +826,8 @@ class ReviewGatewaySync:
             receipt = {**receipt, "detail": "provenance_unverified"}
         if receipt and QUEUE_BATCH_FEATURE not in self._gateway_features:
             receipt = _without_batch_id(receipt)
+        if receipt and ASSIST_READY_FEATURE not in self._gateway_features:
+            receipt = _without_worker_away(receipt)
         if receipt and CONTROL_FEATURE not in self._gateway_features:
             receipt = {
                 name: value

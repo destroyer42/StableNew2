@@ -207,6 +207,33 @@ class AiAssistIntegration:
             local_fallback_ready=code is None,
         )
 
+    def readiness(self) -> str:
+        """One closed word (``READINESS``) for a surface that only says whether an ask would be answered now: the phone.
+
+        It is the monitor's last reading, never a check of its own, so it may be a few seconds old; an ask is always
+        checked again."""
+
+        if self.closed or self.service is None:
+            return "off"
+        remote = self._remote.state()
+        if self.busy or remote in (RemoteState.RUNNING, RemoteState.LOCAL_FALLBACK):
+            return "working"
+        if remote is RemoteState.DISABLED:
+            code, _ = self._fallback_availability()
+            if code is None:
+                return "ready"
+            return "generating" if code is OutcomeCode.GENERATION_ACTIVE else "off"
+        self._start_remote_monitor()
+        if remote is RemoteState.UNAVAILABLE:
+            # Only a worker that is not there at all hands an ask to the PC's own AI.
+            return "pc_only" if self._fallback_availability()[0] is None else "away"
+        return {
+            RemoteState.READY: "ready",
+            RemoteState.RESTORED: "ready",
+            RemoteState.RECOVERING: "checking",
+            RemoteState.ERROR: "away",
+        }.get(remote, "off")
+
     def _fallback_availability(self) -> tuple[OutcomeCode | None, str]:
         code, reason = self._local_availability()
         if code is None:
