@@ -145,7 +145,6 @@ _WORKER_AWAY = frozenset(
 )
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
-#: The start of the line that says a saved finding went into the question; the phone draws the lines that start so.
 #: The starts of the lines saying what went into a question; the phone draws a line that starts "Used what ".
 _USED = "Used what the AI saw: "
 _USED_KEPT = "Used what you keep with this model: "

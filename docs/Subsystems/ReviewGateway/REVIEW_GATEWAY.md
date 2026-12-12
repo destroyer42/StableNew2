@@ -1277,7 +1277,7 @@ Answers are **checked again** against the form's descriptors: unknown keys, disa
 numbers ("7 to 9") are dropped, out-of-bounds numbers clamped and marked, text kept to one plain line (a file tag drops
 it). A rewrite suggests `positive` (and a changed `negative`).
 
-**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready) and is asked again each
+**Timing.** Until the worker answers, the record stays unanswered (RG-160 not-ready), asked again each
 sync cycle. Another AI request is waited for 90 s, the answer 300 s, then cancelled. Within a minute the same ask gets
 the same suggestions; a refusal is not reused.
 
@@ -1295,13 +1295,13 @@ queued**. A failed ask is `action_unavailable` / `assist_unavailable` with
 unframeable), `refused` (by the model) or `nothing_usable`.
 
 **Whether the AI would answer** is section `assist` (`{state}`), built every 15 s from the app's monitor and queue (worker not asked) for a gateway listing `assist_ready`. `state`: `ready`, `working` (an ask
-runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint only: the buttons stay.
+runs), `checking`, `generating` (only the PC's own AI, which yields), `pc_only` (worker away; the PC's AI answers, reading no pictures), `away` or `off`. A hint; buttons stay.
 
 **The phone** (`static/features/assist/`) adds **What next? ✦** under each settings form about a picture or clip and
 **Suggest ✦** in the prompt editor (**Adjust settings**), none on the review screen. Answers draw under the form,
 never over a picture: each change, why and **Apply**, which fills the form (`form:apply`, `note: from_ai`, marked
 "suggested"). Queueing records `assist: {suggestion_id}` in `phone_control` provenance. **Try with the
-uncensored model** sits beside **Ask again**; wait and answer name it.
+uncensored model** sits beside **Ask again**; wait and answer name it. With the PC away nothing is sent.
 
 **Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). A line by the buttons gives the section's
 state or "PC away". Closing a sheet stops nothing: the phone keeps each form and picture's last ask

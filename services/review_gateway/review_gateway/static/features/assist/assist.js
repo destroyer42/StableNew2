@@ -90,7 +90,7 @@ function wordsBox(context, panel, again) {
     el("label", { class: "assist-words" }, [el("span", { text: "What did you want? (optional)" }), input]),
     el("p", {
       class: "muted",
-      text: "The AI reads this form's settings, your words and any finding it saved that you can see. It may also read what you keep with this model. Not the picture.",
+      text: "The AI reads this form's settings, your words and any finding it saved that you can see. It may also read what you keep with this model. It does not see the picture.",
     }),
     el("div", { class: "assist-row" }, [button("Cancel", () => panel.replaceChildren()), button("Ask the AI", go, true)]),
   );

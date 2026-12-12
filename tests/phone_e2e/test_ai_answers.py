@@ -221,7 +221,7 @@ KEPT = "Used what you keep with this model: 30 steps kept more often (a tendency
 def test_the_answer_says_what_went_into_the_question(phone, gateway, used) -> None:
     clip_sheet(phone, gateway)
     phone.get_by_role("button", name="What next? ✦").click()
-    box = phone.get_by_text("Not the picture.", exact=False)
+    box = phone.get_by_text("It does not see the picture.", exact=False)
     expect(box).to_contain_text("It may also read what you keep with this model.")
     phone.get_by_role("button", name="Ask the AI").click()
     record = asked(gateway)
