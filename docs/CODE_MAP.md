@@ -33,6 +33,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `remote.py`: Remote Ollama readiness and one request per explicit AI Assist action
 - `remote_preview.py`: Operator-approved, per-user Remote Preview settings
 - `remote_transport.py`: Deadline-bounded HTTP over the operator-managed IPv4 loopback SSH forward
+- `review_terms.py`: The closed words a picture finding is made of: what is wrong and where (SMART-REVIEW-200)
 - `runtime.py`: One bounded, contained, CPU-only inference as a short-lived child (owner decision D2)
 - `selector.py`: The in-app model selector (owner decision D20): list the models that are ready to use and switch between them
 - `service.py`: Single-flight admission, yielding and outcome mapping for one AI request at a time
