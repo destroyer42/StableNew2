@@ -20,7 +20,6 @@ reads the owner's answers. Exit codes: 0 ok, 1 refused (digest, pictures, an ord
 from __future__ import annotations
 
 import argparse
-import json
 import shutil
 import sys
 from pathlib import Path
@@ -214,8 +213,19 @@ def _load_records(work: Path) -> tuple[dict[str, Any], dict[str, Any]]:
     return inbox_mod.load_records(work, "phase1"), inbox_mod.load_records(work, "phase2")
 
 
+def _register(args: argparse.Namespace, work: Path) -> None:
+    folder = Path(args.rating_folder) if args.rating_folder else None
+    for path in sittings.register_all(work, folder):
+        print("registered:", path)
+
+
 def build_sittings(args: argparse.Namespace) -> int:
     work = Path(args.workdir)
+    if args.register and (work / "sittings").is_dir():
+        # already built (a sitting is never rebuilt over its answers): only put them on the phone's To rate tab
+        print(f"sittings already built under {work / 'sittings'}; registering them")
+        _register(args, work)
+        return 0
     state = _setup(args)
     if state is None:
         return EXIT_REFUSED
@@ -238,9 +248,7 @@ def build_sittings(args: argparse.Namespace) -> int:
         f"{built['single'].get('items', 0)} single clip(s) of 16"
     )
     if args.register:
-        folder = Path(args.rating_folder) if args.rating_folder else None
-        for path in sittings.register_all(work, folder):
-            print("registered:", path)
+        _register(args, work)
     else:
         print(
             "register with: python -m tools.qualification.cont4_anchor --build-sittings --register --workdir ..."

@@ -155,7 +155,7 @@ def test_there_are_forty_jobs_with_the_plans_stages_seeds_prompts_and_pictures(
     phase1 = plan_mod.phase_jobs(jobs, "phase1")
     assert {job.stage for job in phase1} == {"hop1", "reach"} and len(phase1) == 24
     assert [job.arm for job in phase1] == sorted(
-        (job.arm for job in phase1)
+        job.arm for job in phase1
     )  # grouped by arm: fewer reloads
 
 
@@ -494,7 +494,12 @@ def test_the_job_failure_rule_names_each_cause_and_never_stops_on_peaks(
     assert "subject_a" not in result["handoffs"]["a"] and "subject_a" not in result["handoffs"]["b"]
     assert "subject_b" not in result["handoffs"]["a"] and "subject_b" in result["handoffs"]["b"]
     part, skipped = inbox_mod.phase2_jobs(world.jobs(), result["handoffs"])
-    assert {"hop2:a:subject_a", "hop2:b:subject_a", "hop2:a:subject_b", "hop2:a:kaladin_full"} == set(skipped)
+    assert {
+        "hop2:a:subject_a",
+        "hop2:b:subject_a",
+        "hop2:a:subject_b",
+        "hop2:a:kaladin_full",
+    } == set(skipped)
     assert len(part) == 16 - len(skipped)
 
 
@@ -748,18 +753,25 @@ def test_registration_lands_where_the_phone_reads_and_is_seen_by_the_app(
     assert not (work / "rating").exists()
 
 
-def test_the_cli_register_flag_uses_the_apps_default_folder(
-    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_cli_register_flag_uses_the_apps_default_folder_and_never_rebuilds(
+    world: World,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     work, _built_ = _built(world, tmp_path)
-    shutil_target = tmp_path / "default_folder"
-    monkeypatch.setattr(sittings, "default_rating_folder", lambda: shutil_target)
-    monkeypatch.setattr(cli.sittings.base, "encode_frames", _fake_encode)
+    default = tmp_path / "default_folder"
+    monkeypatch.setattr(sittings, "default_rating_folder", lambda: default)
 
-    for name in ("pairs", "reach", "single"):  # the CLI refuses to rebuild: register what is built
-        pass
-    assert len(sittings.register_all(work)) == 3
-    assert len(list(shutil_target.glob("*.json"))) == 3
+    assert cli.main(["--build-sittings", "--register", "--workdir", str(work)]) == 0
+
+    assert "already built" in capsys.readouterr().out
+    assert len(list(default.glob("*.json"))) == 3
+    assert {s.task_id for _p, s, _e in load_rating_specs(default) if s} == {
+        sittings.PAIRS_TASK,
+        sittings.SINGLE_TASK,
+        sittings.REACH_TASK,
+    }
 
 
 # ------------------------------------------------------------------ the verdict
@@ -998,7 +1010,7 @@ def test_the_answers_are_read_end_to_end_and_reach_is_described_but_never_counte
     # reach cannot move the verdict: the rule function takes no reach input at all
     assert "reach" not in inspect.signature(verdict.check_verdict).parameters
     assert "reach" not in inspect.getsource(verdict.check_verdict).lower()
-    assert [p for p in inspect.signature(verdict.check_verdict).parameters] == ["pairs", "singles"]
+    assert list(inspect.signature(verdict.check_verdict).parameters) == ["pairs", "singles"]
 
 
 def test_the_verdict_refuses_when_nothing_or_not_everything_is_answered(
