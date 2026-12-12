@@ -6,18 +6,15 @@
 // adds its own action there without the triage knowing it.
 
 import { closeSheet, el, sheet } from "../../core/dom.js";
+import { LABELS, t } from "../../core/labels.js";
 import { mediaOf } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { slots } from "../../core/slots.js";
 
 // The place is the lane's id; "open" is the chip row's button once the lane is chosen.
-export const PLACES = {
-  rework: { title: "Rework", open: "Fix ▸" },
-  clip: { title: "Make clip", open: "Make video ▸" },
-  continue: { title: "Continue", open: "Continue ▸" },
-  again: { title: "Again", open: "Again ▸" }, // CLIP-REVIEW CR-4: Again with changes, in its own lane
-  harvest: { title: "Harvest", open: "Harvest ▸" },
-};
+export const PLACES = Object.fromEntries(
+  Object.entries(LABELS.triage.place).map(([id, title]) => [id, { title, open: LABELS.triage.open[id] }]),
+); // CLIP-REVIEW CR-4: "again" is Again with changes, in its own lane
 const BY_MEDIA = { image: ["rework", "clip"], clip: ["continue", "again", "harvest"] };
 
 const toolsFor = (item, place) => slots.render("item.tools", { item, place });
@@ -33,12 +30,12 @@ export function openTools(item, place) {
   const tools = toolsFor(item, place);
   if (!PLACES[place] || !tools.length) return false;
   const { title } = PLACES[place];
-  const body = el("div", { class: "tool-sheet", role: "group", "aria-label": title }, tools);
+  const body = el("div", { class: "tool-sheet", role: "group", "aria-label": title, hook: "triage.tool-sheet" }, tools);
   body.addEventListener("click", (event) => event.target.closest("button") && closeSheet(), true);
   sheet(
     el("div", { class: "tool-sheet-head" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "" }), el("h2", { text: title })]),
     body,
-    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet })]),
+    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.close"), onclick: closeSheet, hook: "triage.tool-sheet-close" })]),
   );
   return true;
 }
@@ -48,9 +45,9 @@ export function openTools(item, place) {
 export function toolLine(item) {
   return el(
     "div",
-    { class: "toolline", role: "group", "aria-label": "Workflows" },
+    { class: "toolline", role: "group", "aria-label": t("triage.workflows"), hook: "triage.workflows" },
     placesOf(item).filter((place) => place !== "again").map((place) =>
-      el("button", { type: "button", text: `${PLACES[place].title} ▸`, onclick: () => openTools(item, place) }),
+      el("button", { type: "button", text: t("triage.place_open", { place: PLACES[place].title }), hook: `triage.open-${place}`, onclick: () => openTools(item, place) }),
     ),
   );
 }

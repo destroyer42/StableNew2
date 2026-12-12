@@ -7,6 +7,7 @@
 import { bus } from "../../core/bus.js";
 import { el, show, toast } from "../../core/dom.js";
 import { groupDecided, isStageGroup, memberHeld, membersOf } from "../../core/groups.js";
+import { LABELS, t } from "../../core/labels.js";
 import { chooseLane, holdLists, keepMembers, standing, waitsText } from "../../core/lanefree.js";
 import { TAGS, laneChips, laneText, mediaOf, refreshLists, reviewLists } from "../../core/lists.js";
 import { PREFETCH, mediaElement, prefetch } from "../../core/media.js";
@@ -41,38 +42,38 @@ export async function showTriage(runId, libraryId, view) {
 
 // "In Rework · not decided", and what became of the record; a hold that was not taken says why.
 function heldText(member) {
-  if (member.state === "refused" || member.state === "rejected") return `Lane${progress(member)}`;
+  if (member.state === "refused" || member.state === "rejected") return `${t("triage.lane")}${progress(member)}`;
   const lists = reviewLists();
-  const where = lists && member.decision.lane ? laneText(lists, member.decision.lane, mediaOf(member)) : "a lane";
-  return `In ${where} · not decided${member.state === "applied" ? "" : progress(member)}`;
+  const where = lists && member.decision.lane ? laneText(lists, member.decision.lane, mediaOf(member)) : t("triage.a_lane");
+  return `${t("triage.in_lane", { where })}${member.state === "applied" ? "" : progress(member)}`;
 }
 
 function statusText(item) {
   const held = membersOf(item).find(memberHeld);
   if (held) return heldText(held);
-  if (item.state === "rework") return "Sent for rework";
+  if (item.state === "rework") return t("triage.sent_for_rework");
   if (isStageGroup(item)) {
     // LANES-I: a job's stage versions; the line says what the group decision kept, and the final's progress.
     const decided = groupDecided(item);
-    if (!decided) return "Which to keep?"; // short: the status line stays one thin line on a small phone
+    if (!decided) return t("triage.which_to_keep"); // short: the status line stays one thin line on a small phone
     return `${decided}${progress(item)}`;
   }
   if (!item.decision) {
-    if (item.original_missing) return "Not decided · original not found";
-    if (!item.compare) return "Not decided";
-    return item.compare.desk ? "Reprocess result: which is better?" : "Rework result: which is better?";
+    if (item.original_missing) return t("triage.no_original");
+    if (!item.compare) return t("triage.not_decided");
+    return t(item.compare.desk ? "triage.reprocess_result" : "triage.rework_result");
   }
   if (item.decision.verdict === "hold") return heldText(item);
-  const choice = item.decision.favorite ? "Favorite" : item.decision.verdict === "keep" ? "Keep" : "Delete";
+  const choice = LABELS.triage[item.decision.favorite ? "favorite" : item.decision.verdict === "keep" ? "keep" : "delete"];
   return `${choice}${progress(item)}`;
 }
 
 function progress(item) {
-  if (item.state === "unsent") return " · sending…";
-  if (item.state === "pending") return " · waiting for PC";
-  if (item.state === "refused") return ` refused: ${REASONS[item.reason_code] || "no reason given"}`;
-  if (item.state === "rejected") return ` not saved: ${NOT_SAVED[item.reason_code] || "not accepted"}`;
-  return " · applied";
+  if (item.state === "unsent") return t("triage.sending");
+  if (item.state === "pending") return t("triage.waiting");
+  if (item.state === "refused") return t("triage.refused", { reason: REASONS[item.reason_code] || t("triage.no_reason") });
+  if (item.state === "rejected") return t("triage.not_saved", { reason: NOT_SAVED[item.reason_code] || t("triage.not_accepted") });
+  return t("triage.applied");
 }
 
 export function updateTriageStatus() {
@@ -93,19 +94,19 @@ function drawLanes(line, lists, item) {
   const now = standing(lists, item);
   const front = slots.render("lane.front", { item }); // AI-LOOK's chip
   if (now.verdict === "delete") {
-    line.replaceChildren(...front, el("span", { class: "muted", text: "Deleted · Keep it to give it a lane" }));
+    line.replaceChildren(...front, el("span", { class: "muted", text: t("triage.deleted_no_lane"), hook: "triage.deleted-note" }));
     return;
   }
   const current = now.lane?.id;
   const left = line.scrollLeft;
   const tools =
     current && hasTools(item, current)
-      ? el("button", { type: "button", class: "chiprow-open", text: PLACES[current].open, onclick: () => openTools(item, current) })
+      ? el("button", { type: "button", class: "chiprow-open", hook: "triage.lane-tools", text: PLACES[current].open, onclick: () => openTools(item, current) })
       : null;
   const pick = (lane) => {
     const triage = currentTriage();
     if (!triage || triage.list[triage.index] !== item || Date.now() < triage.lockedUntil) return;
-    if (!triage.ready) return toast("Still loading");
+    if (!triage.ready) return toast(t("triage.still_loading"));
     if (lane.id === current && !lane.album && hasTools(item, current)) return openTools(item, current);
     if (!chooseLane(item, lane)) return;
     updateTriageStatus();
@@ -117,7 +118,7 @@ function drawLanes(line, lists, item) {
 
 function attachSwipe(stage, media, info, item) {
   const taps = doubleTaps();
-  const hint = el("div", { class: "hint", hidden: "" });
+  const hint = el("div", { class: "hint", hidden: "", hook: "triage.swipe-hint" });
   stage.append(hint);
   let start = null;
   let pointers = 0;
@@ -148,7 +149,7 @@ function attachSwipe(stage, media, info, item) {
     hint.hidden = !choice;
     if (choice) {
       hint.className = `hint ${choice}`;
-      hint.textContent = choice.toUpperCase();
+      hint.textContent = LABELS.triage.swipe[choice];
     }
   });
   stage.addEventListener("pointerup", (event) => {
@@ -191,12 +192,13 @@ export function renderItem() {
   // the second line opens the item's workflows.
   const tags = reviewLists() ? null : el(
     "div",
-    { class: "tags", role: "group", "aria-label": "Reason tags" },
+    { class: "tags", role: "group", "aria-label": t("core.reason_tags"), hook: "triage.tags" },
     TAGS.map(([value, text]) => {
       const button = el("button", {
         type: "button",
         text,
         "data-tag": value,
+        hook: `triage.tag-${value}`,
         "aria-pressed": String(triage.tags.has(value)),
       });
       button.addEventListener("click", () => {
@@ -207,13 +209,13 @@ export function renderItem() {
       return button;
     }),
   );
-  const action = (className, text, label, onclick) =>
-    el("button", { type: "button", class: className, text, "aria-label": label, onclick });
+  const action = (className, text, label, onclick, hook) =>
+    el("button", { type: "button", class: className, text, "aria-label": label, onclick, hook });
   const lanes = !tags && holdLists() ? el("div", { class: "laneline" }) : null;
   const choices = [
-    action("delete", "Delete", "Delete", () => decide("delete", false)),
-    action("favorite", "★ Favorite", "Favorite", () => decide("keep", true)),
-    action("keep", "Keep", "Keep", () => decide("keep", false)),
+    action("delete", t("triage.delete"), t("triage.delete"), () => decide("delete", false), "triage.delete"),
+    action("favorite", t("triage.favorite_button"), t("triage.favorite"), () => decide("keep", true), "triage.favorite"),
+    action("keep", t("triage.keep"), t("triage.keep"), () => decide("keep", false), "triage.keep"),
   ];
   const current = triage;
   const allow = () => {
@@ -229,17 +231,17 @@ export function renderItem() {
     () =>
       stage.append(
         el("div", { class: "info" }, [
-          el("p", { text: "This item could not be loaded." }),
-          el("button", { type: "button", class: "primary", text: "Try again", onclick: renderItem }),
-          el("button", { type: "button", text: "Decide without seeing it", onclick: allow }),
+          el("p", { text: t("triage.load_failed"), hook: "triage.load-failed" }),
+          el("button", { type: "button", class: "primary", text: t("core.try_again"), onclick: renderItem, hook: "triage.retry" }),
+          el("button", { type: "button", text: t("triage.decide_unseen"), onclick: allow, hook: "triage.decide-unseen" }),
         ]),
       ),
     { once: true },
   );
 
-  const previous = action("", "‹", "Previous item", () => step(-1));
+  const previous = action("", "‹", t("triage.previous_item"), () => step(-1), "triage.previous");
   previous.disabled = index === 0;
-  const next = action("", "›", "Next item", () => step(1));
+  const next = action("", "›", t("triage.next_item"), () => step(1), "triage.next");
   next.disabled = index === list.length - 1;
 
   show(
@@ -247,8 +249,8 @@ export function renderItem() {
     true,
     el("div", { class: "triage" }, [
       el("div", { class: "status" }, [
-        el("span", { id: "state", role: "status" }),
-        el("button", { type: "button", text: `${index + 1} / ${list.length} · More info`, onclick: () => (info.hidden = !info.hidden) }),
+        el("span", { id: "state", role: "status", hook: "triage.state" }),
+        el("button", { type: "button", text: t("triage.more_info", { n: index + 1, total: list.length }), hook: "triage.position", onclick: () => (info.hidden = !info.hidden) }),
       ]),
       stage,
       el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [lanes, chipRow()].filter(Boolean)),
@@ -275,7 +277,7 @@ function decide(verdict, favorite, confirmed = false) {
   const triage = currentTriage();
   if (!triage || Date.now() < triage.lockedUntil) return;
   if (!triage.ready) {
-    toast("Still loading");
+    toast(t("triage.still_loading"));
     return;
   }
   const item = triage.list[triage.index];
@@ -292,7 +294,7 @@ function decide(verdict, favorite, confirmed = false) {
   const [held] = decideUndoably([[item, verdict, favorite, tags, stays]], "triage");
   if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest });
   if (navigator.vibrate) navigator.vibrate(15);
-  const done = favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted";
+  const done = t(favorite ? "triage.done_favorite" : verdict === "keep" ? "triage.done_keep" : "triage.done_delete");
   const waits = stays.lane ? waitsText(hold, stays.lane) : "";
   toast(waits ? `${done} · ${waits}` : done);
   advance();
@@ -305,7 +307,7 @@ export function advance() {
     renderItem();
     triage.lockedUntil = Date.now() + 250; // a double tap must not decide the next item unseen
   } else {
-    toast(isStream(triage.runId) ? "Nothing more to review" : "End of this run");
+    toast(t(isStream(triage.runId) ? "triage.nothing_more" : "triage.end_of_run"));
     location.hash = leaving(triage.runId);
   }
 }

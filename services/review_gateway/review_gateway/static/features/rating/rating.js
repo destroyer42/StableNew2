@@ -21,7 +21,7 @@ const STATES = {
 // gateway without rating tasks it hides itself and calls ``unavailable``.
 export function entry(unavailable = () => {}) {
   const count = el("span", { class: "rt-count", hidden: "" });
-  const open = el("button", { type: "button", class: "wide", onclick: () => (location.hash = "#/rate") }, [
+  const open = el("button", { type: "button", class: "wide", hook: "rating.to-rate", onclick: () => (location.hash = "#/rate") }, [
     document.createTextNode("To rate"),
     count,
   ]);

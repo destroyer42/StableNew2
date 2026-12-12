@@ -8,36 +8,43 @@ import re
 
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import LOAD, RUN, pair, ready
+from tests.phone_e2e.harness import LOAD, RUN, hook, label, pair, ready
 
-TABS = ["Review", "Lanes", "Create", "Queue", "More"]
+# The five tabs in their order. The Lanes screens' wording moves to the labels file with their own package.
+TABS = {
+    "review": label("inbox.tab"),
+    "lanes": "Lanes",
+    "create": label("core.tab.create"),
+    "queue": label("core.tab.queue"),
+    "more": label("core.tab.more"),
+}
 HEAD = "a" * 40
 MAIN = "b" * 40
 
 
 def tab(phone, name: str):
-    return phone.locator("#tabs").get_by_role("link", name=name, exact=True)
+    return hook(phone, f"tabs.{name}")
 
 
 def current(phone, name: str) -> None:
-    expect(phone.locator("#tabs a[aria-current='page']")).to_have_text(name)
+    expect(phone.locator("#tabs a[aria-current='page']")).to_have_text(TABS[name])
 
 
 def test_the_tab_bar_holds_five_tabs_and_marks_the_one_shown(phone, gateway) -> None:
     gateway.publish("one")
     pair(phone, gateway)
 
-    expect(phone.locator("#tabs a")).to_have_text(TABS)
-    current(phone, "Review")
-    for name, title, address in (
-        ("Lanes", "Lanes", "#/lanes"),
-        ("Create", "Create", "#/create"),
-        ("Queue", "Queue", "#/queue"),
-        ("More", "More", "#/more"),
-        ("Review", "Review", "#/"),
+    expect(phone.locator("#tabs a")).to_have_text(list(TABS.values()))
+    current(phone, "review")
+    for name, address in (
+        ("lanes", "#/lanes"),
+        ("create", "#/create"),
+        ("queue", "#/queue"),
+        ("more", "#/more"),
+        ("review", "#/"),
     ):
         tab(phone, name).click()
-        expect(phone.locator("#title")).to_have_text(title)
+        expect(hook(phone, "core.title")).to_have_text(TABS[name])
         current(phone, name)
         assert phone.evaluate("location.hash") == address
 
@@ -46,34 +53,34 @@ def test_screens_below_a_tab_keep_it_marked(phone, gateway) -> None:
     gateway.publish("one")
     pair(phone, gateway)
 
-    phone.get_by_role("button", name="Pipeline runs, 1 to review").click()
-    current(phone, "Review")
+    hook(phone, "inbox.section-pipeline").click()
+    current(phone, "review")
     phone.evaluate(f"location.hash = '#/run/{RUN}'")
-    current(phone, "Review")
+    current(phone, "review")
     phone.evaluate("location.hash = '#/settings'")
-    current(phone, "More")
+    current(phone, "more")
     phone.evaluate("location.hash = '#/requests'")
-    current(phone, "Queue")
+    current(phone, "queue")
     phone.evaluate("location.hash = '#/lanes/rework'")
-    current(phone, "Lanes")
+    current(phone, "lanes")
     phone.evaluate("location.hash = '#/rate'")
-    current(phone, "More")
+    current(phone, "more")
 
 
 def test_create_says_coming_soon_and_queue_leads_to_what_waits(phone, gateway) -> None:
     pair(phone, gateway, scopes=("review", "queue"))
 
-    tab(phone, "Create").click()
-    expect(phone.locator("#view")).to_contain_text("coming soon")
-    expect(phone.get_by_role("button", name="Back")).to_be_hidden()
+    tab(phone, "create").click()
+    expect(hook(phone, "core.create-soon")).to_have_text(label("core.create_soon"))
+    expect(hook(phone, "core.back")).to_be_hidden()
 
-    tab(phone, "Queue").click()
+    tab(phone, "queue").click()
     expect(phone.locator("#view")).to_contain_text("has not sent its queue")
-    phone.get_by_role("button", name="Waiting for the PC ›").click()
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
-    current(phone, "Queue")
-    phone.get_by_role("button", name="Back").click()
-    expect(phone.locator("#title")).to_have_text("Queue")
+    hook(phone, "queued.waiting").click()
+    expect(hook(phone, "core.title")).to_have_text("Waiting for the PC")
+    current(phone, "queue")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.tab.queue"))
 
 
 def test_what_waits_on_the_phone_is_reachable_from_queue_without_the_gateway(
@@ -92,67 +99,68 @@ def test_what_waits_on_the_phone_is_reachable_from_queue_without_the_gateway(
     phone.evaluate("(entry) => localStorage.setItem('rg.unsent', JSON.stringify([entry]))", waiting)
     phone.reload()  # a fresh start: the phone has not heard what it may do
 
-    tab(phone, "Queue").click()
-    phone.get_by_role("button", name="Waiting for the PC (1) ›").click()
-    expect(phone.locator("#title")).to_have_text("Waiting for the PC")
+    tab(phone, "queue").click()
+    expect(hook(phone, "queued.waiting")).to_contain_text("(1)")
+    hook(phone, "queued.waiting").click()
+    expect(hook(phone, "core.title")).to_have_text("Waiting for the PC")
 
 
 def test_a_phone_that_may_not_queue_sees_no_waiting_list_on_the_queue_tab(phone, gateway) -> None:
     pair(phone, gateway)
 
-    tab(phone, "Queue").click()
+    tab(phone, "queue").click()
     expect(phone.locator("#view")).to_contain_text("not allowed to queue")
-    expect(phone.get_by_role("button", name="Waiting for the PC ›")).to_have_count(0)
+    expect(hook(phone, "queued.waiting")).to_have_count(0)
 
 
 def test_more_holds_settings_and_back_returns_to_more(phone, gateway) -> None:
     pair(phone, gateway)
 
-    tab(phone, "More").click()
-    expect(phone.get_by_role("button", name="Update the PC…")).to_have_count(0)
-    phone.get_by_role("button", name="Settings", exact=True).click()
-    expect(phone.locator("#title")).to_have_text("Settings")
-    current(phone, "More")
-    phone.get_by_role("button", name="Back").click()
-    expect(phone.locator("#title")).to_have_text("More")
+    tab(phone, "more").click()
+    expect(hook(phone, "status.update-pc")).to_have_count(0)
+    hook(phone, "core.settings").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.settings"))
+    current(phone, "more")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.tab.more"))
 
 
 def test_more_offers_update_the_pc_to_a_phone_paired_for_it(phone, gateway) -> None:
     gateway.pc_status(HEAD, MAIN)
     pair(phone, gateway, scopes=("review", "queue", "admin"))
 
-    tab(phone, "More").click()
-    phone.get_by_role("button", name="Update the PC…").click()
-    expect(phone.locator(".run.pc")).to_contain_text("PC last reported")
-    current(phone, "More")
-    phone.get_by_role("button", name="Back").click()
-    expect(phone.locator("#title")).to_have_text("More")
+    tab(phone, "more").click()
+    hook(phone, "status.update-pc").click()
+    expect(hook(phone, "status.pc")).to_contain_text("PC last reported")
+    current(phone, "more")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.tab.more"))
 
 
 def test_settings_opened_from_home_goes_back_home(phone, gateway) -> None:
     pair(phone, gateway)
 
-    phone.get_by_role("button", name="Settings").click()
-    expect(phone.locator("#title")).to_have_text("Settings")
-    phone.get_by_role("button", name="Back").click()
-    expect(phone.locator("#title")).to_have_text("Review")
+    hook(phone, "core.settings").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.settings"))
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.review"))
 
 
 def test_the_tab_bar_makes_way_for_an_item_and_for_pairing(phone, gateway) -> None:
     gateway.publish("one")
     phone.goto("/")
-    expect(phone.locator("#title")).to_have_text("Pair this phone")
+    expect(hook(phone, "core.title")).to_have_text("Pair this phone")
     expect(phone.locator("#tabs")).to_be_hidden()
 
     pair(phone, gateway)
     expect(phone.locator("#tabs")).to_be_visible()
-    phone.get_by_role("button", name="Review all (1)").click()
+    hook(phone, "inbox.review-all").click()
     ready(phone)
     expect(phone.locator("#tabs")).to_be_hidden()
     # The decision buttons reach the bottom of the screen, as before the tab bar.
     box = phone.locator(".actions").bounding_box()
     assert box and abs(box["y"] + box["height"] - phone.viewport_size["height"]) <= 1
-    phone.get_by_role("button", name="Back").click()
+    hook(phone, "core.back").click()
     expect(phone.locator("#tabs")).to_be_visible()
 
 
@@ -178,13 +186,13 @@ def test_a_card_contributed_to_create_replaces_coming_soon(phone, gateway) -> No
         f"""async () => {{ {LOAD}
         const {{ slots }} = await load("slots.js");
         const {{ el }} = await load("dom.js");
-        slots.contribute("create.cards", () => el("button", {{ type: "button", text: "Run a pack" }}));
+        slots.contribute("create.cards", () => el("button", {{ type: "button", text: "Run a pack", hook: "test.card" }}));
     }}"""
     )
 
-    tab(phone, "Create").click()
-    expect(phone.get_by_role("button", name="Run a pack")).to_be_visible()
-    expect(phone.locator("#view")).not_to_contain_text("coming soon")
+    tab(phone, "create").click()
+    expect(hook(phone, "test.card")).to_be_visible()
+    expect(hook(phone, "core.create-soon")).to_have_count(0)
 
 
 def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
@@ -203,12 +211,12 @@ def test_a_features_screen_replaces_the_stand_in_and_its_sub_routes_are_its_own(
     )
 
     phone.evaluate("location.hash = '#/create/clip'")
-    expect(phone.locator("#title")).to_have_text("Clip")
-    current(phone, "Create")
+    expect(hook(phone, "core.title")).to_have_text("Clip")
+    current(phone, "create")
     phone.evaluate("location.hash = '#/create/pack/abc'")
     expect(phone.locator("#view")).to_have_text("Pack abc")
     # A sub-address nobody registered shows the tab's own screen.
     phone.evaluate("location.hash = '#/create/nothing'")
-    expect(phone.locator("#title")).to_have_text("Create")
-    tab(phone, "Queue").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.tab.create"))
+    tab(phone, "queue").click()
     expect(phone.locator("#view")).to_have_text(re.compile("My queue"))

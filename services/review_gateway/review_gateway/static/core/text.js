@@ -1,37 +1,18 @@
 // Shared wording: reasons, section names, run names and ages.
 
+import { LABELS, t } from "./labels.js";
 import { groupName } from "./store.js";
 
-export const REASONS = {
-  digest_mismatch: "the file changed on the PC",
-  unknown_item: "the PC no longer has this item",
-  revoked_device: "this phone was revoked",
-  not_granted: "not allowed",
-  invalid_record: "the PC rejected the request",
-  favorite_with_delete: "favorite and delete together",
-  archive_failed: "the PC could not move the file",
-  admission_refused: "the PC refused the action",
-  summary_changed: "the PC's summary changed",
-  action_unavailable: "the PC cannot do this for this image",
-  prepare_required: "the summary expired; ask again",
-  already_decided: "it is already kept or deleted",
-};
+export const REASONS = LABELS.core.reason;
 
 // PHONE-FAST: the review sections, by the category id the PC sends. Evaluation sittings are not a section here.
-export const SECTIONS = {
-  pipeline: "Pipeline runs",
-  learning: "Learning runs",
-  reprocess: "Reprocess and rework",
-  video: "Movie clips",
-  testing: "Test runs",
-  other: "Other",
-};
+export const SECTIONS = LABELS.core.section;
 
 export const isStream = (runId) => runId === "all" || runId.startsWith("all:");
 
 export function runName(runId) {
-  if (isStream(runId)) return runId === "all" ? "To review" : `To review: ${SECTIONS[runId.slice(4)] || "Other"}`;
-  if (runId.startsWith("batch:")) return groupName(runId) || "Batch";
+  if (isStream(runId)) return runId === "all" ? t("core.to_review") : t("core.to_review_in", { section: SECTIONS[runId.slice(4)] || SECTIONS.other });
+  if (runId.startsWith("batch:")) return groupName(runId) || t("core.batch");
   const match = /^(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})\d{2}_(.*)$/.exec(runId);
   if (!match) return runId;
   const [, year, month, day, hour, minute, name] = match;
@@ -47,21 +28,21 @@ export function runName(runId) {
 
 export function ago(then, now) {
   const minutes = Math.max(0, Math.round((Date.parse(now) - Date.parse(then)) / 60000));
-  if (minutes < 1) return "just now";
-  if (minutes < 120) return `${minutes} min ago`;
-  return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 1) return t("core.just_now");
+  if (minutes < 120) return t("core.minutes_ago", { n: minutes });
+  return t("core.hours_ago", { n: Math.round(minutes / 60) });
 }
 
 export function duration(milliseconds) {
   const minutes = Math.round(milliseconds / 60000);
-  if (minutes < 120) return `${minutes} min`;
+  if (minutes < 120) return t("core.minutes", { n: minutes });
   const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
+  return hours < 48 ? t("core.hours", { n: hours }) : t("core.days", { n: Math.round(hours / 24) });
 }
 
 export function since(milliseconds) {
   const minutes = Math.max(1, Math.round(milliseconds / 60000));
-  if (minutes < 120) return `${minutes} min`;
+  if (minutes < 120) return t("core.minutes", { n: minutes });
   const hours = Math.round(minutes / 60);
-  return hours < 48 ? `${hours} h` : `${Math.round(hours / 24)} days`;
+  return hours < 48 ? t("core.hours", { n: hours }) : t("core.days", { n: Math.round(hours / 24) });
 }

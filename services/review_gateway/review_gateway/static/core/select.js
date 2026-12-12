@@ -6,6 +6,7 @@
 
 import { bus } from "./bus.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
+import { t } from "./labels.js";
 import { canQueue } from "./session.js";
 import { slots } from "./slots.js";
 
@@ -70,7 +71,7 @@ export function toggle(key) {
 // Select all / Select undecided / Select waiting. Nothing to choose leaves what is chosen as it is.
 export function choose(keys) {
   if (!current) return;
-  if (!keys.length) return toast("Nothing to select");
+  if (!keys.length) return toast(t("core.nothing_to_select"));
   current.keys = new Set(keys);
   draw();
 }
@@ -138,9 +139,9 @@ export function pressable(node, { scope, key, open, redraw, skip }) {
 // The header over a list in select mode: the count (or ``note``), the screen's own choosers as [text, () => keys], and ✕.
 export function selectTools(choosers, note = "") {
   return el("div", { class: "tools select-tools" }, [
-    el("span", { class: "grow", role: "status", text: note || `${chosenCount()} selected` }),
-    ...choosers.map(([text, keys]) => el("button", { type: "button", text, onclick: () => choose(keys()) })),
-    el("button", { type: "button", text: "✕", "aria-label": "Stop selecting", onclick: () => leave() }),
+    el("span", { class: "grow", role: "status", text: note || t("core.selected", { n: chosenCount() }), hook: "core.selected-count" }),
+    ...choosers.map(([text, keys, hook]) => el("button", { type: "button", text, hook, onclick: () => choose(keys()) })),
+    el("button", { type: "button", text: "✕", "aria-label": t("core.stop_selecting"), onclick: () => leave(), hook: "core.stop-selecting" }),
   ]);
 }
 
@@ -161,23 +162,23 @@ export function doButton(ordered, place) {
   };
   const open = () =>
     sheet(
-      el("h2", { text: `Do with ${context.total} selected` }),
+      el("h2", { text: t("core.do_with", { n: context.total }) }),
       context.total > MAX_ACTION
-        ? el("p", { class: "muted", text: `Actions take ${MAX_ACTION} at a time: the first ${MAX_ACTION} in screen order.` })
+        ? el("p", { class: "muted", text: t("core.do_limit", { max: MAX_ACTION }) })
         : null,
       ...entries.map((entry) => {
         const applies = entry.applies ?? context.items.length;
-        const node = el("button", { type: "button", class: "do-entry", onclick: () => entry.run({ items: context.items, done }) }, [
+        const node = el("button", { type: "button", class: "do-entry", hook: "core.do-entry", onclick: () => entry.run({ items: context.items, done }) }, [
           el("span", { text: entry.label }),
-          el("span", { class: "muted", text: `${applies} of ${context.items.length}` }),
+          el("span", { class: "muted", text: t("core.applies", { n: applies, total: context.items.length }) }),
           entry.note ? el("span", { class: "muted do-note", text: entry.note }) : null,
         ]);
         node.disabled = applies === 0;
         return node;
       }),
-      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Cancel", onclick: closeSheet })]),
+      el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "core.sheet-cancel" })]),
     );
-  return el("button", { type: "button", class: "do", text: "Do ▾", onclick: open });
+  return el("button", { type: "button", class: "do", text: t("core.do"), onclick: open, hook: "core.do" });
 }
 
 // PB-4: "Step through ›" on a screen with nothing selected: the first MAX_ACTION of ``ordered`` in screen order. It is the
@@ -187,7 +188,7 @@ export function stepButton(ordered, place) {
   const items = ordered.slice(0, MAX_ACTION);
   const entry = slots.render("select.actions", { items, total: ordered.length, place }).find((one) => one.step);
   if (!entry || !(entry.applies ?? items.length)) return null;
-  return el("button", { type: "button", class: "step-open", text: entry.label, onclick: () => entry.run({ items, done: () => {} }) });
+  return el("button", { type: "button", class: "step-open", hook: "core.step", text: entry.label, onclick: () => entry.run({ items, done: () => {} }) });
 }
 
 bus.on("route:start", stop); // a selection ends with its screen
