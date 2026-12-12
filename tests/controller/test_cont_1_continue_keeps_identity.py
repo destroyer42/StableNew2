@@ -20,6 +20,7 @@ from src.controller.continue_clip import continue_clip, inspect_continuation
 from src.controller.storyboard_submission_service import StoryboardSubmissionService
 from src.pipeline.njr_core_v26 import thaw_json
 from src.queue.job_model import JobStatus
+from src.utils.image_metadata import build_contract_kv, write_png_metadata
 from src.video.motion_intent import MOTION_INTENT_FIELD, compose_prompt, motion_intent_record
 from src.video.sequence_ledger import sha256_of
 from src.video.storyboard_tree_store import StoryboardTreeStore
@@ -197,6 +198,57 @@ def test_a_continuation_of_a_continuation_keeps_the_scene_and_what_it_carried(
     assert _segment(second)["negative_prompt"] == NEGATIVE
     assert _segment(second)["frame_count"] == 121
     assert [slot["helper"] for slot in stage[HELPER_LORAS_KEY]] == ["dr34ml4y-i2v-v2"]
+
+
+FACE = "beautiful symmetrical face, detailed eyes"
+
+
+def _face_fixed_source(tmp_path: Path) -> None:
+    """The clip's source picture as ADetailer leaves it: its last stage's prompt is the face's, not the scene's."""
+
+    picture = tmp_path / "sources" / "source.png"
+    payload = {
+        "stage": "adetailer",
+        "stage_history": [{"stage": "txt2img", "prompt": SCENE}],
+        "stage_manifest": {"stage": "adetailer", "original_prompt": FACE, "prompt": f"{FACE}, hd"},
+    }
+    record = build_contract_kv(payload, job_id="picture", run_id="r", stage="adetailer")
+    assert write_png_metadata(picture, record)
+
+
+@pytest.mark.parametrize("surface", sorted(SURFACES))
+def test_a_clip_made_with_the_face_prompt_continues_with_the_pictures_scene(
+    tmp_path: Path, surface: str
+) -> None:
+    """Owner, 2026-12-11: the scene carried is the original picture's, whether or not ADetailer was run."""
+
+    env = _setup(tmp_path, _source_form(prompt=compose_prompt(FACE, MOTION)))
+    assert inspect_continuation(env.service, env.job_id).prompt == FACE  # the picture says nothing
+    _face_fixed_source(tmp_path)
+
+    njr = SURFACES[surface](env, env.job_id, "sits down on a bench")
+
+    assert _stage(njr)["prompt"] == f"{SCENE}, sits down on a bench"
+
+
+def test_a_take_that_already_carries_the_face_prompt_continues_with_the_scene(
+    tmp_path: Path,
+) -> None:
+    env = _setup(tmp_path, _source_form(prompt=compose_prompt(FACE, MOTION)))
+    first = _phone(env, env.job_id, "sits down on a bench")  # queued before the fix
+    finish_take(env.repository, tmp_path, first.job_id)
+    _face_fixed_source(tmp_path)
+
+    read = inspect_continuation(env.service, first.job_id)
+
+    assert (read.prompt, read.motion_phrase) == (SCENE, "sits down on a bench")
+
+
+def test_a_scene_typed_for_the_clip_is_kept(tmp_path: Path) -> None:
+    env = _setup(tmp_path, _source_form(prompt=compose_prompt("my own scene", MOTION)))
+    _face_fixed_source(tmp_path)
+
+    assert inspect_continuation(env.service, env.job_id).prompt == "my own scene"
 
 
 # ----------------------------------------------------------------------------- helpers, negative, length

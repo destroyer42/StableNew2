@@ -25,6 +25,7 @@ from src.controller.app_controller import AppController
 from src.controller.review_batch_service import prepare_review_batch
 from src.pipeline import reprocess_config
 from src.pipeline.executor import _MAX_IMAGE_DIMENSION, Pipeline
+from src.pipeline.stage_artifact_writer import extract_stage_history
 from src.utils.file_io import load_image_to_base64
 from src.utils.image_metadata import (
     build_contract_kv,
@@ -392,3 +393,18 @@ def test_an_upright_picture_needs_no_orientation_flag(tmp_path):
     [stage] = _preview(_picture(tmp_path)).stage_chain
 
     assert reprocess_config.EXIF_UPRIGHT_KEY not in stage.extra
+
+
+def test_a_face_fixed_picture_hands_on_its_own_prompt_not_the_face_prompt(tmp_path) -> None:
+    """Owner, 2026-12-11: Make Video and a re-work start from the picture's prompt, whether or not ADetailer ran."""
+
+    generated = {"stage": "txt2img", "prompt": "a fox, masterpiece", "negative_prompt": "blurry"}
+    face = {**_RECORDED, "prompt": "perfect face", "negative_prompt": "bad eyes"}
+    picture = _picture(tmp_path, face, stage="adetailer", history=(generated,))
+
+    baseline = _baseline(picture)
+
+    assert (baseline["prompt"], baseline["negative_prompt"]) == ("a fox, masterpiece", "blurry")
+    # A later pass records what this stage was authored with, so the next re-work finds it.
+    first, last = extract_stage_history(picture)
+    assert first == generated and last["original_prompt"] == "a lighthouse"
