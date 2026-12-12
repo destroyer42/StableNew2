@@ -230,9 +230,8 @@ owner's operator run. The remote call already constrains output with the JSON sc
 ## 13. Visual candidates (PR-AI-VL-220, owner decision D22)
 
 The owner asked for a vision-language model, LFM3-VL-2B (Liquid AI, Q4_K_M with the F16 `mmproj` projector, llama.cpp `b11960` or
-later), prepared as a comparator. It is **not** in `config/ai_model_registry.json`: that registry feeds the selector (AI-202b lists
-every imported and verified entry), Preview enablement and `import-model`, all of which treat an entry as a text model, so a
-visual entry there would be offered for text use. It is recorded in `config/ai_visual_candidates.json` (model and projector each
+later), prepared as a comparator. It is **not** in `config/ai_model_registry.json`, whose entries the selector, Preview
+enablement and `import-model` all treat as text models. It is recorded in `config/ai_visual_candidates.json` (model and projector each
 with repository, 40-character revision, file name, size, SHA-256; license text hash; required build; `qualified`,
 `production_eligible`, `text_registry_eligible` and `image_invocation_approved` all false), read only by
 `tools/qualification/vl220/` (fail-closed admission: pinned bytes, matching GGUF headers, required build, license
@@ -245,8 +244,7 @@ acknowledgement, firewall rule and attestation, evaluation-root import, assets a
 
 AI-VL-230 adds Google Gemma 4 12B Instruct QAT Q4_0 and its verified projector to the visual catalog. It shares the VL-220
 evaluation driver and pinned CPU archive. The Gemma profile selects the bundled Jinja template and binds its execution,
-case and label digests. Both candidates are unqualified. See the [operator runbook](../../runbooks/ai_visual_evaluation.md)
-for staged files, imports, readiness and firewall attestation.
+case and label digests. Both candidates are unqualified. See the [operator runbook](../../runbooks/ai_visual_evaluation.md).
 
 Smart Review visual Preview (D28; SR200-1 built, the rest open):
 [SMART-REVIEW-200](../../work_packages/SMART-REVIEW-200_vision_review_preview.md).
@@ -294,5 +292,8 @@ Both providers use the same instruction frame, response schema and deterministic
 adapter also checks the wire envelope before canonical validation. D17 planning remains read-only and D10 applies when a plan uses local
 inference. Neither provider can submit production work. Review displays the model identity from the completed request.
 
+The health check before a request is tried twice, 1.5 s, then 10 s for a waking worker; a generation is never
+sent twice (D25). `remote_health_timeout`: both failed, nothing was sent. `AiAssistIntegration.readiness()` gives the phone
+one of `status.READINESS` from the monitor's last reading.
+
 See [Remote Preview setup and acceptance](../../runbooks/ai_assist_preview_activation.md#remote-preview).
-Desktop acceptance, simultaneous GPU workloads and model qualification each require applicable evidence.

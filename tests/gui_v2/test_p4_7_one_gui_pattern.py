@@ -22,6 +22,7 @@ from src.gui.view_contracts.media_image_decode import decode_inspection_image
 from src.utils.bounded_work_pool import BoundedWorkPool, get_gui_work_pool
 from src.utils.lru_cache import LruCache
 from src.utils.thread_registry import get_thread_registry
+from tests.helpers.process_state import reset_process_global_runtime_state
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -95,6 +96,32 @@ class _ShuttingDownRegistry:
 
     def is_shutdown_requested(self) -> bool:
         return self.shutting_down
+
+
+def test_two_jobs_queued_together_do_not_share_the_only_idle_worker() -> None:
+    pool = BoundedWorkPool(max_workers=3, idle_seconds=5.0)
+    pool.submit(lambda: None, name="warm up").result(5)
+    _wait(lambda: pool.stats()["idle"] == 1)
+    gate = threading.Event()
+    try:
+        slow = pool.submit(gate.wait, 5, name="slow")
+        assert pool.submit(lambda: "quick", name="quick").result(2) == "quick"
+        assert not slow.done()
+    finally:
+        gate.set()
+        pool.stop()
+
+
+def test_the_per_test_reset_leaves_a_shared_pool_that_still_stops_with_the_registry() -> None:
+    """The reset clears the registry's listeners; a pool an earlier test used must not keep workers waiting."""
+    get_gui_work_pool().submit(lambda: None, name="earlier test").result(5)
+    reset_process_global_runtime_state()
+    gate = threading.Event()
+    jobs = [get_gui_work_pool().submit(gate.wait, 5, name=f"job {n}") for n in range(2)]
+    _wait(lambda: get_gui_work_pool().stats()["running"] == 2)
+    gate.set()
+    assert [job.result(5) for job in jobs] == [True, True]
+    assert get_thread_registry().shutdown_all(timeout=2.0)["timeout"] == 0
 
 
 def test_pool_stop_drops_queued_jobs_and_refuses_new_ones_during_shutdown() -> None:

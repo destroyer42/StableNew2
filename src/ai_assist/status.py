@@ -43,6 +43,9 @@ EGRESS_NOT_ATTESTED = "not_attested"
 #: An attestation exists but does not name the active runtime build and executable (or is a legacy free-text record).
 EGRESS_NOT_COVERED = "not_covered"
 
+#: What ``AiAssistIntegration.readiness`` may say: whether an ask would be answered now, in one word.
+READINESS = ("ready", "working", "checking", "generating", "pc_only", "away", "off")
+
 MISSING_PINNED_BUILD = "pinned_build"
 MISSING_IMPORTED_MODEL = "imported_model"
 MISSING_ENABLEMENT = "enablement"
@@ -205,6 +208,7 @@ __all__ = [
     "EGRESS_NOT_ATTESTED",
     "EGRESS_NOT_COVERED",
     "MODEL_REGISTRY_PATH",
+    "READINESS",
     "RUNTIME_MANIFEST_PATH",
     "STATE_INTEGRITY_FAILED",
     "MISSING_ATTESTATION",

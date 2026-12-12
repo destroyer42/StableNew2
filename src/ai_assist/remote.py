@@ -43,6 +43,9 @@ from src.utils.thread_registry import get_thread_registry
 logger = logging.getLogger(__name__)
 
 HEALTH_SECONDS = 1.5
+#: An ask asks a slow worker once more, this patiently, before it gives up. The check sends no prompt, so repeating it
+#: never replays a generation (D25); the monitor, which checks again in seconds, does not wait.
+ASK_HEALTH_SECONDS = 10.0
 HEALTH_LIMIT = 128 * 1024
 READY_TTL = 8.0
 RECOVERY_INTERVAL = 3.0
@@ -228,15 +231,22 @@ class RemoteAssist:
             return settings.preferred and identity in settings.approvals
         return settings.approval == identity
 
-    def _probe(self, identity: RemoteApproval, token: AiCancelToken, one_off: bool = False) -> None:
+    def _probe(
+        self,
+        identity: RemoteApproval,
+        token: AiCancelToken,
+        one_off: bool = False,
+        *,
+        patient: bool = False,
+    ) -> None:
         with self._lock:
             self._probe_number += 1
             number = self._probe_number
         try:
-            version = self._metadata("/api/version", token)
+            version = self._metadata("/api/version", token, patient)
             if version.get("version") != identity.version:
                 raise TransportFailure("identity_mismatch")
-            catalog = self._metadata("/api/tags", token).get("models")
+            catalog = self._metadata("/api/tags", token, patient).get("models")
             if not isinstance(catalog, list):
                 raise TransportFailure("identity_mismatch")
             matches = [
@@ -286,8 +296,19 @@ class RemoteAssist:
                 state = RemoteState.RESTORED
             self._health = _Health(identity, state, time.monotonic())
 
-    def _metadata(self, path: str, token: AiCancelToken) -> dict[str, Any]:
-        status, raw = self._transport(path, None, token, HEALTH_SECONDS, HEALTH_LIMIT)
+    def _metadata(self, path: str, token: AiCancelToken, patient: bool = False) -> dict[str, Any]:
+        try:
+            status, raw = self._transport(path, None, token, HEALTH_SECONDS, HEALTH_LIMIT)
+        except TransportFailure as exc:
+            if not patient or str(exc) != "timeout":
+                raise
+            try:
+                status, raw = self._transport(path, None, token, ASK_HEALTH_SECONDS, HEALTH_LIMIT)
+            except TransportFailure as again:
+                # Named apart from a generation that ran too long: the worker never had the request.
+                raise TransportFailure(
+                    "health_timeout" if str(again) == "timeout" else str(again)
+                ) from None
         if status in (401, 403, 404):
             raise TransportFailure("identity_mismatch")
         if status != 200:
@@ -358,7 +379,7 @@ class RemoteAssist:
         try:
             self._require_approval(identity, token, one_off)
             # The short-lived readiness cache is for display and monitoring. Revalidate identity before sending data.
-            self._probe(identity, token, one_off)
+            self._probe(identity, token, one_off, patient=True)
             self._require_approval(identity, token, one_off)
             self.set_active(RemoteState.RUNNING)
             status, raw = self._transport(
