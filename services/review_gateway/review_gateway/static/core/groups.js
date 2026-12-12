@@ -4,8 +4,10 @@
 // member on each set-aside Delete (LANES-H), and one Undo takes them all back. The compare view, the chip row, the run
 // grid and batch select all decide through `groupChoices`, so they agree.
 
+import { LABELS, t } from "./labels.js";
+
 const TODO = ["undecided", "refused", "rejected"];
-const NAMES = { txt2img: "txt2img", img2img: "img2img", adetailer: "ADetailer", upscale: "Upscale" };
+const NAMES = LABELS.core.stage;
 
 export const isStageGroup = (item) =>
   item?.group?.kind === "stage" && Array.isArray(item.group.members) && item.group.members.length > 1;
@@ -25,7 +27,7 @@ export function stageLabels(item) {
   const path = String(item.group?.stage_path || "").split("+");
   return membersOf(item).map((member, index) => {
     const order = Number(member.stage_group?.order) || index + 1;
-    const stage = path[order - 1] || `stage ${order}`;
+    const stage = path[order - 1] || t("core.stage_n", { n: order });
     const name = NAMES[stage] || stage.replace(/_/g, " ");
     return order > 1 ? `+${name}` : name;
   });
@@ -72,7 +74,7 @@ export function groupDecided(entry) {
   const labels = stageLabels(entry);
   const kept = members.map((member, i) => [member, labels[i]]).filter(([member]) => member.decision.verdict === "keep");
   const star = kept.some(([member]) => member.decision.favorite) ? "★ " : "";
-  if (!kept.length) return "Neither kept";
-  if (kept.length === members.length) return `${star}Kept ${members.length === 2 ? "both" : "all"}`;
-  return `${star}Kept ${kept.map(([, label]) => label.replace(/^\+/, "")).join(" and ")}`;
+  if (!kept.length) return t("core.neither_kept");
+  if (kept.length === members.length) return `${star}${t(members.length === 2 ? "core.kept_both" : "core.kept_all")}`;
+  return `${star}${t("core.kept_names", { names: kept.map(([, label]) => label.replace(/^\+/, "")).join(t("core.and")) })}`;
 }

@@ -4,6 +4,7 @@ import { ApiError, api, idempotencyKey } from "./api.js";
 import { bus } from "./bus.js";
 import { actionLabel } from "./catalog.js";
 import { el, show, toast } from "./dom.js";
+import { LABELS, t } from "./labels.js";
 import { mediaUrl } from "./media.js";
 import { ratingsText } from "./clipratings.js";
 import { currentTriage, findItem, key, noteDecided } from "./store.js";
@@ -18,14 +19,7 @@ const REVIEW_FIELDS = ["reasons", "note", "lane", "lists_revision", "pair", "cli
 export const QUEUE_KEY = "rg.unsent";
 export const REJECTED_KEY = "rg.rejected";
 const ANSWERS = new Set(["pending", "applied", "refused"]);
-export const NOT_SAVED = {
-  unknown_item: "the gateway does not have this item",
-  not_granted: "this phone is not allowed to review",
-  idempotency_conflict: "it clashed with an earlier request",
-  not_an_image: "only images can be fixed",
-  too_many_pending: "too many requests from this phone are waiting",
-  already_decided: "it is already kept or deleted",
-};
+export const NOT_SAVED = LABELS.core.not_saved;
 
 // --- decisions not yet accepted by the gateway --------------------------------------------------------------------
 // Kept on the phone and resent with the same idempotency key, so a dropped connection loses nothing. Storage is
@@ -70,11 +64,11 @@ export const isRequest = (entry) => Boolean(entry.action || entry.control);
 export function showBadges() {
   const waiting = readList(QUEUE_KEY).length;
   const badge = document.getElementById("unsent");
-  badge.textContent = `${waiting} unsent`;
+  badge.textContent = t("core.unsent", { n: waiting });
   badge.hidden = waiting === 0;
   const lost = readList(REJECTED_KEY).length;
   const button = document.getElementById("rejected");
-  button.textContent = `${lost} not saved`;
+  button.textContent = t("core.lost", { n: lost });
   button.hidden = lost === 0;
 }
 
@@ -179,7 +173,7 @@ function undo() {
     Object.assign(copy, { decision, state, reason_code: reason });
   }
   noteDecided(before.map(([copy]) => copy));
-  toast("Undone");
+  toast(t("core.undone"));
   flush();
   const index = triage && at ? triage.list.findIndex((item) => item.library_id === at.libraryId) : -1;
   if (index >= 0 && triage.runId === at.runId) {
@@ -194,7 +188,7 @@ function showUndo(visible) {
   let button = document.getElementById("undo");
   if (!button) {
     if (!visible) return;
-    button = el("button", { type: "button", id: "undo", text: "Undo", onclick: undo });
+    button = el("button", { type: "button", id: "undo", text: t("core.undo"), onclick: undo, hook: "core.undo" });
     document.body.append(button);
   }
   button.hidden = !visible;
@@ -246,7 +240,7 @@ export async function flush() {
         reason = error.code;
         const lost = { ...entry, reason };
         changeList(REJECTED_KEY, (list) => [...without(lost.idempotency_key)(list), lost]);
-        toast(isRequest(entry) ? "A request was not saved" : "A decision was not saved");
+        toast(t(isRequest(entry) ? "core.request_lost" : "core.decision_lost"));
       }
       const sent = entry.idempotency_key;
       changeList(QUEUE_KEY, without(sent));
@@ -283,17 +277,17 @@ export function showRejected() {
   const rows = readList(REJECTED_KEY).map((entry) => {
     const choice = isRequest(entry)
       ? actionLabel(entry.control || entry.action)
-      : entry.favorite ? "Favorite" : entry.verdict === "keep" ? "Keep" : entry.verdict === "hold" ? "Lane" : "Delete";
+      : LABELS.core.choice[entry.favorite ? "favorite" : entry.verdict === "keep" ? "keep" : entry.verdict === "hold" ? "lane" : "delete"];
     const item = entry.library_id ? entry : entry.target?.item;
-    return el("section", { class: "run" }, [
-      el("h2", { text: `${choice} was not saved` }),
-      el("p", { class: "muted", text: [NOT_SAVED[entry.reason] || "the gateway did not accept it", ratingsText(entry.clip_review)].filter(Boolean).join(" · ") }),
+    return el("section", { class: "run", hook: "core.rejected-row" }, [
+      el("h2", { text: t("core.was_not_saved", { choice }) }),
+      el("p", { class: "muted", text: [NOT_SAVED[entry.reason] || t("core.not_accepted"), ratingsText(entry.clip_review)].filter(Boolean).join(" · ") }),
       item ? el("div", { class: "covers" }, [el("img", { src: mediaUrl(item, "thumb"), alt: "" })]) : null,
       el("div", { class: "tools" }, [
-        el("button", { type: "button", class: "primary", text: "Try again", onclick: () => retry(entry) }),
-        el("button", { type: "button", text: "Dismiss", onclick: () => dismiss(entry) }),
+        el("button", { type: "button", class: "primary", text: t("core.try_again"), onclick: () => retry(entry), hook: "core.retry" }),
+        el("button", { type: "button", text: t("core.dismiss"), onclick: () => dismiss(entry), hook: "core.dismiss" }),
       ]),
     ]);
   });
-  show("Not saved", true, ...(rows.length ? rows : [el("p", { class: "muted", text: "Nothing is waiting." })]));
+  show(t("core.not_saved_title"), true, ...(rows.length ? rows : [el("p", { class: "muted", text: t("core.nothing_waiting"), hook: "core.nothing-waiting" })]));
 }
