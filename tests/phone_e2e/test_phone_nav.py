@@ -13,26 +13,22 @@ seen: (time)" and "Queue: Idle" smaller and in the top banner."
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import expect
 
-from tests.phone_e2e.harness import pair, wait_for
+from tests.phone_e2e.harness import hook, label, pair, wait_for
 from tests.phone_e2e.test_clip_lab import publish_engines
 from tests.phone_e2e.test_review_lanes_view import start as start_lanes
 from tests.phone_e2e.test_run_pack import publish_pack
 from tests.phone_e2e.test_triage_space import SIZES, check_room, open_review
 from tests.review_gateway_service.rating_samples import choice_task
 
-TO_RATE = re.compile(r"^To rate\s*1$")
-PACKS = re.compile(r"^Prompt packs\s*1$")
 HEAD = "1" * 40
 MAIN = "2" * 40
 
 
 def tab(phone, name: str):
-    return phone.locator(f"#tabs a[data-tab='{name.lower()}']")
+    return hook(phone, f"tabs.{name.lower()}")
 
 
 def current(phone, name: str) -> None:
@@ -65,18 +61,18 @@ def test_lanes_has_its_own_tab_next_to_review_with_the_lanes_total(phone, gatewa
     ).to_be_visible()  # Review home keeps its shortcut to each lane
 
     tab(phone, "Lanes").click()
-    expect(phone.locator("#title")).to_have_text("Lanes")
-    expect(phone.locator("#back")).to_be_hidden()  # a tab's own screen
+    expect(hook(phone, "core.title")).to_have_text("Lanes")
+    expect(hook(phone, "core.back")).to_be_hidden()  # a tab's own screen
     current(phone, "Lanes")
     phone.locator(".lane-row[data-lane=rework]").click()
-    expect(phone.locator("#title")).to_have_text("Rework (6)")
+    expect(hook(phone, "core.title")).to_have_text("Rework (6)")
     current(phone, "Lanes")
-    phone.locator("#back").click()
-    expect(phone.locator("#title")).to_have_text("Lanes")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text("Lanes")
     current(phone, "Lanes")
 
     tab(phone, "Review").click()
-    phone.locator(".lane-chips").get_by_role("button", name="Rework, 6").click()
+    hook(phone, "lanes.chip-rework").click()
     current(phone, "Lanes")
 
 
@@ -87,17 +83,17 @@ def test_rate_is_under_more_and_still_opens_from_there_and_from_its_address(phon
 
     tab(phone, "More").click()
     more = phone.locator("#view")
-    expect(more.get_by_role("button", name=TO_RATE)).to_be_visible()
-    expect(more.locator("button").last).to_have_text("Settings")  # Settings stays last
-    more.get_by_role("button", name=TO_RATE).click()
-    expect(phone.locator("#title")).to_have_text("To rate")
+    expect(hook(more, "rating.to-rate")).to_have_text("To rate1")
+    expect(more.locator("button").last).to_have_text(label("core.settings"))  # Settings stays last
+    hook(more, "rating.to-rate").click()
+    expect(hook(phone, "core.title")).to_have_text("To rate")
     current(phone, "More")
     expect(phone.get_by_role("heading", name="Which step count next?")).to_be_visible()
-    phone.locator("#back").click()
-    expect(phone.locator("#title")).to_have_text("More")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text("More")
 
     phone.goto("/#/rate")  # a link into Rate, as Learning tests and the lanes make
-    expect(phone.locator("#title")).to_have_text("To rate")
+    expect(hook(phone, "core.title")).to_have_text("To rate")
     current(phone, "More")
     phone.get_by_role("heading", name="Which step count next?").click()
     expect(phone.locator("#rt-submit")).to_be_visible()
@@ -130,16 +126,17 @@ def test_create_shows_a_prompt_packs_card_that_opens_the_whole_list(phone, gatew
     ):
         assert box <= 56, "a compact card"
 
-    phone.get_by_role("button", name=PACKS).click()
-    expect(phone.locator("#title")).to_have_text("Prompt packs")
+    hook(phone, "create.packs").click()
+    expect(hook(phone, "core.title")).to_have_text("Prompt packs")
     current(phone, "Create")
     expect(phone.locator(".pack-open")).to_have_count(1)
-    phone.get_by_role("button", name="Forest walk 3 rows").click()
-    expect(phone.locator("#title")).to_have_text("Forest walk")
-    phone.locator("#back").click()
-    expect(phone.locator("#title")).to_have_text("Prompt packs")
-    phone.locator("#back").click()
-    expect(phone.locator("#title")).to_have_text("Create")
+    expect(hook(phone, "create.pack")).to_contain_text("Forest walk")
+    hook(phone, "create.pack").click()
+    expect(hook(phone, "core.title")).to_have_text("Forest walk")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text("Prompt packs")
+    hook(phone, "core.back").click()
+    expect(hook(phone, "core.title")).to_have_text("Create")
 
 
 # --- 3. the PC's state in the header ---------------------------------------------------------------------------------
@@ -171,7 +168,7 @@ def test_the_pcs_state_is_one_small_line_inside_the_header(phone, gateway, size)
     phone.set_viewport_size({"width": size[0], "height": size[1]})
     pair(phone, gateway, scopes=("review", "queue"))
 
-    line = phone.locator("#bar #pc-line")
+    line = hook(phone, "core.pc-line")
     expect(line).to_have_text("PC last seen just now · Queue: idle")
     for screen in ("#/", "#/queue", "#/more"):
         phone.evaluate(f"location.hash = '{screen}'")
@@ -195,7 +192,7 @@ def test_a_long_pc_line_is_cut_short_not_wrapped(phone, gateway) -> None:
     gateway.pc_status(HEAD, MAIN)
     phone.set_viewport_size({"width": 375, "height": 812})
     pair(phone, gateway, scopes=("review", "queue"))
-    line = phone.locator("#pc-line")
+    line = hook(phone, "core.pc-line")
     expect(line).to_be_visible()
     line.evaluate(
         "node => (node.textContent = 'PC last seen 5 min ago · Queue: running a job, 1234 queued '.repeat(3))"
@@ -215,5 +212,5 @@ def test_with_the_pc_line_in_the_header_the_picture_keeps_three_quarters(
 ) -> None:
     gateway.pc_status(HEAD, MAIN)
     open_review(phone, gateway, size, lists=True)
-    expect(phone.locator("#bar #pc-line")).to_contain_text("Queue: idle")
+    expect(hook(phone, "core.pc-line")).to_contain_text("Queue: idle")
     check_room(phone, size[1], "with the PC's line in the header")

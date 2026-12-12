@@ -1,6 +1,7 @@
 // Full resolution with pinch zoom and pan, and the double tap that opens it.
 
 import { el } from "../../core/dom.js";
+import { t } from "../../core/labels.js";
 import { mediaUrl } from "../../core/media.js";
 
 // --- full resolution (PHONE-FAST) ---------------------------------------------------------------------------------
@@ -34,12 +35,12 @@ export function closeViewer() {
 
 export function openViewer(item) {
   closeViewer();
-  const image = el("img", { src: mediaUrl(item, "original"), alt: "Full resolution", draggable: "false" });
-  const status = el("p", { class: "viewer-status", role: "status", text: "Loading full resolution…" });
-  const close = el("button", { type: "button", class: "viewer-close", text: "Close", onclick: closeViewer });
-  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true" }, [image, status, close]);
+  const image = el("img", { src: mediaUrl(item, "original"), alt: t("triage.full_resolution"), draggable: "false", hook: "triage.viewer-image" });
+  const status = el("p", { class: "viewer-status", role: "status", text: t("triage.loading_full"), hook: "triage.viewer-status" });
+  const close = el("button", { type: "button", class: "viewer-close", text: t("core.close"), onclick: closeViewer, hook: "triage.viewer-close" });
+  const node = el("div", { class: "viewer", role: "dialog", "aria-modal": "true", hook: "triage.viewer" }, [image, status, close]);
   image.addEventListener("load", () => (status.hidden = true), { once: true });
-  image.addEventListener("error", () => (status.textContent = "Could not load the full-resolution image."), {
+  image.addEventListener("error", () => (status.textContent = t("triage.full_failed")), {
     once: true,
   });
   attachZoom(node, image);

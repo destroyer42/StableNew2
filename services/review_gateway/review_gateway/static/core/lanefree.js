@@ -5,6 +5,7 @@
 
 import { section } from "./catalog.js";
 import { closeSheet, el, sheet, toast } from "./dom.js";
+import { t } from "./labels.js";
 import { laneChips, laneText, mediaOf, membersFor, noteLeavingAlbum, reviewLists } from "./lists.js";
 import { decideUndoably } from "./outbox.js";
 import { key } from "./store.js";
@@ -63,7 +64,7 @@ export function keepMembers(lists, item) {
 // A Keep in a lane that holds its Immich upload (Rework): what to say about it, else "".
 export function waitsText(lists, lane) {
   const entry = lists.body.lanes.find((other) => other.id === lane?.id);
-  return entry?.upload === "on_leave" ? `Immich waits until it leaves ${entry.label}` : "";
+  return entry?.upload === "on_leave" ? t("core.immich_waits", { lane: entry.label }) : "";
 }
 
 // Puts ``item`` in ``lane`` ({id, album?}) and leaves what was decided as it is. False when nothing was done.
@@ -72,7 +73,7 @@ export function chooseLane(item, lane) {
   if (!lists) return false;
   const now = standing(lists, item);
   if (now.verdict === "delete") {
-    toast("Deleted: Keep it to give it a lane");
+    toast(t("core.keep_to_lane"));
     return false;
   }
   if (now.lane?.album) noteLeavingAlbum(now.lane, lane);
@@ -87,7 +88,7 @@ export function chooseLane(item, lane) {
     choice = [item, "hold", false, [], { lane, lists_revision: lists.revision }];
   }
   decideUndoably([choice], LANE_BY);
-  toast(`${laneText(lists, lane, mediaOf(item))}${now.verdict === "keep" ? "" : " · not decided"}`);
+  toast(`${laneText(lists, lane, mediaOf(item))}${now.verdict === "keep" ? "" : t("core.lane_not_decided")}`);
   return true;
 }
 
@@ -96,13 +97,13 @@ export function laneSheet(item, title, chosen) {
   const lists = holdLists();
   if (!lists) return;
   const now = standing(lists, item);
-  if (now.verdict === "delete") return toast("Deleted: Keep it to give it a lane");
+  if (now.verdict === "delete") return toast(t("core.keep_to_lane"));
   sheet(
     el("h2", { text: title }),
     laneChips(lists, mediaOf(item), now.lane?.id, (lane) => {
       closeSheet();
       if (chooseLane(item, lane)) chosen(lane);
     }),
-    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: "Close", onclick: closeSheet })]),
+    el("div", { class: "sheet-actions" }, [el("button", { type: "button", text: t("core.close"), onclick: closeSheet, hook: "chips.sheet-close" })]),
   );
 }

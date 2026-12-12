@@ -32,6 +32,7 @@ export function showPairing(offered = "", canGoBack = false) {
     spellcheck: "false",
     maxlength: "64",
     "aria-label": "Pairing code",
+    hook: "pairing.code",
     placeholder: "Code",
   });
   const label = el("input", { name: "label", maxlength: "64", "aria-label": "Phone name", value: "Phone" });
@@ -46,7 +47,7 @@ export function showPairing(offered = "", canGoBack = false) {
     }),
     code,
     label,
-    el("button", { type: "submit", class: "primary", text: "Pair this phone" }),
+    el("button", { type: "submit", class: "primary", text: "Pair this phone", hook: "pairing.pair" }),
     error,
   ]);
   form.addEventListener("submit", async (event) => {

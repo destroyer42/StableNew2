@@ -7,6 +7,7 @@
 import { bus } from "./bus.js";
 import { section } from "./catalog.js";
 import { el } from "./dom.js";
+import { t } from "./labels.js";
 import { canQueue } from "./session.js";
 
 export const cancelOffered = () => canQueue() && section("queue")?.body?.batch_cancel === true;
@@ -17,7 +18,8 @@ export function cancelBatchButton(batchId) {
   return el("button", {
     type: "button",
     class: "batch-cancel",
-    text: "Cancel waiting jobs",
+    text: t("core.cancel_waiting"),
+    hook: "core.cancel-waiting",
     onclick: () => bus.emit("batch:cancel", { batch: batchId }),
   });
 }

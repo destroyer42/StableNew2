@@ -3,6 +3,7 @@
 import { settingsLink } from "./about.js";
 import { bus } from "./bus.js";
 import { closeSheet, el, show, view } from "./dom.js";
+import { t } from "./labels.js";
 import { flush, showRejected } from "./outbox.js";
 import { setTriage } from "./store.js";
 import { isStream } from "./text.js";
@@ -135,13 +136,13 @@ export async function route() {
   } catch (error) {
     if (serial !== renderSerial) return;
     if (error.status === 401) bus.emit("session:lost");
-    else if (error.status === 403) show("Review", false, el("p", { text: "This phone is not allowed to review." }));
+    else if (error.status === 403) show(t("core.review"), false, el("p", { text: t("core.not_allowed"), hook: "core.not-allowed" }));
     else
       show(
-        "Review",
+        t("core.review"),
         Boolean(page),
-        el("p", { class: "error", text: `${error.offline ? "Offline: could" : "Could"} not reach the gateway.` }),
-        el("button", { type: "button", text: "Try again", onclick: route }),
+        el("p", { class: "error", text: t(error.offline ? "core.offline" : "core.unreachable"), hook: "core.unreachable" }),
+        el("button", { type: "button", text: t("core.try_again"), onclick: route, hook: "core.try-again" }),
         settingsLink(), // Repair stays reachable when nothing else loads
       );
   }

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from tests.review_gateway_service.conftest import SCHEMA_PATH, SCHEMA_VERSION, SECRET
+from tests.review_gateway_service.labels_file import label
 
 RUN = "20261125_101500_pack"
 CODE = "K7QF2M9D"
@@ -394,6 +395,15 @@ CONTROLLED = """() => new Promise((resolve) => {
 })"""
 
 
+def hook(page: Any, name: str) -> Any:
+    """What the page marks ``data-hook="feature.thing"``; ``page`` may also be a locator to look inside.
+
+    Find elements this way, and take any wording from ``label()``, which reads the page's own labels file.
+    """
+
+    return page.locator(f"[data-hook='{name}']")
+
+
 def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)) -> None:
     """Offer a code from the PC, enter it on the phone and wait for the home screen."""
 
@@ -401,25 +411,21 @@ def pair(phone: Any, gateway: TestGateway, scopes: tuple[str, ...] = ("review",)
 
     gateway.offer(scopes=scopes)
     phone.goto("/")
-    phone.get_by_label("Pairing code").fill(CODE)
-    phone.get_by_role("button", name="Pair this phone").click()
-    expect(phone.locator("#title")).to_have_text("Review")
+    hook(phone, "pairing.code").fill(CODE)
+    hook(phone, "pairing.pair").click()
+    expect(hook(phone, "core.title")).to_have_text(label("core.review"))
 
 
 #: Owner, 2026-11-29: on the review screen an item's actions are in its workflow's sheet. Rework has the rest.
-WORKFLOW = {
-    "Make video": "Make clip ▸",
-    "Continue clip": "Continue ▸",
-    "Again with changes": "Continue ▸",
-}
+WORKFLOW = {"Make video": "clip", "Continue clip": "continue", "Again with changes": "continue"}
 
 
 def open_action(phone: Any, name: str) -> None:
     """Tap an item's action on the review screen (a phone without the PC's lists): the workflow's ▸ under the
     picture, then the action on that workflow's sheet."""
 
-    phone.get_by_role("button", name=WORKFLOW.get(name, "Rework ▸"), exact=True).click()
-    phone.locator(".tool-sheet").get_by_role("button", name=name, exact=True).click()
+    hook(phone, f"triage.open-{WORKFLOW.get(name, 'rework')}").click()
+    hook(phone, "triage.tool-sheet").get_by_role("button", name=name, exact=True).click()
 
 
 def release_held(phone: Any) -> None:
@@ -438,5 +444,5 @@ def ready(phone: Any) -> None:
 
     from playwright.sync_api import expect
 
-    expect(phone.get_by_role("button", name="Keep", exact=True)).to_be_enabled()
+    expect(hook(phone, "triage.keep")).to_be_enabled()
     phone.wait_for_timeout(300)

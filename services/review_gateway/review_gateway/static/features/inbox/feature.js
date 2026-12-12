@@ -1,5 +1,6 @@
 // The home screen, the sections and the run grids.
 
+import { LABELS } from "../../core/labels.js";
 import { leaving } from "../../core/router.js";
 import { SECTIONS } from "../../core/text.js";
 import { gridUndone, leaveGrid, renderGrid, showHome, showRun, showSection } from "./inbox.js";
@@ -17,7 +18,7 @@ export default {
     { pattern: "#/section/:id", list: true, accepts: ({ id }) => Boolean(SECTIONS[id]), render: section, refresh: section },
   ],
   start({ bus, slots }) {
-    slots.contribute("nav.tabs", () => ({ id: "review", label: "Review", order: 10, hash: "#/" }));
+    slots.contribute("nav.tabs", () => ({ id: "review", label: LABELS.inbox.tab, order: 10, hash: "#/" }));
     bus.on("grid:wanted", renderGrid);
     bus.on("route:start", leaveGrid);
     bus.on("decision:undone", gridUndone);
