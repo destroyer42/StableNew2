@@ -1164,6 +1164,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `exceptions_v2.py`: Exception taxonomy for StableNew Unified Error Model
 - `experiment_snapshot_ref.py`: The one rule for a frozen Learning experiment snapshot carried by reference (LEARN-SNAPSHOT-914)
 - `file_access_log_v2_5_2025_11_26.py`: Record unique paths touched at runtime through a shared file-access logger
+- `file_cache.py`: What was read from a file, kept until the file's modified time or size changes (safe across threads)
 - `file_io.py`: File I/O utilities with UTF-8 support
 - `file_writer_lock.py`: A bounded cross-process lock for a file that may be atomically replaced
 - `gpu_device_health.py`: Read-only host GPU evidence and the accelerator-fault vocabulary (PR-QUEUE-GPU-180)

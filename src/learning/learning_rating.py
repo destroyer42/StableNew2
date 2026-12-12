@@ -30,6 +30,7 @@ from typing import Any
 from src.learning.learning_record import LearningRecordWriter, evidence_file_lock
 from src.review.review_evidence import file_sha256, normalize_digest
 from src.utils.atomic_io import atomic_write_bytes
+from src.utils.file_cache import FileCache
 from src.video.video_eval_rating_task import RatingConflict, RatingSpec, RatingSpecError
 
 log = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ RATING_KIND = "learning_experiment_rating"
 #: The record kinds a sitting writes and reads back (``model_comparison.RECORD_KIND`` is the second).
 RATING_KINDS = frozenset({RATING_KIND, "learning_model_comparison_rating"})
 _INDEX_LIMIT = 256 * 1024
+_CURRENT = FileCache()
 
 
 @dataclass(frozen=True)
@@ -118,11 +120,20 @@ def check_identity(spec: RatingSpec) -> None:
 
 
 def current_ratings(records: Path, experiment_id: str) -> dict[str, int]:
-    """``image_ref -> overall`` of this experiment's latest saved rating per picture (read-only, append order)."""
+    """``image_ref -> overall`` of this experiment's latest saved rating per picture (read-only, append order).
 
-    found: dict[str, int] = {}
+    The log is read again only when it changed.
+    """
+
     if not records.is_file():
-        return found
+        return {}
+    return dict(
+        _CURRENT.read(records, lambda: _scan_ratings(records, experiment_id), experiment_id)
+    )
+
+
+def _scan_ratings(records: Path, experiment_id: str) -> dict[str, int]:
+    found: dict[str, int] = {}
     needle = json.dumps(experiment_id)
     with records.open(encoding="utf-8", errors="replace") as stream:
         for line in stream:
