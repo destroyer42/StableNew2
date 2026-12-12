@@ -4,7 +4,8 @@ The request names a pack by its opaque id and file digest (``sections_packs``), 
 the owner changed for this run (``row_edits``) and the run's settings. The compile is the Operator Site's
 (``PhonePreviewHost.compile_pack``: the desktop's current pack settings, the pack's saved config, the native Preview
 compiler) with the Site's typed overrides (``site_create_settings``), the stages switched on or off and the edited rows
-handed to the pack builder as this run's rows. Equal values give the Site's jobs. The pack file is never written (owner
+handed to the pack builder as this run's rows, with a run-only Matrix for a row whose variations the owner changed
+(``row_slots``, ``pack_variations``). Equal values give the Site's jobs. The pack file is never written (owner
 decision Q2) and the desktop's saved settings are never changed (Q3).
 
 Numbers outside their bounds are clamped and shown; a size is moved to the next multiple of 8. A setting the model's
@@ -23,6 +24,7 @@ from pathlib import PureWindowsPath
 from typing import Any
 
 from src.app.phone_control.descriptors import choice_entry, entry, setting_set
+from src.app.phone_control.pack_variations import MAX_ROW_VARIATIONS, RowVariations, row_variations
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -30,8 +32,14 @@ from src.app.phone_control.plan import (
     ControlHandler,
     SectionSource,
 )
-from src.app.phone_control.sections_packs import LIMITS, Pack, find_pack, plain, row_words
-from src.app.phone_control.sections_packs import section_source as packs_source
+from src.app.phone_control.sections_packs import (
+    LIMITS,
+    Pack,
+    find_pack,
+    plain,
+    row_words,
+    section_sources,
+)
 from src.app.phone_control.validate import SEED_MAX, SettingError, plain_words, validate_settings
 from src.app.review_gateway_protocol import ActionRequest, ControlRequest
 from src.app.site_media_files import SiteOutputError
@@ -400,7 +408,7 @@ class RunPackHandler(ControlHandler):
         return [descriptor_set(resources, _policy(context))]
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        return (packs_source(context),) if context.host is not None else ()
+        return section_sources(context) if context.host is not None else ()
 
     def compile(
         self, context: ControlContext, request: ControlRequest, item: Any, seeds: Any
@@ -415,6 +423,7 @@ class RunPackHandler(ControlHandler):
             raise ActionRefused("source_changed")
         rows = _rows(request.params.get("rows"), pack)
         edits = _edits(request.params.get("row_edits"), rows, pack)
+        variations = row_variations(request.params.get("row_slots"), rows, pack, edits)
         resources = context.host.gateway_resources()
         form = descriptor_set(resources, _policy(context))
         requested = dict(request.settings)
@@ -455,6 +464,12 @@ class RunPackHandler(ControlHandler):
         except ValueError as error:
             raise ActionRefused("setting_invalid") from error
         slots = tuple(row - 1 for row in rows)
+        if variations:  # refused before the compiler makes more jobs than one run takes
+            each = sum(
+                variations[row].count if row in variations else pack.plain_count for row in rows
+            )
+            if each * values.get("loop_count", 1) > MAX_PHONE_JOBS:
+                raise ActionRefused("size_unsupported")
         command = PreparePack(
             secrets.token_hex(16),
             pack.info,
@@ -466,6 +481,7 @@ class RunPackHandler(ControlHandler):
             ),
             stages=tuple(sorted(stages.items())),
             global_policy=tuple(sorted(words.items())),
+            row_matrices=tuple((row - 1, found.matrix) for row, found in variations.items()),
         )
         draft = self._compiled(context, command)
         records = tuple(draft.records)
@@ -478,7 +494,7 @@ class RunPackHandler(ControlHandler):
             plain_run = PreparePack(command.request_id, pack.info, pack.digest, slots[:1])
             before = _values(self._compiled(context, plain_run).records[0])
         return self._summary(
-            context, pack, rows, edits, values, clamped, before, records, draft, form
+            context, pack, rows, edits, variations, values, clamped, before, records, draft, form
         )
 
     @staticmethod
@@ -499,6 +515,7 @@ class RunPackHandler(ControlHandler):
         pack: Pack,
         rows: tuple[int, ...],
         edits: Mapping[int, tuple[str | None, str | None, bool]],
+        variations: Mapping[int, RowVariations],
         values: Mapping[str, Any],
         clamped: set[str],
         before: Mapping[str, Any],
@@ -546,6 +563,7 @@ class RunPackHandler(ControlHandler):
             if key in clamped and "note" not in found:
                 found["note"] = "clamped"
             changes.append(found)
+        changes += _slot_changes(pack, rows, variations)
         for number, (positive, negative, cut) in sorted(edits.items()):
             authored = row_words(pack.rows[number - 1])
             if positive is not None:
@@ -553,9 +571,13 @@ class RunPackHandler(ControlHandler):
             if negative is not None:
                 changes += _word_changes(number, "negative", authored[1], negative, cut)
         runs = after["loop_count"]
+        counted = f"{len(rows)} row{'s' if len(rows) != 1 else ''}"
+        if any(record.matrix_slot_values for record in records):
+            first = f"{_job_count(counted, records, runs)} of {pack.label}."
+        else:
+            first = f"{counted} of {pack.label}" + (f", each {runs} times." if runs > 1 else ".")
         lines = [
-            f"{len(rows)} row{'s' if len(rows) != 1 else ''} of {pack.label}"
-            + (f", each {runs} times." if runs > 1 else "."),
+            first,
             f"Checkpoint {after['model']} · {after['width']}×{after['height']} · {after['steps']} steps.",
         ]
         if edits:
@@ -564,6 +586,11 @@ class RunPackHandler(ControlHandler):
             )
         if owned:
             lines.append(("Set by this model: " + ", ".join(owned) + ".")[:200])
+        if variations:
+            lines.append(
+                f"Your variations in {len(variations)} row{'s' if len(variations) != 1 else ''}, "
+                "for this run only."
+            )
         lines.append("The pack file is not changed.")
         settings = dict(values)
         resolved = {
@@ -589,7 +616,75 @@ class RunPackHandler(ControlHandler):
             settings_version=SETTINGS_VERSION,
             adjustable=_with_defaults(form, before),
             resolved=resolved,
+            provenance_extra=_run_only(variations),
         )
+
+
+def _job_count(counted: str, records: Sequence[NormalizedJobRecord], runs: int) -> str:
+    """ "2 rows × 6 variations × 1 batch run = 12 jobs", from the jobs as compiled."""
+
+    per_row = Counter(record.prompt_pack_row_index for record in records)
+    each = [number // runs for _row, number in sorted(per_row.items())]
+    if len(set(each)) == 1:
+        middle = f" × {each[0]} variation{'s' if each[0] != 1 else ''}"
+    else:
+        middle = f", ({' + '.join(map(str, each))}) variations"
+    batch = f"{runs} batch run{'s' if runs != 1 else ''}"
+    jobs = f"{len(records)} job{'s' if len(records) != 1 else ''}"
+    return f"{counted}{middle} × {batch} = {jobs}"
+
+
+def _slot_changes(
+    pack: Pack, rows: Sequence[int], variations: Mapping[int, RowVariations]
+) -> list[dict[str, str]]:
+    """Every slot's values for this run, as the summary's change lines: a new slot has no ``from``, a slot left as the
+    pack has it has ``from`` equal to ``to``."""
+
+    if not variations:
+        return []
+    own = {name: tuple(str(value) for value in values) for name, values in pack.slots}
+    found: dict[tuple[str, tuple[str, ...]], list[int]] = {}
+    for row in rows:
+        slots = variations[row].slots if row in variations else tuple(own.items())
+        for slot in slots:
+            found.setdefault(slot, []).append(row)
+    changes: list[dict[str, str]] = []
+    for index, ((name, values), used) in enumerate(found.items()):
+        label = f"[[{plain(name)}]]"
+        if len(used) != len(rows):
+            label += " row " + ", ".join(map(str, used))
+        before = own.get(name)
+        for part, text in enumerate(_chunks(values)):
+            change = {"key": f"row_slot_{index}_{part}", "label": label[:60], "to": text}
+            if before is None:
+                change["from"] = ""
+            elif before == values:
+                change["from"] = text
+            else:
+                change["from"] = _brief([plain(value) for value in before])
+            changes.append(change)
+    return changes
+
+
+def _chunks(values: Sequence[str]) -> list[str]:
+    """Every value, in texts of at most 200 characters (one change line each): none is cut away."""
+
+    found: list[str] = []
+    for value in map(plain, values):
+        if found and len(found[-1]) + len(value) + 2 <= 200:
+            found[-1] += f", {value}"
+        else:
+            found.append(value[:200])
+    return found
+
+
+def _run_only(variations: Mapping[int, RowVariations]) -> dict[str, Any]:
+    """What the job's ``phone_control`` record says of the variations: run-only, and which rows' slots changed."""
+
+    if not variations:
+        return {}
+    rows = [{"row": row, "slots": list(found.changed)} for row, found in sorted(variations.items())]
+    return {"variations": {"run_only": True, "max_per_row": MAX_ROW_VARIATIONS, "rows": rows}}
 
 
 def _policy(context: ControlContext) -> dict[str, Any] | None:

@@ -7,14 +7,20 @@ import { closeSheet, el, sheet, show } from "../../core/dom.js";
 import { canQueue, loadScopes } from "../../core/session.js";
 import { ago } from "../../core/text.js";
 import { MAX_JOBS, askRun, pcAway, queueLater } from "./run.js";
+import { rowCount, variationFields } from "./variations.js";
 
 const LIMITS = { positive: 4000, negative: 2000 };
 const NAMES = { positive: "Prompt", negative: "Negative prompt" };
 const FILTER_ABOVE = 8; // packs listed before a filter box is offered
-const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values}
+const choices = new Map(); // pack id -> {digest, rows: Set, edits: {row: {positive?, negative?}}, values, slots: {row: {name: values}}}
 
 const packs = () => section("packs")?.body?.packs || [];
 const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+// The pack's slots as the PC published them on its first page; none from an older PC or gateway.
+const metaOf = (pack) => {
+  const body = section(`pack/${pack.id}`)?.body;
+  return body?.digest === pack.digest && body.slots ? body : null;
+};
 
 // Create: one card like Clip lab's and Learning tests' (owner, 2026-11-29: the list buried them). Nothing until the PC
 // has published its packs.
@@ -71,7 +77,7 @@ function rowsOf(pack) {
 function stateOf(pack) {
   const kept = choices.get(pack.id);
   if (kept && kept.digest === pack.digest) return kept;
-  const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {} };
+  const fresh = { digest: pack.digest, rows: new Set(), edits: {}, values: {}, slots: {} };
   choices.set(pack.id, fresh);
   return fresh;
 }
@@ -86,7 +92,7 @@ function desktopWording(node) {
   }
 }
 
-function editSheet(row, state, redraw) {
+function editSheet(pack, row, state, redraw) {
   const edit = state.edits[row.index] || {};
   const boxes = {};
   const fields = Object.keys(NAMES).map((name) => {
@@ -98,6 +104,8 @@ function editSheet(row, state, redraw) {
   const kept = [row.loras ? plural(row.loras, "LoRA") : "", row.embeddings ? plural(row.embeddings, "embedding") : ""];
   const keeps = kept.filter(Boolean).join(" and ");
   const error = el("p", { class: "error", role: "alert" });
+  const changes = state.slots[row.index];
+  const variations = variationFields({ pack, meta: metaOf(pack), row, changes, boxes });
   const use = () => {
     const words = {};
     for (const name of Object.keys(NAMES)) {
@@ -107,15 +115,22 @@ function editSheet(row, state, redraw) {
       error.textContent = "The prompt cannot be empty.";
       return;
     }
-    if (Object.keys(words).length) {
-      state.edits[row.index] = words;
-      state.rows.add(row.index);
-    } else delete state.edits[row.index];
+    const varied = variations?.read() || { slots: {} };
+    if (varied.error) {
+      error.textContent = varied.error;
+      return;
+    }
+    if (Object.keys(words).length) state.edits[row.index] = words;
+    else delete state.edits[row.index];
+    if (Object.keys(varied.slots).length) state.slots[row.index] = varied.slots;
+    else delete state.slots[row.index];
+    if (state.edits[row.index] || state.slots[row.index]) state.rows.add(row.index);
     closeSheet();
     redraw();
   };
   const reset = () => {
     delete state.edits[row.index];
+    delete state.slots[row.index];
     closeSheet();
     redraw();
   };
@@ -125,10 +140,11 @@ function editSheet(row, state, redraw) {
     ...fields,
     keeps ? el("p", { class: "muted", text: `It keeps its ${keeps} as the pack has them.` }) : null,
     row.cut ? el("p", { class: "muted", text: "This row is too long to show whole; editing it replaces all of it." }) : null,
+    variations?.node,
     error,
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
-      edit.positive !== undefined || edit.negative !== undefined
+      edit.positive !== undefined || edit.negative !== undefined || changes
         ? el("button", { type: "button", text: "The pack's words", onclick: reset })
         : null,
       el("button", { type: "button", class: "primary", text: "Use for this run", onclick: use }),
@@ -136,7 +152,7 @@ function editSheet(row, state, redraw) {
   );
 }
 
-function rowNode(row, state, changed, redraw) {
+function rowNode(pack, row, state, changed, redraw) {
   const tick = el("input", { type: "checkbox", "aria-label": `Row ${row.index}` });
   tick.checked = state.rows.has(row.index);
   tick.addEventListener("change", () => {
@@ -151,39 +167,55 @@ function rowNode(row, state, changed, redraw) {
     class: "link",
     text: row.known ? "Edit words" : "Words not on this phone yet",
     "aria-label": `Edit row ${row.index}`,
-    onclick: () => editSheet(row, state, redraw),
+    onclick: () => editSheet(pack, row, state, redraw),
   });
   editing.disabled = !row.known; // only the whole row can be edited
-  return el("div", { class: `pack-row${edit ? " edited" : ""}` }, [
+  const varied = Object.entries(state.slots[row.index] || {});
+  const slots = varied.map(([name, values]) => `[[${name}]] ${plural(values.length, "value")}`).join(", ");
+  return el("div", { class: `pack-row${edit || slots ? " edited" : ""}` }, [
     tick,
     el("div", { class: "pack-row-body" }, [
       el("p", { class: "pack-row-text", text: `${row.index}. ${words || "(no words)"}` }),
       edit ? el("p", { class: "setting-from", text: "Your words, for this run only" }) : null,
+      slots ? el("p", { class: "setting-from", text: `Your variations, for this run only: ${slots}` }) : null,
       editing,
     ]),
   ]);
 }
 
+// The jobs one batch run of the picked rows makes, row by row.
+const perRow = (rows, state, meta) => rows.map((row) => (meta ? rowCount(meta, state.slots[row]) : 1));
+const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
+
 // What the owner asked for, as the request's params; ``problem`` says why it cannot be sent yet.
-function paramsOf(state, adjust) {
+function paramsOf(state, adjust, meta) {
   const rows = [...state.rows].sort((a, b) => a - b);
   if (!rows.length) return { problem: "Pick at least one row." };
   const params = { rows };
   const edits = Object.fromEntries(rows.filter((row) => state.edits[row]).map((row) => [String(row), state.edits[row]]));
   if (Object.keys(edits).length) params.row_edits = edits;
+  const slots = rows.flatMap((row) => Object.entries(state.slots[row] || {}).map(([name, values]) => ({ row, name, values })));
+  if (meta && slots.length) params.row_slots = slots;
   const settings = adjust ? adjust.read() : {};
   if (Object.keys(settings).length) Object.assign(params, { settings, settings_version: adjust.version });
   const runs = settings.loop_count;
-  if (runs && rows.length * runs > MAX_JOBS) return { problem: `At most ${MAX_JOBS} jobs at once: pick fewer rows or runs.` };
+  if (sum(perRow(rows, state, meta)) * (runs || 1) > MAX_JOBS) {
+    return { problem: `At most ${MAX_JOBS} jobs at once: pick fewer rows, variations or runs.` };
+  }
   return { params };
 }
 
-function countText(state, adjust) {
-  const rows = state.rows.size;
+function countText(state, adjust, meta) {
+  const rows = [...state.rows].sort((a, b) => a - b);
   const runs = adjust?.read().loop_count;
-  if (!rows) return "No rows picked.";
-  if (!runs) return `${plural(rows, "row")} · batch runs as the desktop has them`;
-  return `${plural(rows, "row")} × ${plural(runs, "batch run")} = ${plural(rows * runs, "job")}`;
+  if (!rows.length) return "No rows picked.";
+  const each = perRow(rows, state, meta);
+  let text = plural(rows.length, "row");
+  if (each.some((number) => number !== 1)) {
+    text += new Set(each).size === 1 ? ` × ${plural(each[0], "variation")}` : `, (${each.join(" + ")}) variations`;
+  }
+  if (!runs) return `${text} · batch runs as the desktop has them`;
+  return `${text} × ${plural(runs, "batch run")} = ${plural(sum(each) * runs, "job")}`;
 }
 
 export async function showPack(id, view) {
@@ -202,16 +234,17 @@ export async function showPack(id, view) {
 
 function draw(pack, rows, state, away) {
   const descriptors = settingsFor("run_pack");
+  const meta = metaOf(pack);
   const adjust = settingFields(descriptors, state.values, {
     changed: () => {
       if (adjust) state.values = adjust.read();
-      count.textContent = countText(state, adjust);
+      count.textContent = countText(state, adjust, meta);
     },
     context: { action: "run_pack" },
   });
   if (adjust) desktopWording(adjust.node);
   const count = el("p", { class: "pack-count", "aria-live": "polite" });
-  const changed = () => (count.textContent = countText(state, adjust));
+  const changed = () => (count.textContent = countText(state, adjust, meta));
   const redraw = () => draw(pack, rows, state, away);
   const error = el("p", { class: "error", role: "alert" });
   const pick = (all) => () => {
@@ -219,7 +252,7 @@ function draw(pack, rows, state, away) {
     redraw();
   };
   const go = () => {
-    const found = paramsOf(state, adjust);
+    const found = paramsOf(state, adjust, meta);
     error.textContent = found.problem || "";
     if (found.problem) return;
     if (away) queueLater(pack, found.params);
@@ -239,7 +272,7 @@ function draw(pack, rows, state, away) {
       el("button", { type: "button", text: "All rows", onclick: pick(true) }),
       el("button", { type: "button", text: "No rows", onclick: pick(false) }),
     ]),
-    el("div", { class: "pack-rows" }, rows.map((row) => rowNode(row, state, changed, redraw))),
+    el("div", { class: "pack-rows" }, rows.map((row) => rowNode(pack, row, state, changed, redraw))),
     adjust ? el("div", { class: "pack-settings" }, [adjust.node]) : null,
     count,
     away ? el("p", { class: "muted", text: "The PC is away: it checks this when it is back and queues it with any warnings." }) : null,

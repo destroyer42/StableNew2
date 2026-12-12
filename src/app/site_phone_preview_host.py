@@ -153,6 +153,7 @@ class PhonePreviewHost:
                 slot: edited_row(rows[slot], positive, negative)
                 for slot, positive, negative in command.row_edits
             },
+            matrix_overrides=dict(command.row_matrices),
         )
         require_current()
         jobs = tuple(

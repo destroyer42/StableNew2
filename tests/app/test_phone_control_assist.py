@@ -468,7 +468,7 @@ def test_a_rewrite_that_names_a_file_on_the_pc_is_not_offered(env):
 # -- what is refused at once ------------------------------------------------------------------------------------------
 
 
-def test_a_slot_proposal_waits_for_the_pack_package(env):
+def test_a_slot_proposal_is_about_a_pack_row_never_a_picture(env):
     record = env.ask("slot_proposal", "prompt_edit")
 
     assert refused(env.acks_for(record)[0])[:2] == ("action_unavailable", "control_unavailable")

@@ -47,3 +47,13 @@
   background: var(--bg);
   border: 1px solid var(--line);
 }
+
+/* PHONE-PACK-VARIATIONS: slots, their values and the AI's ideas, inside the row's sheet. */
+.variations h3 { margin: 0.8rem 0 0.3rem; font-size: 1rem; }
+.variation-slot { min-width: 0; margin: 0.6rem 0; padding: 0.4rem 0.6rem; border: 1px solid var(--line); }
+.variation-slot legend { overflow-wrap: anywhere; }
+.variations .chips button { max-width: 100%; overflow-wrap: anywhere; }
+.variation-add { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.sheet-body .variation-add input { flex: 1 1 10rem; width: auto; min-width: 0; }
+.variations input { padding: 0.45rem; background: var(--bg); border: 1px solid var(--line); }
+.variation-idea { margin: 0.6rem 0; overflow-wrap: anywhere; }

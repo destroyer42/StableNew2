@@ -156,7 +156,7 @@ export function settingFields(descriptors, values = {}, { changed = () => {}, re
 
 // A summary's change {key, label, from, to, note} as one line; added words have no "from".
 export function changeLine({ label, from, to, note }) {
-  const changed = from ? `${label} ${from} → ${to}` : `${label}: + ${to}`;
+  const changed = from === to ? `${label}: ${to}` : from ? `${label} ${from} → ${to}` : `${label}: + ${to}`;
   return NOTES[note] ? `${changed} (${NOTES[note]})` : changed;
 }
 

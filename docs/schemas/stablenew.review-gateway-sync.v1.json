@@ -3218,6 +3218,42 @@
             }
           }
         },
+        "row_slots": {
+          "description": "PHONE-PACK-VARIATIONS, this run only: the whole value list of each Matrix slot the owner changed or added in a row. Sent only to a gateway with the pack_variations feature; the pack file is never changed.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "name",
+              "values"
+            ],
+            "properties": {
+              "row": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        },
         "settings": {
           "$ref": "#/$defs/settings_values"
         },
@@ -4725,6 +4761,44 @@
             }
           }
         },
+        "variations": {
+          "description": "PHONE-PACK-VARIATIONS (slot_proposal about a pack row): suggestions that passed the PC's judge. A new slot has positive, the row's words with its [[name]] marker placed; without it the values are more for a slot the pack has. Nothing is applied until the owner ticks it.",
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "values"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "values": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "positive": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300
+              }
+            }
+          }
+        },
         "by": {
           "enum": [
             "",
@@ -6228,6 +6302,49 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 999
+        },
+        "slots": {
+          "description": "PHONE-PACK-VARIATIONS, on the first page and only for a gateway with the pack_variations feature: the pack's Matrix slots, which [[name]] in a row's words stand for. fixed: the page cannot hold its values as stored, so they are counted and not listed or changed.",
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "count",
+              "values"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "values": {
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "fixed": {
+                "const": true
+              }
+            }
+          }
+        },
+        "plain_variations": {
+          "description": "With slots: the jobs one batch run of a row makes as the pack has it.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
         },
         "rows": {
           "type": "array",

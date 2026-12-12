@@ -7,8 +7,10 @@ pack has them and are counted, never named.
 
 ``packs`` lists every pack with a short start of each row; ``pack/<id>`` (then ``pack/<id>/2`` and so on) holds the
 rows in full, so the pack screen also works while the PC is away. Ids are the first 16 hex of the SHA-256 of the pack's
-name; the digest is the pack file's SHA-256, which a request names so an edited pack is never run by mistake. Drive and
-share paths in a prompt are reduced to their last part; labels hold no ``/`` or ``\\``. Nothing here writes a pack.
+name; the digest is the pack file's SHA-256, which a request names so an edited pack is never run by mistake. For a
+gateway that lists ``pack_variations``, the first page also holds the pack's Matrix slots and how many variations a row
+makes as authored, so the phone can add to them for one run (``pack_variations``). Drive and share paths in a prompt
+are reduced to their last part; labels hold no ``/`` or ``\\``. Nothing here writes a pack.
 """
 
 from __future__ import annotations
@@ -26,6 +28,11 @@ from typing import Any
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
 from src.app.review_gateway_protocol import encode_json
 from src.app.site_pack_catalog import pack_digest
+from src.pipeline.matrix_expansion_plan import (
+    MatrixExpansionPlan,
+    matrix_randomizer_limit_hint,
+    plan_matrix_expansion,
+)
 from src.pipeline.prompt_pack_parser import PackRow
 from src.promptpacks.storage import load_prompt_pack_document, prompt_pack_rows
 from src.utils.prompt_packs import PromptPackInfo
@@ -39,6 +46,14 @@ PREVIEW_CHARS = 1000
 LIMITS = {"positive": 4000, "negative": 2000}
 MAX_PAGES = 999
 LABEL_CHARS = 60
+#: The gateway feature that lets a phone add variations to a run, and what of a pack's slots its page holds. A pack
+#: with more slots than this offers none; a slot the page cannot hold as it is stored is named, counted and ``fixed``.
+VARIATIONS_FEATURE = "pack_variations"
+MAX_SHOWN_SLOTS = 12
+MAX_SHOWN_VALUES = 64
+SHOWN_NAME_CHARS = 64
+SHOWN_VALUE_CHARS = 200
+_SHOWN_SLOT_TEXT = 8000
 #: A section's room for its body inside the 60 KiB document (``sections.MAX_SECTION_BYTES``).
 _BODY_BYTES = 60 * 1024 - 1024
 #: The previews are cut to these, in turn, until the ``packs`` section fits.
@@ -85,6 +100,26 @@ class Pack:
     info: PromptPackInfo
     digest: str
     rows: tuple[PackRow, ...]
+    #: The pack's stored Matrix declaration, as written.
+    matrix: Any = None
+    #: The desktop's "max variants": the compiler's limit for a stored Matrix that has none.
+    limit_hint: int = 0
+
+    @cached_property
+    def plan(self) -> MatrixExpansionPlan:
+        return plan_matrix_expansion(self.matrix, randomizer_limit=self.limit_hint)
+
+    @property
+    def plain_count(self) -> int:
+        """The jobs one batch run of a row makes as the pack has it."""
+
+        return self.plan.selected_count if self.plan.expands else 1
+
+    @property
+    def slots(self) -> tuple[tuple[str, tuple[Any, ...]], ...]:
+        """The slots that expand a row, as the planner reads them."""
+
+        return tuple((item.name, item.values) for item in self.plan.dimensions)
 
     @cached_property
     def words(self) -> tuple[tuple[str, str], ...]:
@@ -100,18 +135,29 @@ class Pack:
         )
 
 
-def read_pack(info: PromptPackInfo) -> Pack | None:
+def read_pack(info: PromptPackInfo, limit_hint: int = 0) -> Pack | None:
     """The pack's rows, or ``None`` when it cannot be read whole (changed while reading, too large, invalid)."""
 
     try:
         digest = pack_digest(info.path)
-        rows = tuple(prompt_pack_rows(load_prompt_pack_document(info.path)))
+        document = load_prompt_pack_document(info.path)
+        rows = tuple(prompt_pack_rows(document))
+        data = document.get("pack_data")
+        matrix = data.get("matrix") if isinstance(data, dict) else None
         if pack_digest(info.path) != digest or not rows:
             return None
     except (OSError, ValueError, TypeError, KeyError) as error:
         log.debug("A pack was left out of the phone's list (%s)", type(error).__name__)
         return None
-    return Pack(pack_id(info.name), _label(info.name, "Pack"), info, digest, rows)
+    label = _label(info.name, "Pack")
+    return Pack(pack_id(info.name), label, info, digest, rows, matrix, limit_hint)
+
+
+def _limit_hint(app: Any) -> int:
+    """As the Site's compile takes it from the desktop (``compile_pack``)."""
+
+    read = getattr(app, "_build_randomizer_metadata", None)
+    return matrix_randomizer_limit_hint(read(), None) if callable(read) else 0
 
 
 def visible_packs(context: ControlContext) -> list[Pack]:
@@ -121,8 +167,9 @@ def visible_packs(context: ControlContext) -> list[Pack]:
         return []
     listed = sorted(context.host.packs().packs.values(), key=lambda info: info.name.casefold())
     found: dict[str, Pack] = {}
+    hint = _limit_hint(context.app)
     for info in listed:
-        pack = read_pack(info)
+        pack = read_pack(info, hint)
         if pack is not None and pack.id not in found:
             found[pack.id] = pack
         if len(found) >= MAX_PACKS:
@@ -163,11 +210,36 @@ def _room(empty: dict[str, Any]) -> int:
     return _BODY_BYTES - len(encode_json(empty))
 
 
-def pack_pages(pack: Pack) -> list[list[dict[str, Any]]]:
+def shown_slots(pack: Pack) -> list[dict[str, Any]] | None:
+    """The pack's slots as a page holds them, or ``None`` when there are too many to offer."""
+
+    if len(pack.slots) > MAX_SHOWN_SLOTS:
+        return None
+    found: list[dict[str, Any]] = []
+    left = _SHOWN_SLOT_TEXT
+    for name, values in pack.slots:
+        texts = [str(value) for value in values]
+        size = sum(map(len, texts))
+        shown = plain(name)[:SHOWN_NAME_CHARS]
+        entry: dict[str, Any] = {"name": shown or "slot", "count": len(texts), "values": texts}
+        if (
+            shown != name
+            or len(texts) > MAX_SHOWN_VALUES
+            or size > left
+            or any(not v or len(v) > SHOWN_VALUE_CHARS or plain(v) != v for v in texts)
+        ):
+            entry.update(values=[], fixed=True)
+        else:
+            left -= size
+        found.append(entry)
+    return found
+
+
+def pack_pages(pack: Pack, slots: bool = False) -> list[list[dict[str, Any]]]:
     """The rows in pages that each fit one section."""
 
     pages: list[list[dict[str, Any]]] = [[]]
-    room = left = _room(_page_body(pack, [], 1, 1))
+    room = left = _room(_page_body(pack, [], 1, 1, slots))
     for index, (row, words) in enumerate(zip(pack.rows, pack.words, strict=False), 1):
         entry = page_row(index, row, words)
         size = len(encode_json(entry))
@@ -189,15 +261,24 @@ def page_name(pack: str, page: int) -> str:
     return f"pack/{pack}" if page == 1 else f"pack/{pack}/{page}"
 
 
-def _page_body(pack: Pack, rows: list[dict[str, Any]], page: int, pages: int) -> dict[str, Any]:
-    return {"pack": pack.id, "digest": pack.digest, "page": page, "pages": pages, "rows": rows}
+def _page_body(
+    pack: Pack, rows: list[dict[str, Any]], page: int, pages: int, slots: bool = False
+) -> dict[str, Any]:
+    body = {"pack": pack.id, "digest": pack.digest, "page": page, "pages": pages, "rows": rows}
+    found = shown_slots(pack) if slots and page == 1 else None
+    if found is not None:
+        body["slots"] = found
+        body["plain_variations"] = pack.plain_count
+    return body
 
 
-def page_sections(pack: Pack, pages: list[list[dict[str, Any]]]) -> list[Section]:
+def page_sections(
+    pack: Pack, pages: list[list[dict[str, Any]]], slots: bool = False
+) -> list[Section]:
     total = len(pages)
     truncated = len(pack.rows) > sum(len(rows) for rows in pages)
     return [
-        Section(page_name(pack.id, number), _page_body(pack, rows, number, total), truncated)
+        Section(page_name(pack.id, number), _page_body(pack, rows, number, total, slots), truncated)
         for number, rows in enumerate(pages, 1)
     ]
 
@@ -262,28 +343,39 @@ def packs_section(packs: Sequence[tuple[Pack, int]]) -> Section:
     return Section("packs", {"packs": best}, not whole or len(best) < len(packs))
 
 
-def build_sections(context: ControlContext) -> list[Section]:
-    """``packs`` and every pack's pages."""
+def build_sections(context: ControlContext, slots: bool = False) -> list[Section]:
+    """``packs`` and every pack's pages (with the pack's slots when ``slots``)."""
 
     found: list[Section] = []
     listed: list[tuple[Pack, int]] = []
     for pack in visible_packs(context):
-        pages = pack_pages(pack)
-        found.extend(page_sections(pack, pages))
+        pages = pack_pages(pack, slots)
+        found.extend(page_sections(pack, pages, slots))
         listed.append((pack, len(pages)))
     return [packs_section(listed), *found]
 
 
-def section_source(context: ControlContext) -> SectionSource:
-    """Read once a minute: the pack files are small and only sent again when they change."""
+def section_sources(context: ControlContext) -> tuple[SectionSource, ...]:
+    """Read once a minute: the pack files are small and only sent again when they change. One source for a gateway
+    that takes variations and one for an older one, whose schema holds no slots."""
 
-    return SectionSource(lambda: build_sections(context), build_every=60.0)
+    return (
+        SectionSource(
+            lambda: build_sections(context), build_every=60.0, without=VARIATIONS_FEATURE
+        ),
+        SectionSource(
+            lambda: build_sections(context, slots=True),
+            build_every=60.0,
+            feature=VARIATIONS_FEATURE,
+        ),
+    )
 
 
 __all__ = [
     "LIMITS",
     "MAX_PACKS",
     "MAX_ROWS",
+    "VARIATIONS_FEATURE",
     "Pack",
     "build_sections",
     "find_pack",
@@ -294,6 +386,7 @@ __all__ = [
     "plain",
     "read_pack",
     "row_words",
-    "section_source",
+    "section_sources",
+    "shown_slots",
     "visible_packs",
 ]

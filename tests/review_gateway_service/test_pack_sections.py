@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.review_gateway_service.test_actions import summary
 from tests.review_gateway_service.test_catalog_sections import put, queue_rig, section  # noqa: F401
 
 PACK = "0123456789abcdef"
@@ -125,3 +126,58 @@ def test_the_staging_seed_publishes_a_valid_sample_pack_with_the_runs_settings()
     assert {"packs", "settings", f"pack/{pack['id']}"} <= {
         name for name, _payload in newer.sections
     }
+
+
+def test_a_pages_slots_and_a_runs_variations_cross_the_gateway(queue_rig) -> None:  # noqa: F811
+    """PHONE-PACK-VARIATIONS: the slots are kept with the page and ``row_slots`` is held for the PC."""
+
+    slots = [{"name": "weather", "count": 2, "values": ["rain", "fog"]}]
+    page = {**PAGE, "slots": slots, "plain_variations": 2}
+    assert put(queue_rig, section(queue_rig, name=f"pack/{PACK}", body=page)).status_code == 200
+    assert queue_rig.phone.get(f"/api/catalog/pack/{PACK}").json()["body"] == page
+
+    changed = [{"row": 1, "name": "weather", "values": ["rain", "hail"]}]
+    body = {
+        "control": "run_pack",
+        "target": {"pack": PACK, "digest": "d" * 64},
+        "params": {"step": "queue", "rows": [1], "row_slots": changed},
+        "idempotency_key": "v" * 32,
+    }
+    response = queue_rig.phone.post("/api/controls", json=body)
+
+    assert response.status_code == 200, response.text
+    [record] = [r for r in queue_rig.outbox()["records"] if r["kind"] == "control_request"]
+    assert record["control_request"]["params"]["row_slots"] == changed
+    body["params"]["row_slots"] = [{"row": 1, "name": "weather", "values": ["x"], "path": "y"}]
+    body["idempotency_key"] = "w" * 32
+    assert queue_rig.phone.post("/api/controls", json=body).status_code == 422
+
+
+def test_an_ask_about_a_packs_row_and_its_variations_reach_the_phone(queue_rig) -> None:  # noqa: F811
+    body = {
+        "control": "assist",
+        "target": {"pack": PACK, "digest": "d" * 64},
+        "params": {"step": "prepare", "ask": "slot_proposal", "for": "pack_row", "row": 1},
+        "idempotency_key": "a" * 32,
+    }
+    record_id = queue_rig.phone.post("/api/controls", json=body).json()["record_id"]
+    queue_rig.outbox()
+    answer = {
+        "ask": "slot_proposal",
+        "for": "pack_row",
+        "suggestion_id": "a" * 32,
+        "said": "",
+        "variations": [{"name": "weather", "values": ["hail", "sleet"]}],
+        "by": "local",
+        "preview": False,
+    }
+    receipt = {
+        "action_summary": summary(
+            "assist", job_count=0, queue_position="none", title="Variation ideas"
+        ),
+        "result": {"assist": answer},
+    }
+
+    assert queue_rig.acknowledge(record_id, receipt=receipt).status_code == 200
+    read = queue_rig.phone.get(f"/api/actions/{record_id}").json()
+    assert read["receipt"]["result"]["assist"] == answer

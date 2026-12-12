@@ -1257,7 +1257,7 @@ Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md
 
 | `params` | Meaning |
 |---|---|
-| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26). `slot_proposal` is for a pack row and is `control_unavailable`. |
+| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26). `slot_proposal` is about a pack row, never a picture (section 21). |
 | `for` | The descriptor set of the form asked from (`fix_face`, `prompt_edit`, `make_video`, `rerun_clip`, …). The AI may suggest only its settings. |
 | `text` | The owner's words, at most 300 characters, one plain line (`rework_advice` only). A file tag in them is `setting_invalid`. |
 | `settings` | What the form shows changed (and the prompt editor's edited prompts). |
@@ -1310,54 +1310,49 @@ yet") and publishes no state.
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 
 Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) W3, W4; owner decisions Q2, Q3.
-Tested hermetically and in a headless browser at 375x812; not on a phone.
+Tested in code and a 375x812 headless browser; not on a phone.
 
-**Sections** (`src/app/phone_control/sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`). The packs are
-the Operator Site's: the JSON packs in the PC's pack folder (`SitePackCatalog`), at most 100, by name. `packs` lists
-each as `{id, label, digest, row_count, pages, rows}`, a row being `{index, label, positive, has_negative, cut?}` with
-the start of its words (up to 1,000 characters, cut shorter, then to fewer rows and packs, to fit; marked `truncated`). `pack/<id>`, then `pack/<id>/2` and on, hold the rows in full: `{index, positive (4,000),
-negative (2,000), loras, embeddings, cut?}`. Rows are numbered from 1 and are the pack builder's own
-(`prompt_pack_rows`), at most 200 a pack. A row's words exclude its LoRA and embedding references, which are counted,
-never named; drive and share paths in a prompt are cut to their last part; labels hold no `/` or `\`. The id is the
-first 16 hex of the SHA-256 of the pack's name, the digest the file's SHA-256. The PC reads them once a minute and sends
-what changed (everything every ten minutes), every visible pack's pages, so the pack screen works while the PC is away
-(the gateway already holds prompt text, RG-170 Q1).
+**Sections** (`sections_packs.py`; `$defs/section_body_packs`, `section_body_pack`). The Operator Site's JSON packs
+(`SitePackCatalog`), at most 100. `packs` lists `{id, label, digest, row_count, pages, rows}`, a row
+`{index, label, positive, has_negative, cut?}` with the start of its words; `pack/<id>` and `pack/<id>/<n>` hold rows in
+full (`{index, positive, negative, loras, embeddings, cut?}`; at most 200, numbered as `prompt_pack_rows`). Text is cut
+to fit (`truncated`), LoRAs and embeddings are counted, never named, and paths cut to their last part. The id is 16 hex
+of the name's SHA-256, the digest the file's. Read once a minute, sent on change (all every ten minutes), so the screen
+works with the PC away.
 
-**`run_pack`** (`src/app/phone_control/run_pack.py`; prepare and confirm, or `queue` for an away PC). Target
-`{pack, digest}`; params `rows` (1 to 200, each once), `row_edits` (`{"<row>": {positive?, negative?}}`, only rows being
-run) and `settings` (set `run_pack`, `settings_version` 2):
+**`run_pack`** (`run_pack.py`; prepare and confirm, or `queue` for an away PC). Target `{pack, digest}`; params `rows`,
+`row_edits` (`{"<row>": {positive?, negative?}}`), `row_slots` (below) and `settings` (set `run_pack`, version 2):
+`model`, `vae`, `sampler`, `scheduler` (the backend's lists), the Site's `NUMBERS` (sizes to a multiple of 8),
+`loop_count` (1 to 16), `adetailer`, `upscale`, and this run's global prompts and switches (section 59).
 
-| Key | Bounds | Applied as |
-|---|---|---|
-| `model`, `vae` | the backend's lists, by opaque id, labelled by file name | the Site's typed overrides (`site_create_settings`) |
-| `steps`, `cfg_scale`, `width`, `height`, `seed`, `subseed`, `subseed_strength` | the Site's `NUMBERS`; a size moves to a multiple of 8 | the same |
-| `loop_count` (Batch runs) | 1 to 16 | the same: each row runs that many times |
-| `sampler`, `scheduler` | the backend's lists | the same |
-| `adetailer`, `upscale` | on or off | this run's stage flags over the desktop's |
-| `global_positive_prompt`, `global_negative_prompt`; `apply_global_positive_txt2img`, `apply_global_negative_txt2img` | text to 2,000; on or off | this run's global prompts over the desktop's (section 59) |
+`PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, native Preview compiler) with the
+typed overrides, stages and `PackJobEntry.row_override` / `matrix_override`. Equal values give the Site's jobs. **The
+pack file is never written** (Q2), nor the desktop's settings (Q3). Out-of-bounds numbers are clamped and marked.
+Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid` (also over 4 new slots),
+`prompt_required`, `operation_unsupported` (txt2img off), `size_unsupported` (over 250 jobs, or 64 variations in a
+row), `app_busy`. The summary lists rows, checkpoint, size, changes and each slot's values. Jobs are `promptpack` phone
+jobs admitted once (`admit_phone_records`) with `phone_control` provenance.
 
-The compile is `PhonePreviewHost.compile_pack`, the Site's: the desktop's current pack settings, the pack's saved
-config, the native Preview compiler. It now applies the request's typed overrides through `build_pack_config` (as the
-desktop Site dialog does), its stages, and its edited rows, which reach the pack builder as `PackJobEntry.row_override`:
-the row with the owner's words and its own LoRAs, embeddings and conditioning. Equal values give the Site's jobs
-(`tests/app/test_phone_control_packs.py`). **The pack file is never written** (Q2) and the desktop's settings and stages
-are never changed (Q3). A number outside its bounds is clamped and marked; a model-decided value shows "set by this model". Refusals: `choice_unavailable` (no such pack or row), `source_changed` (the
-file's digest differs, or it changed between steps), `setting_unknown`, `setting_invalid` (also a file tag with a path
-in the words), `prompt_required`, `operation_unsupported` (txt2img is off on the desktop), `size_unsupported` (more than
-250 jobs, one admission's bound), `app_busy` (a backend list not loaded yet). The summary lists the rows, the checkpoint
-and size, each changed setting `from → to` and each edited row's added and removed words, and says the pack file is
-not changed. Jobs are `promptpack` phone jobs admitted once through `admit_phone_records`; they record `phone_control`
-(`name: run_pack`, the settings).
+**Variations for this run** (`pack_variations.py`; gateway feature `pack_variations`). `row_slots` is
+`[{row, name, values}]`: all the values of a pack slot, or of a new one whose `[[name]]` is in the row's words. A varied
+row compiles with the pack's matrix plus these, its limit set to the count, so none is cut. An unchanged row runs as
+before: a pack with no stored limit takes the desktop's max variants (default 1). All the pack's slots multiply a varied
+row, used or not, as on the desktop. `matrix_expansion` records `run_only` and `slots`. The pack's first page carries
+`slots` (`{name, count, values, fixed?}`) and `plain_variations`.
 
-**Phone** (`static/features/create/`). Create lists the packs (a filter above eight); a pack's screen lists its
-rows with ticks, **All rows**, **No rows**, **Edit words** per row (prompt and negative prompt; the pack's own words
-one tap away), the run's settings (the shared form, "As the desktop has it"), the job count
-(`2 rows × 2 batch runs = 4 jobs`) and **Check and queue**, which shows the PC's summary before **Queue** (250+
-jobs refused first). With the PC away it is **Queue when the PC is back**: a `queue` step in the outbox. Edits are kept while the app is open.
+**Asking** (`pack_ask.py`): `assist`, `ask: slot_proposal`, `for: pack_row`, target `{pack, digest}`, params `row`,
+`text?` (the wish) and `settings.positive?`. A row using slots asks for more values (`slot_variety`), else a new slot
+(`slot_proposal`). The desktop's judges decide and repair nothing; `result.assist.variations` is
+`[{name, values, positive?, why?}]`. Nothing is applied without a tap.
 
-**Rollout.** Gateway first, then the PC. A gateway without these definitions refuses the sections; the PC retries. Until `packs` is sent, Create is as before. **Staging:** a six-row pack; no PC, so a run waits.
+**Phone** (`static/features/create/`). Create lists the packs; a pack's screen has row ticks, **Edit words** (prompt,
+negative, variations: chips, values or slots typed by hand, or **Ask the AI for variations**), the settings, the job
+count (`2 rows × 6 variations × 1 batch run = 12 jobs`) and **Check and queue**, then the PC's summary and **Queue**.
+With the PC away: **Queue when the PC is back**. Edits last while the app is open.
 
-**Not built.** "Save as a copy" of an edited pack (Q2); recipes on the pack screen (P5, `form.tools`).
+**Rollout.** Gateway first, then the PC; an older one shows no variations.
+
+**Not built.** Saving words or variations into the pack; recipes on the pack screen (P5, `form.tools`).
 
 ## 22. Learning tests from the phone (PHONE-CONTROL P6)
 
