@@ -96,6 +96,8 @@ PAGE_LIMIT = 500
 #: ``learned`` control's ``rate``, ``rate_all``, ``close``, ``close_all`` and ``reopen`` acts (with ``experiment``).
 #: ``learning_rate_rows`` (LEARN-PHONE-RATE): the ``learning`` section's ``finish``, ``experiments[].send`` and ``pc``
 #: members and the ``closed`` experiment state.
+#: ``assist_ready`` (PHONE-AI-ASKS): the ``assist`` section (whether the PC's AI help would answer now) and
+#: ``result.assist.unavailable`` ``worker_away``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -138,6 +140,7 @@ FEATURES = (
     "engine_info",
     "item_settings",
     "queue_inbox",
+    "assist_ready",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

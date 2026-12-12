@@ -212,7 +212,7 @@ def test_the_assist_handler_publishes_the_section_only_with_an_app(monkeypatch):
     app = type("App", (), {})()
     source = FakeSource([], [], can_save=False)
     monkeypatch.setattr("src.app.motion_prompts.source_for", lambda found: source)
-    [published] = handler.section_sources(ControlContext(app=app))
+    published = handler.section_sources(ControlContext(app=app))[0]
     [section] = published.build()
     assert section.body == {"can_save": False, "saved": [], "kept": []}
 

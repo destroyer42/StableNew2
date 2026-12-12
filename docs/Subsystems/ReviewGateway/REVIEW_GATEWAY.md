@@ -1251,58 +1251,61 @@ album", to a gateway that lists `catalog_sections` and `review_lanes`.
 
 ## 20. AI help on the phone (PHONE-CONTROL P7)
 
-Built and tested hermetically (a fake of the PC's AI Assist service) and in a headless browser; not deployed, not tried
-on a phone, no model loaded. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section
-8 (W8), owner decision Q7.
+Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8 (W8), owner decision Q7.
 
 **The ask.** `control: "assist"`, target `{item}`, prepare only, never saved to wait for an away PC:
 
 | `params` | Meaning |
 |---|---|
-| `ask` | `rework_advice` (**What next?**) or `prompt_rewrite` (**Suggest**). `slot_proposal` is for a pack row and is `control_unavailable` until P3's pack ids land. |
-| `for` | The descriptor set of the form asked from (`fix_face`, `another_model`, `prompt_edit`, `prompt_edit_rework`, `make_video`, `rerun_clip`, …). The AI may suggest only its settings. |
+| `ask` | `rework_advice` (**What next?**), `prompt_rewrite` (**Suggest**) or `motion_ideas` (section 26). `slot_proposal` is for a pack row and is `control_unavailable`. |
+| `for` | The descriptor set of the form asked from (`fix_face`, `prompt_edit`, `make_video`, `rerun_clip`, …). The AI may suggest only its settings. |
 | `text` | The owner's words, at most 300 characters, one plain line (`rework_advice` only). A file tag in them is `setting_invalid`. |
 | `settings` | What the form shows changed (and the prompt editor's edited prompts). |
 
-**On the PC** (`src/app/phone_control/assist.py`). The form's set is found as the `settings` section builds it. For
-**What next?** each offered setting becomes one code-made line (label, bounds or choices, this picture's recorded value,
-what was tried); a long text setting (a prompt) is offered as "words to add at its end" and only when its text is
-known. That list, the picture's prompts and the owner's words go to the AI Assist service as the new kind
-`rework_advice` (`src/ai_assist/contracts.py`: `setting_lines` in, `setting_advice` of 1 to 3 `{key, value, why}` out,
-the key from the closed list, the value as text). **Suggest** uses the existing `prompt_rewrite`. The pictures are never
-sent (Q7). The request goes through `AppController.ai_assist.submit`, the desktop's own single-flight path, so it
-yields to generation exactly as the desktop's asks do.
+**On the PC** (`src/app/phone_control/assist.py`). For **What next?** each setting the form offers becomes one code-made
+line (label, bounds or choices, this picture's recorded value, what was tried); a prompt is offered as "words to add at
+its end", and only when its text is known. Those lines, the picture's prompts and the owner's words are the kind
+`rework_advice` (`src/ai_assist/contracts.py`: `setting_lines` in, 1 to 3 `{key, value, why}` out, the key from the
+closed list). **Suggest** uses `prompt_rewrite`. The pictures are never sent (Q7). The request goes through
+`AppController.ai_assist.submit`, the desktop's own single-flight path, and yields to generation as the desktop's does.
 
-**What comes back is checked again** against the form's descriptors as the PC describes them at answer time, like a
-phone request: a key the form does not have is dropped, a value it does not allow is dropped, a number outside its
-bounds is clamped and marked, a value equal to what is used is dropped, a number given with others ("7 to 9") is
-dropped rather than guessed, text is one plain line (a file tag drops it).
-A prompt rewrite becomes one suggestion for `positive` (and `negative` when it changed).
+**What comes back is checked again** against the form's descriptors at answer time: a key the form does not have, a
+value it does not allow, a value equal to what is used and a number given with others ("7 to 9") are dropped; a number
+outside its bounds is clamped and marked; text is one plain line (a file tag drops it). A prompt rewrite becomes one
+suggestion for `positive` (and `negative` when it changed).
 
 **Timing.** While the worker runs the record is left unanswered (RG-160's not-ready outcome) and asked again every sync
-cycle; the phone shows "Asking the AI on the PC…" and polls its read-back. Another AI request running is waited for
-90 s; the worker's answer for 300 s, after which it is cancelled. The same ask again within a minute gets the same
-suggestions without asking the worker again; a refusal is not kept, so asking again asks the AI again.
+cycle. Another AI request running is waited for 90 s; the worker's answer for 300 s, then it is cancelled. The same ask
+within a minute gets the same suggestions without asking the worker again; a refusal is not kept.
 
 **The answer** is `applied` with `job_count` 0 and `queue_position` `none`, and `receipt.result.assist`:
 `{ask, for, suggestion_id, said?, suggestions: [{values, label, why, note?}] (1 to 3), by, preview}`. **Nothing is
 queued**: there is no confirm step. When the AI cannot answer the ask is refused `action_unavailable` /
 `assist_unavailable` with `result.assist.unavailable`: `not_set_up` (no service, not installed or enabled, integrity
 or outbound attestation), `cannot_load` (memory), `generating` (a job is running, or the request yielded to one),
-`busy`, `timed_out`, `no_answer` (malformed or unframeable), `refused` (by the model) or `nothing_usable`.
+`busy`, `timed_out`, `worker_away` (the AI worker did not answer, or was lost; a gateway without the feature
+`assist_ready` gets `timed_out`), `no_answer` (malformed or unframeable), `refused` (by the model) or `nothing_usable`.
 
-**The phone** (`static/features/assist/`) adds **What next? ✦** under every settings form about a picture or clip (the
-rework sheets, the prompt editor, Make video, Again with changes and Continue) and **Suggest ✦** in the prompt editor,
-inside the form's **Adjust settings**. What next? asks for optional words first. The answer is drawn under the form
-(never over a picture): each suggestion is its change, its why and **Apply**. Apply fills the form (`form:apply` with
-`note: from_ai`, marked "suggested") and the owner checks the summary and queues as always; that request carries
-`assist: {suggestion_id}`, which the PC records in `phone_control` provenance. The prompt editor fills its own prompt
-boxes from `form:apply`; the clip sheets now render `form.tools` and fill their engine, preset, motion words, prompt
-and smoothing from it. A refusal says why in plain words, and the form and its hint stay. With the PC away nothing is
-sent ("AI help needs the PC to be there").
+**Whether the AI would answer** is the section `assist` (`section_body_assist`: `{state}`), built every 15 s for a
+gateway that lists `assist_ready`, from the app's own monitor and queue; it asks the worker nothing more. `state`:
+`ready`, `working` (an ask is running), `checking`, `generating` (only the PC's own AI is there, and it yields to the
+queue), `pc_only` (the worker is away, the PC's own AI answers; it reads no pictures), `away` or `off`. It is a hint:
+the buttons stay, and an ask is answered on its own merits.
 
-**Rollout.** Gateway first (the page and the schema: `control_params_assist.for` and `control_result_assist`), then
-restart the app on the PC. An older PC answers `control_unavailable`, which the sheet shows as "not offered yet".
+**The phone** (`static/features/assist/`) adds **What next? ✦** under every settings form about a picture or clip and
+**Suggest ✦** in the prompt editor, inside the form's **Adjust settings**; the review screen gets nothing. The answer is
+drawn under the form, never over a picture: each suggestion is its change, its why and **Apply**, which fills the form
+(`form:apply` with `note: from_ai`, marked "suggested"). The owner checks the summary and queues as always; that request
+carries `assist: {suggestion_id}`, recorded in `phone_control` provenance. With the PC away nothing is sent.
+
+**Asking and keeping** (`static/core/aiask.js`, shared with Motion ideas). One short line beside the buttons says the
+section's state or "PC away"; with no section it is empty. A sheet may be closed while the AI works: the phone keeps the
+last ask of each form and picture (`rg.section.ai-answers`: 20, 24 h, wiped when the pairing ends). Opening that form
+again draws an answer never shown before, and puts a seen one behind **Last answer (5 min ago) ▸**. **Clear**,
+**Stop waiting** and a refusal that was read forget it.
+
+**Rollout.** Gateway first, then restart the app on the PC. An older PC answers `control_unavailable` ("not offered
+yet") and publishes no state.
 
 ## 21. Running a pack from the phone (PHONE-CONTROL P3)
 
@@ -1585,19 +1588,18 @@ phone and the desktop Video Workflow tab's **Motion ideas ▾**:
 50), kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, built every 60 s, published by the `assist` handler.
 `can_save` is false on a PC without P5's store.
 
-**The AI ask** is P7's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`, `continue_clip`,
-target `{item}`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded into a removed
-temp folder), and its prompt. The answer has P7's shape, each suggestion `{values: {motion}, label,
-why}`, the words rechecked like a phone request; refusals are P7's (`assist_unavailable` with its reason). Nothing
-is queued.
+**The AI ask** is section 20's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`,
+`continue_clip`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded into a removed temp
+folder), and its prompt. Answer, recheck and refusals are section 20's, each suggestion `{values: {motion}, label, why}`.
 
 **The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
 on Continue: no motion words). The list opens in the sheet (Saved, Suggested, From kept clips); picking
-fills the motion words (Continue: what happens next), asking nothing. ☆ sends P5's `recipe_save`
+fills the motion words (Continue: what happens next), asking nothing. It opens on Suggested while an answer has not been
+seen (section 20). ☆ sends P5's `recipe_save`
 (`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters) and
 saves after the PC's summary. The review screen gets nothing.
 
-**Rollout.** Gateway first (page, schema section name, `motion_ideas` in the assist enums), then the PC. An older PC publishes no section and answers the ask `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
+An older PC publishes no section and answers the ask `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
 
 ## 27. Fast answers (PHONE-LATENCY)
 

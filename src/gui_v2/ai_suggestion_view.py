@@ -159,6 +159,8 @@ def _provider_outcome_text(outcome: AssistOutcome) -> str:
         return "The connection dropped after Ollama may have received the request. Try again when ready."
     if outcome.reason == "remote_generation_http_error":
         return "The remote worker returned an inference error. Authored work is unchanged."
+    if outcome.reason == "remote_health_timeout":
+        return "The remote worker did not reply, so nothing was sent. Check that it is on, then try again."
     if outcome.reason == "remote_health_http_error":
         return "The remote worker returned a readiness error. Authored work is unchanged."
     return OUTCOME_TEXT[outcome.code]

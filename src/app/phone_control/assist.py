@@ -18,6 +18,8 @@ no change and no confirm step, and the owner still sees the summary of what they
 * ``motion_ideas`` (MOTION-PROMPTS) asks for 1 to 3 motion phrases for a picture or a clip's last frame, answered in
   the same suggestion shape (``{values: {motion}}``); the asking and checking are ``phone_control.motion_prompts``'.
   This handler also publishes that package's ``motion_prompts`` section.
+* The ``assist`` section says in one closed word whether an ask would be answered now (``AiAssistIntegration.readiness``),
+  so the phone can show it beside the AI buttons before the owner asks.
 * ``slot_proposal`` is for a pack row (design 8); pack ids are P3's, so until that package lands it is
   ``control_unavailable``.
 """
@@ -48,12 +50,14 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
+from src.ai_assist.status import READINESS
 from src.app.phone_control import motion_prompts
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
     ControlContext,
     ControlHandler,
+    Section,
     SectionSource,
     StillWorking,
 )
@@ -79,6 +83,8 @@ ANSWER_SECONDS = 300.0
 BUSY_SECONDS = 90.0
 KEEP_SECONDS = 60.0
 MAX_KEPT = 64
+#: The gateway feature of the ``assist`` section and of ``worker_away``.
+READY_FEATURE = "assist_ready"
 #: Why the AI could not answer (``result.assist.unavailable``): closed, never service text.
 UNAVAILABLE = frozenset(
     {
@@ -90,6 +96,7 @@ UNAVAILABLE = frozenset(
         "no_answer",
         "refused",
         "nothing_usable",
+        "worker_away",
     }
 )
 _REASONS = {
@@ -107,6 +114,18 @@ _REASONS = {
     OutcomeCode.INVALID_REQUEST: "no_answer",
     OutcomeCode.REFUSED_BY_MODEL: "refused",
 }
+#: What happened on the way to the AI worker, where the outcome code alone would say that AI help is not set up.
+_WORKER_AWAY = frozenset(
+    {
+        "remote_health_timeout",
+        "remote_health_http_error",
+        "remote_generation_http_error",
+        "remote_disconnected",
+        "remote_response_lost",
+        "remote_transport_error",
+        "remote_invalid_http",
+    }
+)
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
 #: Keys the AI never suggests: how a form works, not what a picture is made with.
@@ -122,6 +141,33 @@ _CHANGES = {
     "added_detail": "more detail",
     "shortened": "shorter",
 }
+
+
+def readiness(app: Any) -> str:
+    """Whether the app's AI Assist would answer an ask now, as one closed word; ``off`` when it cannot say."""
+
+    service = getattr(app, "ai_assist", None)
+    try:
+        state = service.readiness() if service is not None else "off"
+    except Exception as error:  # noqa: BLE001 - a status the phone shows never stops the sync
+        log.debug("The AI readiness could not be read (%s)", type(error).__name__)
+        return "off"
+    return state if state in READINESS else "off"
+
+
+def _why_not(outcome: AssistOutcome) -> str:
+    """The closed reason for an outcome without a suggestion."""
+
+    reason = _REASONS.get(outcome.code, "no_answer")
+    if outcome.reason in _WORKER_AWAY and outcome.code is OutcomeCode.UNAVAILABLE:
+        return "worker_away"
+    if outcome.details.get("fallback") is True and reason in (
+        "not_set_up",
+        "cannot_load",
+        "generating",
+    ):
+        return "worker_away"  # the PC's own AI only stands in: that it could not is not what went wrong
+    return reason
 
 
 def _refuse(ask: str, target: str, reason: str) -> ActionRefused:
@@ -379,7 +425,8 @@ class AssistHandler(ControlHandler):
     # -- the section ----------------------------------------------------------------------------------------------
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        """MOTION-PROMPTS: the shared motion-prompt list, when there is an app to read it from."""
+        """MOTION-PROMPTS: the shared motion-prompt list, when there is an app to read it from; and whether the AI is
+        ready."""
 
         if context.app is None:
             return ()
@@ -390,6 +437,9 @@ class AssistHandler(ControlHandler):
             SectionSource(
                 lambda: (motion_prompts.motion_prompts_section(source_for(app)),),
                 build_every=60.0,
+            ),
+            SectionSource(
+                lambda: (Section("assist", {"state": readiness(app)}),), feature=READY_FEATURE
             ),
         )
 
@@ -568,7 +618,7 @@ class AssistHandler(ControlHandler):
         if outcome.code is OutcomeCode.SUGGESTION:
             answer = self._suggestions(asked, outcome, ask, target, current)
         else:
-            answer = _refuse(ask, target, _REASONS.get(outcome.code, "no_answer"))
+            answer = _refuse(ask, target, _why_not(outcome))
         return self._settle(asked, answer, now)
 
     def _submit(self, context: ControlContext, asked: _Asked, now: float) -> AssistOutcome | None:
@@ -700,10 +750,12 @@ __all__ = [
     "ASKS",
     "BUSY_SECONDS",
     "HANDLER",
+    "READY_FEATURE",
     "UNAVAILABLE",
     "AssistHandler",
     "Vocabulary",
     "advice_suggestions",
+    "readiness",
     "rewrite_suggestions",
     "vocabulary",
 ]

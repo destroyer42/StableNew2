@@ -7,6 +7,8 @@ test says so; the fake gateway validates every PC payload against the schema; ad
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from src.ai_assist.contracts import (
@@ -18,10 +20,12 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.service import Submission
+from src.ai_assist.status import READINESS
 from src.app.phone_control import assist, registry
 from src.app.phone_control.assist import (
     ANSWER_SECONDS,
     BUSY_SECONDS,
+    READY_FEATURE,
     AssistHandler,
     advice_suggestions,
     vocabulary,
@@ -29,6 +33,7 @@ from src.app.phone_control.assist import (
 from src.app.phone_control.plan import ControlContext
 from src.app.review_gateway_actions import GatewayActions
 from src.app.review_gateway_apply import RecordApplier
+from src.app.review_gateway_sync import ASSIST_READY_FEATURE
 from src.app.site_phone_queue import gateway_owner
 from tests.app.test_phone_control_flow import ControlEnv
 
@@ -82,9 +87,9 @@ class FakeAssist:
         )
         on_done(AssistOutcome(OutcomeCode.SUGGESTION, request.request_id, suggestion=suggestion))
 
-    def fail(self, code: OutcomeCode) -> None:
+    def fail(self, code: OutcomeCode, reason: str = "fake", **details) -> None:
         request, on_done = self.waiting.pop(0)
-        on_done(AssistOutcome(code, request.request_id, "fake"))
+        on_done(AssistOutcome(code, request.request_id, reason, details=details))
 
 
 class FakeHost:
@@ -343,6 +348,72 @@ def test_a_worker_that_ends_without_a_suggestion_is_answered_with_its_reason(env
     env.ai.fail(code)
 
     assert refused(env.acks_for(record)[0])[2] == reason
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "details"),
+    [
+        (OutcomeCode.UNAVAILABLE, "remote_health_timeout", {}),
+        (OutcomeCode.UNAVAILABLE, "remote_response_lost", {}),
+        # The worker was away, and the PC's own AI, which stands in, could not answer either.
+        (OutcomeCode.GENERATION_ACTIVE, "generation_active", {"fallback": True}),
+        (OutcomeCode.NOT_INSTALLED, "not_installed", {"fallback": True}),
+    ],
+)
+def test_a_worker_that_is_away_is_not_called_not_set_up(env, code, reason, details):
+    env.gateway.features = (*env.gateway.features, READY_FEATURE)
+    record = env.ask()
+    env.acks_for(record)
+    env.ai.fail(code, reason, **details)
+
+    assert refused(env.acks_for(record)[0])[2] == "worker_away"
+
+
+@pytest.mark.parametrize(
+    ("code", "reason", "details", "expected"),
+    [
+        (OutcomeCode.GENERATION_ACTIVE, "generation_active", {}, "generating"),
+        (OutcomeCode.UNAVAILABLE, "service_closed", {}, "not_set_up"),
+        # The PC's own AI did answer: what it said is what counts.
+        (OutcomeCode.REFUSED_BY_MODEL, "refused", {"fallback": True}, "refused"),
+    ],
+)
+def test_the_other_reasons_stay_as_they_were(env, code, reason, details, expected):
+    env.gateway.features = (*env.gateway.features, READY_FEATURE)
+    record = env.ask()
+    env.acks_for(record)
+    env.ai.fail(code, reason, **details)
+
+    assert refused(env.acks_for(record)[0])[2] == expected
+
+
+def test_a_gateway_without_the_new_reason_is_told_it_timed_out(env):
+    assert READY_FEATURE == ASSIST_READY_FEATURE
+    env.gateway.features = tuple(name for name in env.gateway.features if name != READY_FEATURE)
+    record = env.ask()
+    env.acks_for(record)
+    env.ai.fail(OutcomeCode.UNAVAILABLE, "remote_health_timeout")
+
+    assert refused(env.acks_for(record)[0])[2] == "timed_out"
+
+
+def test_the_assist_section_is_one_closed_word_and_never_stops_the_sync():
+    def app(readiness):
+        return SimpleNamespace(ai_assist=SimpleNamespace(readiness=readiness))
+
+    def broken():
+        raise RuntimeError("a private path")
+
+    for state in READINESS:
+        assert assist.readiness(app(lambda state=state: state)) == state
+    assert assist.readiness(app(broken)) == "off"
+    assert assist.readiness(app(lambda: "C:/models")) == "off"
+    assert assist.readiness(SimpleNamespace(ai_assist=None)) == "off"
+
+    sources = AssistHandler().section_sources(ControlContext(app=app(lambda: "away")))
+    [ready] = [source for source in sources if source.feature == READY_FEATURE]
+    [section] = ready.build()
+    assert (section.name, dict(section.body)) == ("assist", {"state": "away"})
 
 
 def test_a_busy_worker_is_waited_for_then_answered_busy(env):
