@@ -50,6 +50,7 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
+from src.ai_assist.review_terms import WHOLE_IMAGE
 from src.ai_assist.status import READINESS
 from src.app.phone_control import motion_prompts, pack_ask
 from src.app.phone_control.plan import (
@@ -68,6 +69,7 @@ from src.app.phone_control.validate import (
 )
 from src.app.review_gateway_protocol import ControlRequest
 from src.app.review_gateway_settings import SETTINGS, descriptors, listed_samplers, recorded_values
+from src.review.ai_looks import SUGGESTION, LookIndex
 
 log = logging.getLogger(__name__)
 
@@ -128,6 +130,11 @@ _WORKER_AWAY = frozenset(
 )
 #: A text setting longer than an answer's value is offered as words added at its end.
 _ADDED = MAX_ADVICE_VALUE_CHARS
+#: Looks are only made of pictures, so nothing is read for a clip.
+_IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+#: The start of the line that says a saved finding went into the question; the phone draws the lines that start so.
+_USED = "Used what the AI saw: "
+_LINE_CHARS = 200  # a summary line the phone is sent
 #: Keys the AI never suggests: how a form works, not what a picture is made with.
 _NOT_OFFERED = frozenset({"mode"})
 _NUMBER = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)")
@@ -267,6 +274,45 @@ def vocabulary(
         if len(lines) >= MAX_ADVICE_SETTINGS:
             break
     return Vocabulary(specs, tuple(lines), dict(bases), dict(tried), dict(picture))
+
+
+# -- what an earlier look saw -------------------------------------------------------------------------------------
+
+
+def saved_findings(context: ControlContext, item: tuple[Path, str]) -> tuple[tuple[str, str], ...]:
+    """The ``(category, region)`` pairs the automatic look saved for this picture that its owner may see now.
+
+    ``LookIndex.look_for`` applies the hide-until-rated rule, so a hidden look gives nothing and leaves no trace.
+    Extra information: without records, or when they cannot be read, the ask goes on without it."""
+
+    path, file_sha256 = item
+    records = context.records_path
+    if records is None or path.suffix.lower() not in _IMAGE_SUFFIXES:
+        return ()
+    try:
+        view = LookIndex.read(records).look_for(file_sha256)
+    except Exception as error:  # noqa: BLE001 - the ask does not need it
+        log.debug("The saved looks could not be read (%s)", type(error).__name__)
+        return ()
+    return tuple(dict.fromkeys(view.findings)) if view.status == SUGGESTION else ()
+
+
+def used_lines(findings: tuple[tuple[str, str], ...]) -> tuple[str, ...]:
+    """What went into the question, in the phone's plain words; as many lines as the length of one needs."""
+
+    def line(parts: list[str]) -> str:
+        return f"{_USED}{'; '.join(parts)} (unverified)"
+
+    lines: list[str] = []
+    parts: list[str] = []
+    for category, region in findings:
+        place = "whole picture" if region == WHOLE_IMAGE else region.replace("_", " ")
+        part = f"{category.lower()}, {place}"
+        if parts and len(line([*parts, part])) > _LINE_CHARS:
+            lines.append(line(parts))
+            parts = []
+        parts.append(part)
+    return (*lines, line(parts)) if parts else ()
 
 
 # -- what comes back ----------------------------------------------------------------------------------------------
@@ -505,7 +551,7 @@ class AssistHandler(ControlHandler):
         answer = self._drive(context, asked, ask, target, current, now)
         if isinstance(answer, ActionRefused):
             raise answer
-        return self._compiled(ask, target, key, said, answer)
+        return self._compiled(ask, target, key, said, answer, asked.request.advice_findings)
 
     def _descriptor_set(self, context: ControlContext, target: str) -> Mapping[str, Any] | None:
         from src.app.phone_control import registry  # registry imports this module
@@ -579,6 +625,7 @@ class AssistHandler(ControlHandler):
                 content_class="sensitive",
                 goal_text=said if not any(m in said for m in ADVICE_RESERVED_MARKERS) else "",
                 setting_lines=words.lines,
+                advice_findings=saved_findings(context, item),
             )
         except ValueError as error:
             raise ActionRefused("setting_invalid") from error
@@ -739,7 +786,12 @@ class AssistHandler(ControlHandler):
 
     @staticmethod
     def _compiled(
-        ask: str, target: str, key: str, said: str, answer: Mapping[str, Any]
+        ask: str,
+        target: str,
+        key: str,
+        said: str,
+        answer: Mapping[str, Any],
+        findings: tuple[tuple[str, str], ...] = (),
     ) -> CompiledAction:
         title = {
             "prompt_rewrite": "Prompt suggestions",
@@ -755,7 +807,11 @@ class AssistHandler(ControlHandler):
         }
         return CompiledAction(
             (),
-            ("Suggestions from the PC's AI.", "Nothing is queued until you do."),
+            (
+                "Suggestions from the PC's AI.",
+                "Nothing is queued until you do.",
+                *used_lines(findings),
+            ),
             (),
             ("assist", ask, target, key),
             reprocess=False,

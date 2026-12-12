@@ -270,7 +270,8 @@ worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 n
 - **Record.** `ai_look` rows in the Learning records file (`src/review/ai_looks.py`), keyed on the digest of the file on
   the PC, which is also what the owner's decision carries; the ledger maps the phone's bytes. No reader counts them.
 - **Read API.** `look_for(file_sha256)` returns `not_looked`, `held_back`, `suggestion` or `no_suggestion` with a reason.
-  `held_back` carries no content until the owner's rating exists.
+  `held_back` carries no content until the owner's rating exists. The phone's What next? reads it
+  too (SR200-9, REVIEW_GATEWAY section 20).
 - **Report.** `python -m tools.ai_look_report --app-root <app>`: counts, refusals, latency, agreement with Wilson
   intervals from held-back pictures, and usefulness from shown ones. Accuracy uses the first decision only, since the
   answer is readable afterwards. An inspection saved later may have been influenced; the report counts those.

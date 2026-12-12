@@ -563,7 +563,7 @@ S8:
 - **Timing.** An assist record is answered asynchronously: the PC leaves it `IN_PROGRESS` (RG-160's not-ready outcome)
   while the worker runs, then acknowledges. The phone shows "Asking the AI on the PC…" and polls the read-back.
   With the worker unavailable it answers `refused` `assist_unavailable`, and the sheet keeps the static `hint`.
-- **Not in the first slice:** sending the two pictures to a vision model (Q7).
+- **Not in the first slice:** pictures to a vision model (Q7, kept 2026-12-12).
 
 S9:
 
@@ -684,7 +684,7 @@ orchestrator (`local_ecb8e9b1-c2ce-4303-95cf-308e8cc92d9e`). The owner's words:
 | Q4 | Where recipes live | "Shared (Recommended)" | P5 stores them on the PC (image recipes as Custom profiles), shared with the desktop. |
 | Q5 | Comparing clip variants | "See which is which, blind optional (Recommended)" | P4 opens compare by default, with **Rate blind** as an option. |
 | Q6 | Experimental engines on the phone | "Yes (Recommended)" | P4 offers them behind **Show experimental**, with the warning and LTX-2.5's attestation tick. |
-| Q7 | AI "What next?" looks at the pictures | "Not at first (Recommended)" | P7 sends the settings and the owner's words only. |
+| Q7 | AI "What next?" looks at the pictures | "Not at first (Recommended)" | 2026-12-12: settings, words, saved finding. |
 | Q8 | Queue control from the phone | "Any job; ask before cancelling the running one (Recommended)" | P8 acts on any job; cancelling the running job asks first. |
 
 The questions as they were put to the owner:
