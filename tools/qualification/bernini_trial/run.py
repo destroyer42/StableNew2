@@ -226,7 +226,7 @@ class TrialRuntime:
                 "the managed ComfyUI is not ready: " + "; ".join(self._detection.problems)
             )
         self.command = list(self._detection.command)
-        return files_mod.search_folders(target, self._detection.workdir)
+        return files_mod.search_folders(target, Path(self._detection.workdir))
 
     def start(self) -> str:
         from src.video.comfy_process_manager import ComfyProcessConfig, ComfyProcessManager
