@@ -1,0 +1,108 @@
+{
+  "_recorded": "GitHub API responses for the pull_request run of destroyer42/StableNew2#823 (2026-12-12), trimmed to the fields the policy reads. The artifact is that run's validation-plan record with the tested-tree name, which no run had uploaded yet.",
+  "tree": "8ec7e86a5e1cba48637b00fc12a2c3b1f1c0c0c5",
+  "repository_id": 1106662511,
+  "artifact": {
+    "id": 16631742823,
+    "name": "tested-tree-8ec7e86a5e1cba48637b00fc12a2c3b1f1c0c0c5",
+    "expired": false,
+    "created_at": "2026-12-12T18:28:32Z",
+    "workflow_run": {
+      "id": 49009768000,
+      "repository_id": 1106662511,
+      "head_repository_id": 1106662511,
+      "head_branch": "claude/ai-phone-retry-b1bb5c",
+      "head_sha": "0a07b42c7072bf4b05516da39cd0cc9056672e0d"
+    }
+  },
+  "run": {
+    "id": 49009768000,
+    "event": "pull_request",
+    "path": ".github/workflows/ci.yml",
+    "status": "completed",
+    "conclusion": "success",
+    "run_attempt": 1,
+    "head_sha": "0a07b42c7072bf4b05516da39cd0cc9056672e0d",
+    "head_branch": "claude/ai-phone-retry-b1bb5c",
+    "repository": {
+      "id": 1106662511
+    },
+    "head_repository": {
+      "id": 1106662511
+    }
+  },
+  "jobs": [
+    {
+      "id": 150745828051,
+      "name": "required",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082414,
+      "name": "phone-e2e",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082440,
+      "name": "windows-shard (0)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082471,
+      "name": "full-suite-shard (4)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082472,
+      "name": "windows-shard (2)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082489,
+      "name": "full-suite-shard (3)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082501,
+      "name": "full-suite-shard (0)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082550,
+      "name": "full-suite-shard (1)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082568,
+      "name": "full-suite-shard (2)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150747082862,
+      "name": "windows-shard (1)",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150751291403,
+      "name": "windows",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 150752582367,
+      "name": "full-suite",
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}

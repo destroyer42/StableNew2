@@ -64,6 +64,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_recipe_library.py`: RECIPES-3 RC-0: the one write path for clip recipes and their order, on the desktop and the phone
 - `clip_recipe_transfer.py`: RECIPES-3 RC-5: export clip recipes to one ``stablenew.clip_recipes.v1`` file and import such a file
 - `frame_retention_service.py`: Run the video frame retention sweep in the background while the queue is empty (VID-FRAME, KEEP-SPACE)
+- `job_database_care.py`: Check the job database after startup and back it up while no job is running (AUDIT-02)
 - `live_update.py`: Update the live checkout to an approved ``origin/main`` commit and restart (LAUNCH-UPDATE-1)
 - `live_update_remote.py`: The phone side of a live update, on the PC (LAUNCH-UPDATE-2): the ``pc_status`` publish and ``admin_request``
 - `live_update_service.py`: The running app's side of a live update (LAUNCH-UPDATE-1): switch, rate limit, drain, hand-off and receipt
@@ -1037,6 +1038,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `gpu_loss_assessment.py`: Classify one failed job against host GPU evidence
 - `history_query.py`: Read-only, paged and filtered history queries over the ``jobs`` table
 - `idle_batch_eligibility.py`: Eligibility pieces for ``LOW`` idle-batch work; the queue's claim path stays the only decider
+- `job_database_backup.py`: Verified copies of the job database, and the check of the database on open (AUDIT-02)
 - `job_history_store.py`: History projection contracts implemented by the SQLite job repository
 - `job_hygiene_report.py`: Read-only hygiene report for the job repository: where the space is and what a prune could remove
 - `job_model.py`: Job model for single-node execution

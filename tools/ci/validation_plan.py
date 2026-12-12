@@ -2,13 +2,15 @@
 
 PR-DEVEX-CI-160. The full census is the merge gate, so there is no per-lane routing: a change set is either
 documentation only (cheap path, no Python environment, no tests) or executable (the required gate, then the sharded
-full census, both blocking). A docs-only follow-up commit over an already-green head reuses that evidence.
+full census, both blocking). A docs-only follow-up commit over an already-green head reuses that evidence, and so does
+a push to main whose tree already passed on a pull request (``tree_evidence``, AUDIT-04).
 
 The classifier is conservative: only prose/media is documentation; executable or configuration text (workflows,
 scripts, JSON, ``.py``, ``requirements*.txt`` ...) never is. Standard library only (it runs before any dependency is
 installed).
 
     python tools/ci/validation_plan.py --base <sha> --head <sha> [--event pull_request] [--github-output $GITHUB_OUTPUT]
+    python tools/ci/validation_plan.py --event push --before <sha> --head <sha> [--tree-green]
     python tools/ci/validation_plan.py --files a.py b.md        # classify an explicit list (tests/local use)
 
 TEST-OVERHAUL W1 adds one exception to "every test runs": with ``--harness`` a pull request's plan also lists the
@@ -57,6 +59,9 @@ class ValidationPlan:
     #: re-earned. The base-to-head classification above is deliberately left untouched (a docs commit never
     #: downgrades it); only what this run executes changes.
     reuse_previous_evidence: bool = False
+    #: A push to main whose exact tree passed required, full-suite and windows on a pull request run: nothing is
+    #: re-earned. Only ``tree_evidence.py`` may set it, and only for a push.
+    reuse_tested_tree: bool = False
     #: Harness test files this change cannot reach (``harness_policy``); the census reports them ``skipped_by_policy``.
     harness_skip: tuple[str, ...] = ()
 
@@ -68,15 +73,16 @@ class ValidationPlan:
 
     @property
     def cheap_path(self) -> bool:
-        """Docs-only change, or a docs-only delta over already-green evidence: no Python environment, no tests."""
+        """Docs-only change, a docs-only delta over green evidence, or an already tested tree: no tests."""
 
-        return self.docs_only or self.reuse_previous_evidence
+        return self.docs_only or self.reuse_previous_evidence or self.reuse_tested_tree
 
     def as_dict(self) -> dict[str, object]:
         return {
             "docs_only": self.docs_only,
             "cheap_path": self.cheap_path,
             "reuse_previous_evidence": self.reuse_previous_evidence,
+            "reuse_tested_tree": self.reuse_tested_tree,
             "full_census": self.full_census,
             "full_census_reasons": list(self.full_census_reasons),
             "changed_files": list(self.changed_files),
@@ -188,6 +194,7 @@ def _github_output(plan: ValidationPlan, handle) -> None:
     kv("docs_only", str(plan.docs_only).lower())
     kv("cheap_path", str(plan.cheap_path).lower())
     kv("reuse_previous_evidence", str(plan.reuse_previous_evidence).lower())
+    kv("reuse_tested_tree", str(plan.reuse_tested_tree).lower())
     kv("full_census", str(plan.full_census and not plan.cheap_path).lower())
 
 
@@ -211,6 +218,11 @@ def main(argv: list[str] | None = None) -> int:
         "--previous-green",
         action="store_true",
         help="the --before head's required gate and census succeeded",
+    )
+    parser.add_argument(
+        "--tree-green",
+        action="store_true",
+        help="push only: this exact tree passed required, full-suite and windows on a pull request run",
     )
     parser.add_argument("--github-output", default="")
     parser.add_argument(
@@ -236,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
         files = changed_files_between(args.base, args.head)
     else:
         parser.error("give --base/--head or --files")
-    # A push to main and the scheduled or manual runs never skip a test.
+    # A push to main and the scheduled or manual runs never skip a harness test of a census they run.
     harness = args.harness and args.event == "pull_request"
     plan = classify(files, harness_root=ROOT if harness else None)
     if args.event in {"schedule", "workflow_dispatch"} and plan.docs_only:
@@ -247,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
             full_census=True,
             full_census_reasons=(f"{args.event}: always a full census",),
         )
+    if args.event == "push" and args.tree_green and not plan.docs_only:
+        plan = dataclasses.replace(plan, reuse_tested_tree=True)
     if args.event == "pull_request" and args.before and args.base and args.previous_green:
         plan = apply_evidence_reuse(
             plan, changed_files_direct(args.before, args.head), previous_green=True
