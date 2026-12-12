@@ -12,6 +12,7 @@ Three sources, all read-only except an explicit save, and none of them queues an
   none.
 * **Suggested**: 1 to 3 phrases the AI Assist service writes for one picture (``SuggestionKind.MOTION_IDEAS``), from
   the source picture or a clip's last frame. Built here as a request; the caller submits it on its own thread.
+  A few saved and kept phrases go with it as style examples (:func:`style_examples`).
 
 Blocking work (reading the evidence file, resolving clip files to jobs, decoding a last frame) runs on the caller's
 worker, never on Tk.
@@ -30,6 +31,9 @@ from pathlib import Path
 from typing import Any
 
 from src.ai_assist.contracts import (
+    MAX_IDEA_EXAMPLE_CHARS,
+    MAX_IDEA_EXAMPLES,
+    MAX_IDEA_EXAMPLES_CHARS,
     MAX_MOTION_IDEAS,
     MAX_TEXT_CHARS,
     AssistOutcome,
@@ -411,7 +415,36 @@ def rank(clips: Iterable[tuple[str, ClipVerdict]]) -> list[MotionIdea]:
 # -- suggested ----------------------------------------------------------------------------------------------------
 
 
-def ideas_request(request_id: str, prompt: str, picture_jpeg: bytes) -> AssistRequest:
+def style_examples(ideas: Iterable[MotionIdea]) -> tuple[str, ...]:
+    """The phrases sent with an ideas request as examples: in the given order, each once, within the bounds.
+
+    A phrase with an angle or square bracket is left out (no idea may hold one), and so is one that does not fit."""
+
+    found: list[str] = []
+    seen: set[str] = set()
+    room = MAX_IDEA_EXAMPLES_CHARS
+    for idea in ideas:
+        try:
+            words = clean_phrase(idea.text)
+        except MotionIdeaError:
+            continue
+        if (
+            phrase_key(words) in seen
+            or any(char in words for char in "<>[]")
+            or len(words) > min(room, MAX_IDEA_EXAMPLE_CHARS)
+        ):
+            continue
+        seen.add(phrase_key(words))
+        found.append(words)
+        room -= len(words)
+        if len(found) == MAX_IDEA_EXAMPLES:
+            break
+    return tuple(found)
+
+
+def ideas_request(
+    request_id: str, prompt: str, picture_jpeg: bytes, examples: tuple[str, ...] = ()
+) -> AssistRequest:
     """The AI Assist request for a few motion phrases for one picture. ``ValueError`` when it cannot be asked."""
 
     return AssistRequest(
@@ -420,6 +453,7 @@ def ideas_request(request_id: str, prompt: str, picture_jpeg: bytes) -> AssistRe
         positive_text=" ".join(str(prompt).split())[:MAX_TEXT_CHARS],
         content_class="sensitive",
         image_jpeg=picture_jpeg,
+        example_phrases=examples,
     )
 
 
@@ -535,6 +569,18 @@ class MotionPromptSource:
     def saved(self) -> list[MotionIdea]:
         return saved_ideas(self.shelf())
 
+    def examples(self) -> tuple[str, ...]:
+        """Style examples for an ideas request: saved phrases first, then kept ones by rank. A list that cannot
+        be read gives none, so it never stops an ask."""
+
+        ideas: list[MotionIdea] = []
+        for read in (self.saved, self.kept):
+            try:
+                ideas += read()
+            except Exception as error:  # noqa: BLE001 - ask without these examples
+                log.debug("No example phrases from one list (%s)", type(error).__name__)
+        return style_examples(ideas)
+
     def save(self, text: Any, *, surface: str, name: str = "") -> MotionIdea:
         with self._save_lock:
             return save_motion_prompt(self.shelf(), text, surface=surface, name=name)
@@ -613,5 +659,6 @@ __all__ = [
     "recipe_name",
     "save_motion_prompt",
     "saved_ideas",
+    "style_examples",
     "suggested_ideas",
 ]

@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from tkinter import ttk
 from typing import Any, cast
 
-from src.ai_assist.contracts import AssistOutcome
+from src.ai_assist.contracts import AssistOutcome, OutcomeCode
 from src.ai_assist.remote_preview import VISION_MODELS
 from src.gui.theme_v2 import BACKGROUND_DARK, style_listbox_widget
 from src.gui.ui_dispatcher import tk_dispatcher_for
@@ -268,9 +268,11 @@ class MotionIdeasHost:
         if window is not None:
             window.set_suggest_busy(True)
         self._tell("Asking the AI worker for motion ideas…")
+        source = self._source()
 
         def work() -> WorkOutcome:
-            return WorkOutcome(value=picture_of(path))
+            examples = source.examples() if source is not None else ()
+            return WorkOutcome(value=(picture_of(path), examples))
 
         self._work_runner().start(
             "video-motion-ideas", work, lambda outcome: self._submit(prompt, outcome)
@@ -346,12 +348,13 @@ class MotionIdeasHost:
             self._load()
 
     def _submit(self, prompt: str, read: WorkOutcome) -> None:
-        if read.error or not isinstance(read.value, bytes):
+        if read.error or not isinstance(read.value, tuple):
             self._finish("The source image could not be read.")
             return
+        picture, examples = read.value
         request_id = f"motion-ideas-{uuid.uuid4().hex}"
         try:
-            request = ideas_request(request_id, prompt, read.value)
+            request = ideas_request(request_id, prompt, picture, examples)
         except ValueError:
             self._finish("The prompt is too long for motion ideas.")
             return
@@ -369,7 +372,12 @@ class MotionIdeasHost:
         self._asking = None
         found = suggested_ideas(outcome, request_id)
         if not found:
-            self._finish(provider_outcome_text(outcome))
+            # An answer with nothing left held only phrases that were sent as examples.
+            self._finish(
+                "The AI only offered motion words you already have. Ask again for others."
+                if outcome.code is OutcomeCode.SUGGESTION
+                else provider_outcome_text(outcome)
+            )
             return
         if self.window is not None and self.window.winfo_exists():
             self.window.show("suggested", found)

@@ -229,13 +229,13 @@ owner's operator run. The remote call already constrains output with the JSON sc
 
 ## 13. Visual candidates (PR-AI-VL-220, owner decision D22)
 
-The owner asked for a vision-language model, LFM3-VL-2B (Liquid AI, Q4_K_M with the F16 `mmproj` projector, llama.cpp `b11960` or
-later), prepared as a comparator. It is **not** in `config/ai_model_registry.json`, whose entries the selector, Preview
-enablement and `import-model` all treat as text models. It is recorded in `config/ai_visual_candidates.json` (model and projector each
-with repository, 40-character revision, file name, size, SHA-256; license text hash; required build; `qualified`,
+At the owner's request, LFM3-VL-2B (Liquid AI, Q4_K_M with the F16 `mmproj` projector, llama.cpp `b11960` or
+later) is prepared as a comparator. It is **not** in `config/ai_model_registry.json` (text models only). It is recorded in
+`config/ai_visual_candidates.json` (model and projector each with repository, 40-character revision, file name, size, SHA-256;
+license text hash; required build; `qualified`,
 `production_eligible`, `text_registry_eligible` and `image_invocation_approved` all false), read only by
 `tools/qualification/vl220/` (fail-closed admission: pinned bytes, matching GGUF headers, required build, license
-acknowledgement). Nothing is imported into the AI root. The evaluation contract (`PR-AI-VL-220_Visual_Evaluation_Contract.md`) is a specification plus
+acknowledgement). `PR-AI-VL-220_Visual_Evaluation_Contract.md` is a specification plus
 harness; the image invocation was approved by the owner on 2026-11-14 and is implemented (`visual_argv.py` closed
 vocabulary, `driver.py` through `run_bounded` with fail-closed admission, the `evaluate` command behind the owner's plan digest,
 the `b11960-cpu-vision` build entry; `PR-AI-VL-220_Image_Invocation_Contract.md` section 7) but has never been run: the license
@@ -266,14 +266,14 @@ Smart Review visual Preview (D28; SR200-1 built, the rest open):
   share one request slot and one completion path.
 - **D26.** Local inference retains the pinned CPU-only one-shot subprocess, firewall attestation and containment.
   Remote inference uses one bounded Ollama generation POST to the operator-managed loopback SSH forward. The client
-  closes its connection on cancellation and drops stale results. Ollama controls the lifetime of remote computation.
-  StableNew leaves the SSH task and remote processes under operator control.
+  closes its connection on cancellation and drops stale results. Ollama controls remote computation; the operator
+  controls the SSH task and remote processes.
 - **D27.** Approval binds `http://127.0.0.1:11435`, Ollama `0.40.16`, a supported model name and its full manifest digest.
   StableNew trusts the operator-managed SSH listener and strict SSH host-key verification. Plain loopback HTTP does not
   authenticate local peers. The app checks runtime version and tag/digest before transmission, then executes using the
   full digest with Ollama's explicit `:local` source. The UI discloses the transfer and labels the result Remote Preview,
-  unqualified. Application diagnostics persist short provenance and outcome codes. Keep prompt and response logging
-  disabled on the worker as part of operator setup.
+  unqualified. Diagnostics persist short provenance and outcome codes. Operator setup keeps prompt and response
+  logging disabled on the worker.
 - **D28 (owner, 2026-12-07; SMART-REVIEW-200).** Visual Preview for Smart Review. An enabled visual candidate in
   `config/ai_visual_candidates.json` with `image_invocation_approved` may answer Smart Review image-review requests
   under Preview. Locally that means LFM3-VL-2B on `b11960-cpu-vision`. Remotely it means a model in `VISION_MODELS`
@@ -295,5 +295,8 @@ inference. Neither provider can submit production work. Review displays the mode
 The health check before a request is tried twice, 1.5 s, then 10 s for a waking worker; a generation is never
 sent twice (D25). `remote_health_timeout`: both failed, nothing was sent. `AiAssistIntegration.readiness()` gives the phone
 one of `status.READINESS` from the monitor's last reading.
+
+`motion_ideas`: up to 3 phrases of ≤ 300 characters (`motion_phrase`: 160), styled on up to 6 saved, then kept,
+phrases (≤ 1,500 characters; authored data, never logged). An idea repeating one is dropped.
 
 See [Remote Preview setup and acceptance](../../runbooks/ai_assist_preview_activation.md#remote-preview).

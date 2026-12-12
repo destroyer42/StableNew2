@@ -22,9 +22,15 @@ from src.app.phone_control import motion_prompts
 from src.app.phone_control.assist import AssistHandler
 from src.app.phone_control.plan import ControlContext
 from src.video.motion_intent import MOTION_PHRASE_MAX
-from src.video.motion_prompt_ideas import SOURCE_KEPT, SOURCE_SAVED, MotionIdea
+from src.video.motion_prompt_ideas import (
+    SOURCE_KEPT,
+    SOURCE_SAVED,
+    MotionIdea,
+    MotionPromptSource,
+)
 from tests.app.test_phone_control_assist import AssistEnv, refused
 from tests.helpers.review_gateway_fakes import validate_def
+from tests.video.test_motion_prompt_ideas import FakeShelf
 
 
 def ideas(env: AssistEnv, *phrases: str) -> None:
@@ -140,6 +146,53 @@ def test_long_or_tagged_words_never_reach_the_form():
     assert found == [
         {"values": {"motion": "waves"}, "label": "waves", "why": "For this clip's last frame."}
     ]
+
+
+# -- MOTION-IDEAS-STYLE ---------------------------------------------------------------------------------------------
+
+
+def _owner_source(monkeypatch, *saved: str) -> None:
+    shelf = FakeShelf()
+    for number, words in enumerate(saved):
+        shelf.save(f"Saved {number}", "make_video", {"motion": words})
+    source = MotionPromptSource(
+        shelf=lambda: shelf, records_path=lambda: None, repository=lambda: None
+    )
+    monkeypatch.setattr("src.app.motion_prompts.source_for", lambda app: source)
+
+
+def test_the_ask_carries_saved_phrases_and_a_full_length_idea_reaches_the_phone(env, monkeypatch):
+    _owner_source(monkeypatch, "the kite dips and climbs")
+    record = env.ask(ask="motion_ideas", target="make_video")
+    env.acks_for(record)
+    [request] = env.ai.requests
+    assert request.example_phrases == ("the kite dips and climbs",)
+
+    long = ("the camera drifts past the open barn door " * 8)[: MOTION_PHRASE_MAX - 1] + "."
+    ideas(env, long)
+    [ack] = env.acks_for(record)  # the fake gateway checks the ack against the sync schema
+
+    [suggestion] = ack["receipt"]["result"]["assist"]["suggestions"]
+    assert len(long) == MOTION_PHRASE_MAX and suggestion["values"] == {"motion": long}
+
+
+def test_an_answer_of_only_owned_phrases_is_said_as_nothing_usable(env, monkeypatch):
+    _owner_source(monkeypatch, "the kite dips and climbs")
+    record = env.ask(ask="motion_ideas", target="make_video")
+    env.acks_for(record)
+    ideas(env)  # the validator dropped every idea as one the request already listed
+    assert refused(env.acks_for(record)[0])[2] == "nothing_usable"
+
+
+def test_a_source_that_fails_does_not_stop_the_ask(env, monkeypatch):
+    def broken(app):
+        raise OSError("no store")
+
+    monkeypatch.setattr("src.app.motion_prompts.source_for", broken)
+    record = env.ask(ask="motion_ideas", target="make_video")
+    assert env.acks_for(record) == []
+    [request] = env.ai.requests
+    assert request.example_phrases == ()
 
 
 # -- the section ----------------------------------------------------------------------------------------------------

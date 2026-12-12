@@ -21,6 +21,7 @@ from src.ai_assist.contracts import (
     MAX_ADVICE,
     MAX_ADVICE_VALUE_CHARS,
     MAX_ADVICE_WHY_CHARS,
+    MAX_MOTION_IDEA_CHARS,
     MAX_MOTION_IDEAS,
     MAX_MOTION_PHRASE_CHARS,
     MAX_PHRASE_SLOTS,
@@ -345,17 +346,21 @@ def _validate_advice(value: Any, request: AssistRequest) -> tuple[tuple[SettingA
     return tuple(entries), ""
 
 
-def _validate_motion_ideas(value: Any) -> tuple[tuple[str, ...], str]:
-    """1 to ``MAX_MOTION_IDEAS`` plain single-line phrases (MOTION-PROMPTS). A repeat is dropped, never repaired."""
+def _validate_motion_ideas(value: Any, owned: tuple[str, ...]) -> tuple[tuple[str, ...], str]:
+    """1 to ``MAX_MOTION_IDEAS`` plain single-line phrases (MOTION-PROMPTS). A repeat is dropped, never repaired.
+
+    So is one that repeats a phrase in ``owned`` (the request's examples): the operator has it already. None left is
+    still an answer, an empty one, so it is not asked again.
+    """
 
     if not isinstance(value, list) or not value:
         return (), "phrases_missing"
     if len(value) > MAX_MOTION_IDEAS:
         return (), "too_many_values"
     found: list[str] = []
-    seen: set[str] = set()
+    seen: set[str] = {" ".join(phrase.casefold().split()) for phrase in owned}
     for item in value:
-        text, problem = _text_field(item, "phrase", limit=MAX_MOTION_PHRASE_CHARS)
+        text, problem = _text_field(item, "phrase", limit=MAX_MOTION_IDEA_CHARS)
         if problem:
             return (), problem
         text = (text or "").strip()
@@ -451,7 +456,9 @@ def validate_output(raw: bytes | str, request: AssistRequest) -> ValidationResul
             or workflow is not None
         ):
             return _malformed("unexpected_text_field")
-        motion_ideas, problem = _validate_motion_ideas(document.get("phrases"))
+        motion_ideas, problem = _validate_motion_ideas(
+            document.get("phrases"), request.example_phrases
+        )
         if problem:
             return _malformed(problem)
     elif request.kind is SuggestionKind.REWORK_ADVICE:
