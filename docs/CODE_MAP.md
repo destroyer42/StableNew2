@@ -292,6 +292,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `__init__.py`: app_controller_services — extracted service helpers for AppController
 - `ai_assist_integration.py`: Application-scoped AI Assist composition; read generation truth, never own it
 - `application_runtime_coordinator.py`: Coordinate GUI and WebUI readiness, queue projection, and deferred queue autostart
+- `auto_look.py`: The automatic look: the worker's vision model sees each new picture before the owner rates it (SMART-REVIEW-2…
+- `auto_look_files.py`: What the automatic look reads and keeps on disk (SMART-REVIEW-200): the owner's switch, its place in the phon…
 - `background_task_coordinator.py`: Coordinate keyed background tasks with latest-wins submission, tracked threads, and shutdown accounting
 - `batch_inbox_actions.py`: Run the batch row's snapshot and commands on the controller's tracked worker; Tk only shows the result
 - `diagnostics_coordinator.py`: Install and restore process, thread, and Tk exception hooks that forward failures to diagnostics
@@ -1068,6 +1070,8 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Review metadata services and contracts
 - `adetailer_outcome.py`: Operator before/after review of an ADetailer output (PR-REFINE-160), carried by the existing Review feedback…
+- `ai_look_join.py`: How often the worker's AI look agrees with the owner (SMART-REVIEW-200, slice SR200-5)
+- `ai_looks.py`: What the worker's vision model said about a picture, and who may read it when (SMART-REVIEW-200, slice SR200-…
 - `archive.py`: Reversible archive for Review's Discard (PR-REVIEW-ARCHIVE-623)
 - `artifact_metadata_inspector.py`: Read-only artifact metadata inspection payload builder
 - `clip_frames.py`: A still picture from a published clip, kept as a new PNG under the Output root

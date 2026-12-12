@@ -6,6 +6,9 @@ The dialog states what Preview means before it offers the action. The only effec
 It also holds the model selector (owner decision D20): a dropdown of the models that are imported and verified, by display
 name. Choosing one calls the owner's ``select_model`` (one synchronous activation, refused while a request runs or when the
 egress attestation does not cover the model's runtime build). It never enables Preview itself.
+
+The Remote Preview box also holds the owner's switch for the automatic look at new pictures (SMART-REVIEW-200) and one line
+that says what the look is doing. The switch approves no model.
 """
 
 from __future__ import annotations
@@ -76,9 +79,34 @@ class AiPreviewDialog(tk.Toplevel):
         ttk.Label(remote, textvariable=self.remote_status, wraplength=520, justify="left").pack(
             fill="x", padx=6, pady=4
         )
+        self.auto_look = getattr(owner, "auto_look", None)
+        self.auto_look_var = tk.BooleanVar(self, value=False)
+        self.auto_look_status = tk.StringVar(self)
+        if self.auto_look is not None:
+            self.auto_look_box = ttk.Checkbutton(
+                remote,
+                text="AI looks at new pictures",
+                variable=self.auto_look_var,
+                command=self._toggle_auto_look,
+            )
+            self.auto_look_box.pack(anchor="w", padx=6)
+            ttk.Label(
+                remote, textvariable=self.auto_look_status, wraplength=520, justify="left"
+            ).pack(fill="x", padx=6, pady=(0, 4))
         self.refresh()
 
+    def _toggle_auto_look(self) -> None:
+        if self.auto_look is not None:
+            self.result_var.set(self.auto_look.set_enabled(bool(self.auto_look_var.get())))
+        self._refresh_auto_look()
+
+    def _refresh_auto_look(self) -> None:
+        if self.auto_look is not None:
+            self.auto_look_var.set(self.auto_look.enabled)
+            self.auto_look_status.set(self.auto_look.state_text())
+
     def refresh_remote(self, *, request_pending: bool = False) -> None:
+        self._refresh_auto_look()
         get_status = getattr(self._owner, "remote_preview", None)
         if get_status is None:
             return

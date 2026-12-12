@@ -1,0 +1,243 @@
+"""SMART-REVIEW-200 (SR200-5): the AI's answers joined with the owner's decisions and inspections, and the report."""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from src.ai_assist.image_review import CATEGORIES
+from src.learning.learning_record import LearningRecordWriter
+from src.review import review_evidence
+from src.review.ai_look_join import ANY_DEFECT, REASON_CATEGORY, build_reports, word_of_decision
+from src.review.ai_looks import (
+    ARM_UNCENSORED,
+    OUTCOME_DECLINED,
+    OUTCOME_TIMEOUT,
+    append_look,
+    is_held_back,
+)
+from src.review.assist.contracts import SourceIdentity
+from src.review.findings import Category, Confirmation, Finding, FindingSource, Origin
+from tests.review.test_ai_looks_sr200 import look, no_answer
+from tools import ai_look_report
+
+ALL = frozenset(CATEGORIES)
+
+
+class Owner:
+    """Writes the owner's rows through the product's own writer, for invented pictures."""
+
+    def __init__(self, folder: Path) -> None:
+        self.records = folder / "learning_records.jsonl"
+        self._writer = LearningRecordWriter(self.records)
+        self._n = 0
+
+    def picture(self, held_back: bool) -> str:
+        while True:
+            self._n += 1
+            digest = hashlib.sha256(f"picture {self._n}".encode()).hexdigest()
+            if is_held_back(digest) is held_back:
+                return digest
+
+    def decide(self, digest: str, disposition: str, reasons=(), action: str = "", **more) -> None:
+        metadata = {"review_reasons": list(reasons), **more}
+        if action:
+            metadata["review_lane"] = {"id": "rework", "action": action, "album": ""}
+        review_evidence.save_disposition(
+            self._writer,
+            image_path="x.png",
+            disposition=disposition,
+            artifact_sha256=digest,
+            metadata=metadata,
+        )
+
+    def stars(self, digest: str, rating: int) -> None:
+        row = {"image_path": "x.png", "rating": rating, "artifact_sha256": digest}
+        record = review_evidence.build_review_rating_record(row)
+        assert record.metadata["artifact_sha256"] == digest
+        self._writer.append_record(record)
+
+    def inspect(self, digest: str, *categories: Category) -> None:
+        source = FindingSource(Path("x.png"), SourceIdentity(digest, 1, 64, 64, 1, "PNG"), (1, 1))
+        review_evidence.save_inspection(
+            self._writer,
+            image_path="x.png",
+            artifact_sha256=digest,
+            image_size=(64, 64),
+            verdict="defects_confirmed" if categories else "no_defect_seen",
+            findings=[
+                Finding(
+                    source,
+                    None,
+                    category,
+                    Origin.OPERATOR,
+                    "a neutral remark",
+                    confirmation=Confirmation.CONFIRMED,
+                )
+                for category in categories
+            ],
+        )
+
+
+@pytest.fixture
+def owner(tmp_path) -> Owner:
+    return Owner(tmp_path)
+
+
+def hands(digest: str, **more):
+    return look(digest, findings=(("Hands", "left"),), **more)
+
+
+def clean(digest: str, **more):
+    return look(digest, verdict="clean", findings=(), **more)
+
+
+# ---------------------------------------------------------------------------------------------------- the owner's word
+
+
+def decision(disposition: str, *reasons: str, **more) -> dict:
+    return {"review_disposition": disposition, "review_reasons": list(reasons), **more}
+
+
+def test_a_delete_names_only_the_defects_it_gives_as_reasons() -> None:
+    word = word_of_decision(decision("discard", "eyes", "objects", "ugly"))
+    assert word.defects == {"Face", "General / local issue"} and not word.absent
+    assert word.has("Face") is True and word.has("Hands") is None and word.has(ANY_DEFECT) is True
+
+
+@pytest.mark.parametrize("reasons", [(), ("ugly",), ("duplicate",), ("prompt",), ("my_own",)])
+def test_a_delete_for_taste_says_nothing_about_defects(reasons) -> None:
+    assert not word_of_decision(decision("discard", *reasons)).says_something
+
+
+def test_a_keep_says_the_other_defects_are_absent_and_a_rework_only_what_to_fix() -> None:
+    keep = word_of_decision(decision("retain", "great_face"))
+    assert keep.absent == ALL and keep.has(ANY_DEFECT) is False
+    rescued = word_of_decision(decision("retain", "hands"))
+    assert rescued.defects == {"Hands"} and rescued.absent == ALL - {"Hands"}
+    fix = word_of_decision(decision("retain", review_lane={"id": "rework", "action": "fix_both"}))
+    assert fix.defects == {"Face", "Hands"} and not fix.absent
+    other = word_of_decision(decision("rework", review_lane={"id": "rework", "action": "desk"}))
+    assert not other.says_something
+    assert not word_of_decision(decision("cleared")).says_something
+
+
+def test_a_stage_version_set_aside_for_another_is_not_a_defect() -> None:
+    row = decision("discard", "hands")
+    assert word_of_decision(row).says_something
+    assert not word_of_decision({**row, "review_pair": {"role": "superseded"}}).says_something
+
+
+def test_every_reason_maps_to_a_category_the_model_can_name() -> None:
+    assert set(REASON_CATEGORY.values()) == ALL
+
+
+# ------------------------------------------------------------------------------------------------------------- accuracy
+
+
+def test_accuracy_counts_held_back_pictures_only(owner) -> None:
+    right, missed, false_alarm, kept, taste, unrated = (owner.picture(True) for _ in range(6))
+    for digest in (right, false_alarm):
+        append_look(owner.records, hands(digest))
+    for digest in (missed, kept, taste, unrated):
+        append_look(owner.records, clean(digest))
+    owner.decide(right, "discard", ["hands"])
+    owner.decide(missed, "discard", ["hands"])
+    owner.decide(false_alarm, "retain")
+    owner.decide(kept, "retain")
+    owner.decide(taste, "discard", ["ugly"])
+    # Shown pictures: every answer is wrong, and none of it may reach the accuracy figures.
+    for _ in range(5):
+        shown = owner.picture(False)
+        append_look(owner.records, hands(shown))
+        owner.decide(shown, "retain")
+
+    report, uncensored = build_reports(owner.records)
+    assert (report.held_back, report.held_back_compared) == (6, 4)
+    assert (report.held_back_taste, report.held_back_unrated) == (1, 1)
+    score = report.accuracy["Hands"]
+    assert (score.both_defect, score.only_owner, score.only_ai, score.both_clear) == (1, 1, 1, 1)
+    assert report.accuracy[ANY_DEFECT].compared == 4 and report.accuracy["Face"].compared == 2
+    assert report.shown_pictures == 5 and uncensored.asked == 0
+
+
+def test_an_inspection_outranks_the_decision_and_an_undone_one_does_not_count(owner) -> None:
+    digest = owner.picture(True)
+    append_look(owner.records, hands(digest))
+    owner.decide(digest, "discard", ["face"])
+    owner.inspect(digest, Category.HANDS)
+    report = build_reports(owner.records)[0]
+    assert report.accuracy["Hands"].both_defect == 1 and report.accuracy["Face"].both_clear == 1
+    assert report.held_back_inspected == 1
+
+    review_evidence.clear_inspection(
+        LearningRecordWriter(owner.records), image_path="x.png", artifact_sha256=digest
+    )
+    report = build_reports(owner.records)[0]
+    assert report.accuracy["Hands"].compared == 0 and report.accuracy["Face"].only_owner == 1
+
+
+def test_only_the_decision_made_before_the_answer_was_readable_measures_accuracy(owner) -> None:
+    changed, starred = owner.picture(True), owner.picture(True)
+    for digest in (changed, starred):
+        append_look(owner.records, hands(digest))
+    owner.decide(changed, "retain")
+    owner.decide(changed, "discard", ["hands"])  # after the first decision the answer was in view
+    owner.stars(starred, 2)
+    owner.decide(starred, "discard", ["hands"])
+    report = build_reports(owner.records)[0]
+    score = report.accuracy["Hands"]
+    assert (score.only_ai, score.both_defect) == (1, 0)
+    assert (report.held_back_compared, report.held_back_seen) == (1, 1)
+
+
+# ----------------------------------------------------------------------------------------------------------- usefulness
+
+
+def test_usefulness_counts_decisions_made_after_the_look(owner) -> None:
+    followed, not_followed, earlier = (owner.picture(False) for _ in range(3))
+    append_look(owner.records, hands(followed))
+    append_look(owner.records, hands(not_followed))
+    append_look(owner.records, hands(earlier, looked_at="2999-01-01T00:00:00.000000"))
+    owner.decide(followed, "retain", action="fix_hands")
+    owner.decide(not_followed, "retain")
+    owner.decide(earlier, "discard", ["hands"])
+    report = build_reports(owner.records)[0]
+    assert (report.shown_pictures, report.shown_pictures_followed) == (2, 1)
+    assert report.shown_named == {"Hands": 2} and report.shown_followed == {"Hands": 1}
+    assert report.held_back == 0 and not any(s.compared for s in report.accuracy.values())
+
+
+# ----------------------------------------------------------------------------------------------------------- the report
+
+
+def test_the_report_prints_counts_and_no_picture_path_or_digest(owner, capsys) -> None:
+    digest = owner.picture(True)
+    append_look(owner.records, hands(digest, latency_ms=4000))
+    owner.decide(digest, "discard", ["hands"])
+    declined = owner.picture(False)
+    append_look(owner.records, no_answer(declined, OUTCOME_DECLINED))
+    append_look(owner.records, hands(declined, arm=ARM_UNCENSORED))
+    append_look(owner.records, no_answer(owner.picture(False), OUTCOME_TIMEOUT))
+    before = owner.records.read_bytes()
+
+    assert ai_look_report.main(["--records", str(owner.records)]) == 0
+    text = capsys.readouterr().out
+    assert "Pictures asked about: 3" in text and "Declined: 1 of 3, 33%" in text
+    assert "right when it named it: 1 of 1, 100%" in text
+    assert "median 4.0 s" in text and "held-back answers only" in text
+    assert digest not in text and "x.png" not in text and str(owner.records) not in text
+    assert "No figure here marks a model as qualified" in text
+    assert owner.records.read_bytes() == before
+
+
+def test_the_report_of_an_absent_or_empty_file(tmp_path, capsys) -> None:
+    assert ai_look_report.main(["--app-root", str(tmp_path)]) == 1
+    assert "No evidence file" in capsys.readouterr().out
+    empty = tmp_path / "records.jsonl"
+    empty.touch()
+    assert ai_look_report.main(["--records", str(empty)]) == 0
+    assert capsys.readouterr().out.count("Pictures asked about: 0") == 2
+    assert ai_look_report.share(0, 0) == "none yet"

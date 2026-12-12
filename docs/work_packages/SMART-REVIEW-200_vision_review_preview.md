@@ -227,8 +227,8 @@ onward" with:
 ## 8. Build slices
 
 Each slice fits one Sonnet High child session: one PR, its own tests, docs updated in the same PR. Slices 1–3 are
-independent of each other. Slice 4 needs 1 and 3. Slice 5 needs 4. Slice 6 needs 2. Slice 7 needs 5 and the phone
-rating loop.
+independent of each other. Slice 4 needs 1 and 3. Slice 6 needs 2. Slice 7 needs 5. Built: 1, 3 and 5. The owner's
+worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 no longer waits for the dialog of slice 4.
 
 1. **SR200-1 Remote image review task.** Add `IMAGE_REVIEW` to the AI Assist service and `remote.py`. It reuses
    `image.py`, is limited to `VISION_MODELS`, parses response/2 with closed enums, and honours the D24 and touch-up
@@ -248,10 +248,9 @@ rating loop.
    the Preview label and Send to inspection pre-fill.
    *Accept:* GUI tests with a fake service cover each state, including refusal, busy worker, firewall absent and a stale
    result. Inspection still needs the owner's confirm. No file is written.
-5. **SR200-5 Suggestion record, joiner and report.** Add the record builder, hold-back assignment (OD-4), the
-   digest joiner with the section 5.3 mapping, and a `vl242` report command.
+5. **SR200-5 Automatic look, record, joiner and report.** Built 2026-12-11 on the PC side; see "As built" below.
    *Accept:* tests cover an archived file joining by digest, taste reasons excluded, inspection outranking
-   disposition, only held-back rows reaching qualification statistics, and the record holding enums only.
+   disposition, only held-back rows reaching accuracy, the record holding enums only, and an owner's ask going first.
 6. **SR200-6 Owner enablement and runbook.** Add enablement bound to the model and runtime digests in **AI Preview…**,
    and a runbook section with the 4.1 commands. Apply the 7.2 STATUS line and the remaining 7.1 text.
    *Accept:* an enablement mismatch shows as unavailable. The runbook commands match the config hashes. Doc ratchets
@@ -260,50 +259,45 @@ rating loop.
    *Accept:* phone e2e passes the image-height check (at least 75%) with the chip present, the phone sends no picture,
    and no third chip row appears.
 
+### As built: SR200-5
+
+- **What is looked at.** `auto_look.py` (application scope, one thread) reads the gateway's sent-items ledger, newest
+  first. Its place is the ledger's publish time, not its row number: a picture skipped first and sent later keeps its old
+  row, and a saved row number would miss it. The first run starts at "now". Videos, files made before that start, rated
+  pictures and digests already asked about are skipped. At most the newest 500 wait.
+- **Giving way.** `AiAssistService.look` has its own seat. An owner's ask cancels it and goes ahead; the look is asked
+  again later. A touch-up (`worker_busy`, not wired yet) is checked before each look. An absent worker is retried after
+  30 s, rising to 10 min. One line of state text in **AI Preview…** says what it is doing.
+- **Worker memory.** The model stays loaded 30 s only when another picture is ready for the same model, else 0.
+- **Files.** `ai_auto_look.json` (the switch; a damaged file is off) and `ai_auto_look_place.json` in the settings folder.
+- **Record.** `ai_look` rows in the Learning records file (`src/review/ai_looks.py`), keyed on the digest of the file on
+  the PC, which is also what the owner's decision carries; the ledger maps the phone's bytes. No reader counts them.
+- **Read API.** `look_for(file_sha256)` returns `not_looked`, `held_back`, `suggestion` or `no_suggestion` with a reason.
+  `held_back` carries no content until the owner's rating exists.
+- **Report.** `python -m tools.ai_look_report --app-root <app>`: counts, refusals, latency, agreement with Wilson
+  intervals from held-back pictures, and usefulness from shown ones. Accuracy uses the first decision only, since the
+  answer is readable afterwards. An inspection saved later may have been influenced; the report counts those.
+
 ## 9. Owner decisions
 
-**OD-1. Approve use of the two models.**
-- *What:* import LFM3-VL-2B (files already downloaded and verified) into the AI root, acknowledge its license, and
-  enable Qwen3.5-4B for pictures.
-- *State:* both are on disk. Neither has seen a picture. No download is needed.
-- *Options:* (a) approve both; (b) approve only Qwen, so the worker only and nothing local; (c) approve only LFM3-VL,
-  so it stays private and never leaves the PC.
-- *Tradeoffs:* (a) gives a private arm and an arm that is free while the PC is busy, and lets the report compare them.
-  (b) skips the license step but every picture goes to the worker and competes with touch-ups. (c) keeps every picture
-  on the PC but rarely runs while the idle runner is busy, unless OD-3 allows it.
-- *Recommendation:* **(a).**
+The owner, 2026-12-11:
 
-**OD-2. When the AI looks.**
-- *What:* whether inference happens only on a click or also as an opt-in pre-look of new outputs.
-- *State:* Preview authorizes inference on the operator's explicit request.
-- *Options:* (a) on request only; (b) on request, plus an owner-enabled pre-look toggle that sweeps new outputs on the
-  worker at the lowest priority.
-- *Tradeoffs:* (a) is the strict Preview reading but produces little evidence and needs a click per image. (b) gives
-  suggestions ready when the owner reviews on the phone, and enough rows to qualify. The toggle counts as the standing
-  request, and it costs worker GPU time.
-- *Recommendation:* **(b)**, toggle off by default, worker arm only.
+> "Build item 2 with the following: 1. Which AI does the looking? Worker Only. 2. When does it look? Automatic, a switch
+> that starts on, but can be turned off. 3. Do you see every suggestion before you rate? Hide a random quarter until I've
+> rated. 4. What if the model declines a picture? Use the uncensored model on the worker."
 
-**OD-3. Local arm while a job runs.**
-- *What:* whether D10 also refuses the CPU-only vision arm.
-- *State:* D10 refuses local AI while any job is RUNNING.
-- *Options:* (a) keep D10, so Local runs only when the queue is empty; (b) allow Local on an explicit click at
-  below-normal priority with capped threads (for example 4) and a warning when free RAM is under 8 GiB; (c) offer only
-  the Worker arm while a job runs.
-- *Tradeoffs:* (a) is safest, but with the idle runner Local almost never runs. (b) is useful and fits the owner's
-  warn-don't-block preference, at some risk of slower generation on CPU-heavy stages. (c) is simple but loses the
-  private option when the owner most uses Review.
-- *Recommendation:* **(b)**, with Worker as the default arm while a job runs.
+- **OD-1, which models: (b)**, Qwen on the worker only. LFM3-VL-2B is not imported; slice 2 is not needed now.
+- **OD-2, when the AI looks: (b)**, automatic for new pictures. The switch "AI looks at new pictures" is **on** unless
+  the owner turns it off. It approves no model: Remote Preview and the model's own approval are still required.
+- **OD-3, local arm while a job runs: not needed now**, because there is no local arm.
+- **OD-4, showing suggestions: (c)**, a fixed 25% is held back until the owner has rated, decided by the digest alone.
+- **OD-6, declined pictures: (b)**, the uncensored build is the fallback. A decline sends the picture to it once, if the
+  owner has approved it. A timeout, an unreadable picture or a damaged answer is not a decline. Its failures are "no
+  suggestion", never "clean", and three in a row stop the fallback until a restart. It may review pictures only;
+  `VISION_MODELS`, which motion ideas read, is unchanged. Its one-picture live check has not been run.
+- **OD-7, firewall attestation: not needed now**, because it concerns the local runtime only.
 
-**OD-4. Showing suggestions versus clean evidence.**
-- *What:* a suggestion shown before rating anchors the owner's choice and weakens it as evidence.
-- *State:* there is no suggestion UI yet.
-- *Options:* (a) always show; (b) never show until after rating; (c) hold back a fixed random 25% per image digest,
-  showing those right after the rating is saved.
-- *Tradeoffs:* (a) is the most useful but gives no clean qualification signal. (b) is the cleanest evidence but adds
-  nothing to review. (c) costs a quarter of the help and gives unbiased evidence plus a usefulness measure.
-- *Recommendation:* **(c).**
-
-**OD-5. Gate values.**
+**OD-5. Gate values (open).**
 - *What:* the numbers a model must reach before Smart Review may label its suggestions as qualified.
 - *State:* VL-242 §6 gates are proposed and unapproved.
 - *Options:* (a) adopt the VL-242 §6 proposals as written; (b) set gates after the first 200 held-back rows show the
@@ -311,21 +305,3 @@ rating loop.
 - *Tradeoffs:* (a) is fast and was designed for this schema, but on harness labels. (b) fits the real discard mix but
   delays any qualified label.
 - *Recommendation:* **(b)**. Nothing in this package needs a qualified label to be useful.
-
-**OD-6. Explicit images and the worker model.**
-- *What:* what happens if the default Qwen refuses many explicit outputs.
-- *State:* only `qwen3.5:4b-q4_K_M` is in `VISION_MODELS`. The abliterated variant is installed and its tag lists
-  vision.
-- *Options:* (a) count refusals as "no suggestion" and route those images to Local; (b) also approve the abliterated
-  variant as a second vision arm after its own one-picture check.
-- *Tradeoffs:* (a) changes nothing but leaves gaps on the worker. (b) closes the gaps but adds an arm to compare and
-  approve.
-- *Recommendation:* **(a) now.** Decide (b) when the report shows the refusal rate.
-
-**OD-7. Firewall attestation.**
-- *What:* whether the existing D19 attestation command stays.
-- *State:* D19 requires an attestation bound to the build and executable before local Preview.
-- *Options:* (a) drop it, so the live check (4.2) alone warns; (b) keep it as an optional "I added the rule" record
-  beside the live check.
-- *Tradeoffs:* (a) is the simplest, one less step. (b) keeps an audit line but duplicates the check.
-- *Recommendation:* **(a).**
