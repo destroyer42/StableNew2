@@ -272,7 +272,7 @@ class LearningExperimentStore:
     def _parse(text: str | None) -> dict[str, Any] | None:
         try:
             data = None if text is None else json.loads(text)
-        except Exception:
+        except (ValueError, RecursionError):
             return None
         return data if isinstance(data, dict) else None
 

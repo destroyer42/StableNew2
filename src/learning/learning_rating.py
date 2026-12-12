@@ -127,7 +127,9 @@ def current_ratings(records: Path, experiment_id: str) -> dict[str, int]:
 
     if not records.is_file():
         return {}
-    return dict(_CURRENT.read(records, lambda: _scan_ratings(records, experiment_id), experiment_id))
+    return dict(
+        _CURRENT.read(records, lambda: _scan_ratings(records, experiment_id), experiment_id)
+    )
 
 
 def _scan_ratings(records: Path, experiment_id: str) -> dict[str, int]:
