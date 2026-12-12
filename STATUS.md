@@ -119,7 +119,7 @@ Numbers are kept because other documents cite them.
 2. Further retirement of the retained qualification harnesses, at the conditions in `tools/qualification/README.md`.
 3. Closed: [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes the device-loss diagnosis.
 4. Closed: the fallback path honours batch size and batch runs.
-6. Closed: Character Training on hold; AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
+6. Closed: Character Training hold lifted 2026-12-11 for assessment (TRAIN-0); AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
 7. Closed: Ideogram 4 (PR-IMG-120) authorized and licence accepted; not physically qualified.
 8. Product order after safety work: inpainting and ControlNet.
 9. Learning snapshots are stored once, forward-only. Open: backfill or prune, after the owner reads `python tools/job_repository_report.py`; and the `.git` cleanup (`docs/work_packages/KEEP-SPACE_storage.md` section 3).
@@ -132,7 +132,7 @@ Numbers are kept because other documents cite them.
 
 - GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Physical runs need no per-plan go-ahead under the idle-GPU authority (2026-12-07): start only on an empty app queue, phone submissions first, never beside a live job.
   (`docs/runbooks/qual_system_840.md` section 2).
-- Character Training is on HOLD pending a real trainer decision; LoRA consumption stays supported.
+- Character Training: hold lifted 2026-12-11 for assessment; TRAIN-0 is the current step and it still cannot train. LoRA consumption stays supported.
 - Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
 - Z-Image-Turbo clean shutdown and repeated-run stability are unresolved; no repeat physical attempt is authorized.
 - No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`). The Smart Review hold is lifted (above).
