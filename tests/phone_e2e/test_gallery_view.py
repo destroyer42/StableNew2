@@ -484,6 +484,22 @@ def test_select_all_in_a_run_grid_takes_only_the_shown_and_the_filter_narrows_it
     expect(phone.locator(".select-tools")).to_have_count(0)
 
 
+def test_delete_this_run_says_how_many_of_them_the_filter_hides(phone, gateway) -> None:
+    run_grid(phone, gateway)
+    delete = phone.get_by_role("button", name="Delete this run…")
+    delete.click()
+    expect(phone.locator(".sheet h2")).to_have_text("Delete 3?")
+    expect(phone.locator(".sheet .hidden-too")).to_have_count(0)  # everything is shown
+    phone.locator(".sheet").get_by_role("button", name="Cancel", exact=True).click()
+
+    bar(phone, "Clips").click()
+    delete.click()
+    expect(phone.locator(".sheet h2")).to_have_text("Delete 3?")  # the whole run, as it says
+    expect(phone.locator(".sheet .hidden-too")).to_contain_text("2 of these are hidden")
+    phone.locator(".sheet").get_by_role("button", name="Cancel", exact=True).click()
+    assert decisions(gateway.outbox()) == []
+
+
 # --- one line ------------------------------------------------------------------------------------------------------
 
 

@@ -54,10 +54,12 @@ function confirmDeleteRun(runId, items) {
     .filter(Boolean)
     .join(" and ");
   const targets = items.filter(deletable);
+  const hidden = targets.length - typed(targets, items, viewState()).length; // GALLERY-VIEW: the whole run goes, so say it
   const warnings = slots.ask("delete.warn", { items: targets.flatMap(membersOf) }).filter(Boolean);
   sheet(
     el("h2", { text: `Delete ${targets.length}?` }),
     el("p", { text: `The files go to the PC's archive.${stay ? ` ${stay} stay.` : ""}` }),
+    ...(hidden ? [el("p", { class: "hidden-too", text: `This is the whole run: ${hidden} of these ${hidden === 1 ? "is" : "are"} hidden by your filter.` })] : []),
     ...warnings.map((warning) => el("p", { text: warning.text })),
     el("div", { class: "sheet-actions" }, [
       el("button", { type: "button", text: "Cancel", onclick: closeSheet }),
@@ -257,7 +259,7 @@ export function renderGrid(runId) {
   const todo = items.filter(needsReview);
   const base = currentFilter() === "todo" && todo.length ? todo : items;
   const look = viewState();
-  const shown = typed(base, items, look); // GALLERY-VIEW: what the type filter leaves; every button below acts on this
+  const shown = typed(base, items, look); // GALLERY-VIEW: what the type filter leaves; the buttons act on this, Delete this run on all
   const keepable = typed(todo, items, look);
   const toggle = (value, text) =>
     el("button", {
