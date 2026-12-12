@@ -213,6 +213,9 @@ def _combo_options(spec: Any) -> list[str] | None:
     return None
 
 
+UPLOADED_INPUTS = frozenset({("LoadImage", "image"), ("LoadVideo", "file")})
+
+
 def graph_problems(graph: Mapping[str, Any], object_info: Mapping[str, Any]) -> list[str]:
     """Fail-closed check against a live ``/object_info``: every class exists, every combo value is listed.
 
@@ -232,6 +235,8 @@ def graph_problems(graph: Mapping[str, Any], object_info: Mapping[str, Any]) -> 
         for name, value in node["inputs"].items():
             if isinstance(value, list) or name == REFERENCE_SLOT:
                 continue
+            if (cls, name) in UPLOADED_INPUTS:
+                continue  # the harness uploads these itself, so they are not listed yet
             if name not in specs:
                 problems.append(f"node {node_id} ({cls}): unknown input {name}")
                 continue

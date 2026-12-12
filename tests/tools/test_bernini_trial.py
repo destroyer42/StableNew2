@@ -213,6 +213,12 @@ def test_graph_problems_checks_classes_and_both_combo_formats(plan):
     assert any("lora_name" in p for p in graphs_mod.graph_problems(graph, bad_new))
 
 
+def test_uploaded_inputs_are_not_checked_against_the_servers_lists(plan):
+    graph = graphs_mod.build_graph(plan, _clip(plan, "rv2v"))
+    info = _info(graph, listed={"image": [["other.png"], {}], "file": [["other.mp4"], {}]})
+    assert graphs_mod.graph_problems(graph, info) == []
+
+
 # ------------------------------------------------------------------ files
 
 
