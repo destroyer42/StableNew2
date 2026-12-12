@@ -343,6 +343,19 @@ def test_a_matrix_change_after_the_review_refuses_acceptance(variety):
     assert _offered(dialog) == [] and dialog.preview.get("1.0", "end").strip() == ""
 
 
+def test_an_applied_value_and_a_late_refusal_are_recorded_once_each(variety):
+    j = variety
+    dialog, request = _ask(j)
+    _deliver(j, _outcome(request, ANSWER))
+    _add(dialog, "lighting: golden hour")
+    assert j.service.actions == [(request.request_id, "slot_variety", "applied")]
+    dialog, request = _ask(j)
+    _deliver(j, _outcome(request, ANSWER))
+    _type_manually(j.frame, 1, "forest,desert")
+    _add(dialog, "location: harbor")
+    assert j.service.actions[1:] == [(request.request_id, "slot_variety", "expired")]
+
+
 def test_a_matrix_change_while_the_model_runs_offers_nothing(variety):
     j = variety
     dialog, request = _ask(j)

@@ -141,6 +141,14 @@ UNDO_UNEXPECTED_TEXT = (
 )
 
 
+_JOURNAL_KINDS = {
+    "rewrite": SuggestionKind.PROMPT_REWRITE,
+    "variety_value": SuggestionKind.SLOT_VARIETY,
+    "new_slot": SuggestionKind.SLOT_PROPOSAL,
+    "phrase_slot": SuggestionKind.PHRASE_SLOT,
+}
+
+
 class PromptAiSuggestions:
     def __init__(self, tab: Any, header: Any) -> None:
         self.tab = tab
@@ -177,6 +185,8 @@ class PromptAiSuggestions:
         self._selection_bound = False
         # AI-230: what this window applied and how to take it back. Memory only; cleared on close and on any pack change.
         self._journal = ApplyJournal()
+        #: Suggestions on show that have not been applied yet: request id to kind (AUDIT-09).
+        self._offered: dict[str, str] = {}
         # Check tab (AI-230e): the matrix state the last run read, and its findings. Memory only.
         self._check_context: VarietyContext | None = None
         self._check_findings: tuple[Finding, ...] = ()
@@ -755,7 +765,33 @@ class PromptAiSuggestions:
         resolver = ContentVisibilityResolver(self._mode())
         return lambda text: resolver.is_visible({"positive_prompt": text})
 
+    # -- what happened to a suggestion (AUDIT-09): codes only ----------------------------------------------------------
+
+    def _note(self, request_id: str, kind: str, user_action: str) -> None:
+        record = getattr(self.owner, "record_user_action", None)
+        if callable(record):
+            record(request_id, kind, user_action)
+
+    def _offer(self, request: AssistRequest) -> None:
+        self._offered[request.request_id] = request.kind.value
+
+    def _applied(self, request: AssistRequest | None) -> str:
+        """Record an apply press; returns the id the undo journal keeps."""
+
+        if request is None:
+            return ""
+        self._offered.pop(request.request_id, None)
+        self._note(request.request_id, request.kind.value, "applied")
+        return request.request_id
+
+    def _leave(self, user_action: str = "dismissed") -> None:
+        """Every suggestion still unapplied is gone: dismissed, or expired because its source changed."""
+
+        while self._offered:
+            self._note(*self._offered.popitem(), user_action)
+
     def _drop_variety(self) -> None:
+        self._leave()
         self._variety = self._variety_request = self._variety_suggestion = None
         self._variety_added = set()
         self._proposal = self._proposal_request = self._proposal_suggestion = None
@@ -923,7 +959,10 @@ class PromptAiSuggestions:
             self.refresh()
             return
         self._variety_suggestion = suggestion
-        dialog.show_variety(self._variety_review(context, trust))
+        review = self._variety_review(context, trust)
+        dialog.show_variety(review)
+        if any(row.offered for row in review.rows):
+            self._offer(request)
         dialog.set_runtime_detail(runtime_detail_text(outcome.runtime_detail))
         self.refresh()
 
@@ -942,6 +981,7 @@ class PromptAiSuggestions:
             return False
         current = self._current_variety()
         if current is None or current != context:
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(
@@ -966,6 +1006,7 @@ class PromptAiSuggestions:
         after = self._current_variety()
         if after is None or after != expected:
             # Fail closed: the edit did not produce exactly the one appended value. Offer nothing further.
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(
@@ -981,6 +1022,7 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 self.tab.workspace_state.get_current_slot_index(),
                 lambda: self._undo_variety(current, after, index, row_index),
+                self._applied(self._variety_request),
             )
         )
         dialog.show_variety(self._variety_review(after, trust))
@@ -1196,7 +1238,10 @@ class PromptAiSuggestions:
             self.refresh()
             return
         self._proposal_suggestion = suggestion
-        dialog.show_proposal(self._proposal_review(context, trust))
+        review = self._proposal_review(context, trust)
+        dialog.show_proposal(review)
+        if any(row.offered for row in review.rows):
+            self._offer(request)
         dialog.set_runtime_detail(runtime_detail_text(outcome.runtime_detail))
         self.refresh()
 
@@ -1219,6 +1264,7 @@ class PromptAiSuggestions:
             return False
         current = self._current_proposal(context.offsets)
         if current is None or current != context:
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(PROPOSAL_STALE_TEXT)
@@ -1249,6 +1295,7 @@ class PromptAiSuggestions:
             # All or nothing: take back whatever was done, then check the original state is restored.
             self._roll_back_proposal(context.sentence)
             restored = self._current_proposal(context.offsets) == context
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(
@@ -1266,6 +1313,7 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 after.slot_index,
                 lambda: self._undo_proposal(context, after, row_index),
+                self._applied(self._proposal_request),
             )
         )
         dialog.show_proposal(self._proposal_review(after, trust))
@@ -1493,7 +1541,10 @@ class PromptAiSuggestions:
             self.refresh()
             return
         self._phrase_suggestion = suggestion
-        dialog.show_phrase(self._phrase_review(context, trust))
+        review = self._phrase_review(context, trust)
+        dialog.show_phrase(review)
+        if any(row.offered for row in review.rows):
+            self._offer(request)
         dialog.set_runtime_detail(runtime_detail_text(outcome.runtime_detail))
         self.refresh()
 
@@ -1519,6 +1570,7 @@ class PromptAiSuggestions:
             return False
         current = self._current_proposal(())
         if current is None or current != context:
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(PHRASE_STALE_TEXT)
@@ -1554,6 +1606,7 @@ class PromptAiSuggestions:
             else:
                 self.tab.matrix_tab_panel.remove_last_slot()
             restored = self._current_proposal(()) == context
+            self._leave("expired")
             self._drop_variety()
             dialog.clear_sensitive()
             dialog.status(
@@ -1572,6 +1625,7 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 after.slot_index,
                 lambda: self._undo_phrase(context, after, span, name, row_index),
+                self._applied(self._phrase_request),
             )
         )
         dialog.show_phrase(self._phrase_review(after, trust))
@@ -1639,6 +1693,7 @@ class PromptAiSuggestions:
             return
         if not self._current(snapshot):
             self.outcome = None
+            self._leave("expired")
             dialog.clear_sensitive()
             self.refresh()
             return
@@ -1657,6 +1712,8 @@ class PromptAiSuggestions:
                     self.outcome = None
                     review = SuggestionReview(OUTCOME_TEXT[OutcomeCode.UNAVAILABLE], review.kind)
         dialog.show_review(review)
+        if review.can_accept:
+            self._offer(snapshot.request)
         dialog.set_runtime_detail(runtime_detail_text(outcome.runtime_detail))
         self.refresh()
 
@@ -1723,6 +1780,7 @@ class PromptAiSuggestions:
             return
         if not self._current(snapshot):
             self.outcome = None
+            self._leave("expired")
             dialog.clear_sensitive()
             return
         suggestion = checked_suggestion(outcome, snapshot.request)
@@ -1734,6 +1792,7 @@ class PromptAiSuggestions:
         except Exception:  # noqa: BLE001 - fail closed before any authoring mutation
             permitted = False
         if not permitted:
+            self._leave("expired")
             dialog.clear_sensitive()
             return
         self._accepted = True
@@ -1751,6 +1810,7 @@ class PromptAiSuggestions:
                 pack_identity,
                 index,
                 lambda: self._undo_rewrite(pack_identity, index, before, after),
+                self._applied(snapshot.request),
             )
         )
         dialog.clear_sensitive()
@@ -1946,6 +2006,8 @@ class PromptAiSuggestions:
             self._sync_undo()
             return False
         self._journal.pop()
+        if record.source:
+            self._note(record.source, _JOURNAL_KINDS[record.kind].value, "undone")
         dialog.status(
             f"Undone: {record.label}. The pack is modified and unsaved; save it through the ordinary workflow."
         )

@@ -4,6 +4,10 @@ A record may hold only the whitelisted fields below, and only short scalars: ids
 model hash prefix. Prompt text, suggestion text, file paths and asset names cannot be stored because no field can carry
 them. There is no consent switch and no pair capture.
 
+A follow-up record (AUDIT-09) reuses a request's ``request_id`` to say what the operator did with its suggestion:
+``user_action`` is one of ``USER_ACTIONS`` and ``frame_version`` names the prompt frame. Both are checked against a closed
+form, so neither can carry content.
+
 Durability model: the file is a true append-only JSON-lines log, not a rewritten file. Each record is one complete line
 written with a single OS-level append, so two writers (two ``EventLog`` objects, or two processes such as the application
 and a qualification harness) never overwrite each other. On POSIX that is ``O_APPEND`` plus ``fsync``. On Windows the C
@@ -23,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -66,8 +71,13 @@ ALLOWED_FIELDS: frozenset[str] = frozenset(
         "exit_code",
         "attempts",
         "first_reason",
+        "user_action",
+        "frame_version",
     }
 )
+#: What an operator did with a delivered suggestion. ``expired``: its source changed before it was applied.
+USER_ACTIONS: frozenset[str] = frozenset({"applied", "undone", "dismissed", "expired"})
+_FRAME_VERSION = re.compile(r"ai_assist\.frame/[0-9]{1,4}")
 
 _LOCKS: dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
@@ -159,6 +169,13 @@ class EventLog:
             if isinstance(value, str) and len(value) <= _MAX_STRING:
                 continue
             raise ValueError(f"event field {key} must be a short scalar")
+        if "user_action" in record and record["user_action"] not in USER_ACTIONS:
+            raise ValueError("event field user_action is not a known code")
+        if "frame_version" in record and not (
+            isinstance(record["frame_version"], str)
+            and _FRAME_VERSION.fullmatch(record["frame_version"])
+        ):
+            raise ValueError("event field frame_version is not a frame version")
         return dict(record) if "utc" in record else {"utc": datetime.now(UTC).isoformat(), **record}
 
     def append(self, record: dict[str, Any]) -> bool:
@@ -243,4 +260,4 @@ class EventLog:
         return []
 
 
-__all__ = ["ALLOWED_FIELDS", "MAX_BYTES", "EventLog"]
+__all__ = ["ALLOWED_FIELDS", "MAX_BYTES", "USER_ACTIONS", "EventLog"]

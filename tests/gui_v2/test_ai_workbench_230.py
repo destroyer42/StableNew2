@@ -298,7 +298,14 @@ def test_the_journal_is_bounded_and_holds_no_content():
     for n in range(30):
         journal.push(ApplyRecord("k", f"label {n}", 1, 0, lambda: ""))
     assert len(journal) == 20 and journal.last is not None and journal.last.label == "label 29"
-    assert set(ApplyRecord.__slots__) == {"kind", "label", "pack_identity", "slot_index", "undo"}
+    assert set(ApplyRecord.__slots__) == {
+        "kind",
+        "label",
+        "pack_identity",
+        "slot_index",
+        "undo",
+        "source",
+    }
 
 
 # -- the new-slot bridge --------------------------------------------------------------------------------------------------------

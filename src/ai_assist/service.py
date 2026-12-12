@@ -13,6 +13,7 @@ by at most one interval; that bounded residual is documented in ``docs/Subsystem
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -31,6 +32,7 @@ from src.ai_assist.contracts import (
     SuggestionKind,
 )
 from src.ai_assist.events import EventLog
+from src.ai_assist.framing import FRAME_VERSION
 from src.ai_assist.host import (
     GenerationActivity,
     GenerationActivityProvider,
@@ -900,6 +902,32 @@ class AiAssistService:
             )
         return self._record(request, outcome, verification, output_chars)
 
+    def record_user_action(self, request_id: str, kind: str, user_action: str) -> bool:
+        """Append the content-free follow-up for one suggestion (AUDIT-09). Never raises; ``False`` if not written."""
+
+        try:
+            return self._events.append(
+                {
+                    "request_id": request_id,
+                    "kind": SuggestionKind(kind).value,
+                    "user_action": user_action,
+                    "frame_version": FRAME_VERSION,
+                }
+            )
+        except ValueError:
+            logger.warning("AI assist follow-up record was refused")
+            return False
+
+    def record_phone_apply(self, suggestion_id: str) -> bool:
+        """The phone queued values from a suggestion. Its id is phone input: nothing is written unless this PC's log
+        holds a delivered suggestion for it."""
+
+        request_id = f"phone-{suggestion_id}"
+        for record in reversed(self._events.tail(sys.maxsize)):
+            if record.get("request_id") == request_id and record.get("outcome") == "suggestion":
+                return self.record_user_action(request_id, str(record.get("kind")), "applied")
+        return False
+
     def _record(
         self,
         request: AssistRequest,
@@ -910,6 +938,7 @@ class AiAssistService:
         record: dict[str, object] = {
             "request_id": request.request_id,
             "kind": request.kind.value,
+            "frame_version": FRAME_VERSION,
             "outcome": outcome.code.value,
             "reason": outcome.reason,
             "elapsed_ms": outcome.elapsed_ms,
