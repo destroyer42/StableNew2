@@ -1,15 +1,17 @@
 // What the page holds about items: the runs read from the gateway, the filter, the triage in progress.
 
-import { api } from "./api.js";
 import { bus } from "./bus.js";
 import { closeSheet } from "./dom.js";
 import { isHeld, isStageGroup, memberNeedsReview, membersOf } from "./groups.js";
 import { mediaPath } from "./media.js";
 import { markDecided } from "./media-cache.js";
 import { QUEUE_KEY, REJECTED_KEY, decisionOf, isRequest, readList } from "./outbox.js";
+import { readPages } from "./pages.js";
 import { slots } from "./slots.js";
 
+const PAGE = 60; // entries of a run read at a time
 const runItems = new Map(); // run_id -> items
+const runPages = new Map(); // run_id -> {next, totals, waiting}: where reading stands, what the gateway counted
 let filter = "todo";
 let triage = null; // { runId, list, index, tags, lockedUntil }
 
@@ -61,15 +63,59 @@ function overlayUnsent(items) {
 }
 
 // REVIEW-LANES 3.9: a job's stage versions of one picture are one entry (core/groups.js); its members are overlaid too.
-export async function loadRun(runId) {
-  const data = await api(`/api/runs/${encodeURIComponent(runId)}?groups=1`);
+async function readRun(runId, want, after) {
+  const data = await readPages(`/api/runs/${encodeURIComponent(runId)}`, { groups: "1" }, "items", want, after);
   if (data.name) groupNames.set(runId, data.name);
-  const items = overlayUnsent(data.items);
-  overlayUnsent(items.filter(isStageGroup).flatMap(membersOf));
-  runItems.set(runId, items);
-  noteDecided(items);
-  return items;
+  const waiting = data.items.filter(needsReview).map(key); // as the gateway has them, before what is unsent here
+  overlayUnsent(data.items);
+  overlayUnsent(data.items.filter(isStageGroup).flatMap(membersOf));
+  noteDecided(data.items);
+  return { items: data.items, waiting: new Set(waiting), next: data.next, totals: data.totals };
 }
+
+// The first ``want`` entries of a run (every one when not said), and never fewer than are held already.
+export async function loadRun(runId, want = Infinity) {
+  const size = () => runItems.get(runId)?.length || 0;
+  let read;
+  let asked;
+  do {
+    asked = Math.max(want, size());
+    read = await readRun(runId, asked);
+  } while (size() > asked); // a further page arrived while this was read
+  runItems.set(runId, read.items);
+  runPages.set(runId, read);
+  return read.items;
+}
+
+// The page after ``after``, added to what is held. The grid goes on from the run's cursor, a review from its own.
+export async function moreOfRun(runId, after = runPages.get(runId)?.next) {
+  if (!after) return { items: [], next: null };
+  const read = await readRun(runId, PAGE, after);
+  const held = runItems.get(runId) || [];
+  const have = new Set(held.map(key));
+  runItems.set(runId, [...held, ...read.items.filter((item) => !have.has(key(item)))]);
+  const waiting = new Set([...(runPages.get(runId)?.waiting || []), ...read.waiting]);
+  runPages.set(runId, { next: read.next, totals: read.totals, waiting });
+  return { items: read.items, next: read.next };
+}
+
+export const firstPage = (runId) => loadRun(runId, PAGE);
+export const nextOfRun = (runId) => runPages.get(runId)?.next || null;
+
+// How many entries a run has and how many are to review: the gateway's totals, moved by what this phone has decided
+// since. ``more`` says there are pages not read yet.
+export function runCounts(runId) {
+  const items = runItems.get(runId) || [];
+  const page = runPages.get(runId);
+  const todo = items.filter(needsReview).length;
+  if (!page?.next) return { all: items.length, todo, more: false };
+  const counted = items.filter((item) => page.waiting.has(key(item))).length;
+  return { all: page.totals.all, todo: page.totals.todo - counted + todo, more: true };
+}
+
+// A review that reads on: how many it holds in all, and whether ``index`` is its last.
+export const reviewTotal = () => triage.list.length + (triage.next ? triage.rest : 0);
+export const isLast = (index) => index >= triage.list.length - 1 && !triage.next;
 
 // A stage group is to review while any of its members is, and none is held in a lane (LANE-FREE).
 export const needsReview = (item) => !isHeld(item) && membersOf(item).some(memberNeedsReview);

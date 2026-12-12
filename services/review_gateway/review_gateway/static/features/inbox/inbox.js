@@ -1,86 +1,28 @@
-// The home screen, a section's runs, a run's grid, "Keep the rest", "Delete this run" and batch select.
+// The home screen, a section's runs, a run's grid and batch select.
 
 import { api } from "../../core/api.js";
-import { closeSheet, el, sheet, show, toast } from "../../core/dom.js";
-import { groupChoices, isHeld, isStageGroup, memberNeedsReview, membersOf, unitDecision } from "../../core/groups.js";
+import { el, show } from "../../core/dom.js";
+import { isStageGroup, unitDecision } from "../../core/groups.js";
 import { LABELS, t } from "../../core/labels.js";
 import { refreshLists } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
-import { queueDecision, releaseHeld } from "../../core/outbox.js";
+import { moreButton, readPages } from "../../core/pages.js";
 import { route, setSection } from "../../core/router.js";
 import { narrow } from "../../core/select.js";
 import { loadScopes } from "../../core/session.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
-import { currentFilter, itemsOf, key, loadRun, needsReview, setFilter, setGroupName } from "../../core/store.js";
+import { currentFilter, firstPage, itemsOf, key, loadRun, moreOfRun, needsReview, runCounts, setFilter, setGroupName } from "../../core/store.js";
 import { SECTIONS, runName } from "../../core/text.js";
 import { gallery, noMatch, thumbUrl, typed, viewBar, viewState } from "../../core/view.js";
 import { cancelBatchButton } from "../../core/batchcancel.js";
+import { bulkBar } from "./bulk.js";
 import { isSelected, selectBar, selectHeader, selectable, selecting, stepThrough } from "./select.js";
 
 const SEEN_KEY = "rg.seen"; // section -> the gateway's time when this phone last opened it
 const COUNT_KEY = "rg.count"; // "new" shows what arrived since then; otherwise what is left to review
-
-// "Keep the rest" and "Delete this run": one ordinary decision per item, never for one already sent for rework. A stage
-// group (LANES-I) is one of them: Keep keeps its final and sets the others aside, Delete deletes every member; only
-// members still to review are decided.
-function decideAll(runId, items, verdict) {
-  releaseHeld();
-  for (const item of items) {
-    if (isStageGroup(item)) {
-      const choices = groupChoices(item, verdict === "keep" ? "final" : "neither");
-      for (const [member, chosen, favorite, tags, extra] of choices.filter(([member]) => memberNeedsReview(member))) {
-        queueDecision(member, chosen, favorite, tags, 0, extra);
-      }
-      continue;
-    }
-    const tags = item.decision ? item.decision.tags : [];
-    queueDecision(item, verdict, false, verdict === "keep" ? tags : tags.filter((tag) => tag !== "needs_fix"));
-  }
-  toast(t(verdict === "keep" ? "inbox.kept" : "inbox.deleted", { n: items.length }));
-  renderGrid(runId);
-}
-
-// A stage group by its unit decision (LANES-I): kept when any member is.
-const isKept = (item) => unitDecision(item)?.verdict === "keep" && item.state !== "refused";
-const isDeleted = (item) => unitDecision(item)?.verdict === "delete" && item.state !== "refused";
-// LANE-FREE: an item waiting in a lane is not swept up with the rest of its run.
-const deletable = (item) => !isKept(item) && !isDeleted(item) && !isHeld(item) && item.state !== "rework";
-
-function confirmDeleteRun(runId, items) {
-  const kept = items.filter(isKept).length;
-  const reworked = items.filter((item) => item.state === "rework").length;
-  const held = items.filter(isHeld).length;
-  const stay = [
-    kept ? t("inbox.kept", { n: kept }) : "",
-    reworked ? t("inbox.in_rework", { n: reworked }) : "",
-    held ? t("inbox.in_lanes", { n: held }) : "",
-  ]
-    .filter(Boolean)
-    .join(t("core.and"));
-  const targets = items.filter(deletable);
-  const hidden = targets.length - typed(targets, items, viewState()).length; // GALLERY-VIEW: the whole run goes, so say it
-  const warnings = slots.ask("delete.warn", { items: targets.flatMap(membersOf) }).filter(Boolean);
-  sheet(
-    el("h2", { text: t("inbox.delete_question", { n: targets.length }), hook: "inbox.delete-title" }),
-    el("p", { text: `${t("inbox.delete_archive")}${stay ? t("inbox.stay", { list: stay }) : ""}`, hook: "inbox.delete-text" }),
-    ...(hidden ? [el("p", { class: "hidden-too", hook: "inbox.hidden-too", text: t(hidden === 1 ? "inbox.hidden_one" : "inbox.hidden_many", { n: hidden }) })] : []),
-    ...warnings.map((warning) => el("p", { text: warning.text })),
-    el("div", { class: "sheet-actions" }, [
-      el("button", { type: "button", text: t("core.cancel"), onclick: closeSheet, hook: "inbox.delete-cancel" }),
-      el("button", {
-        type: "button",
-        class: "primary",
-        text: t("inbox.delete_button", { n: targets.length }),
-        hook: "inbox.delete-confirm",
-        onclick: () => {
-          closeSheet();
-          decideAll(runId, targets, "delete");
-        },
-      }),
-    ]),
-  );
-}
+const RUNS_PAGE = 30;
+const runsRead = new Map(); // section -> how many of its runs have been read, so it comes back as long
 
 function countChip(count, label, kind = "") {
   return count ? el("span", { class: `chip ${kind}`, text: `${count} ${label}` }) : null;
@@ -162,8 +104,8 @@ function sectionRow(entry, countNew) {
 // The home screen: one row per source of outputs. The top row is where other review tabs sit.
 export async function showHome(view) {
   const seen = readSetting(SEEN_KEY, {});
-  const query = new URLSearchParams({ ...seen, groups: "1" }).toString(); // LANES-I: a stage group counts once
-  const { sections } = await api(`/api/sections?${query}`);
+  const query = { ...seen, groups: "1" }; // LANES-I: a stage group counts once
+  const { sections, totals } = await readPages("/api/sections", query, "sections", Infinity);
   await loadScopes();
   refreshLists(); // REVIEW-LANES: kept for the chips; nothing waits for it
   const status = await api("/api/status").catch(() => null); // extra: the home screen shows without it
@@ -181,7 +123,7 @@ export async function showHome(view) {
         route();
       },
     });
-  const waiting = sections.reduce((sum, entry) => sum + entry.unreviewed, 0);
+  const waiting = totals.unreviewed;
   const content = sections.length
     ? [
         el("div", { class: "tools counting" }, [counting("todo", t("inbox.count_todo")), counting("new", t("inbox.count_new"))]),
@@ -197,12 +139,26 @@ export async function showHome(view) {
 
 export async function showSection(name, view) {
   const clock = await api("/api/status").catch(() => null); // asked first: nothing arriving meanwhile counts as seen
-  const { runs } = await api(`/api/runs?source=${encodeURIComponent(name)}&groups=1`); // a stage group counts once
+  const read = (want, after) => readPages("/api/runs", { source: name, groups: "1" }, "runs", want, after); // a stage group counts once
+  let { runs, next, totals } = await read(Math.max(RUNS_PAGE, runsRead.get(name) || 0));
   if (!view.alive()) return;
+  runsRead.set(name, runs.length);
   setSection(name);
   if (clock) writeSetting(SEEN_KEY, { ...readSetting(SEEN_KEY, {}), [name]: clock.now });
-  const waiting = runs.reduce((sum, run) => sum + run.undecided + run.refused, 0);
+  const waiting = totals.undecided + totals.refused;
   const content = runs.length ? runs.map(runCard) : [el("p", { class: "muted", text: t("inbox.nothing_here"), hook: "inbox.nothing-here" })];
+  if (next) {
+    content.push(
+      moreButton(async (node) => {
+        const page = await read(RUNS_PAGE, next);
+        if (!node.isConnected) return;
+        next = page.next;
+        runsRead.set(name, runsRead.get(name) + page.runs.length);
+        node.before(...page.runs.map(runCard));
+        if (!next) node.remove();
+      }),
+    );
+  }
   show(SECTIONS[name], true, ...[reviewAllButton(waiting, `all:${name}`), ...content].filter(Boolean));
 }
 
@@ -265,9 +221,10 @@ function batchRow(batchId) {
 export function renderGrid(runId) {
   gridRun = runId;
   const items = itemsOf(runId) || [];
+  const counts = runCounts(runId);
   const choosing = selecting(runId);
   const todo = items.filter(needsReview);
-  const base = currentFilter() === "todo" && todo.length ? todo : items;
+  const base = currentFilter() === "todo" && counts.todo ? todo : items;
   const look = viewState();
   const shown = typed(base, items, look); // GALLERY-VIEW: what the type filter leaves; the buttons act on this, Delete this run on all
   const keepable = typed(todo, items, look);
@@ -288,13 +245,23 @@ export function renderGrid(runId) {
     else renderGrid(runId);
     window.scrollTo(0, y);
   };
+  // Drawn again with what has arrived since, where the reader stands.
+  const redrawHere = () => {
+    const at = window.scrollY;
+    renderGrid(runId);
+    window.scrollTo(0, at);
+  };
+  const redrawMore = async (node) => {
+    await moreOfRun(runId);
+    if (node.isConnected) redrawHere();
+  };
   show(
     runName(runId),
     true,
     choosing ? selectHeader(shown) : null,
     choosing ? null : el("div", { class: "tools" }, [
-      toggle("todo", t("inbox.grid_todo", { n: todo.length })),
-      toggle("all", t("inbox.grid_all", { n: items.length })),
+      toggle("todo", t("inbox.grid_todo", { n: counts.todo })),
+      toggle("all", t("inbox.grid_all", { n: counts.all })),
       el("span", { class: "grow" }),
       items.length ? stepThrough(shown) : null,
       items.length
@@ -309,30 +276,28 @@ export function renderGrid(runId) {
     ]),
     // PB-5: a batch's group can have its waiting jobs cancelled (when the PC takes that).
     !choosing && runId.startsWith("batch:") ? batchRow(runId.slice("batch:".length)) : null,
-    !choosing && (items.some(needsReview) || items.some(deletable))
-      ? el("div", { class: "tools bulk" }, [
-          keepable.length
-            ? el("button", { type: "button", text: t("inbox.keep_rest", { n: keepable.length }), onclick: () => decideAll(runId, keepable, "keep"), hook: "inbox.keep-rest" })
-            : null,
-          el("span", { class: "grow" }),
-          items.some(deletable)
-            ? el("button", { type: "button", text: t("inbox.delete_run"), onclick: () => confirmDeleteRun(runId, items), hook: "inbox.delete-run" })
-            : null,
-        ])
-      : null,
+    choosing ? null : bulkBar(runId, { items, keepable, counts, here: () => gridRun === runId, redraw: () => renderGrid(runId), filtered: look.type !== "all" }),
     items.length ? viewBar(items, { list: false, change }) : null,
     !items.length
       ? el("p", { class: "muted", text: t("inbox.nothing_here"), hook: "inbox.nothing-here" })
       : shown.length
         ? gallery(shown.map((item) => tile(runId, item, look)), look, "grid")
-        : noMatch(look, change),
+        : counts.more ? null : noMatch(look, change),
+    counts.more ? moreButton(redrawMore) : null,
     items.length && !choosing ? el("p", { class: "muted select-hint", text: t("inbox.hold_hint"), hook: "inbox.select-hint" }) : null,
     choosing ? selectBar(items, () => renderGrid(runId), shown) : null,
   );
   if (choosing) window.scrollTo(0, y);
+  // A type filter and a selection look at every entry: the rest is read and the grid drawn again.
+  if (counts.more && (choosing || look.type !== "all")) {
+    loadRun(runId).then(
+      () => gridRun === runId && redrawHere(),
+      (error) => console.warn("the whole run", error), // "Show more" is there to try again
+    );
+  }
 }
 
 export async function showRun(runId, view) {
-  await loadRun(runId);
+  await (viewState().type === "all" ? firstPage(runId) : loadRun(runId));
   if (view.alive()) renderGrid(runId);
 }

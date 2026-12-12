@@ -31,7 +31,7 @@ import { membersFor, reviewLists } from "../../core/lists.js";
 import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
-import { currentTriage, loadRun } from "../../core/store.js";
+import { currentTriage, isLast, loadRun } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
 const BY = "clipgroup"; // a decision made here puts away the chip row of an earlier one
@@ -132,7 +132,7 @@ function render({ item, step, advance, rerender }, id, members) {
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
   const next = button("›", "Next item", () => step(1));
-  next.disabled = index === list.length - 1;
+  next.disabled = isLast(index);
   const drop = button("Delete", "Delete", () => decide("delete"), "delete"); // on the clip shown, as the clip screen's
   const keep = keepHook(button("Keep", "Keep", () => decide("keep"), "keep"));
   const rest = button("Best, delete rest", "", bestDeleteRest, "rest");

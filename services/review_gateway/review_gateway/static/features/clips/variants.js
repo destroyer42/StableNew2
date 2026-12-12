@@ -8,7 +8,7 @@ import { mediaElement } from "../../core/media.js";
 import { decideUndoably } from "../../core/outbox.js";
 import { readSetting, writeSetting } from "../../core/settings.js";
 import { slots } from "../../core/slots.js";
-import { currentTriage, needsReview } from "../../core/store.js";
+import { currentTriage, isLast, needsReview } from "../../core/store.js";
 import { runName } from "../../core/text.js";
 
 const GROUP = "Clip variants"; // the PC's batch name (src/app/phone_control/clip_assembly.py)
@@ -122,7 +122,7 @@ function render({ triage, item, clips, step, rerender, advance, showStatus }) {
   const previous = button("‹", "Previous item", () => step(-1));
   previous.disabled = index === 0;
   const next = button("›", "Next item", () => step(1));
-  next.disabled = index === list.length - 1;
+  next.disabled = isLast(index);
   const rest = clips.filter(needsReview);
   show(
     runName(runId),

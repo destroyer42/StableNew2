@@ -15,8 +15,9 @@ import { NOT_SAVED, decideUndoably, queueDecision } from "../../core/outbox.js";
 import { leaving } from "../../core/router.js";
 import { loadScopes } from "../../core/session.js";
 import { slots } from "../../core/slots.js";
-import { currentFilter, currentTriage, key, loadRun, needsReview, setTriage } from "../../core/store.js";
+import { currentFilter, currentTriage, firstPage, isLast, key, needsReview, nextOfRun, reviewTotal, runCounts, setTriage } from "../../core/store.js";
 import { REASONS, isStream, runName } from "../../core/text.js";
+import { AHEAD, awaitMore, keepAhead, readAhead, readTo } from "./ahead.js";
 import { chipRow, showChips } from "./chips.js";
 import { PLACES, hasTools, openTools, toolLine } from "./tools.js";
 import { doubleTaps, openViewer } from "./viewer.js";
@@ -26,18 +27,22 @@ import { doubleTaps, openViewer } from "./viewer.js";
 export async function showTriage(runId, libraryId, view) {
   await loadScopes();
   refreshLists(); // REVIEW-LANES: kept for the chips
-  const items = await loadRun(runId);
+  const items = await readTo(runId, libraryId, view);
   if (!view.alive()) return;
   const todo = items.filter(needsReview);
   const useTodo = currentFilter() === "todo" && todo.length && (!libraryId || todo.some((i) => i.library_id === libraryId));
-  const list = useTodo ? todo : items;
+  const list = [...(useTodo ? todo : items)];
   if (!list.length) {
     bus.emit("grid:wanted", runId);
     return;
   }
   const index = Math.max(0, list.findIndex((item) => item.library_id === libraryId));
-  setTriage({ runId, list, index, tags: new Set(), lockedUntil: 0 });
-  renderItem();
+  const counts = runCounts(runId);
+  const rest = Math.max(0, useTodo ? counts.todo - todo.length : counts.all - items.length);
+  const triage = { runId, list, index, tags: new Set(), lockedUntil: 0, next: nextOfRun(runId), rest, todoOnly: Boolean(useTodo) };
+  setTriage(triage);
+  if (list.length - index <= AHEAD) await readAhead(triage).catch((error) => console.warn("the next page", error));
+  if (view.alive() && currentTriage() === triage) renderItem();
 }
 
 // "In Rework · not decided", and what became of the record; a hold that was not taken says why.
@@ -175,6 +180,7 @@ export function renderItem() {
   const { list, index, runId } = triage;
   const item = list[index];
   triage.tags = new Set(item.decision ? item.decision.tags : []);
+  keepAhead(triage);
   history.replaceState(null, "", `#/triage/${encodeURIComponent(runId)}/${item.library_id}`);
   // Another feature may show this item its own way (a compare); it gets the triage's controls to do it with, and the
   // chip row of the decision before it to hold (REVIEW-LANES).
@@ -242,7 +248,7 @@ export function renderItem() {
   const previous = action("", "‹", t("triage.previous_item"), () => step(-1), "triage.previous");
   previous.disabled = index === 0;
   const next = action("", "›", t("triage.next_item"), () => step(1), "triage.next");
-  next.disabled = index === list.length - 1;
+  next.disabled = isLast(index);
 
   show(
     runName(runId),
@@ -250,7 +256,7 @@ export function renderItem() {
     el("div", { class: "triage" }, [
       el("div", { class: "status" }, [
         el("span", { id: "state", role: "status", hook: "triage.state" }),
-        el("button", { type: "button", text: t("triage.more_info", { n: index + 1, total: list.length }), hook: "triage.position", onclick: () => (info.hidden = !info.hidden) }),
+        el("button", { type: "button", text: t("triage.more_info", { n: index + 1, total: reviewTotal() }), hook: "triage.position", onclick: () => (info.hidden = !info.hidden) }),
       ]),
       stage,
       el("div", { class: "chipslot" }, tags ? [tags, toolLine(item)] : [lanes, chipRow()].filter(Boolean)),
@@ -268,6 +274,7 @@ export function renderItem() {
 export function step(direction) {
   const triage = currentTriage();
   const index = triage.index + direction;
+  if (index >= triage.list.length && triage.next) return awaitMore(triage, () => step(direction));
   if (index < 0 || index >= triage.list.length) return;
   triage.index = index;
   renderItem();
@@ -306,6 +313,8 @@ export function advance() {
     triage.index += 1;
     renderItem();
     triage.lockedUntil = Date.now() + 250; // a double tap must not decide the next item unseen
+  } else if (triage.next) {
+    awaitMore(triage, advance);
   } else {
     toast(t(isStream(triage.runId) ? "triage.nothing_more" : "triage.end_of_run"));
     location.hash = leaving(triage.runId);
@@ -337,7 +346,7 @@ export function moveOnAfterRework(item) {
 // The periodic refresh keeps the item on screen and only brings its rows up to date, so the scroll stays put.
 export async function refreshTriage(view) {
   if (!currentTriage()) return false;
-  const fresh = await loadRun(currentTriage().runId);
+  const fresh = await firstPage(currentTriage().runId); // as many as are held
   if (!view.alive() || !currentTriage()) return false;
   const latest = new Map(fresh.map((item) => [key(item), item]));
   for (const item of currentTriage().list) {

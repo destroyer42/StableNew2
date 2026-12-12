@@ -8,7 +8,7 @@ export const LABELS =
   {
     "core": {
       "review": "Review", "cancel": "Cancel", "close": "Close", "try_again": "Try again", "batch": "Batch",
-      "and": " and ",
+      "and": " and ", "show_more": "Show more",
       "reason": {
         "digest_mismatch": "the file changed on the PC",
         "unknown_item": "the PC no longer has this item",
@@ -112,6 +112,7 @@ export const LABELS =
       "delete_run": "Delete this run…", "hold_hint": "Press and hold a picture to select several.",
       "select_all": "Select all", "select_undecided": "Select undecided", "nothing_selected": "Nothing selected",
       "lane_stays": "Items already in a lane stay there unless you choose one.",
+      "run_changed": "This run has changed. Check the number and tap again.",
       "delete_menu": "Delete ▾", "keep_menu": "Keep ▾"
     },
     "triage": {
