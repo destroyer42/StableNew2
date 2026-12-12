@@ -15,11 +15,14 @@ from uuid import uuid4
 import pytest
 
 from src.app import review_gateway_protocol as protocol
+from src.app.phone_control import motion_prompts
+from src.app.phone_control.plan import ActionRefused, ControlContext
 from src.app.phone_control.storyboards import storyboard_id_for
 from src.app.review_gateway_store import SyncLedger
 from src.app.runtime_stack import _gateway_actions
 from src.controller.continue_clip import (
     ContinueRefused,
+    branch_start_picture,
     branch_take,
     continue_clip,
     inspect_continuation,
@@ -29,6 +32,7 @@ from src.controller.storyboard_submission_service import StoryboardSubmissionSer
 from src.queue.job_model import JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
+from src.video.motion_prompt_ideas import picture_of
 from src.video.sequence_ledger import sha256_of
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_tree_store import StoryboardTreeStore
@@ -312,3 +316,28 @@ def test_what_cannot_be_done_says_why_and_saves_nothing(
     assert (outcome.outcome, outcome.receipt["detail"]) == ("refused", code)
     assert env.store.list_trees() == [] and phone.jobs() == []
     phone.ledger.close()
+
+
+def test_a_branch_takes_ideas_are_asked_about_by_its_start_frame(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    env = _env(tmp_path)
+    take_job = _finished_take(env)
+    start = Path(branch_start_picture(env.service, inspect_continuation(env.service, take_job)))
+    # The frame the take itself was made from, not the take's last frame.
+    assert sha256_of(start) == sha256_of(Path(env.desktop.njrs[0].input_image_paths[0]))
+    monkeypatch.setattr(motion_prompts, "_clip_job", lambda context, path: take_job)
+    monkeypatch.setattr(motion_prompts, "_clip_prompt", lambda context, job_id: "a quiet harbour")
+    monkeypatch.setattr(motion_prompts, "clip_picture", lambda *_args: pytest.fail("last frame"))
+    monkeypatch.setattr(
+        "src.app.site_phone_continue.phone_storyboard_service", lambda *_args, **_more: env.service
+    )
+    context = ControlContext(repository=env.repository, output_root=tmp_path)
+
+    request = motion_prompts.question(context, (env.clip, "0" * 64), "phone-abc", "branch_take")
+
+    assert request.image_jpeg == picture_of(start)
+    monkeypatch.setattr(motion_prompts, "_clip_job", lambda context, path: env.job_id)
+    with pytest.raises(ActionRefused) as refused:
+        motion_prompts.question(context, (env.clip, "0" * 64), "phone-abd", "branch_take")
+    assert refused.value.detail == "not_a_take"

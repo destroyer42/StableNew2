@@ -1563,10 +1563,10 @@ this screen; they live in their sheets. Undo stays in its strip under the choice
 
 ## 26. Motion ideas in the clip sheets (MOTION-PROMPTS)
 
-Tested with a fake AI Assist and recipe shelf, in a headless browser. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
+Tested with fakes in a headless browser. Design: [PHONE-CONTROL](../../work_packages/PHONE-CONTROL_phone_control_layer.md) section 8.1.
 
-**One shared list** (`src/video/motion_prompt_ideas.py`, one per app through `src/app/motion_prompts.py`), used by the
-phone and the desktop Video Workflow tab's **Motion ideas ▾**:
+**One shared list** (`src/video/motion_prompt_ideas.py`, via `src/app/motion_prompts.py`) for the phone and the
+desktop's **Motion ideas ▾**:
 
 - **Saved**: P5's clip recipes that hold motion words. A star saves one holding only `motion`, never twice.
 - **From kept clips**: motion phrases of clips kept or rated 4 or 5, read from the Learning evidence file and the
@@ -1579,16 +1579,15 @@ phone and the desktop Video Workflow tab's **Motion ideas ▾**:
 50), kept: [{text, kept, tried, rating?}] (≤ 30)}`, ≤ 60 KiB, built every 60 s, published by the `assist` handler.
 `can_save` is false on a PC without P5's store.
 
-**The AI ask** is section 20's `assist` with `ask: motion_ideas` and `for` one of `make_video`, `rerun_clip`,
-`continue_clip`. The PC reads the item's picture, or a clip's last frame (recorded, else decoded), and its prompt.
+**The AI ask** is section 20's `assist` with `ask: motion_ideas`, `for` `make_video`, `rerun_clip`, `continue_clip`
+or `branch_take`. The PC reads the picture, a clip's last frame or (`branch_take`) its take's start frame, and the prompt.
 Answer, recheck and refusals are section 20's, each suggestion `{values: {motion}, label, why}`.
 
-**The phone** (`static/features/motion/`, order 83) adds **Motion ideas ▸** and **☆** under the three clip forms (no ☆
-on Continue: no motion words). The list opens in the sheet (Saved, Suggested, From kept clips); picking
-fills the motion words (Continue: what happens next), asking nothing. It opens on Suggested while an answer has not been
-seen (section 20). ☆ sends P5's `recipe_save`
-(`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters) and
-saves after the PC's summary. The review screen gets nothing.
+**The phone** (`static/features/motion/`) adds **Motion ideas ▸** and **☆** under the clip forms and Branch take's words
+box (no ☆ on Continue or Branch take). The list opens in the sheet (Saved, Suggested, From kept clips); picking
+fills the words, asking nothing. It opens on Suggested while an answer is unseen (section 20). ☆ is P5's `recipe_save`
+(`target {recipe: null}`, `for: make_video`, `values {motion}`, named by the words cut near 60 characters), saved
+after the PC's summary.
 
 An older PC publishes no section and answers the ask `operation_unsupported`; one without P5 refuses ☆ (`control_unavailable`).
 
@@ -2196,20 +2195,18 @@ taken). The Make clips path in the test reaches its sheet and the prepare, not t
 
 ## 42. Make clips on the phone (PHONE-BATCH PB-2)
 
-Tested hermetically (`tests/app/test_phone_control_clip_batch.py`, the protocol and schema tests) and in
-`tests/phone_e2e/test_batch_clips.py` (hosted `phone-e2e` job). Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
-sections 4 and 10. One clip sheet applies to N selected pictures and produces N canonical clip jobs, submitted as one group.
+Tests: `test_phone_control_clip_batch.py`, protocol, schema and `phone_e2e/test_batch_clips.py`. Design and owner decisions: [PHONE-BATCH](../../work_packages/PHONE-BATCH_batch_clips_and_fixes_design.md)
+sections 4 and 10. One sheet makes N canonical clip jobs, one group.
 
 **The flow.** Select pictures (section 41), **Do ▾ > Make clips**, the **Make N clips** sheet, **Ask the PC**, one summary,
 **Queue N**, a receipt with **Open Queue**. The sheet has the Make a clip fields (engine, length, motion preset, motion words,
 prompt, negative prompt where the PC takes one, seed, smoothing, helper LoRAs, the LTX-2.5 tick with "One tick for all N
-clips") and no Try variants and no Follow a movement. Motion ideas lists Saved and From kept clips; the per-picture AI
-Suggested list and the ☆ are not offered. Under Prompt: "Empty: each picture's own prompt." or "The same prompt for all N
+clips") and no Try variants and no Follow a movement. Motion ideas lists Saved, From kept clips and section 65; no ☆. Under Prompt: "Empty: each picture's own prompt." or "The same prompt for all N
 pictures." The summary shows the PC's lines and warnings, how many pictures were skipped with **See which ▸** (a thumbnail and
 the reason each), and a time line: "About 1 h 20 min of GPU time · runs after 3 queued jobs", or "No time estimate yet". Over an
 hour the estimate is also a warning; it never refuses. With the PC away (or unreachable) **Queue when the PC is back** saves
-one `queue` step in the outbox; the waiting list names it "Make clips" and, once answered, says how many pictures were skipped.
-Do ▾ shows Make clips only when the PC's engines section carries `batch`; a clip in the selection is left out and said so.
+one `queue` step in the outbox; the list names it "Make clips" and, once answered, says how many pictures were skipped.
+Do ▾ shows Make clips when the engines section has `batch`; a selected clip is left out and said so.
 
 **The wire** (schema `stablenew.review-gateway-sync.v1`, additive; no version change). A new control `clip_batch`:
 
@@ -2220,10 +2217,10 @@ Do ▾ shows Make clips only when the PC's engines section carries `batch`; a cl
 | `receipt.result.clip_batch` | `{item_count, queued_count, skipped: [{library_id, sha256, detail}] (at most 50), estimate_s?, queued_ahead?}`, also with a refusal and with a `summary_changed` |
 | engines section | `batch: {max_items: 50}`, sent only to a gateway that lists the health feature `clip_batch` |
 
-The gateway lists `clip_batch` in `PHONE_CONTROLS` and in its health `features`; it stores the request like any control.
+The gateway lists `clip_batch` in `PHONE_CONTROLS` and health `features` and stores it like any control.
 
-**The PC** (`src/app/phone_control/`). `clip_batch.py` is the handler; for each picture it resolves and re-hashes the file
-(`item_files.resolve_item`, moved out of `lane_ops.py`) and builds the clip with the same `clips.make_clip` that Make a clip
+**The PC** (`src/app/phone_control/`). Handler `clip_batch.py`: for each picture it resolves and re-hashes the file
+(`item_files.resolve_item`) and builds the clip with the same `clips.make_clip` that Make a clip
 uses, so equal values give a picture the same job. Seeds: each picture draws its own unless the phone typed one. Prompt: each
 picture's own recorded prompt unless one was typed. Every job carries the batch descriptor (`stablenew.batch.v1`,
 `batch_kind: video_workflow`, `source_index` the position in the selection, `source_count` the number selected, name "Clips:
@@ -2235,7 +2232,7 @@ queue, `NORMAL`, deterministic ids): all or none.
   (`setting_invalid`, `setting_unknown`, `attest_required`, `video_unavailable`) or every picture skipped refuses all and queues
   nothing (the skipped list rides on that refusal). The skipped list is part of the compiled identity, so a confirm that finds a
   different list answers `summary_changed` with the new summary and its result.
-* **Warnings.** A summary carries at most 8 and Queue records every compiled warning as accepted, so the per-picture crop
+* **Warnings.** A summary carries at most 8 and Queue records each as accepted, so the crop
   warnings are folded into one ("N pictures will be cropped by more than 5%") before the summary. Known limit, shared with pack
   runs and variants: each job records the whole batch's warnings.
 * **Time estimate** (`clip_estimate.py`): the median run time of the last 300 completed jobs with the same workflow id and frame
@@ -2243,10 +2240,8 @@ queue, `NORMAL`, deterministic ids): all or none.
   so a changed median never forces a second confirm.
 * **Detail codes.** `closed_detail` and `DETAIL_ALIASES` (`plan.py`) are the one place a raised error becomes a closed code.
 
-**Not verified.** The estimate reads the
-stored job snapshot (`normalized_job` stages and provenance); its layout is covered by a hermetic test against a real
-`JobRepository`, not against a job the GPU ran. Compiling 50 pictures takes about 50 x 0.14 s (design 4.2), during which other
-phone requests wait.
+**Not verified.** The estimate's reading of the job snapshot (`normalized_job` stages, provenance) is tested against a
+real `JobRepository`, not a GPU-run job. Compiling 50 pictures takes about 7 s (design 4.2); other phone requests wait.
 
 ## 43. Fix many pictures on the phone (PHONE-BATCH PB-3a)
 
@@ -2730,9 +2725,9 @@ gateway). Browser test in CI; not tried on a real phone.
 
 ## 54. Continue and Again with changes for many clips (BATCH-CONTINUE)
 
-With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each counting what it applies to ("2 of 5", "3 are pictures"); picture-only entries hide when all are clips. One sheet with the single sheet's fields and recipes (an empty box keeps each clip's own; a typed one applies to all), one request per clip (section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
+With clips selected, **Do ▾** offers **Continue** and **Again with changes**, each with its count ("2 of 5"); picture-only entries hide when all are clips. One sheet with the single sheet's fields and recipes (empty keeps each clip's own, typed applies to all; motion lines: section 65), one request per clip (section 43's loop), one summary, one confirm each. A refused clip is named with its reason; the rest go on. The receipt has **Open Queue**; Again's jobs form one group, `Clips again · N clips`, Continue's join none.
 
-**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:** `tests/app/test_phone_batch_continue.py`, `tests/phone_e2e/test_batch_continue.py`. **Not verified:** Continue's confirm (FFmpeg), a phone, the live gateway.
+**Wire** (additive): `params.batch` on `continue_clip`, `rerun_clip` (prepare only, no `queue` step); `batch.actions` lists them for a gateway whose health `features` has `batch_clips`; `rerun_clip` with variants and a batch is `operation_unsupported`. Deploy page, gateway, PC together. **Limits:** no licence tick in the batch Again sheet (that clip is refused alone). **Helpers** show unless a clip's info names an engine without them; the PC refuses per clip. **Tests:** `test_phone_batch_continue.py`, `phone_e2e/test_batch_continue.py`. **Not verified:** Continue's confirm (FFmpeg), a phone, the live gateway.
 
 ## 55. PHONE-RERUN: Run again for an image job
 
@@ -2786,3 +2781,10 @@ closed values, at most 60 KB. Normal triage only: a chip leads the lane line (**
 sheet only tells, and More info says the state. No chip for a hidden or failed look, or without a lane line. **Needs a
 gateway redeploy, then the PC.** **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_look_chip.py`. **Not
 verified:** a phone; an unrated sitting's picture in the normal stream may show a chip.
+
+## 65. A motion line for each picture or clip (PHONE-BATCH-MOTION)
+
+Make N clips (Motion ideas ▸ **Each picture**), Continue and Again: the AI drafts, the owner edits, then summary and
+Queue (`features/clips/lines.js`). **Wire:** `clip_batch` `params.item_motion`
+(`{library_id, sha256, motion}`), gated on engines `batch.item_motion` and gateway `clip_motion`; Continue and Again
+only set each `settings.motion`. Tests: `test_batch_motion_lines.py`. **Not verified:** phone, live gateway, AI, GPU.

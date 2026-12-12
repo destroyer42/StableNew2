@@ -9,6 +9,8 @@ the jobs one Video Workflow batch in History and one group in the phone's inbox.
 
 * An item that cannot be made is **skipped** and named with its reason; the others queue. A setting that is wrong for
   the whole request, or every item skipped, refuses the whole request and queues nothing.
+* PHONE-BATCH-MOTION: ``item_motion`` may give a picture its own motion words. It takes the place of the shared
+  ``motion`` for that picture only; a picture without a line is made with the shared settings, unchanged.
 * The skipped list is part of the compiled identity, so a confirm whose list differs from the prepare's answers
   ``summary_changed`` with the new summary.
 * Per-picture crop warnings are folded into one, because the summary shows at most eight warnings and Queue records
@@ -40,6 +42,7 @@ from src.app.phone_control.plan import (
     closed_detail,
 )
 from src.app.phone_control.sections_engines import MAX_BATCH_ITEMS, engine_catalog
+from src.app.phone_control.validate import SettingError, plain_words
 from src.app.review_gateway_protocol import ControlRequest
 from src.app.site_media_files import SiteOutputError
 from src.pipeline.policy_warnings import (
@@ -48,6 +51,7 @@ from src.pipeline.policy_warnings import (
     accepted_warning_records,
 )
 from src.queue.job_model import JobStatus
+from src.video.motion_intent import MOTION_PHRASE_MAX
 from src.video.motion_presets import NO_PRESET_ID
 from src.video.motion_rerun import SEED_MAX
 from src.video.workflow_catalog_wan_a14b import WAN_A14B_MAX_CROP_FRACTION
@@ -87,6 +91,50 @@ def _pictures(request: ControlRequest) -> list[tuple[str, str]]:
     if len(set(found)) != len(found):
         raise ActionRefused("operation_unsupported")
     return found
+
+
+def _own_lines(
+    request: ControlRequest, pictures: list[tuple[str, str]]
+) -> dict[tuple[str, str], str]:
+    """The motion words of the pictures that have their own, by ``(library_id, sha256)``. One bad line refuses the
+    whole request, and words are never cut."""
+
+    listed = request.params.get("item_motion", [])
+    if not isinstance(listed, list) or len(listed) > MAX_BATCH_ITEMS:
+        raise ActionRefused("setting_invalid")
+    named, found = set(pictures), {}
+    for one in listed:
+        if not isinstance(one, Mapping) or set(one) != {"library_id", "sha256", "motion"}:
+            raise ActionRefused("setting_invalid")
+        picture = (str(one["library_id"]), str(one["sha256"]))
+        if picture not in named or picture in found:
+            raise ActionRefused("setting_invalid")
+        try:
+            words, cut = plain_words(one["motion"], MOTION_PHRASE_MAX)
+        except SettingError as refused:
+            raise ActionRefused(refused.code) from refused
+        if cut:
+            raise ActionRefused("setting_invalid")
+        found[picture] = words
+    return {picture: words for picture, words in found.items() if words}  # empty: the shared words
+
+
+def _motion_line(settings: Mapping[str, Any], own: int, count: int) -> str:
+    """What the summary says about motion words: ``own`` of the ``count`` clips have their own."""
+
+    words = settings.get("motion")
+    if not own:
+        return f"Motion words: “{words}”." if words else ""
+    if own == count:
+        return "Motion words: each picture has its own."
+    if words:
+        others = f"use “{words}”"
+    elif str(settings.get("preset") or NO_PRESET_ID) != NO_PRESET_ID:
+        others = "use the preset's"
+    else:
+        others = "have none"
+    have = "has its own" if own == 1 else "have their own"
+    return f"Motion words: {own} of {count} pictures {have}; the others {others}."
 
 
 def _fold_warnings(clips: list[Clip]) -> tuple[PolicyWarning, ...]:
@@ -148,6 +196,8 @@ class ClipBatchHandler(ControlHandler):
         if context.ledger is None or context.output_root is None:
             raise ActionRefused("control_unavailable")
         pictures = _pictures(request)
+        lines = _own_lines(request, pictures)
+        own: dict[int, tuple[str, str]] = {}  # clip number: (library_id, words) of its own words
         catalog = engine_catalog()
         default = default_engine(context, catalog)
         settings: dict[str, Any] = dict(request.settings)
@@ -171,6 +221,7 @@ class ClipBatchHandler(ControlHandler):
                     raise ActionRefused("not_an_image")
                 if digest in seen:
                     raise ActionRefused("no_change")  # two library ids for the same bytes: one clip
+                words = lines.get((library_id, sha256))
                 clips.append(
                     make_clip(
                         context,
@@ -179,12 +230,14 @@ class ClipBatchHandler(ControlHandler):
                         path,
                         digest,
                         seeds() % SEED_MAX,
-                        settings,
+                        {**settings, "motion": words} if words else dict(settings),
                         request.settings_version,
                         batch=group_descriptor(name, position, len(pictures), batch_id),
                     )
                 )
                 seen.add(digest)
+                if words:
+                    own[len(clips) - 1] = (library_id, words)
             except ActionRefused as refused:
                 if refused.detail not in ITEM_DETAILS:
                     raise
@@ -209,13 +262,14 @@ class ClipBatchHandler(ControlHandler):
         if not clips:
             # Nothing to queue: the reason of the first skipped item, and the list, so the phone can say which.
             raise ActionRefused(skipped[0]["detail"], result=outcome)
-        return self._summary(context, request, clips, skipped, outcome)
+        return self._summary(context, request, clips, own, skipped, outcome)
 
     @staticmethod
     def _summary(
         context: ControlContext,
         request: ControlRequest,
         clips: list[Clip],
+        own: Mapping[int, tuple[str, str]],
         skipped: list[dict[str, str]],
         outcome: dict[str, Any],
     ) -> CompiledAction:
@@ -237,12 +291,12 @@ class ClipBatchHandler(ControlHandler):
             f"seed {seed} for all" if isinstance(seed, int) else "new seed each",
             f"smoothing {'off' if settings.get('smooth') is False else 'on'}",
         ]
-        words = settings.get("motion")
+        motion = _motion_line(settings, len(own), count)
         helpers = [key for key in settings if key in clip_helpers.KEYS]
         lines = [
             f"{' · '.join(head)}.",
             f"{' · '.join(how)}.",
-            *([f"Motion words: “{words}”."] if words else []),
+            *([motion] if motion else []),
             *(["Helper LoRAs as chosen."] if helpers else []),
             *([_skipped_line(skipped)] if skipped else []),
             *dict.fromkeys(clip.attestation_text for clip in clips if clip.attestation_text),
@@ -263,12 +317,20 @@ class ClipBatchHandler(ControlHandler):
             "batch",
             str(selected),
             *(f"{one['library_id']}={one['detail']}" for one in skipped),
+            *(f"motion:{library_id}={words}" for library_id, words in own.values()),
         )
+        asked = dict(compiled.settings)
+        if own:  # one picture's words are not the setting of the whole request (it is recorded on every job)
+            asked.pop("motion", None)
+            plain = next((clip for number, clip in enumerate(clips) if number not in own), None)
+            if plain is not None and "motion" in plain.values:
+                asked["motion"] = plain.values["motion"]
         return replace(
             compiled,
             lines=tuple(short(line) for line in lines),
             warnings=_fold_warnings(clips),
             identity=identity,
+            settings=asked,
             result=outcome,
         )
 

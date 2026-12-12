@@ -9,6 +9,9 @@ export default {
   id: "motion",
   order: 83, // after Recipes (72), before AI help (87)
   start({ slots }) {
-    slots.contribute("form.tools", (context) => (canQueue() ? motionTools(context) : null));
+    const tools = (context) => (canQueue() ? motionTools(context) : null);
+    slots.contribute("form.tools", tools);
+    // Only Branch take: the other words boxes are fallbacks for a PC that publishes no clip forms.
+    slots.contribute("words.tools", (context) => (context.target === "branch_take" ? tools(context) : null));
   },
 };

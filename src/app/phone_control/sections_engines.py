@@ -31,6 +31,8 @@ from src.video.workflow_tasks import TASK_ANIMATE
 
 #: The gateway part that takes the ``clip_batch`` control, and how many pictures one Make clips takes (OD-B1).
 BATCH_FEATURE = "clip_batch"
+#: The gateway part that takes a motion line for each picture of a ``clip_batch`` (PHONE-BATCH-MOTION).
+ITEM_MOTION_FEATURE = "clip_motion"
 MAX_BATCH_ITEMS = 50
 #: The section's transport bounds, not quotas.
 MAX_ENGINES = 16
@@ -155,7 +157,9 @@ def engine_catalog(registry: Any = None) -> EngineCatalog:
     return _default_catalog() if registry is None else _build(registry)
 
 
-def engines_section(registry: Any = None, *, helpers: bool = False, batch: bool = False) -> Section:
+def engines_section(
+    registry: Any = None, *, helpers: bool = False, batch: bool = False, item_motion: bool = False
+) -> Section:
     """``helpers``: for a gateway that takes the helper LoRA members. ``batch`` (PHONE-BATCH PB-2, ``clip_batch``): for
     a gateway that takes the ``clip_batch`` control; the section then says this PC makes clips of many pictures."""
 
@@ -169,11 +173,14 @@ def engines_section(registry: Any = None, *, helpers: bool = False, batch: bool 
         body["helper_loras"] = found
     if batch:
         body["batch"] = {"max_items": MAX_BATCH_ITEMS}
+        if item_motion:  # PHONE-BATCH-MOTION: this PC takes a motion line for each picture
+            body["batch"]["item_motion"] = True
     return Section("engines", body)
 
 
 __all__ = [
     "BATCH_FEATURE",
+    "ITEM_MOTION_FEATURE",
     "MAX_BATCH_ITEMS",
     "MAX_ENGINES",
     "Engine",

@@ -11,7 +11,7 @@ import { cut, seconds } from "../../core/applied.js";
 const TEXT_LIMITS = { motion: 300, prompt: 2000, negative: 2000 };
 const EACH = "Empty: each clip's own";
 
-export function againBatchSheet(items, frame, ask) {
+export function againBatchSheet(items, frame, ask, lines) {
   const many = items.length;
   const offered = presets(engines()[0]);
   const preset = selectBox("Motion preset", [["", "As it was"], ...offered]);
@@ -101,6 +101,6 @@ export function againBatchSheet(items, frame, ask) {
     motion: (value) => (motion.value = value),
     prompt: (value) => (prompt.value = value),
   };
-  const hooks = { values: held, apply, ask, context: { batch: many } };
+  const hooks = { values: held, apply, ask, context: { batch: many, lines } };
   frame(null, "rerun_clip", `Again with changes: ${many} clips`, fields, read, { reset: () => {} }, suggested, hooks);
 }

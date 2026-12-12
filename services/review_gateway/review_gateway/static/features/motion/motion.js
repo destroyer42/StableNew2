@@ -1,7 +1,8 @@
 // Motion words to pick from in the clip sheets (MOTION-PROMPTS). "Motion ideas ▸" opens a list inside the sheet:
 // Saved (the owner's motion prompts, P5 clip recipes), Suggested (asked of the PC's AI for this picture, or the clip's
 // last frame) and From kept clips (motion words of clips kept or rated 4 or 5, best first). The lists are the PC's
-// "motion_prompts" section. Picking one fills the motion field ("form:apply"); nothing is queued. "☆" saves the
+// "motion_prompts" section. Picking one fills the motion field ("form:apply"); nothing is queued. A sheet about many
+// pictures or clips may give a list of its own as a further tab (``context.lines``, a line for each). "☆" saves the
 // field's words through the PC's recipe_save. Everything opens in place: no picture is covered or shrunk.
 
 import { aiState, askAi, keptAsk, resumeAi } from "../../core/aiask.js";
@@ -11,7 +12,7 @@ import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { el, toast } from "../../core/dom.js";
 
-export const FORMS = new Set(["make_video", "rerun_clip", "continue_clip"]);
+export const FORMS = new Set(["make_video", "rerun_clip", "continue_clip", "branch_take"]);
 const SETTINGS_VERSION = 1; // the clip sets' version (features/clips)
 const MAX_NAME = 60;
 const TABS = [
@@ -65,6 +66,11 @@ function choices(target, ideas, note, detail, suggestion) {
   );
 }
 
+// A words box shorter than a motion line (``context.max``) is offered only what fits it.
+const fitting = (context, ideas) => (context.max ? ideas.filter((idea) => idea.text.length <= context.max) : ideas);
+// Branch take's ask is newer than the others: a PC that takes per-picture lines takes it too.
+const asksFor = (target) => target !== "branch_take" || section("engines")?.body?.batch?.item_motion === true;
+
 // The AI ask for this item, drawn into ``place``.
 function motionAsk(context, place, note) {
   const again = () => void askAi(ask);
@@ -75,7 +81,9 @@ function motionAsk(context, place, note) {
     panel: place,
     params: () => ({}),
     draw: (answer) => {
-      const ideas = answer.suggestions.map((found) => ({ text: found.values.motion, why: found.why })).filter((idea) => idea.text);
+      const given = answer.suggestions.map((found) => ({ text: found.values.motion, why: found.why })).filter((idea) => idea.text);
+      const ideas = fitting(context, given);
+      if (!ideas.length) return [el("p", { class: "muted", text: "The AI's ideas were too long for this box. Ask again." }), button("Suggest ✦", again)];
       return [
         choices(context.target, ideas, note, (idea) => idea.why, answer.suggestion_id),
         el("p", { class: "muted", text: "Ideas from the PC's AI. Pick one to fill the motion words." }),
@@ -94,18 +102,20 @@ function list(context, note, batch = false) {
   const body = el("div", { class: "motion-body", "aria-live": "polite" });
   const suggested = el("div", {});
   const ask = batch ? null : motionAsk(context, suggested, note);
-  const tabsShown = batch ? TABS.filter(([key]) => key !== "suggested") : TABS;
+  const lines = context.lines; // PHONE-BATCH-MOTION: the host's own list, a line for each picture or clip
+  const tabsShown = [...(batch || !asksFor(context.target) ? TABS.filter(([key]) => key !== "suggested") : TABS), ...(lines ? [["each", lines.label]] : [])];
   const tabs = new Map();
   const draw = (name) => {
     for (const [key, tab] of tabs) tab.setAttribute("aria-selected", String(key === name));
     const found = listed();
+    if (name === "each") return body.replaceChildren(lines.node());
     if (name === "suggested") {
       if (suggested.isConnected) return; // drawn already: an ask in it goes on
       const last = keptAsk(ask);
       if (last) resumeAi(ask, last);
       return body.replaceChildren(suggested, aiState({ picture: true }));
     }
-    const ideas = (found && Array.isArray(found[name]) && found[name]) || [];
+    const ideas = fitting(context, (found && Array.isArray(found[name]) && found[name]) || []);
     if (!found) return body.replaceChildren(el("p", { class: "muted", text: "The PC has not sent its motion prompts yet." }));
     body.replaceChildren(
       ideas.length
@@ -126,7 +136,8 @@ function list(context, note, batch = false) {
   panel.append(row, body);
   const changed = (name) => {
     if (!panel.isConnected) return bus.off("catalog:changed", changed);
-    if (name === "motion_prompts" && !panel.hidden) draw(current);
+    // The list of lines is not redrawn: a box being typed in would lose its place.
+    if (name === "motion_prompts" && !panel.hidden && current !== "each") draw(current);
   };
   bus.on("catalog:changed", changed);
   const open = button("Motion ideas ▸", () => {
@@ -135,8 +146,8 @@ function list(context, note, batch = false) {
     open.textContent = panel.hidden ? "Motion ideas ▸" : "Motion ideas ▾";
     if (!panel.hidden) {
       // Saved comes first, unless the AI was asked about this picture and its answer has not been seen yet.
-      const last = ask && !current ? keptAsk(ask) : null;
-      current ||= last && !last.result ? "suggested" : "saved";
+      const last = ask && !current && asksFor(context.target) ? keptAsk(ask) : null;
+      current ||= lines?.count() ? "each" : last && !last.result ? "suggested" : "saved";
       draw(current);
       void sync();
     }
@@ -193,15 +204,16 @@ function star(context, note) {
 // The slot's contribution under a clip form: {item, target, read}. Continue has no motion words to save, so no star.
 export function motionTools(context) {
   // PB-2: Make clips has no one picture, so no AI Suggested list and no ☆ (which saves for ``make_video``).
-  const batch = context.target === "clip_batch" && context.batch > 0;
+  const batch = context.batch > 0 && (context.target === "clip_batch" || Boolean(context.lines));
   if (!batch && (!FORMS.has(context.target) || !context.item?.library_id)) return null;
   const note = el("p", { class: "muted motion-note" });
   const ideas = list(context, note, batch);
-  const save = batch || context.target === "continue_clip" ? null : star(context, note);
+  const save = batch || ["continue_clip", "branch_take"].includes(context.target) ? null : star(context, note);
   return el("div", { class: "motion-tool" }, [
     el("div", { class: "motion-row" }, [ideas.open, save?.open]),
     ideas.panel,
     save?.place,
     note,
+    context.lines?.note,
   ]);
 }
