@@ -163,6 +163,44 @@ def test_review_home_counts_the_lanes_and_a_lane_lists_waiting_started_and_finis
     )
 
 
+def test_the_finished_list_stays_open_while_items_are_selected_and_the_screen_refreshes(
+    phone, gateway
+) -> None:
+    """Owner, 2026-12-11: it closed after every selection and on every refresh."""
+
+    start(phone, gateway)
+    open_rework(phone)
+    finished = phone.locator("details.lane-group")
+    picture = finished.locator(".lane-item")
+    finished.locator("summary").click()
+    expect(picture).to_be_visible()
+
+    phone.get_by_role("button", name="Select", exact=True).click()
+    picture.click()
+    expect(phone.locator(".select-tools")).to_contain_text("1 selected")
+    expect(picture).to_be_visible()
+    rows(phone, "Waiting").first.click()
+    expect(phone.locator(".select-tools")).to_contain_text("2 selected")
+    expect(picture).to_be_visible()
+
+    phone.evaluate("document.querySelector('details.lane-group').dataset.old = 'yes'")
+    expect(phone.locator("details[data-old]")).to_have_count(0, timeout=20_000)  # the timed refresh
+    expect(picture).to_be_visible()
+    expect(phone.locator(".select-tools")).to_contain_text("2 selected")
+
+    phone.get_by_role("button", name="Stop selecting").click()
+    picture.click()
+    expect(phone.locator(".lane-view")).to_be_visible()
+    phone.locator("#back").click()
+    expect(picture).to_be_visible()  # and after looking at one
+
+    finished.locator("summary").click()
+    expect(picture).to_be_hidden()
+    phone.get_by_role("button", name="Select", exact=True).click()
+    expect(phone.locator(".select-tools")).to_be_visible()
+    expect(picture).to_be_hidden()  # closed by hand, it stays closed
+
+
 def test_a_move_is_a_keep_into_the_new_lane_and_undo_takes_it_back(phone, gateway) -> None:
     refs = start(phone, gateway)
     open_rework(phone)
