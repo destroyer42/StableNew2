@@ -1205,8 +1205,8 @@ does not move when the chips appear, and the picture has at least three quarters
 375 x 812 and 412 x 915 (owner, 2026-11-29; design section 3.1a). In a compare it lies over the bottom of the pictures.
 One group shows at a time:
 
-- after a Delete: the Delete reasons for its media (images or clips), several at once; **Other…** swaps them for a line
-  of text (up to 200 characters) until **Done**;
+- after a Delete: a line to type a reason in (up to 200 characters; kept as `other` with its `note`), then the Delete
+  reasons for its media, several at once;
 - after a Keep: the lanes for its media, one at a time; with none chosen the PC's default lane (Gallery) applies;
   **Gallery ▾** opens the album picker; **Why? +** swaps the lanes for the Keep reasons (**‹ Lanes** swaps back);
 - a hidden, retired or system entry (`done`) is not offered.
@@ -1222,9 +1222,9 @@ tags and its second **Rework ▸** and **Make clip ▸** (a clip: **Continue ▸
 the `item.tools` slot with `place` (`rework`, `clip` or `continue`); a compare or a lane's item renders it without a
 place and keeps the whole row. Delete, Favorite and Keep are the bottom row, with Undo in a thin strip under them.
 
-**The held record.** While the decision is held for Undo, a chip changes that record in place (`amendHeld` in
+**The held record.** While the decision is held for Undo, a chip or a typed letter changes that record (`amendHeld` in
 `core/outbox.js`): the same idempotency key, nothing extra sent, and the hold starts again, never beyond 30 s from the
-decision. After the hold a chip sends a new decision for the item, held for Undo again: the gateway replaces the first
+decision. After the hold it sends a new decision for the item, held for Undo again: the gateway replaces the first
 if the PC has not fetched it, otherwise the PC applies it as a re-decision. Undo takes back the decision and its chips.
 A decision with no chip is sent exactly as before; one with chips adds `reasons`, `note`, `lane` and `lists_revision`.
 
