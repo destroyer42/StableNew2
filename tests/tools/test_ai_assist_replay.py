@@ -5,8 +5,13 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from src.ai_assist import framing
-from src.ai_assist.contracts import AssistRequest, SuggestionKind
+from src.ai_assist import framing, validators
+from src.ai_assist.contracts import (
+    SUGGESTION_SCHEMA_ID,
+    AssistOutcome,
+    AssistRequest,
+    SuggestionKind,
+)
 from src.ai_assist.remote_preview import DEFAULT_MODEL, ENDPOINT, RUNTIME_VERSION, RemoteApproval
 from tools import ai_assist_replay as replay
 
@@ -150,3 +155,43 @@ def test_a_candidate_model_is_measured_without_approving_it() -> None:
     body = json.dumps({"model": IDENTITY.model_reference}).encode()
     status, raw = send("/api/generate", body, None, 1.0, 1000)
     assert sent == [candidate] and json.loads(raw)["model"] == IDENTITY.model_reference
+
+
+def test_the_phone_action_sentences_are_the_questions_the_pc_would_ask() -> None:
+    cases = replay.action_cases()
+
+    assert len(cases) >= 40 and len({case_id for case_id, _request, _expected in cases}) == len(
+        cases
+    )
+    offered = {name for _id, request, _expected in cases for name, _line in request.action_lines}
+    assert {expected for _id, _request, expected in cases} == offered, "every action has a sentence"
+    assert all(request.kind is SuggestionKind.PHONE_ACTION for _id, request, _expected in cases)
+
+
+def test_scoring_counts_the_right_picks_and_the_two_kinds_of_miss() -> None:
+    cases = replay.action_cases()
+    expected = {request.request_id: wanted for _id, request, wanted in cases}
+
+    def ask(request: AssistRequest) -> AssistOutcome:
+        wanted = expected[request.request_id]
+        picked = {"replay-n01": "fix_face", "replay-p01": "none"}.get(request.request_id, wanted)
+        answer = {
+            "schema": SUGGESTION_SCHEMA_ID,
+            "status": "ok",
+            "kind": "phone_action",
+            "action": picked,
+        }
+        checked = validators.validate_output(json.dumps(answer), request)
+        return AssistOutcome(checked.code, request.request_id, suggestion=checked.suggestion)
+
+    report = replay.run_actions(cases, ask)
+
+    assert (report["answered"], report["right"]) == (len(cases), len(cases) - 2)
+    assert report["picked_an_action_instead_of_none"] == 1
+    assert report["said_none_instead_of_an_action"] == 1
+    assert [row["id"] for row in report["wrong"]] == ["p01", "n01"]
+
+
+def test_the_actions_command_sends_nothing_without_approval(capsys) -> None:
+    assert replay.main(["actions"]) == 0
+    assert "Plan only" in capsys.readouterr().out

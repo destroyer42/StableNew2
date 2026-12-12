@@ -109,6 +109,8 @@ QUEUE_RUNTIME_HOLD_FEATURE = "queue_runtime_hold"
 ASSIST_READY_FEATURE = "assist_ready"
 #: PHONE-AI-RETRY: only such a gateway takes ``result.assist.retry`` (the offer of the uncensored model).
 ASSIST_RETRY_FEATURE = "assist_retry"
+#: PHONE-AI-SAY: only such a gateway takes a ``phone_action`` answer.
+ASSIST_SAY_FEATURE = "assist_say"
 _CONTROL_DETAILS = frozenset(
     {"control_unavailable", "attest_required", "settings_stale", "assist_unavailable"}
 )
@@ -190,6 +192,17 @@ def _without_retry(receipt: Any) -> Any:
     if kept.get("unavailable") == "retry_gone":
         kept["unavailable"] = "no_answer"
     return {**receipt, "result": {**result, "assist": kept}}
+
+
+def _without_say(receipt: Any) -> Any:
+    """``receipt`` without a ``phone_action`` answer, which a gateway without ``assist_say`` would refuse."""
+
+    result = receipt.get("result") if isinstance(receipt, dict) else None
+    found = result.get("assist") if isinstance(result, dict) else None
+    if not isinstance(found, dict) or found.get("ask") != "phone_action":
+        return receipt
+    kept = {name: value for name, value in result.items() if name != "assist"}
+    return {**receipt, "result": kept}
 
 
 def _refusal_words(outcome: str, reason: str, receipt: Any) -> str:
@@ -845,6 +858,8 @@ class ReviewGatewaySync:
             receipt = _without_worker_away(receipt)
         if receipt and ASSIST_RETRY_FEATURE not in self._gateway_features:
             receipt = _without_retry(receipt)
+        if receipt and ASSIST_SAY_FEATURE not in self._gateway_features:
+            receipt = _without_say(receipt)
         if receipt and CONTROL_FEATURE not in self._gateway_features:
             receipt = {
                 name: value

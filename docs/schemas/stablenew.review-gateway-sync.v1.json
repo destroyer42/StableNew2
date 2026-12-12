@@ -3761,7 +3761,8 @@
             "prompt_rewrite",
             "slot_proposal",
             "rework_advice",
-            "motion_ideas"
+            "motion_ideas",
+            "phone_action"
           ]
         },
         "for": {
@@ -4721,7 +4722,8 @@
             "prompt_rewrite",
             "slot_proposal",
             "rework_advice",
-            "motion_ideas"
+            "motion_ideas",
+            "phone_action"
           ]
         },
         "for": {
@@ -4735,6 +4737,20 @@
         "said": {
           "type": "string",
           "maxLength": 300
+        },
+        "action": {
+          "description": "PHONE-AI-SAY (phone_action): the action the owner's sentence asks for, or none. The suggestions are then settings for that action's form, and may be empty.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,40}$"
+        },
+        "offered": {
+          "description": "PHONE-AI-SAY: the actions the PC let the AI pick from for this item.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]{1,40}$"
+          }
         },
         "suggestions": {
           "type": "array",
@@ -5130,6 +5146,10 @@
             "away",
             "off"
           ]
+        },
+        "say": {
+          "description": "PHONE-AI-SAY: this PC takes the phone_action ask, so the phone offers Say what you want. Sent only to a gateway whose health lists assist_say.",
+          "type": "boolean"
         }
       }
     },

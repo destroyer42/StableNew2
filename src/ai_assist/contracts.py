@@ -115,6 +115,10 @@ KEPT_MEASURES: dict[str, str] = {
     "rated_higher": "rated higher in a test",
 }
 _ADVICE_KEY = re.compile(r"^[a-z0-9_]{1,40}$")
+#: Which one phone action a sentence asks for (PHONE-AI-SAY). The PC lists the ids for one picture or clip,
+#: ``NO_ACTION`` among them; the model names one of them and nothing else.
+MAX_ACTIONS = 16
+NO_ACTION = "none"
 
 VARIETY_FOCUS_DIRECT = "direct"
 VARIETY_FOCUS_EXPLORE = "explore"
@@ -150,6 +154,9 @@ class SuggestionKind(str, Enum):
     #: ``stablenew.image_review.response/2``. Needs a vision model on the remote worker. An unverified suggestion that never
     #: changes, moves or discards a file.
     IMAGE_REVIEW = "image_review"
+    #: Which one of the phone's actions the operator's sentence asks for (PHONE-AI-SAY), from the request's closed list.
+    #: The words are all it reads; the phone opens that action's form and the owner still queues.
+    PHONE_ACTION = "phone_action"
 
 
 #: The kinds that carry one reduced picture (and need a vision model on the remote worker).
@@ -265,6 +272,9 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: what the operator kept or rated before with this picture's model, as ``(key, value,
     #: measure ids)``. A tendency across different prompts, not proof.
     kept_settings: tuple[tuple[str, str, tuple[str, ...]], ...] = ()
+    #: ``PHONE_ACTION`` only: the actions the model may name, as ``(id, code-made description)`` with ``NO_ACTION``
+    #: among them; ``goal_text`` is the operator's sentence.
+    action_lines: tuple[tuple[str, str], ...] = ()
     #: ``IMAGE_REVIEW`` only: whether the caller's answer is still wanted (the Smart Review ticket and epoch still current).
     #: Read before anything is sent and again when the answer arrives; ``False`` drops the request or the result. The
     #: caller owns the epoch, so no review code is imported here. An error from it counts as "no longer wanted".
@@ -314,6 +324,8 @@ class AssistRequest:
             self._check_motion()
         elif self.kind is SuggestionKind.REWORK_ADVICE:
             self._check_advice()
+        elif self.kind is SuggestionKind.PHONE_ACTION:
+            self._check_action()
         elif self.goal_text or self.allowed_stages:
             raise ValueError("goal_text and allowed_stages belong to plan requests only")
         self._check_current_target()
@@ -347,6 +359,8 @@ class AssistRequest:
             raise ValueError("advice_findings belong to rework-advice requests only")
         if self.kept_settings and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("kept_settings belong to rework-advice requests only")
+        if self.action_lines and self.kind is not SuggestionKind.PHONE_ACTION:
+            raise ValueError("action_lines belong to phone-action requests only")
         self._check_examples()
         if self.kind is SuggestionKind.PROMPT_REWRITE and not self.positive_text.strip():
             raise ValueError("a rewrite request needs a positive prompt")
@@ -611,6 +625,39 @@ class AssistRequest:
         self._check_findings()
         self._check_kept()
 
+    def _check_action(self) -> None:
+        if (
+            self.positive_text
+            or self.negative_text
+            or self.target_policy_id
+            or self.allowed_targets
+            or self.allowed_workflows
+            or self.allowed_stages
+        ):
+            raise ValueError("a phone-action request carries only the sentence and the actions")
+        if not self.goal_text.strip() or len(self.goal_text) > MAX_ADVICE_GOAL_CHARS:
+            raise ValueError(f"the sentence is 1 to {MAX_ADVICE_GOAL_CHARS} characters")
+        lines = self.action_lines
+        if not isinstance(lines, tuple) or not 2 <= len(lines) <= MAX_ACTIONS:
+            raise ValueError(f"a phone-action request needs 2 to {MAX_ACTIONS} actions")
+        ids: set[str] = set()
+        for entry in lines:
+            if not isinstance(entry, tuple) or len(entry) != 2:
+                raise ValueError("an action is an (id, description) pair")
+            name, line = entry
+            if not isinstance(name, str) or not _ADVICE_KEY.match(name) or name in ids:
+                raise ValueError("action ids must be unique short lowercase names")
+            ids.add(name)
+            if (
+                not isinstance(line, str)
+                or not line.strip()
+                or len(line) > MAX_ADVICE_LINE_CHARS
+                or not line.isprintable()
+            ):
+                raise ValueError("an action description must be one short printable line")
+        if NO_ACTION not in ids:
+            raise ValueError("the actions must include the answer for none of them")
+
     def _check_findings(self) -> None:
         found = self.advice_findings
         if not isinstance(found, tuple) or len(found) > MAX_ANSWER_FINDINGS:
@@ -671,6 +718,7 @@ class AssistRequest:
             + sum(len(category) + len(region) for category, region in self.advice_findings)
             + sum(len(k) + len(v) + len("".join(m)) for k, v, m in self.kept_settings)
             + sum(len(phrase) for phrase in self.example_phrases)
+            + sum(len(name) + len(line) for name, line in self.action_lines)
         )
 
     def digest(self) -> str:
@@ -722,6 +770,11 @@ class AssistRequest:
             # Appended only for this kind, so every other kind keeps its digest.
             payload += "\x1fadvice:" + "\x1e".join(
                 f"{key}\x1d{line}" for key, line in self.setting_lines
+            )
+        if self.kind is SuggestionKind.PHONE_ACTION:
+            # Appended only for this kind, as above.
+            payload += "\x1factions:" + "\x1e".join(
+                f"{name}\x1d{line}" for name, line in self.action_lines
             )
         if self.advice_findings:
             # Appended only when present, so a request without a finding keeps its digest.
@@ -844,6 +897,8 @@ class AssistSuggestion:
     motion_ideas: tuple[str, ...] = ()
     #: ``IMAGE_REVIEW`` only.
     image_review: ImageReviewAnswer | None = None
+    #: ``PHONE_ACTION`` only: one of the request's action ids (``NO_ACTION`` when the sentence asks for none of them).
+    action: str | None = None
 
     def to_diagnostics(self) -> dict[str, Any]:
         """Content-free view (kind, counts, codes) safe for logs and the event record."""
@@ -916,6 +971,8 @@ class AssistOutcome:
 
 __all__ = [
     "CHANGE_CODES",
+    "MAX_ACTIONS",
+    "NO_ACTION",
     "CONTENT_CLASSES",
     "DEFAULT_VARIETY_PER_SLOT",
     "MAX_VARIETY_REQUESTED_TOTAL",
