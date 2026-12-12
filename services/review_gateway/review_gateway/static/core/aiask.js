@@ -48,8 +48,8 @@ const KEEP_MAX = 20;
 const ASKING = "Asking the AI on the PC… This can take a minute. You can close this: the answer is kept.";
 const ASKING_RETRY = "Asking the uncensored model on the PC… This can take a minute. You can close this: the answer is kept.";
 const asking = (retry) => (retry ? ASKING_RETRY : ASKING);
-// The start of the PC's line that says a finding it had saved for the picture went into the question.
-const USED = "Used what the AI saw: ";
+// The start of the PC's lines that say what went into the question: a saved finding, or what you keep.
+const USED = "Used what ";
 
 const button = (text, onclick) => el("button", { type: "button", text, onclick });
 const muted = (text) => el("p", { class: "muted", text });

@@ -209,18 +209,20 @@ def test_an_ask_that_was_stopped_or_refused_leaves_nothing_behind(phone, gateway
     expect(phone.locator(".assist-panel")).to_be_empty()
 
 
+FINDING = "Used what the AI saw: hands, bottom left; face, top (unverified)"
+KEPT = "Used what you keep with this model: 30 steps kept more often (a tendency, not proof)"
+
+
 @pytest.mark.parametrize(
     "used",
-    [
-        ["Used what the AI saw: hands, bottom left; face, top (unverified)"],
-        [],  # no finding went into the question
-    ],
-    ids=["with_a_finding", "without"],
+    [[FINDING], [KEPT], [FINDING, KEPT], []],
+    ids=["a_finding", "what_you_keep", "both", "neither"],
 )
-def test_the_answer_says_when_a_saved_finding_went_into_the_question(phone, gateway, used) -> None:
+def test_the_answer_says_what_went_into_the_question(phone, gateway, used) -> None:
     clip_sheet(phone, gateway)
     phone.get_by_role("button", name="What next? ✦").click()
-    expect(phone.get_by_text("Not the picture.", exact=False)).to_be_visible()
+    box = phone.get_by_text("Not the picture.", exact=False)
+    expect(box).to_contain_text("It may also read what you keep with this model.")
     phone.get_by_role("button", name="Ask the AI").click()
     record = asked(gateway)
     summary = answer_summary(gateway)
@@ -229,11 +231,12 @@ def test_the_answer_says_when_a_saved_finding_went_into_the_question(phone, gate
     gateway.acknowledge(
         record["record_id"],
         receipt={
-            "action_summary": {**summary, "lines": [*summary["lines"], *used]},
+            # A line of another start is not one of these and is not drawn.
+            "action_summary": {**summary, "lines": [*summary["lines"], *used, "Used no other."]},
             "result": {"assist": result},
         },
     )
-    line = phone.locator(".assist-panel").get_by_text("Used what the AI saw", exact=False)
+    line = phone.locator(".assist-panel").get_by_text("Used ", exact=False)
 
     expect(phone.get_by_text("Calmer motion.")).to_be_visible()
     expect(line).to_have_text(used)
