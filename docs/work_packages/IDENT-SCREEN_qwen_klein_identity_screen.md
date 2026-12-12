@@ -2,10 +2,10 @@
 
 Status: open
 
-**Status:** design only, written 2026-12-08 at `327e2e44`. Nothing downloaded, installed or run; no backend contacted.
+**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11 and run by the orchestrator with the app closed (record below when added).
 Belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), sections 3.7, 3.8 and 5). Shares its Qwen download
 and its ComfyUI edit graph with MODEL-EDIT-800 ([EDIT-CAM research](../research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md),
-sections 2, 5.1 and 6). **Next action:** the owner answers section 9 (download approval first).
+sections 2, 5.1 and 6). **Next action:** the owner rates the sitting, then `--verdict`.
 
 **Owner request (2026-12-08):** "Is there a prompt drive workflow that can utilize a source image to maintain character
 identity? Research that." then "write the identity screen work package."
@@ -136,21 +136,15 @@ Questions: **Same person as the reference** (Yes / Partly / No), **Pose and sett
   `tools/qualification/`; the other imports it. One graph, one digest rule.
 - **Klein files in ComfyUI (unknown):** whether the managed ComfyUI's `extra_model_paths.yaml` already sees the Forge
   folder holding `flux-2-klein-4b-fp8.safetensors` and `qwen_3_4b.safetensors`. The harness's dry run lists what the graph
-  would load and stops if a file is missing; a mapping change is a runtime config change (OD-ID2).
+  would load and stops if a file is missing; the one mapping change was OD-ID2 (section 9).
 - Hermetic tests: plan digest and expansion against a synthetic CL-S1 plan, graph shapes for Q1, Q2 and K2, the sitting
   builder (no prompt text in items, key separate), the refusal when a file or reference hash differs.
 
-## 6. Downloads (stage I and V-A)
+## 6. Downloads (done 2026-12-09)
 
-The same two files as EDIT-CAM section 6, items 1 and 2 (pinned revisions and URLs there; not repeated here):
-
-| # | File | Bytes | Licence | Destination |
-|---|---|---:|---|---|
-| 1 | `qwen_image_edit_2511_int8_convrot.safetensors` | 20,499,083,824 | Apache-2.0 | `E:\Users\rober\ComfyUI\models\diffusion_models` |
-| 2 | `Qwen-Image-Edit-2511-Lightning-4steps-V1.0-bf16.safetensors` | 849,608,296 | Apache-2.0 | `...\models\loras` |
-
-**Total 21,348,692,120 bytes (21.3 GB).** One approval serves both packages. Verify each SHA-256 against the repository's
-LFS hash and record it. The VAE is present (hash it first, EDIT-CAM section 2.2). Stage V-A needs nothing new.
+EDIT-CAM section 6, items 1 and 2 (pinned revisions there): `qwen_image_edit_2511_int8_convrot.safetensors` (20,499,083,824
+bytes) in `models\diffusion_models` and the Lightning 4-step bf16 LoRA (849,608,296 bytes) in `models\loras`, both Apache-2.0,
+on `E:`. Sizes and SHA-256 verified by the dry run's `--check-files`. Stage V-A needs nothing new.
 
 ## 7. Stage V-L: LTX-2.3 + Best-Face-ID (gated; what must be checked first)
 
@@ -189,12 +183,12 @@ owner's own approval naming the downtime (the idle-GPU rule: start only on an em
 
 ## 9. Owner decisions
 
-- **OD-ID1:** approve downloading items 1 and 2 (21.3 GB to `E:`, 97 GiB free on 2026-12-07). This also covers
-  MODEL-EDIT-800's edit download. Recommended: yes.
-- **OD-ID2:** if the managed ComfyUI cannot see the Klein files, allow one `extra_model_paths.yaml` entry for the Forge model
-  folder (no copy, no download). Recommended: yes; the alternative is dropping K2.
-- **OD-ID3:** the stage I pass rule in section 3 (change it now or accept it).
-- **OD-ID4:** stage V-L stays unapproved until V-A reports; then a no-download research step only. Recommended: yes.
+- **OD-ID1: approved** (downloads done 2026-12-09, hashes match; also serves MODEL-EDIT-800).
+- **OD-ID2: approved 2026-12-11.** One line, `text_encoders: models/text_encoder`, added by the orchestrator to the `a111`
+  section of `ComfyRuntime\extra_model_paths.yaml` (backup `qual\identscreen\extra_model_paths.before_OD-ID2.yaml`); Klein's
+  other two files were already visible. The harness never edits the YAML.
+- **OD-ID3:** stage I pass rule (section 3): accepted unchanged.
+- **OD-ID4:** stage V-L stays unapproved until V-A reports.
 - **OD-ID5:** order. Recommended: IDENT-0 before MODEL-EDIT-800's harness, since CL-1 waits on the identity method; the
   edit graph builder is shared either way.
 

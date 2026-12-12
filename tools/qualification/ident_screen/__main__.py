@@ -11,7 +11,7 @@ pose maps (drawn and pinned), the model files each arm needs and whether the man
 ``extra_model_paths.yaml`` is only read), the graph digest of every job and, when the managed install is present, the check that
 each graph's node classes exist in its source. It starts nothing, contacts nothing and uses no GPU. ``--check-files`` also
 hashes the model files. An arm whose files are not visible is reported "not ready" and skipped by ``--run`` with the reason
-recorded; the YAML is never edited here (owner decision OD-ID2 is not given).
+recorded; the YAML is never edited here (OD-ID2, the one entry the owner approved, was made by hand).
 
 ``--run`` refuses unless ``--plan-digest`` is the digest of this plan, refuses while StableNew (port 47631) or a Forge or a
 ComfyUI listens, and runs the ready arms on one ComfyUI the harness starts and stops itself. It never closes or kills anything
