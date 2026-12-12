@@ -73,6 +73,7 @@ CONTRACT_GATE_TARGETS = (
     "tests/tools/test_ci_validation_plan.py",
     "tests/tools/test_ci_census_summary.py",
     "tests/tools/test_ci_previous_evidence.py",
+    "tests/tools/test_ci_tree_evidence.py",
 )
 
 

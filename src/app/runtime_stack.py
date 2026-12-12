@@ -15,12 +15,14 @@ from __future__ import annotations
 
 import logging
 import os
+import sqlite3
 from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from src.queue.job_database_backup import failed_check_warning
 from src.queue.job_model import Job, JobStatus
 from src.queue.job_queue import JobQueue
 from src.queue.job_repository import JobRepository
@@ -48,6 +50,18 @@ def resolve_job_repository_location() -> str | Path:
     return ":memory:" if os.environ.get("PYTEST_CURRENT_TEST") else workspace_paths.job_repository()
 
 
+def _open_application_repository(location: str | Path) -> JobRepository:
+    """A database too damaged to open never reaches the background check, so name the newest backup here (AUDIT-02)."""
+
+    try:
+        return JobRepository(location)
+    except sqlite3.OperationalError:  # locked or unreachable, not damage
+        raise
+    except sqlite3.DatabaseError as exc:
+        logging.getLogger(__name__).critical("%s", failed_check_warning(Path(location), str(exc)))
+        raise
+
+
 def build_queue_stack(
     *,
     repository: JobRepository | None = None,
@@ -65,7 +79,7 @@ def build_queue_stack(
     if queue is not None and repository is None:
         repository = queue.repository
     if repository is None:
-        repository = JobRepository(resolve_job_repository_location())
+        repository = _open_application_repository(resolve_job_repository_location())
     # N1b: completed runs in this repository are observed-execution evidence (read-only, off the Tk thread).
     from src.history.observed_execution import install_for_repository
 
