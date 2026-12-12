@@ -6,6 +6,8 @@
     python -m tools.qualification.bernini_trial run --plan-digest D [--limit N]
     python -m tools.qualification.bernini_trial sitting [--register]          # the blind phone sitting from the finished clips
     python -m tools.qualification.bernini_trial read                          # opens the keys; only when every answer is in
+    python -m tools.qualification.bernini_trial sitting --repeat [--register] # round 2: repairs and drifted clips only
+    python -m tools.qualification.bernini_trial read --repeat                 # round 2 repairs, round 1 new clips
     python -m tools.qualification.bernini_trial summary                       # times and memory per clip (no judgement)
 
 ``run`` refuses unless ``--plan-digest`` is the digest of the frozen ``plan.json``, and refuses a changed input or model file.
@@ -47,6 +49,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--smoke", action="store_true")
     p.add_argument("--limit", type=int, default=0)
     p.add_argument("--register", action="store_true")
+    p.add_argument("--repeat", action="store_true", help="round 2 of the sitting (see README.md)")
     return p
 
 
@@ -124,17 +127,20 @@ def cmd_run(plan: dict, args: argparse.Namespace) -> int:
     return EXIT_INCOMPLETE if bad else EXIT_OK
 
 
-def _sitting_root(args: argparse.Namespace) -> Path:
-    return _layout(args).root / "sitting"
+def _sitting_dirs(args: argparse.Namespace, repeat: bool) -> tuple[Path, Path]:
+    """The sitting folder and the folder of its singles key."""
+
+    root, suffix = _layout(args).root, "-round-2" if repeat else ""
+    return root / f"sitting{suffix}", root / f"keys{suffix}"
 
 
 def cmd_sitting(plan: dict, args: argparse.Namespace) -> int:
     layout = _layout(args)
     results = run_mod.load_results(layout, plan_mod.plan_digest(plan))
-    root = _sitting_root(args)
+    root, keys = _sitting_dirs(args, args.repeat)
     try:
-        pairs = sittings_mod.build_pairs(plan, layout, results, root)
-        singles = sittings_mod.build_singles(plan, layout, results, root, layout.root / "keys")
+        pairs = sittings_mod.build_pairs(plan, layout, results, root, repeat=args.repeat)
+        singles = sittings_mod.build_singles(plan, layout, results, root, keys, repeat=args.repeat)
         problems = sittings_mod.leak_problems(root)
     except sittings_mod.SittingRefused as exc:
         print(f"REFUSED: {exc}")
@@ -153,15 +159,20 @@ def cmd_sitting(plan: dict, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def cmd_read(plan: dict, args: argparse.Namespace) -> int:
-    layout = _layout(args)
-    root = _sitting_root(args)
-    task = plan["sitting"]["singles"]["task_id"]
-    tallies = sittings_mod.read_answers(
+def _tallies(plan: dict, args: argparse.Namespace, repeat: bool) -> dict:
+    root, keys = _sitting_dirs(args, repeat)
+    task = plan["sitting"]["singles"]["task_id"] + (sittings_mod.REPEAT if repeat else "")
+    return sittings_mod.read_answers(
         root / "pairs",
         root / "singles" / "answers" / f"{task}.json",
-        layout.root / "keys" / "singles_key.json",
+        keys / "singles_key.json",
     )
+
+
+def cmd_read(plan: dict, args: argparse.Namespace) -> int:
+    tallies = _tallies(plan, args, False)
+    if args.repeat:
+        tallies = sittings_mod.repeat_tallies(tallies, _tallies(plan, args, True))
     print(json.dumps(sittings_mod.reading_verdict(plan, tallies), indent=1))
     return EXIT_OK
 

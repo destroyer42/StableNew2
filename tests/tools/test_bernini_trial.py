@@ -403,6 +403,9 @@ class FakeClient:
     def upload_image(self, path, *, overwrite=True, expected_sha256=None):
         self.uploads.append(Path(path).name)
 
+    def saved(self):
+        return b"fake mp4 " + self.prefix.encode()
+
     def queue_prompt(self, payload, **_):
         self.events.append("submit")
         self.graph = payload["prompt"]
@@ -427,16 +430,24 @@ class FakeClient:
                 }
             }
         video = {"filename": "clip.mp4", "subfolder": "video", "type": "output", "animated": [True]}
+        outputs = {"20": {"images": [video]}}
+        if "10" in self.graph:  # ComfyUI lists LoadVideo's own source clip too, before the result
+            source = {"filename": self.graph["10"]["inputs"]["file"], "type": "input"}
+            outputs = {
+                "10": {"images": [{**source, "subfolder": "", "animated": [True]}]},
+                **outputs,
+            }
         return {
             prompt_id: {
                 "status": {"status_str": "success", "completed": True},
-                "outputs": {"20": {"images": [video]}},
+                "outputs": outputs,
             }
         }
 
     def download_view(self, filename, target, *, subfolder="", file_type="output"):
         Path(target).parent.mkdir(parents=True, exist_ok=True)
-        Path(target).write_bytes(b"fake mp4 " + self.prefix.encode())
+        assert file_type == "output", f"{filename} is an input, not a result"
+        Path(target).write_bytes(self.saved())
         return Path(target)
 
     def free_memory(self):
@@ -660,33 +671,43 @@ def test_a_clip_of_the_wrong_shape_is_recorded_not_accepted(tmp_path, plan):
     assert results["rows"][-1]["status"] == "wrong_shape"
 
 
-def test_smoke_clip_may_have_the_length_of_its_source_but_not_another_size(tmp_path, plan):
+def test_a_smoke_clip_as_long_as_its_source_is_refused(tmp_path, plan):
     layout = _setup(tmp_path, plan)
-    smoke = plan_mod.smoke_clip(plan)
-    args = {"queue_count": lambda: 0, "log": lambda m: None, "sleep": lambda s: None}
-    ok = run_mod.run_trial(
+    results = run_mod.run_trial(
         plan,
         layout,
         FakeRuntime([]),
-        clips=[smoke],
+        clips=[plan_mod.smoke_clip(plan)],
+        queue_count=lambda: 0,
         client_factory=lambda u: FakeClient([], plan),
         sampler_factory=_sampler(),
         probe=lambda p: {"width": 480, "height": 832, "frames": 81, "fps": 16.0},
-        **args,
+        log=lambda m: None,
+        sleep=lambda s: None,
     )
-    assert ok["rows"][-1]["status"] == "completed"
-    layout2 = _setup(tmp_path / "b", plan)
-    bad = run_mod.run_trial(
-        plan,
-        layout2,
-        FakeRuntime([]),
-        clips=[smoke],
-        client_factory=lambda u: FakeClient([], plan),
-        sampler_factory=_sampler(),
-        probe=lambda p: {"width": 512, "height": 832, "frames": 81, "fps": 16.0},
-        **args,
-    )
-    assert bad["rows"][-1]["status"] == "wrong_shape"
+    assert results["rows"][-1]["status"] == "wrong_shape"
+
+
+def test_a_repair_keeps_the_saved_clip_never_the_source_it_loaded(tmp_path, plan):
+    layout = _setup(tmp_path, plan)
+    _run(tmp_path, plan, [plan_mod.smoke_clip(plan)], layout=layout)
+    repair = next(c for c in plan_mod.clips_of(plan) if c.task == "rv2v")
+    results, *_ = _run(tmp_path, plan, [repair], layout=layout)
+    assert results["rows"][-1]["status"] == "completed"
+    assert layout.clip_path(repair.clip_id).read_bytes().startswith(b"fake mp4 ")
+    graph = graphs_mod.build_graph(plan, repair)
+    only_source = {"outputs": {"10": {"images": [{"filename": "a.mp4", "type": "input"}]}}}
+    assert run_mod.find_video(only_source, graph) is None
+
+
+def test_a_saved_clip_identical_to_its_source_is_not_a_result(tmp_path, plan):
+    layout = _setup(tmp_path, plan)
+    smoke = plan_mod.smoke_clip(plan)
+    client = FakeClient([], plan)
+    client.saved = (layout.inputs / f"bernini_trial_{smoke.case}_drifted.mp4").read_bytes
+    results, *_ = _run(tmp_path, plan, [smoke], layout=layout, client=client)
+    row = results["rows"][-1]
+    assert row["status"] == "failed" and "its own inputs" in row["error"]
 
 
 def test_a_first_clip_over_the_stop_limit_stops_for_a_report(tmp_path, plan):
@@ -774,6 +795,35 @@ def test_a_repair_that_did_not_finish_gives_no_pair_and_no_single(tmp_path, plan
     assert pairs["pairs"] == 3 and singles["items"] == 7
 
 
+def test_a_pair_of_the_same_file_is_refused(tmp_path, plan):
+    layout, results = _finished(tmp_path, plan)
+    drifted = layout.inputs / f"bernini_trial_{CASES[0]}_drifted.mp4"
+    layout.clip_path(f"{CASES[0]}__rv2v").write_bytes(drifted.read_bytes())
+    with pytest.raises(sittings_mod.SittingRefused, match="same file"):
+        sittings_mod.build_pairs(plan, layout, results, tmp_path / "s", encode=_fake_encode)
+
+
+def test_round_two_mixes_both_kinds_of_clip_under_its_own_ids(tmp_path, plan):
+    layout, results = _finished(tmp_path, plan)
+    root, keys = tmp_path / "sitting-round-2", tmp_path / "keys-round-2"
+    args = (plan, layout, results, root)
+    pairs = sittings_mod.build_pairs(*args, encode=_fake_encode, repeat=True)
+    singles = sittings_mod.build_singles(*args, keys, encode=_fake_encode, repeat=True)
+    assert sittings_mod.leak_problems(root) == []
+    for built, part in ((pairs, "pairs"), (singles, "singles")):
+        assert built["task_id"] == plan["sitting"][part]["task_id"] + "-round-2"
+    key = json.loads((keys / "singles_key.json").read_text(encoding="utf-8"))["key"]
+    assert sorted(v["arm"] for v in key.values()) == ["original"] * 4 + ["repair"] * 4
+    for item_id, entry in key.items():
+        shown = (root / "singles" / "clips" / f"{item_id}.mp4").read_bytes()
+        source = (
+            layout.clip_path(f"{entry['case_id']}__rv2v")
+            if entry["arm"] == "repair"
+            else layout.inputs / f"bernini_trial_{entry['case_id']}_drifted.mp4"
+        )
+        assert shown == b"neutral:" + source.read_bytes()
+
+
 def test_leak_check_catches_a_revealing_name_and_text(tmp_path, plan):
     layout, results = _finished(tmp_path, plan)
     root = tmp_path / "sitting"
@@ -807,7 +857,7 @@ def test_sitting_command_registers_in_the_folder_the_phone_reads(
     phone = tmp_path / "phone_rating_tasks"
     monkeypatch.setattr("src.app.review_gateway_ratings.default_rating_folder", lambda: phone)
     monkeypatch.setattr(sittings_mod, "neutral_encode", _fake_encode)
-    args = argparse.Namespace(root=str(tmp_path), register=True)
+    args = argparse.Namespace(root=str(tmp_path), register=True, repeat=False)
     assert cli.cmd_sitting(plan, args) == 0
     registered = sorted(p.name for p in phone.iterdir())
     assert registered == [
@@ -902,6 +952,19 @@ def test_a_repair_that_never_finished_cannot_be_yes_or_win(plan):
     assert (
         verdict["repairs"] == "promising"
     )  # 3 yes and 3 wins still meet the rule; the missing fourth is not a no, not a yes
+
+
+def test_round_two_reads_its_repairs_with_the_first_rounds_new_clips(plan):
+    first = _tallies(plan, repair_yes=0, wins=0, motion_losses=4, new_yes=4)
+    second = _tallies(plan, repair_yes=3, wins=3, motion_losses=0, new_yes=0)
+    for name in [n for n, v in second["singles"].items() if v["arm"] == "new"]:
+        second["singles"][name]["arm"] = "original"
+    verdict = sittings_mod.reading_verdict(plan, sittings_mod.repeat_tallies(first, second))
+    assert verdict["repairs"] == "promising" and verdict["new_clips"] == "promising"
+    assert verdict["counts"]["repairs_yes_same_person"] == 3 and verdict["unanswered"] == []
+    del second["singles"]["r0"]
+    verdict = sittings_mod.reading_verdict(plan, sittings_mod.repeat_tallies(first, second))
+    assert verdict["repairs"] == "incomplete" and "r0" in verdict["unanswered"]
 
 
 def test_read_answers_maps_sides_back_through_the_key(tmp_path, plan):

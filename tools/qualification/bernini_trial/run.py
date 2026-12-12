@@ -348,13 +348,20 @@ def _error_text(entry: Mapping[str, Any]) -> str:
     return " | ".join(p for p in parts if p) or "ComfyUI reported an error without a message"
 
 
-def find_video(entry: Mapping[str, Any]) -> Mapping[str, Any] | None:
-    """The saved clip in a history entry: ``SaveVideo`` lists it under ``images`` with ``animated`` set."""
+def find_video(entry: Mapping[str, Any], graph: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    """The clip the graph's ``SaveVideo`` node wrote (listed under ``images`` with ``animated`` set).
 
-    for output in (entry.get("outputs") or {}).values():
+    Never just the first video in the entry: ``LoadVideo`` reports its own source clip there too, as ``type: input``.
+    """
+
+    outputs = entry.get("outputs") or {}
+    for node_id, node in graph.items():
+        if node["class_type"] != "SaveVideo":
+            continue
         for kind in ("images", "videos", "gifs"):
-            for item in (output or {}).get(kind) or []:
-                if str(item.get("filename", "")).lower().endswith(VIDEO_SUFFIXES):
+            for item in (outputs.get(node_id) or {}).get(kind) or []:
+                is_video = str(item.get("filename", "")).lower().endswith(VIDEO_SUFFIXES)
+                if is_video and str(item.get("type") or "output") == "output":
                     return item
     return None
 
@@ -408,11 +415,12 @@ def run_clip(
     try:
         with sampler:
             row["vram_baseline_mib"] = sampler.vram_used_mib
+            input_digests = set()
             for kind, name in names.items():
                 path = layout.inputs / name
-                client.upload_image(
-                    path, overwrite=True, expected_sha256=plan_mod.file_sha256(path)
-                )
+                input_digest = plan_mod.file_sha256(path)
+                input_digests.add(input_digest)
+                client.upload_image(path, overwrite=True, expected_sha256=input_digest)
                 row.setdefault("inputs", {})[kind] = name
             submitted.setdefault("attempts", {}).setdefault(clip.clip_id, []).append(
                 {"at": _now(), "graph_digest": digest, "attempt": attempt}
@@ -447,7 +455,7 @@ def run_clip(
             if (entry.get("status") or {}).get("status_str") == "error":
                 row["error"] = _error_text(entry)
                 return row
-            video = find_video(entry)
+            video = find_video(entry, graph)
             if video is None:
                 row["error"] = "the history entry has no saved clip"
                 return row
@@ -460,12 +468,12 @@ def run_clip(
             )
             row["path"] = str(target)
             row["output_sha256"] = plan_mod.file_sha256(target)
+            if row["output_sha256"] in input_digests:
+                row["error"] = "the saved clip is byte for byte one of its own inputs"
+                return row
             row["shape"] = probe(target)
             want = [int(plan["size"][0]), int(plan["size"][1]), clip.frames]
             got = [row["shape"]["width"], row["shape"]["height"], row["shape"]["frames"]]
-            if clip.smoke:
-                # a repair follows its source video's length (81 frames), whatever length the smoke graph asks for
-                want[2] = got[2]
             if got != want:
                 row["status"] = "wrong_shape"
                 row["error"] = (

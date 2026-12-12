@@ -35,6 +35,7 @@ __all__ = [
     "leak_problems",
     "neutral_encode",
     "read_answers",
+    "repeat_tallies",
     "register",
     "reading_verdict",
 ]
@@ -42,6 +43,7 @@ __all__ = [
 BASELINE_ARM = "original"
 CANDIDATE_ARM = "repair"
 NEW_ARM = "new"
+REPEAT = "-round-2"  # added to both task ids when the repairs are rated again
 YES_PARTLY_NO = (("yes", "Yes"), ("partly", "Partly"), ("no", "No"))
 FORBIDDEN = re.compile(
     r"repair|original|rv2v|r2v|drift|cont3|\barm\b|baseline|candidate", re.IGNORECASE
@@ -120,6 +122,14 @@ def _stage(source: Path, staging: Path, seed: int, scope: str, name: str, encode
     return target
 
 
+def _named(spec_plan: Mapping[str, Any], repeat: bool) -> tuple[str, str]:
+    """The sitting's task id and title; a repeat needs its own, because a registered id is never reused."""
+
+    if repeat:
+        return spec_plan["task_id"] + REPEAT, spec_plan["title"] + " (round 2)"
+    return spec_plan["task_id"], spec_plan["title"]
+
+
 # ------------------------------------------------------------------ pairs
 
 
@@ -130,9 +140,11 @@ def build_pairs(
     sitting_root: Path,
     *,
     encode: Encoder | None = None,
+    repeat: bool = False,
 ) -> dict[str, Any]:
     encode = encode or neutral_encode
     spec_plan, seed = plan["sitting"]["pairs"], int(plan["sitting"]["seed"])
+    task_id, title = _named(spec_plan, repeat)
     out_dir = sitting_root / "pairs"
     if out_dir.exists():
         raise SittingRefused(f"{out_dir} exists; sittings are never rebuilt over their answers")
@@ -153,6 +165,8 @@ def build_pairs(
             ),
         }
         pictures[name] = layout.inputs / f"bernini_trial_{name}_picture.png"
+        if clips[name][BASELINE_ARM].read_bytes() == clips[name][CANDIDATE_ARM].read_bytes():
+            raise SittingRefused(f"{name}: both clips of the pair are the same file")
     if not clips:
         raise SittingRefused("no repair finished, so there is no pair to rate")
     out_dir.mkdir(parents=True)
@@ -173,7 +187,7 @@ def build_pairs(
         shutil.copyfile(pictures[row["case_id"]], picture)
         notes.append(f"{row['pair']}:\nsource image: {picture}\n")
     (out_dir / "HOW_TO_RATE.txt").write_text("\n".join(notes), encoding="utf-8")
-    spec = pairs_set(out_dir, spec_plan["task_id"], spec_plan["title"])
+    spec = pairs_set(out_dir, task_id, title)
     spec["instructions"] = spec_plan["instructions"]
     for criterion in spec["criteria"]:
         criterion["label"] = spec_plan["questions"][
@@ -181,7 +195,7 @@ def build_pairs(
         ]
     validate_spec(spec)
     (out_dir / "rating_set.json").write_text(json.dumps(spec, indent=1), encoding="utf-8")
-    return {**result, "task_id": spec_plan["task_id"], "spec": str(out_dir / "rating_set.json")}
+    return {**result, "task_id": task_id, "spec": str(out_dir / "rating_set.json")}
 
 
 # ------------------------------------------------------------------ singles
@@ -195,31 +209,42 @@ def build_singles(
     keys_dir: Path,
     *,
     encode: Encoder | None = None,
+    repeat: bool = False,
 ) -> dict[str, Any]:
+    """One question set per clip. ``repeat`` mixes the repairs with the drifted clips instead of the new clips, which are
+    already rated: shown alone, or beside clips the owner knows, every repair would be recognizable as one."""
+
     encode = encode or neutral_encode
     spec_plan, seed = plan["sitting"]["singles"], int(plan["sitting"]["seed"])
-    task_id = spec_plan["task_id"]
+    task_id, title = _named(spec_plan, repeat)
     out_dir = sitting_root / "singles"
     if out_dir.exists():
         raise SittingRefused(f"{out_dir} exists; sittings are never rebuilt over their answers")
     done = completed_clips(results)
     units = []
     for clip in plan_mod.clips_of(plan):
-        if clip.clip_id in done:
-            units.append((clip, CANDIDATE_ARM if clip.task == "rv2v" else NEW_ARM))
+        if clip.clip_id not in done:
+            continue
+        if clip.task == "rv2v":
+            units.append((clip.case, CANDIDATE_ARM, clip.clip_id, done[clip.clip_id]))
+            if repeat:
+                drifted = layout.inputs / f"bernini_trial_{clip.case}_drifted.mp4"
+                units.append((clip.case, BASELINE_ARM, f"{clip.case}|{BASELINE_ARM}", drifted))
+        elif not repeat:
+            units.append((clip.case, NEW_ARM, clip.clip_id, done[clip.clip_id]))
     if not units:
         raise SittingRefused("no clip finished, so there is nothing to rate")
-    units.sort(key=lambda unit: _neutral(seed, task_id, unit[0].clip_id))
+    units.sort(key=lambda unit: _neutral(seed, task_id, unit[2]))
     staging = sitting_root / "staging"
     (out_dir / "clips").mkdir(parents=True)
     (out_dir / "sources").mkdir()
     items, key = [], {}
-    for number, (clip, arm) in enumerate(units, start=1):
+    for number, (case_name, arm, name, source) in enumerate(units, start=1):
         item_id = f"s{number:02d}"
-        staged = _stage(done[clip.clip_id], staging, seed, "singles", clip.clip_id, encode)
+        staged = _stage(source, staging, seed, "singles", name, encode)
         shutil.copyfile(staged, out_dir / "clips" / f"{item_id}.mp4")
         shutil.copyfile(
-            layout.inputs / f"bernini_trial_{clip.case}_picture.png",
+            layout.inputs / f"bernini_trial_{case_name}_picture.png",
             out_dir / "sources" / f"{item_id}.png",
         )
         items.append(
@@ -229,7 +254,7 @@ def build_singles(
                 "clips": [{"clip_id": "A", "label": "A", "path": f"clips/{item_id}.mp4"}],
             }
         )
-        key[item_id] = {"case_id": clip.case, "arm": arm}
+        key[item_id] = {"case_id": case_name, "arm": arm}
     keys_dir.mkdir(parents=True, exist_ok=True)
     (keys_dir / "singles_key.json").write_text(
         json.dumps({"seed": seed, "key": key}, indent=1, sort_keys=True), encoding="utf-8"
@@ -238,7 +263,7 @@ def build_singles(
     spec = {
         "schema": SCHEMA,
         "task_id": task_id,
-        "title": spec_plan["title"],
+        "title": title,
         "kind": "scores",
         "instructions": spec_plan["instructions"],
         "created_at": _now(),
@@ -334,6 +359,17 @@ def read_answers(pairs_dir: Path, singles_answers: Path, singles_key: Path) -> d
             "values": dict(item.get("values", {})),
         }
     return {"pairs": pairs, "singles": singles, "single_items": sorted(key)}
+
+
+def repeat_tallies(first: Mapping[str, Any], second: Mapping[str, Any]) -> dict[str, Any]:
+    """The repairs as rated in round 2 with the new clips as rated in round 1 (whose "repairs" were the drifted clips)."""
+
+    new = {f"round-1:{k}": v for k, v in first["singles"].items() if v["arm"] == NEW_ARM}
+    return {
+        "pairs": second["pairs"],
+        "singles": {**second["singles"], **new},
+        "single_items": [*second["single_items"], *sorted(new)],
+    }
 
 
 def reading_verdict(plan: Mapping[str, Any], tallies: Mapping[str, Any]) -> dict[str, Any]:
