@@ -49,7 +49,6 @@ published with one rename. Work folders are removed only when they carry StableN
 | ... shows no visible subject / Every rendered frame is identical | The render came out blank or static. Nothing is published; report the file. |
 | The segment is longer than the animation | Pick a shorter length or earlier start. |
 | Render was not confirmed CPU-only | Nothing is published. Report it; do not retry on a GPU build. |
-| Archive refused | Unsafe or oversized zip (traversal, links, encrypted, ratio, limits). Extract it yourself if you trust it. |
 
 ## Known limitations
 

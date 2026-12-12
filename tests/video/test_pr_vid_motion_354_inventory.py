@@ -9,11 +9,6 @@ from pathlib import Path
 import pytest
 
 from src.video.motion_conversion import inventory as inv
-from src.video.motion_conversion.archive_extract import (
-    ArchiveRefused,
-    extract_archive,
-    safe_member_path,
-)
 from src.video.motion_conversion.fbx_scan import scan_fbx
 from src.video.motion_conversion.rig_compat import (
     CORE_HUMANOID_BONES,
@@ -155,95 +150,6 @@ def test_inventory_cancel_stops_early(tmp_path: Path) -> None:
     stop = threading.Event()
     stop.set()
     assert inv.scan_inventory(root, cancel=stop).cancelled is True
-
-
-# ------------------------------------------------------------------ archive extraction
-
-
-def _zip(path: Path, members: dict[str, bytes]) -> Path:
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, data in members.items():
-            zf.writestr(name, data)
-    return path
-
-
-def test_extract_archive_writes_only_motion_files_into_a_new_folder(tmp_path: Path) -> None:
-    archive = _zip(tmp_path / "a.zip", {"clips/walk.fbx": b"FBXDATA", "readme.txt": b"skip me"})
-    report = extract_archive(archive, tmp_path / "out")
-    assert [f.relative_path for f in report.files] == ["clips/walk.fbx"]
-    assert report.skipped_unsupported == 1
-    assert (tmp_path / "out" / "clips" / "walk.fbx").read_bytes() == b"FBXDATA"
-    assert not list((tmp_path / "out").rglob("*.partial"))
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "../evil.fbx",
-        "/abs/evil.fbx",
-        "C:/evil.fbx",
-        "a/../../evil.fbx",
-        "con.fbx",
-        "a/nul.fbx",
-        "x/a:b.fbx",
-        "dots./a.fbx",
-    ],
-)
-def test_extract_archive_refuses_unsafe_member_names_and_leaves_nothing(
-    tmp_path: Path, name: str
-) -> None:
-    archive = _zip(tmp_path / "a.zip", {"ok.fbx": b"1", name: b"2"})
-    with pytest.raises(ArchiveRefused):
-        extract_archive(archive, tmp_path / "out")
-    assert not (tmp_path / "out").exists()
-    assert not (tmp_path / "evil.fbx").exists()
-
-
-def test_extract_archive_refuses_duplicates_links_nonempty_destination_and_bombs(
-    tmp_path: Path,
-) -> None:
-    (tmp_path / "full").mkdir()
-    (tmp_path / "full" / "keep.txt").write_text("mine", encoding="utf-8")
-    simple = _zip(tmp_path / "s.zip", {"a.fbx": b"1"})
-    with pytest.raises(ArchiveRefused, match="new or empty"):
-        extract_archive(simple, tmp_path / "full")
-    assert (tmp_path / "full" / "keep.txt").read_text(encoding="utf-8") == "mine"
-
-    dup = tmp_path / "d.zip"
-    with zipfile.ZipFile(dup, "w") as zf:
-        zf.writestr("A.fbx", b"1")
-        zf.writestr("a.fbx", b"2")
-    with pytest.raises(ArchiveRefused, match="Duplicate"):
-        extract_archive(dup, tmp_path / "d1")
-
-    link = tmp_path / "l.zip"
-    with zipfile.ZipFile(link, "w") as zf:
-        info = zipfile.ZipInfo("sneaky.fbx")
-        info.external_attr = (0o120777) << 16
-        zf.writestr(info, "target")
-    with pytest.raises(ArchiveRefused, match="Links"):
-        extract_archive(link, tmp_path / "l1")
-
-    bomb = _zip(tmp_path / "b.zip", {"big.fbx": b"\x00" * (5 * 1024 * 1024)})
-    with pytest.raises(ArchiveRefused, match="compression ratio"):
-        extract_archive(bomb, tmp_path / "b1")
-
-
-def test_extract_archive_refuses_when_the_declared_size_lies(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    archive = _zip(tmp_path / "a.zip", {"a.fbx": b"x" * 100})
-    monkeypatch.setattr("src.video.motion_conversion.archive_extract.MAX_TOTAL_BYTES", 50)
-    with pytest.raises(ArchiveRefused):
-        extract_archive(archive, tmp_path / "out")
-    assert not (tmp_path / "out").exists()
-
-
-def test_safe_member_path_accepts_ordinary_names() -> None:
-    assert safe_member_path("Pack\\Idle (2).fbx").as_posix() == "Pack/Idle (2).fbx"
-
-
-# ------------------------------------------------------------------ rig compatibility
 
 
 def test_rig_identity_recognises_mixamo_and_nothing_else() -> None:

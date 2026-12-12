@@ -2,7 +2,7 @@
 
 Where to start; navigation, not authority. Read the feature record under `docs/Subsystems/` before changing a feature.
 Other modules: [`docs/CODE_MAP.md`](CODE_MAP.md) (generated). Size limits: [DOC_BUDGET](DOC_BUDGET.md).
-Offline routing: [Repository context](ai/REPOSITORY_CONTEXT.md). Longer earlier map: `git show 68d10d53:docs/CODEX_MAP.md`.
+Longer earlier map: `git show 68d10d53:docs/CODEX_MAP.md`.
 `Intent -> Compiler -> NJR -> JobService -> Queue/Repository -> PipelineRunner.run_njr -> Handler -> Artifacts/History`
 
 ## Start here by task
