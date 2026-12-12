@@ -138,7 +138,9 @@ class BoundedWorkPool:
                 raise RuntimeError("Work pool is stopped")
             self._ensure_shutdown_hook(registry)
             self._queue.append((name, job))
-            if self._idle > 0 or self._workers >= self._max_workers:
+            # an idle worker that has been notified still counts as idle until it wakes, so each waiting job
+            # needs one of its own
+            if self._idle >= len(self._queue) or self._workers >= self._max_workers:
                 self._condition.notify()
                 return
             self._workers += 1
