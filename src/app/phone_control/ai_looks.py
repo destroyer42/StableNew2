@@ -11,6 +11,7 @@ When it cannot be read the build fails, so nothing is sent and the gateway keeps
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from src.app.phone_control.plan import ControlContext, Section, SectionSource
@@ -68,9 +69,9 @@ def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource,
     #: The inputs of the last build that read, those of the last one tried, and what it built.
     built: dict[str, Any] = {"made": None, "tried": None, "sections": ()}
 
-    def inputs() -> tuple[Any, ...]:
+    def inputs(path: Path) -> tuple[Any, ...]:
         try:
-            stat = context.records_path.stat()
+            stat = path.stat()
             records: tuple[int, int] | None = (stat.st_size, stat.st_mtime_ns)
         except OSError:
             records = None  # no file holds no look; one that cannot be read fails the build
@@ -78,16 +79,21 @@ def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource,
         return records, ledger.newest_image_at(), ledger.published_deletions()
 
     def due() -> bool:
-        return inputs() != built["tried"]
+        path = context.records_path
+        return path is not None and bool(inputs(path) != built["tried"])
 
     def build() -> tuple[Section, ...]:
-        now = inputs()  # taken before the read, so that what changes during it shows next time
+        path = context.records_path
+        if path is None or context.ledger is None:
+            return ()
+        now = inputs(path)  # taken before the read, so that what changes during it shows next time
         built["tried"] = now
         if now != built["made"]:
-            index = LookIndex.read(context.records_path)
+            index = LookIndex.read(path)
             pictures = context.ledger.newest_images(NEWEST_PICTURES)
             built["sections"] = (looks_section(pictures, index, limit),)
             built["made"] = now
-        return built["sections"]
+        sections: tuple[Section, ...] = built["sections"]
+        return sections
 
     return (SectionSource(build, build_every=BUILD_SECONDS, due=due, feature=AI_LOOKS_FEATURE),)
