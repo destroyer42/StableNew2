@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import heapq
 import logging
+import time
 from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -51,6 +52,8 @@ logger = logging.getLogger(__name__)
 
 #: Repository setting that persists the GPU device-loss dispatch quarantine (PR-QUEUE-GPU-180).
 GPU_QUARANTINE_SETTING = "gpu_dispatch_quarantine"
+# A RUNNING job's progress is live in memory on every report; its row is written at most this often (AUDIT-01).
+PROGRESS_WRITE_INTERVAL_S = 5.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -144,6 +147,8 @@ class JobQueue:
         self._dependency_cache: dict[str, DependencyAssessment] = {}
         # Heap counter of a claimed job, so an undispatched return restores its original position.
         self._claimed_counters: dict[str, int] = {}
+        # ``time.monotonic()`` of each RUNNING job's last durable progress write; dropped when it leaves RUNNING.
+        self._progress_written_at: dict[str, float] = {}
         self._history_store = self._repository
         # PR-MEMORY-001: Bounded finalized jobs (max 100) using deque for FIFO eviction
         self._finalized_jobs_order: deque[str] = deque(maxlen=100)
@@ -959,6 +964,8 @@ class JobQueue:
         """Make the live job and the heap show the committed row (``persisted``). The caller holds ``_lock``."""
 
         self._copy_persisted_state(job, persisted, adopt_checkpoints=adopt_checkpoints)
+        if persisted.status is not JobStatus.RUNNING:
+            self._progress_written_at.pop(job.job_id, None)
         if persisted.status is JobStatus.RUNNING and counter is not None:
             # A claim decides without popping (readers keep seeing the job QUEUED until this projection), so its
             # entry leaves the heap only now, together with the status change.
@@ -1224,6 +1231,9 @@ class JobQueue:
 
         Serialized with every transition by the transition lock, and the SQL update is itself guarded on RUNNING, so
         a report that arrives after the job moved on cannot write onto its new state.
+
+        Every report updates the live job; the row is written only when the job's last progress write is at least
+        ``PROGRESS_WRITE_INTERVAL_S`` old, so most reports hold the transition lock for memory work only.
         """
         with self._transition_lock:
             with self._lock:
@@ -1231,11 +1241,16 @@ class JobQueue:
                 if job is None or job.status != JobStatus.RUNNING:
                     return None
                 reported = max(job.progress, float(progress))
+                written_at = self._progress_written_at.get(job_id)
             eta = float(eta_seconds) if eta_seconds is not None else None
-            if not self._repository.update_progress(job_id, reported, eta):
-                return None
+            now = time.monotonic()
+            if written_at is None or now - written_at >= PROGRESS_WRITE_INTERVAL_S:
+                if not self._repository.update_progress(job_id, reported, eta):
+                    return None
+                written_at = now
             with self._lock:
                 job.progress, job.eta_seconds = reported, eta
+                self._progress_written_at[job_id] = written_at
             return job
 
     def register_status_callback(self, callback: Callable[[Job, JobStatus], None]) -> None:
