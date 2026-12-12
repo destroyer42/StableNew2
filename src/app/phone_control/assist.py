@@ -20,8 +20,8 @@ no change and no confirm step, and the owner still sees the summary of what they
   This handler also publishes that package's ``motion_prompts`` section.
 * The ``assist`` section says in one closed word whether an ask would be answered now (``AiAssistIntegration.readiness``),
   so the phone can show it beside the AI buttons before the owner asks.
-* ``slot_proposal`` is for a pack row (design 8); pack ids are P3's, so until that package lands it is
-  ``control_unavailable``.
+* ``slot_proposal`` is about a row of a pack, not a picture (design 8): the target is the pack and its digest, and
+  the answer is ``result.assist.variations``. ``phone_control.pack_ask`` builds and judges it.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ from src.ai_assist.contracts import (
 )
 from src.ai_assist.framing import ADVICE_RESERVED_MARKERS
 from src.ai_assist.status import READINESS
-from src.app.phone_control import motion_prompts
+from src.app.phone_control import motion_prompts, pack_ask
 from src.app.phone_control.plan import (
     ActionRefused,
     CompiledAction,
@@ -403,11 +403,16 @@ class _Asked:
     answered_at: float | None = None
     answer: Any = None  # the result, or the ActionRefused it ended in
     words: Vocabulary | None = None
+    pack: pack_ask.PackAsk | None = None
 
 
 def _key(request: ControlRequest, item: tuple[Path, str] | None) -> str:
     material = json.dumps(
-        [dict(request.params), list(request.settings), item[1] if item else ""],
+        [
+            dict(request.params),
+            list(request.settings),
+            item[1] if item else sorted(dict(request.target).items()),
+        ],
         sort_keys=True,
         default=str,
     )
@@ -457,31 +462,44 @@ class AssistHandler(ControlHandler):
         target = params.get("for")
         if ask not in ASKS:
             raise ActionRefused("operation_unsupported")
-        if ask == "slot_proposal" or item is None:
-            raise ActionRefused("control_unavailable")  # a pack row: P3's pack ids
+        row_of_pack = ask == "slot_proposal"
+        if row_of_pack != ("pack" in dict(request.target)) or (item is None and not row_of_pack):
+            raise ActionRefused("control_unavailable")
         if not isinstance(target, str) or not re.fullmatch(r"[a-z0-9_]{1,40}", target):
             raise ActionRefused("choice_unavailable")
         try:
             said, _cut = plain_words(params.get("text", ""), MAX_WORDS)
         except SettingError as error:
             raise ActionRefused(error.code) from error
-        if ask == motion_prompts.ASK:
+        current: Mapping[str, Any] = {}
+        if row_of_pack:
+            if target != pack_ask.TARGET:
+                raise ActionRefused("choice_unavailable")
+        elif ask == motion_prompts.ASK:
             if target not in motion_prompts.TARGETS:
                 raise ActionRefused("choice_unavailable")
-            current: Mapping[str, Any] = {"motion": motion_prompts.MOTION_SPEC}
+            current = {"motion": motion_prompts.MOTION_SPEC}
         else:
             found = self._descriptor_set(context, target)
             if found is None:
                 raise ActionRefused("choice_unavailable")
             current = {spec["key"]: spec for spec in found.get("settings", ()) if "key" in spec}
         key = _key(request, item)
+        # Checked on every try, so an edited or withdrawn pack is never answered about.
+        row = (
+            pack_ask.question(context, request, said, "phone-" + key[:32]) if row_of_pack else None
+        )
         now = self._clock()
         with self._lock:
             self._forget(now)
             asked = self._asked.get(key)
         if asked is None:
-            question, words = self._question(context, ask, target, item, request, said, current)
-            asked = _Asked(question, now, words=words)
+            if row is not None:
+                asked = _Asked(row.request, now, pack=row)
+            else:
+                assert item is not None  # only a pack ask names no picture, and it has its row
+                question, words = self._question(context, ask, target, item, request, said, current)
+                asked = _Asked(question, now, words=words)
             with self._lock:
                 self._asked[key] = asked
         answer = self._drive(context, asked, ask, target, current, now)
@@ -680,7 +698,9 @@ class AssistHandler(ControlHandler):
             or suggestion.kind is not asked.request.kind
         ):
             return _refuse(ask, target, "no_answer")
-        if ask == motion_prompts.ASK:
+        if asked.pack is not None:
+            found = pack_ask.variations(asked.pack, suggestion)
+        elif ask == motion_prompts.ASK:
             found = motion_prompts.suggestions(outcome, asked.request.request_id, target)
         elif ask == "prompt_rewrite":
             found = rewrite_suggestions(
@@ -696,7 +716,7 @@ class AssistHandler(ControlHandler):
             return _refuse(ask, target, "nothing_usable")
         provider = outcome.details.get("provider")
         return {
-            "suggestions": found,
+            ("suggestions" if asked.pack is None else "variations"): found,
             "by": provider if provider in ("local", "remote") else "",
             "preview": outcome.details.get("trust_tier") == "preview",
         }
@@ -720,9 +740,11 @@ class AssistHandler(ControlHandler):
     def _compiled(
         ask: str, target: str, key: str, said: str, answer: Mapping[str, Any]
     ) -> CompiledAction:
-        title = {"prompt_rewrite": "Prompt suggestions", motion_prompts.ASK: "Motion ideas"}.get(
-            ask, "What next?"
-        )
+        title = {
+            "prompt_rewrite": "Prompt suggestions",
+            "slot_proposal": "Variation ideas",
+            motion_prompts.ASK: "Motion ideas",
+        }.get(ask, "What next?")
         result = {
             "ask": ask,
             "for": target,

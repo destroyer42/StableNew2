@@ -22,6 +22,8 @@ class PackJobEntry:
     #: PHONE-CONTROL P3: the row compiled for this run instead of the pack's own (a ``PackRow`` with the owner's
     #: words); the pack file is never changed.
     row_override: Any = None
+    #: PHONE-PACK-VARIATIONS: a Matrix declaration (the stored shape) used for this run instead of the pack's own.
+    matrix_override: Any = None
 
 
 @dataclass

@@ -98,6 +98,8 @@ PAGE_LIMIT = 500
 #: members and the ``closed`` experiment state.
 #: ``assist_ready`` (PHONE-AI-ASKS): the ``assist`` section (whether the PC's AI help would answer now) and
 #: ``result.assist.unavailable`` ``worker_away``.
+#: ``pack_variations`` (PHONE-PACK-VARIATIONS): ``run_pack``'s ``row_slots``, ``result.assist.variations`` and the
+#: ``pack/<id>`` section's ``slots`` and ``plain_variations`` members.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -141,6 +143,7 @@ FEATURES = (
     "item_settings",
     "queue_inbox",
     "assist_ready",
+    "pack_variations",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")

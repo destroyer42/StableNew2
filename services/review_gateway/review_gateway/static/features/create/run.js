@@ -19,7 +19,7 @@ const PACK_DETAILS = {
   source_changed: "The pack changed on the PC. Open it again to see its rows as they are now.",
   choice_unavailable: "The PC does not offer this pack or one of these rows now.",
   operation_unsupported: "txt2img is switched off on the desktop, so the PC cannot run a pack now.",
-  size_unsupported: `The run is too large: the PC takes at most ${MAX_JOBS} jobs at once. Pick fewer rows or runs.`,
+  size_unsupported: `The run is too large: the PC takes at most ${MAX_JOBS} jobs at once, and 64 variations in a row. Pick fewer rows, values or runs.`,
   prompt_required: "A row's prompt is empty.",
 };
 

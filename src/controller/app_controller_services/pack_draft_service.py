@@ -70,10 +70,13 @@ def build_pack_entries(
     *,
     slots: tuple[int, ...] | None = None,
     row_overrides: Mapping[int, PackRow] | None = None,
+    matrix_overrides: Mapping[int, Mapping[str, Any]] | None = None,
 ) -> list[PackJobEntry]:
-    """One entry per selected row. ``row_overrides`` (row index to ``PackRow``) are compiled for this run only."""
+    """One entry per selected row. ``row_overrides`` (row index to ``PackRow``) and ``matrix_overrides`` (row index to
+    a stored-shape Matrix) are compiled for this run only."""
 
     overrides = row_overrides or {}
+    matrices = matrix_overrides or {}
 
     def entry(index: int, row: dict[str, str]) -> PackJobEntry:
         override = overrides.get(index)
@@ -94,6 +97,7 @@ def build_pack_entries(
             randomizer_metadata=randomizer_metadata,
             pack_row_index=index,
             row_override=override,
+            matrix_override=matrices.get(index),
         )
 
     return [

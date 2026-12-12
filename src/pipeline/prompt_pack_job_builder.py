@@ -269,6 +269,13 @@ class PromptPackNormalizedJobBuilder:
                         prompt.matrix_expansion = matrix_plan.provenance(
                             matrix_variant_index, matrix_indexes[matrix_variant_index]
                         )
+                        if expanded_entry.matrix_override is not None:
+                            # Run-only values are in no saved pack, so the record has to carry them.
+                            prompt.matrix_expansion["run_only"] = True
+                            prompt.matrix_expansion["slots"] = [
+                                {"name": item.name, "values": [str(value) for value in item.values]}
+                                for item in matrix_plan.dimensions
+                            ]
                     prepared.append(prompt)
 
         self._freeze_conditioning(prepared, evidence)
@@ -324,17 +331,20 @@ class PromptPackNormalizedJobBuilder:
         self, entry: PackJobEntry
     ) -> tuple[list[PackJobEntry], MatrixExpansionPlan | None, tuple[int, ...]]:
         """Expanded entries plus the plan and the Cartesian position behind each one."""
-        pack_path = self._resolve_pack_json_path(entry.pack_id)
-        if not pack_path:
-            _logger.debug(f"[Matrix Expansion] No pack path found for {entry.pack_id}, skipping expansion")
-            return [entry], None, ()
-        metadata = self._load_pack_metadata_cached(pack_path)
-        if not metadata:
-            _logger.debug(f"[Matrix Expansion] No JSON metadata for {entry.pack_id}, skipping expansion")
-            return [entry], None, ()
-        pack_data = metadata.get("pack_data", {})
+        matrix = entry.matrix_override
+        if matrix is None:
+            pack_path = self._resolve_pack_json_path(entry.pack_id)
+            if not pack_path:
+                _logger.debug(f"[Matrix Expansion] No pack path found for {entry.pack_id}, skipping expansion")
+                return [entry], None, ()
+            metadata = self._load_pack_metadata_cached(pack_path)
+            if not metadata:
+                _logger.debug(f"[Matrix Expansion] No JSON metadata for {entry.pack_id}, skipping expansion")
+                return [entry], None, ()
+            pack_data = metadata.get("pack_data", {})
+            matrix = pack_data.get("matrix", {}) if isinstance(pack_data, Mapping) else {}
         plan = plan_matrix_expansion(
-            pack_data.get("matrix", {}) if isinstance(pack_data, Mapping) else {},
+            matrix,
             randomizer_limit=matrix_randomizer_limit_hint(
                 entry.randomizer_metadata, entry.config_snapshot
             ),
@@ -366,6 +376,7 @@ class PromptPackNormalizedJobBuilder:
                 matrix_slot_values=dict(zip(names, plan.combination_at(index), strict=True)),
                 randomizer_metadata=entry.randomizer_metadata,
                 row_override=entry.row_override,
+                matrix_override=entry.matrix_override,
             )
             for index in indexes
         ]

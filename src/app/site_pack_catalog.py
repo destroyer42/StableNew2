@@ -38,6 +38,8 @@ class PreparePack:
     #: PHONE-HELPER-GLOBALS, for this run only: global-prompt policy kwargs laid over the desktop's current policy.
     #: The desktop's saved or sidebar global prompt is never written.
     global_policy: tuple[tuple[str, Any], ...] = ()
+    #: PHONE-PACK-VARIATIONS, for this run only: ``(slot, matrix)`` for a row whose slot values the owner changed.
+    row_matrices: tuple[tuple[int, Mapping[str, Any]], ...] = ()
 
 
 class SitePackCatalog:

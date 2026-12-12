@@ -53,7 +53,8 @@ function kept() {
   const found = readSetting(KEPT, []);
   return Array.isArray(found) ? found.filter((entry) => Date.now() - entry?.at < KEEP_MS) : [];
 }
-const keyOf = ({ item, form, kind }) => [kind, form, item.library_id, item.sha256].join("/");
+// ``about`` names what an ask is about when it is not a picture (``target`` is then sent instead of ``item``).
+const keyOf = ({ item, about, form, kind }) => [kind, form, ...(about || [item.library_id, item.sha256])].join("/");
 const keep = (entry) => writeSetting(KEPT, [entry, ...kept().filter(({ key }) => key !== entry.key)].slice(0, KEEP_MAX));
 const forget = (id) => {
   if (kept().some((entry) => entry.id === id)) writeSetting(KEPT, kept().filter((entry) => entry.id !== id));
@@ -130,7 +131,7 @@ function drawAnswer(ask, look, entry) {
 }
 
 function refusedText(answer, words) {
-  const reason = answer.receipt?.result?.assist?.unavailable;
+  const reason = answer.receipt?.result?.assist?.unavailable || answer.receipt?.detail;
   if (Object.hasOwn(words, reason)) return words[reason];
   if (answer.receipt?.detail === "control_unavailable") return "StableNew on the PC does not offer this yet.";
   return `Not possible: ${refusalText({ ...answer, control: "assist" })}`;
@@ -145,7 +146,7 @@ async function follow(ask, look, entry) {
     if (!answer || !look.alive()) return;
     if (answer.state === "pending") return look.done("The PC has not answered. It may be off or busy; ask again later.");
     const result = answer.receipt?.result?.assist;
-    if (answer.state === "applied" && result?.suggestions?.length) {
+    if (answer.state === "applied" && (result?.suggestions || result?.variations)?.length) {
       const answered = { ...entry, result };
       keep(answered);
       return drawAnswer(ask, look, answered);
@@ -169,7 +170,7 @@ async function send(ask, look) {
   try {
     const { record_id: id } = await sendRequest({
       control: "assist",
-      target: { item: { library_id: ask.item.library_id, sha256: ask.item.sha256 } },
+      target: ask.target || { item: { library_id: ask.item.library_id, sha256: ask.item.sha256 } },
       params: { step: "prepare", ask: ask.kind, for: ask.form, ...ask.params() },
       idempotency_key: idempotencyKey(),
     });
@@ -181,7 +182,7 @@ async function send(ask, look) {
   }
 }
 
-// One ask, drawn into ``panel``: {item, form, kind, panel, params(), draw(result), again(), idle(), words?}. ``idle``
+// One ask, drawn into ``panel``: {item (or target and about), form, kind, panel, params(), draw(result), again(), idle(), words?}. ``idle``
 // draws the panel with no ask in it; ``words`` are the form's own reasons.
 export async function askAi(ask) {
   const look = watch(ask);
