@@ -61,13 +61,15 @@ async function inTurn(work, step, progress) {
 const body = (entry, params) => ({ library_id: entry.item.library_id, sha256: entry.item.sha256, action: entry.action, params, idempotency_key: idempotencyKey() });
 export const queuedAlready = (item, action) => (item.waiting || []).includes(action) || readList(QUEUE_KEY).some((entry) => entry.action === action && isRequest(entry) && key(entry) === key(item));
 
-// ``job``: {name, heading(n), entries: [{item, action}], settings(action), recipe?, finished(), back?, deferrable?, mark?,
+// ``job``: {name, heading(n), entries: [{item, action}], settings(action, entry), recipe?, finished(), back?, deferrable?, mark?,
 // batch? ({id, offset, count}: the reference of a step-through, shared by its fixes, so they are one Review batch),
 // review?({ready, failed, queue(chosen)}) shows the summary in place of the combined one (Tweak prompt lists each picture),
 // refusal?(answer) words a refusal, arrival? says where the results arrive, again? lets a picture have the same action
 // waiting twice (words differ), unit? is the noun of a saved request, version? the settings_version the sheet was drawn
 // from; BATCH-CONTINUE (clips): revise? adds Back to the summary, cannot? words "cannot be fixed now", and receipt?
-// ({check: false, cancel: false, queue: true}) leaves out Check ▸ and Cancel waiting jobs and adds Open Queue}
+// ({check: false, cancel: false, queue: true}) leaves out Check ▸ and Cancel waiting jobs and adds Open Queue;
+// PHONE-BATCH-MOTION: ownWords?(entry) is the motion words only that one has, listed with its picture in the summary,
+// and allQueued?() runs when every one was queued or saved for the PC}
 export async function runFixes(job) {
   const chosen = job.entries.slice(0, Math.min(MAX_ACTION, batchOffer()?.max_items || MAX_ACTION));
   const shared = job.batch;
@@ -81,7 +83,7 @@ export async function runFixes(job) {
   const refuse = job.refusal || refusalText;
 
   const request = (flow, step) => {
-    const settings = job.settings(flow.action);
+    const settings = job.settings(flow.action, flow);
     const used = Object.keys(settings).length > 0;
     const extra = { ...(used ? { settings, ...(job.version ? { settings_version: job.version } : {}) } : {}), ...(job.recipe ? { recipe: job.recipe } : {}), ...(flow.batch ? { batch: flow.batch } : {}) };
     return body(flow, { step, ...extra });
@@ -120,10 +122,10 @@ export async function runFixes(job) {
     }
   }
 
-  const itemLine = (found, extra = null) =>
+  const itemLine = (found, extra = null, text = found.failed || actionLabel(found.action)) =>
     el("div", { class: "lane-item" }, [
       el("img", { src: mediaUrl(found.item, "thumb"), alt: "" }),
-      el("span", { class: "lane-item-text", text: found.failed || actionLabel(found.action) }),
+      el("span", { class: "lane-item-text", text }),
       extra,
     ]);
 
@@ -141,8 +143,11 @@ export async function runFixes(job) {
   }
 
   function combined(ready, failed) {
-    const firstOf = new Map(ready.map((found) => [found.action, found.summary]));
-    const changes = [...firstOf.values()].flatMap((summary) => summary.changes || []);
+    // Words that are one entry's alone are listed with its picture, not among the changes that hold for all.
+    const own = (found) => job.ownWords?.(found) || "";
+    const firstOf = new Map(ready.map((found) => [`${found.action} ${Boolean(own(found))}`, found]));
+    const changes = [...firstOf.values()].flatMap((found) => (found.summary.changes || []).filter((change) => !(own(found) && change.key === "motion")));
+    const spoken = ready.filter(own);
     const warnings = new Map(ready.flatMap((found) => found.summary.warnings).map((warning) => [warning.title, warning]));
     const go = button(`Queue ${ready.length}`, () => queueAll(ready, failed), true);
     go.disabled = ready.length === 0;
@@ -151,6 +156,8 @@ export async function runFixes(job) {
       ready.length ? el("p", { class: "lane-combined", text: combinedLine(ready) }) : null,
       changes.length ? el("p", { class: "muted", text: "Changed settings:" }) : null,
       ...[...new Set(changes.map(changeLine))].map((text) => el("p", { class: "change", text })),
+      spoken.length ? el("p", { class: "muted", text: "Own motion words:" }) : null,
+      ...spoken.map((found) => itemLine(found, null, own(found))),
       ...[...warnings.values()].map(warningBlock),
       failed.length ? el("p", { class: "error", text: `${plural(failed.length, "item")} ${job.cannot || "cannot be fixed now"}:` }) : null,
       ...failed.map((found) => itemLine(found)),
@@ -171,6 +178,7 @@ export async function runFixes(job) {
     const changed = answers.filter((found) => found.changed);
     const refused = [...failed, ...answers.filter((found) => found.failed)];
     const jobs = queued.reduce((sum, found) => sum + found.jobs.length, 0);
+    if (queued.length === flows.length) job.allQueued?.();
     const receipt = job.receipt || {};
     const check = (found) =>
       button("Check ▸", () => {
@@ -199,6 +207,7 @@ export async function runFixes(job) {
     changeList(QUEUE_KEY, (list) => [...list, ...fresh.map((flow) => request(flow, "queue"))]);
     if (job.mark) for (const flow of fresh.filter((one) => REWORK.has(one.action))) markRework(flow.item, true);
     flush();
+    job.allQueued?.();
     closeSheet();
     const left = flows.length - fresh.length;
     toast(`Saved ${plural(fresh.length, ...(job.unit || ["fix", "fixes"]))}${left ? `, ${left} already waiting` : ""}; the PC runs them when it can`);

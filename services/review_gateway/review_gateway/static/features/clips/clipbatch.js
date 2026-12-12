@@ -5,6 +5,7 @@
 
 import { refusalText, section } from "../../core/catalog.js";
 import { bus } from "../../core/bus.js";
+import { SETTINGS_VERSION } from "./form.js";
 
 // Why a clip was not done, in words about a clip (the loop's own are about a picture's fix).
 const WHY = {
@@ -22,14 +23,19 @@ const hasEngines = () => Boolean(section("engines")?.body?.engines?.length);
 
 // The sheet's request as the loop's job. ``found``: {settings, version, recipe} from the sheet; ``back`` shows the sheet
 // again. Continue joins no batch on the PC (a continuation is a take of its own), so it has no "Cancel batch".
-export function queueClips({ items, action, done, back, name, found, arrival }) {
+// ``lines`` (PHONE-BATCH-MOTION): {entries(), clear()}; a clip's own line becomes its motion words.
+export function queueClips({ items, action, done, back, name, found, arrival, lines }) {
   const { settings = {}, version, recipe } = found;
+  const own = new Map((lines?.entries() || []).map(({ item, words }) => [item, words]));
+  const ownWords = ({ item }) => own.get(item) || "";
   bus.emit("fixes:run", {
     name,
     heading: (count) => `${name}: ${count} ${count === 1 ? "clip" : "clips"}`,
     entries: items.map((item) => ({ item, action })),
-    settings: () => settings,
-    version,
+    settings: (_, entry) => (ownWords(entry) ? { ...settings, motion: ownWords(entry) } : settings),
+    ownWords,
+    allQueued: lines?.clear,
+    version: version || (own.size ? SETTINGS_VERSION : undefined),
     recipe,
     finished: done,
     back,

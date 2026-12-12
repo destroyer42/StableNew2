@@ -1,4 +1,5 @@
-"""PHONE-BATCH-MOTION in a real browser: a motion line for each picture of Make clips. "Suggest" asks the PC's AI for
+"""PHONE-BATCH-MOTION in a real browser: a motion line for each picture of Make clips, and for each clip of Continue
+and Again with changes. "Suggest" asks the PC's AI for
 one picture at a time, a picture it cannot do is named while the rest go on, Stop ends the run, what the owner typed is
 never overwritten, the lines survive Back and a closed sheet, and nothing is queued by any of it. The PC is stood in
 through the real sync API; words are neutral samples."""
@@ -14,6 +15,8 @@ from playwright.sync_api import expect
 from tests.phone_e2e.harness import RUN, SCHEMA_VERSION, pair, wait_for
 from tests.phone_e2e.test_assist import answer
 from tests.phone_e2e.test_batch_clips import controls, open_sheet, result, select, summary
+from tests.phone_e2e.test_batch_continue import do_entry, requests, start
+from tests.phone_e2e.test_batch_continue import summary as clip_summary
 from tests.phone_e2e.test_clip_lab import FULL, engine
 from tests.phone_e2e.test_motion_ideas import publish_motion
 
@@ -84,11 +87,11 @@ def next_ask(phone, gateway, seen: list[str]) -> dict[str, Any]:
     return found[0]
 
 
-def ideas(gateway, record, *words: str) -> None:
+def ideas(gateway, record, *words: str, form: str = "make_video") -> None:
     found = [
         {"values": {"motion": text}, "label": "x", "why": "For this picture."} for text in words
     ]
-    answer(gateway, record, "make_video", *found, ask="motion_ideas")
+    answer(gateway, record, form, *found, ask="motion_ideas")
 
 
 def refused(gateway, record, reason: str) -> None:
@@ -232,3 +235,117 @@ def test_a_pc_or_gateway_that_does_not_take_lines_offers_none(phone, gateway) ->
     phone.get_by_role("button", name="Motion ideas ▸").click()
     expect(phone.get_by_role("tab", name="Saved")).to_be_visible()
     expect(phone.get_by_role("tab", name="Each picture")).to_have_count(0)
+
+
+def clip_sheet(phone, gateway, entry: str) -> list[str]:
+    """The Continue or Again sheet for two clips; returns their ids in the selection's order."""
+
+    tiles = start(phone, gateway)
+    phone.set_viewport_size({"width": 375, "height": 812})
+    ids = select(phone, tiles, 2)
+    phone.get_by_role("button", name="Do ▾").click()
+    do_entry(phone, entry).click()
+    phone.get_by_role("button", name="Motion ideas ▸").click()
+    phone.get_by_role("tab", name="Each clip").click()
+    expect(phone.locator(".line-row")).to_have_count(2)
+    return ids
+
+
+def prepared(phone, gateway, action: str) -> dict[str, dict[str, Any]]:
+    """The two prepares, by clip."""
+
+    phone.get_by_role("button", name="Ask the PC", exact=True).click()
+    found = wait_for(
+        lambda: len(requests(gateway, action, "prepare")) == 2
+        and requests(gateway, action, "prepare"),
+        what="2 prepares",
+        page=phone,
+    )
+    return {record["target"]["library_id"]: record for record in found}
+
+
+def with_motion(gateway, action: str, words: str) -> dict[str, Any]:
+    change = {"key": "motion", "label": "Motion words", "from": "", "to": words}
+    return {**clip_summary(gateway, action, "A clip"), "changes": [change]}
+
+
+def stored(phone) -> str:
+    return phone.evaluate("localStorage.getItem('rg.section.motion-lines') || '[]'")
+
+
+def test_continue_a_clips_own_line_is_its_motion_words_and_the_summary_lists_it(
+    phone, gateway
+) -> None:
+    ids = clip_sheet(phone, gateway, "Continue")
+    phone.get_by_label("Motion", exact=True).fill(SHARED)
+    phone.get_by_label("Motion line for clip 2").fill("the tide comes in")
+    expect(phone.get_by_text("1 clip has its own motion line", exact=False)).to_be_visible()
+    assert phone.evaluate("document.documentElement.scrollWidth") <= 375
+
+    asked = prepared(phone, gateway, "continue_clip")
+    params = {key: record["action_request"]["params"] for key, record in asked.items()}
+    assert params[ids[0]]["settings"] == {"motion": SHARED}
+    assert params[ids[1]]["settings"] == {"motion": "the tide comes in"}
+    for key, words in ((ids[0], SHARED), (ids[1], "the tide comes in")):
+        gateway.acknowledge(
+            asked[key]["record_id"],
+            receipt={"action_summary": with_motion(gateway, "continue_clip", words)},
+        )
+
+    sheet = phone.locator(".sheet")
+    expect(sheet.get_by_text("Own motion words:")).to_be_visible()
+    expect(sheet.locator(".lane-item-text", has_text="the tide comes in")).to_be_visible()
+    # One clip's own words are not shown as a change that holds for both.
+    expect(sheet.locator(".change")).to_have_count(1)
+    expect(sheet.locator(".change")).to_contain_text(SHARED)
+    sheet.get_by_role("button", name="Back").click()
+    phone.get_by_role("button", name="Motion ideas ▸").click()
+    expect(phone.get_by_label("Motion line for clip 2")).to_have_value("the tide comes in")
+
+
+def test_again_lines_from_the_ai_are_sent_alone_and_forgotten_once_every_clip_is_queued(
+    phone, gateway
+) -> None:
+    ids = clip_sheet(phone, gateway, "Again with changes")
+    seen: list[str] = []
+    phone.get_by_role("button", name="Suggest 2 lines ✦").click()
+    first = next_ask(phone, gateway, seen)
+    assert first["control_request"]["params"] == {
+        "step": "prepare",
+        "ask": "motion_ideas",
+        "for": "rerun_clip",
+    }
+    assert first["control_request"]["target"]["item"]["library_id"] == ids[0]
+    ideas(gateway, first, "snow starts to fall", form="rerun_clip")
+    second = next_ask(phone, gateway, seen)
+    refused(gateway, second, "nothing_usable")
+    expect(phone.get_by_label("Motion line for clip 1")).to_have_value("snow starts to fall")
+
+    asked = prepared(phone, gateway, "rerun_clip")
+    own = asked[ids[0]]["action_request"]["params"]
+    assert own["settings"] == {"motion": "snow starts to fall"}
+    assert own["settings_version"] == 1
+    assert "settings" not in asked[ids[1]]["action_request"]["params"]
+    for record in asked.values():
+        gateway.acknowledge(
+            record["record_id"],
+            receipt={"action_summary": clip_summary(gateway, "rerun_clip", "A clip")},
+        )
+    assert "snow starts to fall" in stored(phone)
+    phone.locator(".sheet").get_by_role("button", name="Queue 2", exact=True).click()
+    confirms = wait_for(
+        lambda: len(requests(gateway, "rerun_clip", "confirm")) == 2
+        and requests(gateway, "rerun_clip", "confirm"),
+        what="2 confirms",
+        page=phone,
+    )
+    for record in confirms:
+        gateway.acknowledge(
+            record["record_id"],
+            receipt={
+                "job_ids": ["a" * 32],
+                "action_summary": clip_summary(gateway, "rerun_clip", "A clip"),
+            },
+        )
+    expect(phone.get_by_role("heading", name="Again with changes: 2 queued")).to_be_visible()
+    assert "snow starts to fall" not in stored(phone)

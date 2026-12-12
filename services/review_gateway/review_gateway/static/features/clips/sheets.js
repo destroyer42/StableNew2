@@ -311,7 +311,8 @@ const CLIP_BATCH = {
 };
 export function openClipBatch(items, action, done) {
   const [open, name, arrival] = CLIP_BATCH[action];
+  const lines = motionLines(items, action, "clip"); // PHONE-BATCH-MOTION: no wire change, each clip is its own request
   const ask = (params, back) =>
-    queueClips({ items, action, done, back, name, arrival, found: { settings: params.settings, version: params.settings_version, recipe: params.recipe } });
-  open(items, frame, ask);
+    queueClips({ items, action, done, back, name, arrival, lines, found: { settings: params.settings, version: params.settings_version, recipe: params.recipe } });
+  open(items, frame, ask, lines);
 }
