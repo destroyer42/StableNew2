@@ -175,6 +175,22 @@ def test_graph_schema_rejects_invalid_draft(schema, mutation):
     assert validate_graph(graph, schema)
 
 
+@pytest.mark.parametrize(
+    ("spec", "accepted"),
+    [
+        (["COMBO", {"options": ["euler", "heun"]}], True),
+        (["COMBO", {"options": ["heun"]}], False),
+        (["COMBO", {}], False),
+        (["COMBO"], False),
+        (["SAMPLER"], False),
+    ],
+)
+def test_a_dropdown_in_the_newer_node_schema_is_checked_against_its_options(spec, accepted):
+    info = {"KSamplerSelect": {"input": {"required": {"sampler_name": spec}}, "output": []}}
+    graph = {"41": {"class_type": "KSamplerSelect", "inputs": {"sampler_name": "euler"}}}
+    assert (validate_graph(graph, info) == []) is accepted
+
+
 def test_inventory_relative_yaml_and_file_hash_are_not_name_proof(tmp_path):
     models = tmp_path / "models"
     models.mkdir()

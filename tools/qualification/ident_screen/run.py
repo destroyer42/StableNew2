@@ -491,7 +491,7 @@ def run_stage(
         try:
             try:
                 client = client_factory(runtime.start())
-                _check_graphs(plan, client, group)
+                _check_graphs(plan, client, workspace, group)
             except RunRefused as exc:
                 result.stopped = f"graph check refused: {exc}"
                 save()
@@ -566,9 +566,16 @@ def _arm_peaks(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _check_graphs(plan: Mapping[str, Any], client: Any, arms: Sequence[str]) -> None:
-    """Every graph of the group against the running ComfyUI's own ``/object_info`` (classes, inputs and the model files it lists)."""
+def _check_graphs(
+    plan: Mapping[str, Any], client: Any, workspace: Workspace, arms: Sequence[str]
+) -> None:
+    """Each arm's first graph against the running ComfyUI's own ``/object_info`` (classes, inputs and the files it lists).
 
+    The pictures go up first: ``LoadImage`` lists only what is already in ComfyUI's input folder, and that folder starts empty."""
+
+    for arm in arms:
+        for name in plan_mod.input_names(plan, plan_mod.jobs_of(plan, arm)[0]):
+            client.upload_image(workspace.input_path(name), overwrite=True)
     info = client.get_object_info()
     problems: list[str] = []
     for arm in arms:
