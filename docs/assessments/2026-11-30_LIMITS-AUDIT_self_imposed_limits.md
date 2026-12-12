@@ -196,7 +196,7 @@ under `src/video/`.
 | ID | Limit | Origin | Verdict |
 |---|---|---|---|
 | V30 | LTX per-job non-explicit attestation; never default | (d) licence and owner; stability floor missed in the rematch | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
-| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. |
+| V31 | No automatic downloads; hashes verified; no custom ComfyUI nodes | (d) supply-chain choice | Keep. The node rule also blocks SVI Pro and third-party long-video nodes: an owner decision if ever wanted **2026-12-08 (LIMITS-VIDEO):** kept. **2026-12-12 (CONT-5):** owner exception for our own node, in that test only. |
 | V32 | Experimental workflows need a per-job opt-in | (d) N1 warn, don't block | Keep **2026-12-08 (LIMITS-VIDEO):** kept. |
 | V33 | VRAM floors 8,600 to 10,000 MiB (LTX 9,500 unmeasured), warn only | (e) | Fine; GPU unchanged **2026-12-08 (LIMITS-VIDEO):** kept. |
 | V34 | RAM advisories 16 GB (LTX 24 GB, unmeasured), warn only | (e) 32 GB host | **Stale** **2026-12-08 (LIMITS-VIDEO):** GPU test pending. (RAM re-baseline; warnings only today). |
