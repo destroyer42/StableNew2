@@ -775,9 +775,14 @@ class PromptAiSuggestions:
     def _offer(self, request: AssistRequest) -> None:
         self._offered[request.request_id] = request.kind.value
 
-    def _applied(self, request: AssistRequest) -> None:
+    def _applied(self, request: AssistRequest | None) -> str:
+        """Record an apply press; returns the id the undo journal keeps."""
+
+        if request is None:
+            return ""
         self._offered.pop(request.request_id, None)
         self._note(request.request_id, request.kind.value, "applied")
+        return request.request_id
 
     def _leave(self, user_action: str = "dismissed") -> None:
         """Every suggestion still unapplied is gone: dismissed, or expired because its source changed."""
@@ -1017,10 +1022,9 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 self.tab.workspace_state.get_current_slot_index(),
                 lambda: self._undo_variety(current, after, index, row_index),
-                self._variety_request.request_id,
+                self._applied(self._variety_request),
             )
         )
-        self._applied(self._variety_request)
         dialog.show_variety(self._variety_review(after, trust))
         dialog.status(
             f"Added to slot {row.slot}. The pack is modified and unsaved; save it through the ordinary workflow."
@@ -1309,10 +1313,9 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 after.slot_index,
                 lambda: self._undo_proposal(context, after, row_index),
-                self._proposal_request.request_id,
+                self._applied(self._proposal_request),
             )
         )
-        self._applied(self._proposal_request)
         dialog.show_proposal(self._proposal_review(after, trust))
         dialog.status(
             f"Added slot {row.slot_name} and its marker. The pack is modified and unsaved; save it through the ordinary "
@@ -1622,10 +1625,9 @@ class PromptAiSuggestions:
                 after.pack_identity,
                 after.slot_index,
                 lambda: self._undo_phrase(context, after, span, name, row_index),
-                self._phrase_request.request_id,
+                self._applied(self._phrase_request),
             )
         )
-        self._applied(self._phrase_request)
         dialog.show_phrase(self._phrase_review(after, trust))
         dialog.status(
             f"Added slot {name} and replaced the selected words with its marker. The pack is modified and unsaved; save it "
@@ -1808,10 +1810,9 @@ class PromptAiSuggestions:
                 pack_identity,
                 index,
                 lambda: self._undo_rewrite(pack_identity, index, before, after),
-                snapshot.request.request_id,
+                self._applied(snapshot.request),
             )
         )
-        self._applied(snapshot.request)
         dialog.clear_sensitive()
         dialog.status(
             "Rewrite accepted into the editing buffer. Save and Preview through the ordinary workflow."
