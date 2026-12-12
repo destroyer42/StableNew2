@@ -191,6 +191,8 @@ class Report:
     reworks: ReworkCounts = field(default_factory=ReworkCounts)
     #: CR-5: the clip ratings tallied (``clip_review_tallies``); ``None`` when none were read.
     clip_reviews: Any = None
+    #: PHONE-AI-RESULTS: ready lines on jobs made from an AI suggestion (``suggestion_outcomes``).
+    suggestions: tuple[str, ...] = ()
 
     @property
     def joined(self) -> int:
@@ -991,7 +993,7 @@ def summary_lines(report: Report) -> list[str]:
             f"cancelled; {made.decided_sources} of the pictures had a decision first). Their results: "
             f"kept {made.kept}, deleted {made.deleted}, not decided {made.undecided}."
         )
-    return lines
+    return [*lines, *report.suggestions]
 
 
 def reason_labels(lists: Any) -> dict[str, str]:

@@ -439,7 +439,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `clip_pairs_loader.py`: LEARN-PAIR P1c: compose the read-only sources of the Clip pairs pane
 - `history_compare_service.py`: Read-only "Compare with Parent" (PR-HISTORY-610B): resolve and assess ONE direct parent/child pair
 - `history_iterate_service.py`: Glue for "Iterate from History" (PR-HISTORY-610A): re-reads the canonical record, then hands off - never queu…
-- `keep_rates_loader.py`: LEARN-JOIN: compose the three read-only sources of the keep-rates report
+- `keep_rates_loader.py`: LEARN-JOIN: compose the read-only sources of the keep-rates report
 - `learning_controller.py`: Coordinate Learning experiment design, plan construction, execution, review, and ratings
 - `learning_loop_loader.py`: LEARN-LOOP LOOP-2: the sources behind the Suggestions and What changed panes, and the owner's acts on them
 - `learning_profile_publication.py`: Small UI adapter for explicit publication, using existing background/record/profile owners
@@ -888,6 +888,7 @@ deliberately no module total here, so parallel branches that add or remove modul
 - `staged_recommendations.py`: Non-mutating recommendation patches for staged-curation derived jobs
 - `study_catalog.py`: One declarative catalog of the Learning study types: data and references, no behaviour
 - `study_eligibility.py`: What the Learning baseline's model can be tested with, before the operator picks a study form (LEARN-NAV-871)
+- `suggestion_outcomes.py`: Were the pictures and clips made from an AI suggestion kept or deleted? (PHONE-AI-RESULTS)
 - `two_axis_grid.py`: Two-axis (CFG Scale / Steps / LoRA Strength) exploratory comparison: plan once, materialize frozen cells
 - `value_identity.py`: Deterministic grouping identity for JSON-like Learning variant values
 - `variable_metadata.py`: Variable metadata registry for learning experiments
