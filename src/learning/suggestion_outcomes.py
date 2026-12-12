@@ -2,9 +2,9 @@
 
 A job queued from a suggestion records ``phone_control.assist.suggestion_id``. Its current Keep / Delete is read with
 ``decision_rates`` (one unit per image by its bytes, a stage pair once) and set beside the other phone jobs of the same
-kind and name since ids
-were first recorded. "Still undecided" is what the job has published to the phone with no Keep or Delete. A difference is
-stated only by the What You Keep rule, and never for clips. Nothing here is written, ranked or recommended.
+kind and name since ids were first recorded. "Still undecided" is what the job has published to the phone with no Keep
+or Delete. A difference is stated only by the What You Keep rule, and never for clips. Nothing here is written, ranked
+or recommended.
 """
 
 from __future__ import annotations
@@ -23,8 +23,9 @@ from src.learning.decision_rates import (
 )
 from src.pipeline.phone_settings_provenance import PHONE_CONTROL_KEY
 
-#: No job recorded a suggestion id before the phone's AI help shipped; older jobs are not read at all.
-RECORDED_SINCE = "2026-11-29"
+#: No merged version could record a suggestion id before this day (the job field arrived with PHONE-CONTROL P0a, the
+#: phone's AI help that hands out ids a day later), so older jobs are not read at all.
+RECORDED_SINCE = "2026-11-28"
 #: The suggestion kind of a job whose request the AI event log no longer holds.
 UNRECORDED = "unrecorded"
 _REQUEST_PREFIX = "phone-"

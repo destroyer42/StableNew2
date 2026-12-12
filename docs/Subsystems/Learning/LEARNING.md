@@ -752,13 +752,13 @@ keep and favourite rates with reason-tag counts (Suggestions and What changed pa
 CFG and PromptPack; and by named batch. `src/learning/decision_rates.py` takes each image's current Keep or Delete
 (last disposition row for its bytes, desktop or phone; Re-work and Undo do not count), joins it by `source_job_id` to the
 job's NJR (`JobRepository.read_snapshots_for_jobs`, `mode=ro`, primary-key chunks) and aggregates. Videos are
-excluded. It also counts unjoined decisions and undecided published images.
+excluded; unjoined decisions and undecided published images are counted.
 
 A difference is shown only when a Newcombe 95% interval against the rest of the group, Bonferroni-corrected for the
 options compared, excludes zero with at least 30 images on each side; otherwise it reads "not enough yet". The report is
 observational (invariant 5): it feeds no recommendation, publication, Apply or setting, writes nothing and is not
-stored. The Learning digest (section 3.22) may turn a difference into a proposal to test or a note, never a default. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`). It and `tools.ai_suggestion_report` also count phone
-jobs from AI advice beside the rest (`suggestion_outcomes.py`).
+stored. The Learning digest (section 3.22) may turn a difference into a proposal to test or a note, never a default. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`). **What You Keep** and `tools.ai_suggestion_report` also
+count phone jobs from AI advice beside the rest (`suggestion_outcomes.py`).
 
 **Reasons and lanes (REVIEW-LANES F).** The same rows also give, per option: the share of deletes with a reason that
 named each reason, the share of keeps with a positive that named each positive, and **Needed fixing**, the share of keeps
@@ -853,7 +853,7 @@ other study types. LoRA strength is offered since LOOP-5b (section 3.26). Contra
 ### 3.22 Learning digest and proposals (LEARN-LOOP LOOP-1)
 
 `src/learning/learning_digest.py` composes the readers that already exist into **findings** and ranked **proposals**.
-It is derived and never stored. It writes nothing, adds no evidence rule or threshold, submits no job, changes no
+It is derived, never stored: it writes nothing, adds no rule or threshold, submits no job, changes no
 setting and calls no backend or model. `build_digest` is pure; `load_digest` (worker thread only) reads the evidence
 file, job snapshots through an injected read-only reader, saved experiments, and the publication rule and favourites
 through an injected `ProfilePublicationService`. A next-action set per model is injected too (nothing builds one yet).
