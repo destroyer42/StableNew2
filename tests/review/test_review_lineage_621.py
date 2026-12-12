@@ -31,6 +31,7 @@ from src.utils.image_metadata import (
     BASELINE_AS_SENT,
     BASELINE_ORIGINAL,
     resolve_rework_baseline,
+    resolve_scene_prompt,
 )
 from tests.helpers.batch_ops_201 import admit, image_file, make_stack, review_njr, settle_fifo
 
@@ -193,6 +194,68 @@ def test_stage_original_wins_over_the_generation_original_and_negatives_resolve_
 
     assert baseline.prompt == "stage original"
     assert (baseline.negative_prompt, baseline.negative_basis) == ("gen neg", BASELINE_ORIGINAL)
+
+
+def _face_fixed(*history, **stage):
+    """A picture ADetailer finished: its last stage's prompts are the face pass's own."""
+
+    return {
+        "generation": {"original_prompt": "perfect face"},
+        "stage_history": list(history),
+        "stage_manifest": {
+            "stage": "adetailer",
+            "original_prompt": "perfect face",
+            "prompt": "perfect face, sharp eyes",
+            "negative_prompt": "bad eyes",
+            **stage,
+        },
+    }
+
+
+def test_a_face_fixed_picture_keeps_the_prompts_it_was_generated_with():
+    scene = {"stage": "txt2img", "prompt": "a fox, masterpiece", "negative_prompt": "blurry"}
+    authored = {**scene, "original_prompt": "a fox", "original_negative_prompt": "blur"}
+    hands = {"stage": "adetailer", "prompt": "perfect hands", "original_prompt": "perfect hands"}
+
+    assert resolve_rework_baseline(_face_fixed(scene)) == (
+        "a fox, masterpiece",
+        "blurry",
+        BASELINE_AS_SENT,
+        BASELINE_AS_SENT,
+    )
+    for payload in (
+        _face_fixed(authored),
+        _face_fixed(authored, hands),
+        _face_fixed(authored, stage="upscale"),
+    ):
+        assert resolve_rework_baseline(payload) == (
+            "a fox",
+            "blur",
+            BASELINE_ORIGINAL,
+            BASELINE_ORIGINAL,
+        )
+    # The face pass's negative is not the picture's either, even when the picture recorded none.
+    assert resolve_rework_baseline(_face_fixed({**scene, "negative_prompt": ""}))[1] == ""
+
+
+def test_only_a_later_pass_with_a_recorded_generation_looks_back():
+    scene = {"stage": "txt2img", "prompt": "a fox"}
+
+    assert resolve_rework_baseline(_face_fixed()).prompt == "perfect face"
+    assert resolve_rework_baseline(_face_fixed({"stage": "txt2img"})).prompt == "perfect face"
+    redrawn = _face_fixed(scene, stage="img2img", original_prompt="a wolf")
+    assert resolve_rework_baseline(redrawn).prompt == "a wolf"
+
+
+@pytest.mark.parametrize("recorded", ["perfect face", "perfect  face,\nsharp eyes"])
+def test_a_clips_face_prompt_is_swapped_for_the_pictures_and_any_other_prompt_is_kept(recorded):
+    picture = _face_fixed({"stage": "txt2img", "prompt": "a  fox"})
+
+    assert resolve_scene_prompt(picture, recorded) == "a fox"
+    for kept in ("perfect face, she smiles", "my own words", ""):
+        assert resolve_scene_prompt(picture, kept) == kept
+    for unreadable in (None, {}, _face_fixed()):
+        assert resolve_scene_prompt(unreadable, recorded) == recorded
 
 
 # --- prompt provenance ------------------------------------------------------------------------------------------------

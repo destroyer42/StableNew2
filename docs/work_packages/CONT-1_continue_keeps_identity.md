@@ -35,6 +35,7 @@ CONT-3).
   (`compose_prompt` / `split_composed_prompt`). No words: the clip's prompt. A clip with no recorded motion phrase keeps
   its whole prompt and gets the words after it. The phrase is recorded (`motion_intent`, intent `continue_clip`), so a
   continuation of a continuation replaces it again.
+  The source picture's ADetailer prompt is never the scene: its own prompt is (`resolve_scene_prompt`).
 - **Negative prompt:** the continued clip's own.
 - **Length:** the continued clip's own (a take's last segment), moved to the engine's nearest legal count. A length the
   phone asks for, or the desktop's Length choice, wins.
@@ -57,7 +58,6 @@ CONT-3).
 
 - Continuations already made with the typed words as their whole prompt have lost their scene. Continue from the
   original clip to get it back.
-- A scene prompt composed with a motion phrase that was never recorded cannot be split; new words are added after it.
 - Takes with helper LoRAs have run only against a fake ComfyUI.
 
 ## Check (CONT-CHECK, run 2026-12-02, owner rating unblinded 2026-12-03)

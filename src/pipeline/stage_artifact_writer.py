@@ -82,6 +82,10 @@ def extract_stage_history(input_image_path: Path) -> list[dict[str, Any]]:
                     "prompt": stage_manifest.get("prompt", ""),
                     "negative_prompt": stage_manifest.get("negative_prompt", ""),
                 }
+                # As authored, before the optimizer: what a re-work or a clip of the result starts from.
+                for field in ("original_prompt", "original_negative_prompt"):
+                    if stage_manifest.get(field):
+                        current_manifest[field] = stage_manifest[field]
                 return stage_history + [current_manifest]
             return stage_history
     except Exception as exc:  # noqa: BLE001 - history is optional; the stage goes on

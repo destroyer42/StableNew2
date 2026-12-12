@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Final
 
 from src.controller.storyboard_submission_service import (
@@ -27,6 +28,7 @@ from src.controller.storyboard_submission_service import (
     StoryboardSubmissionService,
 )
 from src.pipeline.njr_core_v26 import thaw_json
+from src.utils.image_metadata import extract_embedded_metadata, resolve_scene_prompt
 from src.video.clip_finishing import FINISHING_KEY, LOOP_OFF, ClipFinishError, normalize_finishing
 from src.video.handoff_frame import Handoff, choose
 from src.video.motion_intent import (
@@ -139,6 +141,33 @@ def find_clip_in_storyboards(
     return as_root
 
 
+def _source_picture(njr: Any, stage: Mapping[str, Any]) -> str:
+    """The picture a clip was made from: the operator's own file, else the job's input ("" when none)."""
+
+    prepared = _mapping(stage.get("source_preparation")).get("original_source_path")
+    inputs = tuple(getattr(njr, "input_image_paths", ()) or ())
+    return str(prepared or (inputs[0] if inputs else ""))
+
+
+def _scene_prompt(repository: Any, prompt: str, picture: str, tree: StoryboardTree | None) -> str:
+    """``prompt``, or the source picture's own where the clip carries the face prompt of its ADetailer pass.
+
+    A Storyboard's takes start from hand-off frames, so the picture is the one its root began with. One that is gone,
+    or records nothing, leaves the prompt as it is.
+    """
+
+    if tree is not None:
+        picture = tree.root.image_path
+        if tree.root.job_id:
+            try:
+                picture = _source_picture(*_read_clip(repository, tree.root.job_id))
+            except ContinueRefused:
+                return prompt
+    if not prompt or not picture:
+        return prompt
+    return resolve_scene_prompt(extract_embedded_metadata(Path(picture)).payload, prompt)
+
+
 def _own_seconds(stage: Mapping[str, Any]) -> float | None:
     """How long the clip's own generation is: its last segment's for a take or sequence, else the job's."""
 
@@ -249,6 +278,9 @@ def inspect_continuation(service: StoryboardSubmissionService, job_id: str) -> C
     elif not segments:
         frames = recorded_clip_frames(repository, job_id)
     prompt, phrase = split_composed_prompt(prompt, phrase)
+    prompt = _scene_prompt(
+        repository, prompt, _source_picture(njr, stage), None if found is None else found[0]
+    )
     declared = None if spec is None else frame_count_policy(spec)
     policy = None if declared is None else length_policy(declared)
     seconds = _own_seconds(stage)

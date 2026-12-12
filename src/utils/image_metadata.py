@@ -624,15 +624,54 @@ class ReworkBaseline(NamedTuple):
     negative_basis: str
 
 
+#: The stages whose prompt describes the whole picture. A later pass has a prompt for its own job (ADetailer: a face).
+_GENERATING_STAGES = ("txt2img", "img2img")
+
+
+def _generating_entry(payload: dict[str, Any]) -> dict[str, Any] | None:
+    """The latest recorded generating stage of a picture whose last stage is a later pass, when it has a prompt."""
+
+    stage = _dict_or_empty(payload.get("stage_manifest")).get("stage") or payload.get("stage")
+    if not stage or stage in _GENERATING_STAGES:
+        return None
+    for entry in _iter_history_entries(payload):
+        if entry.get("stage") in _GENERATING_STAGES and any(_entry_prompt(entry, "prompt")):
+            return entry
+    return None
+
+
+def _entry_prompt(entry: dict[str, Any], field: str) -> tuple[str, str]:
+    """``(as authored, as sent)`` of one history entry's ``prompt`` or ``negative_prompt``."""
+
+    return _first_non_empty_string(entry.get(f"original_{field}")), _first_non_empty_string(
+        entry.get(field),
+        entry.get(f"final_{field}"),
+        _dict_or_empty(entry.get("config")).get(field),
+    )
+
+
 def resolve_rework_baseline(metadata_payload: dict[str, Any] | None) -> ReworkBaseline:
     """The recorded original prompts (``stage_manifest.original_*`` first, then ``generation.original_*``).
 
     Every stage runs the prompt optimizer again on the prompt it is given, so re-working from the optimized
     (``final``) prompt optimizes an already optimized prompt. An image with no recorded original falls back to the
     prompt that was sent (``resolve_prompt_fields``), labelled ``as_sent`` so the operator can see which it is.
+
+    A picture that ADetailer or an upscale finished keeps the prompts of the stage that generated it, both from that
+    one history entry: the last stage's own describe only its pass (owner, 2026-12-11).
     """
 
     payload = metadata_payload if isinstance(metadata_payload, dict) else {}
+    made_by = _generating_entry(payload)
+    if made_by is not None:
+        authored, sent = _entry_prompt(made_by, "prompt")
+        authored_negative, sent_negative = _entry_prompt(made_by, "negative_prompt")
+        return ReworkBaseline(
+            prompt=authored or sent,
+            negative_prompt=authored_negative or sent_negative,
+            prompt_basis=BASELINE_ORIGINAL if authored else BASELINE_AS_SENT,
+            negative_basis=BASELINE_ORIGINAL if authored_negative else BASELINE_AS_SENT,
+        )
     stage_manifest = _dict_or_empty(payload.get("stage_manifest"))
     generation = _dict_or_empty(payload.get("generation"))
     as_sent, as_sent_negative = resolve_prompt_fields(payload)
@@ -648,6 +687,23 @@ def resolve_rework_baseline(metadata_payload: dict[str, Any] | None) -> ReworkBa
         prompt_basis=BASELINE_ORIGINAL if original else BASELINE_AS_SENT,
         negative_basis=BASELINE_ORIGINAL if original_negative else BASELINE_AS_SENT,
     )
+
+
+def resolve_scene_prompt(metadata_payload: dict[str, Any] | None, prompt: str) -> str:
+    """``prompt``, unless it is the prompt of the picture's last pass (ADetailer's face prompt): then the picture's own.
+
+    Clips made before 2026-12-11 recorded that pass's prompt as their scene. White space is ignored, because the phone
+    folds it; a prompt that was typed or edited is kept.
+    """
+
+    payload = metadata_payload if isinstance(metadata_payload, dict) else {}
+    if _generating_entry(payload) is None:
+        return prompt
+    words = " ".join(prompt.split())
+    last_pass = _entry_prompt(_dict_or_empty(payload.get("stage_manifest")), "prompt")
+    if not words or words not in (" ".join(text.split()) for text in last_pass):
+        return prompt
+    return " ".join(resolve_rework_baseline(payload).prompt.split())
 
 
 def resolve_model_vae_fields(metadata_payload: dict[str, Any] | None) -> tuple[str, str]:
