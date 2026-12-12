@@ -105,6 +105,7 @@ class LedgerLaneFacts:
         #: MORE-INFO-2: this PC can read an item's job (the same repository), and the gateway takes it.
         self.item_settings = False
         self._unavailable: dict[str, dict[str, Any] | None] = {}  # by the picture's digest
+        self._rel_paths: dict[str, str] = {}  # by the path a job recorded
 
     def revision(self) -> Any:
         """Changes when the ledger is written in a way that can change what these facts say (``None``: this ledger
@@ -181,17 +182,26 @@ class LedgerLaneFacts:
         self._watch(str(row["library_id"]), str(row["sha256"]))
         return str(self._ledger.file_digest(row["library_id"], row["sha256"]))
 
+    def _rel_path(self, text: str) -> str:
+        """The path a job recorded, below the output folder. Kept: it does not move, and resolving thousands of them
+        was most of a build's time."""
+
+        if text not in self._rel_paths:
+            path = Path(text)
+            if path.is_absolute():
+                path = path.resolve().relative_to(self._root)
+            self._rel_paths[text] = path.as_posix()
+        return self._rel_paths[text]
+
     def _published_outputs(self, job_id: str) -> list[Any]:
         if self._outputs_of_job is None:
             return []
         rows = []
         try:
             for text in self._outputs_of_job(job_id):
-                path = Path(text)
-                if path.is_absolute():
-                    path = path.resolve().relative_to(self._root)
-                self._watch(path.as_posix())
-                rows.append(self._ledger.published_by_path(path.as_posix()))
+                rel_path = self._rel_path(text)
+                self._watch(rel_path)
+                rows.append(self._ledger.published_by_path(rel_path))
         except Exception as error:  # noqa: BLE001 - an unreadable job leaves its item "started"
             log.debug("A lane job's outputs could not be read (%s)", type(error).__name__)
         return rows

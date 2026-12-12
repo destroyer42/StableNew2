@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from src.video import storyboard_tree_store as tree_store
 from src.video.sequence_plan import ROOT_PARENT
 from src.video.storyboard_tree import (
     MAX_ROWS,
@@ -171,6 +172,41 @@ def test_list_trees_orders_newest_first_and_ignores_strangers(tmp_path: Path) ->
     rows = store.list_trees()
     assert [r[0] for r in rows] == [second.storyboard_id, first.storyboard_id]
     assert rows[0][1] == "Two" and rows[0][2] == second.updated_at
+
+
+def test_only_changed_files_are_read_again(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The phone searches every storyboard for each continued clip, so an unchanged file is read once."""
+
+    read: list[str] = []
+    real = tree_store.read_tree
+    monkeypatch.setattr(
+        tree_store, "read_tree", lambda path: read.append(Path(path).stem) or real(path)
+    )
+    ids = [char * 32 for char in "abc"]
+    for storyboard_id in ids:
+        StoryboardTreeStore(tmp_path).save(replace(_tree(), storyboard_id=storyboard_id))
+    broken = tmp_path / ("d" * 32 + ".json")
+    broken.write_text("{", encoding="utf-8")
+    read.clear()
+    first = StoryboardTreeStore(tmp_path).trees()
+    assert sorted(read) == [*ids, broken.stem] and {tree.storyboard_id for tree in first} == {*ids}
+
+    # A new store (the phone makes one per request) reads only the file it could not read.
+    read.clear()
+    assert StoryboardTreeStore(tmp_path).trees() == first and read == [broken.stem]
+
+    # Saved here, changed by another program, repaired and deleted: all are seen at the next search.
+    broken.unlink()
+    store = StoryboardTreeStore(tmp_path)
+    saved = store.save(store.load(ids[0]).with_take(_take("t2", "t1")))
+    other = replace(store.load(ids[1]), title="Changed elsewhere").to_dict()
+    (tmp_path / f"{ids[1]}.json").write_text(json.dumps(other), encoding="utf-8")
+    (tmp_path / f"{ids[2]}.json").unlink()
+    read.clear()
+    now = {tree.storyboard_id: tree for tree in store.trees()}
+    assert sorted(read) == ids[:2] and set(now) == set(ids[:2])
+    assert now[ids[0]] == saved and now[ids[1]].title == "Changed elsewhere"
+    assert [row[1] for row in store.list_trees()] == [tree.title for tree in store.trees()]
 
 
 def test_path_escape_and_bad_ids_are_refused(tmp_path: Path) -> None:

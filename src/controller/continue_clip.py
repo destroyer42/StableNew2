@@ -48,7 +48,7 @@ from src.video.storyboard_root import (
     read_root_frames,
     recorded_clip_frames,
 )
-from src.video.storyboard_tree import StoryboardTree, StoryboardTreeError, Take
+from src.video.storyboard_tree import StoryboardTree, Take
 from src.video.wan_helper_loras import HELPER_LORAS_KEY, carry_helper_loras
 from src.video.workflow_frame_count import frame_count_policy
 
@@ -127,11 +127,7 @@ def find_clip_in_storyboards(
     """The newest Storyboard that holds ``job_id`` as a take's current attempt, else as its root clip."""
 
     as_root: tuple[StoryboardTree, str] | None = None
-    for storyboard_id, _title, _updated in service.store.list_trees():
-        try:
-            tree = service.store.load(storyboard_id)
-        except StoryboardTreeError:
-            continue
+    for tree in service.store.trees():
         # Only the current attempt: an older attempt's clip is not what the take's cut holds.
         takes = [take for take in tree.takes if take.attempts and take.attempts[-1] == job_id]
         if takes:  # a sequential chain ends at its last position

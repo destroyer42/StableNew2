@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -310,7 +311,7 @@ def test_an_immich_receipt_finishes_a_gallery_item(env):
     assert finished["count"] == 0
 
 
-def test_a_lane_items_results_are_the_published_outputs_of_its_jobs(env):
+def test_a_lane_items_results_are_the_published_outputs_of_its_jobs(env, monkeypatch):
     _record, _row, sha = _decide(env, env.large, "keep", lane={"id": "clip"})
     facts = LedgerLaneFacts(
         env.ledger, env.root, lambda job: [str(env.small)] if job == "j" else []
@@ -330,6 +331,10 @@ def test_a_lane_items_results_are_the_published_outputs_of_its_jobs(env):
 
     assert facts.results(entry, ["j"]) == [(small_sha, "clip")]
     assert facts.results(entry, ["other"]) == []
+
+    # A recorded path is resolved once: a build asks for thousands of them, after every queued clip.
+    monkeypatch.setattr(Path, "resolve", lambda *_a, **_k: pytest.fail("resolved again"))
+    assert facts.results(entry, ["j"]) == [(small_sha, "clip")]
 
 
 def test_a_jobs_outputs_are_read_from_the_repository_once_finished(env):
