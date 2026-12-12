@@ -20,6 +20,7 @@ from src.api.webui_failure_evidence import DispatchCertainty, FailureAssessment,
 from src.controller.job_execution_controller import JobExecutionController
 from src.controller.job_service import JobService
 from src.controller.webui_outage_coordinator import ProbeResult, WebUIOutageCoordinator
+from src.queue import job_queue
 from src.queue.dispatch_evidence import NEVER_INVOKED, assess_dispatch
 from src.queue.job_model import Job, JobStatus, StageCheckpoint
 from src.queue.job_queue import JobQueue
@@ -301,7 +302,8 @@ def test_listeners_may_re_enter_the_queue_while_a_refusal_is_announced(stack):
 # --- progress ---------------------------------------------------------------------------------------------------------
 
 
-def test_record_progress_only_touches_a_running_job(stack):
+def test_record_progress_only_touches_a_running_job(stack, monkeypatch):
+    monkeypatch.setattr(job_queue, "PROGRESS_WRITE_INTERVAL_S", 0.0)  # every report reaches the row
     stack.queue.submit(make_queue_job(JOB))
     assert stack.queue.record_progress(JOB, 0.5, 3.0) is None  # still QUEUED
     assert stack.repository.get_job_model(JOB).progress == 0.0
