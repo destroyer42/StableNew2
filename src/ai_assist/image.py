@@ -1,13 +1,14 @@
 """The one way a picture is prepared for a request: reduced, re-encoded and stripped of every metadata field.
 
 Re-encoding from pixels drops PNG text chunks (which hold generation prompts), EXIF and colour profiles. Reads the file
-it is given and writes nothing; call it off the GUI thread.
+(or the open binary stream) it is given and writes nothing; call it off the GUI thread.
 """
 
 from __future__ import annotations
 
 import io
 from pathlib import Path
+from typing import BinaryIO
 
 from PIL import Image, ImageOps
 
@@ -17,7 +18,7 @@ from src.ai_assist.contracts import MAX_IMAGE_BYTES
 MAX_IMAGE_EDGE = 512
 
 
-def prepare_image(path: str | Path) -> bytes:
+def prepare_image(path: str | Path | BinaryIO) -> bytes:
     """JPEG bytes of at most :data:`MAX_IMAGE_BYTES`. Raises ``OSError`` or ``ValueError`` for an unreadable picture."""
 
     with Image.open(path) as source:

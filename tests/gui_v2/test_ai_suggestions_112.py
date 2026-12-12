@@ -506,6 +506,40 @@ def test_preview_dialog_enables_and_revokes_only_through_the_owner(journey):
     dialog.destroy()
 
 
+@pytest.mark.parametrize("saved", [True, False])
+def test_preview_dialog_shows_the_automatic_look_switch_and_its_state(journey, saved):
+    """SMART-REVIEW-200: the checkbox reads and sets the owner's switch; without a look there is no checkbox."""
+
+    class Look:
+        enabled = True
+
+        def set_enabled(self, enabled):
+            self.enabled = enabled
+            return "" if saved else "This choice could not be saved."
+
+        def state_text(self):
+            return "Waiting for new pictures." if self.enabled else "Off."
+
+    j = journey
+    j.owner.auto_look = None
+    dialog = j.flow.open_preview()
+    assert not hasattr(dialog, "auto_look_box")
+    dialog.destroy()
+
+    j.owner.auto_look = Look()
+    dialog = j.flow.open_preview()
+    assert dialog.auto_look_box.cget("text") == "AI looks at new pictures"
+    assert dialog.auto_look_var.get() is True
+    assert dialog.auto_look_status.get() == "Waiting for new pictures."
+    dialog.auto_look_box.invoke()
+    assert j.owner.auto_look.enabled is False and dialog.auto_look_status.get() == "Off."
+    assert ("could not be saved" in dialog.result_var.get()) is not saved
+    dialog.auto_look_box.invoke()
+    assert j.owner.auto_look.enabled is True
+    dialog.destroy()
+    j.owner.auto_look = None  # this stand-in has no thread for the owner to close
+
+
 def test_remote_picker_disables_during_request_and_review_shows_bound_model(journey, monkeypatch):
     from dataclasses import replace
 

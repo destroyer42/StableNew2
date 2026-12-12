@@ -81,6 +81,10 @@ SITTING_OUTCOME_KIND = "blind_sitting_outcome"
 #: under ``metadata.clip_pair``, no prompt text and none of the image rating keys. Not a rating and not a decision; the
 #: recommendation engine and analytics skip it (invariant 8a).
 CLIP_PAIR_LINK_KIND = "clip_pair_link"
+#: SMART-REVIEW-200: what the worker's vision model said about one picture (``src/review/ai_looks.py``): digests and
+#: closed values under ``metadata.ai_look``. An unverified AI answer, never a rating, a decision or Learning evidence;
+#: every reader of ratings skips it.
+AI_LOOK_KIND = "ai_look"
 
 
 def is_set_aside(metadata: Any) -> bool:

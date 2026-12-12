@@ -18,7 +18,7 @@ ENDPOINT = f"http://{HOST}:{PORT}"
 RUNTIME_VERSION = "0.40.16"
 DEFAULT_MODEL = "qwen3.5:4b-q4_K_M"
 #: A third-party build of the default model with its refusal behaviour removed. Never active unless the operator
-#: approves it and picks it; not in VISION_MODELS because it has not been tried with a picture.
+#: approves it and picks it, or approved it and an image review was declined (SMART-REVIEW-200 OD-6).
 UNCENSORED_MODEL = "huihui_ai/qwen3.5-abliterated:4B"
 MODEL_LABELS = {
     DEFAULT_MODEL: "Qwen3.5-4B (default)",
@@ -28,6 +28,8 @@ MODEL_LABELS = {
 MODELS = tuple(MODEL_LABELS)
 #: Approved models that accept a picture (ASSIST-FIX motion phrase). Any other model is never sent one.
 VISION_MODELS = frozenset({DEFAULT_MODEL})
+#: Approved models that accept an ``IMAGE_REVIEW`` picture: motion ideas stay with ``VISION_MODELS``.
+REVIEW_VISION_MODELS = VISION_MODELS | {UNCENSORED_MODEL}
 _DEFAULT_SELECTION = "default"
 REMOTE_PREVIEW_LABEL = "Remote AI Assist Preview (unqualified)"
 REMOTE_DISCLOSURE = "Request content is sent through the operator-managed encrypted SSH tunnel."

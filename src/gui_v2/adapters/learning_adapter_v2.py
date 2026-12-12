@@ -13,7 +13,7 @@ from typing import Any
 
 from src.learning.learning_adapter import prepare_learning_run
 from src.learning.learning_plan import LearningPlan, LearningRunStep
-from src.learning.learning_record import LearningRecord, LearningRecordWriter
+from src.learning.learning_record import AI_LOOK_KIND, LearningRecord, LearningRecordWriter
 from src.learning.learning_runner import LearningRunner
 
 
@@ -100,7 +100,9 @@ def list_recent_learning_records(records_path: Path, limit: int = 10) -> list[Le
         lines = path.read_text(encoding="utf-8").splitlines()
     except Exception:
         return []
-    for line in lines[-limit:]:
+    # SMART-REVIEW-200: an AI's look at a picture is not a run; a batch of them must not push the runs out of the list.
+    marker = f'"{AI_LOOK_KIND}"'
+    for line in [text for text in lines if marker not in text][-limit:]:
         try:
             records.append(LearningRecord.from_json(line))
         except Exception:

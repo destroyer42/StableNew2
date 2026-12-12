@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from src.ai_assist.activation import ActivationRefused
 from src.ai_assist.contracts import AssistOutcome, AssistRequest, OutcomeCode
@@ -64,6 +65,9 @@ from src.ai_assist.status import (
     read_status,
 )
 from src.queue.job_model import JobStatus
+
+if TYPE_CHECKING:
+    from src.controller.app_controller_services.auto_look import AutoLook
 
 _REMOTE_STATUS = {
     RemoteState.RECOVERING: "AI Assist is checking the remote GPU.",
@@ -141,6 +145,8 @@ class AiAssistIntegration:
         self._active_id: str | None = None
         self.quiescent: bool | None = None
         self.service: AiAssistService | None = None
+        #: The automatic look at new pictures (SMART-REVIEW-200); set once by ``start_auto_look``.
+        self.auto_look: AutoLook | None = None
         self._root = resolve_ai_root(root)
         self._activity = QueueGenerationActivity(job_service)
         self._remote = remote if remote is not None else RemoteAssist(self._root)
@@ -550,16 +556,33 @@ class AiAssistIntegration:
     def cancel(self, request_id: str) -> bool:
         return bool(self.service is not None and self.service.cancel(request_id))
 
+    def attach_auto_look(self, look: AutoLook) -> bool:
+        """Give the automatic look this owner's lifetime and its place in the AI Preview window; ``False`` once closed."""
+
+        with self._lock:
+            if self._closed or self.auto_look is not None:
+                return False
+            self.auto_look = look
+            return True
+
     def begin_shutdown(self) -> None:
         with self._lock:
             self._closed = True
+            look = self.auto_look
             if self.service is not None:
                 self.service.begin_shutdown()
+        if look is not None:
+            look.begin_shutdown()
 
     def shutdown(self, timeout: float = 10.0) -> bool:
         self.begin_shutdown()
+        deadline = time.monotonic() + timeout
+        look = self.auto_look
         try:
-            self.quiescent = self.service is None or self.service.shutdown(timeout) is True
+            looked = look is None or look.join(timeout)
+            remaining = max(0.0, deadline - time.monotonic())
+            closed = self.service is None or self.service.shutdown(remaining) is True
+            self.quiescent = looked and closed
         except Exception:  # noqa: BLE001 - observable failure, never assume a child exited
             self.quiescent = False
         if not self.quiescent:

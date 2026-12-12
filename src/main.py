@@ -756,6 +756,11 @@ def main() -> None:
 
     start_batch_inbox(app_controller)
 
+    # SMART-REVIEW-200: the worker's vision model looks at new pictures while its per-user switch is on (the default).
+    from src.controller.app_controller_services.auto_look import start_auto_look
+
+    start_auto_look(app_controller)
+
     window.set_graceful_exit_handler(
         lambda reason=None: graceful_exit(
             app_controller,

@@ -23,6 +23,7 @@ from src.ai_assist.contracts import (
 from src.ai_assist.framing import FramingError, build_json_schema, render_prompt
 from src.ai_assist.image_review import IMAGE_REVIEW_PROMPT, build_response_schema
 from src.ai_assist.remote_preview import (
+    REVIEW_VISION_MODELS,
     VISION_MODELS,
     DuplicateRemoteKeyError,
     RemoteApproval,
@@ -240,7 +241,10 @@ class RemoteAssist:
         patient: bool = False,
     ) -> None:
         with self._lock:
-            self._probe_number += 1
+            if (
+                not one_off
+            ):  # a one-off probe publishes nothing, so it must not outdate one that does
+                self._probe_number += 1
             number = self._probe_number
         try:
             version = self._metadata("/api/version", token, patient)
@@ -333,16 +337,23 @@ class RemoteAssist:
         *,
         retry_reason: str = "",
         one_off: bool = False,
+        background: bool = False,
+        keep_alive: int = 0,
     ) -> RuntimeResult:
+        """``background`` is an automatic look: it never shows as the owner's running request. ``keep_alive`` is how many
+        seconds an image review's model stays in the worker's VRAM after the answer."""
+
         started = time.monotonic()
-        if request.image_jpeg and identity.model not in VISION_MODELS:
+        review = request.kind is SuggestionKind.IMAGE_REVIEW
+        if request.image_jpeg and identity.model not in (
+            REVIEW_VISION_MODELS if review else VISION_MODELS
+        ):
             return RuntimeResult(OutcomeCode.UNAVAILABLE, "image_model_unsupported")
         pictures = (
             {"images": [base64.b64encode(request.image_jpeg).decode("ascii")]}
             if request.image_jpeg
             else {}
         )
-        review = request.kind is SuggestionKind.IMAGE_REVIEW
         try:
             # An image review has its own closed response/2 answer and no authored text (``image_review.py``).
             schema = build_response_schema() if review else build_json_schema(request)
@@ -356,8 +367,9 @@ class RemoteAssist:
                     "format": schema,
                     "stream": False,
                     "think": False,
-                    # A touch-up shares the worker's GPU (RG-145): drop the model from VRAM as soon as this answer is out.
-                    **({"keep_alive": 0} if review else {}),
+                    # A touch-up shares the worker's GPU (RG-145): drop the model from VRAM as soon as this answer is
+                    # out, or after a short idle when the caller has another picture ready for the same model.
+                    **({"keep_alive": keep_alive} if review else {}),
                     "options": {
                         "num_ctx": limits.context_tokens,
                         "num_predict": limits.max_new_tokens,
@@ -381,7 +393,8 @@ class RemoteAssist:
             # The short-lived readiness cache is for display and monitoring. Revalidate identity before sending data.
             self._probe(identity, token, one_off, patient=True)
             self._require_approval(identity, token, one_off)
-            self.set_active(RemoteState.RUNNING)
+            if not background:
+                self.set_active(RemoteState.RUNNING)
             status, raw = self._transport(
                 "/api/generate",
                 body,
