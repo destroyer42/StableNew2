@@ -85,7 +85,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
 
 - Standing idle-GPU authority (replaces "GPU runs need the owner's go-ahead"): "whenever the queue is empty if there is stuff that needs to be run, go ahead and start on it. Inbetween runs, check if there is anything that's been
   sent from the phone that's waiting to be queued, run that first"
-- Idle-GPU runner: approved 2026-12-08 as recommended; IG-2, IG-3 built (inbox setting off), IG-4 built (Queue panel batch rows and controls), IG-5 built (phone batches, Hold/Resume, To Rate sitting; needs gateway redeploy), IG-6, IG-7 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md`). RG-145 (touch-up lane, OD-1 to OD-7, as recommended) is built after it
+- Idle-GPU runner: IG-1 to IG-5, IG-8 built; IG-9 first live batch ran 2026-12-11 (4 jobs completed, one at a time; phone Hold, Resume, mid-batch fix not yet checked by the owner; no batch Cancel on the phone); IG-6, IG-7 next (`docs/work_packages/IDLE-GPU-100_idle_batch_inbox.md` 9.1). RG-145 follows
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, matrix, RG-145, then ControlNet after a desktop qualification.
@@ -102,7 +102,7 @@ Retire walk:
 ## Next
 
 - IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra-screens proposal awaits the owner (not built). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) design awaits the owner.
-- CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (IDENT-0 harness + files done, PR open; stage I run next, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
+- CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (harness + files done; stage I run, rating next, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.
 - LEARN-PHONE-RATE/PROBE (REVIEW_GATEWAY 49.1-49.2): live since the 2026-12-11 deploy and restart; browser tests CI-only.
