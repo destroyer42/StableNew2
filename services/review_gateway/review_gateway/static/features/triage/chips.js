@@ -9,6 +9,9 @@
 // key; nothing more is sent) and the hold starts again, up to 30 s. Afterwards it sends a new decision for the same
 // item, which the gateway or the PC takes as replacing the first. So the next swipe never loses what was typed.
 //
+// SR200-8: a Delete's line may offer what the AI saw as "AI: Hands?". It taps the normal reason's chip, so the two are
+// always in step and the record is the same.
+//
 // LANE-FREE: with a PC that takes a hold, the lanes are chips of the item on screen, so this row is one line about the
 // decision before it: its thumbnail, where it went, its reasons (and rescue, which still gives it a lane) and ×.
 //
@@ -18,7 +21,7 @@
 
 import { bus } from "../../core/bus.js";
 import { el, toast } from "../../core/dom.js";
-import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, rescueText } from "../../core/lists.js";
+import { choiceNodes, laneText, mediaOf, membersFor, noteLeavingAlbum, reasonsFor, rescueText } from "../../core/lists.js";
 import { mediaUrl } from "../../core/media.js";
 import { amendHeld, decideUndoably, orderHeld } from "../../core/outbox.js";
 import { PLACES, hasTools, openTools } from "./tools.js";
@@ -33,14 +36,16 @@ let shown = null;
 export const chipRow = () => row;
 
 // `held` is the decision's idempotency key, or (a stage group) one target per member's record. CLIP-REVIEW CR-4: `extra`
-// is {offer, askWhy}: a rescue the Delete always has ({lane}), and false when the reasons are not to be asked again.
+// is {offer, askWhy, suggest}: a rescue the Delete always has ({lane}), false when the reasons are not to be asked
+// again, and the reason ids the AI's look suggests.
 export function showChips(item, verdict, favorite, held, lists, lane = null, extra = {}) {
   const targets = Array.isArray(held) ? held : [{ item, key: held, kept: verdict === "keep", favorite, pair: undefined }];
   const aside = { verdict: "delete", reasons: [], note: "", open: false };
   const state = { verdict, reasons: [], note: "", lane, why: false, aside };
   const compact = lists.body.lane_hold === true;
-  const { offer = null, askWhy = true } = extra;
-  shown = { item, lists, media: mediaOf(item), favorite, state, targets, compact, lane: lane?.id, offer, askWhy };
+  const { offer = null, askWhy = true, suggest = [] } = extra;
+  const media = mediaOf(item);
+  shown = { item, lists, media, favorite, state, targets, compact, lane: lane?.id, offer, askWhy, suggest };
   draw();
 }
 
@@ -68,10 +73,31 @@ function nodes() {
     return [el("div", { class: "chips" }, [back]), ...choiceNodes(lists, media, state.aside, asked)];
   }
   const found = choiceNodes(lists, media, state, { ...asked, rescue, withLanes: !shown.compact, offer: shown.offer, askWhy: shown.askWhy });
+  const offers = state.verdict === "delete" && shown.askWhy ? aiOffers() : null;
+  if (offers) found.splice(found.findIndex((node) => node.classList.contains("note-line")), 0, offers);
   if (!setAside() || state.why) return found;
   const others = shown.targets.filter((target) => !target.kept).length;
   const text = others > 1 ? "Why not the others? +" : "Why not the other? +";
   return [...found, el("div", { class: "chips" }, [el("button", { type: "button", text, onclick: () => send({ open: true }) })])];
+}
+
+// At most two, in the order of the findings, and only reasons the owner's lists offer, under the owner's labels.
+function aiOffers() {
+  const { lists, media, state, suggest } = shown;
+  const offered = reasonsFor(lists, media, "delete");
+  const found = suggest.map((id) => offered.find((reason) => reason.id === id)).filter(Boolean).slice(0, 2);
+  if (!found.length) return null;
+  const buttons = found.map(({ id, label }) =>
+    el("button", {
+      type: "button",
+      class: "ai-offer",
+      text: `AI: ${label}?`,
+      "data-offer": id,
+      "aria-pressed": String(state.reasons.includes(id)),
+      onclick: () => row.querySelector(`[data-chip="${id}"]`).click(),
+    }),
+  );
+  return el("div", { class: "chips", role: "group", "aria-label": "Suggested by the AI" }, buttons);
 }
 
 function draw() {

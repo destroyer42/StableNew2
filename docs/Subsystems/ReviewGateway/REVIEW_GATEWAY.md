@@ -1193,25 +1193,25 @@ member for it, and a blind sitting also needs the group's clips kept out of the 
 [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) §3.1–3.4, 3.6.
 
 **When it shows.** Only with the PC's `review_lists` section (needs the `queue` grant, a gateway listing `review_lanes`
-and a PC with LANES-A). Without it: six reason tags above the choices, and decisions carry `tags` only. The phone asks
-on the Review home and on opening triage, at most once a minute, and never waits.
+and a PC with LANES-A). Without it: six reason tags above the choices, decisions carry `tags` only. The phone asks
+on the Review home and on opening triage, at most once a minute, never waiting.
 
-**The chip row.** After Keep, Delete or ★ (swipe or tap) the stream moves on and the row shows the decided item's chips.
+**The chip row.** After Keep, Delete or ★ (swipe or tap) the stream moves on; the row shows that item's chips.
 It is **two thin full-width lines** under the picture: thumbnail, verdict and lane, the lane's workflow
 button (**Fix ▸**, **Make video ▸**, **Continue ▸**) and ×; then the chips, scrolling sideways. The band stays when
-empty, so the picture never moves and has at least three quarters of the height under the header at
+empty, so the picture never moves and keeps three quarters of the height under the header at
 375 x 812 and 412 x 915 (owner, 2026-11-29; design 3.1a). In a compare it lies over the bottom of the pictures. One
 group shows at a time:
 
-- after a Delete: a line to type a reason (up to 200 characters; kept as `other` with its `note`), then the media's
-  Delete reasons, several at once;
+- after a Delete: a typed-reason line (≤200 characters; kept as `other` with its `note`), then the media's Delete
+  reasons, several at once;
 - after a Keep: the media's lanes, one at a time; with none chosen the PC's default lane (Gallery) applies; **Gallery ▾**
   opens the album picker; **Why? +** swaps in the Keep reasons (**‹ Lanes** swaps back);
 - a hidden, retired or system entry (`done`) is not offered.
 
 The row stays until the next decision, Undo, × or leaving Review; at the end of a run, over the grid.
 
-**The item's actions are in their workflow** (owner, 2026-11-29), with no action buttons under the picture. **Rework**
+**Item actions are in their workflow** (owner, 2026-11-29), none under the picture. **Rework**
 opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Tweak prompt, Edit
 prompt); **Make clip** one with Make video; a clip's **Continue** one with Continue clip and Again with changes. The
 sheet shows the just-decided item it acts on; the row's ▸ reopens it; a rescue only parks the item. Without the lists the band is the six tags, then **Rework ▸** and **Make clip ▸** (a clip:
@@ -1219,9 +1219,9 @@ sheet shows the just-decided item it acts on; the row's ▸ reopens it; a rescue
 `continue`); a compare or a lane's item renders it without one and keeps the whole row. Delete, Favorite and Keep are
 the bottom row, Undo a thin strip under them.
 
-**The held record.** While a decision is held for Undo, a chip or typed letter changes that record (`amendHeld` in
-`core/outbox.js`): same idempotency key, nothing extra sent, and the hold restarts, never beyond 30 s from the decision.
-Later it sends a new decision, held for Undo again: the gateway replaces the first if the PC has not fetched it, else
+**The held record.** While held for Undo, a chip or typed letter changes that record (`amendHeld`,
+`core/outbox.js`): same idempotency key, nothing extra sent; the hold restarts, never beyond 30 s from the decision.
+Later it sends a new decision, also held: the gateway replaces the first if the PC has not fetched it, else
 the PC applies a re-decision. Undo takes back the decision and its chips. Without a chip a decision is sent as before;
 chips add `reasons`, `note`, `lane` and `lists_revision`.
 
@@ -1229,7 +1229,7 @@ chips add `reasons`, `note`, `lane` and `lists_revision`.
 and Hands, Rework on the desk, Continue for a clip's Wrong length) first in the row. It turns the held Delete into a
 Keep in that lane with the action preselected, keeps the Delete reasons and queues nothing.
 
-**Albums.** Up to 5 this phone chose last, then the PC's, then **New album…** (1 to 80 characters, no `/`, `\` or
+**Albums.** The 5 this phone chose last, the PC's, then **New album…** (1 to 80 characters, no `/`, `\` or
 control characters; a name the PC lists is sent by its id). **Run album only** clears it.
 
 **Batch select.** In a run's grid a long press starts select mode; taps add or remove; **Select all**, **Select
@@ -1243,7 +1243,7 @@ and Delete this run are unchanged.
 **Known limit.** Cached lists can outlive a PC rolled back past LANES-A, which refuses the new members: the
 decision is refused and made again.
 
-**Staging.** `tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
+**Staging.** `tools.review_gateway_stage seed` also publishes default lists and one album, "Staging
 album", to a gateway listing `catalog_sections` and `review_lanes`.
 
 ## 20. AI help on the phone (PHONE-CONTROL P7)
@@ -2776,11 +2776,12 @@ One line of controls (`core/view.js`) over a lane's items and a run's grid: **Li
 
 ## 64. What the AI saw (PHONE-AI-LOOK-CHIP)
 
-Section and feature `ai_looks` (`phone_control/ai_looks.py`): `LookIndex.look_for` for the newest 2,000 sent pictures,
-closed values, at most 60 KB. Normal triage only: a chip leads the lane line (**AI: face? +1**, **AI: clean**), its
-sheet only tells, and More info says the state. No chip for a hidden or failed look, or without a lane line. **Needs a
-gateway redeploy, then the PC.** **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_look_chip.py`. **Not
-verified:** a phone; an unrated sitting's picture in the normal stream may show a chip.
+`ai_looks` (`phone_control/ai_looks.py`, `LookIndex.look_for`): newest 2,000 sent pictures, closed values, ≤60 KB.
+Normal triage only: a lane-line chip (**AI: face? +1**, **AI: clean**); its sheet only tells, More info says the state.
+None for a hidden or failed look, or without a lane line. Deleting one unrated picture with findings then offers up to
+two dashed **AI: Face?** chips on the chip row; a tap is that normal reason (SR200-8).
+**Needs a gateway redeploy, then the PC.** **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_{look_chip,delete_reason}.py`.
+**Not verified:** a phone; unrated sitting pictures may show a chip.
 
 ## 65. A motion line for each picture or clip (PHONE-BATCH-MOTION)
 

@@ -285,8 +285,12 @@ function decide(verdict, favorite, confirmed = false) {
   const tags = lists ? [] : [...triage.tags].filter((tag) => !(verdict === "delete" && tag === "needs_fix"));
   const hold = holdLists();
   const stays = hold && verdict === "keep" ? keepMembers(hold, item) : {}; // LANE-FREE: a Keep leaves it in its lane
+  // SR200-8: what may be offered as a reason is settled now. A picture already rated may have had its look revealed by
+  // that rating, so it is offered nothing (a lane hold is no rating).
+  const rated = ["keep", "delete"].includes(item.decision?.verdict);
+  const suggest = lists && verdict === "delete" && !rated ? slots.ask("delete.suggest", { item }).flat() : [];
   const [held] = decideUndoably([[item, verdict, favorite, tags, stays]], "triage");
-  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane);
+  if (lists) showChips(item, verdict, favorite, held, lists, stays.lane, { suggest });
   if (navigator.vibrate) navigator.vibrate(15);
   const done = favorite ? "★ Favorite" : verdict === "keep" ? "Kept" : "Deleted";
   const waits = stays.lane ? waitsText(hold, stays.lane) : "";

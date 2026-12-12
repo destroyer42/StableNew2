@@ -259,6 +259,16 @@ def test_records_that_cannot_be_read_send_nothing_so_the_last_section_stays(
     assert world.sent[-1][1]["body"]["items"][0]["sha256"] == digest
 
 
+def test_without_a_ledger_nothing_is_due_or_built(world: World) -> None:
+    context = SimpleNamespace(records_path=world.records, ledger=None)
+
+    (source,) = section_module.section_sources(context, 1000)
+
+    assert source.due is not None
+    assert source.due() is False
+    assert source.build() == ()
+
+
 def test_the_section_is_among_the_ones_the_pc_publishes(world: World) -> None:
     features = {source.feature for source in section_module.section_sources(world.context, 1000)}
     assert features == {"ai_looks"}

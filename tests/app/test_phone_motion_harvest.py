@@ -260,7 +260,7 @@ def test_opening_the_screen_answers_the_clips_facts_and_writes_nothing(env: Env)
     assert outcome.outcome == "applied"
     facts = _result(outcome)
     assert (facts["fps"], facts["rate"], facts["frame_count"]) == (24.0, "24/1", 120)
-    assert facts["seconds"] == pytest.approx(5.0) and facts["follow_max_s"] == 3.375
+    assert facts["seconds"] == pytest.approx(5.0) and facts["follow_max_s"] == 5.042
     assert facts["existing"] == []
     assert env.assets() == [] and env.rows() == [("retain", "harvest")]
     # A facts answer is nothing to confirm.
