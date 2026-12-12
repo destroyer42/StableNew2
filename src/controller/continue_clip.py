@@ -426,12 +426,7 @@ def branch_take(
     """
 
     tree, take = branched_take(service, clip)
-    index = take.handoff_index
-    if index is None:
-        # A later shot of a chain starts at its parent's last frame; only a first take of a still has no frame.
-        cut = service.parent_cut(tree, take.parent_id)
-        if cut is not None:
-            index = len(cut.frames) - 1
+    index, _ = _branch_start(service, tree, take)
     phrase = " ".join(str(motion_phrase or "").split())
     return service.submit(
         ContinueRequest(
@@ -455,6 +450,30 @@ def branch_take(
         ),
         admit=admit,
     )
+
+
+def branch_start_picture(service: StoryboardSubmissionService, clip: ClipContinuation) -> str:
+    """The picture a branch of the take that made ``clip`` starts from: the frame that take started from."""
+
+    tree, take = branched_take(service, clip)
+    return _branch_start(service, tree, take)[1]
+
+
+def _branch_start(
+    service: StoryboardSubmissionService, tree: StoryboardTree, take: Take
+) -> tuple[int | None, str]:
+    """The parent frame a branch of ``take`` starts from, and that picture (the root's still when there is none)."""
+
+    index = take.handoff_index
+    cut = service.parent_cut(tree, take.parent_id)
+    if cut is None:
+        return index, tree.root.image_path
+    # A later shot of a chain starts at its parent's last frame; only a first take of a still has no frame.
+    if index is None:
+        index = len(cut.frames) - 1
+    if not 0 <= index < len(cut.frames):
+        raise ContinueRefused("The frame that take started from is not there any more.")
+    return index, cut.frames[index].path
 
 
 def branch_prompt(clip: ClipContinuation, take: Take, motion_phrase: str) -> str:

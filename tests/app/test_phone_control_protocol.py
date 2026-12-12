@@ -431,3 +431,34 @@ def test_a_summary_shows_every_change_a_request_can_carry():
 
     assert len(summary["changes"]) == protocol.MAX_SETTINGS == 40
     _valid(summary, "action_summary")
+
+
+def test_a_clip_batch_may_carry_a_motion_line_for_each_picture_and_a_confirm_may_not():
+    """PHONE-BATCH-MOTION: fifty rows pass both; the PC's handler judges each line."""
+
+    items = [{"library_id": str(n).zfill(32), "sha256": "e" * 64} for n in range(50)]
+    lines = [{**item, "motion": "slow pan " + "x" * 291} for item in items]
+    raw = _record("clip_batch", {"items": items}, {"step": "prepare", "item_motion": lines})
+
+    _valid(raw, "outbox_record")
+
+    assert dict(parse_record(raw).request.params)["item_motion"] == lines
+    with pytest.raises(protocol.ProtocolError):
+        parse_record(_record("clip_batch", params=_confirm(item_motion=lines[:1])))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        [{**ITEM, "motion": ""}],
+        [{**ITEM, "motion": "x" * 301}],
+        [{**ITEM}],
+        [{**ITEM, "motion": "waves", "seed": 1}],
+        [{**ITEM, "motion": "waves"}] * 51,
+    ],
+)
+def test_the_schema_holds_a_motion_line_to_its_bounds(lines):
+    raw = _record("clip_batch", params={"step": "prepare", "item_motion": lines})
+
+    with pytest.raises(ValidationError):
+        _valid(raw, "outbox_record")

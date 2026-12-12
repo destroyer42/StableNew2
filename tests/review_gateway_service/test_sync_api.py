@@ -270,6 +270,7 @@ def test_health_names_the_contract_version_and_its_features(rig) -> None:
             "assist_ready",
             "pack_variations",
             "ai_looks",
+            "clip_motion",
         ],
     }
 

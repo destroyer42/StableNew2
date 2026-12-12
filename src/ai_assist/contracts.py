@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from src.ai_assist.review_terms import CATEGORIES, MAX_ANSWER_FINDINGS, REGIONS
+
 SUGGESTION_SCHEMA_ID = "ai_assist.suggestion/1"
 
 #: Bounds on authored text handed to the model and on what comes back.
@@ -245,6 +247,9 @@ class AssistRequest:
     #: ``REWORK_ADVICE`` only: the settings the model may name, as ``(key, description)``. The description is code-made
     #: (label, kind, bounds or choices, what the picture used and what was tried); ``goal_text`` is the operator's words.
     setting_lines: tuple[tuple[str, str], ...] = ()
+    #: ``REWORK_ADVICE`` only: what an earlier automatic look reported about this picture, as ``(category, region)`` pairs
+    #: from the closed lists. Unverified, and only what the owner may see now.
+    advice_findings: tuple[tuple[str, str], ...] = ()
     #: ``IMAGE_REVIEW`` only: whether the caller's answer is still wanted (the Smart Review ticket and epoch still current).
     #: Read before anything is sent and again when the answer arrives; ``False`` drops the request or the result. The
     #: caller owns the epoch, so no review code is imported here. An error from it counts as "no longer wanted".
@@ -323,6 +328,8 @@ class AssistRequest:
             raise ValueError("phrase_text belongs to phrase-slot requests only")
         if self.setting_lines and self.kind is not SuggestionKind.REWORK_ADVICE:
             raise ValueError("setting_lines belong to rework-advice requests only")
+        if self.advice_findings and self.kind is not SuggestionKind.REWORK_ADVICE:
+            raise ValueError("advice_findings belong to rework-advice requests only")
         self._check_examples()
         if self.kind is SuggestionKind.PROMPT_REWRITE and not self.positive_text.strip():
             raise ValueError("a rewrite request needs a positive prompt")
@@ -584,6 +591,22 @@ class AssistRequest:
                 or not line.isprintable()
             ):
                 raise ValueError("a setting description must be one short printable line")
+        self._check_findings()
+
+    def _check_findings(self) -> None:
+        found = self.advice_findings
+        if not isinstance(found, tuple) or len(found) > MAX_ANSWER_FINDINGS:
+            raise ValueError(f"advice_findings is a tuple of at most {MAX_ANSWER_FINDINGS} pairs")
+        for entry in found:
+            if not (
+                isinstance(entry, tuple)
+                and len(entry) == 2
+                and entry[0] in CATEGORIES
+                and entry[1] in REGIONS
+            ):
+                raise ValueError("a finding is a (category, region) pair from the closed lists")
+        if len(set(found)) != len(found):
+            raise ValueError("advice_findings holds no finding twice")
 
     def matrix_chars(self) -> int:
         return sum(
@@ -600,6 +623,7 @@ class AssistRequest:
             + sum(len(point) for point in self.insertion_points)
             + len(self.phrase_text)
             + sum(len(key) + len(line) for key, line in self.setting_lines)
+            + sum(len(category) + len(region) for category, region in self.advice_findings)
             + sum(len(phrase) for phrase in self.example_phrases)
         )
 
@@ -652,6 +676,11 @@ class AssistRequest:
             # Appended only for this kind, so every other kind keeps its digest.
             payload += "\x1fadvice:" + "\x1e".join(
                 f"{key}\x1d{line}" for key, line in self.setting_lines
+            )
+        if self.advice_findings:
+            # Appended only when present, so a request without a finding keeps its digest.
+            payload += "\x1ffindings:" + "\x1e".join(
+                f"{category}\x1d{region}" for category, region in self.advice_findings
             )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 

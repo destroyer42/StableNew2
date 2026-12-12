@@ -53,6 +53,7 @@ function answerNodes(target, answer) {
   return [
     answer.said ? el("p", { class: "muted", text: `You said: ${answer.said}` }) : null,
     ...answer.suggestions.map((suggestion) => suggestionNode(target, answer, suggestion)),
+    ...(answer.used || []).map((text) => el("p", { class: "muted", text })),
     el("p", {
       class: "muted",
       text: `Suggestions from ${by}${answer.preview ? " (Preview)" : ""}. Nothing is queued until you do.`,
@@ -87,7 +88,10 @@ function wordsBox(context, panel, again) {
   panel.ask = null;
   panel.replaceChildren(
     el("label", { class: "assist-words" }, [el("span", { text: "What did you want? (optional)" }), input]),
-    el("p", { class: "muted", text: "The AI reads this form's settings and your words, not the picture." }),
+    el("p", {
+      class: "muted",
+      text: "The AI reads this form's settings, your words and any finding it saved that you can see. Not the picture.",
+    }),
     el("div", { class: "assist-row" }, [button("Cancel", () => panel.replaceChildren()), button("Ask the AI", go, true)]),
   );
   input.focus();

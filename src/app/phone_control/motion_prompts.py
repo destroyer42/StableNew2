@@ -5,8 +5,8 @@
   A star on the phone saves through P5's ``recipe_save`` (``for: make_video``, ``values: {motion}``); nothing here
   writes.
 * ``assist`` with ``ask: motion_ideas`` (P7's control and its asynchronous answer) asks the AI for 1 to 3 motion
-  phrases for the item: a picture (Make a clip) or a clip's last frame (Again with changes, Continue), with a few
-  saved and kept phrases as style examples. The answer is P7's suggestion shape, each ``{values: {motion}}``,
+  phrases for the item: a picture (Make a clip), a clip's last frame (Again with changes, Continue) or the frame a
+  take started from (Branch take), with a few saved and kept phrases as style examples. The answer is P7's suggestion shape, each ``{values: {motion}}``,
   checked again here. Nothing is queued.
 """
 
@@ -35,8 +35,9 @@ log = logging.getLogger(__name__)
 
 SECTION = "motion_prompts"
 ASK = "motion_ideas"
-#: The clip forms that have a motion field (Continue's words box is filled with the same text).
-TARGETS = frozenset({"make_video", "rerun_clip", "continue_clip"})
+#: The clip forms that have a motion field (Continue's words box is filled with the same text) and Branch take's
+#: words box.
+TARGETS = frozenset({"make_video", "rerun_clip", "continue_clip", "branch_take"})
 MAX_SECTION_BYTES = 60 * 1024 - 512
 _VIDEO_SUFFIXES = frozenset({".mp4", ".webm"})
 #: The one setting an idea fills, checked like a phone request (``clip_sets._words_entry``'s bound).
@@ -117,8 +118,31 @@ def _examples(context: ControlContext) -> tuple[str, ...]:
         return ()
 
 
-def question(context: ControlContext, item: tuple[Path, str], request_id: str) -> AssistRequest:
-    """The AI request for the item: a picture as it is, a clip by its last frame. Refused when there is no picture."""
+def _start_picture(context: ControlContext, job_id: str) -> bytes:
+    """The picture a branch of the take that made ``job_id`` starts from. Refused when the clip is no take."""
+
+    from src.app.site_phone_continue import phone_storyboard_service
+    from src.controller.continue_clip import (
+        ContinueRefused,
+        branch_start_picture,
+        inspect_continuation,
+    )
+    from src.video.storyboard_tree import StoryboardTreeError
+
+    if context.output_root is None:
+        raise ActionRefused("video_unavailable")
+    service = phone_storyboard_service(context.repository, context.output_root, lambda: None)
+    try:
+        return picture_of(branch_start_picture(service, inspect_continuation(service, job_id)))
+    except (ContinueRefused, StoryboardTreeError) as error:
+        raise ActionRefused("not_a_take") from error
+
+
+def question(
+    context: ControlContext, item: tuple[Path, str], request_id: str, target: str = ""
+) -> AssistRequest:
+    """The AI request for the item: a picture as it is, a clip by its last frame, or for ``branch_take`` by the frame
+    the take started from. Refused when there is no picture."""
 
     path = item[0]
     prompt = ""
@@ -127,7 +151,10 @@ def question(context: ControlContext, item: tuple[Path, str], request_id: str) -
             if context.repository is None:
                 raise ActionRefused("video_unavailable")
             job_id = _clip_job(context, path)
-            picture = clip_picture(context.repository, job_id)
+            if target == "branch_take":
+                picture = _start_picture(context, job_id)
+            else:
+                picture = clip_picture(context.repository, job_id)
             prompt = _clip_prompt(context, job_id)
         else:
             picture = picture_of(path)
@@ -148,7 +175,10 @@ def question(context: ControlContext, item: tuple[Path, str], request_id: str) -
 def suggestions(outcome: AssistOutcome, request_id: str, target: str) -> list[dict[str, Any]]:
     """The answer as P7's suggestions, each motion words checked like a phone request. Pure."""
 
-    why = "For this clip's last frame." if target != "make_video" else "For this picture."
+    why = {
+        "make_video": "For this picture.",
+        "branch_take": "For the frame this take started from.",
+    }.get(target, "For this clip's last frame.")
     found: list[dict[str, Any]] = []
     for idea in suggested_ideas(outcome, request_id):
         try:

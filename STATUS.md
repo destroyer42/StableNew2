@@ -50,7 +50,7 @@ The living documents own the detail (`docs/Subsystems/README.md`). They and the 
 - Self-hosted review gateway (Proxmox, Tailscale, outbound-only PC sync, keepers to Immich) is deployed and in use; last recorded deploy `3ad39edb` (2026-12-05). The Operator Site (`docs/runbooks/stablenew_operator_site.md`) is to
   retire.
 - Review, Lanes, Create (packs, clips, recipes, movements, Learning tests, AI help), Queue and rating; requests wait for an away PC. Queueing is on per phone by default with no quota. The AI buttons say whether the AI would answer, and an answer outlives its sheet (REVIEW_GATEWAY 20; needs a gateway redeploy). Motion ideas follow saved and kept phrases (section 26; needs an app restart).
-- The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips (BATCH-CONTINUE, REVIEW_GATEWAY 54). Run again replays or varies an image job (PHONE-RERUN, 55). Not tried on a phone.
+- The phone makes a Storyboard from a picture or clip (nothing is queued) and branches a take. Do ▾ continues or redoes selected clips (BATCH-CONTINUE, REVIEW_GATEWAY 54). Batch motion lines (65). Run again replays or varies an image job (PHONE-RERUN, 55). Not tried on a phone.
 - Make a clip's About this engine sheet shows an engine's state, warnings, length, last 10 results and ratings, and offers Align on the Follow engine (PHONE-ENGINE, REVIEW_GATEWAY 60; needs a gateway redeploy).
 - Many phone features had hermetic and headless-browser tests only at merge; the gateway document records which.
 - Update and restart of the live checkout (desktop and phone) has not yet updated the owner's real checkout.
@@ -89,7 +89,7 @@ Decisions 2–10 and the retire walk are approved. Built (recorded above): docum
   (`docs/work_packages/RG-145_touchup_lane_rule.md`); its live check includes the restart check.
 - Limits: image and video done. Left: sequence end images and finishing (V23, V24), an A14B 720p size (V8), Animate-2 driven over 121, and the audit's GPU-test rows.
 - Phone order: rating loop and batch visibility, storyboards, matrix, RG-145, then ControlNet after a desktop qualification.
-- Smart Review: the worker's vision model looks at each new picture by itself (a switch that starts on; a quarter held back until rated; a declined picture goes once to the uncensored model). The look, its record, `tools.ai_look_report` and the phone chip are built (SMART-REVIEW-200). Not done: the uncensored model's live picture check, the findings dialog.
+- Smart Review: the worker's vision model looks at each new picture by itself (a switch that starts on; a quarter held back until rated; a declined picture goes once to the uncensored model). The look, its record, `tools.ai_look_report` and the phone chip and Delete offer are built (SMART-REVIEW-200). Not done: the uncensored model's live picture check, the findings dialog.
 - Qt (P3-2B) is parked. There is no work-in-progress cap. The repository stays all rights reserved.
 
 Retire walk:

@@ -19,7 +19,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests.phone_e2e.harness import SCHEMA_VERSION, open_action, wait_for
-from tests.phone_e2e.test_assist import answer, asked, assists, fits_the_phone
+from tests.phone_e2e.test_assist import answer, answer_summary, asked, assists, fits_the_phone
 from tests.phone_e2e.test_clip_lab import paired, publish_engines
 from tests.phone_e2e.test_motion_ideas import publish_motion
 from tests.phone_e2e.test_rework_settings import actions
@@ -207,3 +207,40 @@ def test_an_ask_that_was_stopped_or_refused_leaves_nothing_behind(phone, gateway
     close(phone)
     open_action(phone, "Make video")
     expect(phone.locator(".assist-panel")).to_be_empty()
+
+
+@pytest.mark.parametrize(
+    "used",
+    [
+        ["Used what the AI saw: hands, bottom left; face, top (unverified)"],
+        [],  # no finding went into the question
+    ],
+    ids=["with_a_finding", "without"],
+)
+def test_the_answer_says_when_a_saved_finding_went_into_the_question(phone, gateway, used) -> None:
+    clip_sheet(phone, gateway)
+    phone.get_by_role("button", name="What next? ✦").click()
+    expect(phone.get_by_text("Not the picture.", exact=False)).to_be_visible()
+    phone.get_by_role("button", name="Ask the AI").click()
+    record = asked(gateway)
+    summary = answer_summary(gateway)
+    result = {"ask": "rework_advice", "for": "make_video", "suggestion_id": "e" * 64}
+    result |= {"suggestions": [IDEA], "by": "local", "preview": False}
+    gateway.acknowledge(
+        record["record_id"],
+        receipt={
+            "action_summary": {**summary, "lines": [*summary["lines"], *used]},
+            "result": {"assist": result},
+        },
+    )
+    line = phone.locator(".assist-panel").get_by_text("Used what the AI saw", exact=False)
+
+    expect(phone.get_by_text("Calmer motion.")).to_be_visible()
+    expect(line).to_have_text(used)
+    fits_the_phone(phone)
+
+    close(phone)
+    open_action(phone, "Make video")
+    phone.get_by_role("button", name="Last answer (just now) ▸").click()
+    expect(phone.get_by_text("Calmer motion.")).to_be_visible()
+    expect(line).to_have_text(used)  # kept with the answer

@@ -13,7 +13,7 @@ import { cut, seconds } from "../../core/applied.js";
 const OWN = "Empty: each clip's own";
 
 // ``ask(params, back)`` takes the sheet's request; ``frame`` draws the sheet (sheets.js).
-export function continueBatchSheet(items, frame, ask) {
+export function continueBatchSheet(items, frame, ask, lines) {
   const many = items.length;
   const words = {
     motion: growing("Motion", "Motion · what happens next", OWN, MOTION_MAX, true),
@@ -76,6 +76,6 @@ export function continueBatchSheet(items, frame, ask) {
   };
   const fit = () => Object.values(words).forEach((box) => box.fit());
   const fields = [words.motion.node, words.prompt.node, words.negative.node, note, field("Start from", start.node), field("Length to add", length.node), helpers.node];
-  const hooks = { values: held, apply, shown: fit, ask, context: { batch: many } };
+  const hooks = { values: held, apply, shown: fit, ask, context: { batch: many, lines } };
   frame(null, "continue_clip", `Continue ${many} clips`, fields.filter(Boolean), read, { reset: () => {} }, { motion: (value) => words.motion.set(value) }, hooks);
 }

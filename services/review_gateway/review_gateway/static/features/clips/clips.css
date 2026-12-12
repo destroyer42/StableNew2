@@ -40,3 +40,16 @@
 .variant-actions { display: flex; gap: 0.35rem; }
 .variant-actions button { padding: 0.35rem 0.8rem; }
 .actions.variant-all { grid-template-columns: 3rem 1fr 3rem; }
+
+/* PHONE-BATCH-MOTION: a motion line for each picture or clip, under Motion ideas; the sheet scrolls. */
+.line-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.line-row { display: flex; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.line-row img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
+.line-words { flex: 1; min-width: 0; }
+.line-box { display: flex; gap: 0.35rem; }
+.line-box input { flex: 1; min-width: 0; margin: 0; padding: 0.4rem; background: var(--bg); border: 1px solid var(--line); border-radius: 0.4rem; }
+.line-again { flex: none; }
+.line-ideas { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.25rem; }
+.line-idea { width: 100%; box-sizing: border-box; text-align: left; font-size: 0.85rem; padding: 0.35rem 0.6rem; overflow-wrap: anywhere; }
+.line-status, .motion-own { margin: 0.2rem 0; font-size: 0.85rem; }
+.line-status:empty, .motion-own:empty { display: none; }

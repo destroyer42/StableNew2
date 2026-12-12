@@ -43,6 +43,8 @@ const KEEP_MS = 24 * 60 * 60 * 1000;
 const KEEP_MAX = 20;
 
 const ASKING = "Asking the AI on the PC… This can take a minute. You can close this: the answer is kept.";
+// The start of the PC's line that says a finding it had saved for the picture went into the question.
+const USED = "Used what the AI saw: ";
 
 const button = (text, onclick) => el("button", { type: "button", text, onclick });
 const muted = (text) => el("p", { class: "muted", text });
@@ -147,7 +149,8 @@ async function follow(ask, look, entry) {
     if (answer.state === "pending") return look.done("The PC has not answered. It may be off or busy; ask again later.");
     const result = answer.receipt?.result?.assist;
     if (answer.state === "applied" && (result?.suggestions || result?.variations)?.length) {
-      const answered = { ...entry, result };
+      const used = (answer.receipt.action_summary?.lines || []).filter((line) => line.startsWith(USED));
+      const answered = { ...entry, result: used.length ? { ...result, used } : result };
       keep(answered);
       return drawAnswer(ask, look, answered);
     }
@@ -168,19 +171,54 @@ async function send(ask, look) {
   }
   look.waiting(ASKING);
   try {
-    const { record_id: id } = await sendRequest({
-      control: "assist",
-      target: ask.target || { item: { library_id: ask.item.library_id, sha256: ask.item.sha256 } },
-      params: { step: "prepare", ask: ask.kind, for: ask.form, ...ask.params() },
-      idempotency_key: idempotencyKey(),
-    });
+    const { record_id: id } = await sendRequest(requestOf(ask));
     return id;
   } catch (error) {
-    if (error.status === 429) look.done("Too many requests from this phone for now.");
-    else look.done(error.status ? `Not sent: ${error.code}.` : "Not sent: no connection. AI help needs the PC to be there.");
+    look.done(notSent(error));
     return "";
   }
 }
+
+const requestOf = (ask) => ({
+  control: "assist",
+  target: ask.target || { item: { library_id: ask.item.library_id, sha256: ask.item.sha256 } },
+  params: { step: "prepare", ask: ask.kind, for: ask.form, ...ask.params() },
+  idempotency_key: idempotencyKey(),
+});
+
+function notSent(error) {
+  if (error.status === 429) return "Too many requests from this phone for now.";
+  return error.status ? `Not sent: ${error.code}.` : "Not sent: no connection. AI help needs the PC to be there.";
+}
+
+// Reasons that are not about the picture asked about: asking about the next one would end the same way.
+const NOT_THE_PICTURE = new Set(["not_set_up", "cannot_load", "generating", "worker_away", "control_unavailable"]);
+
+// One ask with no panel of its own, for a list that asks picture by picture (PHONE-BATCH-MOTION): {result}, or
+// {why, stop} where ``stop`` says the next ask would end the same way; null once ``alive`` says nobody is waiting.
+// ``sent(id)`` names the request, so that a Stop can cancel it (``stopAsk``). Nothing is kept here.
+export async function askOnce(ask, alive, sent = () => {}) {
+  const words = { ...UNAVAILABLE, ...ask.words };
+  if (await pcAway()) return { why: "The PC is away. AI help needs the PC to be there.", stop: true };
+  if (!alive()) return null;
+  try {
+    const { record_id: id } = await sendRequest(requestOf(ask));
+    sent(id);
+    const answer = await waitFor(id, alive);
+    if (!answer) return null;
+    if (answer.state === "pending") return { why: "The PC has not answered. It may be off or busy.", stop: true };
+    const result = answer.receipt?.result?.assist;
+    if (answer.state === "applied" && result?.suggestions?.length) return { result };
+    const reason = result?.unavailable || answer.receipt?.detail;
+    const why = answer.state === "applied" ? words.nothing_usable : refusedText(answer, words);
+    return { why, stop: NOT_THE_PICTURE.has(reason) };
+  } catch (error) {
+    if (error.status === 404) return { why: "The answer is no longer there." };
+    return { why: notSent(error), stop: true };
+  }
+}
+
+export const stopAsk = (id) => void cancel(id);
 
 // One ask, drawn into ``panel``: {item (or target and about), form, kind, panel, params(), draw(result), again(), idle(), words?}. ``idle``
 // draws the panel with no ask in it; ``words`` are the form's own reasons.

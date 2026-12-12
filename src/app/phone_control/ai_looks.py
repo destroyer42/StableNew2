@@ -80,7 +80,9 @@ def section_sources(context: ControlContext, limit: int) -> tuple[SectionSource,
 
     def due() -> bool:
         path = context.records_path
-        return path is not None and bool(inputs(path) != built["tried"])
+        if path is None or context.ledger is None:
+            return False
+        return bool(inputs(path) != built["tried"])
 
     def build() -> tuple[Section, ...]:
         path = context.records_path

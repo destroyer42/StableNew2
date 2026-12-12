@@ -79,15 +79,17 @@ def assemble(
 ) -> CompiledAction:
     """The clips as one ``CompiledAction``: shared settings as changes, the varied one on each clip.
 
-    A shared setting can resolve differently per clip (a length on two engines), so each clip records its own.
+    A shared setting can resolve differently per clip (a length on two engines), so each clip records its own. A
+    setting only some clips have (a picture's own motion words) is listed for the ones that have it.
     """
 
     first = clips[0]
-    shared = [key for key in LABELS if key != vary and key in first.shown]
+    shared = [key for key in LABELS if key != vary and any(key in clip.shown for clip in clips)]
     changes: list[dict[str, str]] = []
     for key in shared:
-        change = _change(first, key)
-        change["to"] = short(" · ".join(dict.fromkeys(clip.shown[key] for clip in clips)))
+        having = [clip for clip in clips if key in clip.shown]
+        change = _change(having[0], key)
+        change["to"] = short(" · ".join(dict.fromkeys(clip.shown[key] for clip in having)))
         if any(clip.was.get(key, ("", ""))[1] == "clamped" for clip in clips):
             change["note"] = "clamped"
         changes.append(change)
@@ -98,7 +100,10 @@ def assemble(
             **clip.record.extra_metadata,
             PHONE_SETTINGS_KEY: dict(clip.values),
             PHONE_SETTINGS_VERSION_KEY: SETTINGS_VERSION,
-            PHONE_SETTINGS_CHANGES_KEY: [*own, *(_line(_change(clip, key)) for key in shared)],
+            PHONE_SETTINGS_CHANGES_KEY: [
+                *own,
+                *(_line(_change(clip, key)) for key in shared if key in clip.shown),
+            ],
         }
         records.append(
             with_provenance_metadata(clip.record, metadata) if clip.values or vary else clip.record
@@ -134,7 +139,9 @@ def assemble(
         kind="video",
         require_current=require_current,
         changes=tuple(changes),
-        settings={key: first.values[key] for key in shared},
+        settings={
+            key: next(clip.values[key] for clip in clips if key in clip.values) for key in shared
+        },
         settings_version=SETTINGS_VERSION,
         title=title,
     )

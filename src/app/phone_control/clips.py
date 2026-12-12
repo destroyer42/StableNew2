@@ -61,6 +61,7 @@ from src.app.phone_control.plan import (
 )
 from src.app.phone_control.sections_engines import (
     BATCH_FEATURE,
+    ITEM_MOTION_FEATURE,
     Engine,
     EngineCatalog,
     engine_catalog,
@@ -718,8 +719,10 @@ class ClipHandler(ControlHandler):
         return published_sets()
 
     def section_sources(self, context: ControlContext) -> tuple[SectionSource, ...]:
-        # One ``engines`` section for each gateway: without helpers, with them, and (PB-2) with Make clips as well.
+        # One ``engines`` section for each gateway: without helpers, with them, (PB-2) with Make clips as well, and
+        # (PHONE-BATCH-MOTION) with a motion line for each picture.
         helpers, batch = clip_helpers.HELPERS_FEATURE, BATCH_FEATURE
+        lines = ITEM_MOTION_FEATURE
         return (
             SectionSource(lambda: (engines_section(),), build_every=60.0, without=helpers),
             SectionSource(
@@ -732,6 +735,12 @@ class ClipHandler(ControlHandler):
                 lambda: (engines_section(helpers=True, batch=True),),
                 build_every=60.0,
                 feature=batch,
+                without=lines,
+            ),
+            SectionSource(
+                lambda: (engines_section(helpers=True, batch=True, item_motion=True),),
+                build_every=60.0,
+                feature=lines,
             ),
         )
 

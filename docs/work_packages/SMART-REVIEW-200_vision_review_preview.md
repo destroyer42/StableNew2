@@ -162,7 +162,7 @@ The remote Qwen arm needs no rule. Its egress is the approved SSH tunnel by desi
   Wilson intervals (`tools/qualification/vl242/stats.py`), refusal rate and latency percentiles. Gate evaluation reuses
   `gates.py` once the owner approves gate values (OD-5). Qualification is measured **only on suggestions held back
   until after the rating**. Shown suggestions measure usefulness instead: how often a shown finding was followed by a
-  matching discard or a Send to inspection.
+  matching discard or a Send to inspection. The phone's Delete offer (SR200-8) is a shown suggestion.
 - **Learning.** Joined rows enter Learning at the observational tier only, like Retain/Discard soft scores
   (PR-REVIEW-LEARN-622). The token-only summary in `src/learning/ai_evidence_summary.py` can later carry per-model
   agreement. No Learning output changes a recipe or setting.
@@ -225,7 +225,7 @@ onward" with:
 ## 8. Build slices
 
 Each slice fits one Sonnet High child session: one PR, its own tests, docs updated in the same PR. Slices 1–3 are
-independent of each other. Slice 4 needs 1 and 3. Slice 6 needs 2. Slice 7 needs 5. Built: 1, 3 and 5. The owner's
+independent of each other. Slice 4 needs 1 and 3. Slice 6 needs 2. Slice 7 needs 5. Built: 1, 3, 5, 7 and 8. The owner's
 worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 no longer waits for the dialog of slice 4.
 
 1. **SR200-1 Remote image review task.** Add `IMAGE_REVIEW` to the AI Assist service and `remote.py`. It reuses
@@ -253,8 +253,8 @@ worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 n
    and a runbook section with the 4.1 commands. Apply the 7.2 STATUS line and the remaining 7.1 text.
    *Accept:* an enablement mismatch shows as unavailable. The runbook commands match the config hashes. Doc ratchets
    stay green.
-7. **SR200-7 Phone chip.** Built 2026-12-12 (REVIEW_GATEWAY §64): picture at least 75% with the chip, no third
-   row, no picture sent.
+7. **SR200-7 Phone chip** and **SR200-8 one-tap Delete reason.** Built 2026-12-12 (REVIEW_GATEWAY §64): picture
+   at least 75%, no third row, no picture sent.
 
 ### As built: SR200-5
 
@@ -270,7 +270,8 @@ worker-only answer (OD-1) means slices 2 and 6 are not needed now, and slice 5 n
 - **Record.** `ai_look` rows in the Learning records file (`src/review/ai_looks.py`), keyed on the digest of the file on
   the PC, which is also what the owner's decision carries; the ledger maps the phone's bytes. No reader counts them.
 - **Read API.** `look_for(file_sha256)` returns `not_looked`, `held_back`, `suggestion` or `no_suggestion` with a reason.
-  `held_back` carries no content until the owner's rating exists.
+  `held_back` carries no content until the owner's rating exists. The phone's What next? reads it
+  too (SR200-9, REVIEW_GATEWAY section 20).
 - **Report.** `python -m tools.ai_look_report --app-root <app>`: counts, refusals, latency, agreement with Wilson
   intervals from held-back pictures, and usefulness from shown ones. Accuracy uses the first decision only, since the
   answer is readable afterwards. An inspection saved later may have been influenced; the report counts those.
