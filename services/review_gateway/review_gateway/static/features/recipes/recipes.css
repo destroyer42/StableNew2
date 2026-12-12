@@ -1,36 +1,36 @@
 /* PHONE-CONTROL P5: recipes under a settings form and More › Recipes. Cards and toolbars are core/core.css's. */
 .recipes-tool { flex: 1 1 100%; }
-.recipe-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.recipe-tools button { flex: 1 1 8rem; min-height: 2.6rem; }
-.recipe-picks { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0; }
-.recipe-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 0.1rem; }
+.recipe-tools { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.recipe-tools button { flex: 1 1 8rem; min-height: var(--target); }
+.recipe-picks { display: flex; flex-direction: column; gap: var(--s2); margin: var(--s2) 0; }
+.recipe-pick { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 0; }
 .recipe-name { font-weight: 600; overflow-wrap: anywhere; }
-.recipe-values { font-size: 0.8rem; overflow-wrap: anywhere; }
-.recipe-save { margin: 0.5rem 0; padding: 0.5rem 0.6rem; border-left: 3px solid var(--accent); background: var(--bg); }
-.recipe-save input { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.recipe-values { font-size: var(--text-xs); overflow-wrap: anywhere; }
+.recipe-save { margin: var(--s2) 0; padding: var(--s2) var(--s2); border-left: 3px solid var(--accent); background: var(--bg); }
+.recipe-save input { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
 .recipe-for { font-weight: 600; overflow-wrap: anywhere; }
 .recipe-note:empty { display: none; }
-.recipe-heading { margin: 0.9rem 0 0.5rem; font-size: 1rem; }
+.recipe-heading { margin: var(--s4) 0 var(--s2); font-size: var(--text-m); }
 .run.recipe-row { display: block; width: 100%; text-align: left; }
-.run.recipe-row p { margin: 0.2rem 0; overflow-wrap: anywhere; }
-.recipe-value { margin: 0.25rem 0; overflow-wrap: anywhere; }
-.recipe-ask { margin-top: 0.6rem; }
-.recipe-ask input { width: 100%; box-sizing: border-box; margin: 0.4rem 0; }
+.run.recipe-row p { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.recipe-value { margin: var(--s1) 0; overflow-wrap: anywhere; }
+.recipe-ask { margin-top: var(--s2); }
+.recipe-ask input { width: 100%; box-sizing: border-box; margin: var(--s2) 0; }
 /* RECIPES-2: the editor's boxes grow with their words (the page scrolls), and rows are dragged by their handle. */
 .setting textarea.recipe-words { min-height: 3.2rem; resize: none; overflow: hidden; }
 .recipe-editor .setting input, .recipe-editor .setting select { max-width: 100%; box-sizing: border-box; }
-.recipe-new { margin-bottom: 0.6rem; }
-.recipe-line { display: flex; gap: 0.4rem; align-items: stretch; margin-bottom: 0.5rem; }
+.recipe-new { margin-bottom: var(--s2); }
+.recipe-line { display: flex; gap: var(--s2); align-items: stretch; margin-bottom: var(--s2); }
 .recipe-line > .run.recipe-row { flex: 1 1 auto; min-width: 0; margin: 0; }
-.recipe-handle { flex: 0 0 2.8rem; touch-action: none; cursor: grab; font-size: 1.3rem; }
+.recipe-handle { flex: 0 0 2.8rem; touch-action: none; cursor: grab; font-size: var(--text-xl); }
 .recipe-line.dragging { opacity: 0.7; outline: 2px solid var(--accent); }
 .recipe-order-bar { position: sticky; bottom: 4rem; z-index: 2; background: var(--bg); }
 .recipe-order-bar p:empty { display: none; }
 /* RECIPES-3 RC-4: what applying a recipe did, and a recipe that changed on the PC while it was open. */
-.recipe-picks .recipe-heading { margin: 0.6rem 0 0.2rem; font-size: 0.9rem; }
-.recipe-details { margin: 0.2rem 0; font-size: 0.85rem; }
-.recipe-more { cursor: pointer; padding: 0.25rem 0; background: none; border: 0; text-decoration: underline; color: inherit; font: inherit; }
-.recipe-lines { margin: 0.2rem 0; padding-left: 1.1rem; overflow-wrap: anywhere; }
+.recipe-picks .recipe-heading { margin: var(--s2) 0 var(--s1); font-size: var(--text-s); }
+.recipe-details { margin: var(--s1) 0; font-size: var(--text-s); }
+.recipe-more { cursor: pointer; padding: var(--s1) 0; background: none; border: 0; text-decoration: underline; color: inherit; font: inherit; }
+.recipe-lines { margin: var(--s1) 0; padding-left: var(--s4); overflow-wrap: anywhere; }
 .recipe-lines li[data-state="skipped"] { opacity: 0.85; }
-.recipe-banner, .recipe-notice { margin: 0.5rem 0; padding: 0.5rem 0.6rem; border-left: 3px solid var(--accent); background: var(--bg); overflow-wrap: anywhere; }
+.recipe-banner, .recipe-notice { margin: var(--s2) 0; padding: var(--s2) var(--s2); border-left: 3px solid var(--accent); background: var(--bg); overflow-wrap: anywhere; }
 .recipe-banner[hidden] { display: none; }

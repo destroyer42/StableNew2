@@ -1,55 +1,55 @@
 /* PHONE-CONTROL P4: the clip lab's sheets, its picture picker and the variants compare. */
 /* PHONE-BATCH PB-2: the pictures Make clips skipped. */
-.batch-skipped { margin: 0.4rem 0; }
-.batch-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.35rem 0; border-bottom: 1px solid var(--line); }
+.batch-skipped { margin: var(--s2) 0; }
+.batch-row { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) 0; border-bottom: 1px solid var(--line); }
 .batch-row img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
-.batch-row-text { flex: 1; min-width: 0; font-size: 0.9rem; overflow-wrap: anywhere; }
-.clip-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.3rem 0; }
-.clip-chips button { padding: 0.35rem 0.7rem; font-size: 0.85rem; }
-.clip-chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
-.sheet-body .clip-tick { display: flex; gap: 0.6rem; align-items: flex-start; }
+.batch-row-text { flex: 1; min-width: 0; font-size: var(--text-s); overflow-wrap: anywhere; }
+.clip-chips { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s1) 0; }
+.clip-chips button { padding: var(--s1) var(--s3); font-size: var(--text-s); }
+.clip-chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
+.sheet-body .clip-tick { display: flex; gap: var(--s2); align-items: flex-start; }
 .sheet-body .clip-tick input { width: 1.5rem; height: 1.5rem; flex: none; margin: 0; }
-.clip-variants summary { cursor: pointer; padding: 0.4rem 0; font-weight: 600; }
-.clip-values .clip-tick { margin: 0.25rem 0; }
-.clip-helper-strengths { display: flex; gap: 1rem; }
-.clip-helper-strengths label { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; }
-.setting .clip-helper-strengths select { width: auto; margin: 0 0 0.4rem; }
+.clip-variants summary { cursor: pointer; padding: var(--s2) 0; font-weight: 600; }
+.clip-values .clip-tick { margin: var(--s1) 0; }
+.clip-helper-strengths { display: flex; gap: var(--s2); }
+.clip-helper-strengths label { display: flex; align-items: center; gap: var(--s2); font-size: var(--text-s); }
+.setting .clip-helper-strengths select { width: auto; margin: 0 0 var(--s2); }
 
 /* CONT-EDIT: the Continue sheet's boxes grow with their words; the sheet scrolls. */
 .setting textarea.clip-words { min-height: 4.5rem; resize: none; overflow: hidden; }
 .setting textarea.clip-words[readonly] { opacity: 0.7; }
-.clip-still { display: block; max-width: 10rem; max-height: 7rem; margin: 0.3rem 0; border: 1px solid var(--line); border-radius: 0.4rem; }
+.clip-still { display: block; max-width: 10rem; max-height: 7rem; margin: var(--s1) 0; border: 1px solid var(--line); border-radius: 0.4rem; }
 
-.clip-again { display: flex; justify-content: center; padding: 0 0.5rem; }
-.clip-again button { font-size: 0.85rem; padding: 0.35rem 0.7rem; }
-.variant-modes { display: flex; justify-content: center; gap: 0.35rem; padding: 0 0.5rem 0.3rem; }
-.variant-modes button { padding: 0.25rem 0.65rem; font-size: 0.85rem; border-radius: 1rem; }
-.variant-modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
-.clip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; }
+.clip-again { display: flex; justify-content: center; padding: 0 var(--s2); }
+.clip-again button { font-size: var(--text-s); padding: var(--s1) var(--s3); }
+.variant-modes { display: flex; justify-content: center; gap: var(--s2); padding: 0 var(--s2) var(--s1); }
+.variant-modes button { padding: var(--s1) var(--s3); font-size: var(--text-s); border-radius: 1rem; }
+.variant-modes button[aria-pressed="true"] { background: var(--accent); color: var(--on-fill); border-color: var(--accent); }
+.clip-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s2); }
 .clip-pick { padding: 0; aspect-ratio: 1; overflow: hidden; }
 .clip-pick img { width: 100%; height: 100%; object-fit: cover; }
 
-.variants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; padding: 0 0.4rem; overflow: auto; }
+.variants { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); padding: 0 var(--s2); overflow: auto; }
 .variants.flip { grid-template-columns: minmax(0, 1fr); }
 .variants.flip .variant:not(.shown) { display: none; }
 .variant { margin: 0; display: flex; flex-direction: column; align-items: center; min-width: 0; }
-.variant figcaption { font-size: 0.85rem; overflow-wrap: anywhere; text-align: center; }
+.variant figcaption { font-size: var(--text-s); overflow-wrap: anywhere; text-align: center; }
 .variant video { width: 100%; max-height: 40vh; object-fit: contain; }
 .variants.flip .variant video { max-height: 55vh; }
-.variant-state { min-height: 1.2em; margin: 0.2rem 0; font-size: 0.8rem; }
-.variant-actions { display: flex; gap: 0.35rem; }
-.variant-actions button { padding: 0.35rem 0.8rem; }
+.variant-state { min-height: 1.2em; margin: var(--s1) 0; font-size: var(--text-xs); }
+.variant-actions { display: flex; gap: var(--s2); }
+.variant-actions button { padding: var(--s1) var(--s3); }
 .actions.variant-all { grid-template-columns: 3rem 1fr 3rem; }
 
 /* PHONE-BATCH-MOTION: a motion line for each picture or clip, under Motion ideas; the sheet scrolls. */
-.line-tools { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.line-row { display: flex; gap: 0.5rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.line-tools { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.line-row { display: flex; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
 .line-row img { width: 3rem; height: 3rem; flex: none; object-fit: cover; border-radius: 0.4rem; background: var(--line); }
 .line-words { flex: 1; min-width: 0; }
-.line-box { display: flex; gap: 0.35rem; }
-.line-box input { flex: 1; min-width: 0; margin: 0; padding: 0.4rem; background: var(--bg); border: 1px solid var(--line); border-radius: 0.4rem; }
+.line-box { display: flex; gap: var(--s2); }
+.line-box input { flex: 1; min-width: 0; margin: 0; padding: var(--s2); background: var(--bg); border: 1px solid var(--border); border-radius: 0.4rem; }
 .line-again { flex: none; }
-.line-ideas { display: flex; flex-direction: column; gap: 0.25rem; margin-top: 0.25rem; }
-.line-idea { width: 100%; box-sizing: border-box; text-align: left; font-size: 0.85rem; padding: 0.35rem 0.6rem; overflow-wrap: anywhere; }
-.line-status, .motion-own { margin: 0.2rem 0; font-size: 0.85rem; }
+.line-ideas { display: flex; flex-direction: column; gap: var(--s1); margin-top: var(--s1); }
+.line-idea { width: 100%; box-sizing: border-box; text-align: left; font-size: var(--text-s); padding: var(--s1) var(--s2); overflow-wrap: anywhere; }
+.line-status, .motion-own { margin: var(--s1) 0; font-size: var(--text-s); }
 .line-status:empty, .motion-own:empty { display: none; }
