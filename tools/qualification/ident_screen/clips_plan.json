@@ -1,0 +1,49 @@
+{
+ "schema": "stablenew.ident-clips-plan.v1",
+ "question": "Does a person survive from a good first frame to the end of a Wan 2.2 A14B image-to-video clip, and do the stage I pick's first frames keep them as well as InstantID's?",
+ "base": {
+  "file": "plan.json",
+  "digest": "3b143c8edb122a3e8b6cffdb37324785960edb1e7861618fd42c2056396b896b"
+ },
+ "stage": "V-A",
+ "workflow": "wan22_i2v_a14b_4step_full_picture_v1",
+ "version": "1.2.0",
+ "frames": 81,
+ "fps": 16,
+ "size": [544, 720],
+ "source_size": [768, 1024],
+ "sources": ["Q1", "A3"],
+ "characters": ["adolin", "dalinar", "jasnah"],
+ "cases": {
+  "c1": "The person slowly turns their head to the side until their face is in profile, then slowly turns back to face the camera. The camera stays still.",
+  "c2": "The person walks toward the camera at a steady pace, looking ahead. The camera stays still."
+ },
+ "first_frames": {
+  "Q1": {
+   "adolin-c1": "6480c3ddedb67d716aa6f827c8d2364cdd24b3b6691207ee4a744e5b8687853b",
+   "adolin-c2": "b31a51e527a39c3ae07b8bf1bd714dcf4a4a82a0a48c1f7cba690be82acb7c1e",
+   "dalinar-c1": "5f84ec89099f37701085a12bb079fd81bd6c36d2a796b31dd3b5da319fbb04c1",
+   "dalinar-c2": "b72713cecd80766c65287955159a01a83e819c08656d16f261ddabcd26f72d5e",
+   "jasnah-c1": "ca34e21fd75b7f37694a5ac73843270565cb56445d0de5c3503102dac92e9c86",
+   "jasnah-c2": "75b55189dae8c2c201040ff8ec7c9fe3a78ec86708a69bfb7992d7e354e89eb5"
+  },
+  "A3": {
+   "adolin-c1": "a2db82e0a9c9355ad3e532cd3bf8306a9747a4093fd259a78e20d6dd44066ede",
+   "adolin-c2": "b4b0fb76e30223ce0bf0470d479a2ffdf128a717f6ef112889ed0402f7fa546c",
+   "dalinar-c1": "669e59f9a586c614709c42cc18959b76a5b6d8fbb5b651c94edf30df9ffc540e",
+   "dalinar-c2": "64817a9f907d16080e694f9f4abadf510e5e10ed9c2fda784eb5501ede021a61",
+   "jasnah-c1": "742b87ace869f262adc56d05203ed514462bd64863c815c057f758bd9d4adf2f",
+   "jasnah-c2": "3201455fb7c9470a1fb939ffa37a6f4e931c8657c96fc7fb649302d2a91b20d2"
+  }
+ },
+ "reading": {
+  "status": "PROPOSAL awaiting the owner",
+  "pick": "Q1",
+  "other": "A3",
+  "end_yes_min": 5,
+  "of": 6,
+  "if_holds": "the CL-4 short-clip plan uses a fresh first frame per shot from the pick, then A14B, and never chains Continue",
+  "otherwise": "CL-4 keeps the question open"
+ },
+ "estimate": {"clip_minutes": [3, 5], "load_minutes": [0, 15]}
+}

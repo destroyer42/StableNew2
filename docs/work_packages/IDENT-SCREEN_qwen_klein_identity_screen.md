@@ -2,10 +2,11 @@
 
 Status: open
 
-**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11 and run by the orchestrator with the app closed (record below when added).
+**Status:** designed 2026-12-08; harness built (IDENT-0); files downloaded 2026-12-09; stage I approved 2026-12-11, run with the app closed and rated the same day: pick **Q1** (section 9a). Stage V-A
+harness built (IDENT-2); its clips have not run.
 Belongs to CHAR-LIB ([design](CHAR-LIB_character_library_design.md), sections 3.7, 3.8 and 5). Shares its Qwen download
 and its ComfyUI edit graph with MODEL-EDIT-800 ([EDIT-CAM research](../research/EDIT-CAM-RESEARCH_qwen_edit_and_wan_camera.md),
-sections 2, 5.1 and 6). **Next action:** the owner rates the sitting, then `--verdict`.
+sections 2, 5.1 and 6). **Next action:** hand the stage V-A batch to the app (section 4).
 
 **Owner request (2026-12-08):** "Is there a prompt drive workflow that can utilize a source image to maintain character
 identity? Research that." then "write the identity screen work package."
@@ -82,19 +83,9 @@ id and graph digest. No soft stops; stop on OOM, crash or GPU loss (two of eithe
 **Colour:** the ID-COLOUR colour report (Lab chroma p95, near-white and near-black share, luma std, HSV saturation, each
 against A0 same case) runs over every new picture. Reuse its code; do not fork it.
 
-**Scale check (inference, check on the first job):** the 2511 nodes rescale references to about 1 megapixel; check each Qwen
-output for shift or zoom against the reference and note it (EDIT-CAM section 5.1 caveat).
-
-**GPU time (estimate, not measured):** Qwen at 4 steps with RAM offload, inference 60 to 120 s warm, several minutes cold;
-24 Qwen pictures about 25 to 50 min. Klein about 20 s each in Forge (16.7 s smoke), 12 pictures about 5 min plus a load.
-**Plan 1.5 to 2 hours** on the idle-GPU queue, with the app's job queue empty, on a StableNew-owned ComfyUI (never probe a
-running one).
-
-**Phone sitting (blind):** the CL-S1 format and questions, through the review gateway rating task: the reference beside one
-result, pixels re-saved without metadata, order by digest, key on the PC. Items: the 36 new pictures plus A3 and A4 again
-(24), so one rater judges them together: **60 items**, split into sittings of at most 11 if the format's limit holds.
-Questions: **Same person as the reference** (Yes / Partly / No), **Pose and setting as asked** (Yes / Partly / No),
-**Would keep for the library** (Yes / No).
+**Phone sitting (blind):** the reference beside one result, re-saved without metadata, shuffled, key on the PC; 36 new
+pictures plus A3 and A4 again (**60 items**). Questions: **Same person as the reference** (Yes / Partly / No), **Pose and
+setting as asked** (Yes / Partly / No), **Would keep for the library** (Yes / No).
 
 **Pass rule (fixed now; the owner may change it at approval).** `y(X)` = "Same person: Yes" of 12.
 
@@ -109,35 +100,37 @@ Questions: **Same person as the reference** (Yes / Partly / No), **Pose and sett
 
 **Question.** Does the person survive from a good first frame to the end of a clip, and does the frame source matter?
 
-- **First frames:** for each character, cases c1 and c3 from the stage I pick and from A3 (if there is no pick: A3 and A4).
-  12 frames, no new image generation.
+- **First frames:** for each character, cases c1 and c2 from the stage I pick (Q1) and from A3. 12 frames, pinned by SHA-256,
+  no new image generation. Corrected 2026-12-11: this named c3 as the walking case, but in the CL-S1 plan c3 is seated at a
+  cafe table and c2 is the walking case.
 - **Clips:** the installed Wan 2.2 I2V A14B workflow at its production settings, one prompt per case: c1 a slow head turn
-  to profile and back; c3 walking toward the camera. Same seed per case across frame sources. **12 clips.**
-- **Path:** the product path (video intent -> NJR -> JobService -> queue -> `run_njr`), through a private queue and output
-  root as the CL-S1 harness does. No new workflow, no new limit.
+  to profile and back; c2 walking toward the camera. Same seed per case across frame sources. **12 clips.**
+- **Path:** the app's idle batch inbox (12 `video_workflow` intents -> NJR -> JobService -> queue -> `run_njr`), so the app
+  stays open; results are read back by job id. No new workflow, no new limit. Start pictures must lie under a root the app
+  allows (`batch_inbox_source_roots`; unset on 2026-12-11, so only its output folder): `--to-inbox --source-root` copies them
+  there under neutral names.
 - **Rating (blind, phone):** the reference beside the clip's last frame and the clip. **Same person at the end** (Yes /
-  Partly / No), **Same person throughout** (Yes / Partly / No), **Keep** (Yes / No). Report drift = first-frame Yes minus
-  end Yes, per frame source.
-- **Reading:** if end-Yes for the pick's frames is at least 9 of 12 and not below A3's, the CL-4 short-clip plan uses
-  "fresh first frame per shot from the pick, then A14B" and never chains Continue. Otherwise CL-4 keeps the question open.
-- **GPU time (estimate):** about 1 hour plus loads (3 to 5 min a clip).
+  Partly / No), **Same person throughout** (Yes / Partly / No), **Keep** (Yes / No). Report per frame source end-Yes,
+  throughout-Yes, keep and drift = first-frame Yes (stage I answers) minus end Yes.
+- **Reading (PROPOSAL, awaiting the owner):** each source has only 6 clips, so the designed "at least 9 of 12" cannot be met.
+  Proposed: if end-Yes for the pick's frames is at least 5 of 6 and not below A3's, the CL-4 short-clip plan uses "fresh first
+  frame per shot from the pick, then A14B" and never chains Continue. Otherwise CL-4 keeps the question open.
+- **GPU time (estimate):** 36 to 75 min for the 12 clips, loads included (3 to 5 min a clip).
+- **Harness (IDENT-2):** `python -m tools.qualification.ident_screen.clips` with `--dry-run`, `--to-inbox`, `--collect`,
+  `--build-sittings [--register]`, `--verdict`; plan `clips_plan.json`, digest `32eaf8c2...6124`; work folder
+  `qual\identscreen\clips`. Dry run passed on the real pictures 2026-12-11; no clip has run.
 
 ## 5. Harness and code (no product behaviour)
 
-- New `tools/qualification/ident_screen/` with a plan (schema `stablenew.ident-screen-plan.v1`, digest over the expanded
-  plan as ID-COLOUR does), a runner for stage I, the colour report reuse, the sitting builder, and the stage V-A submitter.
-- **Stage I graph:** the core 2511 blueprint nodes (EDIT-CAM section 2.3) and the core Flux2 Klein reference nodes, posted
-  to a managed ComfyUI the harness starts (precedent `img115`). A product edit profile is MODEL-EDIT-800 stage B.
-- **Share with MODEL-EDIT-800:** one 2511 edit graph builder under `tools/qualification/`; the later package imports it.
-- **Klein files in ComfyUI:** the dry run lists what each graph loads and stops if a file is missing; one mapping line
-  was added (OD-ID2, section 9).
-- Hermetic tests cover the plan digest, graph shapes, the sitting builder (no prompt text in items) and hash refusals.
+`tools/qualification/ident_screen/`: stage I plan (`plan.json`, digest over the expanded plan), runner, colour report,
+sitting builder and verdict; the stage V-A commands are in section 4. The stage I graphs are the core 2511 and Flux2 Klein
+reference nodes on a ComfyUI the harness starts; the 2511 builder `tools/qualification/qwen_edit_graph.py` is shared with
+MODEL-EDIT-800, whose stage B owns any product edit profile. Tests are hermetic.
 
 ## 6. Downloads (done 2026-12-09)
 
-EDIT-CAM section 6, items 1 and 2 (pinned revisions there): `qwen_image_edit_2511_int8_convrot.safetensors` (20,499,083,824
-bytes) in `models\diffusion_models` and the Lightning 4-step bf16 LoRA (849,608,296 bytes) in `models\loras`, both Apache-2.0,
-on `E:`. Sizes and SHA-256 verified by the dry run's `--check-files`. Stage V-A needs nothing new.
+EDIT-CAM section 6, items 1 and 2 (pinned revisions there): the 2511 int8 model (20,499,083,824 bytes) and its Lightning
+4-step LoRA (849,608,296 bytes), both Apache-2.0, hashes verified. Stage V-A needs nothing new.
 
 ## 7. Stage V-L: LTX-2.3 + Best-Face-ID (gated; what must be checked first)
 
@@ -187,10 +180,9 @@ owner's own approval naming the downtime (the idle-GPU rule: start only on an em
 
 ## 9a. Stage I run record (2026-12-11, app closed; harness fixes on `claude/ident-upload-fix`)
 
-Plan digest `3b143c8e...b896b`, base CL-S1 `c26312d1...45ccd`. Three starts: 19:00 stopped before any picture (graph check ran
-before the uploads); 19:04 Q1 and Q2 done, K2 refused (checker did not know ComfyUI 0.38's `["COMBO", {"options": ...}]`
-dropdown), 19:13 `--arms K2` alone, exit 0. The first attempt is kept in `run_stopped_1900`. All 36 pictures completed, 12 per
-arm, 768x1024, none failed or skipped; contact sheets show no blank picture and no stick lines.
+Plan digest `3b143c8e...b896b`, base CL-S1 `c26312d1...45ccd`. Three starts: the first stopped before any picture (kept in
+`run_stopped_1900`), the second made Q1 and Q2 and refused K2, the third made K2. All 36 pictures completed, 12 per arm,
+768x1024, none failed or skipped; contact sheets show no blank picture and no stick lines.
 
 | arm | warm s (median) | cold s | arm total s | tree RAM peak MiB | chroma vs A0 (median) |
 |---|---|---|---|---|---|
@@ -198,9 +190,23 @@ arm, 768x1024, none failed or skipped; contact sheets show no blank picture and 
 | Q2 | 19.2 | - | 229.7 | 15617 | -0.42 |
 | K2 | 6.2 | 8.1 | 83.5 | 15448 | -3.41 |
 
-Peak VRAM not measured (sampler read 0 for each job). Lowest free RAM 27.6 GB. Scale report: best zooms 0.90 to 1.10. Sitting `ident-screen` ("Identity screen"): 60 items, registered in the app's
-`rating_tasks` folder, **not rated yet**. After the rating:
-`python -m tools.qualification.ident_screen --verdict --workdir C:\Users\rob\qual\identscreen\run`. Nothing is QUALIFIED.
+Peak VRAM not measured (sampler read 0 for each job). Lowest free RAM 27.6 GB. Scale report: best zooms 0.90 to 1.10.
+
+**Rating (2026-12-11):** sitting `ident-screen`, 60 pictures rated blind by the owner. Read with
+`python -m tools.qualification.ident_screen --verdict --workdir C:\Users\rob\qual\identscreen\run`.
+
+| arm (of 12) | same person Yes / Partly / No | keep Yes | pose and setting Yes | chroma vs A0 (median) |
+|---|---|---|---|---|
+| Q1 | 12 / 0 / 0 | 12 | 12 | +2.74 |
+| Q2 | 12 / 0 / 0 | 12 | 12 | -0.42 |
+| K2 | 10 / 2 / 0 | 10 | 12 | -3.41 |
+| A3 (InstantID) | 12 / 0 / 0 | 12 | 12 | +16.58 |
+| A4 | 9 / 3 / 0 | 11 | 12 | +0.53 |
+
+**Outcome: pick Q1.** Q1 and Q2 pass every line and tie on keep and same-person Yes, so the faster arm is picked
+(12.1 s against 19.2 s warm). K2 misses "at least A3" by two answers. **Limit:** Q1, Q2 and A3 are all at the ceiling
+(12 of 12), so the ratings do not separate them on identity; Q1 wins on speed after the tie and passes the colour line
+that InstantID's own change sets. Three fictional characters, one seed each: a screen, nothing is QUALIFIED.
 
 ## 10. Sources
 
