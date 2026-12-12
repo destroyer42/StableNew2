@@ -748,27 +748,27 @@ of a model can show a warning that a later Preview no longer shows.
 ### 3.20 What you keep: decision rates (LEARN-JOIN)
 
 **What You Keep** on the Learning header (Simple and Advanced) opens a window whose first pane is a read-only table of
-keep and favourite rates with reason-tag counts (its Suggestions and What changed panes are section 3.23): by model; per model by prompt slot value, LoRA and strength, embedding and strength, sampler, steps,
+keep and favourite rates with reason-tag counts (Suggestions and What changed panes: section 3.23): by model; per model by prompt slot value, LoRA and strength, embedding and strength, sampler, steps,
 CFG and PromptPack; and by named batch. `src/learning/decision_rates.py` takes each image's current Keep or Delete
 (last disposition row for its bytes, desktop or phone; Re-work and Undo do not count), joins it by `source_job_id` to the
-job's NJR (`JobRepository.read_snapshots_for_jobs`, `mode=ro`, primary-key chunks) and aggregates. Videos are not
-included. The window also says how many decisions did not join and how many published images are undecided.
+job's NJR (`JobRepository.read_snapshots_for_jobs`, `mode=ro`, primary-key chunks) and aggregates. Videos are
+excluded. It also counts unjoined decisions and undecided published images.
 
 A difference is shown only when a Newcombe 95% interval against the rest of the group, Bonferroni-corrected for the
 options compared, excludes zero with at least 30 images on each side; otherwise it reads "not enough yet". The report is
 observational (invariant 5): it feeds no recommendation, publication, Apply or setting, writes nothing and is not
-stored. The Learning digest (section 3.22) may turn a difference into a proposal to test or a note, never a default. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`).
+stored. The Learning digest (section 3.22) may turn a difference into a proposal to test or a note, never a default. A new Keep or Delete row for a named batch's job also carries `review_batch` (`batch_id`, `name`). It and `tools.ai_suggestion_report` also count phone
+jobs from AI advice beside the rest (`suggestion_outcomes.py`).
 
 **Reasons and lanes (REVIEW-LANES F).** The same rows also give, per option: the share of deletes with a reason that
 named each reason, the share of keeps with a positive that named each positive, and **Needed fixing**, the share of keeps
 that went to the Rework lane (a Keep into Rework still counts as a keep). Each share is compared with the rest of the
 group by the same Newcombe rule and 30-image floor, Bonferroni-corrected over every share tested in the group; otherwise
 the column reads "not enough yet". Reasons come from `review_reasons`, else from an older phone's `review_tags` (the
-REVIEW-LANES 4.2 mapping; `needs_fix` means Rework). Ids are shown under their label in the review lists, a retired one
-included; an id the lists no longer have is shown as it is. A **Clip pairs** tab beside it shows what you kept by kind of picture (section 3.28). A **Clips** view counts clip decisions and their reasons by
-the engine and workflow of the clip's NJR, with no significance rule. Phone scores from a Rate-lane sitting are ordinary
-review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter) and are not part of this
-window.
+REVIEW-LANES 4.2 mapping; `needs_fix` means Rework). Ids show their review-list label, retired ones
+included; an id no longer listed shows as is. A **Clip pairs** tab shows keeps by kind of picture (section 3.28). A **Clips** view counts clip decisions and their reasons by
+the engine and workflow of the clip's NJR, with no significance rule. Phone Rate-lane scores are ordinary
+review ratings (`review_tab_feedback`, written through the RG-170 `review_scores` adapter), not part of this window.
 
 **A clip decision names its job (DATA-HOLES).** Every Keep, Delete, favorite or lane row about a video, phone or
 desktop, records `source_job_id` from `src/review/clip_job.py`: the completed job whose result recorded the file
@@ -783,7 +783,7 @@ no other Learning reader counts it. Run `--apply` with the app closed (the evide
 source picture's bytes. When it finishes (completed, failed or cancelled), `src/review/rework_results.py`, attached
 to the one `JobService` at composition, appends one `review_rework_result` row: the source digest, the decision those
 bytes had when the job was queued (none is recorded as none), the job, and each result image's digest. The report
-counts the re-works and the current Keep or Delete of their results. The backfill command above also records
+counts the re-works and the current Keep or Delete of their results. The backfill command also records
 earlier re-works of decided pictures. A result row is not a rating and feeds no recommendation. A job that finishes
 while the app is closing may be missed; the backfill command records it.
 
