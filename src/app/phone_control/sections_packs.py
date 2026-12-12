@@ -9,7 +9,8 @@ pack has them and are counted, never named.
 rows in full, so the pack screen also works while the PC is away. Ids are the first 16 hex of the SHA-256 of the pack's
 name; the digest is the pack file's SHA-256, which a request names so an edited pack is never run by mistake. For a
 gateway that lists ``pack_variations``, the first page also holds the pack's Matrix slots and how many variations a row
-makes as authored, so the phone can add to them for one run (``pack_variations``). Drive and share paths in a prompt are reduced to their last part; labels hold no ``/`` or ``\\``. Nothing here writes a pack.
+makes as authored, so the phone can add to them for one run (``pack_variations``). Drive and share paths in a prompt
+are reduced to their last part; labels hold no ``/`` or ``\\``. Nothing here writes a pack.
 """
 
 from __future__ import annotations

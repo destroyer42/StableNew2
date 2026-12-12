@@ -1328,8 +1328,8 @@ works with the PC away.
 `PhonePreviewHost.compile_pack` is the Site's compile (desktop settings, pack config, native Preview compiler) with the
 typed overrides, stages and `PackJobEntry.row_override` / `matrix_override`. Equal values give the Site's jobs. **The
 pack file is never written** (Q2), nor the desktop's settings (Q3). Out-of-bounds numbers are clamped and marked.
-Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid`, `prompt_required`,
-`operation_unsupported` (txt2img off, or over 4 new slots), `size_unsupported` (over 250 jobs, or 64 variations in a
+Refusals: `choice_unavailable`, `source_changed`, `setting_unknown`, `setting_invalid` (also over 4 new slots),
+`prompt_required`, `operation_unsupported` (txt2img off), `size_unsupported` (over 250 jobs, or 64 variations in a
 row), `app_busy`. The summary lists rows, checkpoint, size, changes and each slot's values. Jobs are `promptpack` phone
 jobs admitted once (`admit_phone_records`) with `phone_control` provenance.
 
