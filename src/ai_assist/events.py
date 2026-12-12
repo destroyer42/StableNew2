@@ -172,7 +172,8 @@ class EventLog:
         if "user_action" in record and record["user_action"] not in USER_ACTIONS:
             raise ValueError("event field user_action is not a known code")
         if "frame_version" in record and not (
-            isinstance(record["frame_version"], str) and _FRAME_VERSION.fullmatch(record["frame_version"])
+            isinstance(record["frame_version"], str)
+            and _FRAME_VERSION.fullmatch(record["frame_version"])
         ):
             raise ValueError("event field frame_version is not a frame version")
         return dict(record) if "utc" in record else {"utc": datetime.now(UTC).isoformat(), **record}
