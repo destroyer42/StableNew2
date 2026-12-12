@@ -342,7 +342,8 @@ Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed
 ## 9. After CONT-5
 
 1. **Mixing clip types in one Storyboard** (motion-driven where identity might be lost, prompt-driven where the scene should
-   change; the owner picks per clip). `motion` passed, so this can be built. Two limits to lift: every take runs the root
+   change; the owner picks per clip). `motion` passed, but not yet after a clip that changed place: its reference may bring the old
+   place back, so test that first. Two limits to lift: every take runs the root
    clip's engine, and `_load_clip_job` (`src/video/storyboard_root.py`) refuses a clip that follows a driving video.
 2. **Several Continues in a row, blind:** today's Continue against `redraw` and `bernini_hold` B, the face in view at the end.
    It decides what goes into the prompt-driven Continue, and whether the Bernini-R models stay on disk.
