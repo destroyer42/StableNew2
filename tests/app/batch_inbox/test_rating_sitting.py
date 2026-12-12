@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -111,14 +112,31 @@ def test_no_outputs_or_no_folder_registers_nothing(inbox, tmp_path, clips):
     assert nowhere(batch_of(inbox), ("j1", "j2")) is None
 
 
-def test_finishing_twice_registers_once(inbox, tmp_path, clips):
-    sitting = sittings(tmp_path, clips)
+def test_finishing_again_later_registers_once(inbox, tmp_path, clips):
+    """A restart can finish the same batch again, at another time; the first sitting stands."""
+
+    start = datetime(2026, 12, 11, 12, 0, tzinfo=UTC)
+    times = iter([start, start + timedelta(minutes=5)])
+    sitting = BatchRatingSittings(
+        tmp_path / "rating_tasks", lambda job_id: [clips[job_id]], clock=lambda: next(times)
+    )
 
     first = sitting(batch_of(inbox), ("j1", "j2"))
     again = sitting(batch_of(inbox), ("j1", "j2"))
 
-    assert first == again
-    assert len(load_rating_specs(tmp_path / "rating_tasks")) == 1
+    assert first == again == task_id_for(BATCH_ID)
+    data, _spec = registered(tmp_path)
+    assert data["created_at"] == start.isoformat(timespec="seconds")
+
+
+def test_finishing_again_with_other_clips_leaves_the_first_sitting(inbox, tmp_path, clips):
+    sitting = sittings(tmp_path, clips)
+
+    assert sitting(batch_of(inbox), ("j1", "j2")) == task_id_for(BATCH_ID)
+    assert sitting(batch_of(inbox), ("j3", "j4")) is None
+
+    data, _spec = registered(tmp_path)
+    assert [clip["path"] for clip in data["items"][0]["clips"]] == [clips["j1"], clips["j2"]]
 
 
 def test_a_reader_that_fails_leaves_that_clip_out(inbox, tmp_path, clips):

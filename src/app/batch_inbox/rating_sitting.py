@@ -24,6 +24,7 @@ so a restart that finishes the same batch again changes nothing. This module has
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import re
 from collections.abc import Callable, Sequence
@@ -147,7 +148,7 @@ class BatchRatingSittings:
             "title": one_line(batch.label, _TITLE_LIMIT) or batch.batch_id[:_TITLE_LIMIT],
             "kind": sitting,
             "instructions": _instructions(batch.reason, sitting),
-            "created_at": self._clock().isoformat(timespec="seconds"),
+            "created_at": self._created_at(folder / f"{task_id}.json"),
             "root": str(folder / ANSWER_FOLDER),
             "criteria": _criteria(sitting),
             "items": items,
@@ -166,6 +167,14 @@ class BatchRatingSittings:
             )
             return None
         return task_id
+
+    def _created_at(self, registered: Path) -> str:
+        """A sitting that is already registered keeps its time, or the same content would count as other content."""
+
+        try:
+            return str(json.loads(registered.read_bytes())["created_at"])
+        except (OSError, ValueError, KeyError, TypeError):
+            return self._clock().isoformat(timespec="seconds")
 
     def _outputs(self, job_ids: Sequence[str]) -> list[str]:
         found: list[str] = []
