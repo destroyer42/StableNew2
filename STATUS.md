@@ -101,7 +101,7 @@ Retire walk:
 
 ## Next
 
-- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra screens await the owner. ANIM-LONG join sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) rejected; CONT-5 clips made, not rated.
+- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra screens await the owner. ANIM-LONG join sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) rejected; CONT-5 (section 8): driven clips pass, the rest needs more testing.
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (stage I rated: Qwen-Edit Q1; A14B clips harness built, run next); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.

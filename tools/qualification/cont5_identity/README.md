@@ -63,3 +63,9 @@ A method passes the screen with "95% or more" on at least 3 of its 4 clips, noth
 Four clips per method are a screen, not a qualification. If setting B was used, `bernini_hold` cannot pass: A and B are
 reported apart, and B is "worth a follow-up test" only if both its clips are 85% or more, at least one is "95% or
 more", and both joins are "Yes". The key records each clip's setting; the sitting never does.
+
+## Result (rated 2026-12-12)
+
+`motion` and `redraw` pass the screen, setting A does not, setting B is worth a follow-up test. All 12 clips got the top
+identity answer, also one that was only today's Continue, so identity did not separate the methods. The table and what is
+not shown: section 8 of `docs/work_packages/CONT-4_continue_returns_to_original_picture.md`.

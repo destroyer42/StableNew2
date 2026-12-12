@@ -312,15 +312,39 @@ B is only "worth a follow-up test": both clips 85% or more, one of them "95% or 
 **Join check:** after the first two `bernini_hold` clips: the held frame against the hand-off, and the largest of the first
 4 steps after it. A measured jump or a visible one fails setting A.
 
-**Run (2026-12-12):** 12 of 12 clips made, each on its first attempt; the sitting `cont5-identity-2026-12-12` is
-registered and **not rated yet**, so there is no verdict. After rating: `... cont5_identity read`.
+**Run (2026-12-12):** 12 of 12 clips made, each on its first attempt, and rated blind the same day (sitting
+`cont5-identity-2026-12-12`; `... cont5_identity read` prints the verdict).
 Frozen plan digest: `b82f78bcd09eb95b5873fb22cd49a00cbdec167436fb351e78775e056ed3d15e`.
 - The join check failed setting A, so `bernini_hold` clips 3 and 4 ran with B; that method cannot pass now. The held
   frames matched the hand-off; the jump came after them. Numbers and reason are in the run's `results.json`.
 - For `staff_bearer` the redrawn head did not line up, so its `redraw` clip continues the unchanged hand-off frame.
-- Some clips end with the person turned away, so question 1 (the person at the end) has less face to judge there.
+- Four clips end with the person turned away (`kaladin_full` and `staff_bearer`, `bernini_hold` and `redraw`). After the
+  clips were made and before rating, the owner was told to judge the last moment the face is clear, in all 12.
+
+**Result:**
+
+| Method | "95% or more" | Join Yes / Partly / No | Verdict by the fixed marks |
+|---|---|---|---|
+| `motion` | 4 of 4 | 4 / 0 / 0 | passes the screen |
+| `redraw` | 4 of 4 | 3 / 1 / 0 | passes the screen |
+| `bernini_hold` A | 2 of 2 | 0 / 1 / 1 | does not pass |
+| `bernini_hold` B | 2 of 2 | 2 / 0 / 0 | worth a follow-up test |
+
+- **Identity did not separate the methods:** all 12 clips got the top answer, also `staff_bearer` `redraw`, which is today's
+  Continue with nothing corrected. CONT-3 rated today's Continue "No" 8 of 8, but after two Continues; these clips have one.
+- **Not shown:** that `redraw` or `bernini_hold` B keeps the person better than today's Continue (it was not an arm), or that
+  any method holds over several Continues in a row.
+- **`redraw` leans on that clip:** the three clips that did use the corrected head have join Yes 2, Partly 1. Owner's notes: a
+  darker beard, a small change of skin tone, one eyebrow out of place.
+- **`motion`** keeps the place as well as the person: none of its four clips moved somewhere new. It takes about 585 s a clip
+  (`redraw` about 140 s with its edit, B about 170 s). Owner's notes: one clip smooth, one with a shaky camera.
 
 ## 9. After CONT-5
 
-A method that passes gets its own package: building it into Continue or Storyboards, and mixing clip types in one Storyboard
-(prompt-driven where identity is safe, motion-driven where it might be lost). Nothing here is approved to be built yet.
+1. **Mixing clip types in one Storyboard** (motion-driven where identity might be lost, prompt-driven where the scene should
+   change; the owner picks per clip). `motion` passed, so this can be built. Two limits to lift: every take runs the root
+   clip's engine, and `_load_clip_job` (`src/video/storyboard_root.py`) refuses a clip that follows a driving video.
+2. **Several Continues in a row, blind:** today's Continue against `redraw` and `bernini_hold` B, the face in view at the end.
+   It decides what goes into the prompt-driven Continue, and whether the Bernini-R models stay on disk.
+
+Both need the owner's approval; neither is started.
