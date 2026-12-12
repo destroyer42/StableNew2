@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Callable, Hashable
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 T = TypeVar("T")
 
@@ -45,7 +45,7 @@ class FileCache:
             known = self._entries.get(name, {}).get(key)
             forgotten = self._forgotten
         if known is not None and known[0] == stamp:
-            return known[1]
+            return cast("T", known[1])
         value = load()
         with self._lock:
             # A write during the load may have made ``value`` old: then nothing is kept.

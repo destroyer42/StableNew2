@@ -119,7 +119,8 @@ def ratings_by_experiment(records_path: Path | None) -> dict[str, dict[str, Any]
         # No ratings and a problem may be a failed read: it is not kept, so it is tried again.
         return None if log.problems and not found else found
 
-    return copy.deepcopy(_RATINGS.read(records_path, load) or {})
+    ratings = _RATINGS.read(records_path, load)
+    return copy.deepcopy(ratings or {})
 
 
 def _ratings_of(log: RatingLog) -> dict[str, dict[str, Any]]:
