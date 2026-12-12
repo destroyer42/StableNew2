@@ -97,11 +97,11 @@ Retire walk:
 - Closed or retired: the QUAL-CAMPAIGN-920 plan (the ledger stays), MEC-900 (D2 and D5 defaults accepted), UX-312, P5-6, GUI-UX-590, GUI-UX-600, IMG-EMBED-730, ARCH-951B (done by `a989c425`), DEVEX-CONTEXT-100 (its router is to be
   deleted).
 - Kept: Intelligent review priorities 2–7, Gemma/LFM3, AI-WORKER-110, CONTEXT-120, WAN-323, VUX-9c, P4-6.
-- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (field hidden; evaluation plan written, run pending), SVI CONT-3 (idle-GPU screen), P5-8 and MODEL-EDIT-800 (Qwen-Image-Edit; design proposed). AUDIO-344 is folded into the LTX-2.5 candidate.
+- To build: P4-7 (pool and LRU done; lazy tabs and the D5 items left), CAM-343 (field hidden; evaluation plan written, run pending), P5-8 and MODEL-EDIT-800 (Qwen-Image-Edit; design proposed). AUDIO-344 is folded into the LTX-2.5 candidate.
 
 ## Next
 
-- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra-screens proposal awaits the owner (not built). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); [CONT-3](docs/work_packages/CONT-3_svi_identity_reference_screen.md) not shown.
+- IMG-BAKEOFF analysed ([stage B results](docs/work_packages/IMG-BAKEOFF_stage_B_results.md)); its extra-screens proposal awaits the owner (not built). ANIM-LONG join-blend sitting is invalid ([result](docs/work_packages/ANIM-LONG_follow_whole_driver.md)); CONT-3 not shown; [CONT-4](docs/work_packages/CONT-4_continue_returns_to_original_picture.md) design awaits the owner.
 - CL-1 character record on InstantID; InstantID colour check; IDENT-SCREEN (IDENT-0 harness + files done, PR open; stage I run next, then A14B); helper screen D rating; LIM-VIDEO contact sheets.
 - GPU checks: Klein two-reference edit (needs a package first); Z9 BF16 LoRA host-RAM margin (passed 2026-12-07, free RAM 0.01 GB once).
 - LEARN-LOOP remainder. Not run: LIMITS-AUDIT item 5 re-baseline (harness built, run pending), LIM-IDEO part 2.
@@ -119,7 +119,7 @@ Numbers are kept because other documents cite them.
 2. Further retirement of the retained qualification harnesses, at the conditions in `tools/qualification/README.md`.
 3. Closed: [DIAG-GPU-160](docs/Subsystems/Runtime/DIAG-GPU-160_PCIe_Gen4_Resolution.md) closes the device-loss diagnosis.
 4. Closed: the fallback path honours batch size and batch runs.
-6. Closed: Character Training on hold; AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
+6. Closed: Character Training hold lifted 2026-12-11 for assessment (TRAIN-0); AnimateDiff execution, old LTX specs, story-plan code, AI settings stub and cluster scaffolding retired.
 7. Closed: Ideogram 4 (PR-IMG-120) authorized and licence accepted; not physically qualified.
 8. Product order after safety work: inpainting and ControlNet.
 9. Learning snapshots are stored once, forward-only. Open: backfill or prune, after the owner reads `python tools/job_repository_report.py`; and the `.git` cleanup (`docs/work_packages/KEEP-SPACE_storage.md` section 3).
@@ -132,7 +132,7 @@ Numbers are kept because other documents cite them.
 
 - GPU device loss: resolved by PCIe Gen4 (2026-11-22); the quarantine stays in effect on recurrence. Tests, gates and CI stay hermetic. Physical runs need no per-plan go-ahead under the idle-GPU authority (2026-12-07): start only on an empty app queue, phone submissions first, never beside a live job.
   (`docs/runbooks/qual_system_840.md` section 2).
-- Character Training is on HOLD pending a real trainer decision; LoRA consumption stays supported.
+- Character Training: hold lifted 2026-12-11 for assessment; TRAIN-0 is the current step and it still cannot train. LoRA consumption stays supported.
 - Forge-vs-Comfy still-image qualification is offline only (inconclusive); the Comfy image slice needs resource clearance. Qwen-Image 2.1 on `comfyui` runs but is not qualified.
 - Z-Image-Turbo clean shutdown and repeated-run stability are unresolved; no repeat physical attempt is authorized.
 - No AI vision or text model is qualified. Qualification inference awaits owner licence and egress prerequisites (`docs/runbooks/ai_visual_evaluation.md`). The Smart Review hold is lifted (above).
