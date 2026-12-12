@@ -22,7 +22,12 @@ from src.ai_assist.events import EventLog
 from src.ai_assist.framing import build_json_schema
 from src.ai_assist.host import GenerationActivity
 from src.ai_assist.paths import events_path
-from src.ai_assist.remote import RemoteAssist, RemoteState
+from src.ai_assist.remote import (
+    ASK_HEALTH_SECONDS,
+    HEALTH_SECONDS,
+    RemoteAssist,
+    RemoteState,
+)
 from src.ai_assist.remote_preview import (
     DEFAULT_MODEL,
     ENDPOINT,
@@ -68,6 +73,7 @@ REWRITE = {
 class Worker:
     def __init__(self):
         self.calls = []
+        self.timeouts = []
         self.failures = {}
         self.digest = APPROVAL.digest
         self.version = APPROVAL.version
@@ -79,8 +85,11 @@ class Worker:
     def __call__(self, path, body, token, timeout, limit):
         assert timeout > 0 and limit > 0
         self.calls.append((path, body))
-        if path in self.failures:
-            failure = self.failures[path]
+        self.timeouts.append(timeout)
+        failure = self.failures.get(path)
+        if isinstance(failure, list):  # one entry a call, then the worker is well again
+            failure = failure.pop(0) if failure else None
+        if failure is not None:
             if isinstance(failure, str):
                 raise TransportFailure(failure)
             return failure, b"private error body"
@@ -527,6 +536,75 @@ def test_confirmed_disconnect_falls_back_once_and_next_request_recovers(installa
     assert [event["provider"] for event in records] == ["local", "remote"]
 
 
+@pytest.mark.parametrize("slow_path", ["/api/version", "/api/tags"])
+def test_an_ask_gives_a_slow_worker_one_patient_second_check(installation, slow_path):
+    worker = Worker()
+    worker.failures[slow_path] = ["timeout"]
+    service, spy, remote = service_for(installation, worker)
+
+    outcome = service.run(assist_request())
+
+    assert outcome.ok and outcome.details["provider"] == "remote" and spy.calls == 0
+    checks = [
+        timeout
+        for (path, _body), timeout in zip(worker.calls, worker.timeouts, strict=True)
+        if path == slow_path
+    ]
+    assert checks == [HEALTH_SECONDS, ASK_HEALTH_SECONDS]
+    assert [path for path, _body in worker.calls].count("/api/generate") == 1
+    assert remote.state() is RemoteState.READY
+
+
+def test_a_worker_that_never_answers_the_check_is_named_and_gets_no_prompt(installation):
+    worker = Worker()
+    worker.failures["/api/version"] = "timeout"
+    service, spy, remote = service_for(installation, worker)
+
+    outcome = service.run(assist_request())
+
+    assert (outcome.code, outcome.reason) == (OutcomeCode.UNAVAILABLE, "remote_health_timeout")
+    assert worker.calls == [("/api/version", None)] * 2, "one patient second try, no prompt sent"
+    assert not outcome.details["fallback"] and spy.calls == 0
+    assert "nothing was sent" in provider_outcome_text(outcome)
+    assert remote.state() is RemoteState.ERROR
+
+
+def test_only_a_slow_check_is_repeated_and_a_lost_worker_on_the_second_try_falls_back(installation):
+    worker = Worker()
+    worker.failures["/api/version"] = ["timeout", "disconnected"]
+    service, spy, _remote = service_for(installation, worker)
+
+    fallback = service.run(request_for())
+    assert fallback.ok and fallback.details["fallback_reason"] == "remote_disconnected"
+    assert spy.calls == 1 and len(worker.calls) == 2
+
+    worker.calls.clear()
+    worker.failures["/api/version"] = 503
+    assert service.run(assist_request()).reason == "remote_health_http_error"
+    assert worker.calls == [("/api/version", None)]
+
+
+def test_a_cancelled_ask_is_not_checked_again(installation):
+    worker = Worker()
+    worker.failures["/api/version"] = ["timeout", "cancelled"]
+    service, spy, _remote = service_for(installation, worker)
+
+    assert service.run(assist_request()).code is OutcomeCode.CANCELLED
+    assert worker.calls == [("/api/version", None)] * 2 and spy.calls == 0
+
+
+def test_the_monitor_checks_once_and_does_not_wait(installation):
+    worker = Worker()
+    worker.failures["/api/version"] = "timeout"
+    _service, _spy, remote = service_for(installation, worker)
+
+    with pytest.raises(TransportFailure, match="^timeout$"):
+        remote._probe(APPROVAL, AiCancelToken())
+
+    assert worker.calls == [("/api/version", None)] and worker.timeouts == [HEALTH_SECONDS]
+    assert remote.state() is RemoteState.ERROR
+
+
 def test_outage_does_not_override_local_admission(installation):
     worker = Worker()
     worker.failures["/api/version"] = "disconnected"
@@ -717,6 +795,46 @@ def test_queued_remote_success_is_refused_when_approval_changes_before_delivery(
         )
     finally:
         assert owner.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("remote", "jobs", "attested", "word"),
+    [
+        (RemoteState.READY, 1, True, "ready"),  # the worker answers while the PC generates
+        (RemoteState.RESTORED, 0, True, "ready"),
+        (RemoteState.RUNNING, 0, True, "working"),
+        (RemoteState.LOCAL_FALLBACK, 0, True, "working"),
+        (RemoteState.RECOVERING, 0, True, "checking"),
+        (RemoteState.UNAVAILABLE, 0, True, "pc_only"),
+        (RemoteState.UNAVAILABLE, 1, True, "away"),
+        (RemoteState.UNAVAILABLE, 0, False, "away"),
+        # A worker that is there but broken hands nothing to the PC's own AI.
+        (RemoteState.ERROR, 0, True, "away"),
+        (RemoteState.UNTRUSTED, 0, True, "off"),
+        (RemoteState.DISABLED, 0, True, "ready"),
+        (RemoteState.DISABLED, 1, True, "generating"),
+        (RemoteState.DISABLED, 0, False, "off"),
+    ],
+)
+def test_readiness_says_in_one_word_whether_an_ask_would_be_answered(
+    installation, monkeypatch, remote, jobs, attested, word
+):
+    if attested:
+        attest(installation)
+    owner = AiAssistIntegration(
+        lambda: None,
+        Mock(),
+        root=installation.root,
+        runtime_manifest=installation.manifest,
+        registry=installation.registry,
+    )
+    try:
+        monkeypatch.setattr(owner, "_activity", lambda: GenerationActivity(jobs, False))
+        monkeypatch.setattr(owner._remote, "state", lambda: remote)
+        assert owner.readiness() == word
+    finally:
+        assert owner.shutdown()
+    assert owner.readiness() == "off"
 
 
 def test_operator_readiness_reports_untrusted_separately_from_local(installation):

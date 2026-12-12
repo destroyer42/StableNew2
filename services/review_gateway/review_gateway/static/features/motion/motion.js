@@ -4,12 +4,12 @@
 // "motion_prompts" section. Picking one fills the motion field ("form:apply"); nothing is queued. "☆" saves the
 // field's words through the PC's recipe_save. Everything opens in place: no picture is covered or shrunk.
 
-import { api, idempotencyKey } from "../../core/api.js";
+import { aiState, askAi, keptAsk, resumeAi } from "../../core/aiask.js";
+import { idempotencyKey } from "../../core/api.js";
 import { sendRequest, waitFor } from "../../core/ask.js";
 import { bus } from "../../core/bus.js";
 import { refreshSection, refusalText, section } from "../../core/catalog.js";
 import { el, toast } from "../../core/dom.js";
-import { STATUS_STALE_MS } from "../../core/status.js";
 
 export const FORMS = new Set(["make_video", "rerun_clip", "continue_clip"]);
 const SETTINGS_VERSION = 1; // the clip sets' version (features/clips)
@@ -23,14 +23,9 @@ const EMPTY = {
   saved: "Nothing saved yet. Type motion words and press ☆ to keep them.",
   kept: "No kept or highly rated clip has motion words recorded yet.",
 };
-const UNAVAILABLE = {
+// Where an ask about motion words ends otherwise than core/aiask.js says it.
+const REASONS = {
   not_set_up: "The AI on the PC is not set up for pictures (it needs the remote worker with a vision model).",
-  cannot_load: "The AI on the PC could not load: not enough free memory right now. Ask again later.",
-  generating: "The PC is making pictures or clips; its AI runs when nothing is generating. Ask again later.",
-  busy: "The AI on the PC is answering another request. Ask again in a minute.",
-  timed_out: "The AI on the PC took too long and was stopped. Ask again later.",
-  no_answer: "The AI on the PC gave no answer it could use. Ask again.",
-  refused: "The AI on the PC would not answer this.",
   nothing_usable: "The AI's ideas could not be used. Ask again.",
 };
 
@@ -70,71 +65,46 @@ function choices(target, ideas, note, detail, suggestion) {
   );
 }
 
-async function pcAway() {
-  try {
-    const { pc_seen_at: seen, now } = await api("/api/requests");
-    return !seen || Date.parse(now) - Date.parse(seen) > STATUS_STALE_MS;
-  } catch (error) {
-    return !error.status;
-  }
-}
-
-// One AI ask for this item, drawn into ``place``.
-async function suggest(context, place, note) {
-  const token = {};
-  place.ask = token;
-  const alive = () => place.isConnected && place.ask === token;
-  const show = (...nodes) => alive() && place.replaceChildren(...nodes.filter(Boolean));
-  const again = button("Ask again", () => suggest(context, place, note));
-  const done = (text) => show(el("p", { class: "muted", text }), again);
-  show(el("p", { class: "muted", text: "Checking that the PC is there…" }));
-  if (await pcAway()) return done("The PC is away. Ask again when it is back.");
-  let recordId = "";
-  show(
-    el("p", { class: "muted", text: "Asking the AI on the PC for motion ideas… This can take a minute." }),
-    button("Stop waiting", async () => {
-      place.ask = null;
-      place.replaceChildren(button("Suggest ✦", () => suggest(context, place, note)));
-      if (recordId) await api(`/api/actions/${recordId}/cancel`, {}).catch(() => null);
-    }),
-  );
-  try {
-    ({ record_id: recordId } = await sendRequest({
-      control: "assist",
-      target: { item: { library_id: context.item.library_id, sha256: context.item.sha256 } },
-      params: { step: "prepare", ask: "motion_ideas", for: context.target },
-      idempotency_key: idempotencyKey(),
-    }));
-    const answer = await waitFor(recordId, alive);
-    if (!answer) return;
-    if (answer.state === "pending") return done("The PC has not answered. It may be off or busy; ask again later.");
-    const result = answer.receipt?.result?.assist;
-    if (answer.state === "applied" && result?.suggestions?.length) {
-      const ideas = result.suggestions.map((found) => ({ text: found.values.motion, why: found.why })).filter((idea) => idea.text);
-      return show(
-        choices(context.target, ideas, note, (idea) => idea.why, result.suggestion_id),
+// The AI ask for this item, drawn into ``place``.
+function motionAsk(context, place, note) {
+  const again = () => void askAi(ask);
+  const ask = {
+    item: context.item,
+    form: context.target,
+    kind: "motion_ideas",
+    panel: place,
+    params: () => ({}),
+    draw: (answer) => {
+      const ideas = answer.suggestions.map((found) => ({ text: found.values.motion, why: found.why })).filter((idea) => idea.text);
+      return [
+        choices(context.target, ideas, note, (idea) => idea.why, answer.suggestion_id),
         el("p", { class: "muted", text: "Ideas from the PC's AI. Pick one to fill the motion words." }),
-        again,
-      );
-    }
-    const reason = answer.receipt?.result?.assist?.unavailable;
-    const control = answer.receipt?.detail === "control_unavailable";
-    done(UNAVAILABLE[reason] || (control ? "StableNew on the PC does not offer this yet." : `Not possible: ${refusalText({ ...answer, control: "assist" })}`));
-  } catch (error) {
-    done(error.status ? `Not sent: ${error.code}.` : "Not sent: no connection.");
-  }
+      ];
+    },
+    again,
+    idle: () => place.replaceChildren(button("Suggest ✦", again)),
+    words: REASONS,
+  };
+  ask.idle();
+  return ask;
 }
 
 function list(context, note, batch = false) {
   const panel = el("div", { class: "motion-panel", hidden: "" });
   const body = el("div", { class: "motion-body", "aria-live": "polite" });
-  const suggested = el("div", {}, [button("Suggest ✦", () => suggest(context, suggested, note))]);
+  const suggested = el("div", {});
+  const ask = batch ? null : motionAsk(context, suggested, note);
   const tabsShown = batch ? TABS.filter(([key]) => key !== "suggested") : TABS;
   const tabs = new Map();
   const draw = (name) => {
     for (const [key, tab] of tabs) tab.setAttribute("aria-selected", String(key === name));
     const found = listed();
-    if (name === "suggested") return body.replaceChildren(suggested);
+    if (name === "suggested") {
+      if (suggested.isConnected) return; // drawn already: an ask in it goes on
+      const last = keptAsk(ask);
+      if (last) resumeAi(ask, last);
+      return body.replaceChildren(suggested, aiState({ picture: true }));
+    }
     const ideas = (found && Array.isArray(found[name]) && found[name]) || [];
     if (!found) return body.replaceChildren(el("p", { class: "muted", text: "The PC has not sent its motion prompts yet." }));
     body.replaceChildren(
@@ -143,7 +113,7 @@ function list(context, note, batch = false) {
         : el("p", { class: "muted", text: EMPTY[name] }),
     );
   };
-  let current = "saved";
+  let current = "";
   const row = el(
     "div",
     { class: "motion-tabs", role: "tablist" },
@@ -164,6 +134,9 @@ function list(context, note, batch = false) {
     open.setAttribute("aria-expanded", String(!panel.hidden));
     open.textContent = panel.hidden ? "Motion ideas ▸" : "Motion ideas ▾";
     if (!panel.hidden) {
+      // Saved comes first, unless the AI was asked about this picture and its answer has not been seen yet.
+      const last = ask && !current ? keptAsk(ask) : null;
+      current ||= last && !last.result ? "suggested" : "saved";
       draw(current);
       void sync();
     }
