@@ -21,19 +21,29 @@ repos:
         args: ['--fix=lf']
         exclude: ^(archive|ARCHIVE|src/utils/vendor)/
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.9
+  # Lint and types run exactly as the PR gate runs them (tools/ci/run_pr_gate.py): whole project, gate scripts,
+  # checked-in baselines, no auto-fix. They use the active environment, so install requirements-dev.txt first.
+  - repo: local
     hooks:
       - id: ruff
-        args: [--fix, --exit-non-zero-on-fix]
-        exclude: ^(archive|ARCHIVE|src/utils/vendor)/
-      - id: ruff-format
-        exclude: ^(archive|ARCHIVE|src/utils/vendor)/
-
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: v2.4.0
-    hooks:
-      - id: mypy
-        additional_dependencies: [types-requests]
-        exclude: ^(tests|archive|ARCHIVE|src/utils/vendor)/
-        args: [--ignore-missing-imports, --show-error-codes]
+        name: ruff
+        entry: python -m ruff check .
+        language: system
+        pass_filenames: false
+      - id: ruff-ratchets
+        name: ruff format and exception ratchets
+        entry: python tools/ci/run_ruff_ratchets.py
+        language: system
+        pass_filenames: false
+      - id: mypy-smoke
+        name: mypy smoke
+        entry: python tools/ci/run_mypy_smoke.py
+        language: system
+        pass_filenames: false
+        types: [python]
+      - id: mypy-ratchet
+        name: mypy ratchet
+        entry: python tools/ci/run_mypy_ratchet.py
+        language: system
+        pass_filenames: false
+        types: [python]

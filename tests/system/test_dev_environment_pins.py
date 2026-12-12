@@ -50,10 +50,18 @@ def test_the_ruff_pin_is_identical_in_every_place_it_is_declared() -> None:
 
     pyproject = tomllib.loads(_read("pyproject.toml"))
     assert f"ruff=={version}" in pyproject["project"]["optional-dependencies"]["dev"]
-    assert (
-        f"rev: v{version}"
-        in _read(".pre-commit-config.yaml").split("astral-sh/ruff-pre-commit")[1][:80]
-    )
+
+
+def test_pre_commit_runs_lint_and_types_the_way_the_pr_gate_does() -> None:
+    config = _read(".pre-commit-config.yaml")
+    gate = _read("tools/ci/run_pr_gate.py")
+
+    assert "entry: python -m ruff check ." in config
+    for script in ("run_ruff_ratchets.py", "run_mypy_smoke.py", "run_mypy_ratchet.py"):
+        assert f"entry: python tools/ci/{script}" in config
+        assert f"tools/ci/{script}" in gate
+    # A separately versioned mirror would be a second, drifting copy of the gate's tools.
+    assert "ruff-pre-commit" not in config and "mirrors-mypy" not in config
 
 
 def test_the_pytest_pin_does_not_contradict_the_runtime_constraints() -> None:
