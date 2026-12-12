@@ -36,7 +36,7 @@ RETRY_AFTER_FAILURE_SECONDS = (
 CHECK_FAILED_TITLE = "Job database check failed"
 COPY_REJECTED_TITLE = "Job database backup rejected"
 
-Warn = Callable[[str, str], None]
+Warn = Callable[[str, str], object]
 
 
 def schedule_job_database_care(root: Any, app: Any, *, warn: Warn) -> Callable[[], None]:
