@@ -1,6 +1,7 @@
 // Asking the PC's AI from a form (PHONE-CONTROL P7, MOTION-PROMPTS, PHONE-AI-ASKS): whether it would answer now, one
 // ask and its answer, and the answer kept on this phone, so that closing the form loses nothing. The answer fills a
 // form and queues nothing. An ask is never saved to wait for the PC: an answer is the point of it.
+// Where the PC says a refused ask may be retried (PHONE-AI-RETRY), one press sends it to the uncensored model.
 
 import { api, idempotencyKey } from "./api.js";
 import { pcAway, sendRequest, waitFor } from "./ask.js";
@@ -34,15 +35,19 @@ const UNAVAILABLE = {
   refused: "The AI on the PC would not answer this.",
   nothing_usable: "The AI's ideas did not fit this form's settings. Ask again in other words, or change a setting yourself.",
   worker_away: "The AI worker did not answer: it may be off, asleep or restarting. Ask again when it is back.",
+  retry_gone:
+    "The PC can no longer retry that ask: it is too old, something changed, or the uncensored model is not approved. Nothing was sent. Ask again.",
 };
 
-// Asks of the last day, newest first: {key, id, at, result?}. ``result`` is there once the answer has been shown. The
-// name makes the end of the pairing wipe them with the PC's sections (core/api.js).
+// Asks of the last day, newest first: {key, id, at, words?, retry?, result?}. ``result`` is there once the answer has
+// been shown; ``retry`` marks an ask of the uncensored model. The name makes the end of the pairing wipe them with the PC's sections (core/api.js).
 const KEPT = "rg.section.ai-answers";
 const KEEP_MS = 24 * 60 * 60 * 1000;
 const KEEP_MAX = 20;
 
 const ASKING = "Asking the AI on the PC… This can take a minute. You can close this: the answer is kept.";
+const ASKING_RETRY = "Asking the uncensored model on the PC… This can take a minute. You can close this: the answer is kept.";
+const asking = (retry) => (retry ? ASKING_RETRY : ASKING);
 // The start of the PC's line that says a finding it had saved for the picture went into the question.
 const USED = "Used what the AI saw: ";
 
@@ -106,7 +111,11 @@ function watch({ panel, again, idle }) {
     current,
     alive: () => current() && panel.isConnected,
     show,
-    done: (text) => show(muted(text), row(button("Ask again", again))),
+    done: (text, other = null) => {
+      const buttons = row(button("Ask again", again), ...(other ? [other] : []));
+      if (other) buttons.classList.add("assist-choice"); // two buttons of words still make one row on a phone
+      show(muted(text), buttons);
+    },
     waiting: (text, id = "") =>
       show(
         muted(text),
@@ -129,7 +138,8 @@ function drawAnswer(ask, look, entry) {
     ask.panel.ask = null;
     ask.idle();
   };
-  look.show(...ask.draw(entry.result), row(button("Ask again", ask.again), button("Clear", clear)));
+  const from = entry.retry ? muted("From the uncensored model.") : null;
+  look.show(from, ...ask.draw(entry.result), row(button("Ask again", ask.again), button("Clear", clear)));
 }
 
 function refusedText(answer, words) {
@@ -143,6 +153,7 @@ function refusedText(answer, words) {
 // kept with its words, and only a refusal that was shown is forgotten.
 async function follow(ask, look, entry) {
   const words = { ...UNAVAILABLE, ...ask.words };
+  if (entry.retry) words.refused = "The uncensored model would not answer this either.";
   try {
     const answer = await waitFor(entry.id, look.alive);
     if (!answer || !look.alive()) return;
@@ -155,7 +166,11 @@ async function follow(ask, look, entry) {
       return drawAnswer(ask, look, answered);
     }
     forget(entry.id);
-    look.done(answer.state === "applied" ? words.nothing_usable : refusedText(answer, words));
+    if (answer.state === "applied") return look.done(words.nothing_usable);
+    // Only the PC offers the retry, and never for an ask that was one. It is never sent without this press.
+    const again = () => void askAi({ ...ask, retry: { words: entry.words } });
+    const offered = result?.retry === "uncensored" && !entry.retry;
+    look.done(refusedText(answer, words), offered ? button("Try with the uncensored model", again) : null);
   } catch (error) {
     forget(entry.id);
     look.done(error.status === 404 ? "The answer is no longer there. Ask again." : `Not read: ${error.code || "no answer"}.`);
@@ -163,15 +178,15 @@ async function follow(ask, look, entry) {
 }
 
 // Sends one ask; the record's id, or "" once the panel says why not.
-async function send(ask, look) {
+async function send(ask, look, params) {
   look.show(muted("Checking that the PC is there…"));
   if (await pcAway()) {
     look.done("The PC is away. AI help needs the PC to be there; ask again when it is back.");
     return "";
   }
-  look.waiting(ASKING);
+  look.waiting(asking(ask.retry));
   try {
-    const { record_id: id } = await sendRequest(requestOf(ask));
+    const { record_id: id } = await sendRequest(requestOf(ask, params));
     return id;
   } catch (error) {
     look.done(notSent(error));
@@ -179,10 +194,17 @@ async function send(ask, look) {
   }
 }
 
-const requestOf = (ask) => ({
+// What the form says now. A retry takes the refused ask's words, not whatever a field says by then.
+function paramsOf({ params, retry }) {
+  if (!retry) return params();
+  const { text: _now, ...form } = params();
+  return { ...form, ...(retry.words ? { text: retry.words } : {}), retry: "uncensored" };
+}
+
+const requestOf = (ask, params = paramsOf(ask)) => ({
   control: "assist",
   target: ask.target || { item: { library_id: ask.item.library_id, sha256: ask.item.sha256 } },
-  params: { step: "prepare", ask: ask.kind, for: ask.form, ...ask.params() },
+  params: { step: "prepare", ask: ask.kind, for: ask.form, ...params },
   idempotency_key: idempotencyKey(),
 });
 
@@ -220,17 +242,18 @@ export async function askOnce(ask, alive, sent = () => {}) {
 
 export const stopAsk = (id) => void cancel(id);
 
-// One ask, drawn into ``panel``: {item (or target and about), form, kind, panel, params(), draw(result), again(), idle(), words?}. ``idle``
-// draws the panel with no ask in it; ``words`` are the form's own reasons.
+// One ask, drawn into ``panel``: {item (or target and about), form, kind, panel, params(), draw(result), again(), idle(),
+// words?, retry?}. ``idle`` draws the panel with no ask in it; ``words`` are the form's own reasons.
 export async function askAi(ask) {
   const look = watch(ask);
   ask.panel.sending = true; // until it is sent, coming back to the panel does not bring the ask before it back
-  const id = await send(ask, look).finally(() => (ask.panel.sending = false));
+  const params = paramsOf(ask);
+  const id = await send(ask, look, params).finally(() => (ask.panel.sending = false));
   if (!id) return;
   if (!look.current()) return void cancel(id); // stopped while it was sent
-  const entry = { key: keyOf(ask), id, at: Date.now() };
+  const entry = { key: keyOf(ask), id, at: Date.now(), words: params.text, retry: ask.retry ? true : undefined };
   keep(entry);
-  look.waiting(ASKING, id);
+  look.waiting(asking(entry.retry), id);
   return follow(ask, look, entry);
 }
 
@@ -243,6 +266,7 @@ export function resumeAi(ask, entry) {
   if (ask.panel.sending) return;
   const look = watch(ask);
   if (entry.result) return drawAnswer(ask, look, entry);
-  look.waiting(`Waiting for the AI's answer (asked ${age(entry.at)})…`, entry.id);
+  const whose = entry.retry ? "the uncensored model's" : "the AI's";
+  look.waiting(`Waiting for ${whose} answer (asked ${age(entry.at)})…`, entry.id);
   setTimeout(() => void follow(ask, look, entry), 0); // the form is put on the page first
 }

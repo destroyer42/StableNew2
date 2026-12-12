@@ -103,6 +103,8 @@ PAGE_LIMIT = 500
 #: ``ai_looks`` (SR200-7): the ``ai_looks`` section (what the PC's AI saw in a picture; the phone only shows it).
 #: ``clip_motion`` (PHONE-BATCH-MOTION): ``clip_batch``'s ``item_motion`` (a motion line for each picture) and the
 #: ``engines`` section's ``batch.item_motion``.
+#: ``assist_retry`` (PHONE-AI-RETRY): the ``assist`` control's ``retry``, ``result.assist.retry`` and the reason
+#: ``retry_gone``.
 FEATURES = (
     "item_batch",
     "item_parent",
@@ -149,6 +151,7 @@ FEATURES = (
     "pack_variations",
     "ai_looks",
     "clip_motion",
+    "assist_retry",
 )
 _WRITE_BUFFER = 1024 * 1024
 _LOG = logging.getLogger("review_gateway")
