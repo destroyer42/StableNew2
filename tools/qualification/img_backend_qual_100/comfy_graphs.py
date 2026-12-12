@@ -311,6 +311,13 @@ def validate_graph(graph: Graph, object_info: Mapping[str, Any]) -> list[str]:
                         )
                 continue
             options = spec[0] if isinstance(spec, list | tuple) and spec else None
+            if options == "COMBO":
+                # ComfyUI's newer node schema: ["COMBO", {"options": [...]}] in place of [[...], {...}].
+                extra = spec[1] if len(spec) > 1 and isinstance(spec[1], Mapping) else {}
+                options = extra.get("options")
+                if not isinstance(options, list):
+                    problems.append(f"node {node_id} ({cls}): input {name!r} lists no options")
+                    continue
             if isinstance(options, list) and value not in options:
                 problems.append(
                     f"node {node_id} ({cls}): {name}={value!r} is not an available option"
