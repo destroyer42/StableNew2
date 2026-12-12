@@ -74,6 +74,9 @@ def _setup(
 def dry_run(args: argparse.Namespace) -> int:
     plan = plan_mod.load_plan()
     digest = plan_mod.plan_digest(plan)
+    if args.plan_digest and args.plan_digest != digest:
+        print(f"STOP: --plan-digest {args.plan_digest} is not this plan's digest {digest}")
+        return EXIT_REFUSED
     work = Path(args.workdir or DEFAULT_DRY_WORKDIR)
     state = _setup(args)
     if state is None:
@@ -81,9 +84,6 @@ def dry_run(args: argparse.Namespace) -> int:
     plan, jobs, evidence = state
     print("\n".join(describe(plan, jobs)))
     if args.plan_digest:
-        if args.plan_digest != digest:
-            print(f"STOP: --plan-digest {args.plan_digest} is not this plan's digest")
-            return EXIT_REFUSED
         print("--plan-digest matches this plan")
     print(
         f"pictures: {len(evidence)} crops, hand-off frames and lead-frame sets resolved by SHA-256 "
