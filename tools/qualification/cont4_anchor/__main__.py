@@ -81,9 +81,10 @@ def dry_run(args: argparse.Namespace) -> int:
     plan, jobs, evidence = state
     print("\n".join(describe(plan, jobs)))
     if args.plan_digest:
-        print(
-            f"--plan-digest {'matches' if args.plan_digest == digest else 'DOES NOT MATCH'} this plan"
-        )
+        if args.plan_digest != digest:
+            print(f"STOP: --plan-digest {args.plan_digest} is not this plan's digest")
+            return EXIT_REFUSED
+        print("--plan-digest matches this plan")
     print(
         f"pictures: {len(evidence)} crops, hand-off frames and lead-frame sets resolved by SHA-256 "
         f"({args.evidence or DEFAULT_EVIDENCE})"

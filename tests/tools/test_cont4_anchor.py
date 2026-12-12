@@ -1073,5 +1073,14 @@ def test_the_cli_to_inbox_refuses_a_wrong_digest_and_a_missing_workdir(
     assert not (tmp_path / "inbox.json").exists()
 
 
+def test_the_dry_run_refuses_a_wrong_digest_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert cli.main(["--dry-run", "--plan-digest", "0" * 64, "--workdir", str(tmp_path)]) == 1
+
+    assert "is not this plan's digest" in capsys.readouterr().out
+    assert not (tmp_path / "inbox_preview").exists()
+
+
 def test_cont3s_plan_and_its_digest_are_unchanged() -> None:
     assert base_mod.plan_digest(base_mod.load_plan()) == CONT3_DIGEST
