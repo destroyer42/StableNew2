@@ -1220,7 +1220,6 @@ deliberately no module total here, so parallel branches that add or remove modul
 
 - `__init__.py`: Video utilities package for StableNew v2.6
 - `alignment_gestures.py`: Pure gesture mapping for the inline "Line up the movement" card (VUX-5)
-- `assembly_models.py`: Typed models for stitched and interpolated assembled-video outputs
 - `auto_fit.py`: Fit the driver's person over yours from detected points (VUX-10; VIDEO-UX 7.2)
 - `auto_fit_detection.py`: Run the detectors behind "Fit to my subject" and cache what DWPose found (VUX-10; VIDEO-UX 7.2)
 - `clip_finishing.py`: Optional finishing of a finished clip: trim, then loop (VID-FINISH)
@@ -1381,7 +1380,6 @@ deliberately no module total here, so parallel branches that add or remove modul
 ## src/video/motion_conversion/
 
 - `__init__.py`: Motion asset inventory, Blender conversion and conditioning preview (PR-VID-MOTION-354)
-- `archive_extract.py`: Explicit, bounded extraction of a motion-asset zip into a new empty folder (PR-VID-MOTION-354)
 - `batch.py`: Batch conversion of a folder of mocap files into verified driving videos (PR-VID-MOTION-356)
 - `blender.py`: Optional, operator-selected Blender executable (PR-VID-MOTION-354)
 - `conditioning_preview.py`: Advisory preview of what a Canny control video would look like (PR-VID-MOTION-354)
