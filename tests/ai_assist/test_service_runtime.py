@@ -550,12 +550,15 @@ def test_the_service_exposes_request_cancellation_only_never_job_cancellation() 
     public = {name for name in dir(AiAssistService) if not name.startswith("_")}
     # ``busy`` is a read-only property (AI-202b: the model selector refuses to switch while a request is in flight).
     # ``look`` and ``cancel_look`` are the automatic picture look (SMART-REVIEW-200); they reach no job either.
+    # ``record_*`` only append a content-free line to the event log (AUDIT-09).
     assert public == {
         "begin_shutdown",
         "busy",
         "cancel",
         "cancel_look",
         "look",
+        "record_phone_apply",
+        "record_user_action",
         "run",
         "select_remote_model",
         "shutdown",

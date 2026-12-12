@@ -300,6 +300,18 @@ def test_confirm_admits_once_through_submit_njrs_at_the_front(env):
     assert len(env.submitted) == 1
 
 
+def test_queueing_a_suggestion_reports_its_id_once(env):
+    applied: list[str] = []
+    env.actions._suggestion_applied = applied.append
+    assist = {"suggestion_id": "abc12345"}
+    prepared = env.request("fix_face", assist=assist)
+    revision = _summary(env.answer(prepared))["revision"]
+    assert applied == []
+    env.answer(env.confirm(prepared, revision))
+    env.answer(env.confirm(prepared, revision))
+    assert applied == ["abc12345"]
+
+
 def test_more_like_this_makes_new_seeds_at_the_back_of_the_queue(env):
     prepared = env.request("more_like_this", count=3)
     summary = _summary(env.answer(prepared))

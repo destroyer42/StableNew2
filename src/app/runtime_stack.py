@@ -261,6 +261,11 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         gate = getattr(queue, "priority_admission", None)
         return gate(token) if callable(gate) else nullcontext()
 
+    def suggestion_applied(suggestion_id: str) -> None:
+        assist = getattr(app, "ai_assist", None)
+        if assist is not None:
+            assist.record_phone_apply(suggestion_id)
+
     return GatewayActions(
         ledger,
         compiler,
@@ -269,6 +274,7 @@ def _gateway_actions(app: Any, ledger: Any, root: Path, records: Path) -> Any:
         admitted=admitted,
         context=context,
         admission_gate=admission_gate,
+        suggestion_applied=suggestion_applied,
     )
 
 

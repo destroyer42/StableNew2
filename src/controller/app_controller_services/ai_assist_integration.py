@@ -553,6 +553,19 @@ class AiAssistIntegration:
                 self._active_id = None
             return result
 
+    def record_user_action(self, request_id: str, kind: str, user_action: str) -> None:
+        """What the operator did with a suggestion, as codes only (AUDIT-09)."""
+
+        try:
+            if self.service is not None:
+                self.service.record_user_action(request_id, kind, user_action)
+        except Exception as error:  # noqa: BLE001 - counting must never break applying or closing
+            logger.warning("An AI suggestion follow-up was not recorded (%s)", type(error).__name__)
+
+    def record_phone_apply(self, suggestion_id: str) -> None:
+        if self.service is not None:
+            self.service.record_phone_apply(suggestion_id)
+
     def cancel(self, request_id: str) -> bool:
         return bool(self.service is not None and self.service.cancel(request_id))
 
