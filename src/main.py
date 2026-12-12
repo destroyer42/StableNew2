@@ -751,6 +751,13 @@ def main() -> None:
 
     stop_frame_retention = schedule_frame_retention(root, app_controller, ask=ask_with_dialog(root))
 
+    # AUDIT-02: the job database is checked once the window is up, then backed up while no job is running.
+    from src.app.job_database_care import schedule_job_database_care
+
+    stop_database_care = schedule_job_database_care(
+        root, app_controller, warn=lambda title, text: messagebox.showwarning(title, text, parent=root)
+    )
+
     # IDLE-GPU-100 IG-3: the idle-batch inbox runs only when its per-user setting is on (off by default).
     from src.app.runtime_stack import start_batch_inbox
 
@@ -811,6 +818,7 @@ def main() -> None:
         if site_connection is not None:
             site_connection.shutdown()
         stop_frame_retention()
+        stop_database_care()
         if review_gateway is not None:
             review_gateway.shutdown()
         if live_update is not None:
