@@ -1189,65 +1189,62 @@ member for it, and a blind sitting also needs the group's clips kept out of the 
 
 ## 19. Triage chips, rescue and batch select on the phone (REVIEW-LANES LANES-C)
 
-Built and tested in headless Chromium against a real gateway on loopback; **not yet checked on a phone or on staging.**
-Design: [REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) sections 3.1 to 3.4 and 3.6.
+**Not checked on a phone or staging** (headless Chromium, loopback gateway). Design:
+[REVIEW-LANES](../../work_packages/REVIEW-LANES_triage_chips_and_lanes.md) §3.1–3.4, 3.6.
 
-**When it shows.** Only on a phone that holds the PC's `review_lists` section, which needs the `queue` grant, a gateway
-that lists `review_lanes` and a PC with LANES-A. Without it the page is as before: the six reason tags above the
-choices, and decisions carry `tags` only. The phone asks for the section on the Review home and on opening triage, at
-most once a minute, and never waits for it.
+**When it shows.** Only with the PC's `review_lists` section (needs the `queue` grant, a gateway listing `review_lanes`
+and a PC with LANES-A). Without it: six reason tags above the choices, and decisions carry `tags` only. The phone asks
+on the Review home and on opening triage, at most once a minute, and never waits.
 
-**The chip row.** After a swipe or a tap on Keep, Delete or ★, the stream moves on at once and the row shows the chips
-for the item just decided, with its thumbnail. It is **two thin lines across the full width** under the picture: the
-first has the thumbnail, the verdict and lane, the chosen lane's workflow button (**Fix ▸**, **Make video ▸**,
-**Continue ▸**) and ×; the second has the chips and scrolls sideways. The band is kept even while empty, so the picture
-does not move when the chips appear, and the picture has at least three quarters of the height under the header at
-375 x 812 and 412 x 915 (owner, 2026-11-29; design section 3.1a). In a compare it lies over the bottom of the pictures.
-One group shows at a time:
+**The chip row.** After Keep, Delete or ★ (swipe or tap) the stream moves on and the row shows the decided item's chips.
+It is **two thin full-width lines** under the picture: thumbnail, verdict and lane, the lane's workflow
+button (**Fix ▸**, **Make video ▸**, **Continue ▸**) and ×; then the chips, scrolling sideways. The band stays when
+empty, so the picture never moves and has at least three quarters of the height under the header at
+375 x 812 and 412 x 915 (owner, 2026-11-29; design 3.1a). In a compare it lies over the bottom of the pictures. One
+group shows at a time:
 
-- after a Delete: a line to type a reason in (up to 200 characters; kept as `other` with its `note`), then the Delete
-  reasons for its media, several at once;
-- after a Keep: the lanes for its media, one at a time; with none chosen the PC's default lane (Gallery) applies;
-  **Gallery ▾** opens the album picker; **Why? +** swaps the lanes for the Keep reasons (**‹ Lanes** swaps back);
+- after a Delete: a line to type a reason (up to 200 characters; kept as `other` with its `note`), then the media's
+  Delete reasons, several at once;
+- after a Keep: the media's lanes, one at a time; with none chosen the PC's default lane (Gallery) applies; **Gallery ▾**
+  opens the album picker; **Why? +** swaps in the Keep reasons (**‹ Lanes** swaps back);
 - a hidden, retired or system entry (`done`) is not offered.
 
-The row stays until the next decision, Undo, × or a screen outside Review. At the end of a run it stays over the grid.
+The row stays until the next decision, Undo, × or leaving Review; at the end of a run, over the grid.
 
-**The item's actions are in their workflow** (owner, 2026-11-29). The review screen has no action buttons under the
-picture. Choosing **Rework** opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model,
-Aspect ratio, Tweak prompt, Edit prompt); **Make clip** opens one with Make video; a clip's **Continue** opens one with
-Continue clip and Again with changes. The sheet shows the thumbnail of the item it acts on, the one just decided; the
-row's ▸ button opens it again, and a rescue only parks the item. Without the lists the band's first line is the six
-tags and its second **Rework ▸** and **Make clip ▸** (a clip: **Continue ▸**) for the item on screen. The sheets render
-the `item.tools` slot with `place` (`rework`, `clip` or `continue`); a compare or a lane's item renders it without a
-place and keeps the whole row. Delete, Favorite and Keep are the bottom row, with Undo in a thin strip under them.
+**The item's actions are in their workflow** (owner, 2026-11-29), with no action buttons under the picture. **Rework**
+opens the Rework sheet (Fix face, Fix hands, Fix both, More like this, Another model, Aspect ratio, Tweak prompt, Edit
+prompt); **Make clip** one with Make video; a clip's **Continue** one with Continue clip and Again with changes. The
+sheet shows the just-decided item it acts on; the row's ▸ reopens it; a rescue only parks the item. Without the lists the band is the six tags, then **Rework ▸** and **Make clip ▸** (a clip:
+**Continue ▸**) for the item on screen. The sheets render the `item.tools` slot with `place` (`rework`, `clip` or
+`continue`); a compare or a lane's item renders it without one and keeps the whole row. Delete, Favorite and Keep are
+the bottom row, Undo a thin strip under them.
 
-**The held record.** While the decision is held for Undo, a chip or a typed letter changes that record (`amendHeld` in
-`core/outbox.js`): the same idempotency key, nothing extra sent, and the hold starts again, never beyond 30 s from the
-decision. After the hold it sends a new decision for the item, held for Undo again: the gateway replaces the first
-if the PC has not fetched it, otherwise the PC applies it as a re-decision. Undo takes back the decision and its chips.
-A decision with no chip is sent exactly as before; one with chips adds `reasons`, `note`, `lane` and `lists_revision`.
+**The held record.** While a decision is held for Undo, a chip or typed letter changes that record (`amendHeld` in
+`core/outbox.js`): same idempotency key, nothing extra sent, and the hold restarts, never beyond 30 s from the decision.
+Later it sends a new decision, held for Undo again: the gateway replaces the first if the PC has not fetched it, else
+the PC applies a re-decision. Undo takes back the decision and its chips. Without a chip a decision is sent as before;
+chips add `reasons`, `note`, `lane` and `lists_revision`.
 
 **Rescue** (owner decision D3). A Delete reason with a rescue puts **✚ Fix hands instead?** (Fix face, Fix both for Face
-and Hands, Rework on the desk, Continue for a clip's Wrong length) at the front of the row. It turns the held Delete into
-a Keep in that lane with the action preselected, keeps the Delete reasons and queues nothing.
+and Hands, Rework on the desk, Continue for a clip's Wrong length) first in the row. It turns the held Delete into a
+Keep in that lane with the action preselected, keeps the Delete reasons and queues nothing.
 
-**Albums.** Up to 5 albums this phone chose last, then the PC's list, then **New album…** (1 to 80 characters, no `/`,
-`\` or control characters; a name the PC lists is sent by its id). **Run album only** clears it.
+**Albums.** Up to 5 this phone chose last, then the PC's, then **New album…** (1 to 80 characters, no `/`, `\` or
+control characters; a name the PC lists is sent by its id). **Run album only** clears it.
 
-**Batch select.** In a run's grid a long press starts select mode; taps add or take away; **Select all** and **Select
-undecided**. **Delete ▾** and **Keep ▾** open the same chips (or, without the lists, the old tags), then **Apply to N**
-(at most 500): N ordinary decisions in one Undo. Items sent for rework are left out; a favourite stays a favourite on
-Keep. Keep the rest and Delete this run are unchanged.
+**Batch select.** In a run's grid a long press starts select mode; taps add or remove; **Select all**, **Select
+undecided**. **Delete ▾** and **Keep ▾** open the same chips (without lists, the old tags), then **Apply to N** (at most
+500): N ordinary decisions in one Undo. Items sent for rework are left out; Keep leaves a favourite one. Keep the rest
+and Delete this run are unchanged.
 
-**For LANES-D:** the slot `review.home` (rendered after the folders) and the bus topics `item:suggest`,
-`decision:held` and `decision:undone` exist; `core/lists.js` has the chips, the album picker and the selection sheet.
+**For LANES-D:** slot `review.home` (after the folders), bus topics `item:suggest`, `decision:held` and
+`decision:undone`, and `core/lists.js` (chips, album picker, selection sheet).
 
-**Known limit.** A phone's cached lists can outlive a PC rolled back to before LANES-A, which refuses the new members:
-such a decision comes back refused and is decided again.
+**Known limit.** Cached lists can outlive a PC rolled back past LANES-A, which refuses the new members: the
+decision is refused and made again.
 
-**Staging.** `python -m tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
-album", to a gateway that lists `catalog_sections` and `review_lanes`.
+**Staging.** `tools.review_gateway_stage seed` also publishes the default lists with one album, "Staging
+album", to a gateway listing `catalog_sections` and `review_lanes`.
 
 ## 20. AI help on the phone (PHONE-CONTROL P7)
 
@@ -2781,3 +2778,11 @@ redeploy and an app restart.** Design, fields, bounds: the `src/app/phone_contro
 ## 63. Viewing options (GALLERY-VIEW)
 
 One line of controls (`core/view.js`) over a lane's items and a run's grid: **List** or **Grid**, **-** and **+** thumbnail size (four steps; the second is today's) and **All / Pictures / Clips**, only where the list holds both types; a run's grid has no List. Kept per phone (`rg.view.mode`, `size`, `type`) for every lane and run; a bad stored value is the default. A filter that hides all offers **Show all**. Select all, Select waiting, Step through, Do, Keep the rest, Fix all and Rate these act on what is shown (Delete this run takes all and counts the hidden); a filter change deselects what it hides. A Grid tile is named with the row's words, marks a clip and a moved item, and leaves Fix, Make video and Continue to the item screen and List. A timed refresh with nothing new leaves the nodes alone. No PC or gateway change. **Tests:** `phone_e2e/test_gallery_view.py`, `test_gallery_view_js.py`. **Not verified:** a phone.
+
+## 64. What the AI saw (PHONE-AI-LOOK-CHIP)
+
+Section and feature `ai_looks` (`phone_control/ai_looks.py`): `LookIndex.look_for` for the newest 2,000 sent pictures,
+closed values, at most 60 KB. Normal triage only: a chip leads the lane line (**AI: face? +1**, **AI: clean**), its
+sheet only tells, and More info says the state. No chip for a hidden or failed look, or without a lane line. **Needs a
+gateway redeploy, then the PC.** **Tests:** `test_phone_ai_looks.py`, `phone_e2e/test_ai_look_chip.py`. **Not
+verified:** a phone; an unrated sitting's picture in the normal stream may show a chip.

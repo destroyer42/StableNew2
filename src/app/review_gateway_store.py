@@ -713,6 +713,28 @@ class SyncLedger:
 
         return int(self._read("SELECT count(*) FROM published WHERE state = 'published'")[0][0])
 
+    def newest_image_at(self) -> str:
+        """When the newest published image was sent; empty with none."""
+
+        rows = self._read(
+            "SELECT max(at) FROM published WHERE state = 'published' AND kind = 'image'"
+        )
+        return str(rows[0][0] or "")
+
+    def newest_images(self, limit: int) -> list[tuple[str, str]]:
+        """``(sha256 sent, the PC file's sha256)`` of the published images, newest first."""
+
+        rows = self._read(
+            "SELECT published.sha256, COALESCE(public_digest.file_sha256, published.sha256)"
+            " FROM published LEFT JOIN public_digest"
+            " ON public_digest.library_id = published.library_id"
+            " AND public_digest.public_sha256 = published.sha256"
+            " WHERE published.state = 'published' AND published.kind = 'image'"
+            " ORDER BY published.at DESC LIMIT ?",
+            (limit,),
+        )
+        return [(str(row[0]), str(row[1])) for row in rows]
+
     # -- records ---------------------------------------------------------------------------------------------------
 
     def outcome(self, record_id: str) -> RecordOutcome | None:

@@ -9,7 +9,7 @@ const NAMES = Object.freeze([
   "header.badges", // render: buttons in the header
   "tile.marks", // render ({item}): marks on a grid tile
   "item.status", // render ({item}): text added to the item's status line
-  "item.info", // render ({item, other}): the "More info" panel
+  "item.info", // render ({item, other}): the "More info" panel; the triage puts later results in it
   "info.recipe", // render ({item, target, values}): "Save as recipe" for the settings More info read (MORE-INFO-2)
   "item.tools", // render ({item, place?}): controls under the item; the triage asks for one place's ("rework", "clip"
   // or "continue") on that workflow's sheet, and a contribution with nothing for that place gives nothing
@@ -29,6 +29,7 @@ const NAMES = Object.freeze([
   "clip.modes", // render ({item}): the chips at the top of the Make a clip sheet (From words, Follow a movement; PM-3)
   "clip.engine", // render ({item, engineId()}): under the Make a clip engine picker (About this engine); item is null for a batch
   // REVIEW-LANES.
+  "lane.front", // render ({item}): chips before the lanes on the triage's lane line, for the item on screen
   "review.home", // render ({status, sections}): the Review home's rows after the folders (the Lanes row, Review clips)
   // PHONE-BATCH.
   "select.actions", // render ({items, total, place}): entries {label, applies?, note?, run({items, done})} of the Do ▾ sheet

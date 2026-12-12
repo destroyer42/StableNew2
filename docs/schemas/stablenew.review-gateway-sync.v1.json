@@ -4964,6 +4964,141 @@
         }
       }
     },
+    "section_body_ai_looks": {
+      "description": "AI-AUTO-LOOK (SR200-7): what the PC's AI said about the pictures sent lately, newest first, for the phone to show and nothing else. sha256 is the picture's sent digest. held_back: the owner has not rated it yet and nothing is said, not even whether there was an answer. A picture never looked at is left out. Closed values only: no free text, path, file name, model or prompt.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status",
+                  "verdict",
+                  "findings",
+                  "looked_at"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "suggestion"
+                  },
+                  "verdict": {
+                    "enum": [
+                      "clean",
+                      "defective"
+                    ]
+                  },
+                  "findings": {
+                    "type": "array",
+                    "maxItems": 6,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "category",
+                        "region"
+                      ],
+                      "properties": {
+                        "category": {
+                          "enum": [
+                            "Face",
+                            "Hands",
+                            "Anatomy",
+                            "Composition",
+                            "Rendering artifact",
+                            "General / local issue"
+                          ]
+                        },
+                        "region": {
+                          "enum": [
+                            "top_left",
+                            "top",
+                            "top_right",
+                            "left",
+                            "center",
+                            "right",
+                            "bottom_left",
+                            "bottom",
+                            "bottom_right",
+                            "whole_image"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "subject_count": {
+                    "enum": [
+                      "0",
+                      "1",
+                      "2",
+                      "3",
+                      "4",
+                      "5_or_more"
+                    ]
+                  },
+                  "looked_at": {
+                    "$ref": "#/$defs/timestamp"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status",
+                  "reason"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "no_suggestion"
+                  },
+                  "reason": {
+                    "enum": [
+                      "declined",
+                      "image_unreadable",
+                      "malformed",
+                      "timeout",
+                      "failed"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sha256",
+                  "status"
+                ],
+                "properties": {
+                  "sha256": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "status": {
+                    "const": "held_back"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
     "section_body_assist": {
       "description": "Whether the PC's AI help would answer an ask now, as one closed word: ready; working (it has another request); checking (the AI worker's first check is not back); generating (only the PC's own AI is set up, and it waits while the PC generates); pc_only (the AI worker is away and the PC's own AI stands in); away (the AI worker is not answering); off (not set up). It is what the PC last saw, and an ask is always checked again. No model, host, path or prompt.",
       "type": "object",
@@ -8097,7 +8232,7 @@
         },
         "name": {
           "type": "string",
-          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
+          "pattern": "^(settings|engines|packs|recipes|learning|learned|queue|motion_prompts|motions|follow_engine|replay|engine_info|assist|ai_looks|recipe_forms|recipes/[0-9]{1,3}|review_lists|lanes|pack/[0-9a-f]{16}(/[0-9]{1,3})?|lanes/[a-z][a-z0-9_]{1,31}/[0-9]{1,3})$"
         },
         "revision": {
           "$ref": "#/$defs/sha256"
